@@ -1,5 +1,5 @@
 /**
- * rollback-backfill-baseline-op: `createBackfillBaselineOps(...).createOperation()` 的
+ * rollback-backfill-baseline-op: `new BackfillBaselineOps(...).createOperation()` 的
  * per-session 操作形态（变更点 22：任务化后形态保留，detect/repair 语义不变）。
  *
  * @module test/message-checkpoint/rollback-backfill-baseline-op
@@ -8,7 +8,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  createBackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  BackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -24,14 +24,14 @@ after(async () => {
     await db.conn.close();
 });
 
-describe("rollback-backfill-baseline-op: createBackfillBaselineOps(...).createOperation", () => {
+describe("rollback-backfill-baseline-op: new BackfillBaselineOps(...).createOperation", () => {
     it("空会话（无消息）detect 返回 needsRepair=false", async () => {
         const pid = checkpointTestId("op-empty-p");
         const sid = checkpointTestId("op-empty-s");
         await db.createProject(pid);
         await db.createSession(pid, sid);
 
-        const op = createBackfillBaselineOps({
+        const op = new BackfillBaselineOps({
             entryRepo: db.entryRepo,
             messageRepo: new SqliteMessageRepository(db.conn),
             checkpointRepo: db.checkpointRepo,
@@ -55,7 +55,7 @@ describe("rollback-backfill-baseline-op: createBackfillBaselineOps(...).createOp
         await db.appendMessage(sid, "user", "anchor");
         await db.appendMessage(sid, "assistant", "hi");
 
-        const op = createBackfillBaselineOps({
+        const op = new BackfillBaselineOps({
             entryRepo: db.entryRepo,
             messageRepo: new SqliteMessageRepository(db.conn),
             checkpointRepo: db.checkpointRepo,
@@ -92,7 +92,7 @@ describe("rollback-backfill-baseline-op: createBackfillBaselineOps(...).createOp
             "前置：游标已落库",
         );
 
-        const op = createBackfillBaselineOps({
+        const op = new BackfillBaselineOps({
             entryRepo: db.entryRepo,
             messageRepo: new SqliteMessageRepository(db.conn),
             checkpointRepo: db.checkpointRepo,

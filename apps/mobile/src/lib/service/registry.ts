@@ -11,16 +11,30 @@
 import {LazyRegistry, type RegistryAccessor, type RegistryRow} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
+import {AgentRunManager} from '@/lib/manager/agent-run.manager';
+import {DbBackupManager} from '@/lib/manager/db-backup.manager';
+import {ManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
+import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
+import {AgentsRepository} from '@/lib/repository/agents/impl/agents.repository';
+import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
 import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
+import {CloudSyncRepository} from '@/lib/repository/cloud-sync/impl/cloud-sync.repository';
+import {CompactionConditionsRepository} from '@/lib/repository/compaction-conditions/impl/compaction-conditions.repository';
+import {CompactionRepository} from '@/lib/repository/compaction/impl/compaction.repository';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {FileHistoryRepository} from '@/lib/repository/file-history/impl/file-history.repository';
 import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
+import {McpConfigRepository} from '@/lib/repository/mcp-config/impl/mcp-config.repository';
 import {ProjectRepository} from '@/lib/repository/project/impl/project.repository';
+import {PromptRepository} from '@/lib/repository/prompt/impl/prompt.repository';
+import {PromptUsageRepository} from '@/lib/repository/prompt-usage/impl/prompt-usage.repository';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
+import {RunRepository} from '@/lib/repository/run/impl/run.repository';
 import {SessionRepository} from '@/lib/repository/session/impl/session.repository';
 import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
 import {VfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
@@ -128,6 +142,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     agentActivity: () => CoreServices.get('agentActivity'),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     dbBackup: () => new DefaultDbBackupService(),
+    // 备份管理器行（同层依赖整改②）：busy 计数/分块落盘/选择器编排逻辑本体（dbBackup 服务行被 storage/cloud-sync 消费，降级为管理器，dbBackup 行改薄壳转调）
+    dbBackupManager: () => new DbBackupManager(),
     // 维护仓储（core maintenance 行触点：备份导出/导入事务、存储统计、数据清理、备份取消）——R10/R11 改道通道，storage/dbBackup 两行消费（maintenance-storage-backup 线落地）；fileIoRepo 改类内取值属性现取，行体只剩 new
     maintenanceRepo: () => new MaintenanceRepository(),
     // 类内取值属性自取 documentIoRepo / fileIoRepo 两行（对象装配拍板②），行体只剩 new
@@ -157,7 +173,9 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     promptUpgrade: () => new PreciseUpgrade(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatTranscriptEngine: () => new ChatTranscriptEngine(),
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    // 手动压缩编排管理器（同层依赖整改②）：hooks→Outcome 四态映射逻辑本体（chatMessages 行消费，manualCompaction 服务行改薄壳转调）
+    manualCompactionManager: () => new ManualCompactionManager(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；逻辑住 manualCompactionManager（同层依赖整改②），本行改薄壳转调
     manualCompaction: () => new ManualCompactionService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     messageRollback: () => new MessageRollbackService(),
@@ -172,7 +190,9 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     chatSessions: () => new SessionsService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatProjects: () => new ProjectsService(),
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    // Composer 状态条投影管理器（同层依赖整改②）：投影编排逻辑本体（vfs/scope 域服务消费，projectComposerStatus 服务行改薄壳转调）
+    projectComposerStatusManager: () => new ProjectComposerStatusManager(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；逻辑住 projectComposerStatusManager（同层依赖整改②），本行改薄壳转调
     projectComposerStatus: () => new ProjectComposerStatusService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     scope: () => new ScopeService(),
@@ -184,7 +204,9 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 条目，secretStore / streamRegistry 两个可选成员不注入（与原 lazySlice 懒载体口径一致），
     // 本行只转手取
     agentTurn: get => CoreServices.get('agentTurn'),
-    // agentRun 行简化：薄包装只收 agentTurn 行实例（onRunFailed 日志增强在 mobile impl），不标 ◆
+    // 智能体 run 管理器（同层依赖整改②）：run 本体与 onRunFailed 日志增强逻辑（sessionStreamUnitManager 行消费，agentRun 服务行改薄壳转调）
+    agentRunManager: () => new AgentRunManager(),
+    // agentRun 行：逻辑住 agentRunManager（同层依赖整改②），本行改薄壳转调
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     agentRun: () => new AgentRunService(),
     // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
@@ -216,29 +238,28 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     fileIoRepo: () => new RnFileIo(),
     appearancePref: () => new AppearancePrefRepository(),
     // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepo 合计 11 行，行名与 spec §3.2 逐一对照）——
-    // core annotateDraft 行（常驻行：批注草稿跨 install 换代保留，行为与原进程级单例一致，故不进 runtime 条目）
-    annotateDraftRepo: () => CoreServices.get('annotateDraft'),
-    // core prompt 行（常驻行；R6/R7 编排管理器由装配面 mountOrchestration 后可用）
-    promptRepo: () => CoreServices.get('prompt'),
-    // token 用量计数实例：经核心包行表 promptUsage 行，同代单份语义由核心行缓存承载
-    // （chatPromptTokens/promptUpgrade 两行共享同代实例；两端 install 清缓存换代）
-    promptUsageRepo: () => CoreServices.get('promptUsage'),
-    // core AgentRegistryService 直通（runtime agentRegistry 条目，行体 pick）
-    agentsRepo: get => get('agentRegistry'),
-    // core CloudSyncService（cloudSyncSeams 条目的 service 面，R12 下沉通道）
-    cloudSyncRepo: get => get('cloudSyncSeams').service,
-    // core McpConfigService（mcpConfig seams 的 configService 面，spec §3.2 #9）
-    mcpConfigRepo: get => get('mcpConfig').configService,
-    // core file-history 绑定实例（经核心包行表 fileHistory 行：conn 由行体绑定，spec §3.2 #15 行体直挂形态）
-    fileHistoryRepo: get => CoreServices.get('fileHistory'),
+    // annotateDraft 仓储（core annotateDraft 常驻行逐成员转调：批注草稿跨 install 换代保留，单例语义住核心行缓存，故不进 runtime 条目）
+    annotateDraftRepo: () => new AnnotateDraftRepository(),
+    // prompt 仓储（core prompt 常驻行逐成员转调：R6/R7 编排管理器由装配面 mountOrchestration 后可用；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
+    promptRepo: () => new PromptRepository(),
+    // promptUsage 仓储（core promptUsage 行逐成员转调：token 用量计数实例，同代单份语义由核心行缓存承载——chatPromptTokens/promptUpgrade 两行共享同代实例；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
+    promptUsageRepo: () => new PromptUsageRepository(),
+    // agents 仓储（core agentRegistry 行逐成员转调；同层依赖整改【仓储名不副实】：原 runtime agentRegistry 条目直通补真仓储类，行名不变——条目即核心行实例，取件链同源）
+    agentsRepo: () => new AgentsRepository(),
+    // 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调，R12 下沉通道；同层依赖整改【仓储名不副实】：原条目投影直通补真仓储类，行名不变）
+    cloudSyncRepo: () => new CloudSyncRepository(),
+    // MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调，spec §3.2 #9）
+    mcpConfigRepo: () => new McpConfigRepository(),
+    // 文件历史仓储（core fileHistory 行绑定面逐成员转调：conn 由核心行体绑定，spec §3.2 #15）
+    fileHistoryRepo: () => new FileHistoryRepository(),
     // userVfsTurn 仓储（core 会话通道 + vfsParts 残余组合；userVfsTurn / vfs / vfsParts 改类内取值属性现取，行体只剩 new）
     userVfsTurnRepo: () => new UserVfsTurnRepository(),
-    // core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；agentTurn 行实例，spec §3.2 #18）
-    runRepo: get => get('agentTurn'),
-    // core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；实例经 runtime.compactionRun 条目——R15 后分词器家族收核心，手机端不自调需 tokenCounters 的工厂；lib/repository 薄包装 port/impl 待收口建后行体换 new）
-    compactionRepo: get => get('compactionRun'),
-    // core 压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；实例经 runtime.compactionConditions 条目，chatConfig 行消费）
-    compactionConditionsRepo: get => get('compactionConditions'),
+    // run 仓储（core agentTurn 行的 R14 成员面逐成员转调：受理/写通/水合/收尾 + isRunActive/abortRun + run 本体，spec §3.2 #18；同层依赖整改【仓储名不副实】：原经手机端 agentTurn 行转手补真仓储类，行名不变）
+    runRepo: () => new RunRepository(),
+    // compaction 仓储（core compactionRun 行逐成员转调：runCompaction/runManualCompaction/cancelManualCompaction，R15 后分词器家族收核心；同层依赖整改【仓储名不副实】：原 runtime compactionRun 条目直通补真仓储类，行名不变）
+    compactionRepo: () => new CompactionRepository(),
+    // compactionConditions 仓储（core compactionConditions 行逐成员转调：getConditions/setConditions/shouldRequestCompaction/getHideStartDepth，chatConfig 行消费；同层依赖整改【仓储名不副实】：原 runtime compactionConditions 条目直通补真仓储类，行名不变）
+    compactionConditionsRepo: () => new CompactionConditionsRepository(),
 };
 
 /** 引擎实例：取件链（条目 → 行缓存 → 行工厂）与构造防重入都在引擎里（di 方案：四段上收 @novel-master/core/common；行缓存仍只在 install 时清）。 */

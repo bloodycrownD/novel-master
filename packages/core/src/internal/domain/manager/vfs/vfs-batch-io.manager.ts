@@ -71,10 +71,11 @@ type VfsBatchIoManagerOptions = {
 export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
     private readonly testHook?: VfsBatchImportTestHook;
 
-    // 对象装配拍板②：依赖在类内部、用的时候才取——连接与会话 KKV 经 CoreInternal
-    // 取当代登记表条目/内部行，仓储按当代连接现造（不存和某一代绑定的实例）。
-    private get conn() { return CoreInternal.get("conn"); }
-    private get repo(): VfsEntryRepository { return new SqliteVfsEntryRepository(this.conn); }
+    // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
+    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
+    // 内部行（不存和某一代绑定的实例）。
+    private get repos() { return CoreInternal.get("repos"); }
+    private get repo(): VfsEntryRepository { return this.repos.get(SqliteVfsEntryRepository); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     constructor(options: VfsBatchIoManagerOptions = {}) {
@@ -202,8 +203,8 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
         // 段 B0：mkdir 行独立一条短事务（plan.writes 为空时这就是唯一一条）。
         if (plan.mkdirPaths.length > 0) {
             try {
-                await this.conn.transaction(async (tx) => {
-                    const repoTx = new SqliteVfsEntryRepository(tx);
+                await this.repos.execute(async (tx) => {
+                    const repoTx = tx.get(SqliteVfsEntryRepository);
                     for (const dirLogical of plan.mkdirPaths) {
                         // 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：失败靠抛错回滚。
                         TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${dirLogical}/__vfs_batch_placeholder`));
@@ -233,9 +234,9 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                 shardStarted = Date.now();
                 const shardWritten: string[] = [];
                 try {
-                    await this.conn.transaction(async (tx) => {
-                        const repoTx = new SqliteVfsEntryRepository(tx);
-                        const revisionTx = new SqliteVfsRevisionRepository(tx);
+                    await this.repos.execute(async (tx) => {
+                        const repoTx = tx.get(SqliteVfsEntryRepository);
+                        const revisionTx = tx.get(SqliteVfsRevisionRepository);
                         for (const write of shard) {
                             // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
                             const logical = TdbcTransaction.unwrapOrRollback(VfsBatchPath.joinTargetLogicalPath(target, write.relativePath));
@@ -289,7 +290,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
         // 安排 blob-gc + version-cleanup，与 zip / 角色卡导入链同款。门闸与上面同一口径：
         // 有已提交分片才安排（失败早退与零写入不安排，幂等任务漏一轮无实害）。
         if (writtenLogical.length > 0) {
-            Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
+            Maintenance.schedule("blob-gc", "version-cleanup");
         }
 
         if (failedPath != null) {

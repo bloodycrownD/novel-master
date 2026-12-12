@@ -6,7 +6,6 @@ import {Result, type AppError} from '@novel-master/core/common';
 import {Services} from '@/lib/service/registry';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
-import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import type {ProjectCopyOutcome, ProjectEvictContext} from '@/lib/model/projects/project-ops';
 import type {ProjectsService as ProjectsPort} from '../port/projects.port';
 
@@ -17,12 +16,15 @@ const copyLocks = {copyingIds: new Set<string>()};
 // repo / evictCtx 的装配搬进宿主 hook，破坏「页面 → service → manager → repository」分层。
 /** 侧边栏的唯一出口：页面与 hooks 只调这里。 */
 export class ProjectsService implements ProjectsPort {
-    // 两个依赖都是取值属性：项目仓储走登记行 projectRepo，core 项目服务走条目 projects，调用时才查登记表。
+    // 依赖全部取值属性：项目仓储走登记行 projectRepo，core 项目服务走条目 projects，项目删除流程走管理器行 projectLifecycleManager（对象装配拍板②：原静态对象改类，repo 依赖收进类内取值属性），调用时才查登记表。
     private get projectRepo() {
         return Services.get('projectRepo');
     }
     private get projects() {
         return Services.get('projects');
+    }
+    private get projectLifecycleManager() {
+        return Services.get('projectLifecycleManager');
     }
 
     // 清内存上下文（本服务的私有装配）：闭包调用时才查登记表（runtime 重建后读到的是新代 manager），构造期不攥任何实例。
@@ -46,7 +48,7 @@ export class ProjectsService implements ProjectsPort {
     // nm-style: keep-public — evictCtx 是本服务的私有装配：内联进宿主回调等于
     // 让 hook 直接触发 manager 并自建清缓存上下文，绕过 service 分层。
     deleteMany(ids: readonly string[]) {
-        return ProjectLifecycleManager.deleteFlow(this.projectRepo, this.evictCtx, ids);
+        return this.projectLifecycleManager.deleteFlow(this.evictCtx, ids);
     }
 
     async copy(id: string): Promise<Result<ProjectCopyOutcome, AppError>> {

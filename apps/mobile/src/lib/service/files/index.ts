@@ -7,5 +7,5 @@
  * @module lib/service/files
  */
 export type {FilesService, VfsServiceHandle, WorkplaceHandle} from './port/files.port';
-export type {FileHistoryService, FileHistoryServiceDeps} from './port/file-history.port';
+export type {FileHistoryService} from './port/file-history.port';
 export type {VfsMarkdownPreviewEngine, VfsMarkdownPreviewEngineService} from './port/vfs-markdown-preview-engine.port';

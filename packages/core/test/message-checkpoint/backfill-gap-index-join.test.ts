@@ -15,7 +15,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  createBackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  BackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
 import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
@@ -127,7 +127,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
                 new SqliteMessageCheckpointRepository(conn),
                 counters
             );
-            const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: withGap.projectId, sessionId: withGap.sessionId });
+            const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: withGap.projectId, sessionId: withGap.sessionId });
             const scan = await ops.scanGap();
             assert.equal(scan.gapMessageIds.length, 3, "gap 应为最后 3 条");
             await ops.writeGap({ checkpointRepo: repo, scan });
@@ -146,7 +146,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
                 new SqliteMessageCheckpointRepository(conn),
                 counters
             );
-            const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: noGap.projectId, sessionId: noGap.sessionId });
+            const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: noGap.projectId, sessionId: noGap.sessionId });
             const scan = await ops.scanGap();
             assert.deepEqual(scan.gapMessageIds, []);
             assert.equal(scan.confirmedNoGap, true);
@@ -162,7 +162,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
                 new SqliteMessageCheckpointRepository(conn),
                 counters
             );
-            const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: allGap.projectId, sessionId: allGap.sessionId });
+            const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: allGap.projectId, sessionId: allGap.sessionId });
             const scan = await ops.scanGap();
             assert.equal(scan.gapMessageIds.length, allGap.ids.length);
             await ops.writeGap({ checkpointRepo: repo, scan });
@@ -185,7 +185,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
                 new SqliteMessageCheckpointRepository(conn),
                 counters
             );
-            const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: seeded.projectId, sessionId: seeded.sessionId });
+            const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: repo, sessionKkv: {} as SessionKkvRepository, projectId: seeded.projectId, sessionId: seeded.sessionId });
             const scan = await ops.scanGap();
             assert.equal(scan.gapMessageIds.length, 3, "两条会话的 gap 必须都是 3");
             await ops.writeGap({ checkpointRepo: repo, scan });
@@ -220,7 +220,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             .sort();
 
         const before = await checkpointIds(conn, seeded.sessionId);
-        await createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: plain, sessionKkv: {} as SessionKkvRepository, projectId: seeded.projectId, sessionId: seeded.sessionId }).backfill();
+        await new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: plain, sessionKkv: {} as SessionKkvRepository, projectId: seeded.projectId, sessionId: seeded.sessionId }).backfill();
         const after = await checkpointIds(conn, seeded.sessionId);
 
         const added = after.filter((id) => !before.includes(id)).sort();
@@ -234,7 +234,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
         // ① 一条 checkpoint 都没有 ⇒ firstGapIndex = 0（整表都是空窗）。
         const none = await seed("f3-none", 4, []);
         {
-            const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: none.projectId, sessionId: none.sessionId });
+            const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: none.projectId, sessionId: none.sessionId });
             const scan = await ops.scanGap();
             assert.equal(scan.gapMessageIds.length, none.ids.length);
             assert.equal(scan.gapMessageIds[0], none.ids[0]);
@@ -244,7 +244,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
         const tail = await seed("f3-tail", 4, [3]);
         {
             const before = await checkpointIds(conn, tail.sessionId);
-            const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: tail.projectId, sessionId: tail.sessionId });
+            const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: tail.projectId, sessionId: tail.sessionId });
             const scan = await ops.scanGap();
             assert.deepEqual(scan.gapMessageIds, [], "无空窗 ⇒ 不补任何消息");
             assert.equal(scan.confirmedNoGap, true);
@@ -258,7 +258,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
         await ctx.sessionVfs(emptyProject.id, emptySession.id).write(`/projects/${emptyProject.id}/sessions/${emptySession.id}/workplace/only.md`, "x", {
             versionCheck: false,
         });
-        const ops = createBackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: emptyProject.id, sessionId: emptySession.id });
+        const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: emptyProject.id, sessionId: emptySession.id });
         const scan = await ops.scanGap();
         assert.deepEqual(scan.gapMessageIds, []);
         assert.equal(scan.confirmedNoGap, true);

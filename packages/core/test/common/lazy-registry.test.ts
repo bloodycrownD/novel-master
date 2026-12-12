@@ -166,3 +166,53 @@ describe("common/registry/lazy-registry（T-R1~T-R4）", () => {
         assert.ok((thrown as Error).message.endsWith("：a"));
     });
 });
+
+/** 常驻行名单用例的行表形状：条目 + 每代重建的普通行 + 名单内的常驻行（与上面的 TestSet 分开，现有断言零改动）。 */
+interface StickySet {
+    entry: string;
+    counted: {id: number};
+    sticky: {id: number};
+}
+
+describe("common/registry/lazy-registry（常驻行名单）", () => {
+    /** 普通行与常驻行的构造次数（fresh 归零；行体 ++ 即本代第几份实例）。 */
+    let countedCalls = 0;
+    let stickyCalls = 0;
+
+    /** 一代新引擎：sticky 行进第三参名单，两个计数行各自独立计数。 */
+    const freshSticky = (): LazyRegistry<StickySet> => {
+        countedCalls = 0;
+        stickyCalls = 0;
+        return new LazyRegistry<StickySet>({entry: () => "e", counted: () => ({id: ++countedCalls}), sticky: () => ({id: ++stickyCalls})}, [], ["sticky"]);
+    };
+
+    it("install 换代清名单之外的行缓存——再取得到新实例", () => {
+        const registry = freshSticky();
+        registry.install({entry: "gen1"});
+        const first = registry.get("counted");
+        registry.install({entry: "gen2"});
+        const second = registry.get("counted");
+        assert.notStrictEqual(second, first);
+        assert.equal(countedCalls, 2);
+    });
+
+    it("install 换代保留名单内的行缓存——再取得同一实例，不重跑行工厂", () => {
+        const registry = freshSticky();
+        registry.install({entry: "gen1"});
+        const first = registry.get("sticky");
+        registry.install({entry: "gen2"});
+        assert.strictEqual(registry.get("sticky"), first);
+        assert.equal(stickyCalls, 1);
+    });
+
+    it("条目先于常驻行缓存——install 装了同名条目读到条目值，条目清空后缓存重新可见", () => {
+        const registry = freshSticky();
+        registry.install({entry: "gen1"});
+        const cached = registry.get("sticky");
+        registry.install({entry: "gen2", sticky: {id: 99}});
+        assert.deepEqual(registry.get("sticky"), {id: 99});
+        registry.install({entry: "gen3"});
+        assert.strictEqual(registry.get("sticky"), cached);
+        assert.equal(stickyCalls, 1);
+    });
+});

@@ -20,21 +20,21 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 
 /**
  * 清一轮孤儿行（db-maintenance 手动链调用；原对象字面量补成类，对象装配
- * 「对象字面量补成类」口径，登记内部行 skillRegisterGc；conn 经取值属性取，
- * 对象装配拍板②）。
+ * 「对象字面量补成类」口径，登记内部行 skillRegisterGc；开事务与取仓储经
+ * 内部行 repos——红线「管理器不碰连接」，事务入口迁移）。
  */
 export class SkillRegisterGc {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：conn 行间取。 */
-    private get conn() { return CoreInternal.get("conn"); }
+    /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
+    private get repos() { return CoreInternal.get("repos"); }
 
     // nm-style: keep-public — 孤儿行清理是技能注册表域的维护逻辑（scope 换算、目录探测都跟
     // skill_register 数据模型走），按域归属住独立 manager；db-maintenance 是清理链编排层
     // （FileCacheGcTask 同款先例），内联会把技能域实现搬进 db 编排文件。
     async purgeOrphanRows(): Promise<void> {
-        const rows = await new SqliteSkillRegisterRepository(this.conn).listAllRows();
-        const entryRepo = new SqliteVfsEntryRepository(this.conn);
+        const rows = await this.repos.get(SqliteSkillRegisterRepository).listAllRows();
+        const entryRepo = this.repos.get(SqliteVfsEntryRepository);
         // 在用项目全集（list 只出未删行）：project 范围的行按「项目仍在」决定探测与否。
-        const aliveProjectIds = new Set((await new SqliteProjectRepository(this.conn).list()).map((project) => project.id));
+        const aliveProjectIds = new Set((await this.repos.get(SqliteProjectRepository).list()).map((project) => project.id));
         const victims: Array<{ scopeKey: string; skillName: string }> = [];
         for (const row of rows) {
             // 行 → 技能目录绝对前缀（换算复用 VfsRoots.skillRoot）：global 走全局根；
@@ -59,8 +59,8 @@ export class SkillRegisterGc {
         }
         // 注册表行数极小（只有被拨过开关的技能有行）：单事务批量删。
         if (victims.length > 0) {
-            await this.conn.transaction(async (tx) => {
-                const register = new SqliteSkillRegisterRepository(tx);
+            await this.repos.execute(async (tx) => {
+                const register = tx.get(SqliteSkillRegisterRepository);
                 for (const victim of victims) {
                     await register.removeRow(victim.scopeKey, victim.skillName);
                 }

@@ -4,7 +4,7 @@
  * @module domain/manager/template/initialize-session-workspace
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
@@ -25,7 +25,7 @@ export class SessionWorkspaceInit {
     /**
    * 将会话 VFS/worktree 重置为当前 project template 快照。
    */
-    async initialize(tx: TdbcConnection, projectId: string, sessionId: string, options: InitializeSessionWorkspaceOptions): Promise<void> {
+    async initialize(tx: TxRepositories, projectId: string, sessionId: string, options: InitializeSessionWorkspaceOptions): Promise<void> {
         if (options.clearCheckpoints) {
             // 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（统一清理体的
             // 等价直造——工厂 bind 直通，零额外逻辑）：
@@ -33,20 +33,20 @@ export class SessionWorkspaceInit {
             // 整体删除
             // 不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
             // 下方 VfsTreeCopy.replaceSubtree 的 deletePrefix 同前缀删除。
-            await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForSession(sessionId);
+            await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForSession(sessionId);
             const sessionRoot = VfsRoots.sessionRoot(projectId, sessionId);
-            await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(sessionRoot, Path.subtreeRangeEnd(sessionRoot));
+            await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(sessionRoot, Path.subtreeRangeEnd(sessionRoot));
         }
-        const vfs = new SqliteVfsEntryRepository(tx);
-        const revisions = new SqliteVfsRevisionRepository(tx);
-        const worktree = new SqliteWorkplaceRepository(tx);
+        const vfs = tx.get(SqliteVfsEntryRepository);
+        const revisions = tx.get(SqliteVfsRevisionRepository);
+        const worktree = tx.get(SqliteWorkplaceRepository);
         const fromRoot = VfsRoots.projectWorkplace(projectId);
         const toRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         // 统一路径模型：同树前缀替换，规则表同树前缀复制
         // （同构目录两侧行路径形状一致）。
         await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
             revisions,
-            contentStore: new SqliteVfsContentStore(tx),
+            contentStore: tx.get(SqliteVfsContentStore),
         });
         // 目录行建树：replaceSubtree 的 deletePrefix
         // 会抹掉 to 前缀行（含子树根自身）、copyTree 的目录段跳过源根自身——项目

@@ -193,9 +193,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private get messages() {
         return Services.get('messages');
     }
-    /** 发起一轮对话的入口（fire-and-forget）：agentRun 行实例的 run（onRunFailed 日志增强在该行 impl）。 */
+    /** 发起一轮对话的入口（fire-and-forget）：agentRunManager 行实例的 run（onRunFailed 日志增强住该管理器，同层依赖整改②）。 */
     private get runAgentTurn(): RunAgentTurnFn {
-        return Services.get('agentRun').run;
+        return Services.get('agentRunManager').run;
     }
     /** 通知与保活模块（登记行 notifications）。 */
     private get notifications() {

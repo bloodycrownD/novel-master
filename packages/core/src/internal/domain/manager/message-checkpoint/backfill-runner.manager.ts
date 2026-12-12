@@ -36,10 +36,10 @@ import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/messag
 import { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 
-/** backfill 三段式（原 createBackfillRunnerOps 闭包，对象字面量补成类——对象装配拍板②）：根连接用的时候才经 CoreInternal 取，类不存连接字段。 */
+/** backfill 三段式（原 createBackfillRunnerOps 闭包，对象字面量补成类——对象装配拍板②）：事务入口经内部行 repos 取，类不存连接字段。 */
 export class BackfillRunner {
-    private get conn() {
-        return CoreInternal.get("conn");
+    private get repos() {
+        return CoreInternal.get("repos");
     }
 
     /**
@@ -48,7 +48,7 @@ export class BackfillRunner {
      */
     async run({ sessionId, projectId, scope }: { readonly sessionId: string; readonly projectId: string; readonly scope?: AbortScope }): Promise<void> {
         // 段 0（事务外，只读）：两段式短路判定。
-        const baseline = new BackfillBaselineOps({ entryRepo: new SqliteVfsEntryRepository(this.conn), messageRepo: new SqliteMessageRepository(this.conn), checkpointRepo: new SqliteMessageCheckpointRepository(this.conn), sessionKkv: new SqliteSessionKkvRepository(this.conn), projectId, sessionId });
+        const baseline = new BackfillBaselineOps({ entryRepo: this.repos.get(SqliteVfsEntryRepository), messageRepo: this.repos.get(SqliteMessageRepository), checkpointRepo: this.repos.get(SqliteMessageCheckpointRepository), sessionKkv: this.repos.get(SqliteSessionKkvRepository), projectId, sessionId });
         const decision = await baseline.decideShortCircuit();
 
         if (decision.kind === "short-circuit") {
@@ -62,7 +62,7 @@ export class BackfillRunner {
             }
             // 游标只在值前移时写（count == 游标的短路不产生写入）。
             if (decision.newCursor !== decision.previousCursor) {
-                const kkv = new SqliteSessionKkvRepository(this.conn);
+                const kkv = this.repos.get(SqliteSessionKkvRepository);
                 await kkv.set(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.newCursor));
             }
             return;
@@ -76,12 +76,12 @@ export class BackfillRunner {
         }
 
         // 段 2（短事务，只写）：连续前缀复核 + 逐条补写；确认无空窗才写游标。
-        await this.conn.transaction(async (tx) => {
-            // 事务回调里**所有** repo 都必须用回调传入的 tx 构造；用外层 conn 会撞
-            // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-            const result = await baseline.writeGap({ checkpointRepo: new SqliteMessageCheckpointRepository(tx), scan, signal: scope?.signal });
+        await this.repos.execute(async (tx) => {
+            // 事务回调里**所有** repo 都必须经回调传入的 tx 取件（tx.get）；用外层
+            // this.repos.get 会撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
+            const result = await baseline.writeGap({ checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan, signal: scope?.signal });
             if (result.confirmedNoGap) {
-                const kkv = new SqliteSessionKkvRepository(tx);
+                const kkv = tx.get(SqliteSessionKkvRepository);
                 await kkv.set(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
             }
         });

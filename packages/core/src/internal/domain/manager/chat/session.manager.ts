@@ -10,7 +10,6 @@
  */
 
 import { Random } from "@/api/common/random.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
@@ -28,7 +27,6 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
@@ -54,14 +52,15 @@ async function collectSubtreeIds(sessions: SessionRepository, roots: readonly st
  * Session manager; `create` copies project template into session VFS.
  */
 export class DefaultSessionManager {
-    private get conn() { return CoreInternal.get("conn"); }
+    private get repos() { return CoreInternal.get("repos"); }
 
-    /** chat 基础仓储按根连接现造（事务回调内仍用回调给的 tx 现造，红线同款口径）。 */
-    private get projects() { return new SqliteProjectRepository(this.conn); }
+    /** chat 基础仓储经 repos 行按类懒造缓存（事务回调内用回调给的 tx 取件，红线同款口径）。 */
+    private get projects() { return this.repos.get(SqliteProjectRepository); }
 
-    private get sessions() { return new SqliteSessionRepository(this.conn); }
+    private get sessions() { return this.repos.get(SqliteSessionRepository); }
 
-    private get messages() { return new SqliteMessageRepository(this.conn, CoreInternal.get("yieldFn")); }
+    /** 唯一调用是 nextSeq（读 MAX(seq)，不过行解析），repos 取件的 yieldFn 缺省不影响行为。 */
+    private get messages() { return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")); }
 
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
     private get state() { return CoreInternal.get("state"); }
@@ -127,8 +126,8 @@ export class DefaultSessionManager {
         const serialized = serializeSessionAgentConfigForStorage(config);
         if (!serialized.ok) return Result.err(serialized.error);
         const configJson = serialized.value;
-        const createTransaction = this.conn.transaction(async (tx) => {
-            const sessions = new SqliteSessionRepository(tx);
+        const createTransaction = this.repos.execute(async (tx) => {
+            const sessions = tx.get(SqliteSessionRepository);
             const now = Date.now();
             const session: ChatSession = {
                 id: Random.uuid(),
@@ -143,7 +142,7 @@ export class DefaultSessionManager {
                 copySourceSeq: null,
             };
             await sessions.insert(session);
-            await SessionWorkspaceInit.initialize(tx, projectId, session.id, {
+            await CoreInternal.get("sessionWorkspaceInit").initialize(tx, projectId, session.id, {
                 clearCheckpoints: false,
             });
             await sessions.setSessionAgentConfig(session.id, configJson, now);
@@ -208,12 +207,12 @@ export class DefaultSessionManager {
         if (unique.length === 0) return Result.ok(undefined);
         // 事务回调内的域失败走「抛错回滚」；到 helper 边界把**域失败**收进 Err——
         // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码收在
-        // TdbcTransaction.runForResult 内：ErrorGuards.unwrapTxDomainError 沿 cause 链解包，
+        // RepositoryManager.executeForResult 内：ErrorGuards.unwrapTxDomainError 沿 cause 链解包，
         // 过驱动事务边界后 AppError 被包进 TdbcError.cause）。
         // 整树软删事务体，整批成功或整批失败：任一 id 不存在 / 已标记，或树内任一会话
         // 仍处于 starting/running，抛错整体回滚，一个会话都不标记。
-        const marked = await TdbcTransaction.runForResult(this.conn, async (tx) => {
-            const sessions = new SqliteSessionRepository(tx);
+        const marked = await this.repos.executeForResult(async (tx) => {
+            const sessions = tx.get(SqliteSessionRepository);
             const alive = await sessions.countAlive(unique);
             if (alive !== unique.length) {
                 // nm-throw: keep — 事务体契约是「已在事务内」，会话不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改
@@ -221,7 +220,7 @@ export class DefaultSessionManager {
             }
             // 整树展开（不过滤已删行）后一次计数判忙碌；命中再逐树定位第一个生成中（starting/running）的会话 id。
             const treeIds = await collectSubtreeIds(sessions, unique);
-            const runStates = new SqliteSessionRunStateRepository(tx);
+            const runStates = tx.get(SqliteSessionRunStateRepository);
             if (await runStates.countActiveBySessionIds(treeIds) > 0) {
                 let busyId: string | undefined;
                 for (const root of unique) {
@@ -246,9 +245,8 @@ export class DefaultSessionManager {
             for (const id of treeIds) await runStates.deleteBySession(id);
         });
         // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
-        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）；必须传
-        // 根连接——事务连接在提交后失效，任务拿它跑会在驱动层报错。
-        if (marked.ok) Maintenance.schedule(this.conn, "purge-deleted");
+        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）。
+        if (marked.ok) Maintenance.schedule("purge-deleted");
         return marked;
     }
 
@@ -345,7 +343,7 @@ export class DefaultSessionManager {
             return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${id}` }));
         }
         // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（nextSeq - 1，空会话为 0）。
-        // 事务外读：repo 绑根连接 `this.conn`（不是 tx）——在事务回调里用外层 conn
+        // 事务外读：仓储经 repos 绑根连接（不是 tx）——在事务回调里用外层 conn
         // 会撞驱动层 AsyncMutex 不可重入，那是死锁不是报错。
         const boundarySeq = (await this.messages.nextSeq(src.id)) - 1;
         const now = Date.now();
@@ -364,8 +362,8 @@ export class DefaultSessionManager {
         };
         // 占位事务体（**已在事务内**）：insert `copying` 占位 + 继承源会话
         // agent_config_json（v2 后 agentId 必填，源不会是 NULL）。
-        const copyTransaction = this.conn.transaction(async (tx) => {
-            const sessions = new SqliteSessionRepository(tx);
+        const copyTransaction = this.repos.execute(async (tx) => {
+            const sessions = tx.get(SqliteSessionRepository);
             await sessions.insert(placeholder);
             // agent_config_json：继承源会话配置（v2 后 agentId 必填，源不会是 NULL）。
             const sourceAgentConfigJson = await sessions.getSessionAgentConfig(src.id);

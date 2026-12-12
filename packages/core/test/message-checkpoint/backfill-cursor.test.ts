@@ -11,7 +11,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  createBackfillBaselineOps, type BackfillShortCircuitDecision  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  BackfillBaselineOps, type BackfillShortCircuitDecision  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
@@ -94,7 +94,7 @@ function makeDecideHarness(options: {
 
 async function decide(h: DecideHarness): Promise<BackfillShortCircuitDecision> {
     // decide 不消费 entryRepo，给个空壳满足 deps 形状即可。
-    return createBackfillBaselineOps({ entryRepo: {} as VfsEntryRepository, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }).decideShortCircuit();
+    return new BackfillBaselineOps({ entryRepo: {} as VfsEntryRepository, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }).decideShortCircuit();
 }
 
 describe("createBackfillBaselineOps.decideShortCircuit（决策矩阵）", () => {

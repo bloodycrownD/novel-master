@@ -1,0 +1,130 @@
+/**
+ * 事务入口 RepositoryManager 逻辑测试（对象装配方案红线「管理器不碰连接」，事务入口
+ * 迁移六片）：同一事务里两次 get 同类同实例、提交后外面读到完整数据、回滚后数据不变、
+ * 回调里再写 execute 在类型上写不出来（@ts-expect-error 证明）、换代后事务外 get 拿到
+ * 新连接上的仓储。真实 better-sqlite3 内存库 + bootstrap 建表，走 freshCore 装代、
+ * getInternalRow 取内部行（与生产装配同构）。
+ *
+ * @module test/infra/tdbc/repository-manager
+ */
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
+import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
+
+/** 独立内存库（每次 open 一个新库）+ bootstrap 建全表。 */
+const openMemoryDb = async (): Promise<TdbcConnection> => {
+    const opened = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
+    await NovelMasterBootstrap.init(opened);
+    return opened;
+};
+
+let conn: TdbcConnection;
+/** 换代用例的两个库：gen-a 落 A 库、gen-b 落 B 库，库间互不可见。 */
+let connA: TdbcConnection;
+let connB: TdbcConnection;
+
+before(async () => {
+    BetterSqlite3Register.register();
+    conn = await openMemoryDb();
+    connA = await openMemoryDb();
+    connB = await openMemoryDb();
+    // 主代：下面除换代用例外都经内部行 repos 用这一代。
+    freshCore(conn);
+});
+
+after(async () => {
+    await conn.close();
+    await connA.close();
+    await connB.close();
+});
+
+describe("RepositoryManager", () => {
+    it("同一事务里两次 get 同一个仓储类拿到同一个实例", async () => {
+        const repos = getInternalRow("repos");
+        await repos.execute(async tx => {
+            assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
+        });
+    });
+
+    it("事务外两次 get 同一个仓储类拿到同一个实例（懒造并缓存）", () => {
+        const repos = getInternalRow("repos");
+        assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
+    });
+
+    it("事务提交后外面看不到半截数据", async () => {
+        const repos = getInternalRow("repos");
+        const now = Date.now();
+        await repos.execute(async tx => {
+            const projects = tx.get(SqliteProjectRepository);
+            await projects.insert({ id: "commit-p1", name: "一", createdAtMs: now, updatedAtMs: now });
+            await projects.insert({ id: "commit-p2", name: "二", createdAtMs: now, updatedAtMs: now });
+        });
+        // 提交后外面读：两条完整入库，不存在只落了第一条的半截状态。
+        const ids = (await repos.get(SqliteProjectRepository).list()).map(p => p.id);
+        assert.ok(ids.includes("commit-p1"));
+        assert.ok(ids.includes("commit-p2"));
+    });
+
+    it("回滚后数据不变", async () => {
+        const repos = getInternalRow("repos");
+        const now = Date.now();
+        // 事务回调内的已知失败走抛错回滚（transaction-helper.ts 口径），executeForResult 收进 Err。
+        const result = await repos.executeForResult(async tx => {
+            await tx.get(SqliteProjectRepository).insert({ id: "rollback-p", name: "半截", createdAtMs: now, updatedAtMs: now });
+            throw new AppError("CHAT_NOT_FOUND", { kind: "project", id: "rollback-p" });
+        });
+        assert.ok(!result.ok);
+        assert.strictEqual(result.error.key, "CHAT_NOT_FOUND");
+        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "rollback-p"));
+    });
+
+    it("回调里再写 execute 在类型上写不出来（@ts-expect-error 证明）", () => {
+        assert.ok(typeof (async (repos: TxRepositories) => {
+            // @ts-expect-error — TxRepositories 只有 get：回调里想再开一层事务在类型上写不出来
+            await repos.execute(async () => undefined);
+        }) === "function");
+    });
+
+    it("带其余构造参数的 get：参数原样传给仓储，每次现造不缓存", async () => {
+        const repos = getInternalRow("repos");
+        const yieldFn = async () => undefined;
+        const withYield = repos.get(SqliteMessageRepository, yieldFn);
+        const again = repos.get(SqliteMessageRepository, yieldFn);
+        assert.notStrictEqual(again, withYield);
+        assert.strictEqual(repos.get(SqliteMessageRepository), repos.get(SqliteMessageRepository));
+        assert.strictEqual((withYield as unknown as { yieldFn?: unknown }).yieldFn, yieldFn);
+        assert.strictEqual((again as unknown as { yieldFn?: unknown }).yieldFn, yieldFn);
+        assert.strictEqual((repos.get(SqliteMessageRepository) as unknown as { yieldFn?: unknown }).yieldFn, undefined);
+    });
+
+    it("换代后事务外 get 拿到的是新连接上的仓储", async () => {
+        const now = Date.now();
+        freshCore(connA);
+        // 直接 new（绕开行缓存），单独验类内的连接代际校验：换代不换实例时 get 也要重造。
+        const manager = new RepositoryManager();
+        const first = manager.get(SqliteProjectRepository);
+        await first.insert({ id: "gen-a", name: "A代", createdAtMs: now, updatedAtMs: now });
+
+        freshCore(connB);
+        const second = manager.get(SqliteProjectRepository);
+        assert.notStrictEqual(second, first);
+        await second.insert({ id: "gen-b", name: "B代", createdAtMs: now, updatedAtMs: now });
+
+        const listB = await manager.get(SqliteProjectRepository).list();
+        assert.ok(listB.some(p => p.id === "gen-b"));
+        assert.ok(!listB.some(p => p.id === "gen-a"));
+        const listA = await first.list();
+        assert.ok(listA.some(p => p.id === "gen-a"));
+        assert.ok(!listA.some(p => p.id === "gen-b"));
+    });
+});

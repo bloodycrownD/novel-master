@@ -32,24 +32,28 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
 import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
 /**
  * version-cleanup 任务（原 createVersionCleanupTask 工厂补成类，对象装配
  * 红线「不许工厂函数造对象」）：保留上限 run 时每次现读（见模块头注释）。
+ * 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。
  */
 export class VersionCleanupTask implements MaintenanceTask {
     readonly id = "version-cleanup" as const;
 
-    async run({ conn, batchBudget, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
+    private get repos() { return CoreInternal.get("repos"); }
+
+    async run({ batchBudget, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
         // 保留上限现读（原装配点注入的「读偏好 + parse」口径逐字内联，novel-master-bootstrap
         // 装配段同款）：偏好值落在 nm-preferences KKV 模块，直读仓储（未设置即 null →
         // undefined）——与偏好管理器 getPreference 同一存储同一口径。
-        const entry = await new SqliteKkvRepository(conn).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+        const entry = await this.repos.get(SqliteKkvRepository).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
         const limit = VfsVersionRetention.parse(entry == null ? undefined : entry.value);
-        const entryRepo = new SqliteVfsEntryRepository(conn);
-        const revisionRepo: VfsRevisionRepository = new SqliteVfsRevisionRepository(conn);
-        const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
+        const entryRepo = this.repos.get(SqliteVfsEntryRepository);
+        const revisionRepo: VfsRevisionRepository = this.repos.get(SqliteVfsRevisionRepository);
+        const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
         const [currentVersions, referencedVersions, rows] = await Promise.all([
             // 当前版本集合 = 全部 file entry 的 head_version（0 = 尚无版本，不入集合）。
             // 读失败按任务失败收场（runAllAtStartup / schedule 的吞错通道兜住），
@@ -76,8 +80,8 @@ export class VersionCleanupTask implements MaintenanceTask {
         for (let offset = 0; offset < victims.length; offset += batchBudget) {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
-            await conn.transaction(async (tx) => {
-                await new SqliteVfsRevisionRepository(tx).deleteByVersions(chunk);
+            await this.repos.execute(async (tx) => {
+                await tx.get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
             });
             purged += chunk.length;
             batch += 1;

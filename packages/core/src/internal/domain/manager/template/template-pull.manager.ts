@@ -18,17 +18,17 @@ import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session
  * Default template pull: replace session subtree from project template.
  */
 export class DefaultTemplatePullService {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：conn 行间取。 */
-    private get conn() { return CoreInternal.get("conn"); }
+    /** 依赖构造参数改取值属性（对象装配拍板②）：开事务与取仓储经内部行 repos（红线「管理器不碰连接」）。 */
+    private get repos() { return CoreInternal.get("repos"); }
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        const sessions = new SqliteSessionRepository(this.conn);
+        const sessions = this.repos.get(SqliteSessionRepository);
         const session = await sessions.findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        await this.conn.transaction(async (tx) => {
+        await this.repos.execute(async (tx) => {
             await CoreInternal.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
                 clearCheckpoints: true,
             });
@@ -36,7 +36,7 @@ export class DefaultTemplatePullService {
         // 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的旧 blob
         // 交 blob-gc，被替换路径挤出的无引用旧版本交 version-cleanup（pull 的
         // deleteData 已按会话前缀删过 revision，这里是兜底与 entry 挤出版本的收口）。
-        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
+        Maintenance.schedule("blob-gc", "version-cleanup");
         // 模板拉取是 session scope 的整树覆盖（文件正文/路径树/规则快照全变），
         // 与角色卡 / ZIP 导入同族，必须对齐 prompt 缓存：rule_snapshot + file_cache
         // 两域清空 + 失效 prompt token cache + toolUseCount 哨兵。
@@ -51,16 +51,16 @@ export class DefaultTemplatePullService {
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
         // 推送与拉取同一套校验/事务/GC 骨架，只是方向对调（session → project）。
-        const sessions = new SqliteSessionRepository(this.conn);
+        const sessions = this.repos.get(SqliteSessionRepository);
         const session = await sessions.findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        await this.conn.transaction(async (tx) => {
+        await this.repos.execute(async (tx) => {
             await CoreInternal.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
         });
         // 提交后安排清理（安排点①：push 的 replaceSubtree 同款）。
-        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
+        Maintenance.schedule("blob-gc", "version-cleanup");
         return Result.ok(undefined);
     }
 }

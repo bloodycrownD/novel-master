@@ -132,7 +132,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
         // entry 不存在（路径从未落过 entry 行）=「当时无文件」语义（S-4 同构）：
         // 回补 deleted 墓碑占位，restore 链据此走 deleteIfLive。目标版本按全局发号续号。
         const targetVersion = (await revisions.selectMaxVersion()) + 1;
-        const backfilled = unwrap(await BackfillMissingRevision.backfillIfNeeded({ revisionRepo: revisions, entryRepo: entries, logicalPath: ghostPath, targetVersion }));
+        const backfilled = unwrap(await new BackfillMissingRevision().backfillIfNeeded({ revisionRepo: revisions, entryRepo: entries, logicalPath: ghostPath, targetVersion }));
 
         assert.equal(backfilled, true);
         const rows = await ctx.conn.query<{ status: string }>(
@@ -307,7 +307,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
             [`${wp}/exists.md`],
         );
 
-        const backfilled = unwrap(await BackfillMissingRevision.backfillIfNeeded({ revisionRepo: revisions, entryRepo: entries, logicalPath: `${wp}/exists.md`, targetVersion: headVersion }));
+        const backfilled = unwrap(await new BackfillMissingRevision().backfillIfNeeded({ revisionRepo: revisions, entryRepo: entries, logicalPath: `${wp}/exists.md`, targetVersion: headVersion }));
 
         assert.equal(backfilled, false);
         const after = await ctx.conn.query<{ version: number }>(

@@ -12,7 +12,7 @@ import type {ExecuteSessionUserVfsOpOptions, SessionRenameFileParams, SessionSav
 
 export class UserVfsTurnManager implements UserVfsTurnService {
     private get userVfsTurnRepo() { return Services.get('userVfsTurnRepo'); }
-    private get projectComposerStatus() { return Services.get('projectComposerStatus'); }
+    private get projectComposerStatusManager() { return Services.get('projectComposerStatusManager'); }
     private get annotateDraftRepo() { return Services.get('annotateDraftRepo'); }
 
     /**
@@ -38,7 +38,7 @@ export class UserVfsTurnManager implements UserVfsTurnService {
     /** 批次结束后补一次状态条投影（仅 annotate，无净 diff）。 */
     // nm-style: keep-public — 同批注草稿投影单点；内联会把 compose 状态条刷新散进各编排口
     async refreshComposerStatus(sessionId: string): Promise<void> {
-        const attachments = await this.projectComposerStatus.forSession(sessionId);
+        const attachments = await this.projectComposerStatusManager.forSession(sessionId);
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments, annotateDraft: this.annotateDraftRepo});
     }
 

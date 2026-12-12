@@ -40,15 +40,6 @@ export interface MessageRollbackServiceOptions {
  */
 export class DefaultMessageRollbackService {
     /**
-   * 根连接。
-   *
-   * nm-style: keep-local — 对象装配拍板②点名的依赖取值属性形态：依赖在类内部、用的时候才取（方案核心代码示例逐字形态），不内联成调用点直取。
-   */
-    private get conn() {
-        return CoreInternal.get("conn");
-    }
-
-    /**
    * session-fs 回滚链装配项（登记表 sessionFsOptions 条目；未装 = 现状行为）。
    *
    * nm-style: keep-local — 对象装配拍板②点名的依赖取值属性形态（方案核心代码示例逐字形态）；probe 经它派生，不内联成调用点直取。
@@ -90,7 +81,7 @@ export class DefaultMessageRollbackService {
         // checkpoint-record-gc。fire-and-forget：不 await、不阻塞
         // rollbackToMessage resolve；放在失效 await 之后排队，避免清理先占连接把
         // 失效挂点挡在后面。
-        Maintenance.schedule(this.conn, "version-cleanup", "checkpoint-record-gc");
+        Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
         const probe = this.sessionFsOptions?.probe;
         if (probe != null) {
             probe("rollback.done", { sessionId });

@@ -105,6 +105,7 @@ import { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.servic
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
+import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import type { RegistryRow } from "@/api/common/registry/registry.port.js";
 import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "./core-set.port.js";
 
@@ -401,4 +402,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     sessionDataPurge: () => new SessionDataPurge(),
     sessionWorkspaceInit: () => new SessionWorkspaceInit(),
     sessionWorkspacePush: () => new SessionWorkspacePush(),
+
+    // 内部行（方案红线「管理器不碰连接」，事务入口迁移六片）：事务入口 RepositoryManager
+    //（项目删除方案 §1 定稿写法，构造改对象装配拍板②的零参取值属性形态）——管理器开事务
+    // 经 execute / executeForResult，事务外取仓储经 get；事务回调里只许用回调给的 tx 取件，
+    // 事务外那套取件口记下造它时的连接，换代后 get 发现连接换了整批重造。
+    repos: () => new RepositoryManager(),
 };

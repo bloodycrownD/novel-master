@@ -9,7 +9,7 @@
  * @module domain/manager/template/push-session-workspace
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -22,16 +22,16 @@ export class SessionWorkspacePush {
     /**
    * 用当前 session 工作区整树覆盖 project 模板（文件 + workplace 规则）。
    */
-    async push(tx: TdbcConnection, projectId: string, sessionId: string): Promise<void> {
-        const vfs = new SqliteVfsEntryRepository(tx);
-        const revisions = new SqliteVfsRevisionRepository(tx);
-        const worktree = new SqliteWorkplaceRepository(tx);
+    async push(tx: TxRepositories, projectId: string, sessionId: string): Promise<void> {
+        const vfs = tx.get(SqliteVfsEntryRepository);
+        const revisions = tx.get(SqliteVfsRevisionRepository);
+        const worktree = tx.get(SqliteWorkplaceRepository);
         const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         const toRoot = VfsRoots.projectWorkplace(projectId);
         // 统一路径模型：同树前缀替换，规则表同树前缀复制。
         await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
             revisions,
-            contentStore: new SqliteVfsContentStore(tx),
+            contentStore: tx.get(SqliteVfsContentStore),
         });
         await worktree.copyRules(fromRoot, toRoot);
     }

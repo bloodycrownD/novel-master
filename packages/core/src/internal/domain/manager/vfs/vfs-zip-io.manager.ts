@@ -89,10 +89,11 @@ export class VfsZipIoManager {
     private readonly testHook?: VfsZipImportTestHook;
     private readonly backfillBaseline: boolean;
 
-    // 对象装配拍板②：依赖在类内部、用的时候才取——连接与会话 KKV 经 CoreInternal
-    // 取当代登记表条目/内部行，仓储按当代连接现造（不存和某一代绑定的实例）。
-    private get conn() { return CoreInternal.get("conn"); }
-    private get repo(): VfsEntryRepository { return new SqliteVfsEntryRepository(this.conn); }
+    // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
+    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
+    // 内部行（不存和某一代绑定的实例）。
+    private get repos() { return CoreInternal.get("repos"); }
+    private get repo(): VfsEntryRepository { return this.repos.get(SqliteVfsEntryRepository); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     constructor(options: VfsZipIoManagerOptions = {}) {
@@ -197,8 +198,8 @@ export class VfsZipIoManager {
 
         // 段 B0（独立短事务）：删旧子树 + 目标目录行 + 全部显式目录行。
         try {
-            await this.conn.transaction(async (tx) => {
-                const repoTx = new SqliteVfsEntryRepository(tx);
+            await this.repos.execute(async (tx) => {
+                const repoTx = tx.get(SqliteVfsEntryRepository);
                 this.testHook?.onBeforeDeletePrefix?.();
                 await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
                 // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在
@@ -220,7 +221,7 @@ export class VfsZipIoManager {
         // 段 B0 提交后安排清理（§3.5 安排点①，replaceSubtree 替换链）：被替换掉的
         // 旧 blob 交 blob-gc 兜底回收，被替换路径挤出的无引用旧版本交 version-cleanup
         // 现算回收（blob 行的即时递减由触发器接管）。
-        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
+        Maintenance.schedule("blob-gc", "version-cleanup");
 
         // 段 B1..Bk：每片 ≤200 个文件的独立短事务，片大小按上一片实测耗时自适应（预算 50ms）。
         // 补偿挂在**片失败的内层**——测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
@@ -237,14 +238,14 @@ export class VfsZipIoManager {
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
             let shardViaFastPath = false;
             try {
-                await this.conn.transaction(async (tx) => {
-                    const repoTx = new SqliteVfsEntryRepository(tx);
-                    const revisionTx = new SqliteVfsRevisionRepository(tx);
+                await this.repos.execute(async (tx) => {
+                    const repoTx = tx.get(SqliteVfsEntryRepository);
+                    const revisionTx = tx.get(SqliteVfsRevisionRepository);
                     if (!slowShard) {
                         const fast = await LiveHeadRevisionSeeder.insertFreshFilesBatch({
                             entryRepo: repoTx,
                             revisionRepo: revisionTx,
-                            contentStore: new SqliteVfsContentStore(tx),
+                            contentStore: tx.get(SqliteVfsContentStore),
                             targetDir: directoryPath,
                             files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                             source: "import",
@@ -279,8 +280,8 @@ export class VfsZipIoManager {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
                 // 整体吞错只记 warn——补偿失败不掩盖主错误；半途版本行的回收交 version-cleanup。
                 try {
-                    await this.conn.transaction(async (tx) => {
-                        await VfsTreeCopy.deletePrefix(new SqliteVfsEntryRepository(tx), directoryPath);
+                    await this.repos.execute(async (tx) => {
+                        await VfsTreeCopy.deletePrefix(tx.get(SqliteVfsEntryRepository), directoryPath);
                     });
                 } catch (compensateError) {
                     log.warn("import compensation failed", { error: compensateError });
@@ -300,12 +301,12 @@ export class VfsZipIoManager {
         // 调用时从库里现扫（`listDirectoryPathsUnderPrefix`）；独立事务看不到
         // 未提交行 ⇒ 放进某一片会漏补后续片造出的目录。
         try {
-            await this.conn.transaction(async (tx) => {
+            await this.repos.execute(async (tx) => {
                 await ImportDirRuleEnsurer.ensure({
-                    vfsRepo: new SqliteVfsEntryRepository(tx),
-                    // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层 this.conn 会
+                    vfsRepo: tx.get(SqliteVfsEntryRepository),
+                    // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会
                     // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-                    workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : new SqliteWorkplaceRepository(tx),
+                    workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : tx.get(SqliteWorkplaceRepository),
                     directoryPath,
                 });
             });
@@ -320,14 +321,14 @@ export class VfsZipIoManager {
         // 「消息数 × 文件数」的行插塞进同一条写事务。
         if (this.backfillBaseline && session != null) {
             try {
-                await this.conn.transaction(async (tx) => {
+                await this.repos.execute(async (tx) => {
                     // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
                     // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
                     await new BackfillBaselineOps({
-                        entryRepo: new SqliteVfsEntryRepository(tx),
-                        messageRepo: new SqliteMessageRepository(tx),
-                        checkpointRepo: new SqliteMessageCheckpointRepository(tx),
-                        sessionKkv: new SqliteSessionKkvRepository(tx),
+                        entryRepo: tx.get(SqliteVfsEntryRepository),
+                        messageRepo: tx.get(SqliteMessageRepository),
+                        checkpointRepo: tx.get(SqliteMessageCheckpointRepository),
+                        sessionKkv: tx.get(SqliteSessionKkvRepository),
                         projectId: session.projectId,
                         sessionId: session.sessionId,
                     }).backfill();
@@ -370,7 +371,7 @@ export class VfsZipIoManager {
         if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
             let projectName: string | null = null;
             try {
-                projectName = (await new SqliteProjectRepository(this.conn).findById(projectId))?.name ?? null;
+                projectName = (await this.repos.get(SqliteProjectRepository).findById(projectId))?.name ?? null;
             } catch {
                 projectName = null;
             }

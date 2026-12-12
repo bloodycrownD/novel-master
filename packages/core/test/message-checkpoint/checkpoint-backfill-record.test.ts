@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  createBackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  BackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -26,7 +26,7 @@ after(async () => {
 });
 
 function backfillOps(pid: string, sid: string) {
-    return createBackfillBaselineOps({
+    return new BackfillBaselineOps({
         entryRepo: db.entryRepo,
         messageRepo: new SqliteMessageRepository(db.conn),
         checkpointRepo: db.checkpointRepo,

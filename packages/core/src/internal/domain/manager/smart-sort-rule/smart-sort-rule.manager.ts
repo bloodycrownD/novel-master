@@ -6,7 +6,6 @@
  * @module domain/manager/smart-sort-rule/smart-sort-rule.manager
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Errors } from "@/api/common/errors.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -44,52 +43,27 @@ interface SmartSortBuiltinSeedRow {
 
 /** Smart sort rule manager backed by the smart_sort_rule table. */
 export class SmartSortRuleManager {
-    /** 根连接：多语句写入口用它开事务（**单语句入口不开**）。 */
-    private get conn() { return CoreInternal.get("conn"); }
+    /** 事务入口（红线「管理器不碰连接」）：开事务经 execute，取仓储经 get。 */
+    private get repos() { return CoreInternal.get("repos"); }
 
     /** resetDefaults 重灌用的内置 seed 行（对象装配拍板②：构造实参改取值属性，常量本体逐字同源）。 */
     private get builtinSeed(): readonly SmartSortBuiltinSeedRow[] { return BUILTIN_SMART_SORT_RULE_ROWS; }
 
     /**
-   * 绑**根连接**的仓储记忆化单例。
-   *
-   * 仓储每次现造都 new 一个 `SqliteSmartSortRuleRepository`，而后者
-   * 持有一份自己的 `SqlTemplateParser`（`SqliteSmartSortRuleRepository` 内的
-   * `private readonly parser`）——parser 的 `astCache`
-   * （`infra/sql-template/parser.ts`）是**实例级**的，每次 new 就是一份空缓存，
-   * `listOrdered` / `find` / `insert` / `update` 各自重新词法扫一遍模板。
-   * 不记忆化的话，`this.rules()` 每次都 new 会把既有缓存抵消掉。
-   *
-   * 根连接是长寿命的（行实例整个生命周期不变——本管理器随 smartSortRule 行
-   * 一代一套），所以根连接上记忆化**零行为变化**：仓储无 per-call 可变状态，
-   * 纯委托给 conn。
-   */
-    private rootRules: SmartSortRuleRepository | null = null;
-
-    /**
    * 取「当前连接上的」仓储。**全类唯一的仓储取得口**。
    *
-   * 跨 ≥2 次 repo 写调用的逻辑动作必须包一条 `conn.transaction`，且事务回调内
-   * 一律 `this.rules(tx)`——绝不裸调 `this.rules()`（那拿的是根连接，会死锁）。
-   * 单语句入口不开事务。
+   * 记忆化由 `RepositoryManager` 的事务外取件口按连接承担（记下造那套取件口用的
+   * 连接，get 发现连接换了整批重造）：仓储每次现造都 new 一个
+   * `SqliteSmartSortRuleRepository`，而后者持有一份自己的 `SqlTemplateParser`
+   * （`astCache`，`infra/sql-template/parser.ts`）——parser 的缓存是**实例级**的，
+   * 不记忆化的话 `this.rules()` 每次都 new 会把既有缓存抵消掉。
    *
-   * ⚠️ **硬约束**：事务回调内只能用回调传入的 `tx` 句柄现造仓储。
-   * 事务内经**根连接**写会撞驱动的 `AsyncMutex` 不可重入
-   * （better-sqlite3 的 `transaction()` 在整个 async 回调期间持锁），
-   * 故障形态是**永久挂起**而不是变红。全类仓储一律经本方法取得。
-   *
-   * ⚠️ **事务内必须现造、绝不记忆化**：`tx` 句柄每条事务都是新的，记忆化它
-   * 会让下一条事务拿到上一条已提交的 `tx`（事务内经它写会撞驱动的
-   * `AsyncMutex` 不可重入，故障形态是**永久挂起**而不是变红）。所以记忆化只
-   * 对「默认参数 = 根连接」这一条分支生效。
+   * 跨 ≥2 次 repo 写调用的逻辑动作必须包一条 `this.repos.execute`，且事务回调内
+   * 一律 `tx.get(SqliteSmartSortRuleRepository)`——绝不裸调 `this.repos.get`（那拿的是
+   * 外连接，会死锁）。单语句入口不开事务。
    */
-    private rules(conn: TdbcConnection = this.conn): SmartSortRuleRepository {
-        if (conn !== this.conn) {
-            // 事务句柄：现造，用完即弃（见上方 ⚠️）。
-            return new SqliteSmartSortRuleRepository(conn);
-        }
-        this.rootRules ??= new SqliteSmartSortRuleRepository(conn);
-        return this.rootRules;
+    private rules(): SmartSortRuleRepository {
+        return this.repos.get(SqliteSmartSortRuleRepository);
     }
 
     async listRules(): Promise<SmartSortRule[]> {
@@ -180,12 +154,12 @@ export class SmartSortRuleManager {
             }
         }
         // 逐条 delete 包一条事务：中途失败不留半删状态。
-        // ⚠️ 事务内一律 `this.rules(tx)`——经根连接写会撞 AsyncMutex 不可重入（挂起）。
+        // ⚠️ 事务内一律 `tx.get(SqliteSmartSortRuleRepository)`——经根连接写会撞 AsyncMutex 不可重入（挂起）。
         if (ruleIds.length === 0) {
             return Result.ok(undefined);
         }
-        await this.conn.transaction(async (tx) => {
-            const rules = this.rules(tx);
+        await this.repos.execute(async (tx) => {
+            const rules = tx.get(SqliteSmartSortRuleRepository);
             for (const ruleId of ruleIds) {
                 await rules.delete(ruleId);
             }
@@ -218,8 +192,8 @@ export class SmartSortRuleManager {
         // ⚠️ 这里**内联** find+update 而不调 `this.setEnabled`：后者内部走
         // `this.rules()` 拿的是**根连接**，在事务回调里经根连接写会撞 AsyncMutex
         // 不可重入 ⇒ 永久挂起（死锁），不是「事务外写、等于没包」。
-        await this.conn.transaction(async (tx) => {
-            const rules = this.rules(tx);
+        await this.repos.execute(async (tx) => {
+            const rules = tx.get(SqliteSmartSortRuleRepository);
             for (const ruleId of ruleIds) {
                 const existing = await rules.find(ruleId);
                 if (existing == null) {
@@ -263,8 +237,8 @@ export class SmartSortRuleManager {
             ids.splice(target, 0, ruleId);
             // 幂等 move 的守卫（target === from 时不发任何写）不变；事务内只做 renumber
             // + 返回值所需的 listOrdered（返回「调完 renumber 后的有序列表」语义不变式）。
-            return this.conn.transaction(async (tx) => {
-                const rules = this.rules(tx);
+            return this.repos.execute(async (tx) => {
+                const rules = tx.get(SqliteSmartSortRuleRepository);
                 await this.renumber(rules, snapshot, ids);
                 return Result.ok(await rules.listOrdered());
             });
@@ -284,8 +258,8 @@ export class SmartSortRuleManager {
         if (orderedIds.length !== existingIds.size || [...orderedIds].some((id) => !existingIds.has(id))) {
             return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: "orderedIds must cover exactly the full rule set" }));
         }
-        return this.conn.transaction(async (tx) => {
-            const rules = this.rules(tx);
+        return this.repos.execute(async (tx) => {
+            const rules = tx.get(SqliteSmartSortRuleRepository);
             await this.renumber(rules, snapshot, orderedIds);
             return Result.ok(await rules.listOrdered());
         });
@@ -311,8 +285,8 @@ export class SmartSortRuleManager {
         // 校验段**保持在事务外**（读多写零；放进事务只会多持锁，且撞号防御的位置不变）。
         // ⚠️ 替换式语义要求原子：deleteAll + N 条 insert 必须同生共死——
         // 旧形态中途失败 ⇒ 用户**全部**规则已被抹掉且不回滚，排序静默退化为自然序。
-        return this.conn.transaction(async (tx) => {
-            const rules = this.rules(tx);
+        return this.repos.execute(async (tx) => {
+            const rules = tx.get(SqliteSmartSortRuleRepository);
             await rules.deleteAll();
             for (const entity of entities) {
                 await rules.insert(entity);
@@ -333,8 +307,8 @@ export class SmartSortRuleManager {
         // 「builtin 已删但没重灌」的残局。
         // 注：service 层用的是**普通 INSERT**（不是 bootstrap 的 INSERT OR IGNORE），
         // 所以失败即回滚后不会出现「内置规则永久缺失」。
-        await this.conn.transaction(async (tx) => {
-            const rules = this.rules(tx);
+        await this.repos.execute(async (tx) => {
+            const rules = tx.get(SqliteSmartSortRuleRepository);
             for (const rule of snapshot) {
                 if (SmartSortRule.isBuiltinId(rule.ruleId)) {
                     await rules.delete(rule.ruleId);

@@ -18,19 +18,19 @@ import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import {Services} from '@/lib/service/registry';
 import {LogExport} from './log-export';
-import {BACKUP_RUN_ID} from './db-backup.service';
+import {BACKUP_RUN_ID} from '@/lib/manager/db-backup.manager';
 import type {StorageService, LogExport as LogExportPort} from '../port/storage.port';
 import type {DbBackupService} from '../port/db-backup.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+类型族形态），registry 是唯一调用方
-/** 存储维护服务：备份域委托登记行 dbBackup，数据清理/采样/取消住本类；依赖全部为取值属性（每代经登记表现取，不存字段）。 */
+/** 存储维护服务：备份域委托管理器行 dbBackupManager，数据清理/采样/取消住本类；依赖全部为取值属性（每代经登记表现取，不存字段）。 */
 export class DefaultStorageService implements StorageService {
     private get conn() { return Services.get('conn'); }
     private get maintenanceRepo() { return Services.get('maintenanceRepo'); }
     private get fileIoRepo() { return Services.get('fileIoRepo'); }
 
-    /** 备份域：登记行 dbBackup 现取（每代一份 DefaultDbBackupService）。 */
-    get backup(): DbBackupService { return Services.get('dbBackup'); }
+    /** 备份域：管理器行 dbBackupManager 现取（备份逻辑本体住 DbBackupManager，服务互调整改②：dbBackup 行改薄壳后服务不再取服务行）。 */
+    get backup(): DbBackupService { return Services.get('dbBackupManager'); }
     /** 日志导出域子件：LogExport 无内存状态，现取现用。 */
     get logExport(): LogExportPort { return new LogExport(); }
 

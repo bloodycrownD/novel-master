@@ -226,6 +226,17 @@ export class SqliteSessionKkvRepository implements SessionKkvRepository {
         await TdbcTemplate.execute(this.conn, this.parser, FileCacheSql.deleteEntriesBySession, { sessionId });
     }
 
+    /**
+   * 回收无引用的 `session_file_cache_blob` 行（语句单点 FileCacheSql.deleteOrphanBlobs，
+   * 手动数据清理链与 file-cache-gc 任务共用）。引用集 = `session_file_cache_entry`
+   * 全表（所有会话的引用行），不得缩成单会话——clearDomain/delete 只删本会话引用行，
+   * 其他会话可能仍共享同一 blob。
+   */
+    async deleteOrphanBlobs(): Promise<number> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, FileCacheSql.deleteOrphanBlobs, {});
+        return result.changes;
+    }
+
     async listKeys(sessionId: string, domain: string): Promise<string[]> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             // 键集合口径不变：键名即 `{status}:{path}`。退化路径（codec null）

@@ -25,13 +25,13 @@ import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vf
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 
-/** fork 状态机（根连接 + 根连接会话/消息仓储：校验与上界读在事务外，依赖取值属性按连接现造）。 */
+/** fork 状态机（repos 行 + 事务外仓储：校验与上界读在事务外，依赖经取值属性取）。 */
 export class MessageForkOps {
-    private get conn() { return CoreInternal.get("conn"); }
+    private get repos() { return CoreInternal.get("repos"); }
 
-    private get sessions() { return new SqliteSessionRepository(this.conn); }
+    private get sessions() { return this.repos.get(SqliteSessionRepository); }
 
-    private get messages() { return new SqliteMessageRepository(this.conn, CoreInternal.get("yieldFn")); }
+    private get messages() { return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")); }
 
     private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
 
@@ -43,7 +43,6 @@ export class MessageForkOps {
      */
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<ChatSession>> {
         const { sessionId, upToMessageId, hooks } = params;
-        const conn = this.conn;
         const sessions = this.sessions;
         const messages = this.messages;
         const source = await sessions.findById(sessionId);
@@ -87,9 +86,9 @@ export class MessageForkOps {
             }
         }
         const forkTitle = `${forkBaseTitle}_ckpt_${maxForkIndex + 1}`;
-        const forkTransaction = conn.transaction(async (tx) => {
-            const txSessions = new SqliteSessionRepository(tx);
-            const txVfs = new SqliteVfsEntryRepository(tx);
+        const forkTransaction = this.repos.execute(async (tx) => {
+            const txSessions = tx.get(SqliteSessionRepository);
+            const txVfs = tx.get(SqliteVfsEntryRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: ChatMessageData[] = all;
@@ -118,7 +117,7 @@ export class MessageForkOps {
             }
             // 事务边界（平台协议例外）：VFS 复制与批量写入的中断/失败都必须抛错，
             // 才能让驱动整体回滚——直接 return Outcome 会 commit 半写 fork。
-            const copyOptions = { contentStore: new SqliteVfsContentStore(tx), hooks };
+            const copyOptions = { contentStore: tx.get(SqliteVfsContentStore), hooks };
             const vfsCopied = await VfsTreeCopy.copyTree({ repo: txVfs, from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
             if (vfsCopied.kind === "failed") throw vfsCopied.error;
             if (vfsCopied.kind !== "completed") throw AbortError.create();

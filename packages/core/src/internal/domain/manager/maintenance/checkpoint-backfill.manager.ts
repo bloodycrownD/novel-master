@@ -17,18 +17,22 @@ import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/messag
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
 /** checkpoint-backfill 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。 */
 export class CheckpointBackfillTask implements MaintenanceTask {
     readonly id = "checkpoint-backfill" as const;
 
-    async run({ conn, batchBudget }: MaintenanceRunContext): Promise<{ done: boolean }> {
-        const aliveSessions = (await new SqliteSessionRepository(conn).listAlive()).slice(0, batchBudget);
-        const entryRepo = new SqliteVfsEntryRepository(conn);
-        const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
-        const messageRepo = new SqliteMessageRepository(conn);
-        const sessionKkv = new SqliteSessionKkvRepository(conn);
+    /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
+    private get repos() { return CoreInternal.get("repos"); }
+
+    async run({ batchBudget }: MaintenanceRunContext): Promise<{ done: boolean }> {
+        const aliveSessions = (await this.repos.get(SqliteSessionRepository).listAlive()).slice(0, batchBudget);
+        const entryRepo = this.repos.get(SqliteVfsEntryRepository);
+        const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
+        const messageRepo = this.repos.get(SqliteMessageRepository);
+        const sessionKkv = this.repos.get(SqliteSessionKkvRepository);
         for (const session of aliveSessions) {
             // 与 backfillMissingBaselines 同款三段：段 0 短路判定 → 段 1 只读扫描 →
             // 段 2 短事务补写；确认无空窗才写游标，无 live 文件不算确认。
@@ -45,10 +49,10 @@ export class CheckpointBackfillTask implements MaintenanceTask {
             if (scan.gapMessageIds.length === 0 && !scan.confirmedNoGap) {
                 continue;
             }
-            await conn.transaction(async (tx) => {
-                const result = await ops.writeGap({ checkpointRepo: new SqliteMessageCheckpointRepository(tx), scan });
+            await this.repos.execute(async (tx) => {
+                const result = await ops.writeGap({ checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan });
                 if (result.confirmedNoGap) {
-                    await new SqliteSessionKkvRepository(tx).set(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
+                    await tx.get(SqliteSessionKkvRepository).set(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
                 }
             });
         }

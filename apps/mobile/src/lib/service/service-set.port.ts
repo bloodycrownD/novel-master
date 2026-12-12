@@ -5,22 +5,27 @@
  * 这里，不 import 任何单个域服务；跨域依赖类型也经本文件取（§2.1 根枢纽）。
  */
 import type {AgentActivityService, AgentRegistryService, AgentTurnService} from '@novel-master/core/service/agent';
-import type {AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
-import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
-import type {McpConfigService} from '@novel-master/core/service/mcp';
 import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
+import type {AgentRunManager} from '@/lib/manager/agent-run.manager';
+import type {DbBackupManager} from '@/lib/manager/db-backup.manager';
+import type {ManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
+import type {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
 import type {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import type {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
+import type {AnnotateDraftRepo} from '@/lib/repository/annotate-draft/port/annotate-draft.port';
 import type {AppearancePrefPort} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
 import type {ChatRepo} from '@/lib/repository/chat/port/chat.port';
+import type {CloudSyncRepo} from '@/lib/repository/cloud-sync/port/cloud-sync.port';
 import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
+import type {FileHistoryRepo} from '@/lib/repository/file-history/port/file-history.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {MaintenanceRepo} from '@/lib/repository/maintenance/port/maintenance.port';
+import type {McpConfigRepo} from '@/lib/repository/mcp-config/port/mcp-config.port';
 import type {ProjectPort} from '@/lib/repository/project/port/project.port';
 import type {SessionPort} from '@/lib/repository/session/port/session.port';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
@@ -61,7 +66,7 @@ import type {UserVfsTurnService} from './vfs/port/user-vfs-turn.port';
 import type {VfsEntryService} from './vfs/port/vfs-entry.port';
 import type {VfsListService} from './vfs/port/vfs-list.port';
 import type {VfsRepositoryService} from './vfs/port/vfs-repository.port';
-import type {FileHistoryService, FileHistoryServiceDeps} from './files/port/file-history.port';
+import type {FileHistoryService} from './files/port/file-history.port';
 import type {FilesService} from './files/port/files.port';
 import type {VfsMarkdownPreviewEngineService} from './files/port/vfs-markdown-preview-engine.port';
 
@@ -95,6 +100,8 @@ export interface ServiceRows {
     /** Agent 运行态窄出口：界面只读 isActive / subscribe（core agentActivity 常驻行直通，值语义不变）。 */
     readonly agentActivity: Pick<AgentActivityService, 'isActive' | 'subscribe'>;
     readonly dbBackup: DbBackupService;
+    /** 备份管理器（类 DbBackupManager 的实例；备份逻辑本体，dbBackup 行改薄壳转调，storage/cloud-sync 两服务消费，同层依赖整改②）。 */
+    readonly dbBackupManager: DbBackupManager;
     readonly yamlDocumentManager: YamlDocumentManager;
     /** 项目删除流程管理器（类 ProjectLifecycleManager 的实例；repo 依赖经类内取值属性现取，进程级锁 deletingIds 住模块 holder 跨换代保留）。 */
     readonly projectLifecycleManager: ProjectLifecycleManager;
@@ -115,7 +122,9 @@ export interface ServiceRows {
     readonly promptUpgrade: PreciseUpgrade;
     /** 转录引擎退役开关读口：读一次引擎键、丢弃读到的值（impl 文件头历史口径）。 */
     readonly chatTranscriptEngine: ChatTranscriptEngine;
-    /** 手动压缩编排：runCompaction → UI 尾巴（与置位同口径）。 */
+    /** 手动压缩编排管理器（类 ManualCompactionManager 的实例；hooks→Outcome 映射逻辑本体，manualCompaction 行改薄壳转调，chatMessages 行消费，同层依赖整改②）。 */
+    readonly manualCompactionManager: ManualCompactionManager;
+    /** 手动压缩编排：runCompaction → UI 尾巴（与置位同口径；逻辑本体住 manualCompactionManager，同层依赖整改②）。 */
     readonly manualCompaction: ManualCompactionService;
     /** 消息长按回滚唯一通道 + 回滚失败分流三查询（§7.2）。 */
     readonly messageRollback: MessageRollbackService;
@@ -129,6 +138,9 @@ export interface ServiceRows {
     /** 项目侧边栏唯一出口：repo 直用 + core projects.get 薄委托 + forgetSession 闭包；构造期绑定行（spread pick，§3.2 ◆）。 */
     readonly chatProjects: ProjectsService;
     /** Composer 状态条投影：core 单例薄委托（字面量保留，§2.4）。 */
+    /** Composer 状态条投影管理器（类 ProjectComposerStatusManager 的实例；投影编排逻辑本体，projectComposerStatus 行改薄壳转调，vfs/scope 域服务消费，同层依赖整改②）。 */
+    readonly projectComposerStatusManager: ProjectComposerStatusManager;
+    /** Composer 状态条投影：core 单例薄委托（逻辑本体住 projectComposerStatusManager，同层依赖整改②）。 */
     readonly projectComposerStatus: ProjectComposerStatusService;
     /** 持久层项目/会话指针与内存 scope 的调和面。 */
     readonly scope: ScopeService;
@@ -136,7 +148,9 @@ export interface ServiceRows {
     readonly workplaceBlock: WorkplaceBlockService;
     /** 聊天发送编排（core AgentTurnService 接口面）：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经 registry 的 lazySlice 懒载体整体懒解析（撞名键映射 skills←coreSkills、mcp←coreMcp，§3.2，不标 ◆）。 */
     readonly agentTurn: AgentTurnService;
-    /** 跑一轮对话唯一通道：agentTurn 行实例的手机端薄包装（onRunFailed 日志增强；manager 接芯 runAgentTurn 消费，§4.2）；deps 只收 agentTurn 行——行体 pick('agentTurn')（§3.2，不标 ◆）。 */
+    /** 智能体 run 管理器（类 AgentRunManager 的实例；run 本体与 onRunFailed 日志增强逻辑，agentRun 行改薄壳转调，sessionStreamUnitManager 行消费，同层依赖整改②）。 */
+    readonly agentRunManager: AgentRunManager;
+    /** 跑一轮对话唯一通道：逻辑本体住 agentRunManager（onRunFailed 日志增强随逻辑搬入，同层依赖整改②），本行改薄壳转调；manager 接芯 runAgentTurn 消费（§4.2）。 */
     readonly agentRun: AgentRunService;
     // files 域行（W4 批，spec §3.2/§5.2 最终态）：工厂行 + read() 去形参（engine）
     /** 程序化文件操作唯一出口：会话保存 / zip 字节拾取 / VFS 与工作区手机端句柄 / 模板同步两口。 */
@@ -176,20 +190,20 @@ export interface ServiceRows {
     /** 外观偏好仓储类（uiPref 行经类内取值属性现取）。 */
     readonly appearancePref: AppearancePrefPort;
     // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepo 等合计 11 行，行名与 spec §3.2 逐一对照）——
-    /** core annotateDraftService 进程级单例直通（红线 R7 单例语义不变；annotateDraft/projectComposerStatus 两行的核心触点通道）。 */
-    readonly annotateDraftRepo: CoreAnnotateDraftService;
+    /** annotateDraft 仓储（core 常驻行逐成员转调，红线 R7 单例语义住核心行缓存；annotateDraft/projectComposerStatus 两行的核心触点通道）。 */
+    readonly annotateDraftRepo: AnnotateDraftRepo;
     /** core PromptService 模块单例直通（promptPreview/sessionPromptInput 的 R6/R7 核心读口通道）。 */
     readonly promptRepo: typeof import('@novel-master/core/service/prompt').PromptService;
     /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens/promptUpgrade 的计数读口）。 */
     readonly promptUsageRepo: PromptUsageService;
     /** core AgentRegistryService 直通（runtime agentRegistry 条目，行体 pick；agents 行的核心编排通道）。 */
     readonly agentsRepo: AgentRegistryService;
-    /** core CloudSyncService（cloudSyncSeams 条目的 service 面；cloudSync 行的 R12 下沉通道）。 */
-    readonly cloudSyncRepo: CoreCloudSyncService;
-    /** core McpConfigService（mcpConfig seams 的 configService 面；mcp 行的核心触点通道）。 */
-    readonly mcpConfigRepo: McpConfigService;
-    /** core file-history 绑定实例（conn 绑定的查询/还原面；fileHistory 行通道，spec §3.2 #15）。 */
-    readonly fileHistoryRepo: FileHistoryServiceDeps['fileHistoryRepo'];
+    /** 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调；cloudSync 行的 R12 下沉通道，同层依赖整改【仓储名不副实】补真仓储类）。 */
+    readonly cloudSyncRepo: CloudSyncRepo;
+    /** MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调；mcp 行的核心触点通道）。 */
+    readonly mcpConfigRepo: McpConfigRepo;
+    /** 文件历史仓储（core fileHistory 绑定面逐成员转调；fileHistory 行通道，spec §3.2 #15）。 */
+    readonly fileHistoryRepo: FileHistoryRepo;
     /** userVfsTurn 仓储（core 会话通道 + vfsParts 残余，core userVfsTurn / vfs / vfsParts 经类内取值属性现取；vfsEntries/files/userVfsTurnManager/workplaceBlock 的会话通道口）。 */
     readonly userVfsTurnRepo: UserVfsTurnRepo;
     /** core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；session-stream-unit-manager/messages 的核心 run 通道）。 */

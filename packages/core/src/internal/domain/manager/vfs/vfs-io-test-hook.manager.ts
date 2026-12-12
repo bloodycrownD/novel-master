@@ -5,7 +5,7 @@
  */
 
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /** @internal 合并 zip / 批量 / 角色卡三组旧测试钩子；zip 与角色卡共用除 throwOnWriteLogical 外的字段。 */
 export type VfsIoTestHook = {
@@ -23,7 +23,7 @@ export type VfsIoTestHook = {
     readonly onFastPath?: () => void;
     /**
    * @internal 替换事务内 workplace repo（故障注入：让补规则行语句真失败）。
-   * 缺省时用 SqliteWorkplaceRepository(tx)。
+   * 缺省时用 tx.get(SqliteWorkplaceRepository)。
    */
-    readonly createWorkplaceRepo?: (conn: TdbcConnection) => WorkplaceRepository;
+    readonly createWorkplaceRepo?: (repos: TxRepositories) => WorkplaceRepository;
 };

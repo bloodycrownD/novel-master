@@ -8,43 +8,24 @@
  * @module domain/manager/maintenance/db-maintenance.service
  */
 
-import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import { Concurrency } from "@/api/common/concurrency.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
+import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 
 /**
  * 数据库维护服务（原对象字面量与 `create(conn)` 工厂补成类，对象装配红线
- * 「不许工厂函数造对象」；conn 经取值属性取当代连接，对象装配拍板②）。
+ * 「不许工厂函数造对象」；开事务与取仓储经内部行 repos——红线「管理器不碰
+ * 连接」，连接级维护语句住 SqliteDbMaintenanceRepository，事务入口迁移）。
  */
 export class DbMaintenance implements DbMaintenanceService {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：conn 行间取。 */
-    private get conn() { return CoreInternal.get("conn"); }
+    /** 事务入口（红线「管理器不碰连接」）：维护语句与统计读取经内部行 repos 取仓储。 */
+    private get repos() { return CoreInternal.get("repos"); }
 
-    /**
-   * 采样当前存储统计。
-   *
-   * 三条 PRAGMA 均为无参数直读，照 `readSchemaBootVersion` 的
-   * query 模式（PRAGMA 不能参数绑定，列为静态字符串无注入面）。
-   */
-    private async readStorageStats(): Promise<StorageStats> {
-        const pageCountRows = await this.conn.query<{ page_count: number }>("PRAGMA page_count");
-        const pageSizeRows = await this.conn.query<{ page_size: number }>("PRAGMA page_size");
-        const freelistRows = await this.conn.query<{ freelist_count: number }>("PRAGMA freelist_count");
-        const pageCount = Number(pageCountRows[0]?.page_count ?? 0);
-        const pageSize = Number(pageSizeRows[0]?.page_size ?? 0);
-        const freelistPages = Number(freelistRows[0]?.freelist_count ?? 0);
-        return {
-            pageSize,
-            pageCount,
-            freelistPages,
-            reclaimableBytes: freelistPages * pageSize,
-        };
-    }
-
-    /** 只读 PRAGMA，随时可调。 */
+    /** 只读 PRAGMA，随时可调（统计采样与取值逻辑在 SqliteDbMaintenanceRepository.readStorageStats）。 */
     async getStorageStats(): Promise<StorageStats> {
-        return this.readStorageStats();
+        return this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
     }
 
     /**
@@ -59,23 +40,23 @@ export class DbMaintenance implements DbMaintenanceService {
         await CoreInternal.get("skillRegisterGc").purgeOrphanRows();
 
         // 2. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
-        //    （语句单点在 maintenance 的 file-cache-gc 任务，手动链直调同一条）。
-        //    删除释放的页挂 freelist，因此 before 采样放在 GC 之后，
+        //    （语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，手动链直调
+        //    同一条）。删除释放的页挂 freelist，因此 before 采样放在 GC 之后，
         //    让 reclaimedBytes 把 GC 的产出也计入（口径见 port 注释）。
-        await new FileCacheGcTask().deleteOrphanBlobs(this.conn);
+        await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
 
-        const before = await this.readStorageStats();
+        const before = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
 
         // 3. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
         //    VACUUM；双端默认 DELETE journal 下为 no-op（照双端
         //    checkpoint*Database 备份先例）。
-        await this.conn.execute("PRAGMA wal_checkpoint(FULL)");
+        await this.repos.get(SqliteDbMaintenanceRepository).walCheckpointFull();
 
         // 4. VACUUM：重建库文件，把 freelist 页归还文件系统。事务外
-        //    直调 conn，不得包 transaction（见方法头注释）。
-        await this.conn.execute("VACUUM");
+        //    直调，不得包 transaction（见方法头注释）。
+        await this.repos.get(SqliteDbMaintenanceRepository).vacuum();
 
-        const after = await this.readStorageStats();
+        const after = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
 
         return {
             before,

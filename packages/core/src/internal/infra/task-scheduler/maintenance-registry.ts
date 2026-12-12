@@ -16,6 +16,7 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("maintenance");
@@ -68,7 +69,9 @@ export const Maintenance = {
    * 守卫同步置位，实际执行经宏任务脱离调用方——当前微任务队列（含事务提交与
    * 调用方 await 的后续链）全部排空后才跑。
    */
-    schedule(conn: TdbcConnection, ...ids: readonly MaintenanceTaskId[]): void {
+    schedule(...ids: readonly MaintenanceTaskId[]): void {
+        // 连接在调用时刻取（与旧 conn 形参的捕获时机一致，换代后拿到的是当代连接；infra 读登记表条目先例：tdbc/logic/repository-manager.ts）。
+        const conn = CoreInternal.get("conn");
         for (const id of ids) {
             if (inFlight.has(id)) {
                 continue;

@@ -98,6 +98,7 @@ import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /** 条目（两端组装根 `install` 时给）：可选条目（标注 ?）没装时读作 undefined，由行体按有无选用；其余条目没装是装配错误。 */
 export interface CoreEntries {
@@ -273,6 +274,8 @@ export interface CoreInternalRows {
     readonly sessionWorkspaceInit: SessionWorkspaceInit;
     /** 会话工作区推送回 project 模板（push；原 SessionWorkspacePush 对象字面量补成类）。 */
     readonly sessionWorkspacePush: SessionWorkspacePush;
+    /** 事务入口（方案红线「管理器不碰连接」：管理器开事务经 execute / executeForResult，事务外取仓储经 get；类 RepositoryManager，端口 RepositoryManagerPort）。 */
+    readonly repos: RepositoryManagerPort;
 }
 
 /** 装配集合：条目 ∪ 内部行 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */

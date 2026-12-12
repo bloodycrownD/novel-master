@@ -18,9 +18,10 @@ export const ImportTargetChecks = {
    * 本函数不硬编码。
    */
     async assertDirectoryPathNotFile(directoryPath: string, fileError: (directoryPath: string) => AppError): Promise<Result<void, AppError>> {
-        // 对象装配拍板②：查询用仓储按当代连接现造（无状态 helper 对象，取值收在
-        // 方法体内；调用点全部在事务外——zip/card 导入与导出的目录断言都在开事务前）。
-        const repo = new SqliteVfsEntryRepository(CoreInternal.get("conn"));
+        // 对象装配拍板② + 红线「管理器不碰连接」：查询用仓储经内部行 repos 取（无状态
+        // helper 对象，取值收在方法体内；调用点全部在事务外——zip/card 导入与导出的
+        // 目录断言都在开事务前）。
+        const repo = CoreInternal.get("repos").get(SqliteVfsEntryRepository);
         const existing = await repo.findByPath(directoryPath);
         if (!existing.ok) return Result.err(existing.error);
         if (existing.value != null && existing.value.entryKind === "file") {

@@ -13,12 +13,12 @@ import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpo
 /**
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
  *
- * 对象装配拍板②③：无依赖构造参数，根连接经取值属性用的时候才取，类不存
- * 连接 / 仓储字段；事务回调内仍用回调传入的 tx 现造仓储（内部行 checkpointCapture）。
+ * 对象装配拍板②③：无依赖构造参数，事务入口经取值属性 repos（内部行）用的时候
+ * 才取，类不存连接 / 仓储字段；事务回调内用回调传入的 tx 取件（内部行 checkpointCapture）。
  */
 export class DefaultMessageCheckpointService {
-    private get conn() {
-        return CoreInternal.get("conn");
+    private get repos() {
+        return CoreInternal.get("repos");
     }
 
     /** capture 事务操作（内部行 checkpointCapture，原 CheckpointCapture 对象字面量补成类）。 */
@@ -32,7 +32,7 @@ export class DefaultMessageCheckpointService {
    * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
-        await this.conn.transaction(async (tx) => {
+        await this.repos.execute(async (tx) => {
             await this.checkpointCapture.captureInTransaction(tx, { sessionId, projectId, messageId });
         });
     }
@@ -48,14 +48,14 @@ export class DefaultMessageCheckpointService {
     }
 
     /**
-   * {@link release} 的默认实现：直接用连接构造 repo 删行。
+   * {@link release} 的默认实现：经 repos 取 checkpoint 仓储删行。
    *
    * 单条 delete 不值得再裹一层事务——`deleteCheckpointsForMessages` 自己按
    * ≤900 变量分块发确定 SQL，没有中间态。幂等：消息没有 checkpoint 时 repo 层
    * 也不会抛错。
    */
     async release(sessionId: string, messageId: string): Promise<void> {
-        await new SqliteMessageCheckpointRepository(this.conn).deleteCheckpointsForMessages(sessionId, [messageId]);
+        await this.repos.get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
     }
 
     isRevisionBackfillRequired(error: unknown): boolean {

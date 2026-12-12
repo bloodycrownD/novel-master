@@ -30,17 +30,17 @@ type CoordinatorBundle = {deps: CloudSyncCoordinatorDeps; exportTempPath: string
 
 /** 云同步流程：平台 IO 端口组装 + 一行转调核心 syncNow（pull/push 编排、记账、互斥、换代时序在核心 flow manager）。 */
 export class CloudSyncFlow {
-    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行、SK 闭包存储组装口经 cloudSyncSeams 条目、备份域经 dbBackup 行，每代现取不存字段。
+    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行、SK 闭包存储组装口经 cloudSyncSeams 条目、备份域经 dbBackupManager 管理器行，每代现取不存字段。
     private get cloudSyncRepo() { return Services.get('cloudSyncRepo'); }
-    private get createStorage() { return Services.get('cloudSyncSeams').createStorage; }
-    private get dbBackup() { return Services.get('dbBackup'); }
-    // Agent 运行计数（原 lib/manager 换名转发随对象装配退役）：经登记行 agentActivity 现取。
-    private get agentActivity() { return Services.get('agentActivity'); }
+    private get seams() { return Services.get('cloudSyncSeams'); }
+    private get dbBackup() { return Services.get('dbBackupManager'); }
+    // Agent 运行计数：经仓储行 agentActivityRepo 现取（同层依赖整改【服务直接拿核心包】：原取 agentActivity 直通行补仓储行，行与类由 agents 域线登记）。
+    private get agentActivity() { return Services.get('agentActivityRepo'); }
 
     /** 组装协调器依赖：存储客户端（createStorage 端口 + 进度包装）、哈希/读块回调、dbSync 快照通道与临时路径。 */
     private async createCoordinator(config: CloudSyncConfig, progress: CloudSyncProgress, onDatabaseReplaced: Rebootstrap | undefined): Promise<Result<CoordinatorBundle, AppError>> {
         const storageConfig: {endpoint: string; bucket: string; region: string; accessKeyId: string; forcePathStyle?: boolean} = {endpoint: config.endpoint, bucket: config.bucket, region: config.region, accessKeyId: config.accessKeyId, forcePathStyle: config.forcePathStyle};
-        const baseStorage = await this.createStorage(storageConfig);
+        const baseStorage = await this.seams.createStorage(storageConfig);
         if (!baseStorage.ok) return Result.err(baseStorage.error);
         const storage = progress.wrapStorage(baseStorage.value);
         const pathPrefix = Path.ensureTrailingSlash(config.pathPrefix);

@@ -21,7 +21,6 @@ import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { VfsRevisionHistoryEntry } from "../../model/vfs/vfs-revision.js";
@@ -37,16 +36,15 @@ export const FileHistory = {
    * 的前置；路径无任何版本行时返回空序列（界面按空态呈现，不报错）。
    */
     async listHistory(path: string): Promise<Result<readonly FileHistoryEntry[], AppError>> {
-        // 对象装配拍板②：连接是登记表条目，方法签名里的依赖参数改经 CoreInternal
-        // 取值属性取当代实例（无状态 helper 对象，取值收在方法体内）。
-        const conn = CoreInternal.get("conn");
+        // 对象装配拍板② + 红线「管理器不碰连接」：无状态 helper 对象，取值收在方法
+        // 体内——事务外取仓储经内部行 repos（RepositoryManager）。
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
-        const found = await new SqliteVfsEntryRepository(conn).findByPath(resolved.value);
+        const found = await CoreInternal.get("repos").get(SqliteVfsEntryRepository).findByPath(resolved.value);
         if (!found.ok) return Result.err(found.error);
         // 目录行 head_version 恒 0、已删文件无 entry 行 → 全序列无当前条目。
         const headVersion = found.value?.entryKind === "file" ? found.value.version : 0;
-        const rows = await new SqliteVfsRevisionRepository(conn).listByPath(resolved.value);
+        const rows = await CoreInternal.get("repos").get(SqliteVfsRevisionRepository).listByPath(resolved.value);
         // 相邻同内容合并（PRD `prd.md:169`）：active 且 content_hash 相同的相邻条目
         // 并成一组，组代表保留**最新**版本——version-cleanup 从最旧收无引用版本，
         // 条目指向组内最新才不会落在已清理的行上（T-FH3 回归锁）；墓碑不参与合并
@@ -69,16 +67,15 @@ export const FileHistory = {
    * 返回还原产生的新 head 版本号。所选版本为删除墓碑时恢复「删除前最近的内容」。
    */
     async restoreToVersion(path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>> {
-        // 连接经 CoreInternal 取当代登记表条目（对象装配拍板②，同 listHistory）。
-        const conn = CoreInternal.get("conn");
+        // 开事务经内部行 repos（红线「管理器不碰连接」，对象装配拍板②，同 listHistory）。
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
         // 回调内唯一写点是链尾的 WriteWithRevision.write，其域失败走返回值、无
         // 「检查后写他人」链条——失败直接传 Result，不需要抛错回滚通道。
-        const restored = await TdbcTransaction.runInTransactionOrConn(conn, async (tx) => {
-            const entryRepo = new SqliteVfsEntryRepository(tx);
-            const revisionRepo = new SqliteVfsRevisionRepository(tx);
+        const restored = await CoreInternal.get("repos").execute(async (tx) => {
+            const entryRepo = tx.get(SqliteVfsEntryRepository);
+            const revisionRepo = tx.get(SqliteVfsRevisionRepository);
             const selected = await revisionRepo.findByPathAndVersion(normalized, version);
             if (!selected.ok) return Result.err(selected.error);
             if (selected.value == null) {
@@ -106,7 +103,7 @@ export const FileHistory = {
         if (!restored.ok) return Result.err(restored.error);
         // restore 是走共享写入原语的链（§3.5 安排点①）：提交后安排 blob-gc 与
         // version-cleanup（restore 发的新版本即时成为 head、被挤出的旧 head 交清理现算）。
-        Maintenance.schedule(conn, "blob-gc", "version-cleanup");
+        Maintenance.schedule("blob-gc", "version-cleanup");
         return Result.ok({ restoredVersion: restored.value });
     },
 } as const;

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MissingRevisions  } from "../../src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
-import {  createRestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type {  RestorePathPrefetch  } from "../../src/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -73,7 +73,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             deleteUnderPrefix: async () => undefined,
         };
 
-        const missing = unwrap(await MissingRevisions.findPointers({ revisionRepo }, { targetTree: new Map([["/a.md", 1]]), pathsToReconcile: ["/a.md"] }));
+        const missing = unwrap(await new MissingRevisions().findPointers({ revisionRepo }, { targetTree: new Map([["/a.md", 1]]), pathsToReconcile: ["/a.md"] }));
 
         assert.deepEqual(missing, []);
         assert.equal(batchCalls, 1);
@@ -121,7 +121,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             liveHashByPath: new Map([["/hash-same.md", "same-hash"]]),
         };
 
-        const result = await createRestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
+        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -160,7 +160,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         };
         const liveHeadByPath = new Map([["/same.md", 2]]);
 
-        const result = await createRestorePathOps({ vfs, revisionRepo }).restoreToRevision({ logicalPath: "/same.md", version: 2, liveHeadByPath });
+        const result = await new RestorePathOps({ vfs, revisionRepo }).restoreToRevision({ logicalPath: "/same.md", version: 2, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -205,7 +205,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         // live head 高于锚点（T-RB1），但正文 hash 已与目标 revision 一致
         const liveHeadByPath = new Map([["/hash-same.md", 3]]);
 
-        const result = await createRestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
+        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -228,7 +228,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         await svfs.write(notePath, "tail", { versionCheck: false });
         const liveHeadByPath = new Map([[notePath, unwrap(await svfs.read(notePath)).version]]);
 
-        const result = await createRestorePathOps({ vfs: svfs, revisionRepo: revisions }).restoreToRevision({ logicalPath: notePath, version: anchorVersion, liveHeadByPath });
+        const result = await new RestorePathOps({ vfs: svfs, revisionRepo: revisions }).restoreToRevision({ logicalPath: notePath, version: anchorVersion, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;

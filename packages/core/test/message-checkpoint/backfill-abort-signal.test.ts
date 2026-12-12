@@ -18,7 +18,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  createBackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  BackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
@@ -107,7 +107,7 @@ function makeScanHarness(args: {
         hasCalls: () => hasCalls,
         insertCalls: () => insertCalls,
         run: () =>
-            createBackfillBaselineOps({ entryRepo, messageRepo, checkpointRepo, sessionKkv: {} as SessionKkvRepository, projectId: "p1", sessionId: "s1" }).backfill({ signal: controller.signal }),
+            new BackfillBaselineOps({ entryRepo, messageRepo, checkpointRepo, sessionKkv: {} as SessionKkvRepository, projectId: "p1", sessionId: "s1" }).backfill({ signal: controller.signal }),
     };
 }
 
@@ -119,7 +119,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
         );
         const hasCheckpoint = mock.fn(async (): Promise<boolean> => false);
         const insertCheckpoint = mock.fn(async (): Promise<void> => undefined);
-        const result = await createBackfillBaselineOps({
+        const result = await new BackfillBaselineOps({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -184,7 +184,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
         );
         const hasCheckpoint = mock.fn(async (): Promise<boolean> => false);
         const insertCheckpoint = mock.fn(async (): Promise<void> => undefined);
-        const result = await createBackfillBaselineOps({
+        const result = await new BackfillBaselineOps({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -243,7 +243,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
         // 起点若靠「最后一个 checkpointed id」单点收敛会把 m1..m9 永久跳过。
         let insertCalls = 0;
         const inserted: string[] = [];
-        const result = await createBackfillBaselineOps({
+        const result = await new BackfillBaselineOps({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },

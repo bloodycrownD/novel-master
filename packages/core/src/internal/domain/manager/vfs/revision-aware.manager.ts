@@ -73,7 +73,7 @@ export class RevisionAwareVfsService implements VfsService {
    * 本类内部 runInTransactionOrConn 已提交事务，setImmediate 落在提交之后。
    */
     private scheduleMaintenance(): void {
-        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
+        Maintenance.schedule("blob-gc", "version-cleanup");
     }
 
     list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>> {

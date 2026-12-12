@@ -11,7 +11,7 @@ import {Services} from '@/lib/service/registry';
 // nm-style: keep-public — spec：service 是页面的唯一出口；内联会把清缓存编排搬进宿主 hook，破坏「页面 → service → repository」分层。
 export class WorkplaceBlockManager implements WorkplaceBlockPort {
     private get userVfsTurnRepo() { return Services.get('userVfsTurnRepo'); }
-    private get projectComposerStatus() { return Services.get('projectComposerStatus'); }
+    private get projectComposerStatusManager() { return Services.get('projectComposerStatusManager'); }
 
     /**
    * 手动重置常驻工作区缓存：经核心 resetSessionCache 清会话规则快照 / 文件缓存域
@@ -19,7 +19,7 @@ export class WorkplaceBlockManager implements WorkplaceBlockPort {
    */
     async clearSessionKkv(scope: SessionWorkplaceBlockScope): Promise<{workplaceDisplay: string; capturedAtMs: number}> {
         await this.userVfsTurnRepo.resetSessionCache({sessionId: scope.sessionId});
-        await this.projectComposerStatus.refreshAfterSessionKkvCleared(scope);
+        await this.projectComposerStatusManager.refreshAfterSessionKkvCleared(scope);
         return {workplaceDisplay: '', capturedAtMs: Date.now()};
     }
 }

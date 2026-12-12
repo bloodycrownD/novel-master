@@ -6,8 +6,8 @@ import {  DefaultVfsService  } from "@/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  createRestorePathOps  } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
-import {  createReviveDeletedEntryOps  } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
+import {  RestorePathOps  } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import {  ReviveDeletedEntryOps  } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -58,7 +58,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         const v2 = unwrap(await vfs.write("/a.md", "two"));
         assert.ok(v2.version > v1.version);
 
-        const outcome = unwrap(await createRestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/a.md", version: v1.version }));
+        const outcome = unwrap(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/a.md", version: v1.version }));
         assert.equal(outcome, "restored");
         const read = unwrap(await vfs.read("/a.md"));
         assert.equal(read.content, "one");
@@ -72,7 +72,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         // live head 拨回 v1：live hash 与 v1 相同，restore 应在 meta 段短路
         unwrap(await vfs.resetHeadToVersion("/h.md", v1.version));
 
-        const outcome = unwrap(await createRestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/h.md", version: v1.version }));
+        const outcome = unwrap(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/h.md", version: v1.version }));
         assert.equal(outcome, "skipped_same_content_hash");
     });
 
@@ -84,7 +84,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         const tombstoneVersion = v1.version + 1;
         await revisionRepo.append({ version: tombstoneVersion, path: "/d.md", contentHash: null, status: "deleted", mtimeMs: 1, source: "system" });
 
-        const outcome = unwrap(await createRestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/d.md", version: tombstoneVersion }));
+        const outcome = unwrap(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/d.md", version: tombstoneVersion }));
         assert.equal(outcome, "deleted");
         await rejectsErr(vfs.read("/d.md"));
     });
@@ -98,7 +98,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         unwrap(await vfs.write("/m.md", "body-2"));
         unwrap(await revisionRepo.deleteByVersions([v1.version]));
 
-        const err = unwrapErr(await createRestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/m.md", version: v1.version }));
+        const err = unwrapErr(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/m.md", version: v1.version }));
         assert.equal(err.key, "SESSION_FS_RESTORE_REVISION_MISSING");
     });
 
@@ -114,7 +114,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         unwrap(await entryRepo.delete("/r.md", { recursive: false }));
         assert.equal((await revisionRepo.listByPath("/r.md")).length, 1);
 
-        const outcome = unwrap(await createReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore: store }).revive({ logicalPath: "/r.md", version: v1.version }));
+        const outcome = unwrap(await new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore: store }).revive({ logicalPath: "/r.md", version: v1.version }));
         assert.equal(outcome, "restored");
         const read = unwrap(await vfs.read("/r.md"));
         assert.equal(read.content, "revive-me");
