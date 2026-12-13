@@ -8,10 +8,10 @@
  *    new、或引 manager/ / repo/ 实现目录，判红。类表达式（`export const X = class …`）与
  *    出口常量对象字面量里的实现成员（async 函数成员、`fetch: globalThis.fetch` 一类外部值
  *    捕获）是同一性质的换写法，同样判红；登记表常量的合法成员（同步方法、getter、字面量
- *    数据、`new <api/common 类>()`）放行。A.6 点名的 TokenizerRegistry.approximation
- *    成员（`new HeuristicTokenCounter()`，估算件住 api/common）是 A.1「估算是服务自己的
- *    兜底，不算驱动」的规格内接线，不在刀口内——刀口是「出口文件里住实现」与「引内部
- *    实现目录」，不是「字面 new」。
+ *    数据）放行。出口文件里 new 任何 import 进来的类也判红（2026-12-13 负责人裁定：
+ *    字符折算估算是被多个管理器复用的原子能力，归管理器层，驱动登记表不预注册默认工厂，
+ *    没挂驱动时家族表就是空的）——刀口是「出口文件里住实现」「引内部实现目录」与
+ *    「出口里自己造实现实例」，`new Map()` 这类运行环境自带的不在刀口内。
  * ② 核心包 internal/ 与 api/service/ 里不许出现具体平台调用：XMLHttpRequest、react-native、
  *    node:crypto——只许在驱动小包、应用端 driver/ 目录和 api/driver/driver-kit/ 里（sksp-node 的
  *    node:crypto 在 src/api/driver/driver-kit/，结构性不进这两棵扫描树）。牙口：原 llm-sse-transport
@@ -98,8 +98,7 @@ function hasErrorHeritage(sf: ts.SourceFile, cls: ts.ClassDeclaration | ts.Class
 /**
  * ① 的成员级刀口（登记表常量对象字面量里不许出现的实现形态）：async 函数成员（出口常量
  * 做登记转手，不做 IO）与外部值捕获成员（`fetch: globalThis.fetch` 这类引用初始化、简写
- * 成员 `{ fetch }`——把运行环境能力当数据成员带进出口）。同步方法、getter、字面量数据、
- * `new <api/common 类>()`（A.1 估算兜底的规格内接线）放行。
+ * 成员 `{ fetch }`——把运行环境能力当数据成员带进出口）。同步方法、getter、字面量数据放行。
  */
 function objectLiteralImplementationWhat(member: ts.ObjectLiteralElementLike): string | null {
     if (ts.isPropertyAssignment(member)) {
@@ -132,8 +131,15 @@ function collectDriverExitViolations(rootDir: string): Violation[] {
         if (rel.startsWith("api/driver/driver-kit/")) continue;
         const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
         const localClassNames = new Set<string>();
+        const importedNames = new Set<string>();
         for (const st of sf.statements) {
             if (ts.isClassDeclaration(st) && st.name != null) localClassNames.add(st.name.text);
+            if (ts.isImportDeclaration(st) && st.importClause != null) {
+                if (st.importClause.name != null) importedNames.add(st.importClause.name.text);
+                const bindings = st.importClause.namedBindings;
+                if (bindings != null && ts.isNamedImports(bindings)) for (const element of bindings.elements) importedNames.add(element.name.text);
+                if (bindings != null && ts.isNamespaceImport(bindings)) importedNames.add(bindings.name.text);
+            }
         }
         for (const { spec, line } of importSpecs(sf.text)) {
             const target = resolveTarget(rootDir, file, spec);
@@ -162,8 +168,11 @@ function collectDriverExitViolations(rootDir: string): Violation[] {
                 const name = node.name?.text ?? "(anonymous)";
                 violations.push({ rel, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, rule: "实现类", what: `${rel}: class ${name}（错误类以外的类不许住驱动出口）` });
             }
-            if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && localClassNames.has(node.expression.text)) {
-                violations.push({ rel, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, rule: "new 实现类", what: `${rel}: new ${node.expression.text}()` });
+            if (ts.isNewExpression(node)) {
+                const target = ts.isIdentifier(node.expression) ? node.expression.text : ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) ? node.expression.expression.text : null;
+                if (target != null && (localClassNames.has(target) || importedNames.has(target))) {
+                    violations.push({ rel, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, rule: "new 实现类", what: `${rel}: new ${node.expression.getText()}()` });
+                }
             }
             ts.forEachChild(node, visit);
         };
@@ -324,19 +333,23 @@ export const SkspRegistry = createDriverRegistry<SecretStore & { name: string }>
         assert.deepEqual(platform, [], "无平台调用");
     });
 
-    it("①：对象字面量实现常量与类表达式两种换写法被抓到，登记表常量的合法成员放行", () => {
+    it("①：对象字面量实现常量与类表达式两种换写法被抓到，出口里 new 外部类被抓到，登记表常量的合法成员放行", () => {
         const { exit, face, platform } = withCollectors({
             "api/common/tokenizer/heuristic-counter.ts": "export class HeuristicTokenCounter {}",
             "api/driver/transport.ts": `export interface HttpTransport { readonly name: string; fetch: typeof globalThis.fetch; postSse(params: unknown): Promise<void> }
 export const RogueTransport = { name: "rogue", fetch: globalThis.fetch, async postSse() {} };`,
             "api/driver/tdbc.ts": "export const Impl = class Impl { open() {} };\nnew Impl();",
             "api/driver/nmtp.ts": `import { HeuristicTokenCounter } from "@/api/common/tokenizer/heuristic-counter.js";
+import * as Common from "@/api/common/index.js";
+import DefaultPiece from "@/api/common/tokenizer/heuristic-token-count.js";
 export interface TokenCounter { countText(text: string): number }
 export const TokenizerRegistry = {
-    approximation: new HeuristicTokenCounter() as TokenCounter,
+    approximation: new Common.HeuristicTokenCounter(),
+    defaultPiece: new DefaultPiece(),
+    slots: new Map<string, string>(),
     driverName: "",
     get override(): undefined { return undefined; },
-    mount(deps: unknown): void {},
+    mount(deps: unknown): void { void new HeuristicTokenCounter(); },
 };`,
         });
         assert.deepEqual(
@@ -345,8 +358,11 @@ export const TokenizerRegistry = {
                 "api/driver/tdbc.ts: class Impl（错误类以外的类不许住驱动出口）",
                 "api/driver/transport.ts: const RogueTransport = { … }（fetch：捕获外部值（globalThis.fetch））",
                 "api/driver/transport.ts: const RogueTransport = { … }（postSse：async 函数成员）",
+                "api/driver/nmtp.ts: new HeuristicTokenCounter()",
+                "api/driver/nmtp.ts: new DefaultPiece()",
+                "api/driver/nmtp.ts: new Common.HeuristicTokenCounter()",
             ].sort(),
-            "类表达式（class 不经声明直接挂常量）与出口常量对象字面量的实现成员（外部值捕获、async 函数成员）都要被抓到；登记表常量的合法成员（new <api/common 类>、字面量数据、getter、同步方法）放行",
+            "类表达式（class 不经声明直接挂常量）与出口常量对象字面量的实现成员（外部值捕获、async 函数成员）都要被抓到；出口里 new import 进来的类（具名导入、默认导入、命名空间导入成员各一种）要被抓到；登记表常量的合法成员（new Map()、字面量数据、getter、同步方法）放行",
         );
         assert.deepEqual(face, [], "无越界引用");
         assert.deepEqual(platform, [], "无平台调用");

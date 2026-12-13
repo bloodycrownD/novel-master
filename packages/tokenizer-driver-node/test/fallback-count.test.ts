@@ -18,12 +18,13 @@ import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
 import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/render-prompt.manager.js";
 import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
-import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { ApproximationCounter } from "../src/impl/approximation-counter.js";
 import { SentencepieceFamilyCounter } from "../src/impl/sentencepiece-family-counter.js";
 import { WebTokenizerFamilyCounter, type WebTokenizerFamily } from "../src/impl/web-tokenizer-family-counter.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
+// 绑核心登记表（与同目录 count-prompt-llm-input.test 同款）：兜底计数经近似链管理器行取，计数编排要取行。
+import "../../core/dist/api/registry/core-services.js";
 
 // di 整改随迁（只改引用路径/构造方式，期望值不变）：PromptLlmInputCount 对象字面量
 // 补成类，本地绑无参实例；serializePromptLlmInput 并进 PromptBuilder.cliText
@@ -92,7 +93,6 @@ describe("兜底计数口径", () => {
                 layout,
                 ctx,
                 savedModelId: "openai/my-custom/foo",
-                registry: TokenizerRegistry,
             })).value;
             const serialized =
                 (await serializePromptLlmInput(layout, ctx)).value +

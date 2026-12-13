@@ -4,9 +4,10 @@
  *
  * 驱动只是「各平台不一样的能力」：本文件只写端口和登记入口，实现在驱动小包
  * （tokenizer-driver-node / tokenizer-driver-rn），启动装配经
- * {@link TokenizerRegistry.mount} 携带 driverName 注册家族计数器；无驱动时
- * 登记表预注册 core 字符折算 approximation，`approximation` 恒可用；对外接口
- * 里不出现任何具体实现。数据契约与计数要用的消息类型走
+ * {@link TokenizerRegistry.mount} 携带 driverName 注册家族计数器；没挂驱动时
+ * 家族表就是空的、`forFamily` 返回 null，字符折算兜底归计数这一侧的管理器
+ * （PromptUsageApprox），登记表不预注册任何默认工厂；对外接口里不出现任何
+ * 具体实现。数据契约与计数要用的消息类型走
  * `@novel-master/core/model/tokenizer`（ChatTokenMessage 在此转出）；用量读口
  * 不再由驱动直取核心服务登记表——收窄成 {@link TokenizerPromptUsage} 窄口，
  * 由装配方挂载时递进；编码表注册（EncodingRegistry）、家族解析
@@ -16,7 +17,6 @@
  * @module api/driver/nmtp
  */
 
-import { HeuristicTokenCounter } from "@/api/common/tokenizer/heuristic-token-counter.js";
 import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
@@ -116,7 +116,7 @@ export interface MountTokenizerFamilyRegistryDeps {
 
 /** 登记表模块级共享状态（原 FamilyRegistryContainer 的私有字段与能力槽；mount 覆盖、clearForTests 复位）。 */
 interface TokenizerRegistryState {
-    /** 家族计数器工厂表：预注册 core 字符折算工厂，无驱动时 `forFamily("heuristic", deps)` 仍可用。 */
+    /** 家族计数器工厂表：只收驱动 mount 注册进来的家族，没挂驱动时为空。 */
     factories: Partial<Record<TokenizerFamily, TokenCounterFactory>>;
     /** 驱动身份段（mount 注入、clearForTests 清空；经取值属性只读暴露）。 */
     driverName: string;
@@ -126,7 +126,7 @@ interface TokenizerRegistryState {
 }
 
 const registryState: TokenizerRegistryState = {
-    factories: { heuristic: () => new HeuristicTokenCounter() },
+    factories: {},
     driverName: "",
     getTokenizerOverride: undefined,
     cancelSessionCounts: undefined,
@@ -145,8 +145,6 @@ export const TokenizerRegistry = {
    * 的 node/rn 键会混用（两端计数口径不同，互相命中错档读数）。
    */
     get driverName(): string { return registryState.driverName; },
-    /** 默认 gpt 近似兜底（core 字符折算；驱动注册的 heuristic 工厂产物经 forFamily("heuristic", deps) 取得）。 */
-    approximation: new HeuristicTokenCounter() as TokenCounter,
     /** 分词器偏好 override（既有装配保留：desktop 注 prefs 读口，mobile 注会话 pref）。 */
     get getTokenizerOverride(): (() => Promise<TokenizerOverride>) | undefined { return registryState.getTokenizerOverride; },
     /** 平台取消能力（RN 注入桥的 cancelSessionCounts；desktop 缺省）。 */
@@ -169,7 +167,7 @@ export const TokenizerRegistry = {
 
     /**
    * 按家族取计数器：解析/构造在 manager 侧的 count 次内完成，返回的实例已绑定
-   * 编码表与缓存端口；未注册返回 null（manager 回落 approximation）。
+     * 编码表与缓存端口；未注册返回 null（计数这一侧的管理器回落字符折算兜底）。
    */
     forFamily(family: TokenizerFamily, deps: TokenCounterFactoryDeps): TokenCounter | null {
         const factory = registryState.factories[family];
@@ -177,13 +175,13 @@ export const TokenizerRegistry = {
     },
 
     /**
-   * 测试用：复位驱动身份、能力槽与家族表（保留 core 字符折算预注册）。
+     * 测试用：复位驱动身份、能力槽与家族表。
    * nm-style: keep-public — TokenizerRegistry 登记表的测试复位口，复位模块级
    * 共享可变状态（factories 表 / driverName / 能力槽）；唯一生产引用是
    * tokenizer-driver-node 的测试装配入口 register-for-tests，跨包复位语义无法内联。
    */
     clearForTests(): void {
-        registryState.factories = { heuristic: () => new HeuristicTokenCounter() };
+        registryState.factories = {};
         registryState.driverName = "";
         registryState.getTokenizerOverride = undefined;
         registryState.cancelSessionCounts = undefined;

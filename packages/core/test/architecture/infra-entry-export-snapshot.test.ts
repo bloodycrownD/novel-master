@@ -206,7 +206,7 @@ const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "commo
  * 分词器收敛拍板改面的入口（core spec `public/tokenizer`/`public/nmtp` 变更点）：基准是
  * 收敛后的契约快照，逐符号列死——再多导出或漏导出都红。driver-system 一轮重录（A.3）：
  * FamilyRegistryContainer 管理器类删除、由导出常量 TokenizerRegistry 取代（成员
- * driverName/mount/forFamily/approximation 逐字搬成常量成员）；EncodingRegistry /
+ * driverName/mount/forFamily 逐字搬成常量成员；approximation 默认估算成员 2026-12-13 删除——估算是被复用的原子能力，归管理器层）；EncodingRegistry /
  * EncodingHandle / TokenizerFamilyResolver / CHARACTERS_PER_TOKEN_RATIO 出驱动出口
  * （进 `api/common`，字符折算比率 common 本就有一份）；新增 TokenCounterKind /
  * TokenCounterModelContext / MountTokenizerFamilyRegistryDeps 类型。驱动收口随录

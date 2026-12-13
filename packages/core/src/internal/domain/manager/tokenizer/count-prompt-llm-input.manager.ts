@@ -19,6 +19,7 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
+import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
@@ -41,6 +42,7 @@ export class PromptLlmInputCount {
     // 两层 token 缓存（常驻内部行，对象装配拍板②）：依赖经取值属性取，缓存键/scope/载荷契约经 TokenChunkCache 静态成员。
     private get promptWholeCache(): PromptWholeCache { return CoreInternal.get("promptWholeCache"); }
     private get tokenChunkCache(): TokenChunkCache { return CoreInternal.get("tokenChunkCache"); }
+    private get promptUsageApprox(): PromptUsageApprox { return CoreInternal.get("promptUsageApprox"); }
 
     /** 事务外仓储取件口（内部行 repos）：vendor model 解析的 savedModel findById 段经它按当代连接现取。 */
     private get repos() { return CoreInternal.get("repos"); }
@@ -80,12 +82,12 @@ export class PromptLlmInputCount {
             record: (chunk, count) => this.tokenChunkCache.record(TokenChunkCache.chunkHash16(chunk), scope, count),
         };
         const counterModel = { vendorModelId, tokenizerOverride: override, ...(params.sessionId != null ? { sessionId: params.sessionId } : {}) };
-        const counter = TokenizerRegistry.forFamily(family, { model: counterModel, chunks }) ?? TokenizerRegistry.approximation;
+        const counter = TokenizerRegistry.forFamily(family, { model: counterModel, chunks }) ?? this.promptUsageApprox.approximationCounter();
         // 7/9. 计数 + 取消穿透 + 异常兜底：TokenCountCancelledError 原样上抛（C3——
         // 取消轮到不了第 8 步写回，也不落兜底重算）；其余计数异常沿旧驱动 catch-all
         // 语义退 heuristic 兜底档（cl100k 优先 → 字符折算最后一级，读数恒 estimated:true
         // → 归一 heuristic），压缩评估照常拿到读数。兜底消费注册表里的 heuristic 工厂
-        // （驱动 cl100k 口径），无驱动才落 core 字符折算 approximation。
+        // （驱动 cl100k 口径），无驱动才落近似链管理器的字符折算 approximation。
         let reading: TokenCountReading;
         try {
             reading = await counter.countText(serialized);
@@ -94,7 +96,7 @@ export class PromptLlmInputCount {
             // TokenCountCancelledError，本 manager 原样穿透、不得吞成兜底；依赖方是 mobile
             // chat-prompt-tokens.service 的 instanceof catch（取消轮收场），SDK 不检查该型。
             if (error instanceof TokenCountCancelledError) throw error;
-            reading = await (TokenizerRegistry.forFamily("heuristic", { model: counterModel, chunks }) ?? TokenizerRegistry.approximation).countText(serialized);
+            reading = await (TokenizerRegistry.forFamily("heuristic", { model: counterModel, chunks }) ?? this.promptUsageApprox.approximationCounter()).countText(serialized);
         }
         // 口径归一（D5）：estimated 只在「该家族自己的真分词器」时为 false，此时 kind
         // 才配报家族名；强制档/降级近似一律归 heuristic。
@@ -125,7 +127,7 @@ export class PromptLlmInputCount {
         const family = TokenizerFamilyResolver.resolve(vendorModelId, "auto");
         const serializedResolved = await CoreInternal.get("promptBuilder").cliText(layout, ctx);
         if (!serializedResolved.ok) return Result.err(serializedResolved.error);
-        const reading = await TokenizerRegistry.approximation.countText(serializedResolved.value + TokenCountTools.serialize(params.tools));
+        const reading = await this.promptUsageApprox.approximationCounter().countText(serializedResolved.value + TokenCountTools.serialize(params.tools));
         return Result.ok(pack(savedModelId, vendorModelId, family, reading.tokenCount, "heuristic", true));
     }
 }

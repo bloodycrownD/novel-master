@@ -3,7 +3,7 @@
  *
  * T-T1 锁：mount 同家族覆盖（重复注册 = 覆盖）、forFamily 未注册返回 null、
  * getTokenizerOverride 槽透传、driverName 注册携带且只读暴露（"node"/"rn" 同值）、
- * 无驱动时 core 默认 approximation 可用。T-T2 锁 3.35 口径不漂移（Kotlin 互指）。
+ * 无驱动时登记表不预注册任何家族、字符折算兜底由近似链管理器提供。T-T2 锁 3.35 口径不漂移（Kotlin 互指）。
  * F1 段为模型→家族解析表（TokenizerFamilyResolver 单源回归）。
  */
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import {  describe, it  } from "node:test";
 import {  CHARACTERS_PER_TOKEN_RATIO  } from "../../../src/api/common/tokenizer/heuristic-token-count.js";
 import {  HeuristicTokenCounter  } from "../../../src/api/common/tokenizer/heuristic-token-counter.js";
 import {  TokenizerFamilyResolver  } from "../../../src/api/common/tokenizer/resolve-tokenizer-family.js";
+import {  PromptUsageApprox  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/w2-bootstrap-rest-2-tokenizer-fixtures.js";
 import {  TokenizerRegistry  } from "../../../src/api/driver/nmtp.js";
 
@@ -34,7 +35,7 @@ describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {
         assert.equal(first.depsSeen.length, 2, "first 工厂不再被调用（同家族覆盖语义）");
     });
 
-    it("forFamily 未注册家族返回 null（manager 回落 approximation）", () => {
+    it("forFamily 未注册家族返回 null（计数管理器回落字符折算兜底）", () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory } });
         assert.equal(registry().forFamily("claude", counterFactoryDeps()), null);
         assert.equal(registry().forFamily("gemma", counterFactoryDeps()), null);
@@ -58,30 +59,29 @@ describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {
         assert.equal(registry().driverName, "");
     });
 
-    it("无驱动注册时 core 默认 approximation 可用（字符折算兜底）", async () => {
+    it("无驱动注册时登记表家族表为空，字符折算兜底由近似链管理器提供", async () => {
         mountTokenizerRegistryForTests();
-        assert.ok(registry().approximation instanceof HeuristicTokenCounter);
-        const reading = await registry().approximation.countText("abcd");
-        assert.deepEqual(reading, { tokenCount: 2, estimated: true });
-        // forFamily("heuristic") 走预注册工厂，同样可用。
-        const viaFamily = registry().forFamily("heuristic", counterFactoryDeps());
-        assert.ok(viaFamily != null);
-        assert.deepEqual(await viaFamily.countText("abcd"), { tokenCount: 2, estimated: true });
+        assert.equal(registry().forFamily("heuristic", counterFactoryDeps()), null, "登记表不预注册默认工厂");
+        assert.equal("approximation" in registry(), false, "登记表不再带 approximation 成员");
+        const approximation = new PromptUsageApprox().approximationCounter();
+        assert.ok(approximation instanceof HeuristicTokenCounter);
+        assert.deepEqual(await approximation.countText("abcd"), { tokenCount: 2, estimated: true });
+        assert.equal(await new PromptUsageApprox().countFallback("abcd"), 2, "近似链无驱动时落到字符折算");
     });
 
-    it("mount 多家族共存：各家族 forFamily 均可用，core 预注册 heuristic 不被冲掉", () => {
-        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory, claude: fakeCounterFactory("claude").factory } });
+    it("mount 多家族共存：各家族 forFamily 均可用，驱动注册的 heuristic 同表共存", () => {
+        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory, claude: fakeCounterFactory("claude").factory, heuristic: fakeCounterFactory("heuristic").factory } });
         assert.ok(registry().forFamily("tiktoken", counterFactoryDeps()) != null);
         assert.ok(registry().forFamily("claude", counterFactoryDeps()) != null);
-        assert.ok(registry().forFamily("heuristic", counterFactoryDeps()) != null, "core 预注册 heuristic 与驱动家族共存");
+        assert.ok(registry().forFamily("heuristic", counterFactoryDeps()) != null, "驱动注册的 heuristic 与其他驱动家族共存");
     });
 
-    it("clearForTests 清空驱动注册的家族，仅保留 core 预注册 heuristic（残留会令同进程后续用例假绿）", () => {
-        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory } });
+    it("clearForTests 清空驱动注册的全部家族（残留会令同进程后续用例假绿）", () => {
+        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory, heuristic: fakeCounterFactory("heuristic").factory } });
         assert.ok(registry().forFamily("tiktoken", counterFactoryDeps()) != null, "夹具前提：复位前 tiktoken 已注册");
         mountTokenizerRegistryForTests();
         assert.equal(registry().forFamily("tiktoken", counterFactoryDeps()), null, "驱动注册的家族复位后必须消失");
-        assert.ok(registry().forFamily("heuristic", counterFactoryDeps()) != null, "core 字符折算预注册复位后仍可用");
+        assert.equal(registry().forFamily("heuristic", counterFactoryDeps()), null, "驱动注册的 heuristic 复位后同样消失");
     });
 });
 

@@ -264,7 +264,7 @@ export class PromptUsageManager {
         if (text.length === 0) {
             return 0;
         }
-        const heuristic = await TokenizerRegistry.approximation.countText(text);
+        const heuristic = await this.approx.approximationCounter().countText(text);
         return Math.max(heuristic.tokenCount, CjkAwareEstimate.estimate(text));
     }
 
