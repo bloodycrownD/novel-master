@@ -6,7 +6,6 @@
 
 import { Concurrency } from "@/api/common/concurrency.js";
 import { Path } from "@/api/common/path.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -47,24 +46,25 @@ const log = LogFactory.create("vfs.zip-io");
 export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
 
 /**
- * 本函数只在 `import` 段 B0 的 `repos.execute` 事务回调内调用：内部失败以抛错交由
- * 外层 execute 入口收口回滚，import 链把失败包成 ImportFailure。
+ * 本函数只在 `import` 段 B0 的 `repos.execute` 事务回调内调用：失败以返回值交还，
+ * 调用方把它写成回调的失败分支触发整体回滚，import 链把失败包成 ImportFailure。
  */
-async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string): Promise<void> {
+async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string): Promise<Result<void, AppError>> {
     if (logical === "/") {
-        return;
+        return Result.ok(undefined);
     }
-    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repo, `${logical}/__vfs_zip_placeholder`));
-    const existing = TdbcTransaction.unwrapOrRollback(await repo.findByPath(logical));
-    if (existing == null) {
-        TdbcTransaction.unwrapOrRollback(await repo.insertDirectory(logical));
-        return;
+    const parents = await ParentDirs.ensure(repo, `${logical}/__vfs_zip_placeholder`);
+    if (!parents.ok) return Result.err(parents.error);
+    const existing = await repo.findByPath(logical);
+    if (!existing.ok) return Result.err(existing.error);
+    if (existing.value == null) {
+        const inserted = await repo.insertDirectory(logical);
+        return inserted.ok ? Result.ok(undefined) : Result.err(inserted.error);
     }
-    if (existing.entryKind !== "directory") {
-        // nm-throw: keep — 本项目 tdbc 驱动的事务约定：本函数只在 import 段 B0 的 conn.transaction 回调内调用（见上方 JSDoc），
-        // throw 驱动整体回滚；边界 catch 把 AppError 包成 ImportFailure 收口。
-        throw new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` });
+    if (existing.value.entryKind !== "directory") {
+        return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` }));
     }
+    return Result.ok(undefined);
 }
 
 /** ZIP 导入内部选项。 */
@@ -190,9 +190,10 @@ export class VfsZipIoManager {
             this.testHook?.onBeforeDeletePrefix?.();
             await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
             // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在
-            await ensureEmptyDirectoryRow(repoTx, directoryPath);
-            for (const logical of directories) {
-                await ensureEmptyDirectoryRow(repoTx, logical);
+            const ensuredPaths = [directoryPath, ...directories];
+            for (const logical of ensuredPaths) {
+                const ensured = await ensureEmptyDirectoryRow(repoTx, logical);
+                if (!ensured.ok) return { kind: "failed", error: ensured.error };
             }
             return { kind: "completed", value: undefined };
         });

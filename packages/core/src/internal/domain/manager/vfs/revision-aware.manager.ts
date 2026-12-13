@@ -40,7 +40,6 @@ import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 
 import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
 
@@ -154,9 +153,9 @@ export class RevisionAwareVfsService implements VfsService {
     }
 
     /** nm-style: keep-public — 事务内形态是 rollback-flow（reconcileVfsPaths）等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
-   * 事务内形态：本方法在别人的 execute 回调里跑，**不再自开事务**——域失败仍
-   * 靠抛错驱动回滚（回调栈向上冒，由开事务的入口/调用方收口）；本方法边界把
-   * **域失败**收进 Err——签名承诺 Result，调用方按 `!r.ok` 容忍 VFS_NOT_FOUND
+   * 事务内形态：本方法在别人的 execute 回调里跑，**不再自开事务**——失败一律
+   * 收进 Err 返回（签名承诺 Result），调用方把失败写成 execute 回调的非完成
+   * 分支时整体回滚，并按 `!r.ok` 容忍 VFS_NOT_FOUND
    * （四期迁移时实现侧漏改，裸 throw 会让 revive/restore 的容忍分支失效，RB4b
    * 暴露）。DIRECTORY_NOT_EMPTY 同为已知域失败（rmdir 非空目录），一并收 Err：
    * 域错误都按「已知的走返回值」处置，未识别的（非 AppError）保持 throw。
@@ -183,14 +182,15 @@ export class RevisionAwareVfsService implements VfsService {
             // createWorkplaceRepo 是 delete 链测试缝（options 方法参数，构造不再收）。
             if (options?.cleanupRules === true) {
                 const workplaceRepo = options.createWorkplaceRepo ? options.createWorkplaceRepo(repos) : repos.get(SqliteWorkplaceRepository);
-                TdbcTransaction.unwrapOrRollback(await workplaceRepo.deleteRulesUnderPrefix(normalized));
+                const settledResult = await workplaceRepo.deleteRulesUnderPrefix(normalized);
+                if (!settledResult.ok) return Result.err(settledResult.error);
             }
-            // 本方法是 @Transactional 事务复用方法：repo 解包失败升级为 throw，汇入本方法边界 catch 分类成 Result 返回；调用方把失败写成 execute 回调的 failed 分支时整体回滚。
-            const entry = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
+            const entryResult = await entryRepo.findByPath(normalized);
+            if (!entryResult.ok) return Result.err(entryResult.error);
+            const entry = entryResult.value;
             if (entry == null) {
                 if (!recursive) {
-                    // nm-throw: keep — 本项目 tdbc 驱动的事务约定：事务回调内失败靠抛错回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
-                    throw new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` });
+                    return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` }));
                 }
                 // WHY: Worktree 可从子文件推断目录，但 vfs_entry 未必有 directory 行。
                 const under = await entryRepo.listEntriesUnderPrefix(normalized);
@@ -198,27 +198,31 @@ export class RevisionAwareVfsService implements VfsService {
                     return Result.ok(undefined);
                 }
                 await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, source);
-                TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: true }));
+                const settledResult = await entryRepo.delete(normalized, { recursive: true });
+                if (!settledResult.ok) return Result.err(settledResult.error);
                 return Result.ok(undefined);
             }
             if (entry.entryKind === "file") {
                 // 墓碑 revision：全局发号新号，content_hash NULL（§3.2 删除也是版本）。
                 const deletedVersion = (await revisionRepo.selectMaxVersion()) + 1;
                 await revisionRepo.append({ version: deletedVersion, path: normalized, contentHash: null, status: "deleted", mtimeMs: Date.now(), source });
-                TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: false }));
+                const settledResult = await entryRepo.delete(normalized, { recursive: false });
+                if (!settledResult.ok) return Result.err(settledResult.error);
                 return Result.ok(undefined);
             }
             if (recursive) {
                 await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, source);
-                TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: true }));
+                const settledResult = await entryRepo.delete(normalized, { recursive: true });
+                if (!settledResult.ok) return Result.err(settledResult.error);
                 return Result.ok(undefined);
             }
-            TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: false }));
+            const settledResult = await entryRepo.delete(normalized, { recursive: false });
+            if (!settledResult.ok) return Result.err(settledResult.error);
         } catch (cause) {
             const domain = ErrorGuards.unwrapTxDomainError(cause);
             if (domain != null) return Result.err(domain);
             // 非域异常（DB 故障等基础设施失败）包 INF 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+            return Result.err(infraFailure(cause));
         }
         this.scheduleMaintenance();
         return Result.ok(undefined);
@@ -230,8 +234,8 @@ export class RevisionAwareVfsService implements VfsService {
     }
 
     /** nm-style: keep-public — 事务内形态是 restore-path / restore-mutating-path-heads / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
-   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——域失败仍靠抛错
-   * 驱动回滚；到本方法边界把**域失败**收进 Err——签名承诺 Result，restore 链
+   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——失败收进 Err
+   * 返回，调用方把失败写成 execute 回调的非完成分支时整体回滚；签名承诺 Result，restore 链
    * （restore-path / restore-mutating-path-heads）按 `!reset.ok` 消费并把失败并进聚合。
    */
     @Transactional
@@ -243,27 +247,29 @@ export class RevisionAwareVfsService implements VfsService {
             const entryRepo = repos.get(SqliteVfsEntryRepository);
             const revisionRepo = repos.get(SqliteVfsRevisionRepository);
 
-            // 本方法是 @Transactional 事务复用方法：repo 解包失败升级为 throw，汇入本方法边界 catch 分类成 Result 返回；调用方把失败写成 execute 回调的 failed 分支时整体回滚。
-            const existing = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
+            const existingResult = await entryRepo.findByPath(normalized);
+            if (!existingResult.ok) return notFoundOrInfra(existingResult.error);
+            const existing = existingResult.value;
             // entry 缺失（已被 hardDelete）时直接抛 NOT_FOUND。
             if (existing == null) {
-                // nm-throw: keep — 本项目 tdbc 驱动的事务约定：事务回调内抛错驱动回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
-                throw new AppError("VFS_NOT_FOUND", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` });
+                return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` }));
             }
 
-            const rev = TdbcTransaction.unwrapOrRollback(await revisionRepo.findByPathAndVersion(normalized, version));
+            const revResult = await revisionRepo.findByPathAndVersion(normalized, version);
+            if (!revResult.ok) return notFoundOrInfra(revResult.error);
+            const rev = revResult.value;
             if (rev == null || rev.status === "deleted") {
-                // nm-throw: keep — 本项目 tdbc 驱动的事务约定：事务回调内抛错驱动回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
-                throw new AppError("VFS_NOT_FOUND", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` });
+                return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` }));
             }
             // 拨回不产新版本：head_version 指回所选全局版本行（§3.2 回滚/拨回语义）。
             assert(rev.contentHash != null, `[invariant] active revision without content hash: ${normalized}@${version}`);
-            TdbcTransaction.unwrapOrRollback(await entryRepo.setHeadContentHash(normalized, { version: rev.version, contentHash: rev.contentHash, mtimeMs: rev.mtimeMs }));
+            const settledResult = await entryRepo.setHeadContentHash(normalized, { version: rev.version, contentHash: rev.contentHash, mtimeMs: rev.mtimeMs });
+            if (!settledResult.ok) return notFoundOrInfra(settledResult.error);
         } catch (cause) {
             const domain = ErrorGuards.unwrapTxDomainError(cause);
             if (domain != null && domain.key === "VFS_NOT_FOUND") return Result.err(domain);
             // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+            return Result.err(infraFailure(cause));
         }
         // 拨回把原 head 版本挤出「当前」：安排 version-cleanup 现算引用后收走。
         this.scheduleMaintenance();
@@ -276,8 +282,8 @@ export class RevisionAwareVfsService implements VfsService {
     }
 
     /** nm-style: keep-public — 事务内形态是 restore-mutating-path-heads（R4 补偿链）等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
-   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——域失败仍靠抛错
-   * 驱动回滚；到本方法边界把**域失败**收进 Err——签名承诺 Result，restore 的
+   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——失败收进 Err
+   * 返回，调用方把失败写成 execute 回调的非完成分支时整体回滚；签名承诺 Result，restore 的
    * 容忍分支按 `wiped.error.key === "VFS_NOT_FOUND"` 容忍目标不存在。
    */
     @Transactional
@@ -293,7 +299,8 @@ export class RevisionAwareVfsService implements VfsService {
             const entryRepo = repos.get(SqliteVfsEntryRepository);
             const revisionRepo = repos.get(SqliteVfsRevisionRepository);
             // 物理删 entry，故意不走 deleteWithRevision（禁止注水墓碑）。
-            TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: options?.recursive === true }));
+            const settledResult = await entryRepo.delete(normalized, { recursive: options?.recursive === true });
+            if (!settledResult.ok) return notFoundOrInfra(settledResult.error);
             // 删除语义「旧版本当场清掉」：同一事务内圈定该路径下全部版本行，减掉存活引用后删行。存活引用 =
             // 现有 entry 头 + 存活锚点检查点记录——版本行 path 与 entry.path 同
             // 坐标系，上一步删净后子树内已无任何 head；应用层减掉检查点引用集
@@ -311,7 +318,7 @@ export class RevisionAwareVfsService implements VfsService {
             const domain = ErrorGuards.unwrapTxDomainError(cause);
             if (domain != null && domain.key === "VFS_NOT_FOUND") return Result.err(domain);
             // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+            return Result.err(infraFailure(cause));
         }
         this.scheduleMaintenance();
         return Result.ok(undefined);
@@ -323,10 +330,9 @@ export class RevisionAwareVfsService implements VfsService {
     }
 
     /** nm-style: keep-public — 事务内形态是 vfs-move / 两端 rename 通道在事务回调内的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
-   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——事务回调内失败
-   * 靠抛错回滚（缺源路径由本链抛 VFS_NOT_FOUND）；到方法边界把域失败收进 Err
-   * （vfs-move / skills 的 rename 失败按 Result 消费，裸 throw 会穿透它们的
-   * Result 通道）。
+   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——失败收进 Err
+   * 返回（缺源路径回 VFS_NOT_FOUND），调用方把失败写成 execute 回调的非完成
+   * 分支时整体回滚（vfs-move / skills 的 rename 失败按 Result 消费）。
    */
     @Transactional
     async renamePathInTransaction(repos: TxRepositories, from: string, to: string, _options?: { overwrite?: boolean }): Promise<Result<void, AppError>> {
@@ -344,26 +350,34 @@ export class RevisionAwareVfsService implements VfsService {
             // 改名的版本行契约（§3.2）：entry 行 path + parent_path 前缀改写 +
             // 受影响文件发同内容 active 版本行（source='rename'）+ head 推进；
             // 旧路径的历史版本行不改写（「改名视为新文件的开始」）。
-            const found = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalizedFrom));
+            const foundResult = await entryRepo.findByPath(normalizedFrom);
+            if (!foundResult.ok) return notFoundOrInfra(foundResult.error);
+            const found = foundResult.value;
             if (found == null) {
-                // nm-throw: keep — 本项目 tdbc 驱动的事务约定：事务回调内抛错驱动回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
-                throw new AppError("VFS_NOT_FOUND", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` });
+                return Result.err(new AppError("VFS_NOT_FOUND", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` }));
             }
             // head 的 content_hash 在改写**前**取（rename 后旧路径查不到）。
-            const hash = found.entryKind === "file" && found.version > 0 ? TdbcTransaction.unwrapOrRollback(await entryRepo.findContentHash(normalizedFrom)) : null;
+            let hash: string | null = null;
+            if (found.entryKind === "file" && found.version > 0) {
+                const headResult = await entryRepo.findContentHash(normalizedFrom);
+                if (!headResult.ok) return notFoundOrInfra(headResult.error);
+                hash = headResult.value;
+            }
             assert(found.version <= 0 || found.entryKind !== "file" || hash != null, `[invariant] live file head without content hash: ${normalizedFrom}`);
-            TdbcTransaction.unwrapOrRollback(await entryRepo.renamePathInScope(normalizedFrom, normalizedTo));
+            const settledResult = await entryRepo.renamePathInScope(normalizedFrom, normalizedTo);
+            if (!settledResult.ok) return notFoundOrInfra(settledResult.error);
             if (hash != null) {
                 const version = (await revisionRepo.selectMaxVersion()) + 1;
                 const mtimeMs = Date.now();
                 await revisionRepo.append({ version, path: normalizedTo, contentHash: hash, status: "active", mtimeMs, source: "rename" });
-                TdbcTransaction.unwrapOrRollback(await entryRepo.setHeadContentHash(normalizedTo, { version, contentHash: hash, mtimeMs }));
+                const settledResult = await entryRepo.setHeadContentHash(normalizedTo, { version, contentHash: hash, mtimeMs });
+                if (!settledResult.ok) return notFoundOrInfra(settledResult.error);
             }
         } catch (cause) {
             const domain = ErrorGuards.unwrapTxDomainError(cause);
             if (domain != null && domain.key === "VFS_NOT_FOUND") return Result.err(domain);
             // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+            return Result.err(infraFailure(cause));
         }
         this.scheduleMaintenance();
         return Result.ok(undefined);
@@ -375,9 +389,9 @@ export class RevisionAwareVfsService implements VfsService {
     }
 
     /** nm-style: keep-public — 事务内形态是 skills（updateSkillInfo / moveSkill）等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
-   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——事务回调内失败
-   * 靠抛错回滚（幽灵目录由 repo 抛 VFS_NOT_FOUND）；到方法边界把域失败收进 Err
-   * （同 renamePath：调用方按 Result 消费失败）。
+   * 事务内形态：本方法在别人的 execute 回调里跑，不再自开事务——失败收进 Err
+   * 返回，调用方把失败写成 execute 回调的非完成分支时整体回滚（同 renamePath：
+   * 调用方按 Result 消费失败）。
    */
     @Transactional
     async renamePrefixInTransaction(repos: TxRepositories, oldDir: string, newDir: string): Promise<Result<void, AppError>> {
@@ -394,7 +408,9 @@ export class RevisionAwareVfsService implements VfsService {
             const revisionRepo = repos.get(SqliteVfsRevisionRepository);
             // 受影响文件在改写前圈定（path 改写后旧前缀查不到）；head_version=0
             // 的文件行无 head 可复用，rename 不发版本行（§3.2），仅随子树改写。
-            const scanned = TdbcTransaction.unwrapOrRollback(await entryRepo.scanFileEntriesWithMeta(normalizedOld));
+            const scannedResult = await entryRepo.scanFileEntriesWithMeta(normalizedOld);
+            if (!scannedResult.ok) return notFoundOrInfra(scannedResult.error);
+            const scanned = scannedResult.value;
             await entryRepo.renamePrefixInScope(normalizedOld, normalizedNew);
             const base = (await revisionRepo.selectMaxVersion()) + 1;
             const mtimeMs = Date.now();
@@ -405,18 +421,30 @@ export class RevisionAwareVfsService implements VfsService {
                 }
                 const newPath = `${normalizedNew}${head.path.slice(normalizedOld.length)}`;
                 await revisionRepo.append({ version, path: newPath, contentHash: head.contentHash, status: "active", mtimeMs, source: "rename" });
-                TdbcTransaction.unwrapOrRollback(await entryRepo.setHeadContentHash(newPath, { version, contentHash: head.contentHash, mtimeMs }));
+                const settledResult = await entryRepo.setHeadContentHash(newPath, { version, contentHash: head.contentHash, mtimeMs });
+                if (!settledResult.ok) return notFoundOrInfra(settledResult.error);
                 version += 1;
             }
         } catch (cause) {
             const domain = ErrorGuards.unwrapTxDomainError(cause);
             if (domain != null && domain.key === "VFS_NOT_FOUND") return Result.err(domain);
             // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+            return Result.err(infraFailure(cause));
         }
         this.scheduleMaintenance();
         return Result.ok(undefined);
     }
+}
+
+/** 事务复用方法边界的基础设施失败包装：非域异常（DB 故障等）收进 INFRA，本层承诺 Result、不 reject。 */
+function infraFailure(cause: unknown): AppError {
+    return new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause });
+}
+
+/** 事务复用方法里仓储失败的返回口径：VFS_NOT_FOUND 原样交还（调用方按它容忍目标不存在），其余一律包成基础设施失败。 */
+function notFoundOrInfra(error: AppError): Result<void, AppError> {
+    if (error.key === "VFS_NOT_FOUND") return Result.err(error);
+    return Result.err(infraFailure(error));
 }
 
 /**
