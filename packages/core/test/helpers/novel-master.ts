@@ -1,5 +1,6 @@
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc"
+import { TdbcOpen } from "@novel-master/core/common"
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
 import { type PersistentPreferences } from "@novel-master/core/service/persistent-preferences"
 import { type PersistentState } from "@novel-master/core/service/persistent-state";
 // api/internal 重组：SerializationDecode 已随根面收窄退出公开面（plan §3），core 内部消费改从源模块取。

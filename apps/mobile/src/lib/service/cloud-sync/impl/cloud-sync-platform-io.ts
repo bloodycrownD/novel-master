@@ -9,7 +9,7 @@
  * @module lib/service/cloud-sync/impl/cloud-sync-platform-io
  */
 import {AppError, RequestAbort, Result} from '@novel-master/core/common';
-import type {CloudSyncStorageFactory} from '@novel-master/core/service/cloud-sync';
+import type {CloudSyncStorageFactory} from '@novel-master/core/driver/cloud-sync';
 import type {ObjectStoragePort} from '@novel-master/core/driver/cloud-sync';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
 import type {CloudSyncStorageConfig, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';

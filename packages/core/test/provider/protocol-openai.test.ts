@@ -9,7 +9,7 @@ after(() => {
     TransportRegistry.clear();
 });
 
-describe("OpenAiProtocolAdapter HTTP", () => {
+describe("OpenAiProtocolService HTTP", () => {
     it("listModels uses GET /models with bearer auth", async () => {
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn(async (url: string, init?: RequestInit) => {

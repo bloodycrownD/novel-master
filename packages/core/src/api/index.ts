@@ -28,8 +28,9 @@ export { ZlibAccelerator } from "../internal/domain/component/common/zlib-accele
 /**
  * 宿主侧 LLM fetch 调试抓包件：desktop main / mobile bootstrap 的
  * setup-llm-fetch 在调试开关（NM_DEBUG_LLM_FETCH / __DEV__）下以
- * `DebugFetch.createLoggingFetch(...)` 包住宿主 fetch 后经
- * `Registry.configureLlmFetch` 注册——与 ZlibAccelerator 同属启动期宿主
+ * `DebugFetch.createLoggingFetch(...)` 包住宿主 fetch 后随传输实现经
+ * `TransportRegistry.register(...)` 登记（driver-system 整改：原
+ * `Registry.configureLlmFetch` 出口已退役）——与 ZlibAccelerator 同属启动期宿主
  * 装配件；驱动包零消费，不属驱动契约面，故收回本启动面。
  */
 export { DebugFetch } from "./common/net/debug-fetch.js";

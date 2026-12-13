@@ -8,7 +8,7 @@ after(() => {
     TransportRegistry.clear();
 });
 
-describe("AnthropicProtocolAdapter HTTP", () => {
+describe("AnthropicProtocolService HTTP", () => {
     it("listModels uses GET /v1/models with anthropic headers", async () => {
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn(async (url: string, init?: RequestInit) => {

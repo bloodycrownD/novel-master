@@ -5,7 +5,8 @@
  *
  * 触发器装配按当次 conditions 现造（TokenRatioConditionTrigger / VisibleFloorTrigger
  * 是 component/compaction-conditions 零件，按调用数据现造不算违规）：压缩读口的
- * **具体接线**（providerModels / promptTokenUsage / tokenizerFamilyRegistry 行间取）
+ * **具体接线**（providerModels / promptTokenUsage 行间取；家族注册中心直用
+ * TokenizerRegistry 登记表常量，行 tokenizerFamilyRegistry 已退役）
  * 住触发器本体，本类只按 conditions 值组装触发器清单。
  *
  * @module api/service/compaction-conditions/impl/compaction-conditions.service
@@ -51,8 +52,8 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
         }
         const triggers: CompactionConditionTrigger[] = [];
         if (conditions.value.tokenRatio != null) {
-            // 触发器的读口接线已收进触发器本体（providerModels / promptTokenUsage /
-            // tokenizerFamilyRegistry 经登记表行间取——对象装配拍板②），构造 options 只剩
+            // 触发器的读口接线已收进触发器本体（providerModels / promptTokenUsage
+            // 经登记表行间取；家族注册中心直用 TokenizerRegistry 常量——对象装配拍板②），构造 options 只剩
             // 两个配置值；原注入的两个 resolve 回调随读口接线归位删除（触发器不再消费）。
             triggers.push(new TokenRatioConditionTrigger({ tokenRatio: conditions.value.tokenRatio }));
         }

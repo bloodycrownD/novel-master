@@ -44,8 +44,6 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 // di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
 const promptAssembler: PromptAssembler = getInternalRow("promptAssembler");
-import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";;
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

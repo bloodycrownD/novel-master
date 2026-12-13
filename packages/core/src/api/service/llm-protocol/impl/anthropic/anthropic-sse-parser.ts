@@ -2,7 +2,7 @@
 /**
  * Incremental Anthropic Messages API SSE parser.
  *
- * Shared by {@link LlmSseTransport.post} chunk delivery; abort partial uses {@link StreamPartialBlocks.build}.
+ * Shared by the desktop fetch / mobile transport implementations' chunk delivery; abort partial uses {@link StreamPartialBlocks.build}.
  * State 收在 {@link AnthropicSseParser.create} 闭包里，同名动词归位到对象方法。
  *
  * @module api/service/llm-protocol/impl/anthropic/anthropic-sse-parser

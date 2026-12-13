@@ -10,7 +10,6 @@ import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
@@ -40,8 +39,8 @@ export interface ModelRequestOptions {
     readonly scope: AbortScope;
     /** 显式重试策略覆盖（tests / callers without storage；缺省读 retryPolicy 行，再缺省内置默认）。 */
     readonly retryPolicy?: ModelRetryPolicy;
-    /** 协议适配器读口覆盖（tests；缺省 llmProtocolService 行的 forKind）。 */
-    readonly resolveAdapter?: (kind: LlmProtocolKind) => ReturnType<CoreSet["llmProtocolService"]["forKind"]>;
+    /** 协议适配器读口覆盖（tests；缺省 llmProtocolService 行的 forKind）。类型经取件口 CoreInternal 表达（R1②：manager 不引 api/registry 声明面深路径）。 */
+    readonly resolveAdapter?: (kind: LlmProtocolKind) => ReturnType<ReturnType<typeof CoreInternal.get<"llmProtocolService">>["forKind"]>;
 }
 
 const DEFAULT_RETRY_POLICY = {

@@ -22,7 +22,7 @@ export class DefaultCloudSyncService implements CloudSyncService {
     /** 远端对象键派生（status.json 键与快照键，与协调器同源）。 */
     readonly remotePaths = CloudSyncPaths;
 
-    /** 云同步配置读写（内部行 cloudSyncConfigManager：kkv / secretStore / 平台存储端口 cloudSyncStorage 条目都在管理器类内经取值属性取）。 */
+    /** 云同步配置读写（内部行 cloudSyncConfigManager：kkv / secretStore 经登记表行间取、平台存储经 ObjectStorageRegistry 驱动登记表取——cloudSyncStorage 条目随驱动整改退役，都在管理器类内经取值属性取）。 */
     private get config() { return CoreInternal.get("cloudSyncConfigManager"); }
 
     /** 流程管理器（内部行 cloudSyncFlowManager：syncBusy 忙标志与取消登记表住行实例，行非常驻、随行换代重建，与原服务实例内 memo 的每代语义一致）。 */

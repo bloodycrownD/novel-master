@@ -12,7 +12,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { CoreServices } from "@novel-master/core/registry";
 import { bindCoreInternal } from "../../src/api/registry/core-internal.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** 最小可用密钥库（进程内 Map 存储，T-R6 行表测试同款）：secretStore 行消费 skspDb 条目，测试代也要给真值才能构造。 */
 const memSecretStore = (): SecretStore => {

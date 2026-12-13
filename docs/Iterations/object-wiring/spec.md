@@ -15,7 +15,7 @@
 ## 核心代码
 
 ```ts
-// internal/domain/manager/chat/project-manager.manager.ts（原 ProjectLifecycle 静态对象）
+// internal/domain/manager/chat/project.manager.ts（原 ProjectLifecycle 静态对象）
 export class ProjectManager {
     private readonly deletingIds = new Set<string>();
 

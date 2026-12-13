@@ -213,7 +213,7 @@ test("object-binding 双向：函数本体零裸名引用但经容器成员存�
   assert.equal(verdictOf(findings, "Bag.carry"), "DEAD");
 });
 
-test("旧用例搬运（check-inline）：长函数 keep-local 保留；行数不是理由，小函数仍判内联", () => {
+test("旧用例搬运（check-inline）：长函数 keep-local 指令即拍板、不按符号入账；无指令同款与小函数仍判内联", () => {
   const large = [
     "/** nm-style: keep-local — 管线阶段 */",
     "function large(): number {",
@@ -224,16 +224,26 @@ test("旧用例搬运（check-inline）：长函数 keep-local 保留；行数�
     "export const value = large();",
     "",
   ].join("\n");
+  const largeUnmarked = [
+    "function largeUnmarked(): number {",
+    "  let total = 0;",
+    ...Array.from({ length: 22 }, (_, index) => `  total += ${index};`),
+    "  return total;",
+    "}",
+    "export const unmarkedValue = largeUnmarked();",
+    "",
+  ].join("\n");
   const small = [
     "/** nm-style: keep-local — 不应豁免小函数 */",
     "function small(): number { return 1; }",
     "export const smallValue = small();",
     "",
   ].join("\n");
-  const findings = scan([unit("packages/demo/src/large.ts", large), unit("packages/demo/src/small.ts", small)]);
-  const largeRow = findings.find((finding) => finding.symbol === "large");
-  assert.equal(largeRow.verdict, "KEEP_LOCAL");
-  assert.equal(largeRow.blocking, false, "KEEP_LOCAL 恒不阻断");
+  const findings = scan([unit("packages/demo/src/large.ts", large), unit("packages/demo/src/large-unmarked.ts", largeUnmarked), unit("packages/demo/src/small.ts", small)]);
+  assert.equal(findings.find((finding) => finding.symbol === "large"), undefined, "keep-local 指令是拍板记录，命中不再按符号入账");
+  const unmarkedRow = findings.find((finding) => finding.symbol === "largeUnmarked");
+  assert.equal(unmarkedRow.verdict, "INLINE_CANDIDATE", "反例：同一长函数换个写法（无指令）仍被抓到");
+  assert.equal(unmarkedRow.blocking, true);
   const smallRow = findings.find((finding) => finding.symbol === "small");
   assert.equal(smallRow.verdict, "INLINE_CANDIDATE", "keep-local 不豁免小函数（现行语义：单点引用且 >20 行）");
   assert.equal(smallRow.blocking, true);
@@ -322,7 +332,7 @@ test("旧用例搬运（find-fake-exports）：经 barrel 的调用点 / 测试�
     assert.equal(verdictOf(findings, "twoCalls"), "KEEP_PUBLIC");
     assert.equal(verdictOf(findings, "deadCall"), "TEST_ONLY", "生产 0 消费、测试引用");
     assert.equal(verdictOf(findings, "publicOne"), "INLINE_CANDIDATE", "allowlist 命中但生产有单点消费：仍判内联（旧语义）");
-    assert.equal(verdictOf(findings, "keptPublic"), "KEEP_PUBLIC", "keep-public 在单点消费分支同样救援（旧 keepPublicOf 三别名全算）");
+    assert.equal(findings.find((finding) => finding.symbol === "keptPublic"), undefined, "keep-public 指令是拍板记录，命中不再按符号入账；反例 = 同款无指令的 oneCall 仍判内联");
     assert.equal(verdictOf(findings, "DeadType"), undefined, "新口径边界：类型别名不在八值 form 收集面（spec §3.2），不再产出 DeadType 行");
   } finally {
     fs.rmSync(snapshotDir, { recursive: true, force: true });
@@ -450,6 +460,117 @@ test("对象装配拍板形态：取值属性一行取件 / 登记表行 new / �
   assert.equal(verdictOf(findings, "Service.wrap"), "PASS_THROUGH", "同类内转发仍是薄包装");
   assert.equal(verdictOf(findings, "Service.wrap2"), "INLINE_CANDIDATE", "转调实参不派生仍报内联");
   assert.equal(verdictOf(findings, "Service.make2"), "INLINE_CANDIDATE", "现造工厂实参不来自形参仍报内联");
+});
+
+test("driver-system 拍板形态·驱动登记表常量族：api/driver 导出常量本体与成员不按符号入账；登记表转手绑定同理；出口外同款照报", () => {
+  const registry = unit("packages/demo/src/api/driver/transport.ts", [
+    "export const TransportRegistry = {",
+    "  register(): void {},",
+    "  get(): undefined { return undefined; },",
+    "  clear(): void {},",
+    "};",
+    "",
+  ].join("\n"));
+  const consumer = unit("packages/demo/src/consumer.ts", [
+    'import { TransportRegistry } from "./api/driver/transport.js";',
+    'import { loader } from "./helpers.js";',
+    "function runOne(deps: { registry: unknown }): void {}",
+    "function runFour(deps: { load: unknown }): void {}",
+    "function callOne(): void { runOne({ registry: TransportRegistry }); }",
+    "function callTwo(): void { runOne({ registry: TransportRegistry }); }",
+    "function callThree(): void { runFour({ load: loader }); }",
+    "",
+  ].join("\n"));
+  const consumer2 = unit("packages/demo/src/consumer2.ts", [
+    'import { loader } from "./helpers.js";',
+    "function runFive(deps: { load: unknown }): void {}",
+    "function callFour(): void { runFive({ load: loader }); }",
+    "",
+  ].join("\n"));
+  const helpers = unit("packages/demo/src/helpers.ts", "export function loader(): void {}\n");
+  const bag = unit("packages/demo/src/bag.ts", "export const Bag = { get(): number { return 1; } };\n");
+  const bag2 = unit("packages/demo/src/bag2.ts", "export const Bag2 = { get(): number { return 2; } };\n");
+  const findings = scan([registry, consumer, consumer2, helpers, bag, bag2], { mode: "all" });
+  for (const symbol of ["TransportRegistry", "TransportRegistry.register", "TransportRegistry.get", "TransportRegistry.clear"]) {
+    assert.equal(findings.find((finding) => finding.symbol === symbol), undefined, `${symbol} 是驱动登记表常量族，不按符号入账（连零引用的 DEAD 也豁免）`);
+  }
+  assert.equal(findings.find((finding) => finding.symbol === "callOne.registry"), undefined, "登记表常量经参数对象转手的 binding 不入账");
+  assert.equal(findings.find((finding) => finding.symbol === "callTwo.registry"), undefined);
+  assert.equal(verdictOf(findings, "Bag.get"), "AMBIGUOUS", "反例：出口外的对象容器同名成员照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "Bag2.get"), "AMBIGUOUS");
+  assert.equal(verdictOf(findings, "callThree.load"), "AMBIGUOUS", "反例：转手普通函数的 binding 同名多定义照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "callFour.load"), "AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·端口契约成员：implements 接口声明过的成员名同名多定义不入账；接口外同名成员与非实现类照报", () => {
+  const port = unit("packages/demo/src/port.ts", [
+    "export interface StreamTransport {",
+    "  readonly name: string;",
+    "  postSse(): void;",
+    "}",
+    "",
+  ].join("\n"));
+  const implA = unit("packages/demo/src/impl-a.ts", [
+    'import type { StreamTransport } from "./port.js";',
+    "export class FetchTransportish implements StreamTransport {",
+    '  readonly name = "a";',
+    "  postSse(): void {}",
+    "  get(): number { return 1; }",
+    "}",
+    "",
+  ].join("\n"));
+  const implB = unit("packages/demo/src/impl-b.ts", [
+    'import type { StreamTransport } from "./port.js";',
+    "export class MobileTransportish implements StreamTransport {",
+    '  readonly name = "b";',
+    "  postSse(): void {}",
+    "  get(): number { return 2; }",
+    "}",
+    "",
+  ].join("\n"));
+  const plain = unit("packages/demo/src/plain.ts", "export const PlainBag = { postSse(): void {} };\n");
+  const findings = scan([port, implA, implB, plain], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "FetchTransportish.postSse"), undefined, "端口钉名的实现成员同名多定义是契约结果，不入账");
+  assert.equal(findings.find((finding) => finding.symbol === "MobileTransportish.postSse"), undefined);
+  assert.equal(verdictOf(findings, "FetchTransportish.get"), "AMBIGUOUS", "反例：同一家实现类里不在接口中的撞名成员照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "MobileTransportish.get"), "AMBIGUOUS");
+  assert.equal(verdictOf(findings, "PlainBag.postSse"), "AMBIGUOUS", "反例：非实现容器的同名成员照旧 AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·取值属性从登记表取件与模块级 keep-public 门面：指令/形态命中不入账；换一种写法仍被抓", () => {
+  const registry = unit("packages/demo/src/api/driver/cloud-sync.ts", [
+    "export const ObjectStorageRegistry = {",
+    "  resolve(): undefined { return undefined; },",
+    "};",
+    "",
+  ].join("\n"));
+  const manager = unit("packages/demo/src/manager.ts", [
+    'import { ObjectStorageRegistry } from "./api/driver/cloud-sync.js";',
+    "const stateBox = { cached: false };",
+    "const stateBox2 = { cached: false };",
+    "export class ConfigManager {",
+    "  private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }",
+    "  read(): unknown { return this.cloudSyncStorage; }",
+    "  private get wrapped() { return ObjectStorageRegistry.resolve()?.name; }",
+    "  read2(): unknown { return this.wrapped; }",
+    "}",
+    "// nm-style: keep-public — 模块级共享状态门面（拍板保留）",
+    "function markedFacade(): boolean { return stateBox.cached; }",
+    "markedFacade();",
+    "function plainFacade(): boolean { return stateBox2.cached; }",
+    "plainFacade();",
+    "new ConfigManager().read();",
+    "new ConfigManager().read2();",
+    "",
+  ].join("\n"));
+  const findings = scan([registry, manager]);
+  assert.equal(findings.find((finding) => finding.symbol === "ConfigManager.cloudSyncStorage"), undefined, "取值属性从登记表常量零参取件是拍板形态，不入账");
+  assert.equal(findings.find((finding) => finding.symbol === "markedFacade"), undefined, "keep-public 指令命中模块级门面不再按符号入账");
+  const wrapped = findings.find((finding) => finding.symbol === "ConfigManager.wrapped");
+  assert.equal(wrapped?.verdict, "INLINE_CANDIDATE", "反例：取件后还拆成员的 getter 不是「直接 return 常量.方法()」形态，照报");
+  const plainRow = findings.find((finding) => finding.symbol === "plainFacade");
+  assert.equal(plainRow?.verdict, "INLINE_CANDIDATE", "反例：同款模块级单引用函数无指令仍判内联");
+  assert.equal(plainRow?.blocking, true);
 });
 
 test("事务接缝与仓储 SQL 载体：@Transactional 单引用与 Repository 单引用方法不报；零引用仍判 DEAD；非仓储同款照报", () => {

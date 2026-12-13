@@ -10,7 +10,7 @@
  * @module test/helpers/checkpoint-db
  */
 
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
@@ -29,7 +29,7 @@ import type {  VfsContentStore  } from "../../src/internal/domain/repo/vfs/port/
 import type {  ChatMessageData  } from "@/api/model/chat/message.js";
 import type {  ChatProject  } from "@/api/model/chat/project.js";
 import type {  ChatSession  } from "@/api/model/chat/session.js";
-import type {  TdbcConnection  } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
 import {  Random  } from "../../src/api/common/random.js";
 
 export type CheckpointDb = {

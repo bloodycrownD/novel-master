@@ -116,6 +116,13 @@ module.exports = {
       repoRoot,
       'packages/core/dist/api/driver/$1.js',
     ),
+    // driver-kit 是驱动整改新增的文件粒度出口（sksp-android 经 android-secret-store
+    // 引 @novel-master/core/driver-kit/sksp），exports 只声明 import 条件，Jest 的
+    // require 解析不到，漏写会在 jest-resolve 就抛（同 driver 系列坑）。
+    '^@novel-master/core/driver-kit/(.*)$': path.join(
+      repoRoot,
+      'packages/core/dist/driver-kit/$1.js',
+    ),
     '^@novel-master/core/common/i18n/catalog/chat$': path.join(
       repoRoot,
       'packages/core/dist/api/common/i18n/catalog/chat.js',

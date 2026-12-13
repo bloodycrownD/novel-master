@@ -492,7 +492,10 @@ export class MobileTransport implements HttpTransport {
 
                 // 整调用预算已移除：fetch 分支不开任何超时定时器，挂死的连接由用户手动终止（signal → controller.abort）。
 
-                void (async () => {
+                // 流式主体收进具名异步函数（iife 门禁不许内联定义即调用）：Promise 执行器是
+                // 同步壳，声明提升、由末尾 void 触发；闭包捕获（fetchFn/ctx/SsePostSettle
+                // 收口）不变，语义与原 IIFE 逐字一致。
+                async function runFetchStream(): Promise<void> {
                     try {
                         const response = await fetchFn(url, { ...init, signal: controller.signal });
                         const checked = await HttpUtil.assertOk(response, providerId);
@@ -544,7 +547,8 @@ export class MobileTransport implements HttpTransport {
                         }
                         SsePostSettle.rejectOnce(ctx, reject, error instanceof Error ? error : new Error(String(error)));
                     }
-                })();
+                }
+                void runFetchStream();
             }
         }).then(() => undefined);
     }

@@ -18,7 +18,9 @@ import {  PromptUsageManager  } from "../../src/internal/domain/manager/tokenize
 import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { ProviderModelService } from "../../src/api/service/provider/port/provider-model.port.js";
-import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
+import {  chunkCountingFakeFactory  } from "../helpers/mount-tokenizer-registry-for-tests.js";
+// 登记行 tokenizerFamilyRegistry 已退役（driver-system 整改）：mount 目标改 TokenizerRegistry 登记表常量，生产消费方（prompt-usage.manager）引的就是它。
+import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
@@ -90,7 +92,9 @@ function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: nu
 
 describe("TokenRatioConditionTrigger", () => {
     beforeEach(() => {
-        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        // driverName 缺省 "node" 与旧 helper 同值——scope 断源护栏依赖同值。
+        TokenizerRegistry.clearForTests();
+        TokenizerRegistry.mount({ driverName: "node", families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
     });
 
@@ -136,7 +140,8 @@ describe("TokenRatioConditionTrigger", () => {
 
     it("无统计可用时评估走估算档、不调计数器（preferEstimate，T5 改版）", async () => {
         const tiktokenFake = chunkCountingFakeFactory("tiktoken");
-        mountTokenizerRegistryForTests({ families: { tiktoken: tiktokenFake.factory } });
+        TokenizerRegistry.clearForTests();
+        TokenizerRegistry.mount({ driverName: "node", families: { tiktoken: tiktokenFake.factory } });
 
         const session = new InMemoryAgentSession();
         const evaluation = systemOnlyEvaluation("hello world");

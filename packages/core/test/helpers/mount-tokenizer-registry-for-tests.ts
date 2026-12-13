@@ -8,13 +8,10 @@
  * @module test/helpers/mount-tokenizer-registry-for-tests
  */
 
-import { CoreInternal } from "../../src/api/registry/core-internal.js";
+import { TokenizerRegistry } from "../../src/api/driver/nmtp.js";
 import { ChunkSplitter } from "../../src/api/common/tokenizer/chunk-splitter.js";
 import { TokenizerTextCount } from "../../src/api/common/tokenizer/count-text-with-tokenizer.js";
-import type { TokenCountReading } from "../../src/internal/domain/repo/tokenizer/port/token-counter.port.js";
-import type { TokenChunkCachePort } from "../../src/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
-import type { TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
-import type { TokenizerFamily } from "../../src/internal/domain/model/tokenizer/tokenizer-family.js";
+import type { TokenizerFamily, TokenCountReading, TokenChunkCachePort, TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/api/driver/nmtp.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 
 /** 假计数器工厂的观测面：每次构造收到的 deps 与每次 countText 收到的文本。 */
@@ -87,11 +84,10 @@ export interface MountTokenizerRegistryOptions {
     readonly cancelSessionCounts?: (sessionId: string) => void;
 }
 
-/** 复位并装配家族注册中心（每个用例的 beforeEach 调用，保证用例间隔离；mount 落登记表 tokenizerFamilyRegistry 行实例——core 消费方经行读同一份）。 */
+/** 复位并装配家族注册中心（每个用例的 beforeEach 调用，保证用例间隔离；mount 落模块级常量 TokenizerRegistry——登记行 tokenizerFamilyRegistry 已退役，core 消费方直接 import 同一常量）。 */
 export function mountTokenizerRegistryForTests(options?: MountTokenizerRegistryOptions): void {
-    const registry = CoreInternal.get("tokenizerFamilyRegistry");
-    registry.clearForTests();
-    registry.mount({
+    TokenizerRegistry.clearForTests();
+    TokenizerRegistry.mount({
         driverName: options?.driverName ?? "node",
         factories: options?.families,
         getTokenizerOverride: options?.getTokenizerOverride,

@@ -8,7 +8,7 @@ after(() => {
     TransportRegistry.clear();
 });
 
-describe("GeminiProtocolAdapter HTTP", () => {
+describe("GeminiProtocolService HTTP", () => {
     it("listModels uses GET /models with key query param", async () => {
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn(async (url: string, init?: RequestInit) => {

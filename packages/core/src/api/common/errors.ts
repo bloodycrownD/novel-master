@@ -7,7 +7,7 @@
  * @module common/errors
  */
 
-import {TdbcError} from "./errors/tdbc-error.js";
+import {TdbcError} from "@/api/driver/tdbc.js";
 import {AppError} from "./errors/app-error.js";
 import type {CoreMessageDescriptor} from "./i18n/keys.js";
 import type {MessageLike} from "./i18n.js";

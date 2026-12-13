@@ -7,8 +7,9 @@
  * 端口、类型、错误类与登记表直接住本文件，不从内部转出（driver-system spec
  * A.1/A.2）：`TdbcConnection` 自 internal/infra/tdbc/ports/connection.port.ts、
  * `TdbcDriver` 自 ports/driver.port.ts、值/结果类型自 types.ts、`TdbcRegistry`
- * 自 logic/registry.ts 逐字搬入；`TdbcError` 定义体已在
- * api/common/errors/tdbc-error.ts（service-rules 一轮平移），此处转出。
+ * 自 logic/registry.ts 逐字搬入；`TdbcError`/`TdbcErrorCode` 定义体原在
+ * api/common/errors/tdbc-error.ts（service-rules 一轮平移），随出口归属整改
+ * 逐字搬入本文件（A.1：端口、错误类、登记表直接写在 api/driver/<种类>.ts）。
  * 本文件只引用 api/common。
  *
  * @module api/driver/tdbc
@@ -50,10 +51,29 @@ export interface OpenOptions {
     driver?: string;
 }
 
-// —— 错误类（定义体在 api/common/errors/tdbc-error.ts，service-rules 一轮平移，此处转出）——
+// —— 错误类（定义体自 api/common/errors/tdbc-error.ts 逐字搬入本文件：service-rules
+// 一轮平移至此原址，出口归属整改按 A.1 归位驱动出口，与 sksp/nmtp 错误类同居驱动面）——
 
-export { TdbcError } from "@/api/common/errors/tdbc-error.js";
-export type { TdbcErrorCode } from "@/api/common/errors/tdbc-error.js";
+/** Discriminant codes for {@link TdbcError}. */
+export type TdbcErrorCode = "UNKNOWN_DRIVER" | "INVALID_URL" | "CONNECTION_CLOSED" | "SQLITE_ERROR" | "BATCH_FAILED" | "NESTED_TRANSACTION";
+
+/**
+ * Unified error for TDBC protocol, registry, and driver operations.
+ */
+export class TdbcError extends Error {
+    readonly code: TdbcErrorCode;
+    readonly driver?: string;
+    readonly sqliteCode?: number;
+    declare readonly cause?: unknown;
+
+    constructor(code: TdbcErrorCode, message: string, options?: { driver?: string; sqliteCode?: number; cause?: unknown }) {
+        super(message, { cause: options?.cause });
+        this.name = "TdbcError";
+        this.code = code;
+        this.driver = options?.driver;
+        this.sqliteCode = options?.sqliteCode;
+    }
+}
 
 // —— 连接端口（自 internal/infra/tdbc/ports/connection.port.ts 逐字搬入）——
 

@@ -16,7 +16,7 @@
 
 | 名字 | 位置 | 说明 |
 | --- | --- | --- |
-| `ProjectManager.deleteByIds(ids): Promise<Result<void, AppError>>` | `internal/domain/manager/chat/project-manager.manager.ts` | 取代 `remove` |
+| `ProjectManager.deleteByIds(ids): Promise<Result<void, AppError>>` | `internal/domain/manager/chat/project.manager.ts` | 取代 `remove` |
 | `ProjectManager.getById(id)` | 同上 | 取代 `get` |
 | `ProjectService.getById` / `ProjectService.deleteByIds` | `api/service/chat/port/project.port.ts` | 端口改名，服务一行转调 |
 | 错误码 `PROJECT_BUSY_COPYING`，编号 `106008` | `api/common/errors/error-codes.ts` | 106 段现有到 106007 |
@@ -101,7 +101,7 @@ async copy(id: string): Promise<Result<ChatProject, AppError>> {
 
 | 位置 | 现状 | 改成 |
 | --- | --- | --- |
-| `project-manager.manager.ts` 删除成功后 | 安排 `purge-deleted` | 随删除体重写一起删掉 |
+| `project.manager.ts` 删除成功后 | 安排 `purge-deleted` | 随删除体重写一起删掉 |
 | `chat/session.manager.ts:241` 会话删除成功后 | 安排 `purge-deleted` | 删这一行，会话流程其余不动 |
 | `internal/bootstrap/novel-master-bootstrap.ts:341` 启动段 | 装配 `PurgeDeletedTask` 并随启动全跑 | 从装配清单里拿掉；启动全跑的调用不再传连接 |
 | `MaintenanceTaskId` | 含 `"purge-deleted"` | 去掉 |

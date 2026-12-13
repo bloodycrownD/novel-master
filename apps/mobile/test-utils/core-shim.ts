@@ -15,8 +15,8 @@
 export {isVfsError} from '../../../packages/core/dist/internal/domain/component/common/error-domain-guards.js';
 export {VfsZipBuild} from '../../../packages/core/dist/internal/domain/component/zip/vfs-zip-build.js';
 export {VfsZipParse} from '../../../packages/core/dist/internal/domain/component/zip/vfs-zip-parse.js';
-// TdbcError 已随驱动整改住 api/common/errors（tdbc-error.ts），dist 深路径直连。
-export {TdbcError} from '../../../packages/core/dist/api/common/errors/tdbc-error.js';
+// TdbcError 已随驱动整改住驱动出口（api/driver/tdbc.ts，出口归属整改按 A.1 搬入定义体），dist 深路径直连。
+export {TdbcError} from '../../../packages/core/dist/api/driver/tdbc.js';
 // db-backup 导入前的 SQLite 头校验（十七期下沉 core，desktop/mobile 同源）。
 export {SqliteBackupHeader} from '../../../packages/core/dist/internal/infra/db-backup/sqlite-backup-header.js';
 // 跨端控制流哨兵（十九期上收 core）：desktop / mobile / core 导入同一份类，

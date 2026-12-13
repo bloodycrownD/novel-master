@@ -7,7 +7,7 @@
       ]
     },
     "packages/core": {
-      "entry": ["src/api/**/*.ts", "test/**", "scripts/*.mjs"]
+      "entry": ["src/api/**/*.ts", "src/driver-kit/**/*.ts", "test/**", "scripts/*.mjs"]
     },
     "packages/cloud-sync-driver-s3": { "entry": ["src/index.ts"] },
     "packages/sksp-android": { "entry": ["src/index.ts"] },

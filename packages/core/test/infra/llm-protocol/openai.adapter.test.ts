@@ -30,7 +30,7 @@ after(() => {
     mock.restoreAll();
 });
 
-describe("OpenAiProtocolAdapter chatStream", () => {
+describe("OpenAiProtocolService chatStream", () => {
     it("ADAPTER-01: mock postSse delivers incremental onStream and final done with blocks/usage", async () => {
         const textDeltas: string[] = [];
         let doneEvent:
@@ -96,7 +96,7 @@ const sampleTools = [
     },
 ] as const;
 
-describe("OpenAiProtocolAdapter extraBody 合并", () => {
+describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-1: extraBody 存在时原样合并进 body 顶层（含非标准字段）", async () => {
         postSseMock.mock.resetCalls();
 

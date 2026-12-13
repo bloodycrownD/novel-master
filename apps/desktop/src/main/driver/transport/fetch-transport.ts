@@ -6,7 +6,9 @@
  * 流式路径：assertOk 校验、空 body 防御、TextDecoder 解码、dispatchChunk 直投、
  * settle-once 守卫、用户 signal 转发组合 controller）；settle 三件
  * （resolveOnce / rejectOnce / noteActivity）与调试日志门 `logSse` 随分支同文件
- * 逐字搬。与旧实现只有两处端口适配：`post` 改名 `postSse` 且 resolve 不再携带
+ * 逐字搬；fetch 分支只有一条成功收尾与一个观测打点更新点，settle 三件里的
+ * resolveOnce / noteActivity 就地内联到各自唯一调用点（单引用不设壳），rejectOnce
+ * 与 `logSse` 保留具名。与旧实现只有两处端口适配：`post` 改名 `postSse` 且 resolve 不再携带
  * `{status, contentType}`（`HttpTransport.postSse` 返回 `Promise<void>`，消费侧
  * 不读返回值）；fetch 兜底由 `globalThis.fetch` 改为构造时注入的 `fetch` 成员——
  * 旧 `configureLlmFetch` 注入的 fetch 本就同时包住非流式与流式（旧 adapter 把
@@ -77,19 +79,10 @@ export class FetchTransport implements HttpTransport {
             // per-request 编排槽：settle-once 守卫、超时分级观测与收尾钩子进同一 ctx
             // （壳与 mobile-transport 同一份，fetch 分支用到的字段照搬）。
             const ctx: SsePostSettleCtx = { settled: false, processedLength: 0, lastActivityAt: Date.now(), abortStream: undefined, cleanupBranch: undefined, logTag };
-            const resolveOnce = (): void => {
-                if (ctx.settled) return;
-                ctx.settled = true;
-                resolve();
-            };
             const rejectOnce = (error: Error): void => {
                 if (ctx.settled) return;
                 ctx.settled = true;
                 reject(error);
-            };
-            const noteActivity = (bytes: number): void => {
-                ctx.lastActivityAt = Date.now();
-                ctx.processedLength += bytes;
             };
             // nm-style: keep-local — 传输超时外壳的分级映射与打点（与 mobile-transport 的
             // SsePostSettle.handleWholeCallTimeout 同一份，函数体逐字；拍板：映射跟传输实现走）。
@@ -136,7 +129,10 @@ export class FetchTransport implements HttpTransport {
 
             // 整调用预算已移除：fetch 分支不开任何超时定时器，挂死的连接由用户手动终止（signal → controller.abort）。
 
-            void (async () => {
+            // 流式主体收进具名异步函数（iife 门禁不许内联定义即调用）：Promise 执行器是
+            // 同步壳，声明提升、由末尾 void 触发；闭包捕获（fetchFn/ctx/rejectOnce/
+            // handleWholeCallTimeout）不变，语义与原 IIFE 逐字一致。
+            async function runFetchStream(): Promise<void> {
                 try {
                     const response = await fetchFn(url, { ...init, signal: controller.signal });
                     const checked = await HttpUtil.assertOk(response, providerId);
@@ -169,14 +165,18 @@ export class FetchTransport implements HttpTransport {
                         }
                         // fetch 在此完成 UTF-8 解码，再经公共 dispatchChunk 直投
                         // onChunk（即时转发，无节流）；首包日志与 XHR 路径共用同一套
-                        // 分发语义。noteActivity 只更新观测打点（lastActivityAt /
-                        // processedLength），不参与任何超时判定。
+                        // 分发语义。观测打点只更新 lastActivityAt / processedLength
+                        // （唯一更新点），不参与任何超时判定。
                         const chunk = decoder.decode(value, { stream: true });
-                        noteActivity(chunk.length);
+                        ctx.lastActivityAt = Date.now();
+                        ctx.processedLength += chunk.length;
                         SseDispatch.dispatchChunk(chunk, dispatchState, onChunk, (bytes) => logSse(logTag, "fetch first chunk", { bytes }));
                     }
 
-                    resolveOnce();
+                    if (!ctx.settled) {
+                        ctx.settled = true;
+                        resolve();
+                    }
                 } catch (error) {
                     if (ctx.settled) {
                         // settle 已被抢占（用户 abort 触发的 AbortError 迟到等）：
@@ -192,7 +192,8 @@ export class FetchTransport implements HttpTransport {
                     }
                     rejectOnce(error instanceof Error ? error : new Error(String(error)));
                 }
-            })();
+            }
+            void runFetchStream();
         });
     }
 }

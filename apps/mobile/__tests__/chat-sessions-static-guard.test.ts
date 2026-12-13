@@ -1442,6 +1442,27 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     // COMMON_FACE_CONTRACT 51 符号）同步加入 LazyRegistry / RegistryAccessor / RegistryRow。
     "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
     "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
+    // 驱动系统整改 15 行（driver-system wave-1-core 随桶扩张改钉样留痕）：桶面新增
+    // 驱动通用工具（AsyncMutex / TdbcBindings / TdbcOpen——自 internal/infra/tdbc 平移，
+    // 不再从驱动出口转）、tokenizer 驱动件（CHARACTERS_PER_TOKEN_RATIO /
+    // HeuristicTokenCounter / EncodingRegistry / TokenizerFamilyResolver——自
+    // driver/nmtp 出口移入）与 net 传输零件（HttpUtil / DebugFetch / SseDispatch /
+    // SseChunkEmitter / SseDataLine / SseLineBuffer / StreamWatchdog / ToolArguments）。
+    "export { AsyncMutex } from \"./concurrency.js\";",
+    "export { CHARACTERS_PER_TOKEN_RATIO } from \"./tokenizer/heuristic-token-count.js\";",
+    "export { DebugFetch } from \"./net/debug-fetch.js\";",
+    "export { EncodingRegistry, type EncodingHandle } from \"./tokenizer/encoding-registry.js\";",
+    "export { HeuristicTokenCounter } from \"./tokenizer/heuristic-token-counter.js\";",
+    "export { HttpUtil } from \"./net/http-util.js\";",
+    "export { SseChunkEmitter, DEFAULT_TICK_MS } from \"./net/sse-chunk-emitter.js\";",
+    "export { SseDataLine } from \"./net/sse-data-line.js\";",
+    "export { SseDispatch } from \"./net/dispatch-sse-chunk.js\";",
+    "export { SseLineBuffer } from \"./net/sse-line-buffer.js\";",
+    "export { StreamWatchdog, STREAM_IDLE_TIMEOUT_MS } from \"./net/stream-watchdog.js\";",
+    "export { TdbcBindings } from \"./tdbc-bindings.js\";",
+    "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc-open.js\";",
+    "export { TokenizerFamilyResolver } from \"./tokenizer/resolve-tokenizer-family.js\";",
+    "export { ToolArguments } from \"./net/tool-arguments-parse.js\";",
     "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
     "export { Text } from \"./text.js\";",
     "export { TokenFormat } from \"./token-format.js\";",
