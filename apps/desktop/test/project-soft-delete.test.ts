@@ -1,7 +1,7 @@
 /**
  * desktop 项目删除 IPC 走软删除（T-C4）：删除后 list 不再含该项目；
  * 有会话正在生成时返回 PROJECT_BUSY 并按 messageKey 出文案；
- * 打开 runtime 时触发一次已删项目的后台清理。
+ * 重启不自动清，已软删的项目行要等用户手动数据清理才真删。
  *
  * @module test/project-soft-delete
  */
@@ -44,7 +44,7 @@ describe("desktop 项目删除 IPC（T-C4）", () => {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) throw built.error;
         const rows = await built.value.conn.query<{ id: string }>("SELECT id FROM chat_project WHERE id = ?", [project.id]);
-        assert.equal(rows.length, 1, "删除只是标记，项目行要等 purgeDeleted 才删");
+        assert.equal(rows.length, 1, "删除只是标记，项目行要等手动数据清理才真删");
     });
 
     it("有会话正在生成时删除返回 PROJECT_BUSY，文案来自码表，项目仍在列表里", async () => {
@@ -70,21 +70,18 @@ describe("desktop 项目删除 IPC（T-C4）", () => {
         assert.equal((await listedIds()).includes(project.id), false);
     });
 
-    it("重新打开 runtime 时触发一次后台清理：已标记的项目行被删掉", async () => {
+    it("重新打开 runtime 后已软删的项目行仍在：重启不再自动清", async () => {
         const project = await createProject(`purge-${Date.now()}`);
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) throw built.error;
-        const marked = await built.value.projects.delete([project.id]);
+        const marked = await built.value.projects.deleteByIds([project.id]);
         if (!marked.ok) throw marked.error;
 
         const reopened = await DesktopRuntimeSingleton.rebootstrap();
         if (!reopened.ok) throw reopened.error;
-        const deadline = Date.now() + 10_000;
-        for (;;) {
-            const rows = await reopened.value.conn.query<{ id: string }>("SELECT id FROM chat_project WHERE id = ?", [project.id]);
-            if (rows.length === 0) break;
-            assert.ok(Date.now() < deadline, "重开连接后 purgeDeleted 应在合理时间内删掉项目行");
-            await new Promise((resolve) => setTimeout(resolve, 50));
-        }
+        // 留出窗口：若回归成启动自动清理，这里能抓到行被删掉。
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const rows = await reopened.value.conn.query<{ id: string }>("SELECT id FROM chat_project WHERE id = ?", [project.id]);
+        assert.equal(rows.length, 1, "重启不自动清，项目行要等手动数据清理才真删");
     });
 });

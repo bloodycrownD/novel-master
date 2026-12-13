@@ -189,8 +189,8 @@ export const DesktopDb = {
         // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
         // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
         CoreServices.install({ conn: c });
-        // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的
-        // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
+        // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：全部维护任务在
+        // 这里跑，不再显式触发；已删项目/会话不再自动清，等用户手动数据清理。
         await NovelMasterBootstrap.init(c);
         connectionSlot.current = c;
         // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
