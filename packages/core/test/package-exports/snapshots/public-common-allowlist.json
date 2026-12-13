@@ -50,6 +50,7 @@
   "Text",
   "TokenFormat",
   "TokenizerFamilyResolver",
+  "TokenizerTextCount",
   "ToolArguments",
   "UpdateCheck",
   "assert",

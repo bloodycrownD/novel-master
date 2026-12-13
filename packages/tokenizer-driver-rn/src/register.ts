@@ -10,23 +10,34 @@
  *
  * @module register
  */
-import type { TokenCounterFactoryDeps, TokenizerRegistry } from "@novel-master/core/driver/nmtp";
+import type { TokenCounterFactoryDeps, TokenizerPromptUsage, TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { AndroidNativeBridge } from "./android-native-bridge.js";
 import { ApproximationCounter } from "./impl/approximation-counter.js";
 import { NativeFamilyCounter } from "./impl/native-family-counter.js";
 import { TiktokenFamilyCounter } from "./impl/tiktoken-family-counter.js";
+import { usePromptUsage } from "./impl/prompt-usage.js";
 
 /** 驱动身份段（L1/L2 scope 拼装用；core 单例只读暴露）。 */
 const RN_DRIVER_NAME = "rn";
+
+/** register 装配入参（驱动系统收口：promptUsage 由装配方挂载时递进，驱动不取服务登记表）。 */
+export interface RegisterTokenizerRnDriverOptions {
+    /** promptUsage 窄口（mobile 从 CoreServices.get("promptUsage") 取；缺省走 impl 的 core/common 同源零件兜底）。 */
+    readonly promptUsage?: TokenizerPromptUsage;
+}
 
 /** WEB 家族的原生计数器工厂（同实现类、家族绑定在构造参数）。 */
 const nativeCounter = (family: TokenizerFamily) => (deps: TokenCounterFactoryDeps) => new NativeFamilyCounter(deps, family);
 
 // nm-style 注记：文件名 register 太泛，按成员主体起名（TokenizerRnRegister）。
-/** Registers the React Native tokenizer driver (js-tiktoken + Android native bridge). */
-export namespace TokenizerRnRegister {
-    export function register(registry: typeof TokenizerRegistry): void {
+export const TokenizerRnRegister = {
+    /** Registers the React Native tokenizer driver (js-tiktoken + Android native bridge). */
+    register: (registry: typeof TokenizerRegistry, options?: RegisterTokenizerRnDriverOptions): void => {
+        // 字段提供即覆盖、未提供保留旧值（与 mount deps 同款语义）。
+        if (options?.promptUsage != null) {
+            usePromptUsage(options.promptUsage);
+        }
         registry.mount({
             driverName: RN_DRIVER_NAME,
             factories: {
@@ -42,5 +53,5 @@ export namespace TokenizerRnRegister {
             // registry 能力槽下发，不再直引 android-native-bridge。
             cancelSessionCounts: (sessionId) => AndroidNativeBridge.cancelSessionCounts(sessionId),
         });
-    }
-}
+    },
+} as const;

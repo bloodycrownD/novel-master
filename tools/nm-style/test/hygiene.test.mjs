@@ -502,6 +502,29 @@ test("driver-system 拍板形态·驱动登记表常量族：api/driver 导出�
   assert.equal(verdictOf(findings, "callFour.load"), "AMBIGUOUS");
 });
 
+test("driver-system 拍板形态·登记表豁免按出口文件钉住：出口外同名常量族照常入账，不因名字整族豁免", () => {
+  const exit = unit("packages/demo/src/api/driver/tokenizer.ts", [
+    "export const TokenizerRegistry = {",
+    "  mount(): void {},",
+    "  forFamily(): null { return null; },",
+    "};",
+    "",
+  ].join("\n"));
+  const lookalike = unit("packages/demo/src/local-registry.ts", [
+    "export const TokenizerRegistry = {",
+    "  mount(): void {},",
+    "  uniqueRow(): null { return null; },",
+    "};",
+    "",
+  ].join("\n"));
+  const findings = scan([exit, lookalike], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "TokenizerRegistry" && finding.file === "packages/demo/src/api/driver/tokenizer.ts"), undefined, "出口文件里的登记表常量本体与成员照旧整族豁免（名字表非空，豁免走出口文件锚而不是空表短路）");
+  const lookalikeTop = findings.find((finding) => finding.symbol === "TokenizerRegistry" && finding.file === "packages/demo/src/local-registry.ts");
+  assert.notEqual(lookalikeTop, undefined, "出口文件外的同名 namespace-object 常量照常入账：修复前它按名字整族豁免，连 finding 都没有");
+  assert.equal(lookalikeTop?.verdict, "AMBIGUOUS", "与出口内登记表同名（同名多定义 2 处）→ 同名多定义分支短路落 AMBIGUOUS 信息项；豁免只对 api/driver 出口文件生效");
+  assert.equal(verdictOf(findings, "TokenizerRegistry.uniqueRow"), "DEAD", "出口外同名容器的成员（成员名唯一、零引用）不受登记表豁免：exported 面照报 DEAD（修复前按容器名整族跳过）");
+});
+
 test("driver-system 拍板形态·端口契约成员：implements 接口声明过的成员名同名多定义不入账；接口外同名成员与非实现类照报", () => {
   const port = unit("packages/demo/src/port.ts", [
     "export interface StreamTransport {",
@@ -535,6 +558,86 @@ test("driver-system 拍板形态·端口契约成员：implements 接口声明�
   assert.equal(verdictOf(findings, "FetchTransportish.get"), "AMBIGUOUS", "反例：同一家实现类里不在接口中的撞名成员照旧 AMBIGUOUS");
   assert.equal(verdictOf(findings, "MobileTransportish.get"), "AMBIGUOUS");
   assert.equal(verdictOf(findings, "PlainBag.postSse"), "AMBIGUOUS", "反例：非实现容器的同名成员照旧 AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·驱动小包孪生同名：同一名字跨 ≥2 个驱动实现小包的同名多定义不入账；只挂单包与非驱动包撞名照报", () => {
+  const node = unit("packages/tokenizer-driver-node/src/impl/prompt-usage.ts", [
+    "export function usePromptUsage(value: number): void {}",
+    "export const NodeSlot = { inject(): null { return null; } };",
+    "",
+  ].join("\n"));
+  const rn = unit("packages/tokenizer-driver-rn/src/impl/prompt-usage.ts", [
+    "export function usePromptUsage(value: number): void {}",
+    "export const RnSlot = { inject(): null { return null; } };",
+    "",
+  ].join("\n"));
+  const findings = scan([node, rn], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "usePromptUsage"), undefined, "同名顶层导出在两个驱动实现小包里各一份：平台孪生的钉名契约结果，不入账");
+  assert.equal(verdictOf(findings, "NodeSlot.inject"), undefined, "孪生包内同型容器的撞名成员同理不入账");
+  assert.equal(verdictOf(findings, "RnSlot.inject"), undefined);
+  const halfTwin = unit("packages/demo/src/prompt-usage.ts", [
+    "export function usePromptUsage(value: number): void {}",
+    "",
+  ].join("\n"));
+  const halfFindings = scan([node, halfTwin], { mode: "all" });
+  assert.equal(verdictOf(halfFindings, "usePromptUsage"), "AMBIGUOUS", "反例：撞名只挂一个驱动小包（另一份在非驱动包）不构成孪生契约，照旧 AMBIGUOUS");
+  const plainA = unit("packages/demo/src/slot-a.ts", "export function usePromptUsage(value: number): void {}\n");
+  const plainB = unit("packages/demo/src/slot-b.ts", "export function usePromptUsage(value: number): void {}\n");
+  const plainFindings = scan([plainA, plainB], { mode: "all" });
+  assert.equal(verdictOf(plainFindings, "usePromptUsage"), "AMBIGUOUS", "反例：两个非驱动包之间的同名多定义照旧 AMBIGUOUS");
+  const memberFindings = scan([
+    unit("packages/demo/src/bag-a.ts", "export const BagA = { inject(): null { return null; } };\n"),
+    unit("packages/demo/src/bag-b.ts", "export const BagB = { inject(): null { return null; } };\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(memberFindings, "BagA.inject"), "AMBIGUOUS", "反例：非驱动包容器之间的撞名成员照旧 AMBIGUOUS");
+  assert.equal(verdictOf(memberFindings, "BagB.inject"), "AMBIGUOUS");
+});
+
+test("iife 门禁夹出的 promise 执行器主体：执行器内具名函数 + void 触发不判内联；漏触发判 DEAD；执行器外与非 Promise 构造照判内联", () => {
+  const executor = unit("packages/demo/src/transport.ts", [
+    "export function post(): Promise<number> {",
+    "  return new Promise((resolve, reject) => {",
+    "    async function runBody(): Promise<void> {",
+    "      resolve(1);",
+    "    }",
+    "    void runBody();",
+    "  });",
+    "}",
+    "",
+  ].join("\n"));
+  const findings = scan([executor]);
+  assert.equal(findings.find((finding) => finding.symbol === "runBody"), undefined, "执行器内的具名主体函数唯一引用是末尾 void 触发：iife 门禁（禁止内联定义即调用）逼出的形态不判内联");
+  const forgotten = unit("packages/demo/src/forgotten.ts", [
+    "export function post(): Promise<number> {",
+    "  return new Promise((resolve, reject) => {",
+    "    async function forgottenBody(): Promise<void> {",
+    "      resolve(1);",
+    "    }",
+    "  });",
+    "}",
+    "",
+  ].join("\n"));
+  assert.equal(verdictOf(scan([forgotten]), "forgottenBody"), "DEAD", "反例：漏写 void 触发的执行器函数零引用，照判 DEAD");
+  const widget = unit("packages/demo/src/widget.ts", [
+    "export function make(): void {",
+    "  new Widget((done: () => void) => {",
+    "    function runWidget(): void {",
+    "      done();",
+    "    }",
+    "    void runWidget();",
+    "  });",
+    "}",
+    "",
+  ].join("\n"));
+  assert.equal(verdictOf(scan([widget]), "runWidget"), "INLINE_CANDIDATE", "反例：new 的不是 Promise 的同款写法照判内联");
+  const plain = unit("packages/demo/src/plain.ts", [
+    "function runPlain(): void {}",
+    "export function caller(): void {",
+    "  void runPlain();",
+    "}",
+    "",
+  ].join("\n"));
+  assert.equal(verdictOf(scan([plain]), "runPlain"), "INLINE_CANDIDATE", "反例：执行器外的单引用函数用 void 触发也照判内联（void 不当内联豁免口子）");
 });
 
 test("driver-system 拍板形态·取值属性从登记表取件与模块级 keep-public 门面：指令/形态命中不入账；换一种写法仍被抓", () => {

@@ -198,7 +198,7 @@ export const DesktopDb = {
         // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
         // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
         // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
-        TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve() });
+        TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsage") });
         void CoreServices.get("sessions").resumeCopies().then(
             (resumed) => {
                 if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });

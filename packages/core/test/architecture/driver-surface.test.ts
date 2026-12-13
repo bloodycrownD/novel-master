@@ -5,7 +5,10 @@
  * ① api/driver/ 下每个文件只许出现接口、类型、错误类和登记表常量：错误类（extends Error）
  *    以外的类声明判红（A.4 牙口点名的前出口写法——BaseSqliteSecretStore 抽象基类、
  *    FamilyRegistryContainer 带 Map 状态的管理器类——都靠这一刀抓回）；同文件声明的类被
- *    new、或引 manager/ / repo/ 实现目录，判红。A.6 点名的 TokenizerRegistry.approximation
+ *    new、或引 manager/ / repo/ 实现目录，判红。类表达式（`export const X = class …`）与
+ *    出口常量对象字面量里的实现成员（async 函数成员、`fetch: globalThis.fetch` 一类外部值
+ *    捕获）是同一性质的换写法，同样判红；登记表常量的合法成员（同步方法、getter、字面量
+ *    数据、`new <api/common 类>()`）放行。A.6 点名的 TokenizerRegistry.approximation
  *    成员（`new HeuristicTokenCounter()`，估算件住 api/common）是 A.1「估算是服务自己的
  *    兜底，不算驱动」的规格内接线，不在刀口内——刀口是「出口文件里住实现」与「引内部
  *    实现目录」，不是「字面 new」。
@@ -19,7 +22,7 @@
  *    ——api/driver 里只有端口、类型、错误类与登记表可被 import。
  *
  * 全树零命中断言已打开（不静默跳过、不缩范围）；唯一存量欠账（AesGcm 的 node:crypto，
- * pre-driver-system 之前就在，2026-12-13 收口裁定不在这轮归位）按 PLATFORM_CALL_DEBT_ALLOWED
+ * pre-driver-system 之前就在，2026-12-13 主代理裁定不在这轮归位）按 PLATFORM_CALL_DEBT_ALLOWED
  * 账本逐条登记——登记存量不算缩守卫：账外任何平台调用即红，账内文件不再命中（欠账还清）
  * 也红，逼着清账。夹具用例往临时目录写同一形态的树跑同一套收集器，证明守卫有牙
  * （common-surface / domain-layer-direction 同款做法）。
@@ -42,8 +45,9 @@ const PLATFORM_TOKEN_RE = [
     /(?:from|require|import)\s*\(?\s*["']node:crypto["']/,
 ] as const;
 
-/** 平台调用存量账（A.4②，2026-12-13 收口裁定）：AesGcm 用 node:crypto、留在 internal，
- * 待搬 driver-kit（下一轮处理，这轮不动实现）。账外即红、账内失效也红。 */
+/** 平台调用存量账（A.4②）：AesGcm 用 node:crypto、留在 internal，待搬 driver-kit（下一轮
+ * 处理，这轮不动实现）。2026-12-13 主代理裁定的存量登记（负责人规矩：存量逐条记账、新增
+ * 即红），负责人尚未认可，合并时交代。账外即红、账内失效也红。 */
 const PLATFORM_CALL_DEBT_ALLOWED = new Set([
     "internal/domain/manager/sksp/aes-gcm.manager.ts",
 ]);
@@ -88,7 +92,7 @@ function resolveTarget(rootDir: string, fromFile: string, spec: string): string 
     return candidates.find((c) => existsSync(c)) ?? null;
 }
 
-function hasErrorHeritage(sf: ts.SourceFile, cls: ts.ClassDeclaration): boolean {
+function hasErrorHeritage(sf: ts.SourceFile, cls: ts.ClassDeclaration | ts.ClassExpression): boolean {
     for (const heritage of cls.heritageClauses ?? []) {
         if (heritage.token !== ts.SyntaxKind.ExtendsKeyword) continue;
         for (const typeExpr of heritage.types) {
@@ -97,6 +101,30 @@ function hasErrorHeritage(sf: ts.SourceFile, cls: ts.ClassDeclaration): boolean 
         }
     }
     return false;
+}
+
+/**
+ * ① 的成员级刀口（登记表常量对象字面量里不许出现的实现形态）：async 函数成员（出口常量
+ * 做登记转手，不做 IO）与外部值捕获成员（`fetch: globalThis.fetch` 这类引用初始化、简写
+ * 成员 `{ fetch }`——把运行环境能力当数据成员带进出口）。同步方法、getter、字面量数据、
+ * `new <api/common 类>()`（A.1 估算兜底的规格内接线）放行。
+ */
+function objectLiteralImplementationWhat(member: ts.ObjectLiteralElementLike): string | null {
+    if (ts.isPropertyAssignment(member)) {
+        const name = member.name?.getText() ?? "(anonymous)";
+        const init = member.initializer;
+        if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+            return (init.modifiers ?? []).some((modifier) => ts.isAsyncModifier(modifier)) ? `${name}：async 函数成员` : null;
+        }
+        if (ts.isIdentifier(init) || ts.isPropertyAccessExpression(init)) return `${name}：捕获外部值（${init.getText()}）`;
+        return null;
+    }
+    if (ts.isShorthandPropertyAssignment(member)) return `${member.name.getText()}：简写成员捕获外部值`;
+    if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) {
+        const name = member.name?.getText() ?? "(anonymous)";
+        return (member.modifiers ?? []).some((modifier) => ts.isAsyncModifier(modifier)) ? `${name}：async 函数成员` : null;
+    }
+    return null;
 }
 
 /** ① 的收集器：api/driver/*.ts 逐文件——非错误类的类声明、同文件类被 new、引 manager/ 或 repo/ 实现目录的 import，各记一条。 */
@@ -118,8 +146,22 @@ function collectDriverExitViolations(rootDir: string): Violation[] {
                 violations.push({ rel, line, rule: "引实现目录", what: `${rel}(${line}) -> ${spec}` });
             }
         }
+        for (const statement of sf.statements) {
+            if (!ts.isVariableStatement(statement) || (ts.getCombinedModifierFlags(statement as unknown as ts.Declaration) & ts.ModifierFlags.Export) === 0) continue;
+            for (const declaration of statement.declarationList.declarations) {
+                let init = declaration.initializer;
+                while (init != null && (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isNonNullExpression(init))) init = init.expression;
+                if (init == null || !ts.isObjectLiteralExpression(init)) continue;
+                for (const member of init.properties) {
+                    const what = objectLiteralImplementationWhat(member);
+                    if (what != null) {
+                        violations.push({ rel, line: sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1, rule: "实现常量", what: `${rel}: const ${declaration.name.getText()} = { … }（${what}）` });
+                    }
+                }
+            }
+        }
         const visit = (node: ts.Node): void => {
-            if (ts.isClassDeclaration(node) && !hasErrorHeritage(sf, node)) {
+            if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && !hasErrorHeritage(sf, node)) {
                 const name = node.name?.text ?? "(anonymous)";
                 violations.push({ rel, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, rule: "实现类", what: `${rel}: class ${name}（错误类以外的类不许住驱动出口）` });
             }
@@ -284,6 +326,34 @@ export const SkspRegistry = createDriverRegistry<SecretStore & { name: string }>
             ["api/driver/sksp.ts(4) -> @/internal/domain/manager/sksp/sksp-factory.manager.js"],
             "引 manager 实现目录同时被 ①（引实现目录）抓到；类/接口/登记表零实现形态命中",
         );
+        assert.deepEqual(platform, [], "无平台调用");
+    });
+
+    it("①：对象字面量实现常量与类表达式两种换写法被抓到，登记表常量的合法成员放行", () => {
+        const { exit, face, platform } = withCollectors({
+            "api/common/tokenizer/heuristic-counter.ts": "export class HeuristicTokenCounter {}",
+            "api/driver/transport.ts": `export interface HttpTransport { readonly name: string; fetch: typeof globalThis.fetch; postSse(params: unknown): Promise<void> }
+export const RogueTransport = { name: "rogue", fetch: globalThis.fetch, async postSse() {} };`,
+            "api/driver/tdbc.ts": "export const Impl = class Impl { open() {} };\nnew Impl();",
+            "api/driver/nmtp.ts": `import { HeuristicTokenCounter } from "@/api/common/tokenizer/heuristic-counter.js";
+export interface TokenCounter { countText(text: string): number }
+export const TokenizerRegistry = {
+    approximation: new HeuristicTokenCounter() as TokenCounter,
+    driverName: "",
+    get override(): undefined { return undefined; },
+    mount(deps: unknown): void {},
+};`,
+        });
+        assert.deepEqual(
+            exit,
+            [
+                "api/driver/tdbc.ts: class Impl（错误类以外的类不许住驱动出口）",
+                "api/driver/transport.ts: const RogueTransport = { … }（fetch：捕获外部值（globalThis.fetch））",
+                "api/driver/transport.ts: const RogueTransport = { … }（postSse：async 函数成员）",
+            ].sort(),
+            "类表达式（class 不经声明直接挂常量）与出口常量对象字面量的实现成员（外部值捕获、async 函数成员）都要被抓到；登记表常量的合法成员（new <api/common 类>、字面量数据、getter、同步方法）放行",
+        );
+        assert.deepEqual(face, [], "无越界引用");
         assert.deepEqual(platform, [], "无平台调用");
     });
 

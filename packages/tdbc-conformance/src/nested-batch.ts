@@ -20,11 +20,11 @@ export interface NestedBatchOptions {
     createConnection: NestedBatchFactory;
 }
 
-/**
- * Registers nested-batch parity cases NB1–NB3 with node:test.
- */
-export namespace NestedBatch {
-    export function runParityTests(options: NestedBatchOptions,): void {
+export const NestedBatch = {
+    /**
+     * Registers nested-batch parity cases NB1–NB3 with node:test.
+     */
+    runParityTests: (options: NestedBatchOptions,): void => {
         const { createConnection } = options;
 
         describe("nested batch parity (SAVEPOINT semantics)", () => {
@@ -123,5 +123,5 @@ export namespace NestedBatch {
                 });
             });
         });
-    }
-}
+    },
+} as const;

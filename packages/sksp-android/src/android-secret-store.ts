@@ -56,9 +56,9 @@ export class AndroidSecretStore extends BaseSqliteSecretStore {
 
 // nm-style 注记：namespace 按内容主体起名（撞同文件 export class AndroidSecretStore，取工厂主体 AndroidSecretStoreFactory）。
 /** Creates an Android secret store for an open connection. */
-export namespace AndroidSecretStoreFactory {
+export const AndroidSecretStoreFactory = {
     // nm-style 注记：本应保持 namespace 私有，但顶层 androidStrategy（const，不收口）依赖它，须以 namespace 成员形态暴露（不经 barrel，包外不可见）。
-    export function decodeBlob(value: unknown): Uint8Array {
+    decodeBlob: (value: unknown): Uint8Array => {
         if (value instanceof Uint8Array) {
             return value;
         }
@@ -67,9 +67,8 @@ export namespace AndroidSecretStoreFactory {
         }
         // nm-throw: keep — 驱动转码链一环：DB blob 列形态损坏（数据损坏非代码不变量）转 SkspError(DB_ERROR)，唯一调用方 androidStrategy.decrypt 在 try 内 catch 转 DECRYPT_FAILED 交 SecretStore 端口 reject 通道
         throw new SkspError("DB_ERROR", "Invalid blob column");
-    }
-
-    export function create(conn: TdbcConnection): SecretStore {
+    },
+    create: (conn: TdbcConnection): SecretStore => {
         return new AndroidSecretStore(conn);
-    }
-}
+    },
+} as const;

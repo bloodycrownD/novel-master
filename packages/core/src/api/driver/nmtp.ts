@@ -6,15 +6,18 @@
  * （tokenizer-driver-node / tokenizer-driver-rn），启动装配经
  * {@link TokenizerRegistry.mount} 携带 driverName 注册家族计数器；无驱动时
  * 登记表预注册 core 字符折算 approximation，`approximation` 恒可用；对外接口
- * 里不出现任何具体实现。数据契约走 `@novel-master/core/model/tokenizer`；
- * 用量读口走 `@novel-master/core/service/tokenizer`；编码表注册（EncodingRegistry）、
- * 家族解析（TokenizerFamilyResolver）与字符折算兜底（HeuristicTokenCounter、
+ * 里不出现任何具体实现。数据契约与计数要用的消息类型走
+ * `@novel-master/core/model/tokenizer`（ChatTokenMessage 在此转出）；用量读口
+ * 不再由驱动直取核心服务登记表——收窄成 {@link TokenizerPromptUsage} 窄口，
+ * 由装配方挂载时递进；编码表注册（EncodingRegistry）、家族解析
+ * （TokenizerFamilyResolver）与字符折算兜底（HeuristicTokenCounter、
  * CHARACTERS_PER_TOKEN_RATIO）是通用件，走 `@novel-master/core/common`。
  *
  * @module api/driver/nmtp
  */
 
 import { HeuristicTokenCounter } from "@/api/common/tokenizer/heuristic-token-counter.js";
+import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 
@@ -58,6 +61,11 @@ export class TokenCountCancelledError extends Error {}
 /** L2 块缓存端口（定义体住 api/model/tokenizer/token-chunk-cache.ts，模型层数据契约；此处转出保持驱动出口面）。 */
 export type { TokenChunkCachePort };
 
+/** 计数消息契约（定义体住 api/model/tokenizer/chat-token-message.ts；驱动小包的
+ * web 计数件与 {@link TokenizerPromptUsage} 的包装返回都用它，从驱动出口转出——
+ * 驱动不再引 `@novel-master/core/model/tokenizer`）。 */
+export type { ChatTokenMessage };
+
 /** 计数器构造时的模型上下文（manager 解析后传入；不需要的家族忽略）。 */
 // 自 internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.ts 连同工厂入参与工厂类型逐字搬入（驱动系统整改：端口直接写驱动出口）。
 export interface TokenCounterModelContext {
@@ -79,6 +87,20 @@ export interface TokenCounterFactoryDeps {
  * gpt 系「用哪张编码表」的两跳解析内聚在这里（调用方不可见，D3）。
  */
 export type TokenCounterFactory = (deps: TokenCounterFactoryDeps) => TokenCounter;
+
+/**
+ * 驱动计数要用的 promptUsage 服务窄口：api/driver 只许引用 api/common 与 api/model，
+ * promptUsage 的服务端口住 api/service 不能整张引——按驱动实现实调的两个方法就地
+ * 声明（core 侧的对应实现就是 `TokenizerTextCount.count` 与
+ * `OpenAiStyleMessageCount.wrapSerializedPromptAsSystemMessage` 的逐字转调）。
+ * 值由装配方挂载时经驱动小包 register 入口递进（驱动系统收口：驱动不取服务登记表）。
+ */
+export interface TokenizerPromptUsage {
+    /** 整段文本按注入的编码器计数（增量计数器口径）。 */
+    countText(encode: (text: string) => number, text: string): number;
+    /** 串行 prompt 包装成 system 消息（overhead 公式与 web 计数件共用）。 */
+    wrapSerializedPromptAsSystemMessage(serialized: string): ChatTokenMessage;
+}
 
 /** `mount` 装配入参：字段提供即覆盖、未提供保留旧值（驱动 register 与两端 runtime 注入能力槽可任意先后）。 */
 export interface MountTokenizerFamilyRegistryDeps {

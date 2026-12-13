@@ -115,6 +115,10 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * CHARACTERS_PER_TOKEN_RATIO（nmtp 出口撤，A.3）、net/ 段十件 HttpUtil / DebugFetch /
  * SseDispatch / SseChunkEmitter / DEFAULT_TICK_MS / SseDataLine / SseLineBuffer /
  * StreamWatchdog / STREAM_IDLE_TIMEOUT_MS / ToolArguments（A.3 协议 logic 平移）。
+ *
+ * 71 符号（2026-12-13 驱动收口随录）：驱动不再取服务登记表后，promptUsage 对驱动
+ * 收窄成 `./driver/nmtp` 的 TokenizerPromptUsage 两方法，未装配兜底件
+ * TokenizerTextCount 改由本出口出。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -183,6 +187,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Text",
         "TokenFormat",
         "TokenizerFamilyResolver",
+        "TokenizerTextCount",
         "ToolArguments",
         "UpdateCheck",
         "UpdateCheckData",
@@ -201,7 +206,9 @@ const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "commo
  * driverName/mount/forFamily/approximation 逐字搬成常量成员）；EncodingRegistry /
  * EncodingHandle / TokenizerFamilyResolver / CHARACTERS_PER_TOKEN_RATIO 出驱动出口
  * （进 `api/common`，字符折算比率 common 本就有一份）；新增 TokenCounterKind /
- * TokenCounterModelContext / MountTokenizerFamilyRegistryDeps 类型。
+ * TokenCounterModelContext / MountTokenizerFamilyRegistryDeps 类型。驱动收口随录
+ * （2026-12-13）：驱动不再取核心包服务登记表与模型层，计数消息契约 ChatTokenMessage
+ * 与 promptUsage 窄口 TokenizerPromptUsage 自本入口转出。
  */
 const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
     // 原 ./tokenizer + ./nmtp 两键的收敛契约，layer-exports 后计数契约与驱动注册面
@@ -209,6 +216,7 @@ const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
     // 增量计数器构造走 @novel-master/core/common 的 IncrementalTokenCounter.create
     // 方法、类型走 model/tokenizer——那些出口的 runtime 面由 T-L9 快照守）。
     "./driver/nmtp": [
+        "ChatTokenMessage",
         "MountTokenizerFamilyRegistryDeps",
         "TokenChunkCachePort",
         "TokenCountCancelledError",
@@ -219,6 +227,7 @@ const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
         "TokenCounterKind",
         "TokenCounterModelContext",
         "TokenizerFamily",
+        "TokenizerPromptUsage",
         "TokenizerRegistry",
     ],
 };

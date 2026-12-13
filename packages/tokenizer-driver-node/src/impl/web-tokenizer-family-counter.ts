@@ -12,12 +12,9 @@
 
 import { Tokenizer } from "@agnai/web-tokenizers";
 import { type TokenCountReading, type TokenCounter, type TokenizerFamily } from "@novel-master/core/driver/nmtp";
-import { CoreServices } from "@novel-master/core/registry";
-
-const promptUsage = CoreServices.get("promptUsage");
-
 import { ApproximationCounter } from "./approximation-counter.js";
 import { WebTokenizerPrompt } from "./web-tokenizer-prompt.js";
+import { PromptUsage } from "./prompt-usage.js";
 import { TokenizerAssetPaths } from "../logic/tokenizer-asset-paths.js";
 import { NodeTokenizerLoader } from "../node-tokenizer-loader.js";
 
@@ -75,7 +72,7 @@ export class WebTokenizerFamilyCounter implements TokenCounter {
         if (instance == null) {
             return this.approximation.countText(text);
         }
-        const wrapped = promptUsage.wrapSerializedPromptAsSystemMessage(text);
+        const wrapped = PromptUsage.get().wrapSerializedPromptAsSystemMessage(text);
         return { tokenCount: WebTokenizerPrompt.count((t) => instance.encode(t), [wrapped]), estimated: false };
     }
 }

@@ -316,9 +316,13 @@ function driverRegistryNames(units: readonly SymbolUnit[]): ReadonlySet<string> 
     return names;
 }
 
-/** 登记表常量族：常量本体（namespace-object 顶层符号）与其 object 容器成员。 */
+/** 登记表常量族：常量本体（namespace-object 顶层符号）与其 object 容器成员。
+ *  豁免按「出口文件 + 名字」双锚生效——名字表只从 api/driver 文件收集，符号自己也必须住
+ *  在出口文件里；仓库其它位置的同名 namespace-object 常量不是登记表，照常入账
+ *  （exported 面的 DEAD / FAKE_PUBLIC 不跳过）。 */
 function isDriverRegistrySymbol(symbol: SymbolInfo, driverRegistries: ReadonlySet<string>): boolean {
     if (driverRegistries.size === 0) return false;
+    if (!DRIVER_EXIT_FILE.test(toPosix(symbol.file))) return false;
     if (symbol.container == null) return symbol.form === "namespace-object" && driverRegistries.has(symbol.name);
     return symbol.container.kind === "object" && driverRegistries.has(symbol.container.name);
 }
@@ -409,6 +413,27 @@ function isPortMember(symbol: SymbolInfo, portMembers: ReadonlyMap<string, Reado
     return portMembers.get(symbol.container.name)?.has(symbol.name) ?? false;
 }
 
+/** 驱动实现小包（spec A.1「每平台一个小包实现同一驱动」）：tdbc/tokenizer/cloud-sync 三类 driver 小包、sksp 四平台小包与 llm-sse-native；core 与 tdbc-conformance 不在内。 */
+const DRIVER_IMPL_PACKAGE = /^packages\/(?:tdbc-driver-|tokenizer-driver-|cloud-sync-driver-|sksp-|llm-sse-native)[\w-]*\//;
+
+/**
+ * 驱动小包孪生同名（spec A.1）：同一名字在 ≥2 个驱动实现小包里都有定义（tokenizer-driver-node
+ * 与 tokenizer-driver-rn 各出一份同型模块，EncodingCache/register 注入口等同名跨包是常例）。
+ * 包间重复是平台孪生的钉名契约结果，按名计数不可靠的理由与端口契约成员同款——AMBIGUOUS
+ * 分支不按符号入账；只挂单个驱动包、或撞名只在非驱动包之间的写法照旧入账（反例测试钉住）。
+ */
+function driverTwinDupCount(symbol: SymbolInfo, index: SymbolIndex, scanSet: ReadonlySet<string>): number {
+    const packages = new Set<string>();
+    for (const other of index.symbols) {
+        if (other.name !== symbol.name || !scanSet.has(other.file)) continue;
+        // 顶层只对顶层（同名多定义的顶层口径还要求 exported），成员只对成员——与 ambiguousCount 同口径。
+        if (symbol.container == null ? other.container != null || !other.exported : other.container == null) continue;
+        const posix = toPosix(other.file);
+        if (DRIVER_IMPL_PACKAGE.test(posix)) packages.add(posix.split("/")[1] ?? posix);
+    }
+    return packages.size;
+}
+
 /** 取值属性从驱动登记表常量取件：get 访问器体恰为 `return <登记表常量>.<方法>();`（零参——取值属性不收参，带参即有加工）。 */
 function isRegistryFetchGetter(fnNode: ts.Node, driverRegistries: ReadonlySet<string>): boolean {
     if (!ts.isGetAccessorDeclaration(fnNode)) return false;
@@ -428,6 +453,21 @@ function hasTransactionalDecorator(declNode: ts.Node | null): boolean {
 /** 仓储类（名字以 Repository 结尾）：成员是 SQL 载体（红线「SQL 逐字挪成仓储方法」），单引用不内联。 */
 function isRepositoryContainer(symbol: SymbolInfo): boolean {
     return symbol.container?.kind === "class" && symbol.container.name.endsWith("Repository");
+}
+
+/**
+ * iife 门禁逼出的 promise 执行器主体具名函数（`new Promise((…)=>{ async function run(){…}
+ * void run(); })`）：内联定义即调用被立即函数门禁止（callee 是内联函数定义即命中），收进
+ * 具名函数后唯一引用就只剩执行器末尾的 void 触发——「只有一处引用，内联」的判据在两门夹击下
+ * 不成立，不按 INLINE_CANDIDATE 入账。漏写 void 触发照判 DEAD（零引用分支照走），执行器外
+ * 的单引用具名函数、或 new 的不是 Promise 的同款写法，照旧入账（反例测试钉住）。
+ */
+function isPromiseExecutorBody(fnNode: ts.Node | null): boolean {
+    if (fnNode == null || !ts.isFunctionDeclaration(fnNode)) return false;
+    for (let current = fnNode.parent; current != null && !ts.isSourceFile(current); current = current.parent) {
+        if (ts.isNewExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "Promise") return true;
+    }
+    return false;
 }
 
 // ---------- face / 门 / 求值 ----------
@@ -525,7 +565,7 @@ function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string
     // （return null，不落 ③④）；其余形态照旧 AMBIGUOUS 短路。
     const ambiguous = ambiguousCount(symbol, index, scanSet, anchor);
     if (ambiguous > 0) {
-        if (isRegistryBinding(symbol, index, driverRegistries) || isPortMember(symbol, portMembers)) return null;
+        if (isRegistryBinding(symbol, index, driverRegistries) || isPortMember(symbol, portMembers) || driverTwinDupCount(symbol, index, scanSet) >= 2) return null;
         return emit(symbol, face, "AMBIGUOUS", `同名多定义（${ambiguous} 处），按名计数不可靠`, blockingOf(face, "AMBIGUOUS", mode));
     }
     // ② object-binding 存活让位（注册位不计消费的另一半：函数本体经成员存活就不判死）
@@ -566,6 +606,7 @@ function judgePrivate(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor
         if (directive === "keep-local" && anchor != null && anchor.lines > 20) return null;
         if (directive === "keep-public") return null;
         if (transactional || isRepositoryContainer(symbol)) return null;
+        if (isPromiseExecutorBody(anchor?.fnNode ?? null)) return null;
         return emit(symbol, "private", "INLINE_CANDIDATE", `只有一处引用，内联（${localRefInfo(local)}）`, blockingOf("private", "INLINE_CANDIDATE", mode));
     }
     return null;

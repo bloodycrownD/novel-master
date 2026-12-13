@@ -28,14 +28,11 @@
 
 import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/common";
 import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
-import { CoreServices } from "@novel-master/core/registry";
-
-const promptUsage = CoreServices.get("promptUsage");
-
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { Tiktoken } from "tiktoken";
 import { EncodingCache } from "./encoding-cache.js";
 import { ApproximationCounter } from "./approximation-counter.js";
+import { PromptUsage } from "./prompt-usage.js";
 
 /** OpenAI 协议家族计数器：编码表在构造时选定，countText 只数文本。 */
 export class TiktokenFamilyCounter implements TokenCounter {
@@ -60,7 +57,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
             return this.approximation.countText(text);
         }
         const encoding = this.encoding;
-        const overhead = OpenAiStyleMessageCount.count(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
+        const overhead = OpenAiStyleMessageCount.count(encoding, [PromptUsage.get().wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
         return { tokenCount: overhead + ChunkCount.withCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
     }
 }

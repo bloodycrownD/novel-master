@@ -18,26 +18,26 @@ export type S3ObjectStorageDeps = {
 };
 
 // nm-style 注记：文件名 create- 动词前缀，按内容主体起名（S3ObjectStorage）。
-export namespace S3ObjectStorage {
+export const S3ObjectStorage = {
     /** 去掉 S3 返回 ETag 两侧引号，供 status.json 条件 PUT 使用。 */
-    export function normalizeEtag(etag: string | undefined): string | undefined {
+    normalizeEtag: (etag: string | undefined): string | undefined => {
         if (etag == null || etag === "") {
             return undefined;
         }
         return etag.replace(/^"|"$/g, "");
-    }
+    },
 
     /** 阿里云 OSS S3 兼容 API 不支持 PutObject 条件头（If-Match / If-None-Match）。 */
-    export function isAliyunOssEndpoint(endpoint: string): boolean {
+    isAliyunOssEndpoint: (endpoint: string): boolean => {
         const trimmed = endpoint.trim().replace(/^https?:\/\//, "");
         const host = trimmed.split("/")[0]?.toLowerCase();
         return host != null && host.includes("aliyuncs.com");
-    }
+    },
 
     /**
    * 基于 S3 兼容 API 创建 {@link ObjectStoragePort} 实现。
    */
-    export function create(config: S3StorageConfig, deps?: S3ObjectStorageDeps): ObjectStoragePort {
+    create: (config: S3StorageConfig, deps?: S3ObjectStorageDeps): ObjectStoragePort => {
         const clientConfig: S3ClientConfig = {
             region: config.region || "us-east-1",
             endpoint: config.endpoint,
@@ -49,7 +49,7 @@ export namespace S3ObjectStorage {
         };
         const client = deps?.client ?? new S3Client(clientConfig);
         const bucket = config.bucket;
-        const emulateConditionalPut = isAliyunOssEndpoint(config.endpoint);
+        const emulateConditionalPut = S3ObjectStorage.isAliyunOssEndpoint(config.endpoint);
         const fileSystem = deps?.fileSystem;
 
         const storage: ObjectStoragePort = {
@@ -58,7 +58,7 @@ export namespace S3ObjectStorage {
                     const response = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
                     return {
                         exists: true,
-                        etag: normalizeEtag(response.ETag),
+                        etag: S3ObjectStorage.normalizeEtag(response.ETag),
                         bytes: response.ContentLength,
                     };
                 } catch (error) {
@@ -82,7 +82,7 @@ export namespace S3ObjectStorage {
 
             async get(key) {
                 const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-                const etag = normalizeEtag(response.ETag);
+                const etag = S3ObjectStorage.normalizeEtag(response.ETag);
                 if (etag == null) {
                     // nm-throw: keep — 平台强制：ObjectStoragePort.get 契约为 throw 通道（接口在 core、返回非 Result，跨包协议），服务端响应缺 ETag 上抛由上层收口。
                     throw new Error(`S3 GetObject 未返回 ETag: ${key}`);
@@ -121,7 +121,7 @@ export namespace S3ObjectStorage {
 
                 try {
                     const response = await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, IfMatch: putOptions?.ifMatch, IfNoneMatch: putOptions?.ifNoneMatch }));
-                    const etag = normalizeEtag(response.ETag);
+                    const etag = S3ObjectStorage.normalizeEtag(response.ETag);
                     if (etag == null) {
                         return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `S3 PutObject 未返回 ETag: ${key}` }));
                     }
@@ -173,5 +173,5 @@ export namespace S3ObjectStorage {
         };
 
         return storage;
-    }
-}
+    },
+} as const;

@@ -30,11 +30,11 @@ export interface ConformanceOptions {
 }
 
 // nm-style 注记：文件名 suite 太泛，按内容主体起名（ConformanceSuite）。
-/**
- * Registers conformance cases C1–C11 with node:test.
- */
-export namespace ConformanceSuite {
-    export function run(options: ConformanceOptions): void {
+export const ConformanceSuite = {
+    /**
+     * Registers conformance cases C1–C11 with node:test.
+     */
+    run: (options: ConformanceOptions): void => {
         const { createConnection } = options;
 
         describe("TDBC conformance", () => {
@@ -311,5 +311,5 @@ export namespace ConformanceSuite {
                 });
             });
         });
-    }
-}
+    },
+} as const;

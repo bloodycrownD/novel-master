@@ -84,7 +84,7 @@ export const MobileRuntimeFactory = {
         // 家族计数器注册（驱动系统 A.3：登记行 tokenizerFamilyRegistry 退役，mount
         // 目标改 TokenizerRegistry 驱动登记表常量；常量住模块级状态，runtime 重建
         // 时重复 mount 幂等——mount 是字段级覆盖）。
-        TokenizerRnRegister.register(TokenizerRegistry);
+        TokenizerRnRegister.register(TokenizerRegistry, {promptUsage: CoreServices.get('promptUsage')});
 
         // MCP 接缝行（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
         // 在核心行表内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。

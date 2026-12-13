@@ -19,10 +19,6 @@
  * @module tokenizer-driver-rn/impl/tiktoken-family-counter
  */
 import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/common";
-import { CoreServices } from "@novel-master/core/registry";
-
-const promptUsage = CoreServices.get("promptUsage");
-
 import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { RnTokenEncoding } from "./encoding-cache.js";
@@ -30,10 +26,11 @@ import { EncodingCache } from "./encoding-cache.js";
 import { AndroidNativeBridge } from "../android-native-bridge.js";
 import { Encoding } from "../encoding.js";
 import { CounterShared } from "./counter-shared.js";
+import { PromptUsage } from "./prompt-usage.js";
 
 /** per-message overhead：core 公式对**空 content** 的包装串计数（空串在增量计数器里短路不调 encode，恰剩 perMessage + w(role) + tail）。 */
 function messageOverhead(encoding: RnTokenEncoding, tiktokenModel: string): number {
-    return OpenAiStyleMessageCount.count(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
+    return OpenAiStyleMessageCount.count(encoding, [PromptUsage.get().wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
 }
 
 export class TiktokenFamilyCounter implements TokenCounter {

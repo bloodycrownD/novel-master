@@ -25,12 +25,14 @@ const coreDistSmokeFiles = [
   'api/common/tokenizer/count-openai-style-message.js',
   'internal/domain/repo/tokenizer/prompt-whole-cache.js',
   'internal/domain/repo/tokenizer/token-chunk-cache.js',
-  'internal/infra/tokenizer/encoding-registry.js',
+  // driver-system A.3：EncodingRegistry 出驱动出口、进 api/common/tokenizer（原
+  // internal/infra/tokenizer/encoding-registry.js 随之消失）。
+  'api/common/tokenizer/encoding-registry.js',
   // core-common-merge：log 并入 api/common（api/common/log/index.js）。
   'api/common/log/index.js',
-  // exp/unistyles：基线的清单条目 registry.manager.js 已随 ui-tuning 重命名（registry →
-  // family-registry），冒烟基线里没有这个文件、bundle 冒烟起不来；按现名对齐。
-  'internal/domain/manager/tokenizer/family-registry.manager.js',
+  // driver-system A.3：family-registry.manager（FamilyRegistryContainer）已删除，由
+  // TokenizerRegistry 取代；登记表直接住在 api/driver/nmtp.ts。
+  'api/driver/nmtp.js',
 ];
 for (const rel of coreDistSmokeFiles) {
   const abs = path.join(coreDistRoot, rel);

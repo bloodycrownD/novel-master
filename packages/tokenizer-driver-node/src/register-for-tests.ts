@@ -8,10 +8,10 @@ import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { TokenizerNodeRegister } from "./register.js";
 
 // nm-style 注记：文件名 register-for-tests 太泛，按成员主体起名（TokenizerNodeRegisterForTests）。
-/** Registers the Node driver for tests; clears any prior drivers first. */
-export namespace TokenizerNodeRegisterForTests {
-    export function registerForTests(assetsRoot?: string): void {
+export const TokenizerNodeRegisterForTests = {
+    /** Registers the Node driver for tests; clears any prior drivers first. */
+    registerForTests: (assetsRoot?: string): void => {
         TokenizerRegistry.clearForTests();
         TokenizerNodeRegister.register({ registry: TokenizerRegistry, ...(assetsRoot != null ? { assetsRoot } : {}) });
-    }
-}
+    },
+} as const;

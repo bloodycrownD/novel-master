@@ -112,6 +112,9 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { Text } from \"./text.js\";",
     "export { TokenFormat } from \"./token-format.js\";",
     "export { TokenizerFamilyResolver } from \"./tokenizer/resolve-tokenizer-family.js\";",
+    // 驱动系统整改：promptUsage 对驱动收窄成 TokenizerPromptUsage 后，驱动未装配兜底
+    // 取本件（驱动不取服务登记表），桶面新增的这行转出按钉样纪律显式留痕。
+    "export { TokenizerTextCount } from \"./tokenizer/count-text-with-tokenizer.js\";",
     "export { ToolArguments } from \"./net/tool-arguments-parse.js\";",
     "export { UpdateCheck, type FetchFn, type UpdateCheckData } from \"./update-check.js\";",
     "export { assert, AssertionError } from \"./assert.js\";",

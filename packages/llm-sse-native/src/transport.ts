@@ -73,9 +73,9 @@ export type RequestHeadersLike =
     | Record<string, string>;
 
 // nm-style 注记：文件名 transport 太泛，按内容主体起名（NativeSseTransport，同文件错误类的前缀）。
-export namespace NativeSseTransport {
+export const NativeSseTransport = {
     /** init.headers（Headers | string[][] | Record）→ 扁平 ["k","v",...] 数组（native 侧成对消费）。 */
-    export function flattenRequestHeaders(headers: RequestHeadersLike | undefined,): string[] {
+    flattenRequestHeaders: (headers: RequestHeadersLike | undefined,): string[] => {
         if (headers == null) {
             return [];
         }
@@ -99,14 +99,14 @@ export namespace NativeSseTransport {
             flat.push(name, value);
         }
         return flat;
-    }
+    },
 
     /**
    * 从注入的 bridge 构建 SseTransport：订阅一次共享事件流，按 requestId 路由到各请求。
    * settle 语义对齐 core XHR 分支——promise 在流结束时 settle：2xx resolve
    * `{status, contentType}`；非 2xx 收完错误 body 后 reject（kind "http" + body 摘要）。
    */
-    export function create(bridge: LlmSseNativeBridge,): SseTransport {
+    create: (bridge: LlmSseNativeBridge,): SseTransport => {
         /** requestId → 路由表（settle 或 abort 后移除，后续事件按未知 id 丢弃）。 */
         const routes = new Map<string, StreamRoutes>();
 
@@ -138,7 +138,7 @@ export namespace NativeSseTransport {
         return {
             post(url, init, onChunk, opts) {
                 const requestId = `llm-sse-${REQUEST_ID_INSTANCE_PREFIX}-${requestIdCounter.next++}`;
-                const headersKv = flattenRequestHeaders(init.headers);
+                const headersKv = NativeSseTransport.flattenRequestHeaders(init.headers);
                 const body = init.body == null ? "" : String(init.body);
                 const timeouts = opts?.nativeTimeouts;
                 const readTimeoutMs = timeouts?.readMs ?? -1;
@@ -217,75 +217,75 @@ export namespace NativeSseTransport {
                 );
             },
         };
-    }
+    },
+} as const;
 
-    // ---------------------------------------------------------------------------
-    // 事件载荷解析（native 侧 WritableMap 经 bridge 到达；宽容解析，形状不对即忽略）
-    // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 事件载荷解析（native 侧 WritableMap 经 bridge 到达；宽容解析，形状不对即忽略）
+// ---------------------------------------------------------------------------
 
-    function asRecord(event: unknown): Record<string, unknown> | null {
-        if (typeof event !== "object" || event == null) {
-            return null;
-        }
-        return event as Record<string, unknown>;
+function asRecord(event: unknown): Record<string, unknown> | null {
+    if (typeof event !== "object" || event == null) {
+        return null;
     }
+    return event as Record<string, unknown>;
+}
 
-    function requireString(record: Record<string, unknown>, key: string,): string | null {
-        const value = record[key];
-        return typeof value === "string" ? value : null;
-    }
+function requireString(record: Record<string, unknown>, key: string,): string | null {
+    const value = record[key];
+    return typeof value === "string" ? value : null;
+}
 
-    function parseHeadersEvent(event: unknown): LlmSseHeadersEvent | null {
-        const record = asRecord(event);
-        if (record == null) {
-            return null;
-        }
-        const requestId = requireString(record, "requestId");
-        const status = record["status"];
-        if (requestId == null || typeof status !== "number") {
-            return null;
-        }
-        const contentType = typeof record["contentType"] === "string" ? record["contentType"] : null;
-        return { requestId, status, contentType };
+function parseHeadersEvent(event: unknown): LlmSseHeadersEvent | null {
+    const record = asRecord(event);
+    if (record == null) {
+        return null;
     }
+    const requestId = requireString(record, "requestId");
+    const status = record["status"];
+    if (requestId == null || typeof status !== "number") {
+        return null;
+    }
+    const contentType = typeof record["contentType"] === "string" ? record["contentType"] : null;
+    return { requestId, status, contentType };
+}
 
-    function parseChunkEvent(event: unknown): LlmSseChunkEvent | null {
-        const record = asRecord(event);
-        if (record == null) {
-            return null;
-        }
-        const requestId = requireString(record, "requestId");
-        const text = record["text"];
-        if (requestId == null || typeof text !== "string") {
-            return null;
-        }
-        return { requestId, text };
+function parseChunkEvent(event: unknown): LlmSseChunkEvent | null {
+    const record = asRecord(event);
+    if (record == null) {
+        return null;
     }
+    const requestId = requireString(record, "requestId");
+    const text = record["text"];
+    if (requestId == null || typeof text !== "string") {
+        return null;
+    }
+    return { requestId, text };
+}
 
-    function parseDoneEvent(event: unknown): LlmSseDoneEvent | null {
-        const record = asRecord(event);
-        if (record == null) {
-            return null;
-        }
-        const requestId = requireString(record, "requestId");
-        return requestId == null ? null : { requestId };
+function parseDoneEvent(event: unknown): LlmSseDoneEvent | null {
+    const record = asRecord(event);
+    if (record == null) {
+        return null;
     }
+    const requestId = requireString(record, "requestId");
+    return requestId == null ? null : { requestId };
+}
 
-    function parseErrorEvent(event: unknown): LlmSseErrorEvent | null {
-        const record = asRecord(event);
-        if (record == null) {
-            return null;
-        }
-        const requestId = requireString(record, "requestId");
-        const kind = record["kind"];
-        const message = requireString(record, "message");
-        if (
-            requestId == null ||
-            message == null ||
-            (kind !== "network" && kind !== "timeout" && kind !== "http")
-        ) {
-            return null;
-        }
-        return { requestId, kind, message };
+function parseErrorEvent(event: unknown): LlmSseErrorEvent | null {
+    const record = asRecord(event);
+    if (record == null) {
+        return null;
     }
+    const requestId = requireString(record, "requestId");
+    const kind = record["kind"];
+    const message = requireString(record, "message");
+    if (
+        requestId == null ||
+        message == null ||
+        (kind !== "network" && kind !== "timeout" && kind !== "http")
+    ) {
+        return null;
+    }
+    return { requestId, kind, message };
 }

@@ -33,9 +33,12 @@ export {
 const nativeModule = NativeModules.LlmSseNative as | LlmSseNativeModule | undefined;
 
 // nm-style 注记：文件名 native 太泛，按内容主体起名（NativeSse）。
-export namespace NativeSse {
+export class NativeSse {
+    /** 已缓存的 transport 单例槽（共享事件订阅，避免重复 addListener）。 */
+    private static readonly transportSlot = { current: undefined as SseTransport | undefined };
+
     /** Android 且 Kotlin 模块的流式方法面（sseConnect/sseAbort）可用时为 true（iOS / 测试环境 false，装配点据此跳过注册回落 XHR）。 */
-    export function isAvailable(): boolean {
+    static isAvailable(): boolean {
         // 只探测流式必需的两个方法（属性访问而非 spread 枚举：bridgeless lazy
         // jsRepresentation 的方法要靠属性访问实体化）。request/requestAbort 是
         // 非流式 shim 的方法面，由 setup-llm-fetch 自行探测退化——流式可用性
@@ -45,8 +48,8 @@ export namespace NativeSse {
     }
 
     /** 组装生产 bridge：NativeEventEmitter 订阅四类事件（bridgeless 下无参构造走全局发射器）。 */
-    function createBridge(): LlmSseNativeBridge | null {
-        if (!isAvailable() || nativeModule == null) {
+    private static createBridge(): LlmSseNativeBridge | null {
+        if (!NativeSse.isAvailable() || nativeModule == null) {
             return null;
         }
         const emitter = new NativeEventEmitter();
@@ -71,26 +74,23 @@ export namespace NativeSse {
         return {sseConnect, sseAbort, events};
     }
 
-    /** 已缓存的 transport 单例槽（共享事件订阅，避免重复 addListener）。 */
-    const transportSlot = { current: undefined as SseTransport | undefined };
-
     /** 基于静态 native 绑定构建 SseTransport；native 不可用时抛错（先经 {@link NativeSse.isAvailable} 判定）。 */
-    export function createTransport(): SseTransport {
-        if (transportSlot.current != null) {
-            return transportSlot.current;
+    static createTransport(): SseTransport {
+        if (NativeSse.transportSlot.current != null) {
+            return NativeSse.transportSlot.current;
         }
-        const bridge = createBridge();
+        const bridge = NativeSse.createBridge();
         if (bridge == null) {
             // nm-throw: keep — 平台强制：本包设计上不依赖 core（无 Result/assert 通道可用），native bridge 装配失败以 throw 上行；装配点 registerWith 已先经 isAvailable 门控，直调不可用属编程误用。
             throw new Error("LlmSseNative 模块不可用（非 Android 或未 autolink）；请先经 NativeSse.isAvailable() 判定",);
         }
-        transportSlot.current = NativeSseTransport.create(bridge);
-        return transportSlot.current;
+        NativeSse.transportSlot.current = NativeSseTransport.create(bridge);
+        return NativeSse.transportSlot.current;
     }
 
     /** @internal 重置单例（测试用）。 */
-    export function resetTransportForTests(): void {
-        transportSlot.current = undefined;
+    static resetTransportForTests(): void {
+        NativeSse.transportSlot.current = undefined;
     }
 
     /**
@@ -99,13 +99,13 @@ export namespace NativeSse {
    *
    * @returns native 是否可用并已完成注册；false 时装配点应跳过（transport 择优回落 XHR）。
    */
-    export function registerWith(register: (transport: SseTransport) => void,): boolean {
-        if (!isAvailable()) {
+    static registerWith(register: (transport: SseTransport) => void,): boolean {
+        if (!NativeSse.isAvailable()) {
             // 失败诊断由装配点（apps/mobile setup-llm-fetch）经 logger 记录——本包不依赖
             // core 运行时、没有日志通道；registerWith 只返回事实，不产生裸 console 日志。
             return false;
         }
-        register(createTransport());
+        register(NativeSse.createTransport());
         return true;
     }
 }

@@ -13,12 +13,12 @@
 import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 
 /** Relative asset paths per tokenizer family (ST parity). */
-export namespace TokenizerAssetPaths {
-    export function forFamily(family: TokenizerFamily): {
+export const TokenizerAssetPaths = {
+    forFamily: (family: TokenizerFamily): {
         readonly primary: string;
         readonly fallback?: string;
         readonly kind: "json" | "model";
-    } | null {
+    } | null => {
         switch (family) {
             case "claude":
                 return { primary: "claude.json", kind: "json" };
@@ -33,5 +33,5 @@ export namespace TokenizerAssetPaths {
             default:
                 return null;
         }
-    }
-}
+    },
+} as const;

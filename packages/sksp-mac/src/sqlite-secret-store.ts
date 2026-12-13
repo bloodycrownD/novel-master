@@ -25,8 +25,8 @@ export class MacSqliteSecretStore extends BaseSqliteSecretStore {
 
 // nm-style 注记：namespace 按内容主体起名（撞同文件 export class MacSqliteSecretStore，取平台主体 MacSecretStore）。
 /** Creates a macOS SQLite secret store. */
-export namespace MacSecretStore {
-    export function create(conn: TdbcConnection): SecretStore {
+export const MacSecretStore = {
+    create: (conn: TdbcConnection): SecretStore => {
         return new MacSqliteSecretStore(conn);
-    }
-}
+    },
+} as const;

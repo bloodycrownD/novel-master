@@ -14,11 +14,11 @@ export {
 } from "./driver.js";
 
 // nm-style 注记：barrel 主入口的注册口，按成员主体起名（BetterSqlite3Register）。
-/**
- * Registers the better-sqlite3 driver as `better-sqlite3`.
- */
-export namespace BetterSqlite3Register {
-    export function register(): void {
+export const BetterSqlite3Register = {
+    /**
+     * Registers the better-sqlite3 driver as `better-sqlite3`.
+     */
+    register: (): void => {
         TdbcRegistry.register(new BetterSqlite3Driver());
-    }
-}
+    },
+} as const;

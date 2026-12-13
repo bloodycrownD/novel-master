@@ -37,8 +37,8 @@ export class SqliteSecretStore extends BaseSqliteSecretStore {
 
 // nm-style 注记：namespace 按内容主体起名（撞同文件 export class SqliteSecretStore，取平台主体 WindowsSecretStore）。
 /** Creates a Windows SQLite secret store. */
-export namespace WindowsSecretStore {
-    export function create(conn: TdbcConnection): SecretStore {
+export const WindowsSecretStore = {
+    create: (conn: TdbcConnection): SecretStore => {
         return new SqliteSecretStore(conn);
-    }
-}
+    },
+} as const;

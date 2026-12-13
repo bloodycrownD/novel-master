@@ -20,16 +20,16 @@ export { OpSqliteDriver, OPSQLITE_DRIVER_NAME } from "./driver.js";
 export type { OpSqliteOpenOptions } from "./driver.js";
 
 // nm-style 注记：barrel 主入口（动态加载）的注册口，按成员主体起名（OpSqliteRegister，与 native 入口的 OpSqliteNativeRegister 区分）。
-/**
- * 注册 op-sqlite 驱动为 `op-sqlite`（默认 adapter：动态加载 op-sqlite）。
- *
- * @param adapter - 显式 adapter；缺省用动态加载实现。
- * @param isBackground - 可选后台探测函数（app 层注入）：后台时事务内
- *   跳过休眠量子让步、回前台恢复；未注入行为与现状一致。详见
- *   {@link OpSqliteSharedRegister.registerWith}。
- */
-export namespace OpSqliteRegister {
-    export function register(adapter?: import("./adapter.js").OpSqliteAdapter, isBackground?: () => boolean,): void {
+export const OpSqliteRegister = {
+    /**
+     * 注册 op-sqlite 驱动为 `op-sqlite`（默认 adapter：动态加载 op-sqlite）。
+     *
+     * @param adapter - 显式 adapter；缺省用动态加载实现。
+     * @param isBackground - 可选后台探测函数（app 层注入）：后台时事务内
+     *   跳过休眠量子让步、回前台恢复；未注入行为与现状一致。详见
+     *   {@link OpSqliteSharedRegister.registerWith}。
+     */
+    register: (adapter?: import("./adapter.js").OpSqliteAdapter, isBackground?: () => boolean,): void => {
         OpSqliteSharedRegister.registerWith(adapter ?? new OpSqliteDynamicAdapter(), isBackground,);
-    }
-}
+    },
+} as const;

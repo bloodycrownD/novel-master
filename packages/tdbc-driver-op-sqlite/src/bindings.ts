@@ -5,7 +5,7 @@
  */
 
 // nm-style 注记：文件名 bindings 太泛，按内容主体起名（OpSqliteBindings）。
-export namespace OpSqliteBindings {
+export const OpSqliteBindings = {
     /**
    * 为 @op-engineering/op-sqlite 归一化 execute/query 参数。
    *
@@ -18,7 +18,7 @@ export namespace OpSqliteBindings {
    * **不要与 core 的 `normalizeBindings` 合并**：那个只把 undefined 映射成 null，
    * 这里额外把 Uint8Array 拷成独立 ArrayBuffer（语义不同，合并会改 op-sqlite 绑参行为）。
    */
-    export function normalize(parameters?: readonly unknown[],): unknown[] | undefined {
+    normalize: (parameters?: readonly unknown[],): unknown[] | undefined => {
         if (parameters === undefined) {
             return undefined;
         }
@@ -34,5 +34,5 @@ export namespace OpSqliteBindings {
             }
             return value;
         });
-    }
-}
+    },
+} as const;

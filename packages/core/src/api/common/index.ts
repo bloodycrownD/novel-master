@@ -58,6 +58,9 @@ export { ChunkCount } from "./tokenizer/chunk-count.js";
 export { OpenAiStyleMessageCount } from "./tokenizer/count-openai-style-message.js";
 export { IncrementalTokenCounter } from "./tokenizer/incremental-token-counter.js";
 export { SlidingTokenRate } from "./tokenizer/sliding-token-rate.js";
+// 驱动系统整改：promptUsage 服务对驱动收窄成 TokenizerPromptUsage 两方法后，驱动的
+// 未装配兜底（与 core promptUsage 行同源零件）要取本件（驱动系统收口：驱动不取服务登记表）。
+export { TokenizerTextCount } from "./tokenizer/count-text-with-tokenizer.js";
 // 驱动系统整改：编码表注册中心、家族解析、启发式估算计数器与折算比是驱动小包
 // 与三端共用的通用件，自驱动出口 @novel-master/core/driver/nmtp 移到本出口。
 export { CHARACTERS_PER_TOKEN_RATIO } from "./tokenizer/heuristic-token-count.js";

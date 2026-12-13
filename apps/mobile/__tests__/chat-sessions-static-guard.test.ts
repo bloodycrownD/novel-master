@@ -1462,6 +1462,10 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { TdbcBindings } from \"./tdbc-bindings.js\";",
     "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc-open.js\";",
     "export { TokenizerFamilyResolver } from \"./tokenizer/resolve-tokenizer-family.js\";",
+    // 驱动系统整改补一行（promptUsage 收口轮）：驱动未装配兜底与 core promptUsage 行
+    // 同源零件，自本桶取 TokenizerTextCount（驱动不取服务登记表）——桶面加一行，
+    // 钉样同步留痕。
+    "export { TokenizerTextCount } from \"./tokenizer/count-text-with-tokenizer.js\";",
     "export { ToolArguments } from \"./net/tool-arguments-parse.js\";",
     "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
     "export { Text } from \"./text.js\";",
