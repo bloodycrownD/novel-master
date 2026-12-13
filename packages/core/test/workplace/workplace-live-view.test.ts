@@ -147,7 +147,7 @@ describe("worktree materializeLiveView", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false });
+        await svfs.write(`${root}/55/诗歌.txt`, "poem");
         unwrap(await svfs.delete(`${root}/55`, { recursive: true }));
 
         const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && boundWorkplace(new WorkplaceManager(), `/projects/${project.id}/sessions/${session.id}/workplace`);
@@ -181,10 +181,10 @@ describe("worktree materializeLiveView", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
         // 准备文件结构
-        await svfs.write(`${root}/原/子/a.md`, "a", { versionCheck: false });
-        await svfs.write(`${root}/原/子/b.md`, "b", { versionCheck: false });
-        await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
-        await svfs.write(`${root}/其他/d.md`, "d", { versionCheck: false });
+        await svfs.write(`${root}/原/子/a.md`, "a");
+        await svfs.write(`${root}/原/子/b.md`, "b");
+        await svfs.write(`${root}/原/c.md`, "c");
+        await svfs.write(`${root}/其他/d.md`, "d");
 
         const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && boundWorkplace(new WorkplaceManager(), `/projects/${project.id}/sessions/${session.id}/workplace`);
         // 设规则
@@ -252,7 +252,7 @@ describe("worktree materializeLiveView", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
+        await svfs.write(`${root}/原/c.md`, "c");
 
         // 只抛 file_rule 表的 UPDATE，dir_rule 的 UPDATE 会先执行成功。
         // 用包装 transaction：驱动层负责 BEGIN/ROLLBACK，但 tx 的 execute 遇到
@@ -323,7 +323,7 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`${root}/残留/内/a.md`, "a", { versionCheck: false });
+        await svfs.write(`${root}/残留/内/a.md`, "a");
 
         const wt = makeSessionWorkplace(ctx, project.id, session.id);
         await wt.setDirRule({

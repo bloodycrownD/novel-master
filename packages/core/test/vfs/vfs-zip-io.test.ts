@@ -217,7 +217,7 @@ describe("VfsZipIoService", () => {
         const names = Object.keys(unzipSync(exported));
         assert.ok(names.includes("test/"), `expected test/ dir marker, got ${names.join(",")}`);
 
-        await vfs.write(`${root}/note.md`, "mutated", { versionCheck: false });
+        await vfs.write(`${root}/note.md`, "mutated");
         unwrap(await vfs.delete(`${root}/test`, { recursive: true }));
 
         unwrap(await zipSvc.import(exported, { confirmed: true, directoryPath: root }));

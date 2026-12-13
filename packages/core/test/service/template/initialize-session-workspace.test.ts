@@ -110,9 +110,7 @@ describe("session create / workspace initialize (core 层)", () => {
             "assistant",
             TextBlocks.of("wrote"),
         ));
-        await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap", {
-            versionCheck: false,
-        });
+        await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
         assert.equal(await checkpoints.hasCheckpoint(session.id, assistant.id), true);
