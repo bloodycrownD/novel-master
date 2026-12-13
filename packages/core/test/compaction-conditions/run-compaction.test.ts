@@ -23,8 +23,8 @@ import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat
 // registerInternalRow / CoreServices.register 盖行，finally 恢复。
 import {  CoreServices  } from "../../src/api/registry/core-services.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
+import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";

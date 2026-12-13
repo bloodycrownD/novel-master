@@ -8,7 +8,7 @@
  */
 
 import { FileHistory } from "@/internal/domain/manager/vfs/file-history.manager.js";
-import type { VfsFileHistoryBound } from "@/api/model/vfs/vfs-file-history-bound.js";
+import type { VfsFileHistoryBound } from "../port/file-history.port.js";
 
 /** 文件历史绑定面（conn 由 FileHistory 本体自取，方法即 FileHistory 同一函数）。 */
 export class FileHistoryView implements VfsFileHistoryBound {

@@ -12,7 +12,7 @@ import type {
     WorkplaceRuleRow,
 } from "./workplace-types.js";
 
-/** RuleEngine 输入：与 {@link DefaultWorkplaceService.loadContextMetadata} 等价。 */
+/** RuleEngine 输入：与工作区管理器取数阶段（`computeFreshView`）的产物同构。 */
 export interface WorkplaceRuleContext {
     readonly dirRuleMap: ReadonlyMap<string, WorkplaceDirRule>;
     readonly fileRuleMap: ReadonlyMap<string, WorkplaceFileRule>;

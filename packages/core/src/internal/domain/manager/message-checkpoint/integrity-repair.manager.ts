@@ -31,9 +31,29 @@
 import { assert } from "@/api/common/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { IntegrityRepairDetection, IntegrityRepairKind, IntegrityRepairOperation } from "@/internal/domain/model/message-checkpoint/integrity-repair-operation.js";
+import type { IntegrityRepairDetection, IntegrityRepairKind } from "@/internal/domain/model/message-checkpoint/integrity-repair-operation.js";
 
-export type { IntegrityRepairDetection, IntegrityRepairKind, IntegrityRepairOperation };
+/**
+ * 单个完整性修复操作（原住 model/message-checkpoint/integrity-repair-operation，
+ * repo-as-parameter 规则二：detect / repair 是 DB 访问、类型上返回 Promise 的函数
+ * 成员不进纯逻辑层，接口随消费它的注册表挪进本管理器）。
+ *
+ * `detect` 只读不写，用于判断是否需要修复；`repair` 执行实际修复，应当尽量幂等
+ * （重复执行不产生副作用）。两者都是 `async`，因为底下要读 DB / 文件系统。
+ * 已知失败沿 `Result.err` 上行（runAll 捕异常降级为平台兜网）；repo 失败不再解包转 throw。
+ */
+export interface IntegrityRepairOperation {
+    /** 操作名，仅用于报告可读性，需在单个 registry 内唯一。 */
+    readonly name: string;
+    /** 兜底种类，用于按种类过滤调度。 */
+    readonly kind: IntegrityRepairKind;
+    /** 只读检测：当前是否处于不一致状态、需要修复。 */
+    detect(): Promise<Result<IntegrityRepairDetection, AppError>>;
+    /** 执行修复；应当幂等。 */
+    repair(): Promise<Result<void, AppError>>;
+}
+
+export type { IntegrityRepairDetection, IntegrityRepairKind };
 
 /** 单次操作跑完后的报告条目。 */
 interface IntegrityRepairReport {

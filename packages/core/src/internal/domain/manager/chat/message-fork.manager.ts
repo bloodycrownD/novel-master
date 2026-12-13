@@ -14,14 +14,11 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 
 /** fork 状态机（repos 行 + 事务外仓储：校验与上界读在事务外，依赖经取值属性取）。 */
 export class MessageForkOps {
@@ -82,7 +79,6 @@ export class MessageForkOps {
         const forkTitle = `${forkBaseTitle}_ckpt_${maxForkIndex + 1}`;
         const forkTransaction = this.repos.execute(async (tx) => {
             const txSessions = tx.get(SqliteSessionRepository);
-            const txVfs = tx.get(SqliteVfsEntryRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: ChatMessageData[] = all;
@@ -110,9 +106,9 @@ export class MessageForkOps {
                 await txSessions.setSessionAgentConfig(forked.id, sourceAgentConfigJson, now);
             }
             // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
-            // 并原样交还（不再借抛错驱动回滚）。
-            const copyOptions = { contentStore: tx.get(SqliteVfsContentStore), hooks };
-            const vfsCopied = await VfsTreeCopy.copyTree({ repo: txVfs, from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
+            // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeCopy，仓储在方法体内经取件口取。
+            const copyOptions = { hooks };
+            const vfsCopied = await CoreInternal.get("vfsTreeCopy").copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
             if (vfsCopied.kind === "failed") return { kind: "failed", error: vfsCopied.error };
             if (vfsCopied.kind !== "completed") return vfsCopied;
 

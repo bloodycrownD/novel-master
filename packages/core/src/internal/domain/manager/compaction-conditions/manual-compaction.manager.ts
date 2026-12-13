@@ -28,7 +28,7 @@ import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { assert } from "@/api/common/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { Result } from "@/api/common/errors/either.js";

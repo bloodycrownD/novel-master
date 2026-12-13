@@ -51,7 +51,7 @@ export class CheckpointBackfillTask implements MaintenanceTask {
                 continue;
             }
             const out = await this.repos.execute(async (tx) => {
-                const result = await ops.writeGap(opsDeps, { checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan });
+                const result = await ops.writeGap(tx, { sessionId: session.id, scan });
                 if (result.confirmedNoGap) {
                     await tx.get(SqliteSessionKkvRepository).set(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
                 }

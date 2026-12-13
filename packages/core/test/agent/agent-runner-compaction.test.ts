@@ -75,6 +75,7 @@ const { SqliteSavedModelRepository } = await import("../../src/internal/domain/r
 const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
 
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/agent-runner.manager.js");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
@@ -83,7 +84,7 @@ const { InMemoryAgentSession } = await import(
 const { TextBlocks } = await import("@novel-master/core/model/chat");
 const { SimpleEventBus } = await import("@novel-master/core/common");
 const { BuiltinTools } = await import("@/internal/domain/manager/tool/register-builtin-tools.manager.js");
-const { ToolRegistry } = await import("@/internal/domain/component/tool/tool-registry.js");
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 const { createMemorySessionKkv } = await import(
     "../helpers/prompt-layout-test-helpers.js"
 );
@@ -153,12 +154,12 @@ function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession | CountingAgentSession;
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
-        readonly registry: ToolRegistry<BuiltinToolContext>;
+        readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly compactionConditions?: CompactionConditionEvaluator;
         readonly messages?: MessageService;
     },
-): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
     if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
@@ -173,10 +174,12 @@ function runnerDeps(
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: deps.session, registry: deps.registry, toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
+    const runContext = { session: deps.session, toolNames: new Set(deps.registry.list()), toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -231,8 +234,8 @@ describe("AgentRunner compaction (T-AR1)", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
 
         const HIDE_START_DEPTH = 7;
         const compactionConditions = createCompactionConditionsStub(
@@ -369,8 +372,8 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
         // 干扰 stepCompactionEmitted 的门控语义，把「读次数」这口锅搅浑。
         await seedVisibleFloorPolicy(999);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
 
         const runner = runnerDeps({
             session,
@@ -408,8 +411,8 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
         // visibleFloor: 0 —— 任一可见消息即命中，防止「少读一次」被误实现成「不读」。
         await seedVisibleFloorPolicy(0);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
 
         const callsBefore = runCompactionCalls.length;
 
@@ -487,8 +490,8 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
             // N = 装配后 session 里的可见条数本身（与 runner 取值点同口径）
             const n = (await session.list()).length;
 
-            const registry = new ToolRegistry();
-            BuiltinTools.register(registry);
+            const registry = mountToolRegistry();
+            BuiltinTools.ensure();
 
             const callsBefore = runCompactionCalls.length;
             await seedVisibleFloorPolicy(visibleFloor);

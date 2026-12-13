@@ -81,17 +81,17 @@ type MountComposerEditorOptions = {
     readonly heightReport?: boolean;
 };
 
-/** composer 编辑器运行时槽（模块内 holder，对象管理）。 */
-const composerRuntime = {
-    /** 当前挂载的编辑器实例状态（null = 未挂载）。 */
-    active: null as ComposerEditorState | null,
-    /** 事件解绑钩子栈（destroy 时先逐个调用再清空）。 */
-    unbinds: [] as Array<() => void>,
-};
+export class ComposerEditor {
+    /** composer 编辑器运行时槽（模块内 holder，对象管理）。 */
+    private static readonly composerRuntime = {
+        /** 当前挂载的编辑器实例状态（null = 未挂载）。 */
+        active: null as ComposerEditorState | null,
+        /** 事件解绑钩子栈（destroy 时先逐个调用再清空）。 */
+        unbinds: [] as Array<() => void>,
+    };
 
-export namespace ComposerEditor {
     /** 按区间切分正文：区间外照原文，区间内标高亮（区间互不重叠且按序）。 */
-    function segmentsFromRanges(text: string, ranges: readonly AtomicDeleteRange[]): HighlightSegment[] {
+    private static segmentsFromRanges(text: string, ranges: readonly AtomicDeleteRange[]): HighlightSegment[] {
         if (ranges.length === 0) {
             return [{highlighted: false, text}];
         }
@@ -117,9 +117,9 @@ export namespace ComposerEditor {
     }
 
     /** 双模式分段来源：token 走 splitComposerTokenSegments，宏走 findWhitelistMacroRanges。 */
-    function highlightSegments(text: string, mode: ComposerMode): readonly HighlightSegment[] {
+    private static highlightSegments(text: string, mode: ComposerMode): readonly HighlightSegment[] {
         if (mode === 'prompt-macro') {
-            return segmentsFromRanges(text, PromptMacroInput.findWhitelistMacroRanges(text));
+            return ComposerEditor.segmentsFromRanges(text, PromptMacroInput.findWhitelistMacroRanges(text));
         }
         return ComposerHighlight.splitTokenSegments(text).map(segment => ({
             highlighted: segment.kind === 'token',
@@ -132,12 +132,12 @@ export namespace ComposerEditor {
    * 逐项照搬，双模式仅分段来源不同）：非高亮段转义 + 高亮段 span；
    * 末尾换行在 pre-wrap 下需占位，否则与 textarea 高度错位；空串用零宽空格撑住行盒。
    */
-    export function renderHighlightHtml(text: string, mode: ComposerMode): string {
+    static renderHighlightHtml(text: string, mode: ComposerMode): string {
         if (text === '') {
             return '&#8203;';
         }
         let html = '';
-        for (const segment of highlightSegments(text, mode)) {
+        for (const segment of ComposerEditor.highlightSegments(text, mode)) {
             html += segment.highlighted ? `<span class="composer-input__token">${Html.escape(segment.text)}</span>` : Html.escape(segment.text);
         }
         if (text.endsWith('\n')) {
@@ -147,7 +147,7 @@ export namespace ComposerEditor {
     }
 
     /** 按 mode 取原子删候选区间：chat 链 = token 区间，宏链 = 白名单宏区间。 */
-    export function atomicDeleteRanges(text: string, mode: ComposerMode): readonly AtomicDeleteRange[] {
+    static atomicDeleteRanges(text: string, mode: ComposerMode): readonly AtomicDeleteRange[] {
         return mode === 'prompt-macro' ? PromptMacroInput.findWhitelistMacroRanges(text) : ComposerHighlight.tokenRanges(text);
     }
 
@@ -155,11 +155,11 @@ export namespace ComposerEditor {
    * 单次删除命中高亮区间时整段摘除（web 侧原子删，RN 侧零变换逻辑）。
    * @returns 整段删除后的新串；无需拦截时返回 null（走内核默认差分）
    */
-    export function resolveAtomicDelete(prev: string, next: string, mode: ComposerMode): string | null {
-        return AtomicRangeDelete.tryAtomicRangeDelete(prev, next, atomicDeleteRanges(prev, mode));
+    static resolveAtomicDelete(prev: string, next: string, mode: ComposerMode): string | null {
+        return AtomicRangeDelete.tryAtomicRangeDelete(prev, next, ComposerEditor.atomicDeleteRanges(prev, mode));
     }
 
-    function commonPrefixLength(a: string, b: string): number {
+    private static commonPrefixLength(a: string, b: string): number {
         const max = Math.min(a.length, b.length);
         let index = 0;
         while (index < max && a[index] === b[index]) {
@@ -175,12 +175,12 @@ export namespace ComposerEditor {
    * `prev↔resolved` 的前缀长 = 被摘除区间的起点（区间整段消失，差异必从此处开始）。
    * 命中区间时两者都合法，取前不会把光标推到被删内容右侧。
    */
-    export function resolveAtomicCaret(prev: string, raw: string, resolved: string): number {
-        return Math.min(commonPrefixLength(prev, raw), commonPrefixLength(prev, resolved));
+    static resolveAtomicCaret(prev: string, raw: string, resolved: string): number {
+        return Math.min(ComposerEditor.commonPrefixLength(prev, raw), ComposerEditor.commonPrefixLength(prev, resolved));
     }
 
     /** change 上报闸门：suppressChange 期间、或文本与上次真源相同 → 短路（防回环）。 */
-    export function shouldReportChange(next: string, last: string, suppress: boolean): boolean {
+    static shouldReportChange(next: string, last: string, suppress: boolean): boolean {
         return !suppress && next !== last;
     }
 
@@ -189,7 +189,7 @@ export namespace ComposerEditor {
    * @returns 需上报的高度；null 表示本帧不上报（maxHeight=null 的不限高模式
    * 无生产消费方，不下发）
    */
-    export function resolveReportedHeight(contentHeight: number, metrics: ComposerMetrics): number | null {
+    static resolveReportedHeight(contentHeight: number, metrics: ComposerMetrics): number | null {
         if (metrics.maxHeight == null) {
             return null;
         }
@@ -200,42 +200,42 @@ export namespace ComposerEditor {
    * DOM 层（webview 内单实例）
    * ------------------------------------------------------------------ */
 
-    function listen(target: EventTarget, type: string, handler: (event: Event) => void): () => void {
+    private static listen(target: EventTarget, type: string, handler: (event: Event) => void): () => void {
         const listener = handler as EventListener;
         target.addEventListener(type, listener);
         return () => target.removeEventListener(type, listener);
     }
 
-    function finiteOr(value: unknown, fallback: number): number {
+    private static finiteOr(value: unknown, fallback: number): number {
         return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
     }
 
     /** payload 宽松取值：坏字段回落兜底，不让宿主一处笔误打挂输入区。 */
-    function coerceMetrics(value: unknown): ComposerMetrics {
+    private static coerceMetrics(value: unknown): ComposerMetrics {
         const raw = (value ?? {}) as Partial<ComposerMetrics>;
         return {
-            fontSize: finiteOr(raw.fontSize, DEFAULT_METRICS.fontSize),
-            lineHeight: finiteOr(raw.lineHeight, DEFAULT_METRICS.lineHeight),
-            paddingH: finiteOr(raw.paddingH, DEFAULT_METRICS.paddingH),
-            paddingV: finiteOr(raw.paddingV, DEFAULT_METRICS.paddingV),
-            minHeight: finiteOr(raw.minHeight, DEFAULT_METRICS.minHeight),
+            fontSize: ComposerEditor.finiteOr(raw.fontSize, DEFAULT_METRICS.fontSize),
+            lineHeight: ComposerEditor.finiteOr(raw.lineHeight, DEFAULT_METRICS.lineHeight),
+            paddingH: ComposerEditor.finiteOr(raw.paddingH, DEFAULT_METRICS.paddingH),
+            paddingV: ComposerEditor.finiteOr(raw.paddingV, DEFAULT_METRICS.paddingV),
+            minHeight: ComposerEditor.finiteOr(raw.minHeight, DEFAULT_METRICS.minHeight),
             // null = 不限高（全屏）为显式语义，只在字段缺失时才回落默认封顶
-            maxHeight: raw.maxHeight === null ? null : finiteOr(raw.maxHeight, DEFAULT_MAX_HEIGHT),
+            maxHeight: raw.maxHeight === null ? null : ComposerEditor.finiteOr(raw.maxHeight, DEFAULT_MAX_HEIGHT),
         };
     }
 
     /** 高亮重渲：内容与滚动位置一起对齐（渲染后行宽可能变化）。 */
-    function renderHighlight(state: ComposerEditorState): void {
-        state.highlight.innerHTML = renderHighlightHtml(state.input.value, state.mode);
-        syncScroll(state);
+    private static renderHighlight(state: ComposerEditorState): void {
+        state.highlight.innerHTML = ComposerEditor.renderHighlightHtml(state.input.value, state.mode);
+        ComposerEditor.syncScroll(state);
     }
 
     /** 同引擎滚动同步：高亮层跟随 textarea（零跨引擎时序差）。 */
-    function syncScroll(state: ComposerEditorState): void {
+    private static syncScroll(state: ComposerEditorState): void {
         state.highlight.scrollTop = state.input.scrollTop;
     }
 
-    function measureByClamp(state: ComposerEditorState): void {
+    private static measureByClamp(state: ComposerEditorState): void {
         // 上报闸门的第一道（与 scheduleMeasure 的早退同口径，保留是为了让本函数被
         // bindViewportCaretGuard 直接调用时也不误上报）：heightReport:false 时本函数
         // 整体早退。真正的空转大头在上一层的 scheduleMeasure——那里已经把 rAF 与
@@ -246,7 +246,7 @@ export namespace ComposerEditor {
         if (!state.initialized) {
             return;
         }
-        const reported = resolveReportedHeight(state.highlight.scrollHeight, state.metrics);
+        const reported = ComposerEditor.resolveReportedHeight(state.highlight.scrollHeight, state.metrics);
         if (reported == null) {
             return;
         }
@@ -258,7 +258,7 @@ export namespace ComposerEditor {
     }
 
     /** rAF 合并测高：一帧内多次内容变化只测量一次。 */
-    function scheduleMeasure(state: ComposerEditorState): void {
+    private static scheduleMeasure(state: ComposerEditorState): void {
         // 测高闸门就在这一层：heightReport:false 时 input / keyup / applyText /
         // applyMetrics 的逐次调用直接早退，连 rAF 都不排（否则每键一次空回调）。
         // ResizeObserver 在 bindEditorEvents 里按同一开关条件注册，两处合起来才是
@@ -272,21 +272,21 @@ export namespace ComposerEditor {
         state.measureScheduled = true;
         requestAnimationFrame(() => {
             state.measureScheduled = false;
-            if (composerRuntime.active === state) {
-                measureByClamp(state);
+            if (ComposerEditor.composerRuntime.active === state) {
+                ComposerEditor.measureByClamp(state);
             }
         });
     }
 
     /** 记录当前 DOM 选区但不上报（外部写入时宿主已知，避免回环）。 */
-    function rememberSelection(state: ComposerEditorState): void {
+    private static rememberSelection(state: ComposerEditorState): void {
         state.lastSelection = {
             start: state.input.selectionStart,
             end: state.input.selectionEnd,
         };
     }
 
-    function reportSelection(state: ComposerEditorState): void {
+    private static reportSelection(state: ComposerEditorState): void {
         const next = {
             start: state.input.selectionStart,
             end: state.input.selectionEnd,
@@ -302,12 +302,12 @@ export namespace ComposerEditor {
     /* ---- host 下行应用的对外入口 ---- */
 
     /** 不限高模式（当前无生产消费方，保留为协议能力）：容器铺满视口（CSS 类），textarea 与高亮层去掉封顶。 */
-    export function resolveUnbounded(metrics: ComposerMetrics): boolean {
+    static resolveUnbounded(metrics: ComposerMetrics): boolean {
         return metrics.maxHeight == null;
     }
 
-    export function applyMetrics(metrics: ComposerMetrics): void {
-        const state = composerRuntime.active;
+    static applyMetrics(metrics: ComposerMetrics): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
@@ -322,12 +322,12 @@ export namespace ComposerEditor {
         state.highlight.style.maxHeight = metrics.maxHeight == null ? 'none' : `${metrics.maxHeight}px`;
         // 容器高度=内容高度的流式布局在限高模式正确；全屏须显式撑满视口，否则
         // 触摸区只到内容底部（`.composer-input` 默认无高度，靠 CSS 类补 height:100%）。
-        state.root.classList.toggle('composer-input--unbounded', resolveUnbounded(metrics));
-        scheduleMeasure(state);
+        state.root.classList.toggle('composer-input--unbounded', ComposerEditor.resolveUnbounded(metrics));
+        ComposerEditor.scheduleMeasure(state);
     }
 
-    export function applyTheme(theme: ComposerTheme | null | undefined): void {
-        const state = composerRuntime.active;
+    static applyTheme(theme: ComposerTheme | null | undefined): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null || theme == null) {
             return;
         }
@@ -355,8 +355,8 @@ export namespace ComposerEditor {
         }
     }
 
-    export function applyDisabled(disabled: boolean): void {
-        const state = composerRuntime.active;
+    static applyDisabled(disabled: boolean): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
@@ -365,29 +365,29 @@ export namespace ComposerEditor {
         state.root.classList.toggle('composer-input--disabled', disabled);
     }
 
-    export function applyPlaceholder(placeholder: string | null | undefined): void {
-        const state = composerRuntime.active;
+    static applyPlaceholder(placeholder: string | null | undefined): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
         state.input.placeholder = typeof placeholder === 'string' ? placeholder : '';
     }
 
-    export function applyMode(mode: ComposerMode): void {
-        const state = composerRuntime.active;
+    static applyMode(mode: ComposerMode): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
         state.mode = mode === 'prompt-macro' ? 'prompt-macro' : 'composer-token';
-        renderHighlight(state);
+        ComposerEditor.renderHighlight(state);
     }
 
     /**
    * 外部写入（水化 / 点选 / chips / 清空 / 回填）：内容相同短路，suppressChange 包裹。
    * @param selectionStart 省略则保持内核写值后的光标位置
    */
-    export function applyText(text: string, selectionStart?: number, selectionEnd?: number): void {
-        const state = composerRuntime.active;
+    static applyText(text: string, selectionStart?: number, selectionEnd?: number): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
@@ -400,23 +400,23 @@ export namespace ComposerEditor {
                 state.suppressChange = false;
             }
             state.lastText = next;
-            renderHighlight(state);
-            scheduleMeasure(state);
+            ComposerEditor.renderHighlight(state);
+            ComposerEditor.scheduleMeasure(state);
             // 外部写入后广播文本变化：同文档内的合成包 dock 靠它重渲 typeahead 浮层
             // （否则 setText 之后浮层停在旧候选上）。纯本地 CustomEvent，不走 postMessage
             // 跨桥；旧包内没有监听方，空发无害。
             document.dispatchEvent(new CustomEvent('composer:text-changed', {detail: next}));
         }
         if (selectionStart != null) {
-            applySelection(selectionStart, selectionEnd ?? selectionStart);
+            ComposerEditor.applySelection(selectionStart, selectionEnd ?? selectionStart);
         } else {
-            rememberSelection(state);
+            ComposerEditor.rememberSelection(state);
         }
     }
 
     /** 纯光标设置（value 不动；宏链挂载置顶 {0,0} 一拍）。 */
-    export function applySelection(start: number, end: number): void {
-        const state = composerRuntime.active;
+    static applySelection(start: number, end: number): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
@@ -424,52 +424,52 @@ export namespace ComposerEditor {
         const from = ClampIndex.clamp(start, length);
         const to = ClampIndex.clamp(end, length);
         state.input.setSelectionRange(from, Math.max(from, to));
-        rememberSelection(state);
+        ComposerEditor.rememberSelection(state);
     }
 
-    export function applyInit(payload: Partial<InitPayload> | null | undefined): void {
-        const state = composerRuntime.active;
+    static applyInit(payload: Partial<InitPayload> | null | undefined): void {
+        const state = ComposerEditor.composerRuntime.active;
         if (state == null) {
             return;
         }
         const init = payload ?? {};
-        applyMetrics(coerceMetrics(init.metrics));
-        applyTheme(init.theme);
-        applyPlaceholder(init.placeholder);
-        applyDisabled(init.disabled === true);
-        applyMode(init.mode === 'prompt-macro' ? 'prompt-macro' : 'composer-token');
+        ComposerEditor.applyMetrics(ComposerEditor.coerceMetrics(init.metrics));
+        ComposerEditor.applyTheme(init.theme);
+        ComposerEditor.applyPlaceholder(init.placeholder);
+        ComposerEditor.applyDisabled(init.disabled === true);
+        ComposerEditor.applyMode(init.mode === 'prompt-macro' ? 'prompt-macro' : 'composer-token');
         state.initialized = true;
         // 首发高度：init 之前只有兜底口径（报出去反而多一次抖动），init 到齐后主动测一次
-        scheduleMeasure(state);
+        ComposerEditor.scheduleMeasure(state);
     }
 
-    export function blur(): void {
-        composerRuntime.active?.input.blur();
+    static blur(): void {
+        ComposerEditor.composerRuntime.active?.input.blur();
     }
 
     /* ---- 事件装配 ---- */
 
-    function bindEditorEvents(state: ComposerEditorState): Array<() => void> {
+    private static bindEditorEvents(state: ComposerEditorState): Array<() => void> {
         const {input, highlight} = state;
         const unbind: Array<() => void> = [];
 
         const onInput = () => {
             const prev = state.lastText;
             const raw = input.value;
-            const resolved = resolveAtomicDelete(prev, raw, state.mode);
+            const resolved = ComposerEditor.resolveAtomicDelete(prev, raw, state.mode);
             if (resolved != null) {
-                const caret = resolveAtomicCaret(prev, raw, resolved);
+                const caret = ComposerEditor.resolveAtomicCaret(prev, raw, resolved);
                 input.value = resolved;
                 input.setSelectionRange(caret, caret);
             }
             const text = resolved ?? raw;
             state.lastText = text;
-            renderHighlight(state);
-            if (shouldReportChange(text, prev, state.suppressChange)) {
+            ComposerEditor.renderHighlight(state);
+            if (ComposerEditor.shouldReportChange(text, prev, state.suppressChange)) {
                 post('change', {text});
             }
-            reportSelection(state);
-            scheduleMeasure(state);
+            ComposerEditor.reportSelection(state);
+            ComposerEditor.scheduleMeasure(state);
         };
 
         const onFocus = () => {
@@ -481,22 +481,22 @@ export namespace ComposerEditor {
             post('blur', {});
         };
         const onScroll = () => {
-            syncScroll(state);
+            ComposerEditor.syncScroll(state);
         };
 
         const unsubscribers = [
-            listen(input, 'input', onInput),
-            listen(input, 'focus', onFocus),
-            listen(input, 'blur', onBlur),
-            listen(input, 'scroll', onScroll),
+            ComposerEditor.listen(input, 'input', onInput),
+            ComposerEditor.listen(input, 'focus', onFocus),
+            ComposerEditor.listen(input, 'blur', onBlur),
+            ComposerEditor.listen(input, 'scroll', onScroll),
             // select/keyup/click 与 document 级 selectionchange（IME 与点选）共同驱动上报；
             // reportSelection 内部去重，重复触发不会刷消息
-            listen(input, 'select', () => reportSelection(state)),
-            listen(input, 'keyup', () => reportSelection(state)),
-            listen(input, 'click', () => reportSelection(state)),
-            listen(document, 'selectionchange', () => {
+            ComposerEditor.listen(input, 'select', () => ComposerEditor.reportSelection(state)),
+            ComposerEditor.listen(input, 'keyup', () => ComposerEditor.reportSelection(state)),
+            ComposerEditor.listen(input, 'click', () => ComposerEditor.reportSelection(state)),
+            ComposerEditor.listen(document, 'selectionchange', () => {
                 if (document.activeElement === input) {
-                    reportSelection(state);
+                    ComposerEditor.reportSelection(state);
                 }
             }),
         ];
@@ -505,7 +505,7 @@ export namespace ComposerEditor {
         // 测高闸门（scheduleMeasure 那层）之外的第二处：heightReport:false 时干脆不注册
         // RO——否则每次布局变化都产出一条只会立刻早退的空回调，Android WebView 上是纯开销。
         if (state.heightReport && typeof ResizeObserver !== 'undefined') {
-            const observer = new ResizeObserver(() => scheduleMeasure(state));
+            const observer = new ResizeObserver(() => ComposerEditor.scheduleMeasure(state));
             observer.observe(highlight);
             unbind.push(() => observer.disconnect());
         }
@@ -520,7 +520,7 @@ export namespace ComposerEditor {
    * 归零，导致光标被滚出可视区——「焦点仍在 + 高度刚变 + 之前确在滚动位置」三条件
    * 同时成立时复原 scrollTop。其余情况完全交给内核，不主动 scrollIntoView。
    */
-    function bindViewportCaretGuard(state: ComposerEditorState): Array<() => void> {
+    private static bindViewportCaretGuard(state: ComposerEditorState): Array<() => void> {
         let lastScrollTop = state.input.scrollTop;
         let lastClientHeight = state.input.clientHeight;
         let pending = false;
@@ -532,7 +532,7 @@ export namespace ComposerEditor {
             pending = true;
             requestAnimationFrame(() => {
                 pending = false;
-                if (composerRuntime.active !== state) {
+                if (ComposerEditor.composerRuntime.active !== state) {
                     return;
                 }
                 const {input} = state;
@@ -542,15 +542,15 @@ export namespace ComposerEditor {
                 }
                 lastScrollTop = input.scrollTop;
                 lastClientHeight = input.clientHeight;
-                syncScroll(state);
-                measureByClamp(state);
+                ComposerEditor.syncScroll(state);
+                ComposerEditor.measureByClamp(state);
             });
         };
 
-        const unbind = [listen(window, 'resize', apply), listen(window, 'orientationchange', apply)];
+        const unbind = [ComposerEditor.listen(window, 'resize', apply), ComposerEditor.listen(window, 'orientationchange', apply)];
         const viewport = window.visualViewport;
         if (viewport != null) {
-            unbind.push(listen(viewport, 'resize', apply), listen(viewport, 'scroll', apply));
+            unbind.push(ComposerEditor.listen(viewport, 'resize', apply), ComposerEditor.listen(viewport, 'scroll', apply));
         }
         return unbind;
     }
@@ -558,8 +558,8 @@ export namespace ComposerEditor {
     /* ---- 生命周期 ---- */
 
     /** 装配高亮层 + 透明 textarea（单实例；重复调用先拆旧实例）。 */
-    export function mount(parent: HTMLElement, options: MountComposerEditorOptions = {}): void {
-        destroy();
+    static mount(parent: HTMLElement, options: MountComposerEditorOptions = {}): void {
+        ComposerEditor.destroy();
         const heightReport = options.heightReport !== false;
 
         const root = document.createElement('div');
@@ -596,21 +596,21 @@ export namespace ComposerEditor {
             initialized: false,
             heightReport,
         };
-        composerRuntime.active = state;
+        ComposerEditor.composerRuntime.active = state;
 
-        applyMetrics(DEFAULT_METRICS);
-        renderHighlight(state);
-        composerRuntime.unbinds = [...bindEditorEvents(state), ...bindViewportCaretGuard(state)];
+        ComposerEditor.applyMetrics(DEFAULT_METRICS);
+        ComposerEditor.renderHighlight(state);
+        ComposerEditor.composerRuntime.unbinds = [...ComposerEditor.bindEditorEvents(state), ...ComposerEditor.bindViewportCaretGuard(state)];
     }
 
-    export function destroy(): void {
-        for (const off of composerRuntime.unbinds) {
+    static destroy(): void {
+        for (const off of ComposerEditor.composerRuntime.unbinds) {
             off();
         }
-        composerRuntime.unbinds = [];
-        if (composerRuntime.active != null) {
-            composerRuntime.active.root.remove();
-            composerRuntime.active = null;
+        ComposerEditor.composerRuntime.unbinds = [];
+        if (ComposerEditor.composerRuntime.active != null) {
+            ComposerEditor.composerRuntime.active.root.remove();
+            ComposerEditor.composerRuntime.active = null;
         }
     }
 }

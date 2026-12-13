@@ -78,8 +78,8 @@ export const editorSyntaxHighlighting = syntaxHighlighting(highlightStyle, {
  * 的 primaryMuted 字段条件式写入，本文件不再自拼 `primary + '22'`——自算会让
  * code-editor 与 composer-input 两条链的派生口径分裂（一边宿主拼、一边 web 拼）。
  */
-export namespace Theme {
-    export function apply(theme: HostTheme | null | undefined): void {
+export const Theme = {
+    apply(theme: HostTheme | null | undefined): void {
         HostTheme.apply(theme, {
             extraVars: {
                 background: ['--editor-bg'],
@@ -87,5 +87,5 @@ export namespace Theme {
                 borderLight: ['--editor-gutter-border'],
             },
         });
-    }
-}
+    },
+} as const;

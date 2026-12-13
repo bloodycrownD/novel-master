@@ -1,6 +1,6 @@
 /**
  * Default usage stats service：编排层——装配 manager/chat 的 UsageStatsAggregator
- * （SQL 封装在 repo/chat/usage-stats，聚合规则在 manager），方法面沿
+ * （SQL 封装在 repo/usage-stats，聚合规则在 manager），方法面沿
  * UsageStatsService 端口契约转发。
  *
  * @module service/chat/impl/usage-stats.service

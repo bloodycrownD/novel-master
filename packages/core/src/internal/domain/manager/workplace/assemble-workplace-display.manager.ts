@@ -5,7 +5,7 @@
  */
 
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";

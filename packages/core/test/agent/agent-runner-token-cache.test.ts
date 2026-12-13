@@ -21,6 +21,7 @@ import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
 import {  z  } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import type { AgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -28,23 +29,23 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import type { PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/api/model/events/event-types.js";
-import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/component/compaction-conditions/token-ratio-trigger.js";
+import {  TokenRatioConditionTrigger  } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
@@ -81,14 +82,14 @@ const chatTokenEstimateMemo = new ChatTokenEstimateMemo();
 function registerRunnerDeps(options: {
     session: AgentSession;
     modelRequests: Pick<DefaultModelRequestService, "request">;
-    registry: ToolRegistry<BuiltinToolContext>;
+    registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
     compactionConditions?: CompactionConditionEvaluator;
     messages?: MessageService;
-}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+}): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -99,10 +100,12 @@ function registerRunnerDeps(options: {
     registerInternalRow("sessionKkv", sessionKkv);
     // 原 runnerDeps 不传 compactionConditions 时评估器为 undefined（无评估）；传了才走对话轨压缩链。
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: options.compactionConditions != null };
+    const runContext = { session: options.session, toolNames: new Set(options.registry.list()), toolCtx: options.toolCtx, includeCompactionOrchestrator: options.compactionConditions != null };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -264,8 +267,8 @@ describe("AgentRunner session API prompt token cache", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
@@ -299,11 +302,7 @@ describe("AgentRunner session API prompt token cache", () => {
 
         // 跨重启语义：清掉进程内热层（≈ 进程重启）、只留 KKV，读口仍报同一 API 值
         sessionApiPromptTokenCache.clearAll();
-        const afterRestart = await resolveCompleted(
-            SESSION_ID,
-            params,
-            { sessionKkv }
-        );
+        const afterRestart = await resolveCompleted(SESSION_ID, params);
         assert.equal(afterRestart.source, "api");
         assert.equal(afterRestart.tokenCount, 4242);
         assert.equal(afterRestart.estimated, false);
@@ -374,7 +373,7 @@ describe("AgentRunner session API prompt token cache", () => {
             },
         );
 
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "demo",
             description: () => "demo tool",
@@ -385,7 +384,7 @@ describe("AgentRunner session API prompt token cache", () => {
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
-            registry: registry as never,
+            registry,
             toolCtx: mockToolCtx(mockVfs()),
             eventBus: bus,
         });
@@ -428,8 +427,8 @@ describe("AgentRunner session API prompt token cache", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
@@ -483,8 +482,8 @@ describe("AgentRunner session API prompt token cache", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
@@ -525,8 +524,8 @@ describe("AgentRunner session API prompt token cache", () => {
             }),
         };
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
@@ -625,7 +624,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
         const tokenRegistry = TokenizerRegistry;
         const seen: { tokenCount: number; counterKind: string }[] = [];
 
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "demo",
             description: () => "demo tool",
@@ -636,7 +635,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
-            registry: registry as never,
+            registry,
             toolCtx: mockToolCtx(mockVfs()),
             compactionConditions: {
                 async shouldRequestCompaction(s, evaluation) {
@@ -650,8 +649,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
                             ...(evaluation.tools != null
                                 ? { tools: evaluation.tools }
                                 : {}),
-                        },
-                        { sessionKkv: evaluation.sessionKkv }
+                        }
                     );
                     seen.push({
                         tokenCount: resolved.tokenCount,
@@ -700,10 +698,13 @@ describe("AgentRunner 每 step usage 回锚", () => {
 
 /**
  * G-1：「runner → trigger → 读口」这条真实接线此前零覆盖——把
- * `agent-runner.ts` 里 `tools` / `sessionKkv` 两行删掉，不会有任何测试变红。
+ * `agent-runner.ts` 里 `tools` 行删掉、或撤掉 sessionKkv 行的登记
+ * （registerInternalRow("sessionKkv", …)），不会有任何测试变红。
  *
  * 本组用**真实链路**（真 runner + 真 TokenRatioConditionTrigger + 真读口）
- * 把这两行钉住；自验方式：临时注释掉其中任一行，本组用例必须变红。
+ * 把这两处钉住；自验方式：临时注释掉其中任一处，本组用例必须变红。
+ * （repo-as-parameter 归位后 sessionKkv 不再经评估入参递进——触发器经内部行
+ * sessionKkv 自取，测试钉的是行的登记接线，与原「runner 递入」同一实例同语义。）
  */
 describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", () => {
     beforeEach(async () => {
@@ -761,8 +762,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                 usage: { promptTokens: 4242 },
             },
         ]);
-        const firstRegistry = new ToolRegistry();
-        BuiltinTools.register(firstRegistry);
+        const firstRegistry = mountToolRegistry();
+        BuiltinTools.ensure();
         const firstRunner = registerRunnerDeps({
             session: firstSession,
             modelRequests: firstModel,
@@ -785,7 +786,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             "热层应已清空，接下来只能靠 KKV"
         );
 
-        // 第二轮：真实链路（runner 填 sessionKkv → trigger → 读口）必须命中 KKV 的
+        // 第二轮：真实链路（触发器经内部行 sessionKkv 自取 → 读口）必须命中 KKV 的
         // api 值 4242，而不是回退本地估算（本地档远小于 4242）。
         const secondSession = new InMemoryAgentSession();
         unwrap(await secondSession.append("user", TextBlocks.of("go again")));
@@ -807,8 +808,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             listBySession: async () => [],
         } as unknown as MessageService;
 
-        const secondRegistry = new ToolRegistry();
-        BuiltinTools.register(secondRegistry);
+        const secondRegistry = mountToolRegistry();
+        BuiltinTools.ensure();
         const secondRunner = registerRunnerDeps({
             session: secondSession,
             modelRequests: secondModel,
@@ -829,7 +830,6 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                                 ? { tools: evaluation.tools }
                                 : {}),
                         },
-                        { sessionKkv: evaluation.sessionKkv },
                     );
                     seen.push({
                         tokenCount: resolved.tokenCount,
@@ -887,7 +887,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                     raw: {},
                 },
             ]);
-            const registry = new ToolRegistry<BuiltinToolContext>();
+            const registry = mountToolRegistry();
             registry.register({
                 name: "demo",
                 description: () => description,
@@ -897,7 +897,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             const runner = registerRunnerDeps({
                 session,
                 modelRequests: model,
-                registry: registry as never,
+                registry,
                 toolCtx: mockToolCtx(mockVfs()),
                 compactionConditions: {
                     async shouldRequestCompaction(s, evaluation) {
@@ -912,7 +912,6 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                                     ? { tools: evaluation.tools }
                                     : {}),
                             },
-                            { sessionKkv: evaluation.sessionKkv },
                         );
                         readings.push({
                             tokenCount: resolved.tokenCount,
@@ -1011,12 +1010,13 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
-            registry: new ToolRegistry(),
+            registry: mountToolRegistry(),
             toolCtx: mockToolCtx(mockVfs()),
             compactionConditions: {
                 async shouldRequestCompaction(_session, evaluation) {
                     evaluatedFingerprints.push(evaluation.ctx.workplaceFingerprint);
-                    // 与真 trigger 同款消费口径（preferEstimate + tools + sessionKkv）：
+                    // 与真 trigger 同款消费口径（preferEstimate + tools，会话 KKV 由读口
+                    // 经内部行自取）：
                     // 指纹若真到了 ctx，这里就会走增量分解并按指纹回填估读缓存。
                     await resolveCompleted(
                         evaluation.sessionId,
@@ -1029,7 +1029,7 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
                                 ? { tools: evaluation.tools }
                                 : {}),
                         },
-                        { sessionKkv: evaluation.sessionKkv, preferEstimate: true },
+                        { preferEstimate: true },
                     );
                     return Result.ok(false);
                 },

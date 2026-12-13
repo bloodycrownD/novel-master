@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions.js";
 
 /**
@@ -22,9 +21,9 @@ const CTX = { subagent: { callableAgents: [{ name: "general" }] } } as never;
 describe("T-T8: 自带工具 fromRegistry 输出与拆分前夹具逐字节一致", () => {
     it("10 个自带工具与基线夹具完全一致；外加 1 条 mcp 占位（共 11）", () => {
         const fixture = JSON.parse(fs.readFileSync(FIXTURE_URL, "utf8")) as { readonly tools: unknown };
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
-        const defs = ToolDefinitions.fromRegistry(registry, CTX);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
+        const defs = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), CTX);
         // mcp 占位（spec §D）不在拆分前的夹具内：锁总数 11，自带 10 条单独对夹具（变更点 32：agent 工具退役）。
         assert.equal(defs.length, 11);
         const builtins = defs.filter((def) => def.name !== "mcp");

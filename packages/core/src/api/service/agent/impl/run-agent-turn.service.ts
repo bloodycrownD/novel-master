@@ -33,13 +33,12 @@ import type {
 import {SKILL_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
-import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {restrictVfs} from "@/internal/domain/component/vfs/restrict-vfs.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
-import type {AbortScope} from "@/api/model/abort/abort-scope.js";
+import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 import {Result} from "@/api/common/errors/either.js";
 import {TextBlocks} from "@/api/model/chat/text-blocks.js";
@@ -53,7 +52,7 @@ import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js"
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
+import {CoordinatedWrite} from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type {AgentRegistryService} from "@/api/service/agent/port/agent-registry.port.js";
 
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -78,9 +77,6 @@ import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/sess
 
 const log = LogFactory.create("agent.turn");
 const searchLog = LogFactory.create("tool.search");
-
-/** 装配期工具注册表（`BuiltinToolContext` 绑定；主 / 子装配点共用）。 */
-type AgentToolRegistry = ToolRegistry<BuiltinToolContext>;
 
 /** 子代理模型解析结果（与 `BuiltinToolSubagentContext.resolveChildModelId` 的返回形状一致）。 */
 type ChildModelIds = {
@@ -166,16 +162,16 @@ export async function assembleSearchToolContext(store: AgentTurnSearchConfig): P
 }
 
 /**
- * 没有可用引擎时把 `search` 工具从本轮注册表摘掉（主 / 子两个装配点都调）：可用引擎 =
+ * 没有可用引擎时把 `search` 从本回合可用名单摘掉（主 / 子两个装配点都调）：可用引擎 =
  * 快照里那些「已启用且配置完整」的；全部关闭（或一个都没配好）时快照为空，此时对模型
  * 来说就和没添加搜索工具一样——不出现在工具列表、不占上下文，而不是留一个只会回复
  * 「当前没有可用引擎」的空壳。读取配置失败同样是空快照，一并按不可用处理。
  * 没注入搜索配置的宿主（searchCtx 为空）不在这里判断，工具照旧。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function applySearchToolAvailability(registry: AgentToolRegistry, searchCtx: BuiltinToolSearchContext | undefined): void {
+export function applySearchToolAvailability(toolNames: Set<string>, searchCtx: BuiltinToolSearchContext | undefined): void {
     if (searchCtx != null && searchCtx.engineSnapshot.length === 0) {
-        registry.unregister(SEARCH_TOOL_NAME);
+        toolNames.delete(SEARCH_TOOL_NAME);
     }
 }
 
@@ -238,19 +234,19 @@ function syntheticCancelledResult(): AgentRunResult {
  * 预算并装配 `skill` 工具上下文（主 / 子两个装配点共用，D2）。
  *
  * 清单按传入 projectId 解析（子代理传父会话 projectId，与「子代理共享
- * 父工作区」语义一致）。resolve 后 registry 不含 skill（policy deny，
+ * 父工作区」语义一致）。resolve 后名单不含 skill（policy deny，
  * D4）时跳过 effectiveSkills 预算、返回 `Result.ok(undefined)`——工具仍
- * 注册在 probe，但本 run 的 toolCtx 不带 skills 闭包，LLM 也看不到该工具。
+ * 在册（表里永远有），但本 run 的 toolCtx 不带 skills 闭包，LLM 也看不到该工具。
  * effectiveSkills 读取失败沿 `Result.err` 交回，由调用方收口（主装配点交
  * finishTurnFailure、子装配点交 task 工具），不静默降级成「无技能工具」。
  *
  * 注：skillsIndex（提示词技能索引）的 D4 置空联动属 Step 10，不在本函数范围。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"], projectId: string, registry: AgentToolRegistry): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
+export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"], projectId: string, toolNames: ReadonlySet<string>): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
     const service = skills?.();
     if (service == null) return Result.ok(undefined);
-    if (!registry.list().includes(SKILL_TOOL_NAME)) return Result.ok(undefined);
+    if (!toolNames.has(SKILL_TOOL_NAME)) return Result.ok(undefined);
     const effective = await service.effectiveSkills(projectId);
     if (!effective.ok) return Result.err(effective.error);
     // referencedNames：seen 共享（方向 A）的可变集合，runner 每步 prepare 后回填
@@ -258,22 +254,22 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
 }
 
 /**
- * MCP 占位替换（spec §D / Step 10）：在名单筛选**之后**调用。筛选结果含
- * 占位 `mcp` 时交给 `BuiltinTools.registerMcpTools` 注销并换上 `mcp__`
- * 复合名工具（读 `cachedTools()` 同步缓存，不联网；工具定义只在「连接」
- * 成功时整体替换，主 / 子 run 读到的是同一份缓存）。mcp 切片未注入（CLI /
- * 旧 mock 兼容，同 skills / searchConfig 口径）时只注销占位——占位不能
- * 因为没有东西可替换就留在注册表里。筛选结果不含占位（deny 含 mcp 或
- * allow 未列）时什么都不做。
+ * MCP 占位展开（spec §D / Step 10）：在名单筛选**之后**调用。本回合名单含
+ * 占位 `mcp` 时，把它从名字集合摘掉，交给 `BuiltinTools.registerMcpTools`
+ * 按 `cachedTools()` 同步缓存（不联网；工具定义只在「连接」成功时整体替换，
+ * 主 / 子 run 读到的是同一份缓存）注册 `mcp__` 复合名工具，并把注册名并进
+ * 本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容，同 skills / searchConfig
+ * 口径）时只摘占位——占位不能因为没有东西可替换就留在本回合名单里。名单
+ * 不含占位（deny 含 mcp 或 allow 未列）时什么都不做。
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
-function assembleMcpTools(mcp: AgentTurnDeps["mcp"], registry: AgentToolRegistry): void {
-    if (registry.get("mcp") == null) return;
-    if (mcp == null) {
-        registry.unregister("mcp");
-        return;
+function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): void {
+    if (!toolNames.has("mcp")) return;
+    toolNames.delete("mcp");
+    if (mcp == null) return;
+    for (const name of BuiltinTools.registerMcpTools(mcp.connectionManager.cachedTools())) {
+        toolNames.add(name);
     }
-    BuiltinTools.registerMcpTools(registry, mcp.connectionManager.cachedTools());
 }
 
 
@@ -292,6 +288,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
     private get sessions() { return CoreInternal.get("sessions"); }
+
     private get messages() { return CoreInternal.get("messages"); }
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
     private get messageCheckpoint(): { backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>; capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreInternal.get("messageCheckpoint"); }
@@ -534,30 +531,29 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 同主 run：register 拿句柄，finally 反注册时回传做所有权比对。
         streamHandle = this.extras?.streamRegistry?.register(childSessionId);
 
-        // 装配子 agent 用的 registry：内置 11 件（含 mcp 占位，孙 agent 的
-        // task 由 resolve deny）。
-        const baseRegistry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(baseRegistry);
+        // 装配子 agent 用的工具：内置 11 件进全局唯一那张表（含 mcp 占位，孙 agent 的
+        // task 由 resolve deny），本回合名单 = 名单筛选产物。
+        BuiltinTools.ensure();
         // 预算候选子代理名单：两层清单 valid 条目、mode !== "primary"、
         // 排除子 agent 自身。invalid 文件不进候选文案。
-        // task 是否对 LLM 可见由下方 AgentTools.resolveRegistry 的 depth 判断控制（depth>=2 deny）。
+        // task 是否对 LLM 可见由 AgentTools.resolveNames 的 depth 判断控制（depth>=2 deny）。
         const childAllDefs = (await this.agentRegistryManager.list(parentProjectId)).filter((e) => e.kind === "valid").map((e) => e.def);
         const callable = childAllDefs.filter((d) => d.mode !== "primary" && d.name !== def.name).map((d) => ({
             name: d.name,
             description: d.description
         }));
-        const registry = CoreInternal.get("agentTools").resolveRegistry(baseRegistry, def, {
+        const toolNames = CoreInternal.get("agentTools").resolveNames(def, {
             depth: childDepth,
         });
-        // 占位替换在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
+        // 占位展开在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
         // cachedTools 同步读，不重复 tools/list）。
-        assembleMcpTools(this.mcp, registry);
+        assembleMcpTools(this.mcp, toolNames);
 
         // skill（D2）：子代理同样注入，清单按父会话 projectId 解析——
         // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
         // 装配失败（effectiveSkills Err）沿 Result 交回 task 工具：经 ToolRunner.call
         // 的 normalizeToolFailure 同一出口收编（与改前 throw 经异常通道同口）。
-        const skillsAssembled = await assembleSkillsToolContext(() => this.skills, parentProjectId, registry);
+        const skillsAssembled = await assembleSkillsToolContext(() => this.skills, parentProjectId, toolNames);
         if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
         const skillsCtx = skillsAssembled.value;
 
@@ -602,7 +598,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         }
         // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
         const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreInternal.get("searchConfig")) : undefined;
-        applySearchToolAvailability(registry, childSearchCtx);
+        applySearchToolAvailability(toolNames, childSearchCtx);
         searchLog.info("search 装配点结果", {
             point: "child",
             hasStore: this.extras != null,
@@ -622,6 +618,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             workplaceRootPath: VfsRoots.sessionWorkplace(parentProjectId, parentSessionId),
             // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
             ...(skillsCtx != null ? {skills: skillsCtx} : {}),
+            // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + search 可用性的产物。
+            toolNames,
             // search：子代理同主代理注入（引擎配置全局共享；描述快照装配期预算，
             // 链解析与凭据读取仍在 run 内）。
             ...(childSearchCtx != null ? {search: childSearchCtx} : {}),
@@ -679,7 +677,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             keys: Object.keys(toolCtx)
         });
         // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
-        // 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
+        // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
         //（子 agent run 不走压缩编排 → false）。
         const runner = CoreInternal.get("agentRunner");
 
@@ -706,7 +704,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             savedModelId: opts.savedModelId,
             workspaceModelId: opts.workspaceModelId,
             session,
-            registry,
+            toolNames,
             toolCtx,
             includeCompactionOrchestrator: false,
             maxSteps,
@@ -1136,13 +1134,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
 
             stage = "validate-agent-definition";
-            const toolProbe = new ToolRegistry<BuiltinToolContext>();
-            // 占位 mcp 随 BuiltinTools.register 进册：实际的占位替换在下方
-            // 名单筛选之后做（assembleMcpTools）。agent 定义保存校验的 policy
-            // 名单已内化（§一表 5 定案：校验器自算 BuiltinToolProbe 名单，
-            // 与本探针同一次 BuiltinTools.register 装配，名单与顺序一致）。
-            BuiltinTools.register(toolProbe);
-            const validation = await AgentDefinitionValidator.validate(definition);
+            // agent 定义保存校验的 policy 名单 = 内置名单（与注册序一致；校验器的
+            // 名单入参随四层拆分回退为注入，名单来源已归管理器层 BuiltinTools.names）。
+            // 全局唯一那张表此时也补齐内置 11 件（占位 mcp 随后在名单筛选之后展开）。
+            BuiltinTools.ensure();
+            const validation = await AgentDefinitionValidator.validate(definition, new Set(BuiltinTools.names()));
             if (!validation.ok) {
                 // 前奏期校验已知失败（四期门⑦沿 Result 到达）：终态记账与下方 catch 同款。
                 this.safePublish(EVENT_AGENT_RUN_FAILED, {
@@ -1183,17 +1179,17 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
             const vfs = restrictVfs(this.vfs(), allowedPaths);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
-            const registry = CoreInternal.get("agentTools").resolveRegistry(toolProbe, definition, {
+            const toolNames = CoreInternal.get("agentTools").resolveNames(definition, {
                 depth: 0,
             });
-            // 占位替换在筛选之后：筛选结果含 mcp → 换上 mcp__ 工具（读同步缓存）；
-            // this.mcp 未注入 → 只注销占位；筛选掉 mcp → 什么都不做（§D）。
-            assembleMcpTools(this.mcp, registry);
+            // 占位展开在筛选之后：名单含 mcp → 注册 mcp__ 工具并并进名单（读同步缓存）；
+            // this.mcp 未注入 → 只摘占位；筛选掉 mcp → 什么都不做（§D）。
+            assembleMcpTools(this.mcp, toolNames);
             // skill 工具读取：装配期预算生效技能清单（description lambda 用）。
-            // deny 后 registry 不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
+            // deny 后名单不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
             // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的
             // FAILED('') 补发 + onRunFailed + Result.err 分流由 finishTurnFailure 逐字覆盖。
-            const skillsAssembled = await assembleSkillsToolContext(() => this.skills, scope.projectId, registry);
+            const skillsAssembled = await assembleSkillsToolContext(() => this.skills, scope.projectId, toolNames);
             if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
             const skillsCtx = skillsAssembled.value;
 
@@ -1216,7 +1212,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
             // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
             const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreInternal.get("searchConfig")) : undefined;
-            applySearchToolAvailability(registry, mainSearchCtx);
+            applySearchToolAvailability(toolNames, mainSearchCtx);
             searchLog.info("search 装配点结果", {
                 point: "main",
                 hasStore: this.extras != null,
@@ -1240,6 +1236,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // 描述快照（readConfig 失败降级空快照，不击穿 turn）；CLI / 旧 mock 未
                 // 注入时不装配，工具 run 返回可读错误。
                 ...(mainSearchCtx != null ? {search: mainSearchCtx} : {}),
+                // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + search 可用性的产物。
+                toolNames,
                 // task 工具读取：depth=0，捕获主 agent run 的 savedModelId/workspaceModelId/signal。
                 subagent: {
                     agentRegistry: this.agentRegistryManager,
@@ -1294,7 +1292,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 keys: Object.keys(toolCtx)
             });
             // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
-            // 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
+            // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
             //（主 agent run 走压缩编排 → true）。
             const runner = CoreInternal.get("agentRunner");
 
@@ -1333,7 +1331,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     savedModelId,
                     workspaceModelId,
                     session,
-                    registry,
+                    toolNames,
                     toolCtx,
                     includeCompactionOrchestrator: true,
                     maxSteps,

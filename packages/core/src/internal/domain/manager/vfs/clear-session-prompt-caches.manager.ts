@@ -9,7 +9,7 @@
  */
 
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 

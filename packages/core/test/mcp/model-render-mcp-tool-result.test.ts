@@ -5,7 +5,7 @@ import { McpToolResultRenderer } from "../../src/internal/domain/component/mcp/r
 import { McpToolAdapter } from "../../src/internal/domain/manager/mcp/to-nm-tool.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/component/tool/tool-output-limits.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { ToolRunner } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions.js";
 import { Result } from "../../src/api/common/errors/either.js";
@@ -67,22 +67,22 @@ describe("to-nm-tool", () => {
         const ctx = makeRecordingCtx().ctx;
         assert.equal(tool.description(ctx), "[MCP:db] 执行 SQL 查询");
         // 经 ToolRunner 走完整调用链：入参不做 zod 校验，原始值（含裸字符串）直达 run。
-        const registry = new ToolRegistry<BuiltinToolContext>();
+        const registry = mountToolRegistry();
         registry.register(tool);
         const runner = new ToolRunner<BuiltinToolContext>();
         const weird = {sql: "SELECT 1", weird: [1, {x: null}]};
-        unwrap(await runner.call(registry, "mcp__db__query", weird, ctx));
+        unwrap(await runner.call("mcp__db__query", weird, ctx));
         assert.equal(received.args, weird);
-        unwrap(await runner.call(registry, "mcp__db__query", "裸字符串也放行", ctx));
+        unwrap(await runner.call("mcp__db__query", "裸字符串也放行", ctx));
         assert.equal(received.args, "裸字符串也放行");
         assert.equal(received.toolName, "query");
     });
 
     it("T-T5: fromRegistry 对外部工具直接取 inputJsonSchema——模型侧与声明逐字段相等，不经 zod", () => {
         const inputSchema = {type: "object", properties: {sql: {type: "string", description: "要执行的 SQL"}, limit: {type: "integer", minimum: 1}}, required: ["sql"]};
-        const registry = new ToolRegistry<BuiltinToolContext>();
+        const registry = mountToolRegistry();
         registry.register(McpToolAdapter.toNmTool({...SNAPSHOT, inputSchema}, {call: async () => Result.ok({})}));
-        const def = ToolDefinitions.fromRegistry(registry, makeRecordingCtx().ctx)[0]?.inputSchema;
+        const def = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema;
         assert.equal(def?.type, "object");
         assert.deepEqual(def?.required, ["sql"]);
         const limit = (def?.properties as Record<string, {type?: string; minimum?: number}>).limit;
@@ -93,16 +93,16 @@ describe("to-nm-tool", () => {
     });
 
     it("T-T6: server 未声明参数定义 → 模型侧为 {type:\"object\", properties:{}}", () => {
-        const registry = new ToolRegistry<BuiltinToolContext>();
+        const registry = mountToolRegistry();
         registry.register(McpToolAdapter.toNmTool(SNAPSHOT, {call: async () => Result.ok({})}));
-        assert.deepEqual(ToolDefinitions.fromRegistry(registry, makeRecordingCtx().ctx)[0]?.inputSchema, {type: "object", properties: {}});
+        assert.deepEqual(ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, {type: "object", properties: {}});
     });
 
     it("T-T7: 声明含 not / if-then-else → 模型侧原样可见，不再回退为空", () => {
         for (const inputSchema of [{type: "object", properties: {a: {not: {type: "string"}}}}, {type: "object", properties: {a: {type: "string"}}, if: {properties: {a: {const: "x"}}}, then: {required: ["b"]}}]) {
-            const registry = new ToolRegistry<BuiltinToolContext>();
+            const registry = mountToolRegistry();
             registry.register(McpToolAdapter.toNmTool({...SNAPSHOT, inputSchema}, {call: async () => Result.ok({})}));
-            assert.deepEqual(ToolDefinitions.fromRegistry(registry, makeRecordingCtx().ctx)[0]?.inputSchema, inputSchema);
+            assert.deepEqual(ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, inputSchema);
         }
     });
 

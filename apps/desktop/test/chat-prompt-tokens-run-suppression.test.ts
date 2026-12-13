@@ -171,13 +171,13 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
     });
 
     after(async () => {
-        sessionApiPromptTokenCache.clearAll();
+        sessionApiPromptTokenCache().clearAll();
         ChatPromptTokensService.resetDebounceForTests();
         await teardownDesktopDbTestEnv(tempDir);
     });
 
     beforeEach(() => {
-        sessionApiPromptTokenCache.clearAll();
+        sessionApiPromptTokenCache().clearAll();
         ChatPromptTokensService.resetDebounceForTests();
         pushed.length = 0;
     });

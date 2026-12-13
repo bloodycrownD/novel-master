@@ -10,13 +10,12 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
+import { type EnvSecretStoreLike, type SecretStore } from "@/api/driver/sksp.js";
 import { SkspRefToEnv } from "../../component/sksp/ref-to-env.js";
 import { SkspEnvOverride } from "../../component/sksp/env-override.js";
-// EnvSecretStoreLike 定义已搬 api/model/sksp（di 登记表：desktop 装 skspEnv 条目
-// 需要类型可达），internal 反向引用，仅类型不产生运行时依赖；本模块的旧转出面
+// EnvSecretStoreLike 端口真源住 api/driver/sksp.ts（自 api/model/sksp 归位到端口旁；
+// di 登记表：desktop 装 skspEnv 条目需要类型可达）。本模块的旧转出面
 // （core-set.port.ts / core-rows.test.ts 经此处具名）由下方 re-export 维持。
-import type { EnvSecretStoreLike } from "../../../../api/model/sksp/env-secret-store-like.js";
 
 export type { EnvSecretStoreLike };
 

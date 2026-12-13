@@ -6,7 +6,7 @@
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
 /**

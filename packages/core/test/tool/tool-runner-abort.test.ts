@@ -12,12 +12,12 @@ import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 
 describe("ToolRunner：回合取消竞速（A-24）", () => {
     it("工具永不返回时，在途取消不再抛 AbortError：call 沿 Result.err(TOOL_CANCELLED) 返回（不等工具）", async () => {
-        const registry = new ToolRegistry<{ readonly signal?: AbortSignal }>();
+        const registry = mountToolRegistry();
         registry.register({
             name: "hang",
             description: () => "hang",
@@ -29,7 +29,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         });
         const runner = new ToolRunner();
         const controller = new AbortController();
-        const pending = runner.call(registry, "hang", {}, { signal: controller.signal });
+        const pending = runner.call("hang", {}, { signal: controller.signal });
         controller.abort();
         const result = await pending;
         assert.ok(!result.ok, "在途取消应沿 Err 返回，Promise 不 reject AbortError");
@@ -37,7 +37,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
     });
 
     it("signal 缺省时行为不变（旧装配点 / 测试 mock 兼容）", async () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "echo",
             description: () => "echo",
@@ -45,12 +45,12 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
             run: async (input: { text: string }) => Result.ok(input.text),
         });
         const runner = new ToolRunner();
-        assert.equal(unwrap(await runner.call(registry, "echo", { text: "ok" }, {})), "ok");
+        assert.equal(unwrap(await runner.call("echo", { text: "ok" }, {})), "ok");
     });
 
     it("进入时 signal 已 abort：run 零启动，call 返回 Result.err（B-1 / G-1①：副作用前早退）", async () => {
         let runCount = 0;
-        const registry = new ToolRegistry<{ readonly signal?: AbortSignal }>();
+        const registry = mountToolRegistry();
         registry.register({
             name: "side-effect",
             description: () => "side-effect",
@@ -63,7 +63,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         const runner = new ToolRunner();
         const controller = new AbortController();
         controller.abort(); // 先 abort 再 call：工具副作用必须还没启动就被拒
-        await rejectsErr(runner.call(registry, "side-effect", {}, { signal: controller.signal }), (err) => {
+        await rejectsErr(runner.call("side-effect", {}, { signal: controller.signal }), (err) => {
             // 进入时已 abort 走 Result 返回值通道：TOOL_CANCELLED 保留作展示标签
             //（与在途竞速同一返回值通道，两条来源形态一致）。
             assert.ok(AppErrorOps.is(err));
@@ -73,7 +73,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
     });
 
     it("同一 controller 连续多次 call：正常完成后 abort listener 清零不积压（G-1②）", async () => {
-        const registry = new ToolRegistry<{ readonly signal?: AbortSignal }>();
+        const registry = mountToolRegistry();
         registry.register({
             name: "echo",
             description: () => "echo",
@@ -83,11 +83,11 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         const runner = new ToolRunner();
         const controller = new AbortController();
         for (let i = 0; i < 3; i += 1) {
-            assert.equal(unwrap(await runner.call(registry, "echo", { text: `ok-${i}` }, { signal: controller.signal })), `ok-${i}`);
+            assert.equal(unwrap(await runner.call("echo", { text: `ok-${i}` }, { signal: controller.signal })), `ok-${i}`);
             assert.equal(getEventListeners(controller.signal, "abort").length, 0, `第 ${i + 1} 次 call 结束后 abort listener 应已移除`);
         }
         // 清理成立 ⇒ 后续 call 照常工作（不被残留 listener 影响）。
-        assert.equal(unwrap(await runner.call(registry, "echo", { text: "after" }, { signal: controller.signal })), "after");
+        assert.equal(unwrap(await runner.call("echo", { text: "after" }, { signal: controller.signal })), "after");
     });
 
     it("runParallel 中途 abort：逐 outcome 记失败且顺序对齐 calls，abort 后不再发起新 run（B-1② / G-1③）", async () => {
@@ -95,7 +95,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         // 每个 run 挂起直到测试放行；released 索引单独放行以锁定 outcome 落位。
         const pending: Array<() => void> = [];
         let released = -1;
-        const registry = new ToolRegistry<{ readonly signal?: AbortSignal }>();
+        const registry = mountToolRegistry();
         registry.register({
             name: "probe",
             description: () => "probe",
@@ -109,7 +109,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         const runner = new ToolRunner();
         const controller = new AbortController();
         const calls = Array.from({ length: 20 }, (_, i) => ({ name: "probe", input: { i } }));
-        const runAll = runner.runParallel(registry, calls, { signal: controller.signal }, { concurrency: 8 });
+        const runAll = runner.runParallel(calls, { signal: controller.signal }, { concurrency: 8 });
         const until = async (ok: () => boolean) => {
             while (!ok()) await new Promise<void>((resolve) => setTimeout(resolve, 0));
         };
@@ -142,7 +142,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
     });
 
     it("runParallel 在途取消：outcome 仍判成取消形态（kind=cancelled），不再落裸 AbortError 失败形态", async () => {
-        const registry = new ToolRegistry<{ readonly signal?: AbortSignal }>();
+        const registry = mountToolRegistry();
         registry.register({
             name: "hang",
             description: () => "hang",
@@ -154,7 +154,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         });
         const runner = new ToolRunner();
         const controller = new AbortController();
-        const runAll = runner.runParallel(registry, [{ name: "hang", input: {} }], { signal: controller.signal });
+        const runAll = runner.runParallel([{ name: "hang", input: {} }], { signal: controller.signal });
         // 让 run 先启动进竞速，再 abort：取消载荷走 call 的 catch 收编（返回值通道）。
         await new Promise<void>((resolve) => setTimeout(resolve, 10));
         controller.abort();
@@ -172,7 +172,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
 
     it("abort 竞速胜出后 work 才 reject：无 unhandled rejection（G-1④）", async () => {
         let rejectWork!: (reason?: unknown) => void;
-        const registry = new ToolRegistry<{ readonly signal?: AbortSignal }>();
+        const registry = mountToolRegistry();
         registry.register({
             name: "late-reject",
             description: () => "late-reject",
@@ -188,7 +188,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         const onUnhandled = (reason: unknown) => unhandled.push(reason);
         process.on("unhandledRejection", onUnhandled);
         try {
-            const pending = runner.call(registry, "late-reject", {}, { signal: controller.signal });
+            const pending = runner.call("late-reject", {}, { signal: controller.signal });
             controller.abort();
             const result = await pending;
             // 新契约：call 不 reject——竞速取消在 call 的 catch 收成 Result.err(TOOL_CANCELLED)。

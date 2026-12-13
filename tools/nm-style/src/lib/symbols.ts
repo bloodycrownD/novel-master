@@ -89,6 +89,8 @@ export interface SymbolIndex {
     globalRefs(symbol: SymbolInfo): GlobalRefs;
     /** 按名字查符号：containerName 缺省=全部；null=只查顶层；字符串=按容器名过滤。 */
     find(name: string, containerName?: string | null): SymbolInfo[];
+    /** 全局容器名表（与接收者归因 containersByName 同源）：逐方法转调形态识别用它判「接收者是已知命名容器」。 */
+    readonly containerNames: ReadonlySet<string>;
 }
 
 /** 生产路径判定（沿旧 find-fake-exports 口径）：非 test、非 core 对外面（api）、且位于 packages|apps 的 src 下。 */
@@ -438,8 +440,16 @@ function visitUnitNode(node: ts.Node, unitCtx: UnitWalkCtx, ctx: CollectCtx): vo
     if (ts.isPropertyAssignment(node) && ctx.container?.kind === "object") {
         const propName = memberNameText(node.name);
         if (propName != null) {
-            if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) addMemberDef(data, defs, ctx.container, propName, "object-arrow", node, false);
-            else if (ts.isIdentifier(node.initializer)) {
+            if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) {
+                addMemberDef(data, defs, ctx.container, propName, "object-arrow", node, false);
+                // 函数体是新作用域：体内声明与返回对象不再继承外层对象容器，回退命名按成员名
+                // （与 FunctionDeclaration / 类方法体同口径，spec §3.2——namespace 收口转 const
+                // 对象后，成员工厂体内的局部声明经返回对象简写转出时挂成员名容器，不按外层
+                // 收口对象入账；体外死函数照常按裸名判 DEAD，反例见 test/hygiene.test.mjs）。
+                ts.forEachChild(node, (child) => visitUnitNode(child, unitCtx, { container: null, ownerName: propName }));
+                return;
+            }
+            if (ts.isIdentifier(node.initializer)) {
                 // object-binding 候选：{ check: fn } —— 绑定有效性后置解析，有效才注册成员并豁免绑定位裸名。
                 data.bindingCandidates.push({ valueNode: node.initializer, container: ctx.container, propName, declNode: node, boundRaw: node.initializer.text });
             }
@@ -559,10 +569,17 @@ export function buildSymbolIndex(units: readonly SymbolUnit[], options: SymbolIn
     const index: IndexCtx = { defBySymbol, exportedTopLevelCount, unitData, containersByName };
 
     const symbols = defs.map((def) => def.info);
+    // 逐方法转调形态的容器锚只认真绑定且导出的容器（export const X = {…} / export class X）：
+    // fallback 猜测容器（对象没绑定名、名字来自 ownerName/文件名）与模块级未导出实例不是拍板
+    // 的「Component 本体」，收进来会把本地变量的同名成员调用误当容器转调放走。
+    const containerNames = new Set(
+        [...containersByName.entries()].filter(([, list]) => list.some((container) => !container.fallback && container.exported)).map(([name]) => name),
+    );
     return {
         symbols,
         bindings,
         publicNames: loadPublicNames(options.snapshotDir),
+        containerNames,
         topLevelNameCount: (name) => exportedTopLevelCount.get(name) ?? 0,
         localRefs: (symbol) => localRefsOf(index, symbol),
         globalRefs: (symbol) => globalRefsOf(index, symbol),

@@ -14,7 +14,8 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SessionRepository } from "@/internal/domain/repo/chat/port/session.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
@@ -25,26 +26,12 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
 function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Result<string, AppError> {
     return sessionAgentConfigSchema.toWire(config).map((wire) => JSON.stringify(wire));
-}
-
-/** 会话与其全部子孙的 id（不过滤已标记行）：软删标记与 run_state 清理都按这棵树执行。 */
-async function collectSubtreeIds(sessions: SessionRepository, roots: readonly string[]): Promise<string[]> {
-    const all: string[] = [];
-    const queue = [...roots];
-    while (queue.length > 0) {
-        const id = queue.shift()!;
-        all.push(id);
-        for (const child of await sessions.listAllByParentSession(id)) {
-            queue.push(child.id);
-        }
-    }
-    return all;
 }
 
 /**
@@ -175,16 +162,30 @@ export class DefaultSessionManager {
     }
 
     async rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {
-        return ChatEntity.rename({
-            id,
-            rawName: title,
-            field: "title",
-            emptyDetail: "session title must not be empty",
-            kind: "session",
-            notFoundDetail: `session not found: ${id}`,
-            getExisting: () => this.get(id),
-            update: (sessionId, trimmed, updatedAtMs) => this.repos.get(SqliteSessionRepository).updateTitle(sessionId, trimmed, updatedAtMs),
-        });
+        const trimmed = ChatEntity.trim(title, "session title must not be empty");
+        if (!trimmed.ok) return Result.err(trimmed.error);
+        const existing = await this.get(id);
+        if (!existing.ok) return existing;
+        const updatedAtMs = Date.now();
+        const updated = await this.repos.get(SqliteSessionRepository).updateTitle(id, trimmed.value, updatedAtMs);
+        if (!updated) return Result.err(ChatEntity.notFound("session", id, `session not found: ${id}`));
+        return Result.ok({ ...existing.value, title: trimmed.value, updatedAtMs });
+    }
+
+    /** 会话与其全部子孙的 id（不过滤已标记行）：软删标记与 run_state 清理都按这棵树执行（只在 delete 的事务回调里用）。 */
+    @Transactional
+    private async collectSubtreeIdsInTransaction(tx: TxRepositories, roots: readonly string[]): Promise<string[]> {
+        const sessions = tx.get(SqliteSessionRepository);
+        const all: string[] = [];
+        const queue = [...roots];
+        while (queue.length > 0) {
+            const id = queue.shift()!;
+            all.push(id);
+            for (const child of await sessions.listAllByParentSession(id)) {
+                queue.push(child.id);
+            }
+        }
+        return all;
     }
 
     /**
@@ -209,12 +210,12 @@ export class DefaultSessionManager {
                 return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") }) };
             }
             // 整树展开（不过滤已删行）后一次计数判忙碌；命中再逐树定位第一个生成中（starting/running）的会话 id。
-            const treeIds = await collectSubtreeIds(sessions, unique);
+            const treeIds = await this.collectSubtreeIdsInTransaction(tx, unique);
             const runStates = tx.get(SqliteSessionRunStateRepository);
             if (await runStates.countActiveBySessionIds(treeIds) > 0) {
                 let busyId: string | undefined;
                 for (const root of unique) {
-                    for (const id of await collectSubtreeIds(sessions, [root])) {
+                    for (const id of await this.collectSubtreeIdsInTransaction(tx, [root])) {
                         const state = await runStates.get(id);
                         if (state != null && (state.status === "starting" || state.status === "running")) {
                             busyId = id;

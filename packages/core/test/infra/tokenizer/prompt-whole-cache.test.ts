@@ -11,7 +11,10 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import type { SessionKkvService } from "../../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  promptWholeCache  } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
+import {  PromptWholeCache  } from "../../../src/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
+
+/** 被测实例（类补成后本地构造，语义与原模块级单例同代：beforeEach 的 clearForTests 复位本实例全部状态）。 */
+const promptWholeCache = new PromptWholeCache();
 
 /** 规格常量（缓存不再导出，测试按规格值本地锁定）。 */
 const PROMPT_WHOLE_CACHE_LRU_PER_SESSION = 32;

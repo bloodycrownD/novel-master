@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
@@ -34,13 +34,12 @@ describe("ToolRunner.runParallel", () => {
             blocks: [{ type: "text", text: "write three" }],
         }));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const ctxForTools = makeToolContext(vfs, project.id, session.id);
 
-        const outcomes = await runner.runParallel(registry, 
-            [
+        const outcomes = await runner.runParallel([
                 { name: "write", input: { path: `${wp}/a.md`, content: "A" } },
                 { name: "write", input: { path: `${wp}/b.md`, content: "B" } },
                 { name: "write", input: { path: `${wp}/c.md`, content: "C" } },
@@ -71,8 +70,8 @@ describe("ToolRunner.runParallel", () => {
             blocks: [{ type: "text", text: "race" }],
         }));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const ctxForTools = makeToolContext(vfs, project.id, session.id);
 
@@ -87,8 +86,7 @@ describe("ToolRunner.runParallel", () => {
             return originalWrite(path, content, options);
         };
 
-        await runner.runParallel(registry, 
-            [
+        await runner.runParallel([
                 { name: "write", input: { path: `${wp}/race.md`, content: "first" } },
                 { name: "write", input: { path: `${wp}/race.md`, content: "second" } },
             ],
@@ -114,13 +112,12 @@ describe("ToolRunner.runParallel", () => {
         await vfs.write(`${wp}/x.md`, "x");
         await vfs.write(`${wp}/y.md`, "y");
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const ctxForTools = makeToolContext(vfs, project.id, session.id);
 
-        const outcomes = await runner.runParallel(registry, 
-            [
+        const outcomes = await runner.runParallel([
                 { name: "read", input: { path: `${wp}/x.md` } },
                 { name: "read", input: { path: `${wp}/y.md` } },
                 { name: "fs", input: { action: "ls", path: wp } },
@@ -145,7 +142,7 @@ describe("ToolRunner.runParallel", () => {
     });
 
     it("respects concurrency limit", async () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         let inFlight = 0;
         let maxInFlight = 0;
         registry.register({
@@ -162,8 +159,7 @@ describe("ToolRunner.runParallel", () => {
         });
 
         const runner = new ToolRunner();
-        await runner.runParallel(registry, 
-            Array.from({ length: 6 }, (_, i) => ({
+        await runner.runParallel(Array.from({ length: 6 }, (_, i) => ({
                 name: "test.slow",
                 input: { id: i },
             })),

@@ -7,7 +7,7 @@
 
 import {Encoding} from "@/api/common/encoding.js";
 import type {VfsService} from "@/internal/domain/model/vfs/vfs-service.js";
-import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type {SessionKkvService} from "@/api/model/session-kkv/session-kkv.js";
 
 /** 单次目录树拼装 UTF-8 上限（SPEC：512KiB）。 */
 const ATTACH_DIR_TREE_MAX_UTF8_BYTES = 512 * 1024;

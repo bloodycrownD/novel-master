@@ -2,7 +2,7 @@ import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
 import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
@@ -57,18 +57,18 @@ function createWorkplaceManager(conn: TdbcConnection): WorkplaceManager {
 
 describe("Builtin file tools V2 (unit)", () => {
     it("legacy replace tool name is NOT_FOUND", async () => {
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call(registry, "replace", { path: "/t.txt", oldString: "a", newString: "b" }, {} as BuiltinToolContext),
+            () => runner.call("replace", { path: "/t.txt", oldString: "a", newString: "b" }, {} as BuiltinToolContext),
             (e: unknown) => AppErrorOps.is(e, "TOOL_NOT_FOUND"),
         );
     });
 
     it("registers exactly 11 builtin tools (incl. mcp placeholder) via BuiltinTools.register", () => {
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         assert.equal(registry.list().length, 11);
         assert.ok(registry.list().includes("task"));
         assert.ok(registry.list().includes("skill"));
@@ -106,13 +106,13 @@ describe("Builtin file tools V2 (unit)", () => {
             ...toolCtx(vfs, "p", "s"),
             sessionKkv,
         };
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
 
         // 相对路径不再有宽容入口：run 内 Path.normalize 失败，经 ToolRunner 收 TOOL_FAILED
         //（messageKey 保留 VFS_INVALID_PATH，模型可见「path must start with /」）。
-        const rejected = await runner.call(registry, "write", { path: "drafts/a.md", content: "hi" }, ctx);
+        const rejected = await runner.call("write", { path: "drafts/a.md", content: "hi" }, ctx);
         assert.ok(!rejected.ok && rejected.error.messageKey === "VFS_INVALID_PATH");
         const result = unwrap(await runner.call<{ version: number }>(registry, "write",
             { path: "/drafts/a.md", content: "hi" },
@@ -152,12 +152,12 @@ describe("Builtin file tools V2 (unit)", () => {
             //（ensureDirRulesForNewPath 的取数边界；缺了直接早退不补规则）。
             workplaceRootPath: "/projects/p/sessions/s/workplace",
         };
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
 
         // 全新嵌套路径：各层祖先（跳过根、不含文件自身）都补上默认规则
-        unwrap(await runner.call(registry, "write", { path: "/x/y/z/n.md", content: "hi" }, ctx));
+        unwrap(await runner.call("write", { path: "/x/y/z/n.md", content: "hi" }, ctx));
         assert.deepEqual(setCalls, [
             { dirPath: "/x" },
             { dirPath: "/x/y" },
@@ -166,7 +166,7 @@ describe("Builtin file tools V2 (unit)", () => {
 
         // 已有 rule_off 行的层级不覆盖，只补后面的新层级
         setCalls.length = 0;
-        unwrap(await runner.call(registry, "write", { path: "/off/deeper/a.md", content: "hi" }, ctx));
+        unwrap(await runner.call("write", { path: "/off/deeper/a.md", content: "hi" }, ctx));
         assert.deepEqual(setCalls, [{ dirPath: "/off/deeper" }]);
     });
 
@@ -191,11 +191,11 @@ describe("Builtin file tools V2 (unit)", () => {
             //（ensureDirRulesForNewPath 的取数边界；缺了直接早退不补规则）。
             workplaceRootPath: "/projects/p/sessions/s/workplace",
         };
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
 
-        unwrap(await runner.call(registry, "fs", { action: "mkdir", path: "/m/n" }, ctx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: "/m/n" }, ctx));
         // mkdir 自身也是新目录：连同祖先一起补
         assert.deepEqual(setCalls, [
             { dirPath: "/m" },
@@ -233,8 +233,8 @@ describe("Builtin file tools V2 (unit)", () => {
             ...toolCtx(vfs, "p", "s"),
             workplace,
         };
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
 
         const result = unwrap(await runner.call<{ version: number }>(registry, "write",
@@ -267,8 +267,8 @@ describe("Builtin file tools V2 (unit)", () => {
             ...toolCtx(vfs, "p", "s"),
             workplace,
         };
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
 
         // write 主流程不受探测失败影响，但补规则被保守跳过
@@ -290,8 +290,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -321,13 +321,13 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
         const read = async () => unwrap(await runner.call<{ content: string }>(registry, "read", { path: "/t.txt" }, baseCtx)).content;
 
-        unwrap(await runner.call(registry, "write", { path: "/t.txt", content: "alpha beta gamma" }, baseCtx));
+        unwrap(await runner.call("write", { path: "/t.txt", content: "alpha beta gamma" }, baseCtx));
 
         const emptied = unwrap(await runner.call<{ replacements: number }>(registry, "edit", { path: "/t.txt", oldString: "beta", newString: "" }, baseCtx));
         assert.equal(emptied.replacements, 1);
@@ -344,13 +344,13 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "write", { path: "/t.txt", content: "v1" }, baseCtx));
-        unwrap(await runner.call(registry, "write", { path: "/t.txt", content: "v2" }, baseCtx));
+        unwrap(await runner.call("write", { path: "/t.txt", content: "v1" }, baseCtx));
+        unwrap(await runner.call("write", { path: "/t.txt", content: "v2" }, baseCtx));
         const read = unwrap(await runner.call<{ content: string }>(registry, "read",
             { path: "/t.txt" },
             baseCtx,
@@ -364,12 +364,12 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "write", { path: "/t.txt", content: "v1" }, baseCtx));
+        unwrap(await runner.call("write", { path: "/t.txt", content: "v1" }, baseCtx));
         // 旧调用方（或 LLM 顺手）多传的 options 字段被 schema 剥离，不报错、不启校验。
         const second = unwrap(await runner.call<{ version: number }>(registry, "write",
             {
@@ -398,8 +398,8 @@ describe("Builtin file tools V2 (integration)", () => {
         unwrap(await vfs.write(`${root}/docs/a.md`, "# A"));
         unwrap(await vfs.write(`${root}/docs/b.txt`, "plain"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -431,12 +431,12 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "mkdir", path: "/agent-dir" }, baseCtx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: "/agent-dir" }, baseCtx));
         const listed = unwrap(await runner.call<{
             entries: Array<{ path: string; kind: string }>;
         }>(registry, "fs", { action: "ls", path: "/" }, baseCtx));
@@ -453,12 +453,12 @@ describe("Builtin file tools V2 (integration)", () => {
         unwrap(await vfs.mkdir("/dir"));
         unwrap(await vfs.write("/dir/a.txt", "gone"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "rm", path: "/dir" }, baseCtx));
+        unwrap(await runner.call("fs", { action: "rm", path: "/dir" }, baseCtx));
         await rejectsErr(
             () => vfs.read("/dir/a.txt"),
                 (e: unknown) => AppErrorOps.is(e, "VFS_NOT_FOUND"),
@@ -473,12 +473,12 @@ describe("Builtin file tools V2 (integration)", () => {
         unwrap(await vfs.mkdir("/dir"));
         unwrap(await vfs.write("/dir/a.txt", "gone"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "rm", path: "/dir", recursive: true }, baseCtx));
+        unwrap(await runner.call("fs", { action: "rm", path: "/dir", recursive: true }, baseCtx));
         await rejectsErr(
             () => vfs.read("/dir/a.txt"),
                 (e: unknown) => AppErrorOps.is(e, "VFS_NOT_FOUND"),
@@ -492,12 +492,12 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await vfs.write("/old.md", "body"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "mv", from: "/old.md", to: "/new.md" }, baseCtx));
+        unwrap(await runner.call("fs", { action: "mv", from: "/old.md", to: "/new.md" }, baseCtx));
         assert.equal((unwrap(await vfs.read("/new.md"))).content, "body");
         await rejectsErr(
             () => vfs.read("/old.md"),
@@ -512,12 +512,12 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await vfs.write("/src/x.md", "x"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "cp", from: "/src/x.md", to: "/dst/x.md" }, baseCtx));
+        unwrap(await runner.call("fs", { action: "cp", from: "/src/x.md", to: "/dst/x.md" }, baseCtx));
         assert.equal((unwrap(await vfs.read("/src/x.md"))).content, "x");
         assert.equal((unwrap(await vfs.read("/dst/x.md"))).content, "x");
     });
@@ -532,12 +532,12 @@ describe("Builtin file tools V2 (integration)", () => {
         unwrap(await vfs.mkdir(`${root}/src`));
         unwrap(await vfs.write(`${root}/src/x.md`, "x"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: true }, baseCtx));
+        unwrap(await runner.call("fs", { action: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: true }, baseCtx));
         assert.equal((unwrap(await vfs.read(`${root}/src/x.md`))).content, "x");
         assert.equal((unwrap(await vfs.read(`${root}/dst/x.md`))).content, "x");
     });
@@ -550,8 +550,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const content = Array.from({ length: 5000 }, (_, i) => `line-${i + 1}`).join("\n");
         unwrap(await vfs.write("/big.txt", content));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -575,14 +575,14 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await vfs.write("/a.txt", "gone"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call(registry, "fs", { action: "rm", path: "/a.txt" }, baseCtx));
+        unwrap(await runner.call("fs", { action: "rm", path: "/a.txt" }, baseCtx));
         await rejectsErr(
-            () => runner.call(registry, "read", { path: "/a.txt" }, baseCtx),
+            () => runner.call("read", { path: "/a.txt" }, baseCtx),
             (e: unknown) => AppErrorOps.is(e, "TOOL_FAILED"),
         );
     });
@@ -594,13 +594,13 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await vfs.write("/small.txt", "one\n two"));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
         await rejectsErr(
-            () => runner.call(registry, "read", { path: "/small.txt", offset: 100 }, baseCtx),
+            () => runner.call("read", { path: "/small.txt", offset: 100 }, baseCtx),
             (e: unknown) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT"),
         );
     });
@@ -612,8 +612,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await vfs.write("/long.txt", "a".repeat(3000)));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -637,8 +637,8 @@ describe("Builtin file tools V2 (integration)", () => {
         // 新行为按 50KB 单一预算尽量填满、末行截到预算点。
         unwrap(await vfs.write("/long-oneline.txt", "a".repeat(300 * 1024)));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -683,8 +683,8 @@ describe("Builtin file tools V2 (integration)", () => {
         lines.push("d-line");
         unwrap(await vfs.write("/multi-big.txt", lines.join("\n")));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -732,8 +732,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const content = Array.from({ length: 100 }, (_, i) => `第${i + 1}行内容`.padEnd(20, "字")).join("\n");
         unwrap(await vfs.write("/normal.txt", content));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -761,8 +761,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const content = Array.from({ length: 5000 }, (_, i) => `line-${i + 1}`).join("\n");
         unwrap(await vfs.write("/big-t-r2.txt", content));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -789,8 +789,8 @@ describe("Builtin file tools V2 (integration)", () => {
             unwrap(await vfs.write(`/m-${i}.txt`, "needle here"));
         }
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
@@ -833,8 +833,8 @@ describe("Builtin file tools V2 (integration)", () => {
                 headers: { "content-type": "text/html" },
             })) as typeof globalThis.fetch;
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx: BuiltinToolContext = {
             ...toolCtx(vfs, project.id, session.id),
@@ -845,8 +845,7 @@ describe("Builtin file tools V2 (integration)", () => {
             fetchFn,
         };
 
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const out = unwrap(await runner.call("curl",
             { url: "https://example.com/big" },
             baseCtx,
         ));
@@ -905,13 +904,13 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
         await rejectsErr(
-            () => runner.call(registry, "read", { path: "/missing.txt" }, baseCtx),
+            () => runner.call("read", { path: "/missing.txt" }, baseCtx),
             (e: unknown) => {
                 assert.ok(AppErrorOps.is(e) && e.key.startsWith("TOOL_"));
                 assert.equal(e.key, "TOOL_FAILED");
@@ -930,8 +929,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const workplace = createWorkplaceManager(ctx.conn);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx: BuiltinToolContext = {
             ...toolCtx(vfs, project.id, session.id),
@@ -943,14 +942,14 @@ describe("Builtin file tools V2 (integration)", () => {
         // 预置一条 rule_off：write 补规则时不应覆盖（setDirRule 首参为根路径）
         await workplace.setDirRule(root, { dirPath: `${root}/w`, ruleEnabled: false });
 
-        unwrap(await runner.call(registry, "write", { path: `${root}/w/x/y/a.md`, content: "hi" }, baseCtx));
+        unwrap(await runner.call("write", { path: `${root}/w/x/y/a.md`, content: "hi" }, baseCtx));
         assert.equal(unwrap(await workplace.getDirRule(`${root}/w`))?.ruleEnabled, false);
         assert.equal(unwrap(await workplace.getDirRule(`${root}/w/x`))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule(`${root}/w/x/y`))?.ruleEnabled, true);
 
         // 真实 VFS 的 mkdir 不递归：逐层创建，每层都应补上默认规则
-        unwrap(await runner.call(registry, "fs", { action: "mkdir", path: `${root}/m` }, baseCtx));
-        unwrap(await runner.call(registry, "fs", { action: "mkdir", path: `${root}/m/n` }, baseCtx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: `${root}/m` }, baseCtx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: `${root}/m/n` }, baseCtx));
         assert.equal(unwrap(await workplace.getDirRule(`${root}/m`))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule(`${root}/m/n`))?.ruleEnabled, true);
     });
@@ -963,8 +962,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const workplace = createWorkplaceManager(ctx.conn);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx: BuiltinToolContext = {
             ...toolCtx(vfs, project.id, session.id),
@@ -991,8 +990,7 @@ describe("Builtin file tools V2 (integration)", () => {
         assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f/g`)), undefined);
 
         // 同树新建：父链各层补上 rule_on（现有行为回归保护）
-        unwrap(await runner.call(registry, 
-            "write",
+        unwrap(await runner.call("write",
             { path: `${root}/e/f/h/b.md`, content: "hi" },
             baseCtx,
         ));
@@ -1021,8 +1019,8 @@ describe("Builtin file tools V2 (integration)", () => {
             },
         };
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx: BuiltinToolContext = {
             ...toolCtx(vfs, project.id, session.id),
@@ -1036,7 +1034,7 @@ describe("Builtin file tools V2 (integration)", () => {
         assert.ok(written.version >= 1);
         assert.equal((unwrap(await vfs.read(`${root}/boom/x/a.md`))).content, "hi");
 
-        unwrap(await runner.call(registry, "fs", { action: "mkdir", path: `${root}/boom/d` }, baseCtx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: `${root}/boom/d` }, baseCtx));
         const listed = unwrap(await vfs.list(`${root}/boom`));
         assert.ok(
             listed.some((e) => e.path === `${root}/boom/d` && e.kind === "directory"),

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { AssertionError } from "../../src/api/common/assert.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import {  describe, it  } from "node:test";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  z  } from "zod";
 
 describe("ToolRegistry", () => {
     it("registers and resolves tools", () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "test.echo",
             description: () => "echo",
@@ -23,7 +23,7 @@ describe("ToolRegistry", () => {
     });
 
     it("rejects duplicate registration", () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "dup",
             description: () => "dup",
@@ -47,7 +47,7 @@ describe("ToolRegistry", () => {
     });
 
     it("unregisters tools", () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "x",
             description: () => "x",

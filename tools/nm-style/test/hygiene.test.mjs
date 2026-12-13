@@ -205,8 +205,9 @@ test("object-binding 双向：函数本体零裸名引用但经容器成员存�
   ], { mode: "all" });
   assert.ok(!findings.some((finding) => finding.symbol === "checkForUpdates"), "注册位不计消费：函数本体经容器成员存活，不判 DEAD/INLINE（机制级修复旧 KFP 假阳性）");
   const check = findings.find((finding) => finding.symbol === "Updater.check");
-  assert.equal(check.form, "object-binding");
-  assert.equal(check.verdict, "KEEP_PUBLIC", "成员注册不是可内联包装：单点消费按健康导出处理");
+  assert.equal(check, undefined, "成员注册不是可内联包装：单点消费按健康导出，不按符号入账（健康导出不产出行）");
+  const carry = findings.find((finding) => finding.symbol === "Bag.carry");
+  assert.equal(carry?.form, "object-binding", "绑定位成员的 form 归类照旧（object-binding）");
   const orphan = findings.find((finding) => finding.symbol === "orphanPack");
   assert.equal(orphan.verdict, "DEAD");
   assert.ok(orphan.detail.includes("绑定位不计消费"), "note 指出绑定位不计消费");
@@ -329,7 +330,7 @@ test("旧用例搬运（find-fake-exports）：经 barrel 的调用点 / 测试�
       ].join("\n")),
     ], { mode: "paths", snapshotDir });
     assert.equal(verdictOf(findings, "oneCall"), "INLINE_CANDIDATE", "经 barrel 的单点调用仍归因到定义（import 感知）");
-    assert.equal(verdictOf(findings, "twoCalls"), "KEEP_PUBLIC");
+    assert.equal(findings.find((finding) => finding.symbol === "twoCalls"), undefined, "两点生产消费按健康导出处理，不按符号入账（健康导出不产出行）");
     assert.equal(verdictOf(findings, "deadCall"), "TEST_ONLY", "生产 0 消费、测试引用");
     assert.equal(verdictOf(findings, "publicOne"), "INLINE_CANDIDATE", "allowlist 命中但生产有单点消费：仍判内联（旧语义）");
     assert.equal(findings.find((finding) => finding.symbol === "keptPublic"), undefined, "keep-public 指令是拍板记录，命中不再按符号入账；反例 = 同款无指令的 oneCall 仍判内联");
@@ -530,6 +531,7 @@ test("driver-system 拍板形态·端口契约成员：implements 接口声明�
     "export interface StreamTransport {",
     "  readonly name: string;",
     "  postSse(): void;",
+    "  write(path: string): void;",
     "}",
     "",
   ].join("\n"));
@@ -538,6 +540,9 @@ test("driver-system 拍板形态·端口契约成员：implements 接口声明�
     "export class FetchTransportish implements StreamTransport {",
     '  readonly name = "a";',
     "  postSse(): void {}",
+    "  write(path: string): void {}",
+    "  writeInTransaction(tx: Tx, path: string): void {}",
+    "  driftInTransaction(tx: Tx): void {}",
     "  get(): number { return 1; }",
     "}",
     "",
@@ -551,13 +556,209 @@ test("driver-system 拍板形态·端口契约成员：implements 接口声明�
     "}",
     "",
   ].join("\n"));
-  const plain = unit("packages/demo/src/plain.ts", "export const PlainBag = { postSse(): void {} };\n");
+  const plain = unit("packages/demo/src/plain.ts", [
+    "export const PlainBag = {",
+    "  postSse(): void {}",
+    "  writeInTransaction(tx: Tx, path: string): void {}",
+    "  driftInTransaction(tx: Tx): void {}",
+    "};",
+    "",
+  ].join("\n"));
   const findings = scan([port, implA, implB, plain], { mode: "all" });
   assert.equal(findings.find((finding) => finding.symbol === "FetchTransportish.postSse"), undefined, "端口钉名的实现成员同名多定义是契约结果，不入账");
   assert.equal(findings.find((finding) => finding.symbol === "MobileTransportish.postSse"), undefined);
+  assert.equal(findings.find((finding) => finding.symbol === "FetchTransportish.writeInTransaction"), undefined, "spec D.1 第 3 条：`<端口成员>InTransaction` 是钉死的事务形态名，实现类上的撞名不入账");
   assert.equal(verdictOf(findings, "FetchTransportish.get"), "AMBIGUOUS", "反例：同一家实现类里不在接口中的撞名成员照旧 AMBIGUOUS");
   assert.equal(verdictOf(findings, "MobileTransportish.get"), "AMBIGUOUS");
   assert.equal(verdictOf(findings, "PlainBag.postSse"), "AMBIGUOUS", "反例：非实现容器的同名成员照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "PlainBag.writeInTransaction"), "AMBIGUOUS", "反例：非实现容器的同款事务形态名照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "FetchTransportish.driftInTransaction"), "AMBIGUOUS", "反例：接口没声明 drift 的 `<名>InTransaction` 不吃事务形态豁免，照旧 AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·契约钉名成员（对象形态端口实现）：返回注解/别名链/对象形状 type alias/实参位钉名不入账；未定型对象与契约外成员照报", () => {
+  const port = unit("packages/demo/src/bridge-port.ts", [
+    "export interface TypedBridge {",
+    "  encode(raw: string): string;",
+    "  decode(raw: string): string;",
+    "}",
+    "",
+  ].join("\n"));
+  const implA = unit("packages/demo/src/bridge-a.ts", [
+    'import type { TypedBridge } from "./bridge-port.js";',
+    "export const BridgeA = {",
+    "  create(): TypedBridge {",
+    "    return {",
+    "      encode: (raw) => raw,",
+    "      decode: (raw) => raw,",
+    "    };",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const implB = unit("packages/demo/src/bridge-b.ts", [
+    'import type { TypedBridge } from "./bridge-port.js";',
+    "type BridgeAlias = TypedBridge;",
+    "export const BridgeB = {",
+    "  create(): BridgeAlias {",
+    "    return { encode: (raw) => raw, decode: (raw) => raw };",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const cache = unit("packages/demo/src/cache.ts", [
+    "type ScopeCache = {",
+    "  key(a: string, b: string): string;",
+    "  clearAll(): void;",
+    "};",
+    "export const CacheFactory = {",
+    "  create: (): ScopeCache => ({",
+    '    key: (a, b) => `${a}:${b}`,',
+    "    clearAll: () => {},",
+    "  }),",
+    "};",
+    "",
+  ].join("\n"));
+  const entries = unit("packages/demo/src/core-entries.ts", [
+    "export interface CoreEntries {",
+    "  requestFnFor(timeoutMs: number): unknown;",
+    "}",
+    "",
+  ].join("\n"));
+  const wiringA = unit("packages/demo/src/wiring-a.ts", [
+    "export const WiringA = {",
+    "  create: (): void => {",
+    "    install({ requestFnFor: () => null });",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const wiringB = unit("packages/demo/src/wiring-b.ts", [
+    "export const WiringB = {",
+    "  create: (): void => {",
+    "    install({ requestFnFor: () => null });",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const plainA = unit("packages/demo/src/plain-a.ts", "const BagA = { run() {} };\n");
+  const plainB = unit("packages/demo/src/plain-b.ts", "const BagB = { run() {} };\n");
+  const extraA = unit("packages/demo/src/extra-a.ts", [
+    'import type { TypedBridge } from "./bridge-port.js";',
+    "export const ExtraA = {",
+    "  make(): TypedBridge {",
+    "    return { encode: (raw) => raw, decode: (raw) => raw, reload() {} };",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const extraB = unit("packages/demo/src/extra-b.ts", [
+    'import type { TypedBridge } from "./bridge-port.js";',
+    "export const ExtraB = {",
+    "  make(): TypedBridge {",
+    "    return { encode: (raw) => raw, decode: (raw) => raw, reload() {} };",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const findings = scan([port, implA, implB, cache, entries, wiringA, wiringB, plainA, plainB, extraA, extraB], { mode: "all" });
+  // 返回对象的容器名走 ownerName 兜底（symbols.ts:413）："create"（方法名）/ "make"。
+  for (const symbol of ["create.encode", "create.decode", "create.key", "create.clearAll", "create.requestFnFor"]) {
+    assert.equal(findings.find((finding) => finding.symbol === symbol), undefined, `${symbol} 是契约钉名成员，不按符号入账（含零引用 DEAD 情形）`);
+  }
+  const reloads = findings.filter((finding) => finding.symbol === "make.reload");
+  assert.equal(reloads.length, 2, "反例：契约位对象里不在契约中的撞名成员照旧入账（两处都报）");
+  assert.ok(reloads.every((finding) => finding.verdict === "AMBIGUOUS"), "反例：不在契约中的撞名成员照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "BagA.run"), "AMBIGUOUS", "反例：未定型对象（无注解、变量持有）的同名成员照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "BagB.run"), "AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·契约注解顶层常量：`export const X: Contract = {…}` 缺省对象不按符号入账；无注解常量与契约外成员照报", () => {
+  const port = unit("packages/demo/src/labels-contract.ts", [
+    "export type LabelsContract = {",
+    "  ui: Readonly<Record<string, string>>;",
+    "};",
+    "",
+  ].join("\n"));
+  const defaults = unit("packages/demo/src/labels-defaults.ts", [
+    'import type { LabelsContract } from "./labels-contract.js";',
+    "export const DEFAULT_LABELS: LabelsContract = {",
+    '  ui: { "ui.common.close": "关闭" },',
+    "};",
+    "",
+  ].join("\n"));
+  const consumer = unit("packages/demo/src/labels-bridge.ts", [
+    'import { DEFAULT_LABELS } from "./labels-defaults.js";',
+    'import type { LabelsContract } from "./labels-contract.js";',
+    "let labels: LabelsContract = DEFAULT_LABELS;",
+    "export const readLabel = (key: string): string => labels.ui[key] ?? key;",
+    "",
+  ].join("\n"));
+  const plain = unit("packages/demo/src/plain-const.ts", [
+    "export const PLAIN_BAG = {",
+    '  ui: { "ui.plain.hi": "你好" },',
+    "};",
+    "",
+  ].join("\n"));
+  const extraA = unit("packages/demo/src/labels-extra-a.ts", [
+    'import type { LabelsContract } from "./labels-contract.js";',
+    "export const EXTRA_A: LabelsContract = {",
+    "  ui: {},",
+    "  reload() {},",
+    "};",
+    "",
+  ].join("\n"));
+  const extraB = unit("packages/demo/src/labels-extra-b.ts", [
+    'import type { LabelsContract } from "./labels-contract.js";',
+    "export const EXTRA_B: LabelsContract = {",
+    "  ui: {},",
+    "  reload() {},",
+    "};",
+    "",
+  ].join("\n"));
+  const findings = scan([port, defaults, consumer, plain, extraA, extraB], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "DEFAULT_LABELS"), undefined, "契约注解的缺省常量（形状被注解钉死）不按符号入账");
+  assert.ok(findings.some((finding) => finding.symbol === "PLAIN_BAG"), "反例：无注解的同款常量照旧入账");
+  const reloads = findings.filter((finding) => finding.symbol === "EXTRA_A.reload" || finding.symbol === "EXTRA_B.reload");
+  assert.equal(reloads.length, 2, "反例：常量本体豁免不外溢，契约外成员照常入账（两处都报）");
+});
+
+test("driver-system 拍板形态·出口文件转出：class 成员的消费恰是 api/driver 出口树的装配转调不入账；引用只在非出口树与零引用照报", () => {
+  const part = unit("packages/demo/src/internal/crypto.manager.ts", [
+    "export class BoxCipher {",
+    "  static seal(plain: string, key: Uint8Array): Uint8Array {",
+    "    return new Uint8Array(Buffer.from(plain));",
+    "  }",
+    "  static open(data: Uint8Array, key: Uint8Array): string {",
+    "    return Buffer.from(data).toString();",
+    "  }",
+    "  static wipe(key: Uint8Array): void { key.fill(0); }",
+    "}",
+    "",
+  ].join("\n"));
+  const exit = unit("packages/core/src/api/driver/driver-kit/box-node.ts", [
+    'import { BoxCipher } from "../../../internal/crypto.manager.js";',
+    "export const BoxNodeFactory = {",
+    "  strategy(key: Uint8Array) {",
+    "    return {",
+    "      seal(plain: string): Uint8Array { return BoxCipher.seal(plain, key); },",
+    "    };",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const consumer = unit("packages/demo/src/internal/box-consumer.manager.ts", [
+    'import { BoxCipher } from "./crypto.manager.js";',
+    "export const BoxConsumer = {",
+    "  read(data: Uint8Array): string {",
+    "    return BoxCipher.open(data, new Uint8Array(4));",
+    "  },",
+    "};",
+    "",
+  ].join("\n"));
+  const findings = scan([part, exit, consumer], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "BoxCipher.seal"), undefined, "出口树的装配转调是唯一真实消费（api 面按生产口径排除），不按 DEAD/INLINE 入账");
+  assert.equal(verdictOf(findings, "BoxCipher.open"), "INLINE_CANDIDATE", "反例：唯一引用来自非出口树照报内联");
+  assert.equal(verdictOf(findings, "BoxCipher.wipe"), "DEAD", "反例：出口树无限定名引用的零引用成员照判 DEAD");
 });
 
 test("driver-system 拍板形态·驱动小包孪生同名：同一名字跨 ≥2 个驱动实现小包的同名多定义不入账；只挂单包与非驱动包撞名照报", () => {
@@ -591,6 +792,111 @@ test("driver-system 拍板形态·驱动小包孪生同名：同一名字跨 ≥
   ], { mode: "all" });
   assert.equal(verdictOf(memberFindings, "BagA.inject"), "AMBIGUOUS", "反例：非驱动包容器之间的撞名成员照旧 AMBIGUOUS");
   assert.equal(verdictOf(memberFindings, "BagB.inject"), "AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·登记表行只会 new 类：零参 new 行撞名不入账；带参 new 与工厂函数行撞名照旧 AMBIGUOUS", () => {
+  const zeroA = unit("packages/demo/src/rows-a.ts", "export const RowsA = { toolRegistry: () => new ToolRegistry() };\nvoid RowsA.toolRegistry;\n");
+  const zeroB = unit("packages/demo/src/rows-b.ts", "export const RowsB = { toolRegistry: () => new OtherRegistry() };\nvoid RowsB.toolRegistry;\n");
+  const zeroFindings = scan([zeroA, zeroB], { mode: "all" });
+  assert.equal(verdictOf(zeroFindings, "RowsA.toolRegistry"), undefined, "行体恰为 () => new 类() 的登记表行撞名（行值经字符串键消费、按名计数不可见）不按符号入账");
+  assert.equal(verdictOf(zeroFindings, "RowsB.toolRegistry"), undefined);
+  const paramFindings = scan([
+    unit("packages/demo/src/rows-p.ts", "export const RowsP = { toolRegistry: (x: string) => new ToolRegistry(x) };\nvoid RowsP.toolRegistry;\n"),
+    unit("packages/demo/src/rows-q.ts", "export const RowsQ = { toolRegistry: () => new OtherRegistry() };\nvoid RowsQ.toolRegistry;\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(paramFindings, "RowsP.toolRegistry"), "AMBIGUOUS", "反例：带参 new 的行体不在登记表行形态内，撞名照旧 AMBIGUOUS");
+  const factoryFindings = scan([
+    unit("packages/demo/src/rows-f.ts", "export const RowsF = { toolRegistry: () => buildRow() };\nvoid RowsF.toolRegistry;\n"),
+    unit("packages/demo/src/rows-g.ts", "export const RowsG = { toolRegistry: () => new OtherRegistry() };\nvoid RowsG.toolRegistry;\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(factoryFindings, "RowsF.toolRegistry"), "AMBIGUOUS", "反例：行体调工厂函数（不是 new 类）撞名照旧 AMBIGUOUS");
+  const argNewFindings = scan([
+    unit("packages/demo/src/rows-e.ts", "export const RowsE = { notConfirmed: () => new AppError('X') };\nvoid RowsE.notConfirmed;\n"),
+    unit("packages/demo/src/rows-h.ts", "export const RowsH = { notConfirmed: () => new AppError('Y') };\nvoid RowsH.notConfirmed;\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(argNewFindings, "RowsE.notConfirmed"), "AMBIGUOUS", "反例：零参箭头配带实参的 new（延迟构造的错误工厂行）不在行表拍板形态内，撞名照旧 AMBIGUOUS");
+});
+
+test("对象装配拍板形态·逐方法转调 Component 容器：体单调用 命名容器.成员(形参派生/容器零参取件) 不报；本地函数转发与带加工实参照报", () => {
+  const src = [
+    "export const FilterToolNames = { filter(allNames: readonly string[], definition: unknown, options?: { depth?: number }): Set<string> { return new Set(); } };",
+    "export const BuiltinTools = { names(): string[] { return []; } };",
+    "export function localFilter(allNames: readonly string[], definition: unknown, options?: { depth?: number }): Set<string> { return new Set(); }",
+    "export class AgentTools {",
+    "  resolveNames(definition: unknown, options?: { depth?: number }): Set<string> {",
+    "    return FilterToolNames.filter(BuiltinTools.names(), definition, options);",
+    "  }",
+    "}",
+    "const tools = new AgentTools();",
+    "tools.resolveNames({}, {});",
+    "export class AgentTools2 {",
+    "  resolveNames2(definition: unknown, options?: { depth?: number }): Set<string> {",
+    "    return localFilter(BuiltinTools.names(), definition, options);",
+    "  }",
+    "}",
+    "const tools2 = new AgentTools2();",
+    "tools2.resolveNames2({}, {});",
+    "export class AgentTools3 {",
+    "  resolveNames3(definition: unknown, options?: { depth?: number }): Set<string> {",
+    "    return FilterToolNames.filter(BuiltinTools.names(), definition, { depth: options?.depth ?? 0 });",
+    "  }",
+    "}",
+    "const tools3 = new AgentTools3();",
+    "tools3.resolveNames3({}, {});",
+    "",
+  ].join("\n");
+  const findings = scan([unit("packages/demo/src/resolve-agent-tools.ts", src)], { mode: "all" });
+  assert.equal(verdictOf(findings, "AgentTools.resolveNames"), undefined, "转调已知命名容器（组件层本体）+ 形参直传 + 容器零参取件的逐方法转调不判内联");
+  assert.equal(verdictOf(findings, "AgentTools2.resolveNames2"), "INLINE_CANDIDATE", "反例：接收者是本地函数（非命名容器）的转发照判内联");
+  assert.equal(verdictOf(findings, "AgentTools3.resolveNames3"), "INLINE_CANDIDATE", "反例：实参带加工（对象字面量兜底）不在纯转发形态内，照判内联");
+});
+
+test("driver-system 拍板形态·「确保就绪」生命周期名：ensure 成员跨容器撞名不按符号入账；顶层 ensure 函数撞名照报", () => {
+  const objectSide = unit("packages/demo/src/builtin-tools.ts", "export const BuiltinTools = { ensure(): void {} };\nBuiltinTools.ensure();\n");
+  const classSide = unit("packages/demo/src/parent-dirs.ts", "export class ParentDirs { ensure(): void {} }\nnew ParentDirs().ensure();\n");
+  const memberFindings = scan([objectSide, classSide], { mode: "all" });
+  assert.equal(verdictOf(memberFindings, "BuiltinTools.ensure"), undefined, "ensure 是拍板（D.2 ParentDirs）与领域惯用的「确保就绪」生命周期名，跨容器同形不按符号入账");
+  assert.equal(verdictOf(memberFindings, "ParentDirs.ensure"), undefined);
+  const fnFindings = scan([
+    unit("packages/demo/src/ensure-a.ts", "export function ensure(): void {}\nvoid ensure;\n"),
+    unit("packages/demo/src/ensure-b.ts", "export function ensure(): void {}\nvoid ensure;\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(fnFindings, "ensure"), "AMBIGUOUS", "反例：顶层 ensure 函数的同名多定义（无容器成员形态）照旧 AMBIGUOUS");
+});
+
+test("driver-system 拍板形态·登记表托管类（Registry 结尾）：成员单生产引用不判内联；PASS_THROUGH、零引用与非 Registry 类照报", () => {
+  const src = [
+    "export function dropOne(name: string): boolean { return name.length > 0; }",
+    "export class ToolRegistry {",
+    "  private readonly table = new Map<string, string>();",
+    "  resolveTools(names: readonly string[]): string[] {",
+    "    const out: string[] = [];",
+    "    for (const n of names) out.push(this.table.get(n) as string);",
+    "    return out;",
+    "  }",
+    "  drop(name: string): boolean { return dropOne(name); }",
+    "  clearAll(): void { this.table.clear(); this.table.set('x', 'y'); }",
+    "}",
+    "const registry = new ToolRegistry();",
+    "registry.resolveTools(['a']);",
+    "registry.drop('a');",
+    "export class Helper {",
+    "  private readonly bag = new Map<string, string>();",
+    "  fetch(names: readonly string[]): string[] {",
+    "    const out: string[] = [];",
+    "    for (const n of names) out.push(this.bag.get(n) as string);",
+    "    return out;",
+    "  }",
+    "}",
+    "const helper = new Helper();",
+    "helper.fetch(['a']);",
+    "",
+  ].join("\n");
+  const findings = scan([unit("packages/demo/src/tool-registry.ts", src)], { mode: "all" });
+  assert.equal(verdictOf(findings, "ToolRegistry.resolveTools"), undefined, "登记表托管类的表语义 API 单生产引用不判内联（§0 有状态对象改类、由登记表托管）");
+  assert.equal(verdictOf(findings, "ToolRegistry.drop"), "PASS_THROUGH", "反例：无策略薄包装形态在 ③ 先裁决，托管类救援救不了它，照报");
+  assert.equal(verdictOf(findings, "ToolRegistry.clearAll"), "DEAD", "反例：托管类成员零生产引用照判 DEAD（救援只在单引用分支）");
+  assert.equal(verdictOf(findings, "Helper.fetch"), "INLINE_CANDIDATE", "反例：非 Registry 结尾类的同款单引用方法照判内联");
 });
 
 test("iife 门禁夹出的 promise 执行器主体：执行器内具名函数 + void 触发不判内联；漏触发判 DEAD；执行器外与非 Promise 构造照判内联", () => {
@@ -707,6 +1013,131 @@ test("事务接缝与仓储 SQL 载体：@Transactional 单引用与 Repository 
   assert.equal(findings.find((finding) => finding.symbol === "BoxRepository.vacuum"), undefined, "仓储方法是 SQL 载体，单引用不判内联");
   assert.equal(verdictOf(findings, "BoxRepository.gone"), "DEAD", "仓储零引用仍判死");
   assert.equal(verdictOf(findings, "NotRepo.tidy"), "INLINE_CANDIDATE", "非仓储类的同款单引用仍报内联");
+});
+
+test("driver-system 拍板形态·事务接缝 Via 委托 / 仓储与缓存类撞名 / 健康导出：不入账；换一种写法仍被抓", () => {
+  const src = [
+    "const Transactional = (target: unknown, key: string, descriptor: PropertyDescriptor): PropertyDescriptor => descriptor;",
+    "export class SessionFilesLike {",
+    "  async encodeRecord(repos: Tx, id: string): Promise<string> { return this.encodeVia(repos, id + '!'); }",
+    "  @Transactional",
+    "  async encodeInTransaction(repos: Tx, id: string): Promise<string> { return this.encodeVia(repos, id); }",
+    "  @Transactional",
+    "  private async encodeVia(repos: Tx, id: string): Promise<string> { return id; }",
+    "}",
+    "const files = new SessionFilesLike();",
+    "files.encodeRecord(tx, 'a');",
+    "files.encodeRecord(tx, 'b');",
+    "files.encodeInTransaction(tx, 'a');",
+    "files.encodeInTransaction(tx, 'b');",
+    "export class PlainSeam {",
+    "  async loadInTransaction(repos: Tx, id: string): Promise<string> { return this.loadVia(repos, id); }",
+    "  private async loadVia(repos: Tx, id: string): Promise<string> { return id; }",
+    "}",
+    "export class EnsurerSeam {",
+    "  @Transactional",
+    "  async loadInTransaction(repos: Tx, id: string): Promise<void> {}",
+    "}",
+    "export class LoneSeam {",
+    "  async soloInTransaction(repos: Tx, id: string): Promise<string> { return this.soloVia(repos, id); }",
+    "  private async soloVia(repos: Tx, id: string): Promise<string> { return id; }",
+    "}",
+    "const plainSeam = new PlainSeam();",
+    "const ensurerSeam = new EnsurerSeam();",
+    "plainSeam.loadInTransaction(tx, 'a');",
+    "ensurerSeam.loadInTransaction(tx, 'a');",
+    "new LoneSeam().soloInTransaction(tx, 'a');",
+    "export class Parentish {",
+    "  @Transactional",
+    "  async ensureInTransaction(tx: Tx): Promise<void> {}",
+    "}",
+    "export class RuleEnsurerish {",
+    "  @Transactional",
+    "  async ensureInTransaction(tx: Tx): Promise<void> {}",
+    "}",
+    "const parentish = new Parentish();",
+    "parentish.ensureInTransaction(tx);",
+    "export class ProviderRowsRepository {",
+    "  async scrubRows(alias?: string): Promise<void> {}",
+    "  async drainRows(): Promise<void> {}",
+    "}",
+    "export class SavedRowsRepository {",
+    "  async scrubRows(alias?: string): Promise<void> {}",
+    "  async drainRows(): Promise<void> {}",
+    "}",
+    "new ProviderRowsRepository().scrubRows('a');",
+    "new SavedRowsRepository().scrubRows('b');",
+    "export class WholeCache {",
+    "  stats(): number { return 1; }",
+    "  ownSweep(): void {}",
+    "}",
+    "export class ChunkCache {",
+    "  stats(): number { return 2; }",
+    "}",
+    "export class MemoPool {",
+    "  stats(): number { return 3; }",
+    "}",
+    "new MemoPool().stats();",
+    "export const Bag = { persist(): void {} };",
+    "Bag.persist();",
+    "Bag.persist();",
+    "",
+  ].join("\n");
+  const findings = scan([unit("packages/demo/src/ds-seams.ts", src)]);
+  // 事务接缝（D.1 第 3 条）：@Transactional 的 InTransaction 形态委托 Via 不判薄包装；
+  // 事务外形态带加工实参 + 两处消费，经引用计数放行；private Via 两形态共用不判内联。
+  assert.equal(findings.find((finding) => finding.symbol === "SessionFilesLike.encodeInTransaction"), undefined, "@Transactional 的 InTransaction 形态委托 Via 是拍板接缝，不判 PASS_THROUGH");
+  assert.equal(verdictOf(findings, "PlainSeam.loadInTransaction"), "AMBIGUOUS", "反例：没挂装饰器的撞名 InTransaction 形态照旧 AMBIGUOUS（接缝豁免锚是装饰器，不是名字后缀）");
+  assert.equal(findings.find((finding) => finding.symbol === "EnsurerSeam.loadInTransaction"), undefined, "装饰的接缝撞名落回引用计数：并集两处生产消费放行");
+  assert.equal(verdictOf(findings, "LoneSeam.soloInTransaction"), "PASS_THROUGH", "反例：唯一名的无装饰薄委托照判薄包装");
+  assert.equal(findings.find((finding) => finding.symbol === "Parentish.ensureInTransaction"), undefined, "D.1-3 命名的跨类撞名接缝落回引用计数：单点调用有 @Transactional 救援，不按 AMBIGUOUS 入账");
+  assert.equal(findings.find((finding) => finding.symbol === "RuleEnsurerish.ensureInTransaction"), undefined);
+  assert.equal(findings.find((finding) => finding.symbol === "SessionFilesLike.encodeRecord"), undefined, "两处生产消费按健康导出处理");
+  assert.equal(verdictOf(findings, "SessionFilesLike.encodeVia"), undefined, "两形态共用的 private Via 两处引用不判内联");
+  // 仓储撞名落回引用计数：各一处消费（按名并集 2）不报；全零引用照判 DEAD（不再被 AMBIGUOUS 挡住）。
+  assert.equal(findings.find((finding) => finding.symbol === "ProviderRowsRepository.scrubRows"), undefined, "仓储成员同名多定义落回引用计数：并集两处生产消费不报");
+  assert.equal(findings.find((finding) => finding.symbol === "SavedRowsRepository.scrubRows"), undefined);
+  const drains = findings.filter((finding) => finding.symbol === "ProviderRowsRepository.drainRows" || finding.symbol === "SavedRowsRepository.drainRows");
+  assert.deepEqual(drains.map((finding) => finding.verdict).sort(), ["DEAD", "DEAD"], "反例：全零引用的仓储撞名照判 DEAD");
+  // 缓存类撞名（分词器缓存对象化拍板）：Cache 后缀类成员同名多定义不按符号入账；非 Cache 一侧照报。
+  assert.equal(findings.find((finding) => finding.symbol === "WholeCache.stats"), undefined, "缓存类成员的撞名是缓存词表同形（含纯测试观测口 stats 形态），不按符号入账");
+  assert.equal(findings.find((finding) => finding.symbol === "ChunkCache.stats"), undefined);
+  assert.equal(verdictOf(findings, "MemoPool.stats"), "AMBIGUOUS", "反例：撞名的非 Cache 容器一侧照旧 AMBIGUOUS");
+  assert.equal(verdictOf(findings, "WholeCache.ownSweep"), "DEAD", "反例：唯一名缓存成员零引用照判 DEAD");
+  // 健康导出：两点消费的 exported 成员不再出「生产消费正常」行（单点与零点仍判，见 T-HY2/T-HY3）。
+  assert.equal(findings.find((finding) => finding.symbol === "Bag.persist"), undefined, "两点生产消费的健康导出不按符号入账");
+});
+
+test("driver-system 拍板形态·D.1 三方法的事务外公开腿：单点引用委托 @Transactional Via 不判内联；委托无装饰同类的同款转发照判", () => {
+  const src = [
+    "const Transactional = (target: unknown, key: string, descriptor: PropertyDescriptor): PropertyDescriptor => descriptor;",
+    "export class SessionFilesLike {",
+    "  private get repos(): Tx { return null!; }",
+    "  async encodeRecord(projectId: string, sessionId: string): Promise<string | null> {",
+    "    return this.encodeVia(this.repos, projectId, sessionId);",
+    "  }",
+    "  @Transactional",
+    "  private async encodeVia(repos: Tx, projectId: string, sessionId: string): Promise<string | null> {",
+    "    return null;",
+    "  }",
+    "  async plainWrap(projectId: string): Promise<string | null> {",
+    "    return this.plainVia(this.repos, projectId);",
+    "  }",
+    "  private async plainVia(repos: Tx, projectId: string): Promise<string | null> {",
+    "    return projectId;",
+    "  }",
+    "}",
+    "const files = new SessionFilesLike();",
+    "files.encodeRecord('p', 's');",
+    "files.plainWrap('p');",
+    "",
+  ].join("\n");
+  const findings = scan([unit("packages/core/src/internal/domain/manager/message-checkpoint/list-session-files.manager.ts", src)]);
+  // 正例：公开 <名>(…) 用 this.repos 取件再委托 @Transactional Via（D.1 第 3 条的三方法公开腿，
+  // SessionFiles.encodeRecord 实形——单点生产引用 + 夹 this.<取件口的实参），不判内联。
+  assert.equal(findings.find((finding) => finding.symbol === "SessionFilesLike.encodeRecord"), undefined, "事务外公开腿委托 @Transactional Via 是拍板三方法形态，单点引用不判内联");
+  // 反例：同款夹取件口的单点转发，被委托者没挂 @Transactional 就不是拍板共用体——照判内联。
+  assert.equal(verdictOf(findings, "SessionFilesLike.plainWrap"), "INLINE_CANDIDATE", "反例：委托无装饰同类成员的单点转发照判内联");
 });
 
 test("api 面装配接缝：api 树的 call 消费救 TEST_ONLY；仅测试消费仍 TEST_ONLY；new 注册位不算接缝", () => {

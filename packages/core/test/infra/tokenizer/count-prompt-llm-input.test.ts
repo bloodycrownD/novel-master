@@ -13,8 +13,7 @@ import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
 import { PromptLlmInputCount } from "../../../src/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { TokenCountCancelledError, TokenizerRegistry, type TokenCounterFactory } from "@/api/driver/nmtp.js";
-import { promptWholeCache } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
-import { TokenChunkCache, tokenChunkCache } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import { TokenChunkCache } from "../../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { TokenCountTools } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
@@ -24,7 +23,8 @@ import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：serializePromptLlmInput（= PromptBuilder.cliText）
@@ -35,6 +35,10 @@ const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getIntern
 // di 测试改道（对象装配方案「测试」节）：PromptLlmInputCount 对象字面量补成类登记内部行
 // promptLlmInputCount，行实例方法 count / countApproximate 与原单例语义一致。
 const promptLlmInputCount = getInternalRow("promptLlmInputCount");
+// 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行，测试经行取同一实例
+// （manager 的取值属性取的就是这两行；预灌/清缓存的用例必须命中同一份状态）。
+const promptWholeCache = getInternalRow("promptWholeCache");
+const tokenChunkCache = getInternalRow("tokenChunkCache");
 
 const MODEL_ID = "openai/gpt-4o";
 const DRIVER_NAME = "node";
@@ -222,16 +226,25 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
     it("savedModels 解析：savedModelId → vendorModelId 决定家族路由", async () => {
         const glmFake = fakeCounterFactory("glm", { tokenCount: 444, estimated: false });
         mountTokenizerRegistryForTests({ families: { glm: glmFake.factory } });
-        const savedModels = {
-            findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
-        };
-        const result = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", savedModels }));
+        // di 测试改道（账本归位波次）：savedModels 仓储改经取值属性现取——假 findById 经 repos 行按类拦
+        // （agent-runner 测试同款；其余仓储转投真 repos），断言零改动。
+        const realRepos = getInternalRow("repos");
+        registerInternalRow("repos", {
+            get: (ctor, ...rest) =>
+                ctor === SqliteSavedModelRepository
+                    ? ({
+                        findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
+                    } as unknown as SqliteSavedModelRepository)
+                    : realRepos.get(ctor, ...rest),
+            execute: (fn) => realRepos.execute(fn),
+        } as typeof realRepos);
+        const result = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", resolveVendorModelId: true }));
         assert.ok(result.ok);
         assert.equal(result.value.vendorModelId, "zai/glm-4.6");
         assert.equal(result.value.counterKind, "glm");
         assert.equal(glmFake.depsSeen.length, 1, "家族路由命中 glm 计数器");
 
-        const miss = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-unknown", savedModels }));
+        const miss = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-unknown", resolveVendorModelId: true }));
         assert.ok(miss.ok);
         assert.equal(miss.value.vendorModelId, "uuid-unknown", "findById miss → savedModelId 原样作 vendor id");
     });

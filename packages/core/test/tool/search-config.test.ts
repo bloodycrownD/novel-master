@@ -5,11 +5,13 @@ import {  describe, it  } from "node:test";
 import {  KEY_CUSTOM_ENGINES, KEY_ENABLED_ENGINES, KEY_ENGINE_BASE_URLS, KEY_ENGINE_ORDER_V2, KEY_PRESET_OVERRIDES, SEARCH_KKV_MODULE, SearchConfig, type SearchConfigDeps  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
 import { SearchEngine } from "../../src/internal/domain/component/tool/search/types.js";
+import { bindCoreInternal } from "../../src/api/registry/core-internal.js";
+import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 
 import { type SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
-import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
+import type { KkvService } from "../../src/api/common/kkv.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** 出厂缺省序（对象声明序即出厂序，DDG 队尾）。 */
@@ -84,6 +86,15 @@ function makeDeps(): SearchConfigDeps & {
     readonly secretStore: ReturnType<typeof fakeSecretStore>;
 } {
     const kkv = fakeKkv();
+    // manager 经取值属性取 kkv 登记行（对象装配拍板②）。本文件只消费 kkv 行，经
+    // bindCoreInternal 挂最小取件引擎（CoreServices 全表装配走打包别名解析，本环境
+    // node:test 直连不可达——package-exports-t0 / rename-mcp-server 同款环境性失败）。
+    bindCoreInternal({
+        get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
+            if (name !== "kkv") throw new Error(`search-config.test 只装 kkv 行，误取：${String(name)}`);
+            return kkv as CoreSet["kkv"];
+        },
+    });
     const secretStore = fakeSecretStore();
     return { kkv, secretStore };
 }

@@ -24,6 +24,14 @@ export const LlmSavedModelSql = {
 `,
     deleteByProvider: `DELETE FROM llm_saved_model WHERE provider_id = #{providerId}
 `,
+    dumpBackupRows: `SELECT * FROM llm_saved_model
+`,
+    backupRestoreColumns: `SELECT name FROM pragma_table_info('llm_saved_model')
+`,
+    backupRestoreRows: `INSERT INTO llm_saved_model (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+`,
+    scrubBackupRows: `DELETE FROM <if test="alias">\${alias}.</if>llm_saved_model
+`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -40,4 +48,8 @@ export const LlmSavedModelSqlParams = {
     updateById: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
     deleteById: ["id"],
     deleteByProvider: ["providerId"],
+    dumpBackupRows: [],
+    backupRestoreColumns: [],
+    backupRestoreRows: [],
+    scrubBackupRows: [],
 } as const;

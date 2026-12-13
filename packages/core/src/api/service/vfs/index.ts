@@ -14,6 +14,8 @@
  */
 
 export type { VfsService, VfsReadResult } from "@/internal/domain/model/vfs/vfs-service.js";
+// 文件历史绑定面（repo-as-parameter 规则二归位：自 api/model/vfs 迁入 port，实现 FileHistoryView 与消费方都在服务侧）。
+export type { VfsFileHistoryBound } from "./port/file-history.port.js";
 export type {
     VfsIoService,
     VfsImportFormat,

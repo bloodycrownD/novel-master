@@ -6,18 +6,23 @@
  * 版本行由链尾单一执行点播种：replaceSubtree 链走 LiveHeadRevisionSeeder，
  * fork/copy 走 ForkCopySeeder.prepareTarget。
  *
+ * 对象装配拍板② + D.1：原对象字面量补成类，登记内部行 vfsTreeCopy（构造零参）——
+ * 全部调用方都在事务回调里，只留 InTransaction 形态；参数对象去掉仓储成员
+ * （entry / revision / contentStore 三件在方法体内经取件口取），事务外无形态。
+ *
  * @module domain/manager/vfs/vfs-tree-copy
  */
 
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import type { VfsContentStore } from "../../repo/vfs/port/vfs-content-store.port.js";
-import type { VfsEntryRepository } from "../../repo/vfs/port/vfs-entry.port.js";
-import type { VfsRevisionRepository } from "../../repo/vfs/port/vfs-revision.port.js";
 import { Path } from "@/api/common/path.js";
-import { LiveHeadRevisionSeeder } from "./seed-live-head-revisions.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsContentStore } from "../../repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { VfsExcludePrefixes } from "../../component/vfs/vfs-exclude-prefixes.js";
 
 /** 拷贝/替换的端点：路径前缀（源侧扫描、目标侧变更各持一份）。 */
@@ -26,11 +31,11 @@ export interface VfsCopyEndpoint {
 }
 
 /**
- * 树拷贝/替换的统一参数对象（>4 参签名收口）：依赖与语义参数同对象，
- * 字段名即文档；`contentStore` 仅在共享 blob 写入路径使用，缺省跳过快慢路径判定。
+ * 树拷贝/替换的统一参数对象（>4 参签名收口）：字段名即文档。
+ * 依赖（entry / revision / contentStore 仓储）不在参数对象里——方法体内经取件口取
+ *（D.1「参数对象去掉仓储成员」）；`excludePrefixes` 为隔离豁免，缺省空数组 = 现行为。
  */
 export type VfsTreeCopyParams = {
-    readonly repo: VfsEntryRepository;
     readonly from: VfsCopyEndpoint;
     readonly to: VfsCopyEndpoint;
     mapPath?: (relative: string) => string;
@@ -40,17 +45,6 @@ export type VfsTreeCopyParams = {
    * 默认空数组 = 现行为完全不变。前缀可带或不带前导 `/`。
    */
     readonly excludePrefixes?: string[];
-
-    /**
-   * 可选 revision repo：replaceSubtree 传入时，拷贝后由
-   * LiveHeadRevisionSeeder 为目标树播种全局号版本行并重指向 head
-   * （fork/copy 的播种主体是 ForkCopySeeder.prepareTarget，直调 copyTree
-   * 不要传以免双重播种）。
-   */
-    readonly revisions?: VfsRevisionRepository;
-
-    /** content store：共享 blob 写入前执行 ensureBlob / findExistingBlobHashes。 */
-    readonly contentStore?: VfsContentStore;
 
     /**
    * 长任务注入钩子（可选）：每个文件边界 `checkpoint()` 同步判停，命中即
@@ -82,13 +76,18 @@ const checkpointFiles = async (progress: { files: number; nextYieldAt: number },
     return null;
 };
 
-export const VfsTreeCopy = {
+/** 供三侧（拷贝/删除/seed）统一取排除前缀，缺省为空数组。 */
+const resolveExcludePrefixes = (excludePrefixes: readonly string[] | undefined): readonly string[] => excludePrefixes ?? [];
+
+export class VfsTreeCopy {
     /**
    * 用 scanContents 解出前缀下所有文件的明文，返回 path→content 映射。
    *
    * @remarks 仅在回退路径（blob 缺失或无 hash）调用；快路径不触发。
    */
-    async resolvePlainContentMap(repo: VfsEntryRepository, pathPrefix: string): Promise<Result<Map<string, string>, AppError>> {
+    @Transactional
+    private async resolvePlainContentMapVia(repos: TxRepositories, pathPrefix: string): Promise<Result<Map<string, string>, AppError>> {
+        const repo = repos.get(SqliteVfsEntryRepository);
         const rows = await repo.scanContents(pathPrefix);
         if (!rows.ok) return Result.err(rows.error);
         const map = new Map<string, string>();
@@ -96,12 +95,7 @@ export const VfsTreeCopy = {
             map.set(row.path, row.content);
         }
         return Result.ok(map);
-    },
-
-    /** 供三侧（拷贝/删除/seed）统一取排除前缀，缺省为空数组。 */
-    resolveExcludePrefixes(excludePrefixes: readonly string[] | undefined): readonly string[] {
-        return excludePrefixes ?? [];
-    },
+    }
 
     /**
    * Copies all vfs entries under `fromPathPrefix` to `toPathPrefix`。
@@ -111,15 +105,17 @@ export const VfsTreeCopy = {
    * （见模块头注释）；全局发号下不存在「续号」问题，head 的最终形态由播种点
    * 重指向决定。
    *
-   * 长任务注入（`options.hooks`）：每个文件边界 `checkpoint()` 同步判停，命中即
+   * 长任务注入（`p.hooks`）：每个文件边界 `checkpoint()` 同步判停，命中即
    * 返回 `Outcome.cancelled` / `Outcome.replaced`（中断不是错误），已复制的文件
    * 保持完整（单文件 / 单批次原子）；每累计 20 个文件让路一次。
    */
-    async copyTree(p: VfsTreeCopyParams): Promise<Outcome<void>> {
-        const { repo, from, to } = p;
-        const excludePrefixes = VfsTreeCopy.resolveExcludePrefixes(p.excludePrefixes);
+    @Transactional
+    async copyTreeInTransaction(repos: TxRepositories, p: VfsTreeCopyParams): Promise<Outcome<void>> {
+        const repo = repos.get(SqliteVfsEntryRepository);
+        const contentStore = repos.get(SqliteVfsContentStore);
+        const { from, to } = p;
+        const excludePrefixes = resolveExcludePrefixes(p.excludePrefixes);
         const hooks = p.hooks;
-        const contentStore = p.contentStore;
         const mapPath = p.mapPath;
         // 累计文件数 / 下次让路阈值（每 20 个文件让路一次的节流游标）。
         const progress = { files: 0, nextYieldAt: 20 };
@@ -192,11 +188,8 @@ export const VfsTreeCopy = {
         // --- blob 共享文件：批量路径（同库复制时全部 blob 已存在）---
         if (blobFiles.length > 0) {
             const hashes = [...new Set(blobFiles.map((f) => f.contentHash!))];
-            let allBlobsExist = true;
-            if (contentStore != null) {
-                const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
-                allBlobsExist = hashes.every((h) => existingBlobs.has(h));
-            }
+            const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
+            const allBlobsExist = hashes.every((h) => existingBlobs.has(h));
 
             if (allBlobsExist) {
                 // 快路径：批量检查目标存在 + 批量 INSERT（新建行 head_version 占位 1，
@@ -230,14 +223,12 @@ export const VfsTreeCopy = {
                 }
             } else {
                 // 慢路径：部分 blob 缺失，回退逐条处理
-                const plainMap = await VfsTreeCopy.resolvePlainContentMap(repo, from.pathPrefix);
+                const plainMap = await this.resolvePlainContentMapVia(repos, from.pathPrefix);
                 if (!plainMap.ok) return { kind: "failed", error: plainMap.error };
                 for (const f of blobFiles) {
                     const interrupted = await checkpointFiles(progress, hooks);
                     if (interrupted != null) return interrupted;
-                    if (contentStore != null) {
-                        await contentStore.ensureBlob(f.contentHash!, plainMap.value.get(f.sourcePath) ?? null);
-                    }
+                    await contentStore.ensureBlob(f.contentHash!, plainMap.value.get(f.sourcePath) ?? null);
                     const existing = await repo.findByPath(f.targetPath);
                     if (!existing.ok) return { kind: "failed", error: existing.error };
                     if (existing.value == null) {
@@ -253,7 +244,7 @@ export const VfsTreeCopy = {
 
         // --- 无 hash 文件：回退 scanContents 取明文逐条写入 ---
         if (plainFiles.length > 0) {
-            const plainMap = await VfsTreeCopy.resolvePlainContentMap(repo, from.pathPrefix);
+            const plainMap = await this.resolvePlainContentMapVia(repos, from.pathPrefix);
             if (!plainMap.ok) return { kind: "failed", error: plainMap.error };
             for (const f of plainFiles) {
                 const interrupted = await checkpointFiles(progress, hooks);
@@ -274,31 +265,33 @@ export const VfsTreeCopy = {
             }
         }
         return { kind: "completed", value: undefined };
-    },
+    }
 
     /**
    * Replaces the target VFS subtree: delete `toPathPrefix` then copy from source。
    *
    * 统一路径 + 全局发号形态下目标前缀的旧版本行不再原地清扫（它们是这些路径
-   * 的文件历史，回收统一交 version-cleanup 现算）；`revisions` 传入时拷贝后由
-   * LiveHeadRevisionSeeder 播种目标树并重指向 head。
+   * 的文件历史，回收统一交 version-cleanup 现算）；拷贝后由 LiveHeadRevisionSeeder
+   * 播种目标树并重指向 head（fork/copy 的播种主体是 ForkCopySeeder.prepareTarget，
+   * 直调 copyTreeInTransaction 不播种）。
    *
-   * `options.hooks` 透传给 {@link VfsTreeCopy.copyTree}：中断沿 `Outcome.cancelled` /
+   * `p.hooks` 透传给 {@link VfsTreeCopy.copyTreeInTransaction}：中断沿 `Outcome.cancelled` /
    * `Outcome.replaced` 返回，调用方事务边界转 `createAbortError()` 触发回滚。
    */
-    async replaceSubtree(p: VfsTreeCopyParams): Promise<Outcome<void>> {
-        const { repo, to } = p;
-        const excludePrefixes = VfsTreeCopy.resolveExcludePrefixes(p.excludePrefixes);
-        const deleted = await VfsTreeCopy.deletePrefix(repo, to.pathPrefix, excludePrefixes);
+    @Transactional
+    async replaceSubtreeInTransaction(repos: TxRepositories, p: VfsTreeCopyParams): Promise<Outcome<void>> {
+        const { to } = p;
+        const excludePrefixes = resolveExcludePrefixes(p.excludePrefixes);
+        const deleted = await this.deletePrefixInTransaction(repos, to.pathPrefix, excludePrefixes);
         if (!deleted.ok) return { kind: "failed", error: deleted.error };
-        const copied = await VfsTreeCopy.copyTree(p);
+        const copied = await this.copyTreeInTransaction(repos, p);
         if (copied.kind !== "completed") return copied;
-        if (p.revisions != null) {
-            const seeded = await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: repo, revisionRepo: p.revisions, pathPrefix: to.pathPrefix, contentStore: p.contentStore, excludePrefixes, source: "system" });
-            if (!seeded.ok) return { kind: "failed", error: seeded.error };
-        }
+        // 播种取内部行 liveHeadRevisionSeeder；replaceSubtree 链原调用方都传 contentStore
+        //（blob 缺失时逐个 ensureBlob），ensureMissingBlobs: true 保持同行为。
+        const seeded = await CoreInternal.get("liveHeadRevisionSeeder").seedUnderPrefixInTransaction(repos, { pathPrefix: to.pathPrefix, excludePrefixes, ensureMissingBlobs: true, source: "system" });
+        if (!seeded.ok) return { kind: "failed", error: seeded.error };
         return { kind: "completed", value: undefined };
-    },
+    }
 
     /**
    * Deletes all vfs entries under a path prefix.
@@ -307,7 +300,9 @@ export const VfsTreeCopy = {
    * 探测，空 prefix 静默返回（不抛 vfsNotFound），非空则一条范围 DELETE 清掉整棵子树。
    * `excludePrefixes` 非空时跳过排除前缀下的条目（隔离豁免），退回逐条删除路径。
    */
-    async deletePrefix(repo: VfsEntryRepository, prefix: string, excludePrefixes?: readonly string[]): Promise<Result<void, AppError>> {
+    @Transactional
+    async deletePrefixInTransaction(repos: TxRepositories, prefix: string, excludePrefixes?: readonly string[]): Promise<Result<void, AppError>> {
+        const repo = repos.get(SqliteVfsEntryRepository);
         const excludes = excludePrefixes ?? [];
         const base = Path.stripTrailingSlash(prefix);
         if (excludes.length === 0) {
@@ -330,5 +325,5 @@ export const VfsTreeCopy = {
             if (!deleted.ok) return Result.err(deleted.error);
         }
         return Result.ok(undefined);
-    },
-} as const;
+    }
+}

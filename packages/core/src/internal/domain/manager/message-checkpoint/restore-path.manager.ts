@@ -6,11 +6,11 @@
  * 回滚不增长。entry 行已被物理删除的路径按路径原位复活（rollback-restore-deleted-
  * entry，记录不再带 entryId）。
  *
- * 回滚族签名（restoreToRevision）的 deps+params 元组收成 {@link RestorePathOps}
- * 的 deps 绑死对象，调用点只传 params（§8.2 B8-9 B 组总纲 ③）；deps 类型真源在
- * manager 层（restore-path-model），唯一生产消费方 rollback-flow 在事务回调内按
- * tx 现建（§8.2 B10 同批适配）。head 回补段（backfillIfNeeded）已内联回 rollback-flow
- * 的恢复循环，不再有独立的 WithBackfill 工厂。
+ * 回滚族签名（restoreToRevision）的 deps+params 元组收成「取件口 + 通道 + 数据」：
+ * 仓储经事务取件口 tx 按类取（短路路径不触碰取件口），回滚作用域 VFS（VfsRestorePort，
+ * 非仓储类型）由调用点传通道身份，定位参数走 {@link RestorePathParams}；错误与结果
+ * 类型真源在 manager 层（restore-path-model）。head 回补段（backfillIfNeeded）已内联
+ * 回 rollback-flow 的恢复循环，不再有独立的 WithBackfill 工厂。
  *
  * 领域失败（revision / 正文缺失）一律返回 `Result`，不在函数体内 throw；
  * `VfsRestorePort` 的异常按 phase 1 端口约定原样透传。
@@ -23,15 +23,18 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import type { VfsRestorePort } from "@/internal/domain/model/vfs/vfs-restore.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
+import type { RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
 function revisionMissing(logicalPath: string, version: number): AppError {
     return new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version });
 }
 
-async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: TxRepositories, logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
+async function deleteIfLive(vfs: VfsRestorePort, tx: TxRepositories, logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
     // 墓碑 source 恒 "rollback"：restore 链的 vfs 取自内部行 rollbackVfs（构造零参后
     // 通道身份是 delete 的方法参数，由调用点传，不再随实例装配定）。
     const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
@@ -43,9 +46,8 @@ async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: TxRepositories, log
 
 /**
  * restore 单路径操作对象（规格 §8.2 B8-9 的元组形态；构造参数整改：登记内部行
- * restorePathOps，构造函数清空——事务作用域的读写通道由唯一生产调用方
- * rollback-flow 在事务回调内按 tx 取件组装，逐方法上传同一份
- * {@link RestorePathDeps}）。
+ * restorePathOps，构造函数清空——事务取件口与回滚 VFS 通道逐方法上传，仓储经
+ * 取件口在用到的地方按类取）。
  */
 export class RestorePathOps {
 
@@ -62,12 +64,11 @@ export class RestorePathOps {
    * @remarks
    * - live head version 已等于目标 version → 直接跳过
    * - version 不等但 live `content_hash` 与目标 revision 相同 → 跳过解压与 write（T-RB1 允许 live version 高于锚点）
-   * - 绑定了 `deps.entryRepo` 时才启用 hash 短路；未绑则退化为全量 find + write
+   * - live hash 短路与 entry 复活探测经取件口取 entryRepo，恒启用；prefetch 命中的段不触碰取件口
    * - entry 行已被物理删除时按路径原位复活（ReviveDeletedEntryOps.revive）
    */
     @Transactional
-    async restoreToRevision(tx: TxRepositories, deps: RestorePathDeps, params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
-        const { vfs, revisionRepo, entryRepo, contentStore } = deps;
+    async restoreToRevision(tx: TxRepositories, vfs: VfsRestorePort, params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { logicalPath, version, liveHeadByPath, prefetch } = params;
 
         // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore。
@@ -78,17 +79,17 @@ export class RestorePathOps {
         // 轻量 meta：先判 deleted / 再比 content_hash，避免无谓解压。
         // revision 按 (path, version) 寻址（统一路径 + 全局发号），entry 存在性
         // 只在最终「write vs 复活」一步需要，不影响 meta 比对。
-        const meta = prefetch?.revisionMetaByKey != null ? prefetch.revisionMetaByKey.get(`${logicalPath}:${version}`) ?? null : await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
+        const meta = prefetch?.revisionMetaByKey != null ? prefetch.revisionMetaByKey.get(`${logicalPath}:${version}`) ?? null : await tx.get(SqliteVfsRevisionRepository).findMetaByPathAndVersion(logicalPath, version);
         if (meta == null) {
             return Result.err(revisionMissing(logicalPath, version));
         }
         if (meta.status === "deleted") {
             return deleteIfLive(vfs, tx, logicalPath);
         }
-        if (entryRepo != null && meta.contentHash != null && meta.contentHash.length > 0) {
+        if (meta.contentHash != null && meta.contentHash.length > 0) {
             let liveHash: string | null = prefetch?.liveHashByPath?.get(logicalPath) ?? null;
             if (prefetch?.liveHashByPath == null) {
-                const hash = await entryRepo.findContentHash(logicalPath);
+                const hash = await tx.get(SqliteVfsEntryRepository).findContentHash(logicalPath);
                 if (!hash.ok) return Result.err(hash.error);
                 liveHash = hash.value;
             }
@@ -97,7 +98,7 @@ export class RestorePathOps {
             }
         }
 
-        const rev = await revisionRepo.findByPathAndVersion(logicalPath, version);
+        const rev = await tx.get(SqliteVfsRevisionRepository).findByPathAndVersion(logicalPath, version);
         if (!rev.ok) return Result.err(rev.error);
         if (rev.value == null) {
             return Result.err(revisionMissing(logicalPath, version));
@@ -113,13 +114,11 @@ export class RestorePathOps {
         }
 
         // entry 行已被物理删除 → 按路径原位复活（占用清除 + entry 行重建都在 revive 内）。
-        if (entryRepo != null) {
-            const entry = await entryRepo.findByPath(logicalPath);
-            if (!entry.ok) return Result.err(entry.error);
-            if (entry.value == null) {
-                // 复活已删 entry（内部行 reviveDeletedEntryOps；事务通道按 tx 取件逐方法上传）。
-                return CoreInternal.get("reviveDeletedEntryOps").revive(tx, { vfs, entryRepo, revisionRepo, contentStore }, { logicalPath, version });
-            }
+        const entry = await tx.get(SqliteVfsEntryRepository).findByPath(logicalPath);
+        if (!entry.ok) return Result.err(entry.error);
+        if (entry.value == null) {
+            // 复活已删 entry（内部行 reviveDeletedEntryOps；事务通道与 VFS 通道逐方法上传）。
+            return CoreInternal.get("reviveDeletedEntryOps").revive(tx, vfs, { logicalPath, version });
         }
 
         const ensured = await this.directoryChain.ensure(tx, logicalPath);

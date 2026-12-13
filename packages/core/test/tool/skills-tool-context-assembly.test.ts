@@ -14,7 +14,6 @@ import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js";
 import type {
@@ -47,19 +46,16 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         prompts: { persist: [], dynamic: [] },
     };
 
-    function registryWithSkillOpt(denySkillOpt: boolean): ToolRegistry<BuiltinToolContext> {
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        if (!denySkillOpt) return base;
-        return agentTools.resolveRegistry(
-            base,
+    function turnNamesWithSkillOpt(denySkillOpt: boolean): ReadonlySet<string> {
+        if (!denySkillOpt) return new Set(BuiltinTools.names());
+        return agentTools.resolveNames(
             { ...def, tools: { deny: [SKILL_TOOL_NAME] } },
             { depth: 0 },
         );
     }
 
     it("runtime.skills 缺省（未注入）时返回 undefined", async () => {
-        const r = await assembleSkillsToolContext(undefined, "p1", registryWithSkillOpt(false));
+        const r = await assembleSkillsToolContext(undefined, "p1", turnNamesWithSkillOpt(false));
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
     });
@@ -71,18 +67,18 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
             effectiveSkills: async (): Promise<Result<EffectiveSkill[], AppError>> => Result.err(failure),
         };
         const runtime = { skills: () => svc };
-        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", registryWithSkillOpt(false));
+        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNamesWithSkillOpt(false));
         assert.ok(!r.ok);
         assert.equal(r.error, failure);
     });
 
-    it("registry 含 skill 时预算 effective 清单并注入 projectId", async () => {
+    it("名单含 skill 时预算 effective 清单并注入 projectId", async () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
         const r = await assembleSkillsToolContext(
             runtime.skills,
             "proj-9",
-            registryWithSkillOpt(false),
+            turnNamesWithSkillOpt(false),
         );
         assert.ok(r.ok);
         const ctx = r.value;
@@ -92,12 +88,12 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         assert.deepEqual(svc.calls, ["effectiveSkills"]);
     });
 
-    it("deny skill 后 registry 不含它：不注入闭包且不产生预算 IO（D4 注册表侧联动）", async () => {
+    it("deny skill 后名单不含它：不注入闭包且不产生预算 IO（D4 注册表侧联动）", async () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
-        const registry = registryWithSkillOpt(true);
-        assert.ok(!registry.list().includes(SKILL_TOOL_NAME));
-        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", registry);
+        const turnNames = turnNamesWithSkillOpt(true);
+        assert.ok(!turnNames.has(SKILL_TOOL_NAME));
+        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNames);
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
         assert.deepEqual(svc.calls, [], "deny 后不应调用 effectiveSkills");

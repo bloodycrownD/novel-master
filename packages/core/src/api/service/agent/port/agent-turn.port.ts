@@ -21,7 +21,7 @@ import type { Result } from "@/api/common/errors/either.js";
 import type { SimpleEventBus } from "@/api/common/events.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";

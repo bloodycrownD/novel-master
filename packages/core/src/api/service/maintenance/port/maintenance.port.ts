@@ -8,7 +8,7 @@
  */
 
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { LongTaskRunParams } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";

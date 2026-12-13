@@ -27,7 +27,7 @@ import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
-import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model.manager 同款先例）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;

@@ -9,8 +9,12 @@
  */
 
 export { Release } from "../../../packages/core/dist/api/common/release.js";
-export { promptWholeCache } from "../../../packages/core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js";
-export { sessionApiPromptTokenCache } from "../../../packages/core/dist/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+import { CoreInternal } from "../../../packages/core/dist/api/registry/core-internal.js";
+// promptWholeCache / sessionApiPromptTokenCache 已随分词器缓存对象化补成类并登记
+// 常驻内部行（core-rows.ts），经内部取件口取行实例（行缓存同代同一实例；桌面测试
+// 经本 shim 直连 dist 深文件）。
+export const promptWholeCache = () => CoreInternal.get("promptWholeCache");
+export const sessionApiPromptTokenCache = () => CoreInternal.get("sessionApiPromptTokenCache");
 export { ATTACH_PROMPT_CHAR_BUDGET } from "../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js";
 // AttachmentXmlCodec 随对象装配搬 Component 本体（方案「带业务的零件」表：服务端口与
 // 实现文件删除），仅测试仍需，经本 shim 直连 dist 深文件。

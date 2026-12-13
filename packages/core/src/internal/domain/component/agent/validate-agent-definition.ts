@@ -9,7 +9,6 @@ import { Result } from "@/api/common/errors/either.js";
 import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { AgentToolPolicyValidator } from "./validate-agent-tool-policy.js";
-import { BuiltinToolProbe } from "./builtin-tool-probe.js";
 import { AgentPromptLayoutValidate } from "./validate-agent-prompt-layout.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
@@ -44,11 +43,12 @@ export const AgentDefinitionValidator = {
    * 一行毒数据会让整个注册表 list()/get() 全部失败。故在写入前完成与读侧同一 schema
    * 的往返校验。
    *
-   * §一表 5 定案：`registeredToolNames` 参数内化删除——全部外部调用点传的都是同一份
-   * 内置探针名单，核心在这里自算（BuiltinToolProbe.registry().list()），不再由宿主注入。
+   * §一表 5 定案（registeredToolNames 内化自算）随四层拆分回退为入参：探针装配
+   * 名单来源已归管理器层（BuiltinTools.names），组件层够不到；
+   * 全部外部调用点传的仍是同一份内置探针名单，签名只是把「取名单」还给了管理器。
    */
-    async validate(def: AgentDefinition, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AgentValidationError>> {
-        const policy = AgentToolPolicyValidator.validate(def.tools, new Set(BuiltinToolProbe.registry().list()));
+    async validate(def: AgentDefinition, registeredToolNames: ReadonlySet<string>, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AgentValidationError>> {
+        const policy = AgentToolPolicyValidator.validate(def.tools, registeredToolNames);
         if (!policy.ok) {
             return Result.err(policy.error);
         }

@@ -25,32 +25,33 @@ export {post};
 // HostTheme 超集与条件式写入统一在 @web/shared/host-theme（web/C-orch-2）
 export type {HostTheme};
 
-export namespace RichDocumentBridge {
+export class RichDocumentBridge {
     /** 渲染层文案 holder（init.labels 下发；旧宿主/缺省回退默认中文，镜像 chat-transcript state.labels）。 */
-    const labels: { current: RichDocumentLabels } = { current: DEFAULT_RICH_DOCUMENT_LABELS };
+    private static labels: RichDocumentLabels = DEFAULT_RICH_DOCUMENT_LABELS;
+
     /** 门面：转发到已注册的 DocumentApp 视图刷新（符号名供契约测保留）。 */
-    export function setDocument(payload: DocumentPayload | null | undefined): void {
+    static setDocument(payload: DocumentPayload | null | undefined): void {
         documentViewSlot.invoke(payload ?? {});
     }
 
     /**
    * 渲染层文案读取口（波 3-2 接线消费：over-limit 提示 / mermaid 全屏关闭）。
    */
-    export function currentLabels(): RichDocumentLabels {
-        return labels.current;
+    static currentLabels(): RichDocumentLabels {
+        return RichDocumentBridge.labels;
     }
 
-    export function handle(raw: unknown): void {
+    static handle(raw: unknown): void {
         const msg = HostMessageChannel.match(raw, BRIDGE_V);
         if (!msg) return;
         if (msg.type === 'init') {
             HostTheme.apply(msg.payload && (msg.payload.theme as HostTheme | undefined));
             // labels：宿主经 core i18n 下发；旧宿主/缺省/非法值回退默认中文（第二桥镜像 C30）。
-            labels.current = Labels.resolve(msg.payload?.labels);
+            RichDocumentBridge.labels = Labels.resolve(msg.payload?.labels);
             return;
         }
         if (msg.type === 'setDocument') {
-            setDocument(msg.payload as DocumentPayload | undefined);
+            RichDocumentBridge.setDocument(msg.payload as DocumentPayload | undefined);
             return;
         }
         if (msg.type === 'themeUpdate') {

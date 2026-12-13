@@ -3,7 +3,7 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  curlTool  } from "../../src/internal/domain/manager/tool/curl-tool.manager.js";
@@ -100,22 +100,21 @@ function makeCtx(
     };
 }
 
-function makeRunner(): {
-    readonly runner: ToolRunner<BuiltinToolContext>;
-    readonly registry: ToolRegistry<BuiltinToolContext>;
-} {
-    const registry = new ToolRegistry<BuiltinToolContext>();
-    BuiltinTools.register(registry);
-    return { runner: new ToolRunner(), registry };
+function makeRunner(): { readonly runner: ToolRunner<BuiltinToolContext> } {
+    // 内置工具住全局唯一那张表（行 toolRegistry）：挂一代并补齐内置 11 件；curl 用例的
+    // ctx 不带 toolNames，按整表准入（改前探针表同口径）。
+    mountToolRegistry();
+    BuiltinTools.ensure();
+    return { runner: new ToolRunner() };
 }
 
 describe("curl 工具", () => {
     it("T-CT1: 协议白名单：file/ftp/data 拒绝且不发请求，http/https 通过", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const fetchFn = mock.fn(async () => fakeResponse({ body: "ok" }));
 
         for (const url of ["file:///etc/passwd", "ftp://x", "data:text/plain,x"]) {
-            await rejectsErr(runner.call(registry, "curl", { url }, makeCtx(fetchFn as unknown as typeof fetch)), (err: unknown) => {
+            await rejectsErr(runner.call("curl", { url }, makeCtx(fetchFn as unknown as typeof fetch)), (err: unknown) => {
                 assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
                 assert.equal(err.key, "TOOL_INVALID_ARGUMENT");
                 return true;
@@ -123,16 +122,15 @@ describe("curl 工具", () => {
         }
         assert.equal(fetchFn.mock.callCount(), 0);
 
-        const out = unwrap(await runner.call(registry, "curl", { url: "http://example.com/a" }, makeCtx(mock.fn(async () => fakeResponse({ body: "ok" })) as unknown as typeof fetch)));
+        const out = unwrap(await runner.call("curl", { url: "http://example.com/a" }, makeCtx(mock.fn(async () => fakeResponse({ body: "ok" })) as unknown as typeof fetch)));
         assert.equal((out as { status: number }).status, 200);
-        const outHttps = unwrap(await runner.call(registry, "curl", { url: "https://example.com/b" }, makeCtx(mock.fn(async () => fakeResponse({ body: "ok" })) as unknown as typeof fetch)));
+        const outHttps = unwrap(await runner.call("curl", { url: "https://example.com/b" }, makeCtx(mock.fn(async () => fakeResponse({ body: "ok" })) as unknown as typeof fetch)));
         assert.equal((outHttps as { status: number }).status, 200);
     });
 
     it("T-CT2: 成功响应各字段回填（url/finalUrl/method/status/contentType/body/truncated/originalBytes），method 默认 GET", async () => {
-        const { runner, registry } = makeRunner();
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const { runner } = makeRunner();
+        const out = unwrap(await runner.call("curl",
             { url: "https://example.com/docs" },
             makeCtx(
                 mock.fn(async () =>
@@ -166,11 +164,10 @@ describe("curl 工具", () => {
     });
 
     it("T-O1: 30KB 响应照常返回正文（不落盘，savedPath 无）", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const body = "a".repeat(30 * 1024);
         const { writes, vfs } = makeRecordingVfs();
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const out = unwrap(await runner.call("curl",
             { url: "https://example.com/mid" },
             makeCtx(
                 mock.fn(async () =>
@@ -195,12 +192,11 @@ describe("curl 工具", () => {
     });
 
     it("T-CT3/T-O2: 超 50KB 正文全文落盘会话 workplace tmp 段，body 空串占位，meta 保留，read 可读回", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         // 300KB ASCII 正文 > 50KB 预算（curl 预算从 256KB 收回到四工具统一的 50KB）。
         const ascii = "a".repeat(300_000);
         const { files, writes, vfs } = makeRecordingVfs();
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const out = unwrap(await runner.call("curl",
             { url: "https://example.com/big" },
             makeCtx(
                 mock.fn(async () =>
@@ -254,8 +250,7 @@ describe("curl 工具", () => {
         // 不存在切半个字符问题（截断只发生在降级路径）；text/plain → txt。
         const cjk = "你".repeat(90_000);
         const { files: cjkFiles, vfs: cjkVfs } = makeRecordingVfs();
-        const out2 = unwrap(await runner.call(registry, 
-            "curl",
+        const out2 = unwrap(await runner.call("curl",
             { url: "https://example.com/cjk" },
             makeCtx(
                 mock.fn(async () =>
@@ -277,10 +272,10 @@ describe("curl 工具", () => {
     });
 
     it("T-CT3 降级: 落盘失败（vfs 不可用）回退字节截断，不切半个字符、不丢正文", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         // makeCtx 缺省 vfs 是空对象 → sink 的 vfs.write 抛错 → 降级回字节截断。
         const cjk = "你".repeat(90_000);
-        const out = unwrap(await runner.call(registry, "curl", { url: "https://example.com/cjk-fallback" }, makeCtx(mock.fn(async () => fakeResponse({ body: cjk })) as unknown as typeof fetch)));
+        const out = unwrap(await runner.call("curl", { url: "https://example.com/cjk-fallback" }, makeCtx(mock.fn(async () => fakeResponse({ body: cjk })) as unknown as typeof fetch)));
         const rec = out as { body: string; truncated: boolean; originalBytes: number };
         assert.equal(rec.truncated, true);
         assert.equal(rec.originalBytes, 270_000);
@@ -295,7 +290,7 @@ describe("curl 工具", () => {
 
     it("T-CT4: 超时（默认 30s）→ Result.err TOOL_FAILED，文案含 timed out 与 URL", async () => {
         mock.timers.enable({ apis: ["setTimeout"] });
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const fetchFn = mock.fn(
             (_input: RequestInfo | URL, init?: RequestInit) =>
                 new Promise<Response>((_resolve, reject) => {
@@ -306,7 +301,7 @@ describe("curl 工具", () => {
                 })
         ) as unknown as typeof fetch;
 
-        const pending = runner.call(registry, "curl", { url: "https://example.com/slow" }, makeCtx(fetchFn));
+        const pending = runner.call("curl", { url: "https://example.com/slow" }, makeCtx(fetchFn));
         // flush 微任务：让 run 进入 fetch、abort listener 已挂好。
         await new Promise((resolve) => setImmediate(resolve));
         mock.timers.tick(30_000);
@@ -322,7 +317,7 @@ describe("curl 工具", () => {
 
     it("T-CT14: body 下载阶段慢滴流挂起 → 超时中断，不无限挂起回合", async () => {
         mock.timers.enable({ apis: ["setTimeout"] });
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const fetchFn = mock.fn((_input: RequestInfo | URL, init?: RequestInit) =>
             Promise.resolve(
                 // 响应头立即返回，body 永不完成：text() 监听 signal，
@@ -334,7 +329,7 @@ describe("curl 工具", () => {
             )
         ) as unknown as typeof fetch;
 
-        const pending = runner.call(registry, "curl", { url: "https://example.com/slow-body" }, makeCtx(fetchFn));
+        const pending = runner.call("curl", { url: "https://example.com/slow-body" }, makeCtx(fetchFn));
         // flush 微任务：让 run 拿到响应头并进入 text()，abort listener 已挂好。
         await new Promise((resolve) => setImmediate(resolve));
         mock.timers.tick(30_000);
@@ -349,10 +344,10 @@ describe("curl 工具", () => {
     });
 
     it("T-CT5: 网络错误 → ToolError FAILED 且 cause 文案可读", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         // 双通道捕获：curl 的网络错误可能沿 Result.err 回来，也可能沿 runner 的
         // 归一化抛出通道（未知异常）——两形态都归一成 AppError 供下方断言。
-        const err = await runner.call(registry, "curl", { url: "https://example.com/down" }, makeCtx(mock.fn(() => Promise.reject(new TypeError("Network request failed"))) as unknown as typeof fetch)).then(
+        const err = await runner.call("curl", { url: "https://example.com/down" }, makeCtx(mock.fn(() => Promise.reject(new TypeError("Network request failed"))) as unknown as typeof fetch)).then(
             (r: unknown) =>
                 r !== null && typeof r === "object" && "ok" in r && (r as { ok: unknown }).ok === false
                     ? (r as { error: unknown }).error
@@ -365,9 +360,8 @@ describe("curl 工具", () => {
     });
 
     it("T-CT6: HTTP 404 不是错误：照常返回输出（status=404，body 照常处理）", async () => {
-        const { runner, registry } = makeRunner();
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const { runner } = makeRunner();
+        const out = unwrap(await runner.call("curl",
             { url: "https://example.com/missing" },
             makeCtx(
                 mock.fn(async () =>
@@ -386,13 +380,13 @@ describe("curl 工具", () => {
     });
 
     it("T-CT7: 非文本 Content-Type → 不读 body，占位说明回填 content-length", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const response = fakeResponse({
             status: 200,
             headers: { "content-type": "image/png", "content-length": "4" },
             body: "\u0000\u0001\u0002\u0003",
         });
-        const out = unwrap(await runner.call(registry, "curl", { url: "https://example.com/logo.png" }, makeCtx(mock.fn(async () => response) as unknown as typeof fetch)));
+        const out = unwrap(await runner.call("curl", { url: "https://example.com/logo.png" }, makeCtx(mock.fn(async () => response) as unknown as typeof fetch)));
         const rec = out as {
             body: string;
             truncated: boolean;
@@ -409,7 +403,7 @@ describe("curl 工具", () => {
             headers: { "content-type": "image/png" },
             body: "\u0000\u0001",
         });
-        const out2 = unwrap(await runner.call(registry, "curl", { url: "https://example.com/no-len.png" }, makeCtx(mock.fn(async () => noLength) as unknown as typeof fetch)));
+        const out2 = unwrap(await runner.call("curl", { url: "https://example.com/no-len.png" }, makeCtx(mock.fn(async () => noLength) as unknown as typeof fetch)));
         const rec2 = out2 as { body: string; originalBytes: number };
         assert.equal(noLength.textCalls(), 0);
         assert.equal(rec2.body, `[binary content, unknown size, not shown]`);
@@ -417,9 +411,8 @@ describe("curl 工具", () => {
     });
 
     it("T-CT8: 重定向 → finalUrl 回填且 formatter 输出 curl METHOD url → finalUrl", async () => {
-        const { runner, registry } = makeRunner();
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const { runner } = makeRunner();
+        const out = unwrap(await runner.call("curl",
             { url: "https://example.com/old" },
             makeCtx(
                 mock.fn(async () =>
@@ -440,7 +433,7 @@ describe("curl 工具", () => {
     });
 
     it("T-CT9: content-length 预检：声明超上限时不读 body，originalBytes 回填头数值", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const declared = 11 * 1024 * 1024;
         const response = fakeResponse({
             headers: {
@@ -449,7 +442,7 @@ describe("curl 工具", () => {
             },
             body: "should not be read",
         });
-        const out = unwrap(await runner.call(registry, "curl", { url: "https://example.com/huge" }, makeCtx(mock.fn(async () => response) as unknown as typeof fetch)));
+        const out = unwrap(await runner.call("curl", { url: "https://example.com/huge" }, makeCtx(mock.fn(async () => response) as unknown as typeof fetch)));
         const rec = out as {
             body: string;
             truncated: boolean;
@@ -463,9 +456,9 @@ describe("curl 工具", () => {
     });
 
     it("T-CT10: formatter 产出可读文本（非 JSON 串），超预算场景显示已落盘路径", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const { vfs } = makeRecordingVfs();
-        const out = unwrap(await runner.call(registry, "curl", { url: "https://example.com/big" }, makeCtx(mock.fn(async () => fakeResponse({ body: "b".repeat(300_000) })) as unknown as typeof fetch, { vfs })));
+        const out = unwrap(await runner.call("curl", { url: "https://example.com/big" }, makeCtx(mock.fn(async () => fakeResponse({ body: "b".repeat(300_000) })) as unknown as typeof fetch, { vfs })));
         const formatted = ToolOutput.formatForLlm(out);
         assert.ok(!formatted.trimStart().startsWith("{"), "不应回落 JSON.stringify");
         assert.ok(formatted.startsWith("curl GET https://example.com/big"));
@@ -590,8 +583,8 @@ describe("curl 工具", () => {
     });
 
     it("T-CT12: 注册与策略——deny 摘除、孙 agent（depth>=2）不摘", () => {
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         assert.ok(registry.list().includes("curl"));
         assert.ok(registry.list().includes(curlTool.name));
 
@@ -600,27 +593,27 @@ describe("curl 工具", () => {
             prompts: { persist: [], dynamic: [] },
         };
 
-        const denied = agentTools.resolveRegistry(registry, {
+        const denied = agentTools.resolveNames({
             ...def,
             tools: { deny: ["curl"] },
         });
-        assert.ok(!denied.list().includes("curl"));
+        assert.ok(!denied.has("curl"));
 
-        const grandchild = agentTools.resolveRegistry(registry, def, { depth: 2 });
-        assert.ok(grandchild.list().includes("curl"));
+        const grandchild = agentTools.resolveNames(def, { depth: 2 });
+        assert.ok(grandchild.has("curl"));
         // 对照：孙 agent 摘 task / agent。
-        assert.ok(!grandchild.list().includes("task"));
-        assert.ok(!grandchild.list().includes("agent"));
+        assert.ok(!grandchild.has("task"));
+        assert.ok(!grandchild.has("agent"));
     });
 
     it("T-CT13: path policy 不误伤——入参顶层字段 url 不在 PATH_FIELDS", async () => {
-        const { runner, registry } = makeRunner();
-        const out = unwrap(await runner.call(registry, "curl", { url: "https://example.com" }, makeCtx(mock.fn(async () => fakeResponse({ body: "ok" })) as unknown as typeof fetch, { allowedPaths: ["src/"] })));
+        const { runner } = makeRunner();
+        const out = unwrap(await runner.call("curl", { url: "https://example.com" }, makeCtx(mock.fn(async () => fakeResponse({ body: "ok" })) as unknown as typeof fetch, { allowedPaths: ["src/"] })));
         assert.equal((out as { body: string }).body, "ok");
     });
 
     it("T-CT15: method/headers/body 透传——显式 content-type 尊重，有 body 未给时默认 application/json", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn((input: RequestInfo | URL, init?: RequestInit) => {
             calls.push({ url: String(input), init: init ?? {} });
@@ -628,8 +621,7 @@ describe("curl 工具", () => {
         }) as unknown as typeof fetch;
 
         // POST + 自定义鉴权头 + body 未给 content-type → 默认 application/json。
-        unwrap(await runner.call(registry, 
-            "curl",
+        unwrap(await runner.call("curl",
             {
                 url: "https://api.example.com/items",
                 method: "POST",
@@ -646,8 +638,7 @@ describe("curl 工具", () => {
         assert.equal(headers.get("content-type"), "application/json");
 
         // POST + 显式 content-type → 尊重显式值，不覆盖。
-        unwrap(await runner.call(registry, 
-            "curl",
+        unwrap(await runner.call("curl",
             {
                 url: "https://api.example.com/items",
                 method: "POST",
@@ -659,14 +650,13 @@ describe("curl 工具", () => {
         assert.equal((calls[1]!.init.headers as Headers).get("content-type"), "text/plain");
 
         // 默认 GET 无 body → 不带 body、不补 content-type。
-        unwrap(await runner.call(registry, "curl", { url: "https://api.example.com/items" }, makeCtx(fetchFn)));
+        unwrap(await runner.call("curl", { url: "https://api.example.com/items" }, makeCtx(fetchFn)));
         assert.equal(calls[2]!.init.method, "GET");
         assert.equal(calls[2]!.init.body, undefined);
         assert.equal((calls[2]!.init.headers as Headers).get("content-type"), null);
 
         // 输出回显实际 method。
-        const out = unwrap(await runner.call(registry, 
-            "curl",
+        const out = unwrap(await runner.call("curl",
             {
                 url: "https://api.example.com/items",
                 method: "DELETE",
@@ -677,7 +667,7 @@ describe("curl 工具", () => {
     });
 
     it("T-CT16: 参数校验——headers/body/timeout 非法入参 schema 层拒绝且不发请求", async () => {
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const fetchFn = mock.fn(async () => fakeResponse({ body: "ok" }));
         const ctx = makeCtx(fetchFn as unknown as typeof fetch);
 
@@ -708,7 +698,7 @@ describe("curl 工具", () => {
         ];
 
         for (const input of invalidInputs) {
-            await rejectsErr(runner.call(registry, "curl", input, ctx), (err: unknown) => {
+            await rejectsErr(runner.call("curl", input, ctx), (err: unknown) => {
                 assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"), `应抛 ToolError: ${JSON.stringify(Object.keys(input))}`);
                 assert.equal(err.key, "TOOL_INVALID_ARGUMENT");
                 return true;
@@ -719,7 +709,7 @@ describe("curl 工具", () => {
 
     it("T-CT17: timeout 参数驱动超时——自定义 2 秒到点中断且文案含实际毫秒", async () => {
         mock.timers.enable({ apis: ["setTimeout"] });
-        const { runner, registry } = makeRunner();
+        const { runner } = makeRunner();
         const fetchFn = mock.fn(
             (_input: RequestInfo | URL, init?: RequestInit) =>
                 new Promise<Response>((_resolve, reject) => {
@@ -729,7 +719,7 @@ describe("curl 工具", () => {
                 })
         ) as unknown as typeof fetch;
 
-        const pending = runner.call(registry, "curl", { url: "https://example.com/slow", timeout: 2 }, makeCtx(fetchFn));
+        const pending = runner.call("curl", { url: "https://example.com/slow", timeout: 2 }, makeCtx(fetchFn));
         await new Promise((resolve) => setImmediate(resolve));
         // 推进 2 秒（默认 30 秒未到）：参数驱动的超时应在 2s 到点即中断。
         mock.timers.tick(2_000);

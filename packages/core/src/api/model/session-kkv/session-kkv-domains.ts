@@ -38,7 +38,7 @@ export const STREAM_METRICS_FINAL_RATE_KEY = "finalRate" as const;
 
 /**
  * prompt_tokens 域：最近一次 completed run 的 API prompt 占用（JSON，见
- * `domain/repo/tokenizer/session-api-prompt-token-store`）。
+ * `domain/repo/tokenizer/impl/session-api-prompt-token-store`）。
  *
  * 治本点：API 口径的 `promptTokens` 若只存进程内 Map 则重启即丢——
  * 同一读口（`resolveCurrentPromptTokens`）重启前报 API 值（无 `~`）、

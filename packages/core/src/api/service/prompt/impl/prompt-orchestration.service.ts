@@ -18,7 +18,7 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { PersistentState } from "@/api/model/persistent-state/persistent-state.js";
+import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 
 export class PromptOrchestration {

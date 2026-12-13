@@ -94,7 +94,7 @@ function curlPhaseError(p: CurlPhaseErrorParams): Result<never, AppError> {
  * 静态 `curl` 工具实例。
  *
  * description 是静态 lambda（不依赖 ctx 动态内容）；是否对 LLM 可见由
- * `AgentTools.resolveRegistry` 的 tools.allow/deny 控制（curl 不在任何
+ * `AgentTools.resolveNames` 的 tools.allow/deny 控制（curl 不在任何
  * 摘除分支内，主/子/孙 agent 全深度可用）。
  */
 export const curlTool: Tool<CurlToolInput, CurlToolOutput, CurlToolContext> = {

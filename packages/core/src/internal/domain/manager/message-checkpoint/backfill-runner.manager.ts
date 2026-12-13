@@ -27,7 +27,7 @@
  * @module domain/manager/message-checkpoint/backfill-runner
  */
 
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
@@ -78,7 +78,7 @@ export class BackfillRunner {
         const out = await this.repos.execute(async (tx) => {
             // 事务回调里**所有** repo 都必须经回调传入的 tx 取件（tx.get）；用外层
             // this.repos.get 会撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-            const result = await baseline.writeGap(baselineDeps, { checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan, signal: scope?.signal });
+            const result = await baseline.writeGap(tx, { sessionId, scan, signal: scope?.signal });
             if (result.confirmedNoGap) {
                 const kkv = tx.get(SqliteSessionKkvRepository);
                 await kkv.set(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));

@@ -21,10 +21,9 @@ import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-cod
 import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
@@ -33,12 +32,18 @@ export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
     // nm-style: keep-public — spec §6.1 步骤 8 的独立 IO 管线阶段（读表清洗 → YAML → 统一写入口落盘 → 表退役），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async materialize(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats): Promise<void> {
-        const contentStore = new SqliteVfsContentStore(tx);
-        const entryRepo = new SqliteVfsEntryRepository(tx, contentStore);
-        const revisionRepo = new SqliteVfsRevisionRepository(tx, contentStore);
-        const versionBefore = await revisionRepo.selectMaxVersion();
+        // 统一写入口（writeWithRevision 行）只认取件口；迁移体握的是迁移事务的裸连接，
+        // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造，contentStore
+        // 走 SqliteVfsEntryRepository 的同连接缺省，与原显式传参同一取法）。
+        const txRepos: TxRepositories = {
+            get: (ctor, ...rest) => {
+                // 迁移体内的仓储都按「连接 + 无其余参数」构造；条件类型 rest 经 unknown 桥接（repository-manager.scopedTo 同款）。
+                return new ctor(tx, ...(rest as unknown as never[])) as never;
+            },
+        };
+        const versionBefore = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
         const write = async (path: string, content: string): Promise<void> => {
-            const written = await WriteWithRevision.write({ entryRepo, revisionRepo, path, content, source: "system" });
+            const written = await CoreInternal.get("writeWithRevision").writeInTransaction(txRepos, { path, content, source: "system" });
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；解包成 throw 是回滚契约，返 Result 只是把解包挪到事务回调顶层。
             if (!written.ok) throw written.error;
         };
@@ -86,7 +91,7 @@ export const AgentMaterializer = {
         if (!generalYaml.ok) throw generalYaml.error;
         await write("/meta/agents/general.yaml", generalYaml.value);
         stats.agentFilesWritten += 1;
-        stats.agentVersionsAdded = (await revisionRepo.selectMaxVersion()) - versionBefore;
+        stats.agentVersionsAdded = (await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion()) - versionBefore;
         await TdbcTemplate.execute(tx, parser, DROP_AGENT_DEFINITION_TABLE_SQL, {});
     },
 } as const;

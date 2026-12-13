@@ -44,6 +44,16 @@ export interface SecretStore {
     has(ref: string): Promise<boolean>;
 }
 
+// —— env 只读密钥库端口（自 api/model/sksp/env-secret-store-like.ts 逐字搬入；
+// SecretStore 的 get/has 只读切片，CoreEntries.skspEnv 条目与桌面 sksp-startup
+// 装配开关的值形态；读取优先级 env > DB 由复合密钥库行 `secretStore` 承担）——
+
+/** Env-backed store: get/has only (no set/delete). */
+export interface EnvSecretStoreLike {
+    get(ref: string): Promise<string | null>;
+    has(ref: string): Promise<boolean>;
+}
+
 // —— 加密策略端口（自 internal/domain/model/sksp/sksp-strategy.ts 逐字搬入；
 // Row 自 @/api/driver/tdbc.js 引）——
 

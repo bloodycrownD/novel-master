@@ -16,8 +16,11 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  ChunkSplitter  } from "../../../src/api/common/tokenizer/chunk-splitter.js";
-import {  TokenChunkCache, tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import {  TokenChunkCache  } from "../../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
+
+/** 被测实例（类补成后本地构造，语义与原模块级单例同代：beforeEach 的 clearForTests 复位本实例全部状态）。 */
+const tokenChunkCache = new TokenChunkCache();
 
 const SESSION_ID = "sess-tc2";
 const SCOPE = "vendor/m:tk:auto:node";

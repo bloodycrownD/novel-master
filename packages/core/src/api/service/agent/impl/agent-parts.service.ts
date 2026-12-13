@@ -1,9 +1,9 @@
 /**
  * Agent 域规则零件服务实现：对 run 与项目解析器的逐字转调面
  * （layer-exports-plan §3.2 agent 行 H1 §4-11~16）。YAML 编解码与内置工具名单
- * 探针已收回 internal 零件层（AgentYamlCodec / BuiltinToolProbe →
- * internal/domain/component/agent），经 R1 编排成员与校验器内部自算触达，
- * 不再占端口成员。
+ * 探针已收回 internal（AgentYamlCodec → internal/domain/component/agent，
+ * 内置名单 BuiltinTools.names → internal/domain/manager/tool），
+ * 经 R1 编排成员与校验器触达，不再占端口成员。
  *
  * 行为不变口径：每个方法体是原零件成员的原样转调，参数原样、返回原对象、
  * 错误码与 Result 通道不变。模块级单例 agentRulesService 随对象装配退役

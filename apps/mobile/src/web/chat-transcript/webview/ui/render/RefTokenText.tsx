@@ -33,44 +33,44 @@ type RefMatch = {
  * namespace 名偏离文件名（RefTokenText）：文件名与组件名冲突，helper 按
  * 内容主体（引用胶囊 span 的提取与切分）起名。
  */
-export namespace RefTokenSpans {
-    /**
-   * 字面量子串搜索：正文里出现 `$<skillName>` / `@<path>` 整串才算命中——
-   * 构造即精确边界（任何尾随字符都不吞），与附件逐字相等天然成立。
-   * 同位置多名字命中（如技能 `A` 与 `AB`）保留最长（更具体）。
-   * path 侧额外接受去前导 `/` 形态：core 扫描落库时把相对路径归一成绝对
-   * （`notes/a.md` → `/notes/a.md`），正文保留用户原样 `@notes/a.md`，
-   * 双形态探测保证手输相对路径的真实挂载引用也能命中。
-   */
-    function findLiteralTokenMatches(text: string, trigger: '@' | '$', names: Iterable<string>, kind: 'path' | 'skill'): RefMatch[] {
-        const out: RefMatch[] = [];
-        const seen = new Set<string>();
-        for (const name of names) {
-            if (name === '') {
+/**
+ * 字面量子串搜索：正文里出现 `$<skillName>` / `@<path>` 整串才算命中——
+ * 构造即精确边界（任何尾随字符都不吞），与附件逐字相等天然成立。
+ * 同位置多名字命中（如技能 `A` 与 `AB`）保留最长（更具体）。
+ * path 侧额外接受去前导 `/` 形态：core 扫描落库时把相对路径归一成绝对
+ * （`notes/a.md` → `/notes/a.md`），正文保留用户原样 `@notes/a.md`，
+ * 双形态探测保证手输相对路径的真实挂载引用也能命中。
+ */
+function findLiteralTokenMatches(text: string, trigger: '@' | '$', names: Iterable<string>, kind: 'path' | 'skill'): RefMatch[] {
+    const out: RefMatch[] = [];
+    const seen = new Set<string>();
+    for (const name of names) {
+        if (name === '') {
+            continue;
+        }
+        const needles = [name];
+        if (kind === 'path' && name.startsWith('/')) {
+            needles.push(name.slice(1));
+        }
+        for (const n of needles) {
+            const needle = trigger + n;
+            if (seen.has(needle)) {
                 continue;
             }
-            const needles = [name];
-            if (kind === 'path' && name.startsWith('/')) {
-                needles.push(name.slice(1));
-            }
-            for (const n of needles) {
-                const needle = trigger + n;
-                if (seen.has(needle)) {
-                    continue;
-                }
-                seen.add(needle);
-                let idx = text.indexOf(needle);
-                while (idx >= 0) {
-                    out.push({index: idx, end: idx + needle.length, text: needle, kind});
-                    idx = text.indexOf(needle, idx + needle.length);
-                }
+            seen.add(needle);
+            let idx = text.indexOf(needle);
+            while (idx >= 0) {
+                out.push({index: idx, end: idx + needle.length, text: needle, kind});
+                idx = text.indexOf(needle, idx + needle.length);
             }
         }
-        return out;
     }
+    return out;
+}
 
+export const RefTokenSpans = {
     /** 从消息附件提取胶囊真源（skillAttach → skillName/name；路径附件 → path）。 */
-    export function fromAttachments(attachments: readonly AttachLike[]): AttachedRefTokens {
+    fromAttachments: (attachments: readonly AttachLike[]): AttachedRefTokens => {
         const skills = new Set<string>();
         const paths = new Set<string>();
         for (const a of attachments) {
@@ -88,10 +88,10 @@ export namespace RefTokenSpans {
             }
         }
         return {skills, paths};
-    }
+    },
 
     /** 正文按附件命中切分为普通文本 / 引用胶囊片段（无命中时原样单段）。 */
-    export function split(text: string, attached: AttachedRefTokens): RefSpan[] {
+    split: (text: string, attached: AttachedRefTokens): RefSpan[] => {
         const matches = [...findLiteralTokenMatches(text, '@', attached.paths, 'path'), ...findLiteralTokenMatches(text, '$', attached.skills, 'skill')];
         // 同起始位置取最长命中；再按位置贪心取不重叠区间
         matches.sort((a, b) => a.index - b.index || b.end - a.end);
@@ -129,8 +129,8 @@ export namespace RefTokenSpans {
             spans.push({kind: 'text', text: text.slice(cursor)});
         }
         return spans;
-    }
-}
+    },
+} as const;
 
 /** 附件侧的胶囊真源：技能名集合与路径集合（source==='attach'）。 */
 type AttachedRefTokens = {

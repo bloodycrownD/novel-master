@@ -14,11 +14,13 @@ import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokenizer/last-prompt-usage.js";
-import {  promptWholeCache  } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
-import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
+const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
+// 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行，测试经行取同一实例（读口
+// 管理器的取值属性取的就是这两行；clearForTests/stats 断言必须命中同一份状态）。
+const promptWholeCache = getInternalRow("promptWholeCache");
+const tokenChunkCache = getInternalRow("tokenChunkCache");
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";

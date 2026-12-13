@@ -12,7 +12,7 @@
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";

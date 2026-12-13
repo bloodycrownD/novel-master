@@ -124,6 +124,7 @@ import type { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revi
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
@@ -415,9 +416,11 @@ export interface CoreInternalRows {
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——
-    /** Agent 运行器（agent-runner.manager 的 DefaultAgentRunner；每 run 数据 session / registry / toolCtx / includeCompactionOrchestrator 收进 run 的参数 AgentRunOptions）。 */
+    /** Agent 运行器（agent-runner.manager 的 DefaultAgentRunner；每 run 数据 session / toolCtx / includeCompactionOrchestrator 收进 run 的参数 AgentRunOptions）。 */
     readonly agentRunner: DefaultAgentRunner;
-    /** 并行工具执行器（tool-runner.manager 的 ToolRunner；本 run 的工具注册表 registry 是 runParallel / call 的方法参数）。 */
+    /** 工具登记表管理器（tool-registry.manager 的 ToolRegistry；全局唯一那张表——名字 → 工具实体——住它的取值属性，注册 / 注销 / 按名查 / 列出是对表的方法）。 */
+    readonly toolRegistry: ToolRegistry;
+    /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字从 toolRegistry 那张表查实体，本回合可用名单经 ctx.toolNames 调用时上传）。 */
     readonly toolRunner: ToolRunner<BuiltinToolContext>;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
     readonly attachmentHydrator: AttachmentHydrator;

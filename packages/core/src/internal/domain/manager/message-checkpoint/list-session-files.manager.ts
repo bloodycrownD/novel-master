@@ -10,20 +10,27 @@
  */
 
 import { assert } from "@/api/common/assert.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Path } from "@/api/common/path.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { SessionFileHead } from "../../model/message-checkpoint/message-checkpoint.js";
 
 /**
- * Session workplace 子树读口与路径换算（原 SessionFiles 对象字面量补成类——对象装配拍板②）。
+ * Session workplace 子树读口与路径换算（原静态类补成行实例类，对象装配拍板② + D.1）。
  *
- * 纯路径换算与子树扫描 helper，方法签名里的 entryRepo 由调用方按所在连接 / 事务传入
- * （本类不持连接、不经登记表取依赖），两端与核心包测试十余处以 `SessionFiles.xxx`
- * 静态形态消费，故补成静态类而非登记内部行（偏离已记）。
+ * 登记内部行 sessionFiles：`listHeads` / `encodeRecord` 事务内外都有调用（backfill
+ * 段 1 事务外、capture / fork 播种事务内）→ 各写公开形态（取内部行 repos 的环境连接）、
+ * `InTransaction` 形态（回调取件口）与二者共用的 private Via（D.1 第 3 条）；
+ * `workplaceRoot` / `workplacePath` 是不碰仓储的纯路径换算，保持静态成员。
  */
 export class SessionFiles {
+    /** 事务外形态的取件口（内部行 repos 的环境连接，与调用方原直传 entry repo 同一取法）。 */
+    private get repos() { return CoreInternal.get("repos"); }
+
     /**
    * 会话 workplace 子树根（capture 扫描谓词与相对路径的绝对化基准）。
    */
@@ -44,9 +51,22 @@ export class SessionFiles {
 
     /**
    * Scans the session workplace subtree for file entries（entry_kind='file' 谓词在
-   * mapper 语句内，目录行不入结果；excludes empty directories）。
+   * mapper 语句内，目录行不入结果；excludes empty directories）。事务外形态。
    */
-    static async listHeads(entryRepo: VfsEntryRepository, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
+    async listHeads(projectId: string, sessionId: string): Promise<SessionFileHead[]> {
+        return this.listHeadsVia(this.repos, projectId, sessionId);
+    }
+
+    /** 事务内形态：capture / 回滚 / fork 播种等事务回调调用方经回调取件口取仓储。 */
+    @Transactional
+    async listHeadsInTransaction(repos: TxRepositories, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
+        return this.listHeadsVia(repos, projectId, sessionId);
+    }
+
+    /** 两形态共用体：取件那行在体内取（D.1 第 3 条 Via）。 */
+    @Transactional
+    private async listHeadsVia(repos: TxRepositories, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
+        const entryRepo = repos.get(SqliteVfsEntryRepository);
         const heads = await entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
         return heads.map((head) => ({
             path: head.path,
@@ -55,12 +75,24 @@ export class SessionFiles {
     }
 
     /**
-   * 一次 workplace 子树扫描 + 紧凑记录编码（capture / backfill / fork 播种共用）。
+   * 一次 workplace 子树扫描 + 紧凑记录编码（capture / backfill / fork 播种共用）。事务外形态。
    *
    * @returns 空树返回 `null`（capture 空树不建点、backfill 不算「确认无空窗」）。
    */
-    static async encodeRecord(entryRepo: VfsEntryRepository, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
-        const heads = await SessionFiles.listHeads(entryRepo, projectId, sessionId);
+    async encodeRecord(projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
+        return this.encodeRecordVia(this.repos, projectId, sessionId);
+    }
+
+    /** 事务内形态：capture / fork 播种等事务回调调用方经回调取件口取仓储。 */
+    @Transactional
+    async encodeRecordInTransaction(repos: TxRepositories, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
+        return this.encodeRecordVia(repos, projectId, sessionId);
+    }
+
+    /** 两形态共用体：取件那行在体内取（D.1 第 3 条 Via）。 */
+    @Transactional
+    private async encodeRecordVia(repos: TxRepositories, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
+        const heads = await this.listHeadsVia(repos, projectId, sessionId);
         if (heads.length === 0) {
             return null;
         }

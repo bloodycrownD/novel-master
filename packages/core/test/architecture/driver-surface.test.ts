@@ -13,8 +13,8 @@
  *    兜底，不算驱动」的规格内接线，不在刀口内——刀口是「出口文件里住实现」与「引内部
  *    实现目录」，不是「字面 new」。
  * ② 核心包 internal/ 与 api/service/ 里不许出现具体平台调用：XMLHttpRequest、react-native、
- *    node:crypto——只许在驱动小包、应用端 driver/ 目录和 driver-kit/ 里（sksp-node 的
- *    node:crypto 在 src/driver-kit/，结构性不进这两棵扫描树）。牙口：原 llm-sse-transport
+ *    node:crypto——只许在驱动小包、应用端 driver/ 目录和 api/driver/driver-kit/ 里（sksp-node 的
+ *    node:crypto 在 src/api/driver/driver-kit/，结构性不进这两棵扫描树）。牙口：原 llm-sse-transport
  *    的 XMLHttpRequest 分支写法必须被抓到。
  * ③ 依赖方向反转（A.1）：api/driver 下的文件只许引用 api/common 与 api/model（同目录兄弟
  *    端口文件是端口对端口，sksp 引 tdbc 的 Row 形状已在上波落位，一并放行）；引 internal/
@@ -133,6 +133,11 @@ function collectDriverExitViolations(rootDir: string): Violation[] {
     const driverDir = join(rootDir, "api/driver");
     for (const file of walkTsFiles(driverDir)) {
         const rel = relPosix(rootDir, file);
+        // 例外（2026-12-13，由负责人亲自放置）：api/driver/driver-kit/ 是负责人从 src/driver-kit/
+        // 搬入本目录的实现底座子包（BaseSqliteSecretStore 抽象基类、SkspNodeFactory 工厂类与
+        // 引 manager 实现的 import 住这里），①「出口只放端口」的刀口不适用于这个子目录；
+        // api/driver 其余文件的限制一个字不改。
+        if (rel.startsWith("api/driver/driver-kit/")) continue;
         const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
         const localClassNames = new Set<string>();
         for (const st of sf.statements) {
@@ -201,6 +206,12 @@ function collectDriverImportFaceViolations(rootDir: string): Violation[] {
     const driverDir = join(rootDir, "api/driver");
     for (const file of walkTsFiles(driverDir)) {
         const rel = relPosix(rootDir, file);
+        // 例外（2026-12-13，由负责人亲自放置）：api/driver/driver-kit/ 两个文件是负责人从
+        // src/driver-kit/ 亲自搬入的实现底座子包，它们引用核心包 internal 模块（TdbcTemplate /
+        // SqlTemplateParser / 生成的 sksp mapper / AesGcm）是这次放置的直接结果——只豁免
+        // 这个子目录；api/driver 其余文件「只许引 api/common 与 api/model（含兄弟端口文件）」
+        // 的限制一个字不改，「引 internal 会被抓到」的牙口由下方夹具用例继续钉住。
+        if (rel.startsWith("api/driver/driver-kit/")) continue;
         for (const { spec, line } of importSpecs(readFileSync(file, "utf8"))) {
             const target = resolveTarget(rootDir, file, spec);
             if (target == null) continue; // 悬空 import 由编译期与 test 树存在性守卫兜底
@@ -246,7 +257,7 @@ describe("驱动出口表面守卫（driver-system A.4）", () => {
         );
     });
 
-    it("②：internal/** 与 api/service/** 零平台调用（XMLHttpRequest / react-native / node:crypto；平台件只许住驱动小包、应用端 driver/ 与 driver-kit/；存量欠账按 PLATFORM_CALL_DEBT_ALLOWED 逐条登记，账外即红、账内失效也红）", () => {
+    it("②：internal/** 与 api/service/** 零平台调用（XMLHttpRequest / react-native / node:crypto；平台件只许住驱动小包、应用端 driver/ 与 api/driver/driver-kit/；存量欠账按 PLATFORM_CALL_DEBT_ALLOWED 逐条登记，账外即红、账内失效也红）", () => {
         const violations = collectPlatformCallViolations(SRC_ROOT);
         const debtFiles = [...PLATFORM_CALL_DEBT_ALLOWED];
         const fresh = violations.filter((v) => !PLATFORM_CALL_DEBT_ALLOWED.has(v.rel));
@@ -255,7 +266,7 @@ describe("驱动出口表面守卫（driver-system A.4）", () => {
         assert.equal(
             fresh.length,
             0,
-            `核心包内部出现具体平台调用（A.4②）：\n${report}\n——平台件撤到驱动小包、应用端 driver/ 目录或 driver-kit/（sksp-node 的 node:crypto 在 src/driver-kit/，不在扫描树内）；既有欠账要在 PLATFORM_CALL_DEBT_ALLOWED 登记后按轮次清偿`,
+            `核心包内部出现具体平台调用（A.4②）：\n${report}\n——平台件撤到驱动小包、应用端 driver/ 目录或 api/driver/driver-kit/（sksp-node 的 node:crypto 在 src/api/driver/driver-kit/，不在扫描树内）；既有欠账要在 PLATFORM_CALL_DEBT_ALLOWED 登记后按轮次清偿`,
         );
         assert.deepEqual(
             stale,

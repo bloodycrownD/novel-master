@@ -4,7 +4,7 @@
  * @module domain/manager/agent/chat-agent-session
  */
 
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { MessageContent } from "@/api/model/chat/message.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";

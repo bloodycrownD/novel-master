@@ -12,6 +12,7 @@ import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
@@ -21,7 +22,7 @@ import type { ModelRequestOptions } from "../../src/internal/domain/manager/prov
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
@@ -49,13 +50,13 @@ novelMasterTestFixture();
 function registerRunnerDeps(options: {
     session: AgentSession;
     modelRequests: Pick<DefaultModelRequestService, "request">;
-    registry: ToolRegistry<BuiltinToolContext>;
+    registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
     sessionKkv?: SessionKkvService;
-}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+}): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -71,10 +72,12 @@ function registerRunnerDeps(options: {
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
+    const runContext = { session: options.session, toolNames: new Set(options.registry.list()), toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -169,7 +172,7 @@ describe("AgentRunner template blocks", () => {
         const runner = registerRunnerDeps({
             session,
             modelRequests: model,
-            registry: new ToolRegistry(),
+            registry: mountToolRegistry(),
             toolCtx: mockToolCtx(mockVfs()),
             sessionKkv,
         });
@@ -235,8 +238,8 @@ describe("AgentRunner template blocks", () => {
             }),
         };
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const vfs = mockVfs();
         const runner = registerRunnerDeps({
             session,

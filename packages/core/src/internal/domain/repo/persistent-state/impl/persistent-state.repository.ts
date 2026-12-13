@@ -8,8 +8,7 @@
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
@@ -32,7 +31,7 @@ export class DefaultPersistentState implements PersistentState {
     // 构造参数整改：构造清空，kkv / sessionKkv 经取值属性取登记行（行体 () => new 类()）。
     // sessionKkv 行未装配的测试代按引擎容缺读作 undefined，失效退化只清进程内热层——与原
     // 可选形参缺省口径一致。
-    private get kkv(): KkvService { return CoreInternal.get("kkv"); }
+    private get kkv() { return CoreInternal.get("kkv"); }
     private get sessionKkv(): SessionKkvService | undefined { return CoreInternal.get("sessionKkv"); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {

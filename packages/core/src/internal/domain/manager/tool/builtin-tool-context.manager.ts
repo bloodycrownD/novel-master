@@ -19,7 +19,7 @@ import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
@@ -219,10 +219,17 @@ export type BuiltinToolContext = {
    */
     readonly allowedPaths?: readonly string[];
     /**
+   * 可选：本回合可用的工具名集合（名单筛选 + mcp 占位替换 + search 可用性
+   * 的回合产物）。ToolRunner 按它做准入闸：在册但不在名单的名字与未注册
+   * 同款报 TOOL_NOT_FOUND（与改前「按回合表查询」的模型可见错误一致）。
+   * 未注入（用户 VFS 通道 / 探针 / 旧 mock）不设限，按整表准入。
+   */
+    readonly toolNames?: ReadonlySet<string>;
+    /**
    * 可选：仅 `task` 工具读取。vfs-tools 完全不感知。
    *
    * 主 agent run 装配 depth=0；子 agent run 装配 depth=parent+1。
-   * depth >= 2 时 `AgentTools.resolveRegistry` 已强制 deny `task`，
+   * depth >= 2 时 `AgentTools.resolveNames` 已强制 deny `task`，
    * 故孙 agent 的 LLM 看不到 `task` 工具，不会尝试调用。
    */
     readonly subagent?: BuiltinToolSubagentContext;
@@ -231,7 +238,7 @@ export type BuiltinToolContext = {
    *
    * 主 agent run 与子 agent run 两个装配点都会注入（D2）；未注入时
    * skill 的 run 抛 ToolError（FAILED）。是否对 LLM 可见由
-   * `AgentTools.resolveRegistry` 的 tools.allow/deny 控制。
+   * `AgentTools.resolveNames` 的 tools.allow/deny 控制。
    */
     readonly skills?: BuiltinToolSkillsContext;
     /**
@@ -249,7 +256,7 @@ export type BuiltinToolContext = {
    * search 的 run 抛 ToolError（FAILED），工具对 LLM 仍可见，
    * description 走中性「未装配搜索能力」文案（不承诺「返回配置指引」）。
    *
-   * 是否对 LLM 可用由 `AgentTools.resolveRegistry` 的 tools.allow/deny 控制
+   * 是否对 LLM 可用由 `AgentTools.resolveNames` 的 tools.allow/deny 控制
    * （search 不在任何摘除分支内，主/子/孙 agent 全深度可用，照 curl）。
    */
     readonly search?: BuiltinToolSearchContext;

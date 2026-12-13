@@ -23,7 +23,7 @@
  * @module domain/manager/tool/overflow-sink.manager
  */
 
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
@@ -175,8 +175,8 @@ export const OverflowSink = {
    * 无 `workplace` 注入时跳过（旧测试 ctx / 未装配运行时）。
    *
    * write / mkdir 工具（vfs-tools）与 sink 落盘共用；求差 / 规范化内核与
-   * 导入链路共享（ImportDirRules.backfillMissing），写入载体是契约层的
-   * `setDirRule`（缺省字段即默认启用）。
+   * 导入链路共享（ImportDirRules.missingDirs），写入在本管理器按清单顺序
+   * 逐层 `setDirRule`（缺省字段即默认启用）。
    */
     async ensureDirRulesForNewPath(ctx: OverflowSinkContext, dirPath: string): Promise<void> {
         if (ctx.workplace == null || ctx.workplaceRootPath == null || dirPath === "/") {
@@ -193,11 +193,17 @@ export const OverflowSink = {
                 chain.push(current);
             }
             const existing = new Set((await ctx.workplace.listDirRules(ctx.workplaceRootPath)).map((rule) => rule.dirPath));
-            const workplace = ctx.workplace;
-            const workplaceRootPath = ctx.workplaceRootPath;
-            const backfilled = await ImportDirRules.backfillMissing(chain, existing, (ruleDirPath) => workplace.setDirRule(workplaceRootPath, { dirPath: ruleDirPath }));
-            if (!backfilled.ok) {
-                log.debug(`补目录规则失败（${dirPath}）`, { error: backfilled.error });
+            const missing = ImportDirRules.missingDirs(chain, existing);
+            if (!missing.ok) {
+                log.debug(`补目录规则失败（${dirPath}）`, { error: missing.error });
+                return;
+            }
+            for (const ruleDirPath of missing.value) {
+                const written = await ctx.workplace.setDirRule(ctx.workplaceRootPath, { dirPath: ruleDirPath });
+                if (!written.ok) {
+                    log.debug(`补目录规则失败（${dirPath}）`, { error: written.error });
+                    return;
+                }
             }
         } catch (error) {
             // 吞错但不无声：文件/目录已落盘，补规则失败不阻断主流程。

@@ -391,8 +391,8 @@ describe("handleCompactionManual", () => {
         });
 
         // L1 冷 + 无 API 基线：显式暖机若还在，它必须在这里写热 L1 并推送。
-        sessionApiPromptTokenCache.clearAll();
-        promptWholeCache.clearForTests();
+        sessionApiPromptTokenCache().clearAll();
+        promptWholeCache().clearForTests();
 
         const pushed: PromptChatTokenUpdatedPayload[] = [];
         PromptChatTokenUpdatedForwarder.setTarget(

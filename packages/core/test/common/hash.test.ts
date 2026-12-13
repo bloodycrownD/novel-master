@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Hash  } from "../../src/api/common/hash.js";
-import {  TokenChunkCache  } from "../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import {  TokenChunkCache  } from "../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 
 describe("common/hash · Hash.fnv1aHex16", () => {
     it("恒 16 位小写 hex，确定性", () => {

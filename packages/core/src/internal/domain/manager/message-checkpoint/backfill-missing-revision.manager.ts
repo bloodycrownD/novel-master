@@ -9,36 +9,57 @@
  * @module domain/manager/message-checkpoint/backfill-missing-revision
  */
 
-import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { VfsRevisionRepository } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
-/** `BackfillMissingRevision.backfillIfNeeded` 参数：依赖（repo/contentStore）与回补定位（路径/版本）同对象。 */
+/** `BackfillMissingRevision.backfillIfNeeded` 参数：回补定位（路径/版本）。 */
 export type BackfillRevisionParams = {
-    readonly revisionRepo: VfsRevisionRepository;
-    readonly entryRepo: VfsEntryRepository;
-    /** 可选 content store：共享 blob 回补前执行 ensureBlob。 */
-    readonly contentStore?: VfsContentStore;
     readonly logicalPath: string;
     readonly targetVersion: number;
 };
 
 /** checkpoint 缺失 revision 回补（原 BackfillMissingRevision 对象字面量补成类，登记内部行 backfillMissingRevision——对象装配拍板②）。 */
 export class BackfillMissingRevision {
+    /** 事务外取件通道（公开形态经内部行 repos 按根连接取仓储）。 */
+    private get repos() { return CoreInternal.get("repos"); }
+
     /**
    * checkpoint 目标 revision 缺失时，用 live head 追加 placeholder 行，使 restore 可继续。
    *
    * @returns Result.ok 是否写入了回补行
    * @remarks 不 bump live entry 版本，仅补历史 revision 行；只落 content_hash，不 put 明文副本。
-   *   参数对象里的仓储由调用方用事务回调给的 tx 现造传入（外层根连接在事务持锁期间不可用），
-   *   形参保留不收成取值属性。
+   *   事务写法定稿（同一段逻辑事务内外都要用）：公开形态经内部行 repos 按根连接取件，
+   *   事务内调用走 {@link BackfillMissingRevision.backfillIfNeededInTransaction}——事务回调内
+   *   禁用根连接取件（外层根连接在事务持锁期间不可用，那是死锁不是报错），两者都委托给
+   *   {@link BackfillMissingRevision.backfillIfNeededVia}，仓储在方法体里经取件口按类取。
    * nm-style: keep-public — 「回补占位行」是独立语义单元：restore 链（restore-path.ts）
    * 与 backfill-baseline-checkpoints / 回滚重写共用同一回补不变量，内联会把回补口径拆散。
    */
     async backfillIfNeeded(p: BackfillRevisionParams): Promise<Result<boolean, AppError>> {
-        const { revisionRepo, entryRepo, contentStore, logicalPath, targetVersion } = p;
+        return this.backfillIfNeededVia(this.repos, p);
+    }
+
+    /**
+   * 事务内形态：rollback-flow 的 reconcile 循环在 execute 回调里调用，取件口只收回调给的那只。
+   * nm-style: keep-public — D.1 三方法形态定稿：公开形态（this.repos 取件）与事务内形态（tx 取件）并列，
+   * 各自委托同一私有 Via；内联会拆掉公开/事务两条取件通道。
+   */
+    @Transactional
+    async backfillIfNeededInTransaction(tx: TxRepositories, p: BackfillRevisionParams): Promise<Result<boolean, AppError>> {
+        return this.backfillIfNeededVia(tx, p);
+    }
+
+    @Transactional
+    private async backfillIfNeededVia(tx: TxRepositories, p: BackfillRevisionParams): Promise<Result<boolean, AppError>> {
+        const { logicalPath, targetVersion } = p;
+        const revisionRepo = tx.get(SqliteVfsRevisionRepository);
+        const entryRepo = tx.get(SqliteVfsEntryRepository);
 
         const exists = await revisionRepo.findMetaByPathAndVersion(logicalPath, targetVersion) != null;
         if (exists) {
@@ -53,8 +74,8 @@ export class BackfillMissingRevision {
             const hash = await entryRepo.findContentHash(logicalPath);
             if (!hash.ok) return Result.err(hash.error);
             const contentHash = hash.value;
-            if (contentHash != null && contentStore != null) {
-                await contentStore.ensureBlob(contentHash, null);
+            if (contentHash != null) {
+                await tx.get(SqliteVfsContentStore).ensureBlob(contentHash, null);
             }
             await revisionRepo.append({
                 version: targetVersion,

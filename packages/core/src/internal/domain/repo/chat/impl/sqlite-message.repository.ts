@@ -8,7 +8,7 @@ import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { Coerce } from "@/api/common/coerce.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";

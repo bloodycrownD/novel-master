@@ -6,16 +6,16 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/component/compaction-conditions/token-ratio-trigger.js";
-import type { TokenRatioTriggerOptions } from "../../src/internal/domain/component/compaction-conditions/token-ratio-trigger.js";
-import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import {  TokenRatioConditionTrigger  } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
+import type { TokenRatioTriggerOptions } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
+const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
+import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { ProviderModelService } from "../../src/api/service/provider/port/provider-model.port.js";
 import {  chunkCountingFakeFactory  } from "../helpers/mount-tokenizer-registry-for-tests.js";
@@ -28,8 +28,7 @@ import type { CompactionEvaluationContext } from "../../src/internal/domain/mode
 
 function systemOnlyEvaluation(
     systemContent: string,
-    sessionId = "sess-token-ratio",
-    sessionKkv: SessionKkvService = createMemorySessionKkv()
+    sessionId = "sess-token-ratio"
 ) {
     const layout: AgentPromptLayout = {
         system: systemContent,
@@ -49,7 +48,6 @@ function systemOnlyEvaluation(
         promptInput: { system: systemContent, messages: [] },
         layout,
         ctx,
-        sessionKkv,
     };
 }
 
@@ -77,13 +75,16 @@ function seedKkvEntry(
  * 假 providerModels 行注入（管理器只消费 getContextWindow / getTokenCounterMode
  * 两个读口），用量读口走真 promptTokenUsage 常驻行（读数源都是进程内假件：
  * memory KKV / 热层缓存 / 挂载的家族注册中心，不触 conn）。
+ * repo-as-parameter 归位后 sessionKkv 不再经评估入参递进——用量读口经内部行
+ * sessionKkv 自取，本助手把调用方给的（或缺省新建的）memory KKV 登记成该行。
  */
-function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken" }): TokenRatioConditionTrigger {
+function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken"; sessionKkv?: SessionKkvService }): TokenRatioConditionTrigger {
     freshCore({} as TdbcConnection);
     registerInternalRow("providerModels", {
         getContextWindow: async () => Result.ok(options?.contextWindow ?? 100_000),
         getTokenCounterMode: async () => Result.ok(options?.tokenCounterMode ?? "auto"),
     } as unknown as ProviderModelService);
+    registerInternalRow("sessionKkv", options?.sessionKkv ?? createMemorySessionKkv());
     return new TokenRatioConditionTrigger({
         tokenRatio: options?.tokenRatio ?? 0.8,
         ...(options?.heuristicSafetyFactor != null ? { heuristicSafetyFactor: options.heuristicSafetyFactor } : {}),
@@ -164,25 +165,24 @@ describe("TokenRatioConditionTrigger", () => {
         const bandText = "中".repeat(45_122);
         const evaluation = systemOnlyEvaluation(
             bandText,
-            "sess-heuristic-factor",
-            sessionKkv
+            "sess-heuristic-factor"
         );
 
         // contextWindow=100000、tokenRatio=0.8：精确阈值=80000，估算档默认阈值=68000。
         assert.equal(
-            (await makeTrigger().shouldTrigger(session, evaluation)).value,
+            (await makeTrigger({ sessionKkv }).shouldTrigger(session, evaluation)).value,
             true,
             "估算档（estimated:true）必须走保守阈值"
         );
         // safetyFactor=1 时退化回精确阈值，不再提前触发。
-        assert.equal((await makeTrigger({ heuristicSafetyFactor: 1 }).shouldTrigger(session, evaluation)).value, false);
+        assert.equal((await makeTrigger({ heuristicSafetyFactor: 1, sessionKkv }).shouldTrigger(session, evaluation)).value, false);
 
         // 对照：同数值走 api 精确档（estimated:false）不乘系数 → 不触发。
         await seedKkvEntry(sessionKkv, "sess-heuristic-factor", 75_000);
         assert.equal(
-            (await makeTrigger().shouldTrigger(session, evaluation)).value,
+            (await makeTrigger({ sessionKkv }).shouldTrigger(session, evaluation)).value,
             false,
-            "api 基线命中时不乘保守系数",
+            "api 基线命中时不乘保守系数"
         );
     });
 
@@ -191,8 +191,7 @@ describe("TokenRatioConditionTrigger", () => {
         const session = new InMemoryAgentSession();
         const evaluation = systemOnlyEvaluation(
             "(tiny)",
-            "sess-api-no-factor",
-            sessionKkv
+            "sess-api-no-factor"
         );
 
         // 75_000 落在「估算保守阈值 68_000 之上、精确阈值 80_000 之下」：
@@ -201,7 +200,7 @@ describe("TokenRatioConditionTrigger", () => {
         await seedKkvEntry(sessionKkv, "sess-api-no-factor", 75_000);
         sessionApiPromptTokenCache.clearAll();
 
-        assert.equal((await makeTrigger().shouldTrigger(session, evaluation)).value, false);
+        assert.equal((await makeTrigger({ sessionKkv }).shouldTrigger(session, evaluation)).value, false);
     });
 
     it("KKV 命中（跨重启）：进程内热层空时仍按 API 值判定", async () => {
@@ -209,8 +208,7 @@ describe("TokenRatioConditionTrigger", () => {
         const session = new InMemoryAgentSession();
         const evaluation = systemOnlyEvaluation(
             "(tiny)",
-            "sess-kkv-hit",
-            sessionKkv
+            "sess-kkv-hit"
         );
 
         // 上一轮 completed run 落库的 API 值：threshold = floor(100_000×0.8)=80_000，
@@ -218,7 +216,7 @@ describe("TokenRatioConditionTrigger", () => {
         await seedKkvEntry(sessionKkv, "sess-kkv-hit", 85_001);
         sessionApiPromptTokenCache.clearAll(); // 模拟重启：只留 KKV
 
-        assert.equal((await makeTrigger().shouldTrigger(session, evaluation)).value, true);
+        assert.equal((await makeTrigger({ sessionKkv }).shouldTrigger(session, evaluation)).value, true);
     });
 
     it("指纹不符（KKV 值属于别的模型）→ 当 miss 走本地估算", async () => {
@@ -226,8 +224,7 @@ describe("TokenRatioConditionTrigger", () => {
         const session = new InMemoryAgentSession();
         const evaluation = systemOnlyEvaluation(
             "(tiny)",
-            "sess-fingerprint-miss",
-            sessionKkv
+            "sess-fingerprint-miss"
         );
 
         await sessionKkv.set(
@@ -243,7 +240,7 @@ describe("TokenRatioConditionTrigger", () => {
         sessionApiPromptTokenCache.clearAll();
 
         // 不采用 99_999（否则必触发）；本地估算 + 估算安全系数下也不会触发。
-        assert.equal((await makeTrigger().shouldTrigger(session, evaluation)).value, false);
+        assert.equal((await makeTrigger({ sessionKkv }).shouldTrigger(session, evaluation)).value, false);
     });
 
     it("T-T9: 注入的读口返回非 completed（弃权/失败）→ 不触发、不抛错", async () => {
@@ -260,6 +257,7 @@ describe("TokenRatioConditionTrigger", () => {
         registerInternalRow("promptTokenUsage", {
             resolve: async () => ({ kind: "cancelled", reason: "user-stop" }),
         } as unknown as PromptUsageManager);
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
         const trigger = new TokenRatioConditionTrigger({ tokenRatio: 0.8 });
         assert.equal((await trigger.shouldTrigger(session, evaluation)).value, false, "压缩判定绝不为读数阻塞 run");
     });

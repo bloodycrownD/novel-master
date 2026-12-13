@@ -32,8 +32,8 @@ export function TrustedHtml({html, className, ...rest}: TrustedHtmlProps) {
  * namespace 名偏离文件名（TrustedHtml）：文件名与组件名冲突，按内容主体
  * （信任 HTML 的 DOM 写入面）起名。
  */
-export namespace TrustedHtmlWriter {
-    export function apply(el: Element, html: string): void {
+export const TrustedHtmlWriter = {
+    apply(el: Element, html: string): void {
         el.innerHTML = html;
-    }
-}
+    },
+} as const;

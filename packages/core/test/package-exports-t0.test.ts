@@ -78,7 +78,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "model/search", "model/session-kkv", "model/session-run-state", "model/settings",
             "model/skills", "model/smart-sort-rule", "model/tokenizer", "model/vfs",
             "model/workplace", "model/abort", "model/backup",
-            // driver-system 一轮：sksp-node 桶并进 driver-kit/sksp-node、llm-protocol 桶随服务
+            // driver-system 一轮：sksp-node 桶并进 driver/driver-kit/sksp-node、llm-protocol 桶随服务
             // 归位退役（两桶「import 必须失败」由 package-exports/exports-resolve-api 的
             // removedKeys 守），transport 为新桶——五个驱动桶与 public-subpath-allowlist 同源。
             "driver/tdbc", "driver/nmtp", "driver/sksp", "driver/transport", "driver/cloud-sync",

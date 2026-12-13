@@ -98,12 +98,12 @@ export const DOCK_PADDING_BASE = 8;
  * 的自判问题，但传参形态保持与 composerState.keyboardUp 同源。
  * nm-style: keep-local — dock 对照面与 web `resolveDockBottomPadding` 逐字同构、以 T-NC10 对账，内联进组件会丢掉 RN⇄web 单源。
  */
-export namespace DockStyle {
+export const DockStyle = {
     // nm-style: keep-local — dock 对照面与 web `resolveDockBottomPadding` 逐字同构、以 T-NC10 对账，内联进组件会丢掉 RN⇄web 单源。
-    export function resolveDockBottomPadding(keyboardUp: boolean, safeAreaBottom: number, base: number = DOCK_PADDING_BASE): number {
+    resolveDockBottomPadding: (keyboardUp: boolean, safeAreaBottom: number, base: number = DOCK_PADDING_BASE): number => {
         return keyboardUp ? 0 : Math.max(base, safeAreaBottom);
-    }
-}
+    },
+} as const;
 
 /**
  * dock 容器与 toolbar 段（退役前 `ChatComposer.tsx` styles 逐项迁入）：

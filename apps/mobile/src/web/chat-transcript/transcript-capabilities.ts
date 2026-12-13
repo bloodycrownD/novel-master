@@ -41,13 +41,13 @@ export const TRANSCRIPT_CAPABILITIES: readonly string[] = [
     TRANSCRIPT_CAPABILITY_STREAM_PROJECTION,
 ];
 
-export namespace TranscriptCapabilities {
+export const TranscriptCapabilities = {
     /**
    * 能力清单判定：缺省 / 非数组 / 未命中一律视为未声明。
    * 用显式循环而非 Array.prototype.includes，避免老 WebView 内核差异。
    */
     // prettier-ignore
-    export function include(caps: readonly string[] | undefined | null, target: string): boolean {
+    include: (caps: readonly string[] | undefined | null, target: string): boolean => {
         if (!caps) {
             return false;
         }
@@ -57,5 +57,5 @@ export namespace TranscriptCapabilities {
             }
         }
         return false;
-    }
-}
+    },
+} as const;

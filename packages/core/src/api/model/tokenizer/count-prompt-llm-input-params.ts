@@ -3,7 +3,6 @@ import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-conte
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { TokenizerRegistry } from "@/api/driver/nmtp.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 
 export interface CountPromptLlmInputParams {
     readonly layout: AgentPromptLayout;
@@ -11,8 +10,12 @@ export interface CountPromptLlmInputParams {
     readonly savedModelId: string;
     readonly registry: typeof TokenizerRegistry;
     readonly tokenizerOverride?: TokenizerOverride;
-    /** When set, resolves vendor model id via {@link findById}. */
-    readonly savedModels?: Pick<SavedModelRepository, "findById">;
+    /**
+   * 上游装配语义旗标：true = 按 savedModelId 经 savedModel 仓储（`findById`，计数编排经取值
+   * 属性现取）解析 vendor model id；缺省 false = 跳过解析、savedModelId 原样作 vendor 身份
+   * （压缩评估路径既有口径——恒取仓储会改这些路径的 L1 scope 与家族路由，计数口径不许变）。
+   */
+    readonly resolveVendorModelId?: boolean;
     /**
    * 本次请求随提示词一起发出的 tools 定义（可选）。
    *

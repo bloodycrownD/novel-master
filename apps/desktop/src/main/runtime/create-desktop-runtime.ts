@@ -8,7 +8,6 @@ import { SimpleEventBus } from "@novel-master/core/common";
 import { ObjectStorageRegistry } from "@novel-master/core/driver/cloud-sync";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { CoreServices, createEnvSecretStore, resolvePlatformDriverName } from "@novel-master/core/registry";
-import { type McpRequestFn } from "@novel-master/core/service/mcp";
 import { DesktopDb, DesktopDbPath, type DesktopNovelMasterRuntime } from "./desktop-runtime-singleton.js";
 import { DesktopCloudSyncIo, type DesktopCloudSyncSeams } from "../services/cloud-sync.service.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
@@ -37,18 +36,6 @@ export const DesktopRuntimeFactory = {
         // env 段开关状态由启动函数承担（装 = 实例，停用 = undefined）。
         const envStore = createEnvSecretStore(process.env.NM_SKSP_DISABLE_ENV === "1");
 
-        // 桌面请求函数：Node 22 全局 fetch → McpRequestFn（响应头收全头小写表、
-        // bodyText 完整读回——「原文透出」只在 transport 能看到 raw body 时成立）。
-        // 超时由连接管理器按各 server timeoutMs 造 signal 透传（request.signal），
-        // 适配器本身不按预算选建，requestFnFor 恒返回同一函数。
-        const mcpRequestFn: McpRequestFn = async (request) => {
-            const response = await fetch(request.url, { method: request.method, headers: { ...request.headers }, body: request.body, signal: request.signal ?? null });
-            const headers: Record<string, string> = {};
-            response.headers.forEach((value, key) => {
-                headers[key.toLowerCase()] = value;
-            });
-            return { status: response.status, headers, bodyText: await response.text() };
-        };
         // 事件总线由本端创建（裁决⑧），作条目装入，核心行表不造它。
         const eventBus = new SimpleEventBus();
 
@@ -60,7 +47,23 @@ export const DesktopRuntimeFactory = {
         // 给消息仓储。agentTurnExtras 的两个值是 secretStore / agentStreamRegistry
         // 行实例，行构造依赖 skspDb / skspEnv 条目已在——同一 install 实参里 get
         // 取不到（条目尚未就位），所以在 install 之后经 register 补登已造好的实例。
-        CoreServices.install({ conn, eventBus, requestFnFor: () => mcpRequestFn, yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)), skspDb: dbStore, skspEnv: envStore });
+        // 桌面请求函数：Node 22 全局 fetch → McpRequestFn（响应头收全头小写表、
+        // bodyText 完整读回——「原文透出」只在 transport 能看到 raw body 时成立）。
+        // 超时由连接管理器按各 server timeoutMs 造 signal 透传（request.signal），
+        // 适配器本身不按预算选建，requestFnFor 恒返回这一份 fetch 适配函数。
+        CoreServices.install({
+            conn,
+            eventBus,
+            requestFnFor: () => async (request) => {
+                const response = await fetch(request.url, { method: request.method, headers: { ...request.headers }, body: request.body, signal: request.signal ?? null });
+                const headers: Record<string, string> = {};
+                response.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
+                return { status: response.status, headers, bodyText: await response.text() };
+            },
+            yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)),
+            skspDb: dbStore,
+            skspEnv: envStore,
+        });
         CoreServices.register("agentTurnExtras", { secretStore: CoreServices.get("secretStore"), streamRegistry: CoreServices.get("agentStreamRegistry") });
         const secretStore = CoreServices.get("secretStore");
 

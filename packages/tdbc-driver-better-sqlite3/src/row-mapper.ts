@@ -4,34 +4,22 @@
  * @module tdbc-driver-better-sqlite3/row-mapper
  */
 
-import type { Row, SqlValue } from "@novel-master/core/driver/tdbc";
+import type { Row } from "@novel-master/core/driver/tdbc";
 
-function mapValue(value: unknown): SqlValue {
-    if (value === null || value === undefined) {
-        return null;
-    }
-    if (
-        typeof value === "number" ||
-        typeof value === "string" ||
-        typeof value === "bigint"
-    ) {
-        return value;
-    }
-    if (value instanceof Uint8Array) {
-        return value;
-    }
-    if (Buffer.isBuffer(value)) {
-        return new Uint8Array(value);
-    }
-    return String(value);
-}
-
-/** Converts a driver row record to a TDBC row. */
+/** 单值映射判据已内联进 map 循环（唯一引用处）：null/undefined → null；number/string/bigint/Uint8Array 原样；Buffer 转 Uint8Array；其余 String()。 */
 export const RowMapper = {
     map: (record: Record<string, unknown>): Row => {
         const row: Row = {};
         for (const [key, value] of Object.entries(record)) {
-            row[key] = mapValue(value);
+            if (value === null || value === undefined) {
+                row[key] = null;
+                continue;
+            }
+            if (typeof value === "number" || typeof value === "string" || typeof value === "bigint" || value instanceof Uint8Array) {
+                row[key] = value;
+                continue;
+            }
+            row[key] = Buffer.isBuffer(value) ? new Uint8Array(value) : String(value);
         }
         return row;
     },

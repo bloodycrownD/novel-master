@@ -17,33 +17,30 @@ export type AnnotateRenderMark = {
     readonly renderEnd: number;
 };
 
-/** 划词批注运行时状态（模块内 holder，对象管理）。 */
-const annotateRuntime = {
+export class Annotate {
     /** 是否启用（RN menuItems 开关；关掉时同步销毁 Recogito）。 */
-    enabled: false,
+    private static enabled = false;
     /** 宿主下发的已确认批注渲染标记。 */
-    marks: [] as AnnotateRenderMark[],
+    private static marks: AnnotateRenderMark[] = [];
     // createTextAnnotator 工厂返回 TextAnnotationLike 形态（未 revive 的注解），字段类型与之对齐
     /** Recogito 实例（null = 未建）。 */
-    instance: null as TextAnnotator<TextAnnotationLike, TextAnnotationLike> | null,
-};
-/** 已由宿主确认并投影的 draft id；用于 selectionChanged 打开详情。 */
-const knownDraftIds = new Set<string>();
+    private static instance: TextAnnotator<TextAnnotationLike, TextAnnotationLike> | null = null;
+    /** 已由宿主确认并投影的 draft id；用于 selectionChanged 打开详情。 */
+    private static readonly knownDraftIds = new Set<string>();
 
-export namespace Annotate {
-    export function setEnabled(enabled: boolean): void {
-        annotateRuntime.enabled = enabled === true;
-        if (!annotateRuntime.enabled) {
-            destroy();
+    static setEnabled(enabled: boolean): void {
+        Annotate.enabled = enabled === true;
+        if (!Annotate.enabled) {
+            Annotate.destroy();
             return;
         }
-        ensureAnnotator();
-        applyAnnotationsToAnnotator();
+        Annotate.ensureAnnotator();
+        Annotate.applyAnnotationsToAnnotator();
     }
 
-    export function setAnnotations(next: readonly AnnotateRenderMark[]): void {
+    static setAnnotations(next: readonly AnnotateRenderMark[]): void {
         if (Array.isArray(next)) {
-            annotateRuntime.marks = next
+            Annotate.marks = next
                 .map(a => ({
                     id: String(a.id ?? ''),
                     originalText: String(a.originalText ?? ''),
@@ -52,51 +49,51 @@ export namespace Annotate {
                 }))
                 .filter(a => a.id.length > 0 && Number.isFinite(a.renderStart) && Number.isFinite(a.renderEnd) && a.renderStart >= 0 && a.renderEnd > a.renderStart);
         } else {
-            annotateRuntime.marks = [];
+            Annotate.marks = [];
         }
-        knownDraftIds.clear();
-        for (const a of annotateRuntime.marks) {
-            knownDraftIds.add(a.id);
+        Annotate.knownDraftIds.clear();
+        for (const a of Annotate.marks) {
+            Annotate.knownDraftIds.add(a.id);
         }
-        if (!annotateRuntime.enabled) {
-            destroy();
+        if (!Annotate.enabled) {
+            Annotate.destroy();
             return;
         }
-        ensureAnnotator();
-        applyAnnotationsToAnnotator();
+        Annotate.ensureAnnotator();
+        Annotate.applyAnnotationsToAnnotator();
     }
 
     /**
    * setDocument 渲染后：重建 Recogito（DOM 已换）。
    * 由 main 的 documentViewSlot.register 回调在 Preact render 之后调用。
    */
-    export function refreshAfterDocument(): void {
-        destroy();
-        if (!annotateRuntime.enabled) {
+    static refreshAfterDocument(): void {
+        Annotate.destroy();
+        if (!Annotate.enabled) {
             return;
         }
-        ensureAnnotator();
-        applyAnnotationsToAnnotator();
+        Annotate.ensureAnnotator();
+        Annotate.applyAnnotationsToAnnotator();
     }
 
-    export function destroy(): void {
-        if (annotateRuntime.instance) {
+    static destroy(): void {
+        if (Annotate.instance) {
             try {
-                annotateRuntime.instance.destroy();
+                Annotate.instance.destroy();
             } catch {
                 // ignore
             }
-            annotateRuntime.instance = null;
+            Annotate.instance = null;
         }
     }
 
     /** 生命周期：挂 inject 采集桥；Recogito 在 ensureAnnotator 时挂到 .doc-body。 */
-    export function bindUi(): void {
+    static bindUi(): void {
         AnnotateCollect.bindBridge();
     }
 
-    function ensureAnnotator(): void {
-        if (annotateRuntime.instance) {
+    private static ensureAnnotator(): void {
+        if (Annotate.instance) {
             return;
         }
         const body = document.querySelector('.doc-body');
@@ -115,27 +112,27 @@ export namespace Annotate {
                 underlineOffset: 1,
             },
         });
-        anno.on('selectionChanged', onSelectionChanged);
-        annotateRuntime.instance = anno;
+        anno.on('selectionChanged', Annotate.onSelectionChanged);
+        Annotate.instance = anno;
     }
 
-    function applyAnnotationsToAnnotator(): void {
-        if (!annotateRuntime.instance) {
+    private static applyAnnotationsToAnnotator(): void {
+        if (!Annotate.instance) {
             return;
         }
-        const list = AnnotateRecogitoMap.draftsToAnnotations(annotateRuntime.marks) as RecogitoTextAnnotation[];
+        const list = AnnotateRecogitoMap.draftsToAnnotations(Annotate.marks) as RecogitoTextAnnotation[];
         // Recogito setAnnotations 接受 TextAnnotation[]；映射形状与库一致
-        annotateRuntime.instance.setAnnotations(list as Parameters<TextAnnotator['setAnnotations']>[0]);
+        Annotate.instance.setAnnotations(list as Parameters<TextAnnotator['setAnnotations']>[0]);
     }
 
-    function onSelectionChanged(selected: unknown): void {
+    private static onSelectionChanged(selected: unknown): void {
         if (!Array.isArray(selected) || selected.length === 0) {
             return;
         }
         const ids: string[] = [];
         for (const item of selected) {
             const id = String((item as {id?: string})?.id ?? '');
-            if (id.length > 0 && knownDraftIds.has(id)) {
+            if (id.length > 0 && Annotate.knownDraftIds.has(id)) {
                 ids.push(id);
             }
         }
@@ -145,16 +142,16 @@ export namespace Annotate {
         post('annotateOpen', {ids});
         // 立刻取消选中：否则同一批注二次点击不触发 selectionChanged，体感卡死/极慢
         try {
-            annotateRuntime.instance?.cancelSelected();
+            Annotate.instance?.cancelSelected();
         } catch {
             // ignore
         }
     }
 
     /** 宿主关弹窗时清选中，避免残留选中态拖慢下一次点击。 */
-    export function clearSelection(): void {
+    static clearSelection(): void {
         try {
-            annotateRuntime.instance?.cancelSelected();
+            Annotate.instance?.cancelSelected();
         } catch {
             // ignore
         }

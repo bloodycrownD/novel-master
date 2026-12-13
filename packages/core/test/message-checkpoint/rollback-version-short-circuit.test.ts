@@ -76,8 +76,14 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             deleteByVersions: async () => undefined,
             deleteUnderPrefix: async () => undefined,
         };
+        // 测试接缝收成仓储类（D.2 测试钩子形态）：构造只收连接，返回上面的计数假件。
+        const revisionRepoClass = class {
+            constructor(_conn: never) {
+                return revisionRepo;
+            }
+        } as never;
 
-        const missing = unwrap(await new MissingRevisions().findPointers({ revisionRepo }, { targetTree: new Map([["/a.md", 1]]), pathsToReconcile: ["/a.md"] }));
+        const missing = unwrap(await new MissingRevisions().findPointers({ targetTree: new Map([["/a.md", 1]]), pathsToReconcile: ["/a.md"], revisionRepoClass }));
 
         assert.deepEqual(missing, []);
         assert.equal(batchCalls, 1);
@@ -124,10 +130,17 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             revisionMetaByKey: new Map([["/hash-same.md:1", { status: "active", contentHash: "same-hash" }]]),
             liveHashByPath: new Map([["/hash-same.md", "same-hash"]]),
         };
-        // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
-        const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
+        // prefetch 命中时零逐条查询：取件口假件按类发上面的计数假仓储（被调即计数，
+        // 短路仍应零调用）；其余类被取即炸——短路路径不应触碰事务仓储。
+        const tx = {
+            get: (ctor: unknown) => {
+                if (ctor === SqliteVfsRevisionRepository) return revisionRepo;
+                if (ctor === SqliteVfsEntryRepository) return entryRepo;
+                throw new Error("短路路径不应触碰事务仓储");
+            },
+        } as never;
 
-        const result = await new RestorePathOps().restoreToRevision(tx, { vfs, revisionRepo, entryRepo }, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
+        const result = await new RestorePathOps().restoreToRevision(tx, vfs, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -165,10 +178,16 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             },
         };
         const liveHeadByPath = new Map([["/same.md", 2]]);
-        // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
-        const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
+        // 短路路径不触碰仓储取件口：同 version 命中应在取件前返回——取件口假件按类发
+        // 上面的计数假仓储（被调即计数），其余类被取即炸。
+        const tx = {
+            get: (ctor: unknown) => {
+                if (ctor === SqliteVfsRevisionRepository) return revisionRepo;
+                throw new Error("短路路径不应触碰事务仓储");
+            },
+        } as never;
 
-        const result = await new RestorePathOps().restoreToRevision(tx, { vfs, revisionRepo }, { logicalPath: "/same.md", version: 2, liveHeadByPath });
+        const result = await new RestorePathOps().restoreToRevision(tx, vfs, { logicalPath: "/same.md", version: 2, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -212,10 +231,17 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         } as never;
         // live head 高于锚点（T-RB1），但正文 hash 已与目标 revision 一致
         const liveHeadByPath = new Map([["/hash-same.md", 3]]);
-        // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
-        const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
+        // hash 短路要点查 meta 与 live hash：取件口假件按类发上面的计数假仓储（非零
+        // 调用由计数断言抓住），其余类被取即炸。
+        const tx = {
+            get: (ctor: unknown) => {
+                if (ctor === SqliteVfsRevisionRepository) return revisionRepo;
+                if (ctor === SqliteVfsEntryRepository) return entryRepo;
+                throw new Error("短路路径不应触碰事务仓储");
+            },
+        } as never;
 
-        const result = await new RestorePathOps().restoreToRevision(tx, { vfs, revisionRepo, entryRepo }, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
+        const result = await new RestorePathOps().restoreToRevision(tx, vfs, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -238,11 +264,11 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         await svfs.write(notePath, "tail");
         const liveHeadByPath = new Map([[notePath, unwrap(await svfs.read(notePath)).version]]);
 
-        // 事务写法定稿：restore 链在事务回调内跑，deps（vfs / 仓储）一律回调取件口现造
-        //（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
+        // 事务写法定稿：restore 链在事务回调内跑，仓储在其方法体里经回调取件口 tx.get
+        // 现造（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
         const outcome = await CoreInternal.get("repos").execute(async (tx) => {
             const txVfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
-            const r = await new RestorePathOps().restoreToRevision(tx, { vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository) }, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
+            const r = await new RestorePathOps().restoreToRevision(tx, txVfs, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };
         });
 

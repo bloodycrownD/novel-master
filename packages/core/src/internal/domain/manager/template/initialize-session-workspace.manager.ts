@@ -6,10 +6,7 @@
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
-import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -39,24 +36,19 @@ export class SessionWorkspaceInit {
             const sessionRoot = VfsRoots.sessionRoot(projectId, sessionId);
             await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(sessionRoot, Path.subtreeRangeEnd(sessionRoot));
         }
-        const vfs = tx.get(SqliteVfsEntryRepository);
-        const revisions = tx.get(SqliteVfsRevisionRepository);
         const worktree = tx.get(SqliteWorkplaceRepository);
         const fromRoot = VfsRoots.projectWorkplace(projectId);
         const toRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         // 统一路径模型：同树前缀替换，规则表同树前缀复制
-        // （同构目录两侧行路径形状一致）。
-        await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
-            revisions,
-            contentStore: tx.get(SqliteVfsContentStore),
-        });
+        // （同构目录两侧行路径形状一致）。树拷贝取内部行 vfsTreeCopy，仓储在方法体内经取件口取。
+        await CoreInternal.get("vfsTreeCopy").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
         // 目录行建树：replaceSubtree 的 deletePrefix
         // 会抹掉 to 前缀行（含子树根自身）、copyTree 的目录段跳过源根自身——项目
         // workplace / 会话根 / 会话 workplace 的行在替换之后补齐（ensureDir 含父链：
         // /projects/{pid} 与 sessions 层随链建出；已有行跳过，pull 重入幂等）。
         // 不补则新装库建项目/会话后文件面板逐级导航 NOT_FOUND（spec §3.1 各级真实目录行）。
         for (const root of [fromRoot, toRoot]) {
-            const ensured = await ParentDirs.ensureDir(vfs, root);
+            const ensured = await CoreInternal.get("parentDirs").ensureDirInTransaction(tx, root);
             // nm-throw: keep — 本函数是事务回调（session.service 事务内调用），契约
             // 返回 void：失败抛出即整个事务回滚（与 replaceSubtree 同款边界形态），
             // Result 无消费通道。

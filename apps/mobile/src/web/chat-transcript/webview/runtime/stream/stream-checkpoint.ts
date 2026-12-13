@@ -6,7 +6,7 @@
  */
 import type {StreamCheckpoint as StreamCheckpointT} from '../state/state';
 
-export type {StreamCheckpoint} from '../state/state';
+export type StreamCheckpoint = StreamCheckpointT;
 
 type Cp = StreamCheckpointT | null;
 
@@ -14,11 +14,11 @@ type Cp = StreamCheckpointT | null;
 type Decision = 'apply' | 'ignore' | 'resync';
 
 /**
- * 类型与 namespace 同名共存（p24 先例）：`StreamCheckpoint` 既是 state 的
- * 检查点类型（上方 re-export），也是本文件的纯函数 namespace——对象常量形态
- * 与同名类型 re-export 会撞 TS2323，故本文件用 `namespace` 关键字形态。
+ * 类型与函数对象同名共存：`StreamCheckpoint` 既是 state 的检查点类型（上方
+ * 本地别名导出），也是本文件的纯函数对象——同名 re-export 形态与对象常量会撞
+ * TS2323（p24 实测），故类型用 `export type StreamCheckpoint = ...` 别名导出。
  */
-export namespace StreamCheckpoint {
+export const StreamCheckpoint = {
     /**
    * delta 判定表：
    * - 无检查点 → resync（还没有基线，等快照）；
@@ -32,14 +32,14 @@ export namespace StreamCheckpoint {
    * 表驱动直测（判定表/merge 四象限）；生产各 1 个调用点（stream.ts /
    * snapshot.ts），撤导出会让一致性与测试双面失守。
    */
-    export const decide = (cp: Cp, id: string, seq: number): Decision => {
+    decide: (cp: Cp, id: string, seq: number): Decision => {
         if (cp == null) return 'resync';
         if (cp.id !== id) return 'resync';
         if (cp.status === 'finished') return 'ignore';
         if (seq <= cp.seq) return 'ignore';
         if (seq === cp.seq + 1) return 'apply';
         return 'resync';
-    };
+    },
 
     /**
    * 检查点合并（只在未命中 rewind 时调用）：
@@ -52,7 +52,7 @@ export namespace StreamCheckpoint {
    * 表驱动直测（判定表/merge 四象限）；生产各 1 个调用点（stream.ts /
    * snapshot.ts），撤导出会让一致性与测试双面失守。
    */
-    export const merge = (local: Cp, incoming: Cp): Cp => {
+    merge: (local: Cp, incoming: Cp): Cp => {
         if (incoming == null) return null;
         if (local == null) return incoming;
         if (local.id !== incoming.id) return incoming;
@@ -64,5 +64,5 @@ export namespace StreamCheckpoint {
                     ? 'finished'
                     : 'streaming',
         };
-    };
-}
+    },
+} as const;

@@ -24,12 +24,9 @@ import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import type { SessionRepository } from "@/internal/domain/repo/chat/port/session.port.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 
@@ -54,6 +51,9 @@ export class SessionCopyOps {
 
     private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
 
+    /** 树拷贝（内部行 vfsTreeCopy，取件口参数化）。 */
+    private get vfsTreeCopy(): VfsTreeCopy { return CoreInternal.get("vfsTreeCopy"); }
+
     /**
      * 清单个会话的数据（**不含** chat_session 行）：messages / session-fs / kkv /
      * run_state / VFS 前缀 / workplace 会话 scope。
@@ -68,6 +68,22 @@ export class SessionCopyOps {
         // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
         // 放在五步之后：五步所触仓储均不读 session_run_state，同事务内调换等价。
         await tx.get(SqliteSessionRunStateRepository).deleteBySession(session.id);
+    }
+
+    /** 复查谓词（原闭包折回类内）：来源在用 = 行存在且未标记删除。取件口参数化——事务外传 repos 绑根连接、事务内传回调取件口。 */
+    @Transactional
+    private async sourceAliveVia(tx: TxRepositories, sourceId: string): Promise<boolean> {
+        if (sourceId == null) return false;
+        const sessions = tx.get(SqliteSessionRepository);
+        return await sessions.findById(sourceId) != null && !(await sessions.isDeleted(sourceId));
+    }
+
+    /** 复查谓词（原闭包折回类内）：占位就绪 = 行存在且仍在 copying（未被标记删除/硬删）。 */
+    @Transactional
+    private async placeholderCopyingVia(tx: TxRepositories, placeholder: ChatSession): Promise<boolean> {
+        const sessions = tx.get(SqliteSessionRepository);
+        const found = await sessions.findById(placeholder.id);
+        return found != null && found.copyStatus === "copying" && found.deletedAtMs == null;
     }
 
     /**
@@ -92,17 +108,9 @@ export class SessionCopyOps {
         for (const placeholder of tasks) {
             const sourceId = placeholder.copySourceSessionId;
             const boundarySeq = placeholder.copySourceSeq ?? 0;
-            // 来源在用 = 行存在且未标记删除；占位就绪 = 行存在且仍在 copying（未被标记删除/硬删）。
-            // 事务回调内禁止用根 conn（tdbc mutex 不可重入），复查一律走 tx 内仓储——
-            // 复查谓词按传入仓储参数化，事务外绑根连接、事务内绑 tx。
-            const sourceAliveVia = async (sessions: SessionRepository): Promise<boolean> => {
-                if (sourceId == null) return false;
-                return await sessions.findById(sourceId) != null && !(await sessions.isDeleted(sourceId));
-            };
-            const placeholderCopyingVia = async (sessions: SessionRepository): Promise<boolean> => {
-                const found = await sessions.findById(placeholder.id);
-                return found != null && found.copyStatus === "copying" && found.deletedAtMs == null;
-            };
+            // 来源在用 = 行存在且未标记删除；占位就绪 = 行存在且仍在 copying（未被标记删除/硬删），
+            // 谓词见类内 sourceAliveVia / placeholderCopyingVia（取件口参数化）。事务回调内
+            // 禁止用根 conn（tdbc mutex 不可重入），复查一律走 tx 内取件口——事务外绑根连接、事务内绑 tx。
             /** 步骤 1 / 复查失败的共同收尾：清残留；行还在则标记删除（不算复制失败）。 */
             const cancelPlaceholder = async (): Promise<void> => {
                 const purged = await repos.execute(async (tx) => {
@@ -122,7 +130,7 @@ export class SessionCopyOps {
             };
             try {
                 // 步骤 1：来源不在用 / 占位行已不存在 → 清占位残留；行还在则标记删除，任务结束。
-                if (sourceId == null || !(await sourceAliveVia(sessions)) || !(await placeholderCopyingVia(sessions))) {
+                if (sourceId == null || !(await this.sourceAliveVia(repos, sourceId)) || !(await this.placeholderCopyingVia(repos, placeholder))) {
                     await cancelPlaceholder();
                     continue;
                 }
@@ -140,7 +148,7 @@ export class SessionCopyOps {
                     // 统一路径模型：workplace 子树前缀复制（异步复制链；变更点 25：
                     // 会话 meta/ 不复制、不进 record）。回调内已知失败/中断写 Outcome
                     // 分支：execute 对非 completed 分支整体回滚并原样交还。
-                    const vfsCopied = await VfsTreeCopy.copyTree({ repo: tx.get(SqliteVfsEntryRepository), from: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, sourceId) }, to: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) }, contentStore: tx.get(SqliteVfsContentStore) });
+                    const vfsCopied = await this.vfsTreeCopy.copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, sourceId) }, to: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) } });
                     if (vfsCopied.kind === "failed") return { kind: "failed", error: vfsCopied.error };
                     if (vfsCopied.kind !== "completed") return vfsCopied;
                     const prepared = await this.forkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id });
@@ -162,8 +170,7 @@ export class SessionCopyOps {
                 for (let offset = 0; offset < sourceRead.value.length; offset += COPY_BATCH_SIZE) {
                     const batch = sourceRead.value.slice(offset, offset + COPY_BATCH_SIZE).map((msg) => ({ ...msg, id: Random.uuid(), sessionId: placeholder.id }));
                     const batchTx = await repos.execute(async (tx) => {
-                        const sessions = tx.get(SqliteSessionRepository);
-                        if (!(await sourceAliveVia(sessions)) || !(await placeholderCopyingVia(sessions))) {
+                        if (!(await this.sourceAliveVia(tx, sourceId)) || !(await this.placeholderCopyingVia(tx, placeholder))) {
                             // 复查发现来源/占位中途被删：写 failed 整体回滚（驱动事务边界
                             // 会把抛出物包成 TdbcError，外层 instanceof CopyCancelledError
                             // 与原形态一样判不中，终态同为占位标 failed）。

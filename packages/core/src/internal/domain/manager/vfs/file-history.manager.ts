@@ -25,7 +25,6 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { VfsRevisionHistoryEntry } from "../../model/vfs/vfs-revision.js";
-import { WriteWithRevision } from "./write-with-revision.manager.js";
 // 文件历史展示条目是对外数据契约，住 api/model/vfs；实现留本文件。
 import type { FileHistoryEntry } from "@/api/model/vfs/file-history-entry.js";
 
@@ -72,10 +71,9 @@ export const FileHistory = {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        // 回调内唯一写点是链尾的 WriteWithRevision.write，其域失败走返回值、无
+        // 回调内唯一写点是链尾的 writeWithRevision.writeInTransaction，其域失败走返回值、无
         // 「检查后写他人」链条——失败直接传 failed 分支，不需要抛错回滚通道。
         const restored = Outcome.toResult(await CoreInternal.get("repos").execute(async (tx): Promise<Outcome<number>> => {
-            const entryRepo = tx.get(SqliteVfsEntryRepository);
             const revisionRepo = tx.get(SqliteVfsRevisionRepository);
             const selected = await revisionRepo.findByPathAndVersion(normalized, version);
             if (!selected.ok) return { kind: "failed", error: selected.error };
@@ -97,7 +95,7 @@ export const FileHistory = {
             if (content == null) {
                 return { kind: "failed", error: new AppError("VFS_NOT_FOUND", { path: normalized, detail: `revision content unavailable: ${normalized}@${version}` }) };
             }
-            const written = await WriteWithRevision.write({ entryRepo, revisionRepo, path: normalized, content, source: "restore", skipSameContentShortcircuit: true });
+            const written = await CoreInternal.get("writeWithRevision").writeInTransaction(tx, { path: normalized, content, source: "restore", skipSameContentShortcircuit: true });
             if (!written.ok) return { kind: "failed", error: written.error };
             return { kind: "completed", value: written.value.version };
         }));

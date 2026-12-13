@@ -33,16 +33,21 @@ jest.mock('@novel-master/tokenizer-driver-rn/android-native-bridge', () => {
     const actual = jest.requireActual(
         '@novel-master/tokenizer-driver-rn/android-native-bridge',
     );
+    // 桥对象化（namespace → class）后静态方法不可枚举，展开拷贝会只剩覆盖项
+    // （countPrompt 直接 undefined）。改走继承：真实静态经原型链全量保留，
+    // 只覆写 isTokenizerAvailable 这个可用性开关。
+    class MockAndroidNativeBridge extends actual.AndroidNativeBridge {
+        static isTokenizerAvailable(): boolean {
+            return nativeBridgeState.available;
+        }
+    }
     return {
         ...actual,
-        AndroidNativeBridge: {
-            ...actual.AndroidNativeBridge,
-            isTokenizerAvailable: () => nativeBridgeState.available,
-            // countPrompt 用**真实实现**：Kotlin 契约变更（fa Step 4）后原生失败一律
-            // promise.reject，本文件靠真实桥现成的 catch→null 分支承接 reject、断言
-            // JS 侧兜底路径；底层调用经 react-native mock 落到 mockCountPrompt
-            // （三参同序，与既有断言兼容）。
-        },
+        AndroidNativeBridge: MockAndroidNativeBridge,
+        // countPrompt 用**真实实现**：Kotlin 契约变更（fa Step 4）后原生失败一律
+        // promise.reject，本文件靠真实桥现成的 catch→null 分支承接 reject、断言
+        // JS 侧兜底路径；底层调用经 react-native mock 落到 mockCountPrompt
+        // （三参同序，与既有断言兼容）。
     };
 });
 

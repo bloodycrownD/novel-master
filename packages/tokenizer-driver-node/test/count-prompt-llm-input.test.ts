@@ -13,18 +13,23 @@ import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/re
 import { TokenizerTextCount } from "../../core/dist/api/common/tokenizer/count-text-with-tokenizer.js";
 import { ChunkSplitter } from "../../core/dist/api/common/tokenizer/chunk-splitter.js";
 import { ContextWindow } from "../../core/dist/internal/domain/component/tokenizer/resolve-context-window.js";
-import { promptWholeCache } from "../../core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js";
-import { tokenChunkCache, TokenChunkCache } from "../../core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import { TokenChunkCache } from "../../core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
+import "../../core/dist/api/registry/core-services.js";
+import { CoreInternal } from "../../core/dist/api/registry/core-internal.js";
 
 // di 整改随迁（只改引用路径/构造方式，期望值不变）：PromptLlmInputCount 对象字面量
 // 补成类，本地绑无参实例；serializePromptLlmInput 并进 PromptBuilder.cliText
 // （render-prompt.manager），无参构造后绑方法，与原单例语义一致。
 const promptLlmInputCount = new PromptLlmInputCount();
+// 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行：经内部取件口取行实例，
+// 与 manager count 里取值属性取到的是同一份（预灌/清缓存的用例才与生产同源）。
+const promptWholeCache = CoreInternal.get("promptWholeCache");
+const tokenChunkCache = CoreInternal.get("tokenChunkCache");
 const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => new PromptBuilder().cliText(...args);
 
 /**

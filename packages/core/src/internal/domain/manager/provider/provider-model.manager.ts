@@ -26,7 +26,7 @@ import { ProviderManager } from "@/internal/domain/manager/provider/provider.man
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { Random } from "@/api/common/random.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";

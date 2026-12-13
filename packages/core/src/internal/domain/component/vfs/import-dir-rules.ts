@@ -1,8 +1,9 @@
 /**
- * 导入链路目录规则补行的纯内核：构造默认行、候选目录求差补行。
+ * 导入链路目录规则补行的纯内核：构造默认行、候选目录求差出缺行清单。
  *
- * IO 编排（导入事务内查目录全集 / 读已有行）在 `domain/manager/vfs/ensure-import-dir-rules`；
- * 本模块零 IO（写入载体由调用方注入），工具侧（overflow-sink）与导入侧共用。
+ * 本模块零 IO：取数（查目录全集 / 读已有行）与写入默认行都在调用方管理器——
+ * 导入侧 `domain/manager/vfs/ensure-import-dir-rules`（repo `upsertDirRule`）、
+ * 工具侧 `domain/manager/tool/overflow-sink`（service `setDirRule`）共用本内核。
  *
  * @module domain/component/vfs/import-dir-rules
  */
@@ -13,16 +14,13 @@ import { Result } from "@/api/common/errors/either.js";
 import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
 
-/** 写入一条默认启用行的载体；Err 即中断补行并原样接力。 */
-export type WriteDefaultDirRule = (dirPath: string) => Promise<Result<void, AppError>>;
-
-/** 目录规则补行纯内核集合（构造默认行 / 求差补行）。 */
+/** 目录规则补行纯内核集合（构造默认行 / 求差出缺行清单）。 */
 export const ImportDirRules = {
     /**
    * 构造「默认启用」目录规则行。
    *
-   * 必须与 `WorkplaceService.setDirRule({ dirPath })` 在无既有行时的产物
-   * 逐字段等价（含 dir_path 规范化），等价性由单测锁定。
+   * 必须与目录规则写入（`setDirRule`，无既有行时）的产物逐字段等价
+   * （含 dir_path 规范化），等价性由单测锁定。
    *
    * nm-style: keep-local — 默认规则行构造契约（等价性注记）由单测 3 处直接构造期望行，
    * 内联会丢注记且须改测试。
@@ -43,26 +41,23 @@ export const ImportDirRules = {
     },
 
     /**
-   * 求差补行内核：候选目录中无既有行的（跳根规则行）逐个补默认启用行。
+   * 求差补行清单内核：候选目录逐个规范化后与已有行求差，按候选顺序给出
+   * 无行目录的规范化绝对路径清单（已有行——含 rule_off——即跳过）。
    *
-   * 写入载体由调用方注入（导入侧走 repo `upsertDirRule` 直构行，工具侧走
-   * service `setDirRule`），求差 / 跳根 / 路径规范化逻辑在此共享。
+   * 写入由调用方管理器按清单顺序执行：导入侧走 repo `upsertDirRule` 直构行，
+   * 工具侧走 service `setDirRule`；求差 / 路径规范化逻辑在此共享。
    *
    * @param candidates 候选目录绝对路径集合
    * @param existing 已有规则行的目录绝对路径集合（有行即跳过，含 rule_off 不覆盖）
-   * @param writeDefaultRule 写入一条默认启用行的载体；Err 即中断补行并原样接力
+   * @returns 按候选顺序排列、需补默认行的规范化目录绝对路径；候选规范化失败即整单报错
    */
-    async backfillMissing(candidates: readonly string[], existing: ReadonlySet<string>, writeDefaultRule: WriteDefaultDirRule): Promise<Result<void, AppError>> {
+    missingDirs(candidates: readonly string[], existing: ReadonlySet<string>): Result<readonly string[], AppError> {
+        const missing: string[] = [];
         for (const candidate of candidates) {
             const normalized = Path.normalize(candidate);
             if (!normalized.ok) return Result.err(normalized.error);
-            const dirPath = normalized.value;
-            if (existing.has(dirPath)) {
-                continue;
-            }
-            const written = await writeDefaultRule(dirPath);
-            if (!written.ok) return Result.err(written.error);
+            if (!existing.has(normalized.value)) missing.push(normalized.value);
         }
-        return Result.ok(undefined);
+        return Result.ok(missing);
     },
 } as const;

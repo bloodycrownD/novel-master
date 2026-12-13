@@ -24,7 +24,6 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
 import { AppError, LogFactory, Result, TdbcOpen, type SimpleEventBus } from "@novel-master/core/common";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { VfsFileHistoryBound } from "@novel-master/core/model/vfs";
 import { type CoreRows, CoreServices } from "@novel-master/core/registry";
 import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
@@ -41,7 +40,7 @@ import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
 import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
 import type { DefaultWorkplaceService } from "@novel-master/core/service/workplace";
-import type { VfsIoService, VfsService } from "@novel-master/core/service/vfs";
+import type { VfsFileHistoryBound, VfsIoService, VfsService } from "@novel-master/core/service/vfs";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
@@ -175,8 +174,8 @@ export const DesktopDb = {
             ZlibAccelerator.register({
                 // nm-style: keep-local — 注册进 core 加速器契约的回调，消费方在 core（tryDeflate 的 accelerator.deflate），不可能内联进调用方。
                 deflate: (data, level) => (level === undefined ? deflateSync(data) : deflateSync(data, { level })),
-                // nm-style: keep-local — 同上，契约回调，消费方 core tryInflate。
-                inflate: (data) => inflateSync(data),
+                // 契约回调直引（消费方 core tryInflate）：转手箭头是无策略薄包装。
+                inflate: inflateSync,
             });
             connectionSlot.driversRegistered = true;
         }

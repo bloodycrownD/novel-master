@@ -1,8 +1,15 @@
 /**
- * KKV 结果适配：把「键缺失」从已知失败归一成 Optional 语义。
+ * KKV 能力契约与结果适配：module 隔离的键值存储读写端口（真源）+「键缺失」
+ * 归一成 Optional 语义的适配命名空间。
+ *
+ * 契约真源住本文件（自 api/model/kkv/kkv.ts 归位：纯逻辑层 api/model 的类型上
+ * 不许有返回 Promise 的函数成员；而本端口的消费方横跨 api/common、internal 与
+ * api/model，公共层表面守卫②禁止 api/common 引 api/service，唯一全层可达且
+ * 不在扫描面的落点就是本文件。实现由 `api/service/kkv` 提供，实例是登记表
+ * `kkv` 行）。
  *
  * `KkvService.get` / `delete` 把缺失键表达为 `KKV_NOT_FOUND`；当调用方把缺失
- * 当正常分支（未配置 / 幂等清除）时走本命名空间，避免每端各写一份
+ * 当正常分支（未配置 / 幂等清除）时走 {@link Kkv} 命名空间，避免每端各写一份
  * `AppErrorOps.is(raw.error, "KKV_NOT_FOUND")` 分支。
  *
  * @module common/kkv
@@ -10,7 +17,22 @@
 
 import {AppErrorOps, type AppError} from "./errors/app-error.js";
 import {Result} from "./errors/either.js";
-import type {KkvService} from "@/api/model/kkv/kkv.js";
+
+/**
+ * Module-scoped key-value store.
+ *
+ * @remarks Keys are isolated per module; get/delete on a missing key return
+ * `Result.err` with `KKV_NOT_FOUND`（已知失败走返回值，未知异常仍走 throw）。
+ */
+export interface KkvService {
+    listKeys(module: string): Promise<string[]>;
+
+    get(module: string, key: string): Promise<Result<string, AppError>>;
+
+    set(module: string, key: string, value: string): Promise<void>;
+
+    delete(module: string, key: string): Promise<Result<void, AppError>>;
+}
 
 export const Kkv = {
     /** 读值：`KKV_NOT_FOUND` 归一为 `undefined`（Ok），其余失败沿 `Result.err` 原样接力。 */

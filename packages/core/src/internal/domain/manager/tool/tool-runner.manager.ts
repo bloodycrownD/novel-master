@@ -11,7 +11,7 @@ import { Result } from "@/api/common/errors/either.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolPathPolicy } from "../../component/tool/tool-path-policy.js";
-import type { ToolRegistry } from "../../component/tool/tool-registry.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 
 /** A single tool invocation for parallel dispatch. */
 export interface ToolCall {
@@ -56,17 +56,20 @@ function failedOutcome(error: unknown): ParallelToolOutcome {
 }
 
 /**
- * Executes tools from a registry with schema validation and consistent errors.
+ * Executes tools from the single tool registry with schema validation and consistent errors.
  *
- * 构造参数整改（登记内部行 `toolRunner`，构造函数清空）：本 run 的工具注册表
- * registry 是调用那一刻才知道的值——call / runParallel 每次由调用方传入，
- * 不再进构造函数。
+ * 登记内部行 `toolRunner`，构造函数不收参数：调用工具时拿名字去全局唯一那张表
+ * （toolRegistry 行）查实体，上下文在调用时传进去——本回合可用的名字集合经
+ * `ctx.toolNames` 做准入闸，不再有随参数穿的表。
  *
  * @remarks
  * - NOT_FOUND, INVALID_ARGUMENT, FAILED are always surfaced as {@link ToolError}.
  * - Underlying failures are preserved via `cause` (see {@link ToolError}).
  */
 export class ToolRunner<Ctx = unknown> {
+    /** 工具登记表管理器（内部行 toolRegistry；按名字从那张唯一的表查实体）。 */
+    private get toolRegistry() { return CoreInternal.get("toolRegistry"); }
+
     /**
    * Calls a tool by name with input and context.
    *
@@ -74,13 +77,16 @@ export class ToolRunner<Ctx = unknown> {
    * - 已知失败（NOT_FOUND / INVALID_ARGUMENT / FORBIDDEN / FAILED）走 `Result.err`，
    *   与工具闭包 Err 共用 {@link normalizeToolFailure} 归一化出口（TOOL_* 直通、
    *   其余包 TOOL_FAILED），模型可见错误不变（五期门⑦：返回值通道）。
+   * - 准入闸：ctx 带本回合名单（toolNames）时，在册但不在名单的名字与未注册
+   *   同款同一条 TOOL_NOT_FOUND——改前按回合表查询的口径（名单外工具不可调用）。
    * - 取消：进入时 signal 已 abort 直接 `Result.err(TOOL_CANCELLED)`（七期，返回值
    *   通道）；在途竞速的取消同样沿 `Result.err(TOOL_CANCELLED)` 返回（call 的 catch
    *   收编），Promise 不 reject。`TOOL_CANCELLED` 码保留作展示标签（UI 不弹错误文案）。
    */
-    async call<Output = unknown>(registry: ToolRegistry<Ctx>, name: string, input: unknown, ctx: Ctx): Promise<Result<Output, AppError>> {
-        const tool = registry.get(name);
-        if (!tool) {
+    async call<Output = unknown>(name: string, input: unknown, ctx: Ctx): Promise<Result<Output, AppError>> {
+        const turnNames = (ctx as { readonly toolNames?: ReadonlySet<string> } | null | undefined)?.toolNames;
+        const tool = this.toolRegistry.get(name);
+        if (!tool || (turnNames != null && !turnNames.has(name))) {
             return Result.err(new AppError("TOOL_NOT_FOUND", {toolName: name, detail: `Tool not registered: ${name}`}));
         }
 
@@ -158,7 +164,7 @@ export class ToolRunner<Ctx = unknown> {
    *
    * nm-style: keep-public — 两处生产调用（user-vfs-turn 并行工具回合 + agent-runner 并行批），非单点不可内联；并发 worker 主循环与同路径串行化是编排逻辑本体。
    */
-    async runParallel(registry: ToolRegistry<Ctx>, calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
+    async runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
         if (calls.length === 0) {
             return [];
         }
@@ -191,7 +197,7 @@ export class ToolRunner<Ctx = unknown> {
                 }
                 try {
                     try {
-                        const result = await this.call(registry, call.name, call.input, ctx);
+                        const result = await this.call(call.name, call.input, ctx);
                         // 已知失败与取消都沿 Result.err 接力：TOOL_CANCELLED 收成取消 outcome
                         // （保留 error 供展示层沿用 AppErrorOps.is 分类），其余原样落失败。
                         outcomes[index] = result.ok ? { ok: true, output: result.value } : failedOutcome(result.error);

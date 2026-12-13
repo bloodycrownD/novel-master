@@ -14,9 +14,9 @@ type HostMessage = {
 
 type HostMessageHandler = (raw: unknown) => void;
 
-export namespace HostMessageChannel {
+export const HostMessageChannel = {
     /** 解析宿主消息：字符串按 JSON、对象直通；坏输入返回 null（消息丢弃）。 */
-    export function parse(raw: unknown): HostMessage | null {
+    parse(raw: unknown): HostMessage | null {
         let msg: HostMessage;
         try {
             msg = typeof raw === 'string' ? JSON.parse(raw) : (raw as HostMessage);
@@ -27,19 +27,19 @@ export namespace HostMessageChannel {
             return null;
         }
         return msg;
-    }
+    },
 
     /** 解析 + 版本与 type 校验：任一不满足返回 null（消息丢弃）。 */
-    export function match(raw: unknown, bridgeV: number): HostMessage | null {
-        const msg = parse(raw);
+    match(raw: unknown, bridgeV: number): HostMessage | null {
+        const msg = HostMessageChannel.parse(raw);
         if (!msg || msg.v !== bridgeV || !msg.type) {
             return null;
         }
         return msg;
-    }
+    },
 
     /** 统一 document + window 双注册（每 webview 入口调用一次）。 */
-    export function bind(handler: HostMessageHandler): void {
+    bind(handler: HostMessageHandler): void {
         const onMessage = (event: MessageEvent | {data?: unknown}) => {
             const data = event && event.data;
             if (data == null) return;
@@ -47,5 +47,5 @@ export namespace HostMessageChannel {
         };
         document.addEventListener('message', onMessage as EventListener);
         window.addEventListener('message', onMessage as EventListener);
-    }
-}
+    },
+} as const;

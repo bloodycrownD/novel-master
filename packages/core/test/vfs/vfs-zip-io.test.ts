@@ -9,7 +9,7 @@ import { type VfsService } from "@novel-master/core/service/vfs";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  DefaultWorkplaceService  } from "../../src/api/service/workplace/impl/workplace.service.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
@@ -17,7 +17,7 @@ import type { WorkplaceDirRule } from "../../src/api/model/workplace/workplace-t
 import type { WorkplaceRepository } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  VfsZipValidate  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";

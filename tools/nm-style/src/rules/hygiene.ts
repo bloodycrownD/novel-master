@@ -7,9 +7,16 @@
  * 每行 Finding 附 face（private / class-public / exported）、form 与 note（并入 detail 列）。
  *
  * 求值顺序（spec §3.3 钉死）：同名多定义 → AMBIGUOUS 短路一切（driver-system 拍板形态例外：
- * 驱动登记表常量族 / 登记表转手绑定 / 端口契约成员在同名多定义上不按符号入账）→ object-binding
+ * 驱动登记表常量族 / 登记表转手绑定 / 端口契约成员在同名多定义上不按符号入账；契约钉名成员
+ * ——对象形态的端口契约成员——整族不按符号入账；缓存类成员（分词器缓存对象化拍板，方法体
+ * 逐字保留）与「确保就绪」生命周期名成员（D.2 拍板 ParentDirs 的 ensure 方法名，跨容器同形
+ * 是拍板名与领域惯用的机械结果）撞名不按符号入账，登记表行只会 new 类的行体（object-wiring
+ * 红线「行体只能是 () => new 类()」，行值经字符串键消费、按名计数不可见）撞名不按符号入账，
+ * 仓储类成员（SQL 载体）与 @Transactional 接缝成员（D.1-3
+ * `<名>InTransaction` 形态）撞名落回引用计数）→ object-binding
  * 存活让位 → PASS_THROUGH 形态判定（两旧版判据并集：inline 的对象字面量实参分支覆盖 methods 的
- * this/super callee 分支——无 callee 形态限制是超集）→ 引用计数分支（0/1/多）→ keep 指令裁决
+ * this/super callee 分支——无 callee 形态限制是超集；@Transactional 事务接缝豁免——D.1 第 3 条
+ * InTransaction 委托 Via）→ 引用计数分支（0/1/多）→ keep 指令裁决
  * （keep-local 现行语义 = 单点引用且 >20 行；keep-public 不再限容器成员面；keep 指令是拍板
  * 记录，命中即不按符号入账——无指令的同类形态照旧 DEAD/INLINE_CANDIDATE/PASS_THROUGH）。
  *
@@ -80,10 +87,12 @@ export function scanHygiene(ctx: HygieneScanContext): Finding[] {
     const anchors = buildDeclAnchors(ctx.entries);
     const driverRegistries = driverRegistryNames(ctx.units);
     const portMembers = portMemberIndex(ctx.units);
+    const contracts = contractShapesOf(ctx.units);
+    const exitRefs = driverExitTreeRefIndex(ctx.units);
     const findings: Finding[] = [];
     for (const symbol of index.symbols) {
         if (!scanSet.has(symbol.file) || !inModeledTree(symbol.file)) continue;
-        const finding = judgeSymbol(symbol, index, anchors, scanSet, ctx.mode, driverRegistries, portMembers);
+        const finding = judgeSymbol(symbol, index, anchors, scanSet, ctx.mode, driverRegistries, portMembers, contracts, exitRefs);
         if (finding != null && ctx.isAdded(finding.file, finding.line)) findings.push(finding);
     }
     findings.sort((a, b) => locationKey(a).localeCompare(locationKey(b)) || a.verdict.localeCompare(b.verdict));
@@ -247,29 +256,47 @@ function isPickerGetter(fnNode: ts.Node): boolean {
     return expression.arguments.length === 1 && ts.isStringLiteral(expression.arguments[0]);
 }
 
-/** 登记表行只会 new 类：对象容器的零参行体恰为 `new 类()`（行值经字符串键消费，按名计数不可见）。 */
+/** 登记表行只会 new 类：对象容器的零参行体恰为 `new 类()`（行值经字符串键消费，按名计数不可见）。
+ *  new 实参必须为零——带实参的 `() => new AppError(...)` 是延迟构造的错误工厂行，不在行表拍板
+ *  形态（「行体只能是 () => new 类()」）内。 */
 function isRegistryRowFactory(fnNode: ts.Node): boolean {
     if (!ts.isArrowFunction(fnNode) && !ts.isFunctionExpression(fnNode)) return false;
     if ((fnNode as ts.ArrowFunction).parameters.length !== 0) return false;
     const expression = singleBodyExpression(fnNode);
-    return expression != null && ts.isNewExpression(expression);
+    return expression != null && ts.isNewExpression(expression) && (expression.arguments ?? []).length === 0;
 }
 
-/** 跨对象接收者：this.<成员>（本类之外的对象）或取件口/工厂调用链；裸 `this` 与裸名不算——同类内转发仍是薄包装。 */
-function isCrossObjectReceiver(receiver: ts.Expression): boolean {
-    if (ts.isPropertyAccessExpression(receiver)) return receiver.expression.kind === ts.SyntaxKind.ThisKeyword;
-    return ts.isCallExpression(receiver) || ts.isNewExpression(receiver);
+/** 跨对象接收者：this.<成员>（本类之外的对象）、取件口/工厂调用链，或已知命名容器裸名（组件层
+ *  容器/静态类名——object-wiring 拍板「逻辑本体逐字搬到 Component…无状态类或静态方法」后，
+ *  转调目标就是这类裸容器名）；裸 `this` 与非容器裸名不算——同类内转发与本地函数转发仍是薄包装。 */
+function isCrossObjectReceiver(receiver: ts.Expression, containerNames: ReadonlySet<string>): boolean {
+    if (ts.isPropertyAccessExpression(receiver)) return receiver.expression.kind === ts.SyntaxKind.ThisKeyword || (ts.isIdentifier(receiver.expression) && containerNames.has(receiver.expression.text));
+    if (ts.isCallExpression(receiver) || ts.isNewExpression(receiver)) return true;
+    return ts.isIdentifier(receiver) && containerNames.has(receiver.text);
 }
 
-/** 服务逐方法转调：体恰一条对「另一对象成员」的调用（含 void 转发语句），实参由形参派生或两侧皆空。 */
-function isPerMethodDelegation(fnNode: ts.Node): boolean {
+/** 容器零参取件实参：`Container.fetch()` 形态（零参、接收者是已知命名容器）——方法体先取件再转调的取件腿（依赖经取值属性取的拍板写法），与形参派生同列。带参即有加工，不算。 */
+function isContainerFetchCall(arg: ts.Expression, containerNames: ReadonlySet<string>): boolean {
+    if (!ts.isCallExpression(arg) || arg.arguments.length !== 0) return false;
+    const callee = arg.expression;
+    return ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && containerNames.has(callee.expression.text);
+}
+
+/** 服务逐方法转调：体恰一条对「另一对象成员」的调用（含 void 转发语句），实参由形参派生 / 容器零参取件。
+ *  取件实参（依赖经取值属性取的拍板写法，D.1 第 3 条「取件再委托、实参允许夹取件口」同源）不进
+ *  等长比对——滤掉后其余实参与形参逐一对应，丢一个形参的薄包装照样对不上、照报。
+ *  转调对象成员的接收者是成员/静态容器裸名，但**本容器自己**不算（同类内转发仍是薄包装，
+ *  与裸 `this` 同理）。 */
+function isPerMethodDelegation(fnNode: ts.Node, containerNames: ReadonlySet<string>, ownerContainerName: string | null): boolean {
     const expression = singleBodyExpression(fnNode);
     if (expression == null || !ts.isCallExpression(expression)) return false;
     const callee = expression.expression;
-    if (!ts.isPropertyAccessExpression(callee) || !isCrossObjectReceiver(callee.expression)) return false;
+    if (!ts.isPropertyAccessExpression(callee)) return false;
+    if (ownerContainerName != null && ts.isIdentifier(callee.expression) && callee.expression.text === ownerContainerName) return false;
+    if (!isCrossObjectReceiver(callee.expression, containerNames)) return false;
     const paramNames = plainParamsOf(fnNode);
     if (paramNames == null) return false;
-    const args = expression.arguments;
+    const args = expression.arguments.filter((arg) => !isContainerFetchCall(arg, containerNames));
     return args.length === paramNames.length && args.every((arg, index) => isParamDerived(arg, paramNames[index]));
 }
 
@@ -364,9 +391,12 @@ function declaredInterfaces(units: readonly SymbolUnit[]): Map<string, Interface
 }
 
 /**
- * 端口契约成员表：类名 → implements 的接口（含 extends 链）声明过的成员名集。
- * 命中即「同名多定义是端口钉名契约的结果」，AMBIGUOUS 不按符号入账；类上不在任何
- * 实现接口里的同名成员照旧 AMBIGUOUS（反例测试钉住这条）。
+ * 端口契约成员表：类名 → implements 的接口（含 extends 链）声明过的成员名集，
+ * 连带每个成员的 `<名>InTransaction` 事务形态名（driver-system spec D.1 第 3 条：
+ * 「@Transactional <名>InTransaction(tx, …)」是端口成员 `<名>` 的钉死事务形态，公开/事务
+ * 两形态并列或按第 3 条只留 InTransaction 一种——实现类上的 `<端口成员>InTransaction`
+ * 与端口成员同族）。命中即「同名多定义是端口钉名契约的结果」，AMBIGUOUS 不按符号入账；
+ * 类上不在任何实现接口（含事务形态名）里的同名成员照旧 AMBIGUOUS（反例测试钉住这条）。
  */
 function portMemberIndex(units: readonly SymbolUnit[]): ReadonlyMap<string, ReadonlySet<string>> {
     const declared = declaredInterfaces(units);
@@ -381,6 +411,7 @@ function portMemberIndex(units: readonly SymbolUnit[]): ReadonlyMap<string, Read
             next.add(name);
             for (const base of shape.extendsNames) for (const member of resolveOf(base, next)) merged.add(member);
         }
+        for (const member of [...merged]) merged.add(`${member}InTransaction`);
         resolved.set(name, merged);
         return merged;
     };
@@ -444,15 +475,204 @@ function isRegistryFetchGetter(fnNode: ts.Node, driverRegistries: ReadonlySet<st
     return expression.arguments.length === 0;
 }
 
+// ---------- driver-system 拍板形态识别·契约钉名成员（对象形态端口契约成员） ----------
+// spec §0「一个服务端口，每家一个实现」的对象实现形态：端口实现不只 «class X implements P»
+// 一种——工厂返回的对象字面量（create(): P => ({…})）与装配条目对象（install({…})）是同一
+// 契约的对象形态实现，成员名由契约钉死（runtime.vfsIo / 探针 setPollingEnabled / 桥的
+// 四函数 / ExternalTool.run / McpConnectionManager.connect 这类）。类形态端口成员的豁免见
+// isPortMember（仅同名多定义——类接收者可静态归因，引用计数仍可靠）；对象形态成员的引用
+// 归因按属性名命中全部同名成员（faceOf 注释的保守口径），契约名（run / append / push 这类
+// 高频动词）上的 AMBIGUOUS 与引用计数 verdict 全是契约噪音——整族不按符号入账。
+// 钉名锚：对象字面量处于契约位（返回类型注解 / 变量注解 / as·satisfies 注解给出契约名，
+// 别名链跟随；调用实参位的参数契约跨文件句法不可达，退一档用「成员名被任一命名契约声明」），
+// 且成员名被命名契约（interface 或对象形状 type alias）声明。形态之外的写法照常入账
+//（反例测试见 test/hygiene.test.mjs 契约钉名成员段）。
+
+/** 契约形状表：命名契约（interface / 对象形状 type alias）的自有成员名与别名引用图。 */
+interface ContractTable {
+    members: Map<string, Set<string>>;
+    aliasRefs: Map<string, string[]>;
+}
+
+function typeNameText(type: ts.TypeReferenceNode): string {
+    return ts.isIdentifier(type.typeName) ? type.typeName.text : type.typeName.right.text;
+}
+
+/** TypeNode 里的契约名：类型引用与交叉类型（type A = B & C），括号展开；联合等其余形状不认。 */
+function contractNamesOfType(type: ts.TypeNode): string[] {
+    if (ts.isParenthesizedTypeNode(type)) return contractNamesOfType(type.type);
+    if (ts.isTypeReferenceNode(type)) return [typeNameText(type)];
+    if (ts.isIntersectionTypeNode(type)) return type.types.flatMap((inner) => (ts.isTypeReferenceNode(inner) ? [typeNameText(inner)] : []));
+    return [];
+}
+
+function memberNamesOf(declarations: readonly ts.NamedDeclaration[]): Set<string> {
+    const set = new Set<string>();
+    for (const declaration of declarations) {
+        const name = declaration.name != null ? memberNameText(declaration.name) : null;
+        if (name != null) set.add(name);
+    }
+    return set;
+}
+
+/** 契约形状收集：interface 声明与对象形状 type alias（`type A = {…}`）收自有成员名；`type A = B` / `type A = B & C` 收别名引用。 */
+function contractShapesOf(units: readonly SymbolUnit[]): ContractTable {
+    const members = new Map<string, Set<string>>();
+    const aliasRefs = new Map<string, string[]>();
+    for (const entry of units) {
+        if (!/\b(interface|type)\s+\w/.test(entry.text)) continue;
+        const sourceFile = parseText(entry.file, entry.text);
+        const visit = (node: ts.Node): void => {
+            if (ts.isInterfaceDeclaration(node)) {
+                const set = members.get(node.name.text) ?? new Set<string>();
+                members.set(node.name.text, set);
+                for (const name of memberNamesOf(node.members)) set.add(name);
+            } else if (ts.isTypeAliasDeclaration(node)) {
+                if (ts.isTypeLiteralNode(node.type)) {
+                    const set = members.get(node.name.text) ?? new Set<string>();
+                    members.set(node.name.text, set);
+                    for (const name of memberNamesOf(node.type.members)) set.add(name);
+                } else if (ts.isTypeReferenceNode(node.type)) {
+                    aliasRefs.set(node.name.text, [typeNameText(node.type)]);
+                } else if (ts.isIntersectionTypeNode(node.type)) {
+                    aliasRefs.set(node.name.text, contractNamesOfType(node.type));
+                }
+            }
+            ts.forEachChild(node, visit);
+        };
+        ts.forEachChild(sourceFile, visit);
+    }
+    return { members, aliasRefs };
+}
+
+/** 别名链跟随后的契约成员并集（环安全）。 */
+function resolveContractMembers(names: readonly string[], table: ContractTable): Set<string> {
+    const resolved = new Set<string>();
+    const seen = new Set<string>();
+    const visit = (name: string): void => {
+        if (seen.has(name)) return;
+        seen.add(name);
+        for (const member of table.members.get(name) ?? []) resolved.add(member);
+        for (const ref of table.aliasRefs.get(name) ?? []) visit(ref);
+    };
+    for (const name of names) visit(name);
+    return resolved;
+}
+
+type LiteralPosition = { kind: "contracts"; names: string[] } | { kind: "argument" };
+
+/**
+ * 对象字面量的契约位：返回体 / 返回语句（外层函数的返回类型注解）、变量注解、as·satisfies
+ * 注解给出契约名；嵌套对象值沿属性值向外层字面量爬；调用实参位返回 argument（参数契约
+ * 跨文件句法不可达——install 的参数类型经 LazyRegistry 泛型链，纯句法解析不可达）。
+ */
+function contextualPositionOf(literal: ts.ObjectLiteralExpression): LiteralPosition | null {
+    let current: ts.Node = literal;
+    for (;;) {
+        const parent = current.parent;
+        if (parent == null) return null;
+        if (ts.isPropertyAssignment(parent) && parent.initializer === current) {
+            current = parent.parent;
+            continue;
+        }
+        if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) {
+            current = parent;
+            continue;
+        }
+        if (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) return { kind: "contracts", names: contractNamesOfType(parent.type) };
+        if (ts.isReturnStatement(parent)) {
+            for (let owner: ts.Node = parent.parent; owner != null && !ts.isSourceFile(owner); owner = owner.parent) {
+                const type = (owner as ts.FunctionLikeDeclaration).type;
+                if ((ts.isArrowFunction(owner) || ts.isFunctionExpression(owner) || ts.isFunctionDeclaration(owner) || ts.isMethodDeclaration(owner) || ts.isGetAccessorDeclaration(owner) || ts.isConstructorDeclaration(owner)) && type != null) return { kind: "contracts", names: contractNamesOfType(type) };
+            }
+            return null;
+        }
+        if (ts.isVariableDeclaration(parent) && parent.initializer === current) return parent.type != null ? { kind: "contracts", names: contractNamesOfType(parent.type) } : null;
+        if ((ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) && parent.type != null) return { kind: "contracts", names: contractNamesOfType(parent.type) };
+        if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) {
+            const args = parent.arguments ?? [];
+            return args.some((arg) => arg === current) ? { kind: "argument" } : null;
+        }
+        return null;
+    }
+}
+
+/** 契约钉名成员：对象容器成员所在的对象字面量处于契约位，且成员名被命名契约声明；
+ * 顶层契约注解常量（`export const X: Contract = {…}` 的缺省值 / 装配对象）同族——形状被
+ * 命名契约钉死即钉名（常量名不是契约成员名，不查成员名）。 */
+function isContractPinnedMember(symbol: SymbolInfo, declNode: ts.Node | null, table: ContractTable): boolean {
+    if (symbol.container == null && symbol.form === "namespace-object") {
+        if (declNode == null || !ts.isVariableDeclaration(declNode) || declNode.type == null) return false;
+        return resolveContractMembers(contractNamesOfType(declNode.type), table).size > 0;
+    }
+    if (symbol.container?.kind !== "object" || declNode == null) return false;
+    // 顶层常量的对象字面量在声明初始化器（子节点）里，先落位再沿父链找契约位；包装（括号 / as·satisfies）展开。
+    let literal: ts.Node | null = declNode;
+    if (ts.isVariableDeclaration(declNode) && declNode.initializer != null) {
+        let init: ts.Node = declNode.initializer;
+        while (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isNonNullExpression(init)) init = init.expression;
+        literal = init;
+    }
+    while (literal != null && !ts.isObjectLiteralExpression(literal)) literal = literal.parent;
+    if (literal == null) return false;
+    const position = contextualPositionOf(literal);
+    if (position == null) return false;
+    if (position.kind === "argument") {
+        for (const set of table.members.values()) if (set.has(symbol.name)) return true;
+        return false;
+    }
+    return resolveContractMembers(position.names, table).has(symbol.name);
+}
+
 /** @Transactional 事务接缝（事务入口迁移拍板的 @Transactional 双形态）：装饰器标记的方法是接缝本命，单引用不内联。 */
 function hasTransactionalDecorator(declNode: ts.Node | null): boolean {
     if (declNode == null || !ts.isMethodDeclaration(declNode)) return false;
     return (declNode.modifiers ?? []).some((modifier) => ts.isDecorator(modifier) && ts.isIdentifier(modifier.expression) && modifier.expression.text === "Transactional");
 }
 
+/**
+ * D.1 第 3 条三方法形态的事务外公开腿：方法体恰一条对**同类 @Transactional 成员**（`<名>Via`
+ * 两形态共用体）的转调——公开形态用 `this.repos` 取件再委托，实参允许夹 `this.<取件口>`，
+ * 不要求逐形参派生。锚与 hasTransactionalDecorator 同源：被委托者挂着接缝装饰器才是拍板的
+ * 共用体；委托无装饰同类成员的单点转发照旧落回引用计数（反例见 test/hygiene.test.mjs）。
+ */
+function isTransactionalViaDelegation(fnNode: ts.Node): boolean {
+    if (!ts.isMethodDeclaration(fnNode)) return false;
+    const expression = singleBodyExpression(fnNode);
+    if (expression == null || !ts.isCallExpression(expression)) return false;
+    const callee = expression.expression;
+    if (!ts.isPropertyAccessExpression(callee) || callee.expression.kind !== ts.SyntaxKind.ThisKeyword) return false;
+    const name = memberNameText(callee.name);
+    if (name == null) return false;
+    let owner: ts.Node | null = fnNode.parent;
+    while (owner != null && !ts.isClassDeclaration(owner) && !ts.isClassExpression(owner)) owner = owner.parent;
+    if (owner == null || (!ts.isClassDeclaration(owner) && !ts.isClassExpression(owner))) return false;
+    for (const member of owner.members) {
+        if (!ts.isMethodDeclaration(member) && !ts.isGetAccessorDeclaration(member) && !ts.isSetAccessorDeclaration(member)) continue;
+        if (memberNameText(member.name) !== name) continue;
+        return hasTransactionalDecorator(member);
+    }
+    return false;
+}
+
 /** 仓储类（名字以 Repository 结尾）：成员是 SQL 载体（红线「SQL 逐字挪成仓储方法」），单引用不内联。 */
 function isRepositoryContainer(symbol: SymbolInfo): boolean {
     return symbol.container?.kind === "class" && symbol.container.name.endsWith("Repository");
+}
+
+/**
+ * 登记表托管类（名字以 Registry 结尾；driver-system §0「有状态或有依赖的现成对象改成类、由
+ * 登记表托管」）：成员是登记表语义 API（register / get / list / resolve 这类表读写口），消费方
+ * 少是常态，单引用不内联——内联会把表语义搬进消费方、登记表的 API 面就散了。只救引用计数的
+ * 单引用分支：PASS_THROUGH 形态（③）与零引用 DEAD 照判，撞名 AMBIGUOUS 照报（反例测试钉住）。
+ */
+function isRegistryContainer(symbol: SymbolInfo): boolean {
+    return symbol.container?.kind === "class" && symbol.container.name.endsWith("Registry");
+}
+
+/** 缓存类（名字以 Cache 结尾）：分词器缓存对象化拍板（spec §0/F.3）的类族，成员是进程内缓存词表。 */
+function isCacheClassMember(symbol: SymbolInfo): boolean {
+    return symbol.container?.kind === "class" && symbol.container.name.endsWith("Cache");
 }
 
 /**
@@ -468,6 +688,34 @@ function isPromiseExecutorBody(fnNode: ts.Node | null): boolean {
         if (ts.isNewExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "Promise") return true;
     }
     return false;
+}
+
+// ---------- driver-system 拍板形态识别·出口文件转出 ----------
+// spec A.1 依赖方向：驱动实现只引用 core 的 api/driver 出口（driver-kit 是密钥库小包用的驱动
+// 套件出口）。出口文件（如 api/driver/driver-kit/sksp-node.ts）把 internal 装配零件（AesGcm
+// 这类 node:crypto 纯函数族，manager 层承接依赖是纯度守卫的机械要求）转出并组装成驱动对象——
+// class 成员的唯一生产引用恰是出口树的装配转调时，「只有一处引用，内联」不成立：出口转出的
+// 装配位不是可内联的单点消费，不按符号入账；引用来自非出口树（同款 manager 间转调）照报。
+
+/** 驱动出口树：packages/core/src/api/driver/ 全树（种类出口 + driver-kit 套件出口）。 */
+const DRIVER_EXIT_TREE = /^packages\/core\/src\/api\/driver\//;
+
+/**
+ * 出口树引用外观表：`Container.member` → 出口树文件里出现过该限定名引用。AST 级收集
+ * （PropertyAccess 形态），注释文本不算；出口树里没有任何该限定名 → 引用必在别处，照报。
+ */
+function driverExitTreeRefIndex(units: readonly SymbolUnit[]): ReadonlySet<string> {
+    const refs = new Set<string>();
+    for (const entry of units) {
+        if (!DRIVER_EXIT_TREE.test(toPosix(entry.file))) continue;
+        const sourceFile = parseText(entry.file, entry.text);
+        const visit = (node: ts.Node): void => {
+            if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && ts.isIdentifier(node.name)) refs.add(`${node.expression.text}.${node.name.text}`);
+            ts.forEachChild(node, visit);
+        };
+        ts.forEachChild(sourceFile, visit);
+    }
+    return refs;
 }
 
 // ---------- face / 门 / 求值 ----------
@@ -551,7 +799,7 @@ function bindingAlive(index: SymbolIndex, bindings: readonly SymbolBinding[]): b
     });
 }
 
-function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string, Map<string, DeclAnchor>>, scanSet: ReadonlySet<string>, mode: HygieneMode, driverRegistries: ReadonlySet<string>, portMembers: ReadonlyMap<string, ReadonlySet<string>>): Finding | null {
+function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string, Map<string, DeclAnchor>>, scanSet: ReadonlySet<string>, mode: HygieneMode, driverRegistries: ReadonlySet<string>, portMembers: ReadonlyMap<string, ReadonlySet<string>>, contracts: ContractTable, exitRefs: ReadonlySet<string>): Finding | null {
     const face = faceOf(symbol);
     const anchor = anchors.get(symbol.file)?.get(`${symbol.name}#${symbol.line}`) ?? null;
     const directive = anchor == null ? undefined : keepDirectiveOf(anchor.fnNode ?? anchor.declNode);
@@ -560,31 +808,65 @@ function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string
     // 导出常量族——常量本体与其成员不按符号入账（撞名与引用情形都豁免；api/driver 出口只放
     // 端口与登记入口由 A.4 守卫把住，路径+容器形状即钉住这一族）。
     if (isDriverRegistrySymbol(symbol, driverRegistries)) return null;
+    // ⓪b driver-system 拍板形态·契约钉名成员（spec §0「一个服务端口，每家一个实现」的对象
+    // 实现形态）：工厂返回对象 / 装配条目对象是端口契约的对象形态实现，成员名被命名契约钉死，
+    // 对象成员的引用归因按属性名命中全部同名成员（faceOf 注释）——契约名上的 AMBIGUOUS 与
+    // 引用计数 verdict 全是契约噪音，整族不按符号入账；类形态端口成员走 ① 的 isPortMember。
+    if (isContractPinnedMember(symbol, anchor?.declNode ?? null, contracts)) return null;
     // ① 同名多定义 → AMBIGUOUS 短路一切（信息项，不阻断）。driver-system 拍板形态例外：
-    // 登记表常量转手绑定 / 端口契约成员的同名多定义是钉名契约的结果——不按符号入账
-    // （return null，不落 ③④）；其余形态照旧 AMBIGUOUS 短路。
+    // 登记表常量转手绑定 / 端口契约成员（含 `<名>InTransaction` 事务形态名）的同名多定义是
+    // 钉名契约的结果——不按符号入账（return null，不落 ③④）；缓存类 / 仓储类 / @Transactional
+    // 接缝成员的撞名见下面分支；其余形态照旧短路。
+    const transactional = hasTransactionalDecorator(anchor?.declNode ?? null);
     const ambiguous = ambiguousCount(symbol, index, scanSet, anchor);
     if (ambiguous > 0) {
         if (isRegistryBinding(symbol, index, driverRegistries) || isPortMember(symbol, portMembers) || driverTwinDupCount(symbol, index, scanSet) >= 2) return null;
-        return emit(symbol, face, "AMBIGUOUS", `同名多定义（${ambiguous} 处），按名计数不可靠`, blockingOf(face, "AMBIGUOUS", mode));
+        // 分词器缓存对象化拍板（spec §0/F.3：带状态缓存改成类、方法体逐字保留）：缓存类
+        // （名字以 Cache 结尾）成员的撞名是缓存词表（lookup / record / clear* / stats 这些生命周期名）
+        // 跨缓存类同形的结果，其中纯测试观测口（stats / clearAll）落回生产口径计数会误判 DEAD
+        // ——缓存类成员的同名多定义不按符号入账；唯一名成员与撞名的非 Cache 一侧照常裁决。
+        if (isCacheClassMember(symbol)) return null;
+        // 登记表行只会 new 类（object-wiring 红线「行体只能是 () => new 类()」+ driver-system A.6
+        // 「各自只写 () => new 对应的类()」）：行值经字符串键消费、按名计数不可见——这正是撞名
+        // 豁免的同一理由，登记表行工厂的同名多定义不按符号入账；带参 new、行体调工厂函数的
+        // 撞名行不在形态内，照旧 AMBIGUOUS（反例测试钉住）。
+        if (symbol.container?.kind === "object" && anchor?.fnNode != null && isRegistryRowFactory(anchor.fnNode)) return null;
+        // 「确保就绪」生命周期名（D.2 拍板 `ParentDirs` 的方法名 `ensure` + SchemaMigrationsTable
+        // 既有名）：ensure 的跨容器同形是拍板名与领域惯用的机械结果——成员引用的保守归因按属性名
+        // 命中全部同名 ensure，按名计数不可靠；ensure 成员的同名多定义不按符号入账。其余撞名成员
+        // 与顶层 ensure 函数撞名（container == null）不在族内，照旧 AMBIGUOUS（反例测试钉住）。
+        if (symbol.container != null && symbol.name === "ensure") return null;
+        // 仓储类（名字以 Repository 结尾）成员不 AMBIGUOUS 短路：成员是 SQL 载体（红线
+        // 「SQL 逐字挪成仓储方法」，isRepositoryContainer 单引用救援在引用计数分支），
+        // 表级备份原语逐表同名（dump / scrub / restoreBackupRows 三仓储同构，provider-table-backup
+        // 归位拍板「表级 SQL 写进各表所属仓储」）落回引用计数；全零引用的仓储撞名照判 DEAD。
+        // @Transactional 接缝成员同理落回：装饰器是接缝本命（D.1-2「事务取件口只出现在带
+        // @Transactional 的方法参数上」，跨管理器的 `<名>InTransaction` 撞名是 D.1-3 命名约定
+        // 的机械结果，按名计数会把两类的事务调用方并在一起）；薄委托已由 ③ 豁免，真死接缝
+        // 照判 DEAD。没挂装饰器的撞名（含对象容器的同款形态名）照旧 AMBIGUOUS（反例测试钉住）。
+        if (!transactional && !isRepositoryContainer(symbol)) return emit(symbol, face, "AMBIGUOUS", `同名多定义（${ambiguous} 处），按名计数不可靠`, blockingOf(face, "AMBIGUOUS", mode));
     }
     // ② object-binding 存活让位（注册位不计消费的另一半：函数本体经成员存活就不判死）
     if (bindings.length > 0 && bindingAlive(index, bindings)) return null;
     // ②b 对象装配拍板形态（docs/Iterations/object-wiring/spec.md）：登记表行只会 new 类 /
     // 取值属性一行取件（含从驱动登记表常量取件）/ 服务逐方法转调 / 现造工厂——在规则层豁免
     // 薄包装与内联裁决，不按符号记账；形态之外的写法照常落进下面的 PASS_THROUGH / 引用计数分支。
+    // D.1 第 3 条的事务外公开腿（spec「公开的 <名>(…) 用 this.repos …都委托给 @Transactional
+    // private <名>Via」）同在此列：SessionFiles.encodeRecord 这类事务内外都用的公开形态只有一个
+    // 生产调用方是常态（backfill 段），单点引用判内联与拍板的三方法写法冲突。
     if (anchor?.fnNode != null) {
-        const agreedForm = (symbol.container?.kind === "object" && isRegistryRowFactory(anchor.fnNode)) || isPickerGetter(anchor.fnNode) || isRegistryFetchGetter(anchor.fnNode, driverRegistries) || isPerMethodDelegation(anchor.fnNode) || isPerCallFactory(anchor.fnNode);
+        const agreedForm = (symbol.container?.kind === "object" && isRegistryRowFactory(anchor.fnNode)) || isPickerGetter(anchor.fnNode) || isRegistryFetchGetter(anchor.fnNode, driverRegistries) || isPerMethodDelegation(anchor.fnNode, index.containerNames, symbol.container?.name ?? null) || isPerCallFactory(anchor.fnNode) || isTransactionalViaDelegation(anchor.fnNode);
         if (agreedForm) return null;
     }
-    // ③ PASS_THROUGH 形态判定（static 方法豁免——旧 check-methods 语义）
-    if (anchor?.fnNode != null && !anchor.isStatic && isPassThroughShape(anchor.fnNode)) {
+    // ③ PASS_THROUGH 形态判定（static 方法豁免——旧 check-methods 语义；@Transactional 豁免——
+    // D.1 第 3 条：`@Transactional <名>InTransaction(tx, …)` 委托 `<名>Via` 是拍板的事务接缝写法，
+    // 与 hasTransactionalDecorator 同一理由「装饰器标记的方法是接缝本命」；无装饰同款照报）。
+    if (anchor?.fnNode != null && !anchor.isStatic && !transactional && isPassThroughShape(anchor.fnNode)) {
         return emit(symbol, face, "PASS_THROUGH", `return f(x) 无策略薄包装（${refInfoOf(symbol, index)}）`, blockingOf(face, "PASS_THROUGH", mode));
     }
     // ④ 引用计数分支（0/1/多）→ keep 指令裁决
-    const transactional = hasTransactionalDecorator(anchor?.declNode ?? null);
     if (face === "private") return judgePrivate(symbol, index, anchor, directive, bindings, mode, transactional);
-    if (face === "class-public") return judgeClassPublic(symbol, index, anchor, directive, mode, transactional);
+    if (face === "class-public") return judgeClassPublic(symbol, index, anchor, directive, mode, transactional, exitRefs);
     return judgeExported(symbol, index, directive, mode);
 }
 
@@ -605,7 +887,7 @@ function judgePrivate(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor
     if (external === 1) {
         if (directive === "keep-local" && anchor != null && anchor.lines > 20) return null;
         if (directive === "keep-public") return null;
-        if (transactional || isRepositoryContainer(symbol)) return null;
+        if (transactional || isRepositoryContainer(symbol) || isRegistryContainer(symbol)) return null;
         if (isPromiseExecutorBody(anchor?.fnNode ?? null)) return null;
         return emit(symbol, "private", "INLINE_CANDIDATE", `只有一处引用，内联（${localRefInfo(local)}）`, blockingOf("private", "INLINE_CANDIDATE", mode));
     }
@@ -613,9 +895,13 @@ function judgePrivate(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor
 }
 
 /** class-public 面（旧 check-methods 生产口径）：globalRefs 只看 prod，test 不算消费。keep 指令命中即不按符号入账。 */
-function judgeClassPublic(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor | null, directive: KeepDirective | undefined, mode: HygieneMode, transactional: boolean): Finding | null {
+function judgeClassPublic(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor | null, directive: KeepDirective | undefined, mode: HygieneMode, transactional: boolean, exitRefs: ReadonlySet<string>): Finding | null {
     const refs = index.globalRefs(symbol);
     const prod = refs.prodCalls + refs.prodRefs;
+    // 出口文件转出（spec A.1 driver-kit）：出口树的装配转调不计生产引用（api 面按生产口径排除），
+    // 限定名引用出现在出口树即出口转出形态——真实消费在出口装配位（至多另有同名的保守归因计数），
+    // 不按 DEAD / INLINE_CANDIDATE 入账；引用只在非出口树（同款 manager 间转调）照常入账。
+    if (prod <= 1 && exitRefs.has(`${symbol.container?.name}.${symbol.name}`)) return null;
     if (prod === 0) {
         if (directive === "keep-public") return null;
         return emit(symbol, "class-public", "DEAD", `生产引用 0（${globalRefInfo(refs)}）`, blockingOf("class-public", "DEAD", mode));
@@ -623,7 +909,7 @@ function judgeClassPublic(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAn
     if (prod === 1) {
         if (directive === "keep-local" && anchor != null && anchor.lines > 20) return null;
         if (directive === "keep-public") return null;
-        if (transactional || isRepositoryContainer(symbol)) return null;
+        if (transactional || isRepositoryContainer(symbol) || isRegistryContainer(symbol)) return null;
         return emit(symbol, "class-public", "INLINE_CANDIDATE", `只有一处生产引用，内联（${globalRefInfo(refs)}）`, blockingOf("class-public", "INLINE_CANDIDATE", mode));
     }
     return null;
@@ -658,5 +944,9 @@ function judgeExported(symbol: SymbolInfo, index: SymbolIndex, directive: KeepDi
         if (keepRescue) return null;
         return emit(symbol, "exported", "INLINE_CANDIDATE", `生产单点调用，内联（${globalRefInfo(refs)}）`, blockingOf("exported", "INLINE_CANDIDATE", mode));
     }
-    return emit(symbol, "exported", "KEEP_PUBLIC", `生产消费正常（${globalRefInfo(refs)}）`, false);
+    // 健康导出（生产多处消费点）不是发现，不再出「生产消费正常」行——class-public 面同款
+    // 情形本就不出行（judgeClassPublic prod≥2 return null），exported 面对齐；KEEP_PUBLIC
+    // 只保留 api 面装配接缝行（上一分支，需在报告说明理由）。DEAD / TEST_ONLY /
+    // INLINE_CANDIDATE / FAKE_PUBLIC 与接缝行照旧产出（T-HY3/T-HY4/T-HY7 与 bindRegistry 段钉住）。
+    return null;
 }

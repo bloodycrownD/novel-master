@@ -9,6 +9,7 @@ import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import type { ErrorKey } from "@novel-master/core/common";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
@@ -20,8 +21,11 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 const TEST_SAVED_MODEL = "11111111-1111-4111-8111-111111111111";
 const TEST_SAVED_MODEL_GHOST = "22222222-2222-4222-8222-222222222222";
 
+/** 校验器的 registeredToolNames 入参（名单来源已归管理器层）：同一份内置名单。 */
+const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set(BuiltinTools.names());
+
 async function expectInvalid(def: AgentDefinition, key: ErrorKey, messageReOrKey: RegExp | string, options?: ValidateAgentDefinitionOptions): Promise<void> {
-    const result = await AgentDefinitionValidator.validate(def, options);
+    const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, options);
     assert.equal(result.ok, false);
     if (result.ok) {
         return;
@@ -46,7 +50,7 @@ describe("AgentDefinitionValidator.validate", () => {
             agentDefinitionSchema
         );
         let seen = "";
-        const result = await AgentDefinitionValidator.validate(def, {
+        const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, {
             assertSavedModel: async (savedModelId) => {
                 seen = savedModelId;
             },
@@ -82,7 +86,7 @@ describe("AgentDefinitionValidator.validate", () => {
             agentDefinitionSchema
         );
         let called = false;
-        const result = await AgentDefinitionValidator.validate(def, {
+        const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, {
             assertSavedModel: async () => {
                 called = true;
             },
@@ -143,7 +147,7 @@ describe("AgentDefinitionValidator.validate 写入门禁（毒行拦截）", () 
 
     it("未知顶层键（LLM 自创字段）：toWire 投影丢弃，不毒化、不拒绝", async () => {
         // 不报错即通过：definitionToDocument 只投影已知字段，自创键落盘前被洗掉。
-        const result = await AgentDefinitionValidator.validate(rawDef({ name: "x", persona: "y" }));
+        const result = await AgentDefinitionValidator.validate(rawDef({ name: "x", persona: "y" }), BUILTIN_TOOL_NAMES);
         assert.equal(result.ok, true);
     });
 
@@ -179,7 +183,7 @@ describe("AgentDefinitionValidator.validate 写入门禁（毒行拦截）", () 
                 ],
             },
         });
-        const result = await AgentDefinitionValidator.validate(def);
+        const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES);
         assert.equal(result.ok, true);
     });
 });

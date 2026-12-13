@@ -16,7 +16,7 @@ import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/ap
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -24,7 +24,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteUsageRecordRepository } from "@/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
@@ -322,7 +322,7 @@ export class DefaultMessageManager {
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         const truncated = Outcome.toResult(await this.repos.execute(async (tx) => {
-            await CoreInternal.get("truncateTail").truncate({ messageRepo: tx.get(SqliteMessageRepository), checkpointRepo: tx.get(SqliteMessageCheckpointRepository), sessionKkv: tx.get(SqliteSessionKkvRepository) }, { sessionId, afterSeq: anchor.seq });
+            await CoreInternal.get("truncateTail").truncate(tx, { sessionId, afterSeq: anchor.seq });
             return { kind: "completed", value: undefined };
         }));
         if (!truncated.ok) return truncated;

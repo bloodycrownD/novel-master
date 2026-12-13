@@ -15,15 +15,15 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { SearchConfig } from "@/internal/domain/manager/tool/search/search-config.manager.js";
-import type { CreateCustomEngineInput, SearchConfigStore, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
+import { SearchConfig, type SearchConfigStore } from "@/internal/domain/manager/tool/search/search-config.manager.js";
+import type { CreateCustomEngineInput, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import type { SearchConfigService } from "../port/search-config.port.js";
 
 /** 搜索引擎配置服务（持 store；实例经登记表 searchConfig 行取）。 */
 export class DefaultSearchConfigService implements SearchConfigService {
-    /** store 是无状态闭包面（读归一与链解析复用模块纯函数，逐调用透传 kkv / secretStore），按依赖参现造——createStore 带装配参数、登记表行体只会 new 不带参数，故不登记行；每次现造与原行装配同代一致。 */
-    private store(): SearchConfigStore { return SearchConfig.createStore({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") }); }
+    /** store 是无状态闭包面（读归一与链解析复用模块纯函数，逐调用透传 secretStore），按依赖参现造——createStore 带装配参数、登记表行体只会 new 不带参数，故不登记行；每次现造与原行装配同代一致。kkv 由 manager 经取值属性取登记行（与原行装配同代同一实例）。 */
+    private store(): SearchConfigStore { return SearchConfig.createStore({ secretStore: CoreInternal.get("secretStore") }); }
 
     readConfig() {
         return this.store().readConfig();

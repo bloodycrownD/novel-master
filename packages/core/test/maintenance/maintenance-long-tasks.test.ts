@@ -13,7 +13,7 @@ import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { Result } from "@/api/common/errors/either.js";
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
-import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 
 const SQLITE_HEAD = new TextEncoder().encode("SQLite format 3\0");

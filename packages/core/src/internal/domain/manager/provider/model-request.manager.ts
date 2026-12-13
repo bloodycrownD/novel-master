@@ -15,7 +15,7 @@ import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-re
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";

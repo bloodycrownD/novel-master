@@ -29,8 +29,8 @@ import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import type { MigrationStats } from "./migration-stats.js";
 
@@ -106,8 +106,15 @@ export const SkillRenamer = {
         }
 
         // 执行改名：entry 双列前缀改写（含根自身等值分支）+ revision 子树 path 同批改写。
+        // 统一写入口（writeWithRevision 行）只认取件口：迁移体握的是迁移事务的裸连接，
+        // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造）。
+        const txRepos: TxRepositories = {
+            get: (ctor, ...rest) => {
+                // 迁移体内的仓储都按「连接 + 无其余参数」构造；条件类型 rest 经 unknown 桥接（repository-manager.scopedTo 同款）。
+                return new ctor(tx, ...(rest as unknown as never[])) as never;
+            },
+        };
         const entryRepo = new SqliteVfsEntryRepository(tx, contentStore);
-        const revisionRepo = new SqliteVfsRevisionRepository(tx, contentStore);
         for (const dir of skillDirs) {
             const newName = renameMap.get(dir.oldName);
             if (newName == null || newName === dir.oldName) continue;
@@ -122,7 +129,7 @@ export const SkillRenamer = {
             // content_hash（统一写入口自洽，head 有 revision 行）。
             const doc = rewrittenDocs.get(dir.oldPath);
             if (doc == null) continue;
-            const written = await WriteWithRevision.write({ entryRepo, revisionRepo, path: `${newRoot}/SKILL.md`, content: doc, source: "system" });
+            const written = await CoreInternal.get("writeWithRevision").writeInTransaction(txRepos, { path: `${newRoot}/SKILL.md`, content: doc, source: "system" });
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；写入口失败解包成 throw 是回滚契约。
             if (!written.ok) throw written.error;
             stats.skillVersionsAdded += 1;

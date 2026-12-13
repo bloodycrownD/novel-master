@@ -23,7 +23,6 @@ import {Result} from "@/api/common/errors/either.js";
 import {Encoding} from "@/api/common/encoding.js";
 import {Concurrency} from "@/api/common/concurrency.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
-import {ParentDirs} from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target-context.js";
 import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
@@ -162,7 +161,7 @@ export class CharacterCardImportManager {
             await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
             if (directoryPath !== "/") {
                 // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                const ensured = await ParentDirs.ensure(repoTx, `${directoryPath}/__vfs_card_placeholder`);
+                const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, `${directoryPath}/__vfs_card_placeholder`);
                 if (!ensured.ok) return { kind: "failed", error: ensured.error };
                 const found = await repoTx.findByPath(directoryPath);
                 if (!found.ok) return { kind: "failed", error: found.error };
@@ -238,7 +237,7 @@ export class CharacterCardImportManager {
                         return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
                     }
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await ParentDirs.ensure(repoTx, logical);
+                    const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, logical);
                     if (!ensured.ok) return { kind: "failed", error: ensured.error };
                     await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
                 }

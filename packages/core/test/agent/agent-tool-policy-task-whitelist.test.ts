@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 
 import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 
 function vfsRegistryNames(): Set<string> {
-    const registry = new ToolRegistry<BuiltinToolContext>();
-    BuiltinTools.register(registry);
+    const registry = mountToolRegistry();
+    BuiltinTools.ensure();
     return new Set(registry.list());
 }
 

@@ -7,7 +7,7 @@
  * @module keychain
  */
 
-import { SkspNodeFactory } from "@novel-master/core/driver-kit/sksp-node";
+import { SkspNodeFactory } from "@novel-master/core/driver/driver-kit/sksp-node";
 
 const keyringOptions = {
     service: "novel-master",

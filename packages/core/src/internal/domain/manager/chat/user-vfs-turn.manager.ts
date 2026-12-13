@@ -11,7 +11,6 @@ import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registr
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
 import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -75,11 +74,11 @@ export class UserVfsTurnManager {
         }
         const headSnapshots = captured.value;
 
-        // 内建工具注册表一代一套的装配收进本类，取用时现建；工具执行器取内部行
-        // toolRunner（构造参数整改：构造函数清空，registry 作 runParallel 参数逐调用上传）。
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
-        const outcomes = await CoreInternal.get("toolRunner").runParallel(registry, calls, toolCtx);
+        // 内置工具住全局唯一那张表（内部行 toolRegistry）：执行前确保内置 11 件在册；
+        // 工具执行器取内部行 toolRunner，上下文调用时上传——本通道 ctx 不带 toolNames，
+        // 按整表准入（改前探针表同口径）。
+        BuiltinTools.ensure();
+        const outcomes = await CoreInternal.get("toolRunner").runParallel(calls, toolCtx);
 
         const failed = outcomes.find((o) => !o.ok);
         if (failed != null) {

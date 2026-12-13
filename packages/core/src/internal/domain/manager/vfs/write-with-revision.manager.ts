@@ -1,5 +1,5 @@
 /**
- * 写文件 + 全局发号 append revision 的**共享**领域函数。
+ * 写文件 + 全局发号 append revision 的**共享**写路径。
  *
  * 批量 ingest（非 session 通道）与 RevisionAwareVfsService 的写路径共用同一条
  * 写实现：统一全局发号（`SELECT MAX(version) + 1`，全库单连接 + AsyncMutex
@@ -8,17 +8,24 @@
  * ⚠️ **它不是纯函数**：有 IO（走两个 repo）且读 `Date.now()`。单测请用真实
  * 仓储/夹具断言，不要按纯函数的 expectation 写。
  *
+ * 对象装配拍板② + D.1：原对象字面量补成类，登记内部行 writeWithRevision
+ * （构造零参）——全部调用方都在事务回调里，只留 InTransaction 形态；仓储
+ * （entry / revision）在方法体内经取件口取，父目录链经内部行 parentDirs
+ * 取（fork-copy-seeder 先例），调用时才知道的值（路径、内容、来源）是方法参数。
+ *
  * @module domain/manager/vfs/write-with-revision
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { ParentDirs } from "./ensure-parent-dirs.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import { Path } from "@/api/common/path.js";
+import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { TxRepositories } from "../../../infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "../../../infra/tdbc/transactional.js";
 import type { VfsRevisionSource } from "../../model/vfs/vfs-revision.js";
-import type { VfsEntryRepository } from "../../repo/vfs/port/vfs-entry.port.js";
-import type { VfsRevisionRepository } from "../../repo/vfs/port/vfs-revision.port.js";
 
 type WriteWithRevisionParams = {
     /**
@@ -42,25 +49,24 @@ type WriteWithRevisionParams = {
    */
     readonly skipSameContentShortcircuit?: boolean;
 } & {
-    readonly entryRepo: VfsEntryRepository;
-    readonly revisionRepo: VfsRevisionRepository;
     readonly path: string;
     readonly content: string;
     /** 来源贯通：智能体工具 / 界面编辑器 / 导入链的身份随版本行落库。 */
     readonly source: VfsRevisionSource;
 };
 
-export const WriteWithRevision = {
+export class WriteWithRevision {
     /**
    * 写一条文件内容并落一条 revision 活行，返回新 head 版本（全局号）。
-   *
-   * 零 service 层依赖（只吃两个 repo），故下沉不违反分层。
    */
-    async write(p: WriteWithRevisionParams): Promise<Result<{ version: number }, AppError>> {
+    @Transactional
+    async writeInTransaction(repos: TxRepositories, p: WriteWithRevisionParams): Promise<Result<{ version: number }, AppError>> {
+        const entryRepo = repos.get(SqliteVfsEntryRepository);
+        const revisionRepo = repos.get(SqliteVfsRevisionRepository);
         const resolved = Path.normalize(p.path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        const found = await p.entryRepo.findByPath(normalized);
+        const found = await entryRepo.findByPath(normalized);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
         if (existing?.entryKind === "directory") {
@@ -75,12 +81,12 @@ export const WriteWithRevision = {
                 const nameCheck = EntryNameValidator.assertValid(normalized);
                 if (!nameCheck.ok) return Result.err(nameCheck.error);
             }
-            const parentCheck = await ParentDirs.ensure(p.entryRepo, normalized);
+            const parentCheck = await CoreInternal.get("parentDirs").ensureInTransaction(repos, normalized);
             if (!parentCheck.ok) return Result.err(parentCheck.error);
-            const version = (await p.revisionRepo.selectMaxVersion()) + 1;
-            const inserted = await p.entryRepo.insertAtVersion(normalized, p.content, version);
+            const version = (await revisionRepo.selectMaxVersion()) + 1;
+            const inserted = await entryRepo.insertAtVersion(normalized, p.content, version);
             if (!inserted.ok) return Result.err(inserted.error);
-            await p.revisionRepo.append({version, path: normalized, content: p.content, status: "active", mtimeMs, source: p.source});
+            await revisionRepo.append({version, path: normalized, content: p.content, status: "active", mtimeMs, source: p.source});
             return Result.ok({ version });
         }
 
@@ -90,10 +96,10 @@ export const WriteWithRevision = {
             return Result.ok({ version: existing.version });
         }
 
-        const version = (await p.revisionRepo.selectMaxVersion()) + 1;
-        const updated = await p.entryRepo.update(normalized, p.content, version);
+        const version = (await revisionRepo.selectMaxVersion()) + 1;
+        const updated = await entryRepo.update(normalized, p.content, version);
         if (!updated.ok) return Result.err(updated.error);
-        await p.revisionRepo.append({version, path: normalized, content: p.content, status: "active", mtimeMs, source: p.source});
+        await revisionRepo.append({version, path: normalized, content: p.content, status: "active", mtimeMs, source: p.source});
         return Result.ok({ version });
-    },
-} as const;
+    }
+}

@@ -11,10 +11,7 @@
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
@@ -25,16 +22,11 @@ export class SessionWorkspacePush {
    */
     @Transactional
     async push(tx: TxRepositories, projectId: string, sessionId: string): Promise<void> {
-        const vfs = tx.get(SqliteVfsEntryRepository);
-        const revisions = tx.get(SqliteVfsRevisionRepository);
         const worktree = tx.get(SqliteWorkplaceRepository);
         const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         const toRoot = VfsRoots.projectWorkplace(projectId);
-        // 统一路径模型：同树前缀替换，规则表同树前缀复制。
-        await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
-            revisions,
-            contentStore: tx.get(SqliteVfsContentStore),
-        });
+        // 统一路径模型：同树前缀替换，规则表同树前缀复制。树拷贝取内部行 vfsTreeCopy，仓储在方法体内经取件口取。
+        await CoreInternal.get("vfsTreeCopy").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
         await worktree.copyRules(fromRoot, toRoot);
     }
 }

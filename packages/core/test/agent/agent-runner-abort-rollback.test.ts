@@ -15,6 +15,7 @@ import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -23,7 +24,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
@@ -56,12 +57,12 @@ function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession;
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
-        readonly registry: ToolRegistry<BuiltinToolContext>;
+        readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
         readonly compactionConditions?: CompactionConditionEvaluator;
     },
-): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
     if (deps.messageCheckpoint != null) core.register("messageCheckpoint", deps.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
@@ -76,10 +77,12 @@ function runnerDeps(
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", deps.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: deps.session, registry: deps.registry, toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
+    const runContext = { session: deps.session, toolNames: new Set(deps.registry.list()), toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -201,8 +204,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const model = singleTextModel("x");
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = runnerDeps({
             session,
             modelRequests: model,
@@ -240,8 +243,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
         const controller = new AbortController();
         const model = singleTextModel("x");
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = runnerDeps({
             session: wrappedSession,
             modelRequests: model,
@@ -268,8 +271,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
         const controller = new AbortController();
         const model = singleTextModel("x");
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = runnerDeps({
             session,
             modelRequests: model,
@@ -313,8 +316,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 });
             },
         };
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = runnerDeps({
             session,
             modelRequests: model,
@@ -358,8 +361,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 throw err;
             },
         };
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = runnerDeps({
             session,
             modelRequests: model,
@@ -386,15 +389,15 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
         const controller = new AbortController();
         const model = singleToolUseModel();
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const innerRunner = new ToolRunner<BuiltinToolContext>();
         const abortBeforeToolRunner = {
             runParallel: async (..._args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 controller.abort();
                 return innerRunner.runParallel(..._args);
             },
-            call: innerRunner.call.bind(innerRunner, registry),
+            call: innerRunner.call.bind(innerRunner),
         } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = runnerDeps({
             session,
@@ -439,8 +442,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 raw: {},
             })),
         };
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const innerRunner = new ToolRunner<BuiltinToolContext>();
         const trackingRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
@@ -448,7 +451,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 controller.abort();
                 return results;
             },
-            call: innerRunner.call.bind(innerRunner, registry),
+            call: innerRunner.call.bind(innerRunner),
         } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = runnerDeps({
             session,
@@ -500,8 +503,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 raw: {},
             })),
         };
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const innerRunner = new ToolRunner<BuiltinToolContext>();
         const trackingRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
@@ -509,7 +512,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 controller.abort();
                 return results;
             },
-            call: innerRunner.call.bind(innerRunner, registry),
+            call: innerRunner.call.bind(innerRunner),
         } as unknown as ToolRunner<BuiltinToolContext>;
 
         // capture 在 abort 后抛 AbortError → 命中 outer catch
@@ -563,8 +566,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 raw: {},
             })),
         };
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = runnerDeps({
             session,
             modelRequests: model,

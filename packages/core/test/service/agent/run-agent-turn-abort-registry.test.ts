@@ -31,7 +31,7 @@ import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domai
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope } from "../../../src/api/model/abort/abort-scope.js";
+import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期
 // 自建（共享 AbortRegistry + ABORT_KEY.agent 命名空间），测试经服务的
 // isRunActive / abortRun 观测与中断；根 scope 断言（T-S24）改挂

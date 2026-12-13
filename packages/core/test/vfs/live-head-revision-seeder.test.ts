@@ -5,7 +5,9 @@ import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  LiveHeadRevisionSeeder  } from "../../src/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
+import type { RepositoryConstructor, TxRepositories } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
@@ -35,6 +37,12 @@ async function openSeederCtx(): Promise<{ conn: TdbcConnection; entryRepo: Sqlit
     return { conn, entryRepo: new SqliteVfsEntryRepository(conn, store), revisionRepo: new SqliteVfsRevisionRepository(conn, store), store };
 }
 
+/** 按构造器把手工仓原样交回（保内存夹具接线不变）。 */
+function reposView(conn: TdbcConnection, made: ReadonlyArray<readonly [RepositoryConstructor, unknown]>): TxRepositories {
+    const byCtor = new Map(made);
+    return { get: (ctor) => (byCtor.get(ctor) ?? new ctor(conn)) as never };
+}
+
 /** 造「copyTree 刚拷完」的形态：目录行 + 占位 head_version=1 的文件行（blob 已落）。 */
 async function seedProvisionalTree(entryRepo: SqliteVfsEntryRepository, store: VfsContentStore, files: ReadonlyArray<{ path: string; content: string }>): Promise<void> {
     const dirs = new Set<string>();
@@ -54,11 +62,12 @@ async function seedProvisionalTree(entryRepo: SqliteVfsEntryRepository, store: V
 describe("LiveHeadRevisionSeeder（纯版本播种 + 全局发号）", () => {
     it("seedUnderPrefix：每个 live head 发全局号 revision 行并把 entry head 重指向该号（content_hash 复用）", async () => {
         const { conn, entryRepo, revisionRepo, store } = await openSeederCtx();
+        const repos = reposView(conn, [[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, store]]);
         // 先落一个全局版本（模拟树里已有其他历史），播种基准号从 2 起
         await revisionRepo.append({ version: 1, path: "/other.md", contentHash: await store.put("o"), status: "active", mtimeMs: 1, source: "user" });
         await seedProvisionalTree(entryRepo, store, [{ path: "/t/a.md", content: "a" }, { path: "/t/b.md", content: "b" }]);
 
-        const seeded = unwrap(await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo, revisionRepo, pathPrefix: "/t", source: "system" }));
+        const seeded = unwrap(await new LiveHeadRevisionSeeder().seedUnderPrefixInTransaction(repos, { pathPrefix: "/t", source: "system" }));
         assert.equal(seeded, 2);
         assert.equal(await revisionRepo.selectMaxVersion(), 3);
 
@@ -81,18 +90,20 @@ describe("LiveHeadRevisionSeeder（纯版本播种 + 全局发号）", () => {
     });
 
     it("seedUnderPrefix：excludePrefixes 隔离豁免；空前缀播种 0 行", async () => {
-        const { entryRepo, revisionRepo, store } = await openSeederCtx();
+        const { conn, entryRepo, revisionRepo, store } = await openSeederCtx();
+        const repos = reposView(conn, [[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, store]]);
         await seedProvisionalTree(entryRepo, store, [{ path: "/t/a.md", content: "a" }, { path: "/t/meta/skill.md", content: "s" }]);
-        const seeded = unwrap(await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo, revisionRepo, pathPrefix: "/t", excludePrefixes: ["/t/meta"], source: "system" }));
+        const seeded = unwrap(await new LiveHeadRevisionSeeder().seedUnderPrefixInTransaction(repos, { pathPrefix: "/t", excludePrefixes: ["/t/meta"], source: "system" }));
         assert.equal(seeded, 1);
         assert.equal((await revisionRepo.listByPath("/t/meta/skill.md")).length, 0);
-        assert.equal(unwrap(await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo, revisionRepo, pathPrefix: "/empty", source: "system" })), 0);
+        assert.equal(unwrap(await new LiveHeadRevisionSeeder().seedUnderPrefixInTransaction(repos, { pathPrefix: "/empty", source: "system" })), 0);
     });
 
     it("insertFreshFilesBatch：片内全新路径 → 批量建 entry + 全局号 revision（播种本片文件集）", async () => {
-        const { entryRepo, revisionRepo, store } = await openSeederCtx();
-        const result = unwrap(await LiveHeadRevisionSeeder.insertFreshFilesBatch({
-            entryRepo, revisionRepo, contentStore: store, targetDir: "/t",
+        const { conn, entryRepo, revisionRepo, store } = await openSeederCtx();
+        const repos = reposView(conn, [[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, store]]);
+        const result = unwrap(await new LiveHeadRevisionSeeder().insertFreshFilesBatchInTransaction(repos, {
+            targetDir: "/t",
             files: [{ logicalPath: "/t/a.md", content: "a" }, { logicalPath: "/t/sub/b.md", content: "b" }],
             source: "import",
         }));
@@ -110,11 +121,12 @@ describe("LiveHeadRevisionSeeder（纯版本播种 + 全局发号）", () => {
     });
 
     it("insertFreshFilesBatch：片内出现已存在路径 → fallback（不写库）", async () => {
-        const { entryRepo, revisionRepo, store } = await openSeederCtx();
+        const { conn, entryRepo, revisionRepo, store } = await openSeederCtx();
+        const repos = reposView(conn, [[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, store]]);
         unwrap(await entryRepo.insertDirectory("/t"));
         unwrap(await entryRepo.insertAtVersion("/t/a.md", "已有", 1));
-        const result = unwrap(await LiveHeadRevisionSeeder.insertFreshFilesBatch({
-            entryRepo, revisionRepo, contentStore: store, targetDir: "/t",
+        const result = unwrap(await new LiveHeadRevisionSeeder().insertFreshFilesBatchInTransaction(repos, {
+            targetDir: "/t",
             files: [{ logicalPath: "/t/a.md", content: "a" }],
             source: "import",
         }));
@@ -123,10 +135,11 @@ describe("LiveHeadRevisionSeeder（纯版本播种 + 全局发号）", () => {
     });
 
     it("insertFileSeeding：新路径按全局号新建 entry + revision；已有路径续号 update", async () => {
-        const { entryRepo, revisionRepo, store } = await openSeederCtx();
+        const { conn, entryRepo, revisionRepo, store } = await openSeederCtx();
+        const repos = reposView(conn, [[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, store]]);
         unwrap(await entryRepo.insertDirectory("/t"));
-        const first = unwrap(await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo, revisionRepo, logicalPath: "/t/a.md", content: "a", source: "import" }));
-        const second = unwrap(await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo, revisionRepo, logicalPath: "/t/a.md", content: "a2", source: "import" }));
+        const first = unwrap(await new LiveHeadRevisionSeeder().insertFileSeedingInTransaction(repos, { logicalPath: "/t/a.md", content: "a", source: "import" }));
+        const second = unwrap(await new LiveHeadRevisionSeeder().insertFileSeedingInTransaction(repos, { logicalPath: "/t/a.md", content: "a2", source: "import" }));
         assert.deepEqual([first.version, second.version], [1, 2]);
         const history = await revisionRepo.listByPath("/t/a.md");
         assert.deepEqual(history.map((h) => h.version), [1, 2]);

@@ -28,6 +28,14 @@ export const SkspSql = {
     FROM sksp_secrets
     WHERE ref = #{ref}
 `,
+    dumpBackupRows: `SELECT * FROM sksp_secrets
+`,
+    backupRestoreColumns: `SELECT name FROM pragma_table_info('sksp_secrets')
+`,
+    backupRestoreRows: `INSERT INTO sksp_secrets (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+`,
+    scrubBackupRows: `DELETE FROM <if test="alias">\${alias}.</if>sksp_secrets
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
@@ -36,4 +44,8 @@ export const SkspSqlParams = {
     has: ["ref"],
     set: ["ref", "ciphertext", "iv", "algo", "updatedAtMs"],
     delete: ["ref"],
+    dumpBackupRows: [],
+    backupRestoreColumns: [],
+    backupRestoreRows: [],
+    scrubBackupRows: [],
 } as const;

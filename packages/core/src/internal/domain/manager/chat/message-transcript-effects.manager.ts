@@ -8,12 +8,9 @@
 import { Result } from "@/api/common/errors/either.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 
 /** 消息 tail 截断 / 置位的统一副作用管理器。 */
 export class MessageTranscriptEffectsManager {
@@ -29,7 +26,7 @@ export class MessageTranscriptEffectsManager {
         // 截断只删消息与检查点锚点，
         // 版本行回收交删锚点链提交后的清理安排（安排点②）。
         const out = await this.repos.execute(async (tx) => {
-            await CoreInternal.get("truncateTail").truncate({ messageRepo: tx.get(SqliteMessageRepository), checkpointRepo: tx.get(SqliteMessageCheckpointRepository), sessionKkv: tx.get(SqliteSessionKkvRepository) }, { sessionId, afterSeq });
+            await CoreInternal.get("truncateTail").truncate(tx, { sessionId, afterSeq });
             return { kind: "completed", value: undefined };
         });
         // nm-throw: keep — 方法签名承诺 void（服务逐方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。

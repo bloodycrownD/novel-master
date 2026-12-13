@@ -156,13 +156,13 @@ describe("chat-prompt-tokens.service", () => {
     });
 
     after(async () => {
-        sessionApiPromptTokenCache.clearAll();
+        sessionApiPromptTokenCache().clearAll();
         ChatPromptTokensService.resetDebounceForTests();
         await teardownDesktopDbTestEnv(tempDir);
     });
 
     it("T-T9: source===api ⇒ estimated:false && counterKind:api（label 记号「远程 =」）", async () => {
-        sessionApiPromptTokenCache.set(sessionId, {
+        sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 24_000,
             updatedAt: Date.now(),
         });
@@ -192,10 +192,10 @@ describe("chat-prompt-tokens.service", () => {
     });
 
     it("T-T9b: 无 API 占用 ⇒ 两阶段：首帧估算（L1 冷）→ 后台暖机 → 主动推送精确读数", async () => {
-        sessionApiPromptTokenCache.clearAll();
+        sessionApiPromptTokenCache().clearAll();
         // L1 清空：本用例要锁「首帧估算」态，前序用例/其它内容的整串条目
         // 虽按内容指纹寻址，清掉最稳（fresh 库无 KKV 种子，无跨重启残留）。
-        promptWholeCache.clearForTests();
+        promptWholeCache().clearForTests();
         pushed.length = 0;
 
         const rtR = await DesktopRuntimeSingleton.get();
@@ -305,7 +305,7 @@ describe("chat-prompt-tokens.service", () => {
         }
 
         beforeEach(() => {
-            sessionApiPromptTokenCache.clearAll();
+            sessionApiPromptTokenCache().clearAll();
             ChatPromptTokensService.resetDebounceForTests();
             pushed.length = 0;
         });
@@ -445,7 +445,7 @@ describe("chat-prompt-tokens.service", () => {
     });
 
     it("T-T9c: 无模型早退 ⇒ 真 cl100k 计数，而非 ceil(chars/3.35) 折算", async () => {
-        sessionApiPromptTokenCache.clearAll();
+        sessionApiPromptTokenCache().clearAll();
 
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
@@ -599,7 +599,7 @@ describe("chat-prompt-tokens.service", () => {
             new Promise<void>((resolve) => setTimeout(resolve, ms));
 
         beforeEach(() => {
-            sessionApiPromptTokenCache.clearAll();
+            sessionApiPromptTokenCache().clearAll();
             ChatPromptTokensService.resetDebounceForTests();
         });
 

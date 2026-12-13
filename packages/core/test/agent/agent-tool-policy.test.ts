@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
 import { type AgentDefinition, type  AgentToolPolicy } from "@novel-master/core/model/agent"
@@ -22,9 +22,14 @@ const BASE_DEF: AgentDefinition = {
 };
 
 function vfsRegistryNames(): string[] {
-    const registry = new ToolRegistry<BuiltinToolContext>();
-    BuiltinTools.register(registry);
-    return registry.list();
+    return BuiltinTools.names();
+}
+
+/** 挂一代全局表并补齐内置 11 件（定义面回表取实体的用例用）。 */
+function ensuredRegistry(): ReturnType<typeof mountToolRegistry> {
+    const registry = mountToolRegistry();
+    BuiltinTools.ensure();
+    return registry;
 }
 
 const mockToolCtx: BuiltinToolContext = {
@@ -57,11 +62,10 @@ describe("agent tool policy", () => {
     }
 
     it("T1: no tools config exposes all builtin tools", () => {
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, BASE_DEF);
-        assert.deepEqual(filtered.list().sort(), vfsRegistryNames().sort());
-        assert.equal(ToolDefinitions.fromRegistry(filtered, mockToolCtx).length, vfsRegistryNames().length);
+        const registry = ensuredRegistry();
+        const filtered = agentTools.resolveNames(BASE_DEF);
+        assert.deepEqual([...filtered].sort(), vfsRegistryNames().sort());
+        assert.equal(ToolDefinitions.fromRegistry(registry.resolveTools(filtered), mockToolCtx).length, vfsRegistryNames().length);
     });
 
     it("T2: allow list restricts LLM tools", () => {
@@ -69,12 +73,11 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { allow: ["read", "grep"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.deepEqual(filtered.list().sort(), ["grep", "read"]);
-        assert.equal(ToolDefinitions.fromRegistry(filtered, mockToolCtx).length, 2);
-        assert.equal(filtered.get("write"), undefined);
+        const registry = ensuredRegistry();
+        const filtered = agentTools.resolveNames(def);
+        assert.deepEqual([...filtered].sort(), ["grep", "read"]);
+        assert.equal(ToolDefinitions.fromRegistry(registry.resolveTools(filtered), mockToolCtx).length, 2);
+        assert.ok(!filtered.has("write"));
     });
 
     it("T3: empty allow yields no tools", () => {
@@ -82,11 +85,9 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { allow: [] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.deepEqual(filtered.list(), []);
-        assert.equal(ToolDefinitions.fromRegistry(filtered, mockToolCtx).length, 0);
+        const filtered = agentTools.resolveNames(def);
+        assert.deepEqual([...filtered], []);
+        assert.equal(ToolDefinitions.fromRegistry(ensuredRegistry().resolveTools(filtered), mockToolCtx).length, 0);
     });
 
     it("T4: deny list removes named tools", () => {
@@ -94,12 +95,10 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { deny: ["write"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.ok(!filtered.list().includes("write"));
-        assert.ok(filtered.list().includes("read"));
-        assert.equal(filtered.list().length, vfsRegistryNames().length - 1);
+        const filtered = agentTools.resolveNames(def);
+        assert.ok(!filtered.has("write"));
+        assert.ok(filtered.has("read"));
+        assert.equal(filtered.size, vfsRegistryNames().length - 1);
     });
 
     it("T5: allow and deny together fails validation", () => {
@@ -116,10 +115,8 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { allow: ["vfs.read", "vfs.grep"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.deepEqual(filtered.list().sort(), ["grep", "read"]);
+        const filtered = agentTools.resolveNames(def);
+        assert.deepEqual([...filtered].sort(), ["grep", "read"]);
     });
 
     it("T6: unknown tool name fails validation", () => {
@@ -133,18 +130,16 @@ describe("agent tool policy", () => {
     });
 
     it("AgentDefinitionValidator.validate runs tool policy against the internal builtin probe list", async () => {
-        // §一表 5 定案：registeredToolNames 参数内化删除，校验器内部自算同一份内置探针名单；
+        // registeredToolNames 入参传同一份内置名单（名单来源已归管理器层 BuiltinTools.names）；
         // 断言不变（未知工具名仍被 AGENT_INVALID_TOOL_POLICY 拒绝）。
-        const result = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["vfs.nope"] } });
+        const result = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["vfs.nope"] } }, new Set(BuiltinTools.names()));
         expectPolicyError(result);
     });
 
     it("empty deny matches default (all tools)", () => {
         const def: AgentDefinition = { ...BASE_DEF, tools: { deny: [] } };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.deepEqual(filtered.list().sort(), vfsRegistryNames().sort());
+        const filtered = agentTools.resolveNames(def);
+        assert.deepEqual([...filtered].sort(), vfsRegistryNames().sort());
     });
 
     it("A10: allow read-only rejects fs with NOT_FOUND", async () => {
@@ -152,18 +147,20 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { allow: ["read", "grep"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
+        const registry = ensuredRegistry();
+        const filtered = agentTools.resolveNames(def);
         const runner = new ToolRunner<BuiltinToolContext>();
 
         await rejectsErr(
-            runner.call(filtered, "fs", { command: "mv /a /b" }, {} as BuiltinToolContext),
+            // 名单外的在册工具（fs）与未注册同款 TOOL_NOT_FOUND：ctx.toolNames 准入闸
+            //（改前按回合表查询的同口径）。
+            runner.call("fs", { command: "mv /a /b" }, { ...mockToolCtx, toolNames: filtered }),
             (e: unknown) => assert.ok(AppErrorOps.is(e, "TOOL_NOT_FOUND"))
         );
+        assert.ok(registry.get("fs") != null, "fs 在全局表在册（挡它的是本回合名单，不是表）");
     });
 
-    // T-SK7a：skill 可配置（allow / deny 校验通过，deny 后运行时 registry 不含它）
+    // T-SK7a：skill 可配置（allow / deny 校验通过，deny 后运行时名单不含它）
     it("T-SK7a: skill 在 allow / deny 名单中均校验通过", () => {
         // allow 名单含 skill：校验通过
         assert.equal(AgentToolPolicyValidator.validate({ allow: ["skill", "read"] }, registryNames).ok, true);
@@ -178,15 +175,14 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { deny: ["skill"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.ok(!filtered.list().includes("skill"));
-        assert.ok(filtered.list().includes("read"));
-        assert.ok(filtered.list().includes("task"));
-        assert.equal(filtered.list().length, vfsRegistryNames().length - 1);
-        // LLM 侧定义也不暴露（ToolDefinitions.fromRegistry 只遍历 resolve 后的 registry）
-        assert.ok(!ToolDefinitions.fromRegistry(filtered, mockToolCtx).some((t) => t.name === "skill"));
+        const registry = ensuredRegistry();
+        const filtered = agentTools.resolveNames(def);
+        assert.ok(!filtered.has("skill"));
+        assert.ok(filtered.has("read"));
+        assert.ok(filtered.has("task"));
+        assert.equal(filtered.size, vfsRegistryNames().length - 1);
+        // LLM 侧定义也不暴露（ToolDefinitions.fromRegistry 只遍历 resolve 后的名单）
+        assert.ok(!ToolDefinitions.fromRegistry(registry.resolveTools(filtered), mockToolCtx).some((t) => t.name === "skill"));
         // TODO(Step 10)：deny 后 skillsIndex 置空的 D4 联动在提示词预算侧验证；
         // `$` 引用不受影响（注入全文不依赖工具），属后续步骤验收。
     });
@@ -198,61 +194,56 @@ describe("agent tool policy", () => {
             prompts: { ...BASE_DEF.prompts, skillsEnabled: false },
             tools: { allow: ["skill", "read"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.ok(!filtered.list().includes("skill"));
-        assert.ok(filtered.list().includes("read"));
+        const filtered = agentTools.resolveNames(def);
+        assert.ok(!filtered.has("skill"));
+        assert.ok(filtered.has("read"));
 
         // 缺省（字段未写）与显式 true 均保留
         const defDefault: AgentDefinition = { ...BASE_DEF, tools: { allow: ["skill"] } };
-        assert.ok(agentTools.resolveRegistry(base, defDefault).list().includes("skill"));
+        assert.ok(agentTools.resolveNames(defDefault).has("skill"));
         const defOn: AgentDefinition = {
             ...BASE_DEF,
             prompts: { ...BASE_DEF.prompts, skillsEnabled: true },
             tools: { allow: ["skill"] },
         };
-        assert.ok(agentTools.resolveRegistry(base, defOn).list().includes("skill"));
+        assert.ok(agentTools.resolveNames(defOn).has("skill"));
     });
 
-    it("T-SK7a: allow 仅 skill 时 registry 只剩它", () => {
+    it("T-SK7a: allow 仅 skill 时名单只剩它", () => {
         const def: AgentDefinition = {
             ...BASE_DEF,
             tools: { allow: ["skill"] },
         };
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        const filtered = agentTools.resolveRegistry(base, def);
-        assert.deepEqual(filtered.list(), ["skill"]);
+        const filtered = agentTools.resolveNames(def);
+        assert.deepEqual([...filtered], ["skill"]);
     });
 
     // T-AG3（变更点 32）：agent 工具随定义文件化退役——注册表不存在该工具，
     // 摘除硬规则只余 task；存量 deny/allow 里的 "agent" 成为未知名（迁移清洗归 Step 11）。
     it("T-AG3: 注册表不含 agent 工具；mode 为 subagent 或 depth>=2 仍摘 task", () => {
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        assert.ok(!base.list().includes("agent"), "agent 工具不存在于注册表");
+        const registry = ensuredRegistry();
+        assert.ok(!registry.list().includes("agent"), "agent 工具不存在于注册表");
 
         // 子 agent（mode === "subagent"）：task 强制移除（agent 已不存在）
         const subDef: AgentDefinition = { ...BASE_DEF, mode: "subagent" };
-        const sub = agentTools.resolveRegistry(base, subDef);
-        assert.ok(!sub.list().includes("task"));
-        assert.ok(sub.list().includes("read"));
-        // LLM 侧定义也不暴露（ToolDefinitions.fromRegistry 只遍历 resolve 后的 registry）
-        assert.ok(!ToolDefinitions.fromRegistry(sub, mockToolCtx).some((t) => t.name === "agent"));
+        const sub = agentTools.resolveNames(subDef);
+        assert.ok(!sub.has("task"));
+        assert.ok(sub.has("read"));
+        // LLM 侧定义也不暴露（ToolDefinitions.fromRegistry 只遍历 resolve 后的名单）
+        assert.ok(!ToolDefinitions.fromRegistry(registry.resolveTools(sub), mockToolCtx).some((t) => t.name === "agent"));
 
         // 孙 agent（depth >= 2，递归上限双保险）：即使 allow 显式含 task 也移除
         const grandDef: AgentDefinition = {
             ...BASE_DEF,
             tools: { allow: ["task", "read"] },
         };
-        const grand = agentTools.resolveRegistry(base, grandDef, { depth: 2 });
-        assert.ok(!grand.list().includes("task"));
-        assert.ok(grand.list().includes("read"));
+        const grand = agentTools.resolveNames(grandDef, { depth: 2 });
+        assert.ok(!grand.has("task"));
+        assert.ok(grand.has("read"));
 
         // 主 agent（depth=0、非 subagent）保留 task
-        const main = agentTools.resolveRegistry(base, BASE_DEF);
-        assert.ok(main.list().includes("task"));
+        const main = agentTools.resolveNames(BASE_DEF);
+        assert.ok(main.has("task"));
     });
 
     it("T-AG3: deny/allow 含退役的 agent 名按未知名拒绝（存量清洗归迁移体）", () => {

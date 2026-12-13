@@ -59,7 +59,6 @@ export const McpServerWriter = {
     upsert: async (input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> => {
         const secretStore = CoreInternal.get("secretStore");
         const configStore = McpConfigStoreFactory.create({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
-        const invalidate = (serverId: string): void => CoreInternal.get("mcp").connectionManager.invalidate(serverId);
         const id = input.id.trim();
         if (!McpServerConfigOps.isValidId(id)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" }));
         const url = input.url?.trim() ?? "";
@@ -83,7 +82,7 @@ export const McpServerWriter = {
             const renamed = await McpServerRename.withAfterStep(previousId, config, writeBearer);
             if (!renamed.ok) return Result.err(renamed.error);
             oauthMigrated = renamed.value.oauthMigrated;
-            invalidate(previousId);
+            CoreInternal.get("mcp").connectionManager.invalidate(previousId);
         } else {
             await writeBearer();
             const saved = await configStore.save(config);
@@ -91,7 +90,7 @@ export const McpServerWriter = {
         }
         // 配置变了，旧连接与缓存作废；作废是保存的一致性动作。连接是另一个原子操作
         // （connectionManager.connect），存完要不要连由界面按场景决定——这里不连。
-        invalidate(id);
+        CoreInternal.get("mcp").connectionManager.invalidate(id);
         return Result.ok({ serverId: id, ...(oauthMigrated === undefined ? {} : { oauthMigrated }) });
     },
 } as const;

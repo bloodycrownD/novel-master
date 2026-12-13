@@ -17,10 +17,10 @@ import { TokenCountCancelledError, TokenizerRegistry, type TokenCountReading } f
 import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
-import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
-import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
+import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
 // 计数契约类型经管理器转出（服务层不碰存储守卫：api/service 不直取 repo 面类型，
 // 管理器是编排归属，服务经这里取同一类型，单一语义源不变）。
@@ -32,12 +32,19 @@ import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prom
  * 统一 prompt token 计数编排（原 PromptLlmInputCount 对象字面量补成类，登记
  * 内部行 promptLlmInputCount）：依赖构造参数改取值属性（对象装配拍板②）——
  * 家族注册中心直用驱动出口的 TokenizerRegistry 登记表常量（行
- * tokenizerFamilyRegistry 退役）；params.savedModels
- * 保留入参透传（可选语义绑定上游装配：不传即跳过 vendor model 解析，改恒取
- * 会改计数口径；类型 CountPromptLlmInputParams 住公共模型）。无内存状态，方法体
- * 逐字保留（成员互调从对象名改 this），与原单例语义一致。
+ * tokenizerFamilyRegistry 退役）；vendor model 解析旗标 params.resolveVendorModelId
+ * 是上游装配语义（缺省 false 跳过解析、savedModelId 原样作 vendor 身份，true 才经
+ * 取值属性现取 savedModel 仓储解析——恒取会改压缩评估路径的计数口径）。
+ * 无内存状态，方法体逐字保留（成员互调从对象名改 this），与原单例语义一致。
  */
 export class PromptLlmInputCount {
+    // 两层 token 缓存（常驻内部行，对象装配拍板②）：依赖经取值属性取，缓存键/scope/载荷契约经 TokenChunkCache 静态成员。
+    private get promptWholeCache(): PromptWholeCache { return CoreInternal.get("promptWholeCache"); }
+    private get tokenChunkCache(): TokenChunkCache { return CoreInternal.get("tokenChunkCache"); }
+
+    /** 事务外仓储取件口（内部行 repos）：vendor model 解析的 savedModel findById 段经它按当代连接现取。 */
+    private get repos() { return CoreInternal.get("repos"); }
+
     /**
    * 唯一计数入口：savedModel → vendorModel、override 解析、家族解析、提示词拼串
    * （含 tools）、L1 整串缓存、家族计数器调用、口径归一、L1 写回。取消
@@ -48,7 +55,7 @@ export class PromptLlmInputCount {
     async count(params: CountPromptLlmInputParams): Promise<Result<PromptTokenCountResult, AppError>> {
         const { savedModelId, layout, ctx } = params;
         // 1. savedModelId → vendorModelId（现状逻辑）。
-        const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.savedModels);
+        const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.resolveVendorModelId);
         // 2. override 解析：显式实参优先，其次注册中心的偏好读口槽，缺省 auto。
         const override = params.tokenizerOverride ?? (await TokenizerRegistry.getTokenizerOverride?.()) ?? "auto";
         // 3. 家族解析（core 单源，不动）。
@@ -61,7 +68,7 @@ export class PromptLlmInputCount {
         // 内部查缓存一律传空 sessionId（键含内容指纹，跨会话共享安全；会话语义由读口层决定）。
         const scope = TokenChunkCache.buildCounterScope({ vendorModelId, tokenizerOverride: override, tokenizerFamily: family, driverName: TokenizerRegistry.driverName });
         const contentHash = TokenChunkCache.chunkHash16(serialized);
-        const cached = promptWholeCache.lookup("", scope, contentHash);
+        const cached = this.promptWholeCache.lookup("", scope, contentHash);
         if (cached != null) {
             return Result.ok(pack(savedModelId, vendorModelId, family, cached.tokenCount, cached.counterKind, cached.estimated));
         }
@@ -69,8 +76,8 @@ export class PromptLlmInputCount {
         // 构造注入：编码表选择内聚在工厂解析里（countText 只数文本）；L2 块缓存端口
         // 由 manager 拼好 scope 绑定后交给实现切块消费（实现不拼键、生命周期归 manager）。
         const chunks: TokenChunkCachePort = {
-            lookup: (chunk) => tokenChunkCache.lookup(TokenChunkCache.chunkHash16(chunk), scope),
-            record: (chunk, count) => tokenChunkCache.record(TokenChunkCache.chunkHash16(chunk), scope, count),
+            lookup: (chunk) => this.tokenChunkCache.lookup(TokenChunkCache.chunkHash16(chunk), scope),
+            record: (chunk, count) => this.tokenChunkCache.record(TokenChunkCache.chunkHash16(chunk), scope, count),
         };
         const counterModel = { vendorModelId, tokenizerOverride: override, ...(params.sessionId != null ? { sessionId: params.sessionId } : {}) };
         const counter = TokenizerRegistry.forFamily(family, { model: counterModel, chunks }) ?? TokenizerRegistry.approximation;
@@ -93,15 +100,15 @@ export class PromptLlmInputCount {
         // 才配报家族名；强制档/降级近似一律归 heuristic。
         const counterKind = reading.estimated ? "heuristic" : family;
         // 8. L1 写回（精确档由 record 内部收进 KKV pending，估算档不落盘）。
-        promptWholeCache.record("", scope, contentHash, { tokenCount: reading.tokenCount, counterKind, estimated: reading.estimated });
+        this.promptWholeCache.record("", scope, contentHash, { tokenCount: reading.tokenCount, counterKind, estimated: reading.estimated });
         return Result.ok(pack(savedModelId, vendorModelId, family, reading.tokenCount, counterKind, reading.estimated));
     }
 
-    async resolveVendorModelIdFromSaved(savedModelId: string, savedModels?: Pick<SavedModelRepository, "findById">): Promise<string> {
-        if (savedModels == null) {
+    async resolveVendorModelIdFromSaved(savedModelId: string, resolveVendorModelId?: boolean): Promise<string> {
+        if (resolveVendorModelId !== true) {
             return savedModelId;
         }
-        const saved = await savedModels.findById(savedModelId.trim());
+        const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId.trim());
         if (!saved.ok || saved.value == null) {
             return savedModelId;
         }
@@ -114,7 +121,7 @@ export class PromptLlmInputCount {
    */
     async countApproximate(params: CountPromptLlmInputParams): Promise<Result<PromptTokenCountResult, AppError>> {
         const { savedModelId, layout, ctx } = params;
-        const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.savedModels);
+        const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.resolveVendorModelId);
         const family = TokenizerFamilyResolver.resolve(vendorModelId, "auto");
         const serializedResolved = await CoreInternal.get("promptBuilder").cliText(layout, ctx);
         if (!serializedResolved.ok) return Result.err(serializedResolved.error);

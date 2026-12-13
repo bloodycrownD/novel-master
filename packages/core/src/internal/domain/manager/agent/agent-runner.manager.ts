@@ -15,7 +15,7 @@ import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop.js
 import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-mutates-workspace.js";
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
-import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -33,11 +33,11 @@ import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prom
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope, LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope, LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { AgentStreamRegistry } from "./agent-stream-registry.manager.js";
 import type { SimpleEventBus } from "@/api/common/events.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
@@ -73,9 +73,9 @@ export interface AgentRunOptions {
     readonly workspaceModelId: string;
     /** 本 run 的会话（构造参数整改：原构造参数收成 run 方法参数，运行器本身登记内部行 agentRunner）。 */
     readonly session: AgentSession;
-    /** 本 run 的工具注册表（toolRunner 行的 runParallel 参数同源透传）。 */
-    readonly registry: ToolRegistry<BuiltinToolContext>;
-    /** 本 run 的工具上下文。 */
+    /** 本 run 可用的工具名集合（名单筛选 + mcp 占位展开 + search 可用性的回合产物；生产装配点与 toolCtx.toolNames 传同一份）：定义面按名字回表取实体。 */
+    readonly toolNames: ReadonlySet<string>;
+    /** 本 run 的工具上下文（toolNames 字段同时是派发准入闸——ToolRunner 按它放行调用）。 */
     readonly toolCtx: BuiltinToolContext;
     /** 对话轨 / 事件轨差异（原构造参数）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）恒不可取。 */
     readonly includeCompactionOrchestrator: boolean;
@@ -132,8 +132,8 @@ export interface AgentRunnerPreferences {
 
 /** prompt token 用量写口窄切片（PromptTokenUsage 两写口，签名照抄 domain/manager/tokenizer/prompt-usage.manager）。 */
 export interface AgentRunnerPromptTokenUsage {
-    recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }, sessionKkv?: SessionKkvService | null): void;
-    invalidate(sessionId: string, sessionKkv?: SessionKkvService | null): Promise<void>;
+    recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }): void;
+    invalidate(sessionId: string): Promise<void>;
 }
 
 /** 每 run 终值用量回锚读口窄切片（LastPromptUsage.pick，签名照抄 service/tokenizer/impl/last-prompt-usage.service）。 */
@@ -147,7 +147,7 @@ export interface AgentRunnerLastPromptUsage {
  * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（modelRequests /
  * eventBus / sessionKkv / promptTokenUsage / skills / preferences /
  * messageCheckpoint / compactionConditions / toolRunner）一律类内取值属性经
- * CoreInternal 行间取；每 run 数据（session / registry / toolCtx /
+ * CoreInternal 行间取；每 run 数据（session / toolNames / toolCtx /
  * includeCompactionOrchestrator）是调用那一刻才知道的值，收成 run 方法的参数
  * （AgentRunOptions 四字段）。原 AgentRunnerDepsAssembler.assemble 的装配职责
  * （含对话轨 / 事件轨 includeCompactionOrchestrator 差异）随之收进本类。
@@ -155,7 +155,10 @@ export interface AgentRunnerLastPromptUsage {
 export class DefaultAgentRunner {
     private get repos() { return CoreInternal.get("repos"); }
 
-    /** 并行工具执行器（内部行 toolRunner；registry 由 runParallel 参数传入——构造参数整改）。 */
+    /** 工具登记表管理器（内部行 toolRegistry；全局唯一那张表，定义面按本 run 名单回表取实体）。 */
+    private get toolRegistry(): ToolRegistry { return CoreInternal.get("toolRegistry"); }
+
+    /** 并行工具执行器（内部行 toolRunner；准入名单经 ctx.toolNames 调用时上传）。 */
     private get toolRunner(): ToolRunner<BuiltinToolContext> { return CoreInternal.get("toolRunner"); }
 
     /** 模型请求口（modelRequests 行）。 */
@@ -184,7 +187,6 @@ export class DefaultAgentRunner {
 
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
         const { sessionId, projectId } = options;
-        const registry = options.registry;
         const toolCtx = options.toolCtx;
         // 压缩条件评估器（对话轨可取；事件轨 undefined——原 compactionConditions() 私有方法内联，取值随 includeCompactionOrchestrator 参数定）。
         const compactionConditions = options.includeCompactionOrchestrator ? CoreInternal.get("compactionConditions") : undefined;
@@ -225,7 +227,7 @@ export class DefaultAgentRunner {
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
         const doomLoop = new DoomLoopDetector(options.definition.runtime);
 
-        const tools = ToolDefinitions.fromRegistry(registry, toolCtx);
+        const tools = ToolDefinitions.fromRegistry(this.toolRegistry.resolveTools(options.toolNames), toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
         // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
         // 索引随之置空（D4：工具与索引同进退）。
@@ -320,7 +322,7 @@ export class DefaultAgentRunner {
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
                 }
-                void this.promptTokenUsage.invalidate(sessionId, this.sessionKkv);
+                void this.promptTokenUsage.invalidate(sessionId);
                 return Result.ok({ stepsExecuted, finished, stopReason, rounds });
             }
             const runError = e instanceof Error ? e.message : String(e);
@@ -353,7 +355,7 @@ export class DefaultAgentRunner {
             // FAILED / 非 Abort throw 不到达 FINISHED：必清 API 占用（进程内热层 +
             // session KKV 行双删），避免重启后从 KKV 读回旧值。
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void this.promptTokenUsage.invalidate(sessionId, this.sessionKkv);
+            void this.promptTokenUsage.invalidate(sessionId);
             if (publishRunLifecycle) {
                 bus.publish(EVENT_AGENT_RUN_FAILED, {
                     sessionId,
@@ -534,9 +536,9 @@ export class DefaultAgentRunner {
                         layout: options.definition.prompts,
                         ctx: promptRenderCtx,
                         // 压缩评估的本地估算必须含 tools 段（与 API 口径可比）；
-                        // sessionKkv 让读口能命中落库的 API 值（跨重启同口径）。
+                        // sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
+                        // 经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
                         tools,
-                        sessionKkv: this.sessionKkv,
                         // 本 step 开头那次 session.list() 的条数（prepare 覆盖 visible
                         // 之前取的），供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
@@ -848,7 +850,7 @@ export class DefaultAgentRunner {
                     outcomes.push(null);
                 }
 
-                const parallelResults = await this.toolRunner.runParallel(registry, runnableCalls, toolCtx);
+                const parallelResults = await this.toolRunner.runParallel(runnableCalls, toolCtx);
                 let parallelIdx = 0;
                 for (let i = 0; i < outcomes.length; i++) {
                     if (outcomes[i] == null) {
@@ -944,10 +946,10 @@ export class DefaultAgentRunner {
         const picked = LastPromptUsage.pick(rounds);
         if (persistMessages && stopReason === "completed" && picked !== undefined) {
             const usageRecord = {promptTokens: picked, atMs: Date.now(), savedModelId: options.savedModelId, ...(lastAnchorSeq != null ? {anchorSeq: lastAnchorSeq} : {})};
-            this.promptTokenUsage.recordUsage(sessionId, usageRecord, this.sessionKkv);
+            this.promptTokenUsage.recordUsage(sessionId, usageRecord);
         } else {
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void this.promptTokenUsage.invalidate(sessionId, this.sessionKkv);
+            void this.promptTokenUsage.invalidate(sessionId);
         }
 
         return Result.ok({
@@ -982,7 +984,7 @@ export class DefaultAgentRunner {
             return args.prevAnchorSeq;
         }
         const usageRecord = {promptTokens, atMs: Date.now(), savedModelId: args.savedModelId, ...(args.anchorSeq != null ? {anchorSeq: args.anchorSeq} : {})};
-        this.promptTokenUsage.recordUsage(args.sessionId, usageRecord, this.sessionKkv);
+        this.promptTokenUsage.recordUsage(args.sessionId, usageRecord);
         return args.anchorSeq;
     }
 }

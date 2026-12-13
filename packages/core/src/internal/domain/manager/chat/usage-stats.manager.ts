@@ -2,7 +2,7 @@
  * Usage stats 聚合规则（usage-stats.service 的统计读口收口）。
  *
  * 区间换算、桶稠密化、模型归并、会话工具调用缓存的读/现算/回填都在这层；
- * SQL 封装在 repo/chat/usage-stats（usage_stats.mapper 唯一消费方）。
+ * SQL 封装在 repo/usage-stats（usage_stats.mapper 唯一消费方）。
  * 会话 KKV 直造仓储（「工厂 bind 直通等价」先例）：
  * get 处解包 `?.value ?? null`、set 直通，与 createSessionKkvService 逐字节等价
  * （session-kkv 存储出厂已撤公开桶，装配直调 internal 落点）。
@@ -19,8 +19,8 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { SqliteUsageStatsRepository } from "@/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.js";
-import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repo/chat/usage-stats/port/usage-stats.port.js";
+import { SqliteUsageStatsRepository } from "@/internal/domain/repo/usage-stats/impl/sqlite-usage-stats.repository.js";
+import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repo/usage-stats/port/usage-stats.port.js";
 import type {
     SessionUsageDetail,
     SessionUsageLastRequest,

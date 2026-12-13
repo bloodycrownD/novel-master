@@ -18,7 +18,7 @@
  * @module api/driver/driver-kit/sksp-node
  */
 
-import { randomBytes } from "node:crypto";
+import { createDecipheriv, randomBytes } from "node:crypto";
 import type { Row } from "@/api/driver/tdbc.js";
 import { SkspError, type SkspErrorCode, type SkspCryptoStrategy } from "@/api/driver/sksp.js";
 import { AesGcm } from "../../../internal/domain/manager/sksp/aes-gcm.manager.js";
@@ -62,6 +62,8 @@ export const SkspRowBinary = {
 
 const USER = "sksp-master-v1";
 const MASTER_KEY_BYTES = 32;
+/** ciphertext 尾部固定附加 16 字节 GCM tag（AES-256-GCM 存库格式，与 AesGcm.encrypt 的输出一致）。 */
+const TAG_BYTES = 16;
 
 /** 平台主密钥来源：按操作取 32 字节主密钥。 */
 type MasterKeySource = (ref: string, operation: "encrypt" | "decrypt") => Promise<Uint8Array>;
@@ -114,7 +116,24 @@ export class SkspNodeFactory {
             },
             async decrypt(ref, row: Row) {
                 const key = await masterKey(ref, "decrypt");
-                return AesGcm.decrypt(SkspRowBinary.ciphertext(row), SkspRowBinary.iv(row, ref), key, ref);
+                // ciphertext/iv 列解码在 try 外求值：列损坏的 DB_ERROR 原样上行，不并进 DECRYPT_FAILED。
+                const ciphertext = SkspRowBinary.ciphertext(row);
+                const iv = SkspRowBinary.iv(row, ref);
+                try {
+                    const buf = Buffer.from(ciphertext);
+                    if (buf.length < TAG_BYTES) {
+                        // nm-throw: keep — SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口
+                        throw new Error("ciphertext too short");
+                    }
+                    const tag = buf.subarray(buf.length - TAG_BYTES);
+                    const enc = buf.subarray(0, buf.length - TAG_BYTES);
+                    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+                    decipher.setAuthTag(tag);
+                    return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
+                } catch (cause) {
+                    // nm-throw: keep — SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口
+                    throw new SkspError("DECRYPT_FAILED", `AES decrypt failed for ${ref}. Re-run: nm provider edit --apiKey`, { ref, cause });
+                }
             },
         };
     }

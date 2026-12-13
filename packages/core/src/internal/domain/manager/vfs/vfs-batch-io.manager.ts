@@ -9,15 +9,12 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsBatchPath } from "@/internal/domain/component/vfs/vfs-batch-path.js";
-import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/api/common/path.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type {
@@ -197,7 +194,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                 const repoTx = tx.get(SqliteVfsEntryRepository);
                 for (const dirLogical of plan.mkdirPaths) {
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await ParentDirs.ensure(repoTx, `${dirLogical}/__vfs_batch_placeholder`);
+                    const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, `${dirLogical}/__vfs_batch_placeholder`);
                     if (!ensured.ok) return { kind: "failed", error: ensured.error };
                     const found = await repoTx.findByPath(dirLogical);
                     if (!found.ok) return { kind: "failed", error: found.error };
@@ -228,8 +225,6 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                 shardStarted = Date.now();
                 const shardWritten: string[] = [];
                 const outcome = await this.repos.execute(async (tx) => {
-                    const repoTx = tx.get(SqliteVfsEntryRepository);
-                    const revisionTx = tx.get(SqliteVfsRevisionRepository);
                     for (const write of shard) {
                         // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
                         const joined = VfsBatchPath.joinTargetLogicalPath(target, write.relativePath);
@@ -240,15 +235,15 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                             // nm-throw: keep — 本项目的测试故障注入约定：测试故意注入事务内未知失败（失败 message 进批次报告，批次 IO 契约依赖可区分未知失败），属测试通道非业务错误。
                             return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test batch ingest failure" }) };
                         }
-                        // WHY 外面保底父链：WriteWithRevision.write 只在**新建**分支调 ParentDirs.ensure，
+                        // WHY 外面保底父链：writeWithRevision 行的写只在**新建**分支补父链，
                         // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
-                        const ensured = await ParentDirs.ensure(repoTx, logical);
+                        const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, logical);
                         if (!ensured.ok) return { kind: "failed", error: ensured.error };
                         // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
                         // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
                         // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
                         // 变成「导入失败」，改变既有导入语义。
-                        const written = await WriteWithRevision.write({ entryRepo: repoTx, revisionRepo: revisionTx, path: logical, content: write.content, skipNameValidation: true, source: "import" });
+                        const written = await CoreInternal.get("writeWithRevision").writeInTransaction(tx, { path: logical, content: write.content, skipNameValidation: true, source: "import" });
                         if (!written.ok) return { kind: "failed", error: written.error };
                         shardWritten.push(logical);
                     }

@@ -61,17 +61,18 @@ const SUBPATHS = [
     // —— service 层新增：大模型协议服务（driver-system A.2：index.ts 只转出端口类型，
     // 纯类型出口 runtime 面为空；旧 repo/llm 出口随 impl 归位退役）——
     "service/llm-protocol",
-    // —— driver 层（5 文件；driver-system 一轮：sksp-node 桶并进 driver-kit/sksp-node、
+    // —— driver 层（5 文件；driver-system 一轮：sksp-node 桶并进 driver/driver-kit/sksp-node、
     // llm-protocol 桶随服务归位退役、transport 桶随网络传输驱动新增）——
     "driver/tdbc",
     "driver/nmtp",
     "driver/sksp",
     "driver/transport",
     "driver/cloud-sync",
-    // —— driver-kit 层（driver-system A.2/A.5-2：驱动小包共用实现底座，新子路径出口；
-    // 原 driver/sksp-node 两符号住这里）——
-    "driver-kit/sksp",
-    "driver-kit/sksp-node",
+    // —— driver/driver-kit 层（driver-system A.2/A.5-2：驱动小包共用实现底座，新子路径出口；
+    // 原 driver/sksp-node 两符号住这里；2026-12-13 负责人把底座挪进 api/driver/driver-kit/，
+    // 子路径与快照文件名随之改挂 driver/driver-kit/）——
+    "driver/driver-kit/sksp",
+    "driver/driver-kit/sksp-node",
 ] as const;
 
 describe("public 子入口 export allowlist 快照", () => {

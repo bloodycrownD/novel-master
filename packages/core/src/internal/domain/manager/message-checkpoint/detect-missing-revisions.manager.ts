@@ -8,31 +8,38 @@
  * @module domain/manager/message-checkpoint/detect-missing-revisions
  */
 
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { CheckpointRepoDeps } from "./checkpoint-repo-deps.manager.js";
-
-/** `MissingRevisions.findPointers` 依赖（共享底座里只取 revision 一项）。 */
-export type FindMissingRevisionDeps = Pick<CheckpointRepoDeps, "revisionRepo">;
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import type { VfsRevisionRepository } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 
 /** `MissingRevisions.findPointers` 的定位参数。 */
 export type FindMissingRevisionParams = {
     readonly targetTree: ReadonlyMap<string, number>;
     readonly pathsToReconcile: Iterable<string>;
+    /** 测试接缝：批量查询断言用假仓储类（D.2 测试钩子形态，构造只收连接）；生产缺省走行表仓储。 */
+    readonly revisionRepoClass?: new (conn: TdbcConnection) => VfsRevisionRepository;
 };
 
 /** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类，登记内部行 missingRevisions——对象装配拍板②）。 */
 export class MissingRevisions {
+    /** 只读取件通道（plan 段按根连接取仓储，内部行 repos）。 */
+    private get repos() { return CoreInternal.get("repos"); }
+
     /**
    * 扫描待 reconcile 路径，找出目标树中 revision 行不存在的路径。
    *
    * @remarks 仅检查 `targetTree` 中有版本指针的路径；待删除路径（不在 targetTree）不参与检测。
-   *   deps 形参保留不收成取值属性：仓储由调用方按所在阶段给（plan 段按根连接现造；
-   *   测试注入假仓储锁「批量查询而非逐条点查」的断言），是调用方必须给的接缝。
+   *   生产只在本回滚 plan 段（事务外）调用，仓储经内部行 repos 按类取；
+   *   `revisionRepoClass` 是测试锁「批量查询而非逐条点查」的接缝（D.2 测试钩子先例）。
+   * nm-style: keep-public — 本类登记内部行 missingRevisions（对象装配拍板②，D.2 表点名归位），
+   * 生产唯一调用方经行表取件调用，不内联进 rollback-flow。
    */
-    async findPointers(deps: FindMissingRevisionDeps, params: FindMissingRevisionParams): Promise<Result<string[], AppError>> {
-        const { revisionRepo } = deps;
-        const { targetTree, pathsToReconcile } = params;
+    async findPointers(p: FindMissingRevisionParams): Promise<Result<string[], AppError>> {
+        const { targetTree, pathsToReconcile } = p;
+        const revisionRepo = this.repos.get(p.revisionRepoClass ?? SqliteVfsRevisionRepository);
         const pairs: Array<{ path: string; version: number }> = [];
         for (const logicalPath of pathsToReconcile) {
             const targetVersion = targetTree.get(logicalPath);

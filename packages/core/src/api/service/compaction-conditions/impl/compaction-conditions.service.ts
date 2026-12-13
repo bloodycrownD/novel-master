@@ -4,7 +4,7 @@
  * CompactionConditionEvaluator，agent-runner 装配直用本实例）。
  *
  * 触发器装配按当次 conditions 现造（TokenRatioConditionTrigger / VisibleFloorTrigger
- * 是 component/compaction-conditions 零件，按调用数据现造不算违规）：压缩读口的
+ * 是本目录 impl/ 的触发器类，按调用数据现造不算违规）：压缩读口的
  * **具体接线**（providerModels / promptTokenUsage 行间取；家族注册中心直用
  * TokenizerRegistry 登记表常量，行 tokenizerFamilyRegistry 已退役）
  * 住触发器本体，本类只按 conditions 值组装触发器清单。
@@ -12,10 +12,11 @@
  * @module api/service/compaction-conditions/impl/compaction-conditions.service
  */
 
-import { CompositeConditionTrigger } from "@/internal/domain/component/compaction-conditions/composite-trigger.js";
-import { VisibleFloorTrigger } from "@/internal/domain/component/compaction-conditions/visible-floor.trigger.js";
-import { TokenRatioConditionTrigger } from "@/internal/domain/component/compaction-conditions/token-ratio-trigger.js";
-import type { CompactionConditionTrigger, CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
+import { CompositeConditionTrigger } from "./composite-trigger.js";
+import { VisibleFloorTrigger } from "./visible-floor.trigger.js";
+import { TokenRatioConditionTrigger } from "./token-ratio-trigger.js";
+import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
+import type { CompactionConditionTrigger } from "./composite-trigger.js";
 import type { CompactionConditions } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -28,8 +29,8 @@ import type { CompactionConditionsService } from "../port/conditions.service.por
  * 压缩条件服务实现：store 逐字转调 + 评估组合在类方法内自持（组合装配在服务类内完成）。
  *
  * 依赖构造参数改取值属性：store 收进内部行 compactionConditionsStore；触发器按当次
- * conditions 现造（构造参数整改：TokenRatioConditionTrigger 已归位
- * component/compaction-conditions，读口接线住触发器本体，本类不再中转读口）。
+ * conditions 现造（构造参数整改：TokenRatioConditionTrigger 已归位本目录
+ * impl/，读口接线住触发器本体，本类不再中转读口）。
  */
 export class DefaultCompactionConditionsService implements CompactionConditionsService {
     /** 条件存储收进内部行 `compactionConditionsStore`（服务层不碰存储守卫：api/service 零仓储触碰；行体装配语义不变）。 */

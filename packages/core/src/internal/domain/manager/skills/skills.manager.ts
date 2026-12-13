@@ -13,12 +13,13 @@
  */
 
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
@@ -383,7 +384,7 @@ export class SkillsManager {
         const prefix = `${rootRes.value}/${location.name}`;
 
         // 存在性检查放事务外（避免错误被事务包装器包裹）。
-        const dirOk = await this.assertSkillDirExists(this.repos.get(SqliteVfsEntryRepository), prefix, rootRes.value);
+        const dirOk = await this.assertSkillDirExists(prefix, rootRes.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
         const removed = Outcome.toResult(await this.repos.execute(async (tx) => {
@@ -482,7 +483,7 @@ export class SkillsManager {
         const newPrefix = renaming ? `${rootRes.value}/${newName}` : oldPrefix;
 
         // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
-        const dirOk = await this.assertSkillDirExists(this.repos.get(SqliteVfsEntryRepository), oldPrefix, rootRes.value);
+        const dirOk = await this.assertSkillDirExists(oldPrefix, rootRes.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
         // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包 INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
@@ -491,7 +492,7 @@ export class SkillsManager {
             // 校验链 4：域内查重（事务内重查，收口 TOCTOU；目标目录=自身时
             // 是同值提交，不算撞名）
             if (renaming) {
-                const conflict = await this.skillDirExists(tx.get(SqliteVfsEntryRepository), newPrefix);
+                const conflict = await this.skillDirExistsInTransaction(tx, newPrefix);
                 if (conflict) {
                     return { kind: "failed", error: new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: newName! } }, skillName: newName! }) };
                 }
@@ -585,22 +586,21 @@ export class SkillsManager {
         const toPrefix = `${toRoot.value}/${from.name}`;
 
         // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
-        const dirOk = await this.assertSkillDirExists(this.repos.get(SqliteVfsEntryRepository), fromPrefix, fromRoot.value);
+        const dirOk = await this.assertSkillDirExists(fromPrefix, fromRoot.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
         // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包 INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
         return Outcome.toResult(await this.repos.execute(async (tx) => {
             // 目标同名目录查重（事务内重查，收口 TOCTOU；updateSkillInfo 校验链 4 同形态）
-            const conflict = await this.skillDirExists(tx.get(SqliteVfsEntryRepository), toPrefix);
+            const conflict = await this.skillDirExistsInTransaction(tx, toPrefix);
             if (conflict) {
                 return { kind: "failed", error: new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name }) };
             }
-            const entryRepo = tx.get(SqliteVfsEntryRepository);
             // 目标技能根可能尚无目录行（该项目还没建过技能）：统一路径模型下
             // 每层都是真实目录行，搬移前把目标父链落成目录行（ensure 只补父链、
             // 不含技能目录自身——目录行由 renamePrefix 改写源目录行而来，先建
             // 会在下一步撞 vfs_entry.path UNIQUE）
-            const ensured = await ParentDirs.ensure(entryRepo, toPrefix);
+            const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, toPrefix);
             if (!ensured.ok) return { kind: "failed", error: ensured.error };
             // 事务内单树 vfs：经 vfs 函数行现造零参实例（构造不再收仓储——事务回调里
             // 只许用回调给的 tx）；目录迁移走事务内形态 renamePrefixInTransaction
@@ -636,16 +636,32 @@ export class SkillsManager {
         }
         const dirPath = Path.join(VfsRoots.skillRoot(domain, projectId), name);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const dirExists = await this.skillDirExists(this.repos.get(SqliteVfsEntryRepository), dirPath.value);
+        const dirExists = await this.skillDirExists(dirPath.value);
         if (!dirExists) {
             return Result.err(new AppError("SKILL_BUILTIN_NAME_RESERVED", { descriptor: { key: "error.skill.builtin_name_reserved", params: { skill_name: name } }, skillName: name }));
         }
         return Result.ok(undefined);
     }
 
-    /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在）。 */
-    private async skillDirExists(entryRepo: SqliteVfsEntryRepository, prefix: string): Promise<boolean> {
-        const entries = await entryRepo.listEntriesUnderPrefix(prefix);
+    /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在；事务外取件经 repos 行）。 */
+    private async skillDirExists(prefix: string): Promise<boolean> {
+        return this.skillDirExistsVia(this.repos, prefix);
+    }
+
+    /**
+   * 事务内形态（updateSkillInfo 域内查重 / moveSkill 目标查重）：取件口只许回调
+   * 给的 tx——事务回调里再走事务外取法（this.repos.get）会撞连接互斥锁死锁。
+   */
+    @Transactional
+    private async skillDirExistsInTransaction(repos: TxRepositories, prefix: string): Promise<boolean> {
+        return this.skillDirExistsVia(repos, prefix);
+    }
+
+    // nm-style: keep-local — 事务内外两形态共用的存在性判定本体（目录行或其下任一 entry 存在即视为存在）；
+    // 收取件口的委托形态照定稿标 @Transactional（事务外形态传 this.repos，事务内形态传回调给的 tx）。
+    @Transactional
+    private async skillDirExistsVia(repos: TxRepositories, prefix: string): Promise<boolean> {
+        const entries = await repos.get(SqliteVfsEntryRepository).listEntriesUnderPrefix(prefix);
         return entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`));
     }
 
@@ -724,9 +740,9 @@ export class SkillsManager {
         if (!written.ok) return Result.err(written.error);
         return Result.ok({written: 1, skipped: 0});
     }
-    /** 技能目录不存在时返回 Err(SKILL_NOT_FOUND)（存在性判定与 writeSkillFile 新建拦截同源）。 */
-    private async assertSkillDirExists(entryRepo: SqliteVfsEntryRepository, prefix: string, root: string): Promise<Result<void, AppError>> {
-        if (!(await this.skillDirExists(entryRepo, prefix))) {
+    /** 技能目录不存在时返回 Err(SKILL_NOT_FOUND)（存在性判定与 writeSkillFile 新建拦截同源；调用点全在事务外）。 */
+    private async assertSkillDirExists(prefix: string, root: string): Promise<Result<void, AppError>> {
+        if (!(await this.skillDirExists(prefix))) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill not found: ${prefix.slice(root.length + 1)}`, skillName: prefix.slice(root.length + 1) }));
         }
         return Result.ok(undefined);

@@ -6,14 +6,6 @@
  */
 
 export const ProviderBackupSql = {
-    dumpTable: `SELECT * FROM \${table}
-`,
-    tableColumns: `SELECT name FROM pragma_table_info('\${table}')
-`,
-    restoreRows: `INSERT INTO \${table} (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
-`,
-    scrubTable: `DELETE FROM <if test="alias">\${alias}.</if>\${table}
-`,
     attachDatabase: `ATTACH DATABASE #{attachPath} AS \${alias}
 `,
     detachDatabase: `DETACH DATABASE \${alias}
@@ -22,10 +14,6 @@ export const ProviderBackupSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ProviderBackupSqlParams = {
-    dumpTable: [],
-    tableColumns: [],
-    restoreRows: [],
-    scrubTable: [],
     attachDatabase: ["attachPath"],
     detachDatabase: [],
 } as const;

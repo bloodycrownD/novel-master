@@ -52,9 +52,9 @@ export const composerTokenHighlight = ViewPlugin.fromClass(ComposerTokenHighligh
     provide: plugin => EditorView.atomicRanges.of(view => view.plugin(plugin)?.decorations ?? Decoration.none),
 });
 
-export namespace ComposerTokens {
+export const ComposerTokens = {
     /** 路径是否挂 composer-token 胶囊扩展（伪路径判定）。 */
-    export function enabled(path: string): boolean {
+    enabled(path: string): boolean {
         return path === COMPOSER_TOKEN_PATH;
-    }
-}
+    },
+} as const;

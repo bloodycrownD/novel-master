@@ -61,7 +61,7 @@ export const TypedMessageBridge = {
         const shapeError = `Invalid ${label} bridge envelope shape`;
 
         return {
-            encodeToClient: message => JSON.stringify(message),
+            encodeToClient: JSON.stringify,
             encodeToHost: message => JSON.stringify(message),
             decodeToHost: raw => decodeEnvelope({raw, requirePayload: true, version, versionError, shapeError}) as ToHost,
             decodeToClient: raw => decodeEnvelope({raw, requirePayload: false, version, versionError, shapeError}) as ToClient,

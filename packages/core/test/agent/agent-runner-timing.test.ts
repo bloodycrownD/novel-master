@@ -21,11 +21,12 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { LlmChatRequest } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
@@ -51,12 +52,12 @@ const MOCK_SESSION_ID = "test-session";
 function registerRunnerDeps(options: {
     session: AgentSession;
     modelRequests: Pick<DefaultModelRequestService, "request">;
-    registry: ToolRegistry<BuiltinToolContext>;
+    registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+}): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -72,10 +73,12 @@ function registerRunnerDeps(options: {
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
+    const runContext = { session: options.session, toolNames: new Set(options.registry.list()), toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -142,9 +145,9 @@ function installFakeClock(): { clock: { now: number }; restore: () => void } {
 function makeRunner(
     session: InMemoryAgentSession,
     model: Pick<DefaultModelRequestService, "request">,
-): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
-    const registry = new ToolRegistry();
-    BuiltinTools.register(registry);
+): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+    const registry = mountToolRegistry();
+    BuiltinTools.ensure();
     // createRunner 已删（拍板⑥）：原来缺省经工厂填充的两个用量依赖，此处显式传单例。
     return registerRunnerDeps({
         session,

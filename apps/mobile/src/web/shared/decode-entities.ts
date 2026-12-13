@@ -14,13 +14,13 @@ export type DecodeLiteralHtmlEntitiesOptions = {
     preserveAngleBrackets?: boolean;
 };
 
-export namespace DecodeEntities {
+export const DecodeEntities = {
     /**
    * 解码字面 HTML 实体（可多轮，处理双重编码如 `&amp;quot;`）。
    * @param text 输入（允许非 string，会转成字符串）
    * @param options.preserveAngleBrackets 出口路径传 true，保留尖括号实体
    */
-    export function literal(text: unknown, options?: DecodeLiteralHtmlEntitiesOptions): string {
+    literal(text: unknown, options?: DecodeLiteralHtmlEntitiesOptions): string {
         const preserveAngleBrackets = options?.preserveAngleBrackets === true;
         let current = String(text || '');
         let previous = '';
@@ -41,18 +41,18 @@ export namespace DecodeEntities {
             pass += 1;
         }
         return current;
-    }
+    },
 
     /** Markdown / 明文入口：完整解码实体（含尖括号）。 */
     // nm-style: keep-public — markdown 入口契约（chat-transcript webview 消费）
-    export function forMarkdownInput(text: unknown): string {
-        return literal(text);
-    }
+    forMarkdownInput(text: unknown): string {
+        return DecodeEntities.literal(text);
+    },
 
     /**
    * sanitize 出口：仍修复 quot/amp 双重编码，但保留 `&lt;` / `&gt;`。
    */
-    export function afterSanitize(text: unknown): string {
-        return literal(text, {preserveAngleBrackets: true});
-    }
-}
+    afterSanitize(text: unknown): string {
+        return DecodeEntities.literal(text, {preserveAngleBrackets: true});
+    },
+} as const;

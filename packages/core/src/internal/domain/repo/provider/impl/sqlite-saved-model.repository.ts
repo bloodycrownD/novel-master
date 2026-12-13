@@ -10,9 +10,13 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { assert } from "@/api/common/assert.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelRepository } from "../port/saved-model.port.js";
+
+const log = LogFactory.create("provider.table-snapshot");
 
 /** 行 → 实体转码：settings 解码失败经 `Result.err` 原样接力（坏行按仓储边界上报）。 */
 function rowToSaved(row: Row): Result<SavedModel, AppError> {
@@ -86,5 +90,34 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
 
     async deleteByProvider(providerId: string): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.deleteByProvider, { providerId });
+    }
+
+    /** 整表读出全量行（数据库备份导出 dump 半边；自 provider-table-snapshot 逐字搬入）。 */
+    async dumpBackupRows(): Promise<Row[]> {
+        return TdbcTemplate.query(this.conn, this.parser, LlmSavedModelSql.dumpBackupRows, {});
+    }
+
+    /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
+    async scrubBackupRows(alias?: string): Promise<void> {
+        await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.scrubBackupRows, { alias });
+    }
+
+    /** nm-style: keep-public — SavedModelRepository 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
+    async restoreBackupRows(rows: readonly Row[]): Promise<void> {
+        if (rows.length === 0) return;
+        // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
+        // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
+        // 的列打一条日志不静默，落值走目标表 DEFAULT。
+        const tableColumns = new Set((await TdbcTemplate.query<{ name: string }>(this.conn, this.parser, LlmSavedModelSql.backupRestoreColumns, {})).map((r) => r.name));
+        const columns = Object.keys(rows[0]!).filter((column) => {
+            if (tableColumns.has(column)) return true;
+            log.warn("restore 丢弃目标表不认识的列", { table: "llm_saved_model", column });
+            return false;
+        });
+        const parsed = this.parser.parse(LlmSavedModelSql.backupRestoreRows, { columns });
+        // 模板文本是生成物常量，解析失败只有生成物与运行时引擎不匹配才可达：编程错误走 assert 通道。
+        assert(parsed.ok, "llm_saved_model.backupRestoreRows 模板解析失败（生成物损坏）");
+        const parametersList = rows.map((row) => columns.map((column) => row[column] ?? null));
+        await this.conn.batch(parsed.value.sql, parametersList);
     }
 }

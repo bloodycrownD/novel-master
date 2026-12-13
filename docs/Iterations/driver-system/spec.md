@@ -42,7 +42,7 @@ A 只写三件事：谁是驱动、谁是服务、谁依赖谁，再加最终目
 **依赖方向**：
 
 - 核心包的源码只从 `api/driver` 取端口和登记表（端口文件是叶子，内部引用它不会成环），从不认识任何驱动的实现类。
-- 驱动实现只引用 `@novel-master/core/driver/<种类>`、`@novel-master/core/common` 和密钥库小包要用的 `@novel-master/core/driver-kit/<种类>`，从不引用核心包的 `internal`。
+- 驱动实现只引用 `@novel-master/core/driver/<种类>`、`@novel-master/core/common` 和密钥库小包要用的 `@novel-master/core/driver/driver-kit/<种类>`，从不引用核心包的 `internal`。
 - 端口、错误类、登记表直接写在 `api/driver/<种类>.ts` 里，不从内部转出。这些文件只许引用 `api/common` 与 `api/model`。
 - 网络传输没登记时：非流式请求照旧用运行环境自带的全局 `fetch`，流式请求断言报错「网络传输驱动没有登记」，核心包不自带任何一条流式实现。两端现在都是在启动装配里登记的，位置不动。
 - 应用端启动时先登记驱动，再用核心包的服务。数据库与密钥库照旧在开连接之前登记；网络传输桌面端同步先登记，手机端照旧延后到 `setTimeout(0)`，没登记时服务用运行环境自带的全局 `fetch` 兜底（现在的行为）。
@@ -57,9 +57,9 @@ packages/core/src/
     nmtp.ts          端口 + TokenizerRegistry
     transport.ts     端口 + TransportRegistry
     cloud-sync.ts    端口 + ObjectStorageRegistry
-  driver-kit/                      驱动小包共用的实现底座，不是对外接口，核心包自己不用
-    sksp.ts          BaseSqliteSecretStore
-    sksp-node.ts     SkspNodeFactory、SkspRowBinary（只给 Node 平台包，不进手机包）
+    driver-kit/                    驱动小包共用的实现底座，不是对外接口，核心包自己不用（2026-12-13 负责人定：住 api/driver 下的子包）
+      sksp.ts          BaseSqliteSecretStore
+      sksp-node.ts     SkspNodeFactory、SkspRowBinary（只给 Node 平台包，不进手机包）
   api/service/llm-protocol/                   大模型协议服务，照仓库里服务的既有摆法
     index.ts         只转出端口类型
     port/llm-protocol.port.ts
@@ -70,7 +70,7 @@ apps/desktop/src/main/driver/transport/      桌面端的网络传输实现（fe
 apps/mobile/src/lib/driver/transport/        手机端的网络传输实现（原生优先、回落 XHR）
 ```
 
-`sksp-node` 这个出口取消，内容并进 `driver-kit/sksp-node`。
+`sksp-node` 这个出口取消，内容并进 `driver/driver-kit/sksp-node`。
 
 ### A.3 现在出口里不是端口的东西，逐个去处
 
@@ -87,13 +87,13 @@ apps/mobile/src/lib/driver/transport/        手机端的网络传输实现（�
 | `CHARACTERS_PER_TOKEN_RATIO` | `api/common/tokenizer` 已经有一份，驱动出口里的删掉 |
 | `EncodingHandle`、`CloudSyncConfigInput` | 全仓零消费与模型类型，从驱动出口删掉；后者照旧从 `api/model/cloud-sync` 走 |
 | `cloudSyncStorage` 登记行 | 退役；两端改成 `ObjectStorageRegistry.register`，驱动的形状就是现在那条行的 `createStorage` 与 `probeStorage` 两个成员 |
-| `BaseSqliteSecretStore`、`SkspNodeFactory`、`SkspRowBinary` | 出驱动出口，进 `driver-kit/` |
+| `BaseSqliteSecretStore`、`SkspNodeFactory`、`SkspRowBinary` | 出驱动出口，进 `api/driver/driver-kit/` |
 | `TdbcOpen` | 见 A.5 第 3 条 |
 
 ### A.4 守卫
 
 - `api/driver/` 下每个文件只许出现接口、类型、错误类和登记表常量。出现实现类、`new`、引用 `manager/` 或 `repo/` 的实现目录，判红。牙口：现在这个出口里的 `BaseSqliteSecretStore` 与 `FamilyRegistryContainer` 的写法必须被抓到。
-- 核心包的 `internal/` 里不许出现具体平台的调用：`XMLHttpRequest`、`react-native`、`node:crypto`，只许在驱动小包、应用端的 `driver/` 目录和 `driver-kit/` 里。牙口：`llm-sse-transport` 里现在的 `XMLHttpRequest` 分支必须被抓到。
+- 核心包的 `internal/` 里不许出现具体平台的调用：`XMLHttpRequest`、`react-native`、`node:crypto`，只许在驱动小包、应用端的 `driver/` 目录和 `api/driver/driver-kit/` 里。牙口：`llm-sse-transport` 里现在的 `XMLHttpRequest` 分支必须被抓到。
 - 核心包源码不引用 `api/driver`（已有，保留）。
 - 跟着改的现有检查（必须仍然检查原来那件事）：导出面快照、子路径清单、层方向守卫里写死的路径串、手机端 Metro 冒烟清单里的产物路径。
 
@@ -112,14 +112,14 @@ apps/mobile/src/lib/driver/transport/        手机端的网络传输实现（�
 | `OpenAiProtocolService`、`AnthropicProtocolService`、`GeminiProtocolService` | `api/service/llm-protocol/impl/<家>/<家>-protocol.service.ts` | 各自实现 `LlmProtocolService`；构造函数不收参数，网络传输经取值属性从 `TransportRegistry` 取 |
 | `DefaultLlmProtocolService` | `api/service/llm-protocol/impl/llm-protocol.service.ts` | 登记行 `llmProtocolService`；成员 `forKind(kind): LlmProtocolService`，按种类返回下面三行之一 |
 | 行 `openAiProtocolService`、`anthropicProtocolService`、`geminiProtocolService` | 行表 | 各自只写 `() => new 对应的类()` |
-| `driver-kit` | `packages/core/src/driver-kit/`，子路径 `@novel-master/core/driver-kit/sksp`、`…/driver-kit/sksp-node` | 驱动小包共用的实现底座 |
+| `driver-kit` | `packages/core/src/api/driver/driver-kit/`，子路径 `@novel-master/core/driver/driver-kit/sksp`、`…/driver/driver-kit/sksp-node` | 驱动小包共用的实现底座 |
 
 这一轮不动分词器的五个缓存（第 0 节那条留给对象装配那一轮），也不动 B、C、D 三块。
 
 ### A.5 我顺带定的，你可以推翻
 
 1. `nmtp` 这个出口名不改。改名要连带 35 个文件和 Metro 冒烟清单，跟这次定位没关系。
-2. 新增 `driver-kit`。`BaseSqliteSecretStore` 被四个密钥库小包共用，`SkspNodeFactory` 被 Linux 与 macOS 两个小包共用，而且它依赖 `node:crypto`，不能放进任何一个会被手机包解析到的地方。它不是对外接口，所以没放在 `api/` 下。
+2. 新增 `driver-kit`。`BaseSqliteSecretStore` 被四个密钥库小包共用，`SkspNodeFactory` 被 Linux 与 macOS 两个小包共用，而且它依赖 `node:crypto`，不能放进任何一个会被手机包解析到的地方。它不是对外接口；2026-12-13 负责人把它放进 `api/driver/` 下作子包（`api/driver/driver-kit/`）。
 3. `TdbcOpen` 是核心包通过驱动端口开连接的函数，两端的应用代码在调它（桌面的备份服务、手机端的连接模块），它不是驱动也不是服务。我打算让它从 `api/common` 出，不再混在驱动出口里。
 4. 大模型协议服务照云同步、用量计数那两个服务的摆法：`api/service/llm-protocol/` 下只有 `port/` 和 `impl/`，`index.ts` 只转出端口类型。三个实现类登记成内部行，应用端拿到的只有端口。
 

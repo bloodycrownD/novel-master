@@ -13,8 +13,8 @@ import type {HostTheme} from './model';
 
 export {post};
 
-export namespace CodeEditorBridge {
-    export function handle(raw: unknown): void {
+export const CodeEditorBridge = {
+    handle(raw: unknown): void {
         // 解析 + v/type 校验统一在 shared（web/C-orch-3、web/A-2）：
         // v 不匹配或 type 缺失的消息在此丢弃；对象型 raw 直通（宽容口径）
         const msg = HostMessageChannel.match(raw, BRIDGE_V);
@@ -50,5 +50,5 @@ export namespace CodeEditorBridge {
         if (msg.type === 'blur') {
             CodeEditor.blur();
         }
-    }
-}
+    },
+} as const;

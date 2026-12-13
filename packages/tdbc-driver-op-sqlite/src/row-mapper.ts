@@ -34,61 +34,41 @@ function mapValue(value: unknown): SqlValue {
     return String(value);
 }
 
-function rowFromObject(record: Record<string, unknown>): Row {
-    const row: Row = {};
-    for (const [key, value] of Object.entries(record)) {
-        row[key] = mapValue(value);
-    }
-    return row;
-}
-
-function rowFromArray(values: unknown[], columnNames: readonly string[]): Row {
-    const row: Row = {};
-    const len = Math.min(columnNames.length, values.length);
-    for (let i = 0; i < len; i++) {
-        row[columnNames[i]!] = mapValue(values[i]);
-    }
-    return row;
-}
-
-/** op-sqlite 的 rows 是纯数组；也兼容数组形态与旧 `_array` 形态。 */
-function normalizeRowsArray(rows: OpSqliteResult["rows"]): unknown[] {
-    if (rows == null) {
-        return [];
-    }
-    if (Array.isArray(rows)) {
-        return rows;
-    }
-    if (typeof rows === "object" && Array.isArray(rows._array)) {
-        return rows._array;
-    }
-    return [];
-}
-
-function resolveColumnNames(result: OpSqliteResult,): readonly string[] | undefined {
-    if (result.columnNames && result.columnNames.length > 0) {
-        return result.columnNames;
-    }
-    if (result.metadata && result.metadata.length > 0) {
-        return result.metadata.map((m) => m.columnName);
-    }
-    return undefined;
-}
-
 export const RowMapper = {
     /** 从 op-sqlite 结果构建 TDBC rows。 */
     fromResult: (result: OpSqliteResult): Row[] => {
-        const rawRows = normalizeRowsArray(result.rows);
+        // op-sqlite 的 rows 是纯数组；也兼容数组形态与旧 `_array` 形态。
+        const rows = result.rows;
+        let rawRows: unknown[] = [];
+        if (Array.isArray(rows)) {
+            rawRows = rows;
+        } else if (typeof rows === "object" && rows != null && Array.isArray(rows._array)) {
+            rawRows = rows._array;
+        }
         if (rawRows.length === 0) {
             return [];
         }
-        const columnNames = resolveColumnNames(result);
+        let columnNames: readonly string[] | undefined;
+        if (result.columnNames && result.columnNames.length > 0) {
+            columnNames = result.columnNames;
+        } else if (result.metadata && result.metadata.length > 0) {
+            columnNames = result.metadata.map((m) => m.columnName);
+        }
         return rawRows.map((record) => {
             if (Array.isArray(record) && columnNames && columnNames.length > 0) {
-                return rowFromArray(record, columnNames);
+                const row: Row = {};
+                const len = Math.min(columnNames.length, record.length);
+                for (let i = 0; i < len; i++) {
+                    row[columnNames[i]!] = mapValue(record[i]);
+                }
+                return row;
             }
             if (record !== null && typeof record === "object" && !Array.isArray(record)) {
-                return rowFromObject(record as Record<string, unknown>);
+                const row: Row = {};
+                for (const [key, value] of Object.entries(record as Record<string, unknown>)) {
+                    row[key] = mapValue(value);
+                }
+                return row;
             }
             return {};
         });

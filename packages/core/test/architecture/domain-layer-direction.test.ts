@@ -830,13 +830,13 @@ describe("密钥保管（sksp）归位守卫", () => {
         assert.deepEqual(missing, [], "密钥保管是 domain 功能，四层目录必须齐全（infra 下不留 sksp）");
     });
 
-    it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 driver-kit/sksp-node）", () => {
+    it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 driver/driver-kit/sksp-node）", () => {
         const closure = collectImportClosure("api/driver/sksp.ts");
         const offenders = [...closure].filter((rel) => /from\s+["'](?:node:[\w/]+|(?:fs|path|crypto|zlib|url|util|os|stream|events|http|https|net|child_process|async_hooks|worker_threads))["']/.test(readFileSync(join(SRC_ROOT, rel), "utf8")));
         assert.deepEqual(
             offenders,
             [],
-            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver-kit/sksp-node 暴露（driver-system A.2，原 ./driver/sksp-node 出口已退役）：\n${offenders.join("\n")}`,
+            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver/driver-kit/sksp-node 暴露（driver-system A.2，原 ./driver/sksp-node 出口已退役）：\n${offenders.join("\n")}`,
         );
     });
 

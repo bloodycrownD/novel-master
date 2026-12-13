@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
+import {  afterEach, describe, it  } from "node:test";
 
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  TemplateEngine  } from "../../src/internal/domain/repo/tool/search/engines/template-engine.js";
+import {  TemplateEngine  } from "../../src/internal/domain/manager/tool/search/engines/template-engine.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/api/model/search/preset-templates.js";
 import {  SearchEngine, type SearchResponse, type  SearchToolOptions  } from "../../src/internal/domain/component/tool/search/types.js";
+import { TransportRegistry } from "../../src/api/driver/transport.js";
 
 const QUERY = "测试 查询";
+
+// 引擎的网络入口走 TransportRegistry 取件：runPreset 逐次登记当次 mock，收尾清登记位防串用例。
+afterEach(() => {
+    TransportRegistry.clear();
+});
 
 /** 跑一份出厂模板并回传请求与响应（mock fetch 记录调用参数，回放单个 JSON Response）。 */
 async function runPreset(
@@ -24,8 +30,9 @@ async function runPreset(
             headers: { "content-type": "application/json" },
         });
     }) as typeof globalThis.fetch;
+    TransportRegistry.register({ name: "test", fetch: fetchFn, postSse: async () => {} });
     const template = PRESET_ENGINE_TEMPLATES[id];
-    const out = unwrap(await TemplateEngine.run({ template, resolved: { engine: id, template, ...extra }, query: QUERY, options, params, fetch: fetchFn }));
+    const out = unwrap(await TemplateEngine.run({ template, resolved: { engine: id, template, ...extra }, query: QUERY, options, params }));
     return { call: calls[0]!, out };
 }
 

@@ -6,7 +6,7 @@
  * @module api/service/skills/port/skill.port
  */
 
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";

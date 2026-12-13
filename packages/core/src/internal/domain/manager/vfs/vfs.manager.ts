@@ -18,7 +18,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
@@ -158,7 +157,7 @@ export class VfsManager implements VfsService {
             // 只拦「创建」：存量条目（含 zip 导入的历史名）内容更新不重新审判名字
             const nameCheck = EntryNameValidator.assertValid(normalized);
             if (!nameCheck.ok) return Result.err(nameCheck.error);
-            const parentCheck = await ParentDirs.ensure(repo, normalized);
+            const parentCheck = await CoreInternal.get("parentDirs").ensure(normalized);
             if (!parentCheck.ok) return Result.err(parentCheck.error);
             return repo.insert(normalized, content);
         }

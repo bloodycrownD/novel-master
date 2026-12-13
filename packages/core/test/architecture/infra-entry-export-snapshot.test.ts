@@ -40,10 +40,10 @@ const PKG = JSON.parse(readFileSync(join(CORE_ROOT, "package.json"), "utf8")) as
  *   LlmSseTransport 拆成两端传输实现（桌 fetch / 手机原生优先回落 XHR），共用分行、拼接、
  *   整流小工具进 `api/common/net`——该入口不再存在，撤键由 exports-resolve-api 的
  *   removedKeys 探针钉住；
- * - `./driver/sksp-node`（SkspNodeFactory / SkspRowBinary）并进 `driver-kit/sksp-node`
+ * - `./driver/sksp-node`（SkspNodeFactory / SkspRowBinary）并进 `driver/driver-kit/sksp-node`
  *   （驱动小包共用实现底座，不是对外接口），runtime 面由 public-subpath-allowlist 的
- *   driver-kit/sksp-node 快照锁；
- * - `./driver/sksp`：BaseSqliteSecretStore 出口进 `driver-kit/sksp`；端口/错误/登记表
+ *   driver/driver-kit/sksp-node 快照锁；
+ * - `./driver/sksp`：BaseSqliteSecretStore 出口进 `driver/driver-kit/sksp`；端口/错误/登记表
  *   定义体逐字搬入入口文件，新增 SkspDriver / SkspErrorCode；
  * - `./driver/tdbc`：AsyncMutex / TdbcBindings / TdbcOpen 出驱动出口（A.5-3，进
  *   `api/common`），SqlValue/Row/ExecuteResult/BatchResult/OpenOptions/TdbcConnection/

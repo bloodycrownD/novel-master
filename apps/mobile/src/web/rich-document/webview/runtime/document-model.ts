@@ -23,19 +23,19 @@ type DocumentBody =
             readonly text: string;
         };
 
-export namespace DocumentModel {
+export const DocumentModel = {
     /** 拼接 FM HTML（置于前）与正文，统一进 .doc-body；无 FM 时原样返回正文。 */
-    export function concatBodyHtml(frontMatterHtml: string, body: string): string {
+    concatBodyHtml: (frontMatterHtml: string, body: string): string => {
         return frontMatterHtml ? `${frontMatterHtml}${body}` : body;
-    }
+    },
 
     /** 由载荷选出 `.doc-body` 分支；无可显示内容时返回 null。 */
-    export function buildBody(payload: DocumentPayload): DocumentBody | null {
+    buildBody: (payload: DocumentPayload): DocumentBody | null => {
         const fm = payload.frontMatterHtml || '';
         if (payload.mode === 'html' && payload.html) {
             return {
                 kind: 'html',
-                html: concatBodyHtml(fm, payload.html),
+                html: DocumentModel.concatBodyHtml(fm, payload.html),
                 layout: payload.layout,
             };
         }
@@ -43,8 +43,8 @@ export namespace DocumentModel {
             return {kind: 'plain', fmHtml: fm, text: payload.plain};
         }
         return null;
-    }
-}
+    },
+} as const;
 
 export type {HostTheme} from '@web/shared/host-theme';
 

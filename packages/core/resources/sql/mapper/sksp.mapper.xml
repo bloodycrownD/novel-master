@@ -41,4 +41,26 @@
     WHERE ref = #{ref}
   </delete>
 
+  <!-- —— 数据库备份（服务商三表整表快照）——
+       备份导出的整表读、导入前的清空与快照写回（repo 备份原语 dumpBackupRows / scrubBackupRows /
+       restoreBackupRows）。alias 缺省清主库，给了则清 alias.table（ATTACH 副本路径）；
+       backupRestoreRows 的列清单由调用处按 pragma 实测列与快照行键的交集渲染（backupRestoreColumns），
+       交集即白名单，只有本表真实存在的列名才可能被拼进语句。
+       VALUES 侧占位符按列数渲染 `?`，行参数由调用处 batch 绑定。 -->
+  <select id="dumpBackupRows">
+    SELECT * FROM sksp_secrets
+  </select>
+
+  <select id="backupRestoreColumns">
+    SELECT name FROM pragma_table_info('sksp_secrets')
+  </select>
+
+  <insert id="backupRestoreRows">
+    INSERT INTO sksp_secrets (<foreach collection="columns" item="c" separator=", ">${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+  </insert>
+
+  <delete id="scrubBackupRows">
+    DELETE FROM <if test="alias">${alias}.</if>sksp_secrets
+  </delete>
+
 </mapper>

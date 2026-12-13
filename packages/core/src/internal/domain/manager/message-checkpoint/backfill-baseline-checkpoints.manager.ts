@@ -11,6 +11,9 @@
 import { SessionFiles } from "./list-session-files.manager.js";
 import type { CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { MessageCheckpointRepository } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
+import { SqliteMessageCheckpointRepository } from "../../repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
@@ -236,8 +239,10 @@ export class BackfillBaselineOps {
      * 「查时」，并不真正消除它）。调用方按普通失败重试即可：backfill 幂等，
      * 下轮重新扫描拿到的是收敛后的空窗段。
      */
-    async writeGap(deps: BackfillBaselineDeps, { checkpointRepo: writeRepo, scan, signal }: { readonly checkpointRepo: MessageCheckpointRepository; readonly scan: BackfillScanResult; readonly signal?: AbortSignal }): Promise<BackfillBaselineResult> {
-        const { sessionId } = deps;
+    /** 写段形态（D.1「参数对象去掉仓储成员，只留取件口与数据」）：checkpointRepo 不再由调用方递进，体内经取件口取（原 deps 的其余成员随 deps 整改归检查点域线处理）。 */
+    @Transactional
+    async writeGap(repos: TxRepositories, { sessionId, scan, signal }: { readonly sessionId: string; readonly scan: BackfillScanResult; readonly signal?: AbortSignal }): Promise<BackfillBaselineResult> {
+        const writeRepo = repos.get(SqliteMessageCheckpointRepository);
         const gap = scan.gapMessageIds;
         if (gap.length === 0 || scan.record == null) {
             return { confirmedNoGap: scan.confirmedNoGap };

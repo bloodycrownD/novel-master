@@ -35,70 +35,28 @@ type FenceState = {
   readonly ch: string;
 };
 
-/** fence 开栏行：行首（忽略缩进）至少 3 个 ` 或 ~（info string 允许跟在后面）。 */
+/** fence 开栏行判据（原 parseFenceOpen 内联在主循环唯一引用处）：行首
+ * （忽略缩进）至少 3 个 ` 或 ~，info string 允许跟在后面。 */
 const FENCE_OPEN_RE = /^(`{3,}|~{3,})/;
 
-export namespace BlockSplit {
-  function parseFenceOpen(line: string): FenceState | null {
-    const matched = FENCE_OPEN_RE.exec(line.trimStart());
-    if (!matched) {
-      return null;
-    }
-    return {len: matched[0].length, ch: matched[0].charAt(0)};
-  }
+/**
+ * fence 关闭行判据已内联进块扫描主循环（唯一引用处）：整行（trim 后）只由
+ * 同字符构成且长度不小于开栏长度；嵌套 fence（```` 包 ```）由长度比较
+ * 正确处理——内层短 marker 不闭合外层。
+ */
 
-  /**
-   * fence 关闭行：整行（trim 后）只由同字符构成且长度不小于开栏长度。
-   * 嵌套 fence（```` 包 ```）由长度比较正确处理：内层短 marker 不闭合外层。
-   */
-  function isFenceClose(line: string, fence: FenceState): boolean {
-    const trimmed = line.trim();
-    if (trimmed.length < fence.len) {
-      return false;
-    }
-    for (let i = 0; i < trimmed.length; i++) {
-      if (trimmed.charAt(i) !== fence.ch) {
-        return false;
-      }
-    }
-    return true;
-  }
+/** 表格体候选行：非空且含 |（header/delimiter/数据行的公共形态）。 */
+function isTableRowLike(line: string): boolean {
+  return line.trim().length > 0 && line.indexOf('|') !== -1;
+}
 
-  /**
-   * GFM 表格 delimiter 行（| --- | :---: | 形态）：仅由 |、:、-、空白构成，
-   * 且同时含 - 与 |。用字符扫描避免新正则特性。
-   */
-  function isTableDelimiterRow(line: string): boolean {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) {
-      return false;
-    }
-    let hasDash = false;
-    let hasPipe = false;
-    for (let i = 0; i < trimmed.length; i++) {
-      const c = trimmed.charAt(i);
-      if (c === '-') {
-        hasDash = true;
-      } else if (c === '|') {
-        hasPipe = true;
-      } else if (c !== ':' && c !== ' ' && c !== '\t') {
-        return false;
-      }
-    }
-    return hasDash && hasPipe;
-  }
-
-  /** 表格体候选行：非空且含 |（header/delimiter/数据行的公共形态）。 */
-  function isTableRowLike(line: string): boolean {
-    return line.trim().length > 0 && line.indexOf('|') !== -1;
-  }
-
+export const BlockSplit = {
   /**
    * 切分流式累积文本。空行触发的提交是「挂起」语义：只有当空行之后真的
    * 到来非空内容时才生效（防止流尾以 \n 结束、下帧续写同一段落时过早提交
    * 造成段落撕裂）；fence 关闭与表格闭合是确定边界，立即生效。
    */
-  export function split(text: string): StreamBlockSplit {
+  split: (text: string): StreamBlockSplit => {
     const blocks: string[] = [];
     if (text.length === 0) {
       return {blocks, activeTail: ''};
@@ -140,20 +98,30 @@ export namespace BlockSplit {
 
       if (fence != null) {
         // fence 内任何行（含关闭行）都属于当前块；关闭后块界推到下一行首或文尾
-        if (isFenceClose(line, fence)) {
+        // fence 关闭行判据（原 isFenceClose 内联）：整行（trim 后）只由同字符
+        // 构成且长度不小于开栏长度；嵌套 fence（```` 包 ```）由长度比较正确
+        // 处理——内层短 marker 不闭合外层。
+        const trimmed = line.trim();
+        let fenceClosed = trimmed.length >= fence.len;
+        for (let ci = 0; fenceClosed && ci < trimmed.length; ci++) {
+          if (trimmed.charAt(ci) !== fence.ch) {
+            fenceClosed = false;
+          }
+        }
+        if (fenceClosed) {
           fence = null;
           cutAtOffset(i + 1 < lines.length ? lineStart[i + 1] : text.length);
         }
         continue;
       }
 
-      const opened = parseFenceOpen(line);
-      if (opened != null) {
+      const fenceOpen = FENCE_OPEN_RE.exec(line.trimStart());
+      if (fenceOpen != null) {
         if (pendingCut != null) {
           cutAtOffset(pendingCut);
           pendingCut = null;
         }
-        fence = opened;
+        fence = {len: fenceOpen[0].length, ch: fenceOpen[0].charAt(0)};
         blockHasContent = true;
         continue;
       }
@@ -184,17 +152,32 @@ export namespace BlockSplit {
       }
 
       // 表格开启：当前行是表格行候选 + 下一行是 delimiter（流尾看不到下一行
-      // 时不判定——未闭合语法不提交）
-      if (
-        isTableRowLike(line) &&
-        i + 1 < lines.length &&
-        isTableDelimiterRow(lines[i + 1])
-      ) {
+      // 时不判定——未闭合语法不提交）。delimiter 行（| --- | :---: | 形态）：
+      // 仅由 |、:、-、空白构成，且同时含 - 与 |（字符扫描避免新正则特性）。
+      let tableDelimiter = false;
+      if (isTableRowLike(line) && i + 1 < lines.length) {
+        const delimiter = lines[i + 1].trim();
+        let hasDash = false;
+        let hasPipe = false;
+        let onlyDelimiter = delimiter.length > 0;
+        for (let j = 0; onlyDelimiter && j < delimiter.length; j++) {
+          const c = delimiter.charAt(j);
+          if (c === '-') {
+            hasDash = true;
+          } else if (c === '|') {
+            hasPipe = true;
+          } else if (c !== ':' && c !== ' ' && c !== '\t') {
+            onlyDelimiter = false;
+          }
+        }
+        tableDelimiter = onlyDelimiter && hasDash && hasPipe;
+      }
+      if (tableDelimiter) {
         inTable = true;
       }
       blockHasContent = true;
     }
 
     return {blocks, activeTail: text.slice(blockStart)};
-  }
-}
+  },
+} as const;

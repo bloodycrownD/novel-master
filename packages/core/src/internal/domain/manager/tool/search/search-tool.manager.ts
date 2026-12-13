@@ -20,7 +20,7 @@
  * - `params` 是自由 JSON 对象，原样透传给模板执行器（引擎方言参数，
  *   未知字段由引擎忽略）；DuckDuckGo 忽略 params。
  * - 成功输出携带 `attempts` 尝试轨迹（首发成功省略该字段）。
- * - 网络入口经 `ctx.fetchFn` 可选注入（缺省 globalThis.fetch，照 curl）。
+ * - 网络请求走已登记的网络传输端口（`TransportRegistry`，引擎取件属性内含全局 fetch 兜底，照 curl 的 globalThis 缺省）。
  * - 输出预算保险丝：结果序列化超过 `TOOL_OUTPUT_MAX_BYTES`（50KB）时
  *   全文落盘会话 workplace 的 tmp 段（`…/workplace/tmp/`）并返回
  *   `{savedPath, message}`（overflow-sink 公共机制，curl 同机制）；
@@ -44,7 +44,7 @@ import type { BuiltinToolContext } from "../builtin-tool-context.manager.js";
 import { OverflowSink } from "../overflow-sink.manager.js";
 import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/types.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring.js";
-import { SearchDispatch, SEARCH_NOT_CONFIGURED_MESSAGE } from "../../../repo/tool/search/engines/dispatch.js";
+import { SearchDispatch, SEARCH_NOT_CONFIGURED_MESSAGE } from "./engines/dispatch.manager.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tool.search");
@@ -116,7 +116,7 @@ function recordEngineFailure(entry: ResolvedEngineConfig, e: unknown, failureLin
  * description 是静态 lambda：通用段就地拼装，逐引擎段消费装配期
  * `engineSnapshot`（`ctx.search` 注入，回合内改配置下回合生效）；
  * 链解析与凭证明文读取仍在 run 内进行。是否对 LLM 可见由
- * `AgentTools.resolveRegistry` 的 tools.allow/deny 控制。
+ * `AgentTools.resolveNames` 的 tools.allow/deny 控制。
  */
 export const searchTool: Tool<SearchToolInput, SearchToolOutput, BuiltinToolContext> = {
     name: SEARCH_TOOL_NAME,
@@ -196,7 +196,6 @@ ${engineSection}
         // 显式 engine 钉死：只尝试链首（含顺位回落后的链首），失败不降级
         // 直接报错；缺省调用才沿链降级。
         const candidates: readonly ResolvedEngineConfig[] = input.engine != null ? chain.slice(0, 1) : chain;
-        const fetchFn = ctx.fetchFn ?? globalThis.fetch;
         // 回合取消信号：传给模板执行器 / DDG 适配器，让在途 fetch 同步 abort。
         const signal = ctx.signal;
         const startedAt = Date.now();
@@ -215,7 +214,7 @@ ${engineSection}
             //（首引擎前 elapsed 为 0，不会误拦）。
             if (Date.now() - startedAt >= SEARCH_CHAIN_BUDGET_MS) return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error(buildChainErrorMessage(failureLines, candidates.length - i)), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
             try {
-                const response = await SearchDispatch.dispatch({ resolved: entry, query, options: { maxResults }, params, fetch: fetchFn, signal });
+                const response = await SearchDispatch.dispatch({ resolved: entry, query, options: { maxResults }, params, signal });
                 if (!response.ok) {
                     // 引擎已知失败（四期门⑦沿 Result 回来）：取消重判后记降级行，
                     // 尝试链中下一个引擎（钉死时仅一员，自然止）；取消沿 Result.err 返回。

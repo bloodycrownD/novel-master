@@ -13,4 +13,4 @@
  */
 
 export type { PersistentStateService } from "./port/persistent-state.port.js";
-export type { PersistentState } from "@/api/model/persistent-state/persistent-state.js";
+export type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";

@@ -18,29 +18,17 @@
 import { AssertionError } from "@/api/common/assert.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
-import { BuiltinToolProbe } from "@/internal/domain/component/agent/builtin-tool-probe.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
-/**
- * 偏好端口窄切片（签名照抄 persistent-preferences 域 getThinkingContextEnabled，
- * 只收本编排用的一成员）。
- */
-type PreviewThinkingPreferences = {
-    getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
-};
-
-/** 预览思考上下文解析入参（偏好/repo 窄切片 + 已解析的模型 id）。 */
+/** 预览思考上下文解析入参（只有调用时才知道的模型 id；偏好与 savedModel 仓储经本类取值属性现取）。 */
 export interface ResolvePreviewThinkingContextInput {
-    readonly preferences: PreviewThinkingPreferences;
-    readonly savedModels: Pick<SavedModelRepository, "findById">;
     /** agent pin 模型（优先于会话覆盖）。 */
     readonly agentModelId?: string;
     /** 会话级模型覆盖（`SessionAgentConfig` 的 `modelId`）。 */
@@ -70,16 +58,22 @@ export interface ResolvedPreviewThinkingContext {
  */
 /** 预览思考上下文解析集合（原 PreviewThinkingContext 静态对象补成类，登记内部行 previewThinkingContext）。 */
 export class PreviewThinkingContext {
+    /** 偏好读口（内部行 preferences）：「思考内容进入上下文」开关经它现取。 */
+    private get preferences() { return CoreInternal.get("preferences"); }
+
+    /** 事务外仓储取件口（内部行 repos）：savedModel 档位读数经它按当代连接现取。 */
+    private get repos() { return CoreInternal.get("repos"); }
+
     /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。 */
     async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
-        const { preferences, savedModels, agentModelId, sessionModelId } = input;
-        const enabledPref = await preferences.getThinkingContextEnabled();
+        const { agentModelId, sessionModelId } = input;
+        const enabledPref = await this.preferences.getThinkingContextEnabled();
         if (!enabledPref.ok) return Result.err(enabledPref.error);
         const enabled = enabledPref.value;
         const savedModelId = agentModelId ?? sessionModelId;
         let requestThinkingEnabled = true;
         if (savedModelId != null && savedModelId !== "") {
-            const saved = await savedModels.findById(savedModelId);
+            const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId);
             if (!saved.ok) return Result.err(saved.error);
             if (saved.value != null) {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
@@ -92,16 +86,11 @@ export class PreviewThinkingContext {
 
 /** 真实提示词预览编排管理器（预览固定不传 shouldBail，弃权分支不可达）。 */
 export class PromptPreviewManager {
-    private get repos() { return CoreInternal.get("repos"); }
-
     /** 会话提示词输入组装管理器（R7；内部行 sessionPromptInputManager，无状态）。 */
     private get sessionPromptInput() { return CoreInternal.get("sessionPromptInputManager"); }
 
     /** 技能读口（effectiveSkills 生效清单预算用；skills 行，返回类型经 CoreSet 行类型推断——api/service 的端口类型不经 manager 域直接 import，方向守卫 R4）。 */
     private get skills() { return CoreInternal.get("skills"); }
-
-    /** 偏好端口窄切片：读「思考内容进入上下文」开关。 */
-    private get preferences() { return CoreInternal.get("preferences"); }
 
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
@@ -122,11 +111,11 @@ export class PromptPreviewManager {
         }
         const { layout, ctx } = bundle;
         // ③ 技能预算（与 agent-runner 同源：effectiveSkills 生效清单）。D4 联动：
-        // resolve 后 registry 不含 skill（policy 禁用）时保持 undefined，预览不出现
+        // resolve 后名单不含 skill（policy 禁用）时保持 undefined，预览不出现
         // 技能索引段——工具与索引同进退；清单读取失败沿 Result.err 接力不静默降级。
-        const previewToolRegistry = CoreInternal.get("agentTools").resolveRegistry(BuiltinToolProbe.registry(), definition);
+        const previewToolNames = CoreInternal.get("agentTools").resolveNames(definition);
         let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
-        if (previewToolRegistry.list().includes(SKILL_TOOL_NAME)) {
+        if (previewToolNames.has(SKILL_TOOL_NAME)) {
             const effective = await this.skills.effectiveSkills(scope.projectId);
             if (!effective.ok) return Result.err(effective.error);
             skillsIndex = effective.value
@@ -143,8 +132,6 @@ export class PromptPreviewManager {
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
         const thinkingResult = await CoreInternal.get("previewThinkingContext").resolve({
-            preferences: this.preferences,
-            savedModels: this.repos.get(SqliteSavedModelRepository),
             agentModelId: definition.model,
             sessionModelId: sessionConfig.value.modelId,
         });

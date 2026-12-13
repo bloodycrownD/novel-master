@@ -12,6 +12,8 @@ import type { PersistentPreferences } from "../../src/api/service/persistent-pre
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { LlmProtocol } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import type { AppError } from "../../src/api/common/errors/app-error.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 
 // di 测试改道（对象装配方案「测试」节）：PreviewThinkingContext 补成类登记内部行，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
@@ -60,11 +62,23 @@ function makePreferences(thinkingContext: boolean): PersistentPreferences {
     };
 }
 
+/** di 测试改道（账本归位波次）：偏好与 savedModel 仓储改经 PreviewThinkingContext 取值属性现取——偏好登记假行；savedModels 经 repos 行按类拦（其余转投真 repos，agent-runner 测试同款）。 */
+function registerResolveDeps(preferences: PersistentPreferences, findById: (id: string) => Promise<Result<SavedModel | null, AppError>>): void {
+    registerInternalRow("preferences", preferences);
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? ({ findById } as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+    } as typeof realRepos);
+}
+
 describe("resolvePreviewThinkingContext", () => {
     it("取不到模型时兜底：requestThinkingEnabled true + protocol anthropic", async () => {
+        registerResolveDeps(makePreferences(true), async () => Result.ok(null));
         const result = unwrap(await previewThinkingContext.resolve({
-            preferences: makePreferences(true),
-            savedModels: { findById: async () => Result.ok(null) },
             agentModelId: undefined,
             sessionModelId: undefined,
         }));
@@ -79,14 +93,11 @@ describe("resolvePreviewThinkingContext", () => {
         const readIds: string[] = [];
         const protocolIds: string[] = [];
         registerLlmProtocol("openai", protocolIds);
+        registerResolveDeps(makePreferences(false), async (id: string) => {
+            readIds.push(id);
+            return Result.ok(id === "m-agent" ? makeSaved("m-agent", "off") : null);
+        });
         const result = unwrap(await previewThinkingContext.resolve({
-            preferences: makePreferences(false),
-            savedModels: {
-                findById: async (id: string) => {
-                    readIds.push(id);
-                    return Result.ok(id === "m-agent" ? makeSaved("m-agent", "off") : null);
-                },
-            },
             agentModelId: "m-agent",
             sessionModelId: "m-session",
         }));
@@ -102,11 +113,8 @@ describe("resolvePreviewThinkingContext", () => {
     it("档位 off → requestThinkingEnabled false（协议照常推断）", async () => {
         const protocolIds: string[] = [];
         registerLlmProtocol("gemini", protocolIds);
+        registerResolveDeps(makePreferences(true), async () => Result.ok(makeSaved("m-off", "off")));
         const result = unwrap(await previewThinkingContext.resolve({
-            preferences: makePreferences(true),
-            savedModels: {
-                findById: async () => Result.ok(makeSaved("m-off", "off")),
-            },
             agentModelId: "m-off",
         }));
         assert.equal(result.requestThinkingEnabled, false);

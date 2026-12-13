@@ -23,8 +23,8 @@ const CONTEXT_CHARS = 64;
  */
 type SelectionOffsets = {readonly start: number; readonly end: number};
 
-export namespace AnnotateCollect {
-    export function getSelectionOffsetsInElement(element: Element, selection: Selection | null | undefined = typeof window !== 'undefined' ? window.getSelection() : null): SelectionOffsets | null {
+export const AnnotateCollect = {
+    getSelectionOffsetsInElement: (element: Element, selection: Selection | null | undefined = typeof window !== 'undefined' ? window.getSelection() : null): SelectionOffsets | null => {
         if (selection == null || selection.rangeCount === 0 || selection.isCollapsed) {
             return null;
         }
@@ -42,13 +42,13 @@ export namespace AnnotateCollect {
         const start = preRange.toString().length;
         const selectedLen = selRange.toString().length;
         return {start, end: start + selectedLen};
-    }
+    },
 
     /**
    * @deprecated 测用 / 工具层残留；MD 新建批注请用 {@link AnnotateCollect.reportCreateFromSelection}。
    * 采集当前选区；失败时仍尽量回传 originalText。
    */
-    export function collectSelection(mode: AnnotateCollectMode): AnnotateSelectionCollectPayload | null {
+    collectSelection: (mode: AnnotateCollectMode): AnnotateSelectionCollectPayload | null => {
         const sel = typeof window !== 'undefined' ? window.getSelection() : null;
         const raw = (sel?.toString() ?? '').replace(/\u00a0/g, ' ');
         const originalText = raw.trim();
@@ -61,7 +61,7 @@ export namespace AnnotateCollect {
             return {originalText, mode};
         }
 
-        const offsets = getSelectionOffsetsInElement(body, sel);
+        const offsets = AnnotateCollect.getSelectionOffsetsInElement(body, sel);
         if (mode === 'plain') {
             if (offsets == null) {
                 return {originalText, mode};
@@ -87,7 +87,7 @@ export namespace AnnotateCollect {
             contextBefore,
             contextAfter,
         };
-    }
+    },
 
     /**
    * 供 RN「批注」菜单 injectJavaScript：量测 .doc-body 可见正文半开 offset，
@@ -96,7 +96,7 @@ export namespace AnnotateCollect {
    * 策略 (b)：quote 做 trim，并按 leading/trailing 空白收缩 renderStart/renderEnd，
    * 使容器正文 `slice(renderStart, renderEnd) === quote`（R4）。宿主勿二次 trim。
    */
-    export function reportCreateFromSelection(): void {
+    reportCreateFromSelection: (): void => {
         const sel = typeof window !== 'undefined' ? window.getSelection() : null;
         const rawSelected = sel?.toString() ?? '';
         const normalized = rawSelected.replace(/\u00a0/g, ' ');
@@ -108,7 +108,7 @@ export namespace AnnotateCollect {
         if (body == null) {
             return;
         }
-        const offsets = getSelectionOffsetsInElement(body, sel);
+        const offsets = AnnotateCollect.getSelectionOffsetsInElement(body, sel);
         if (offsets == null) {
             return;
         }
@@ -124,15 +124,15 @@ export namespace AnnotateCollect {
             renderStart,
             renderEnd,
         });
-    }
+    },
 
     /** 挂到 window，供 RichDocumentWebView.injectJavaScript 触发（仅 Recogito 采集）。 */
-    export function bindBridge(): void {
+    bindBridge: (): void => {
         window.__nmCollectRecogitoSelection = () => {
-            reportCreateFromSelection();
+            AnnotateCollect.reportCreateFromSelection();
         };
-    }
-}
+    },
+} as const;
 
 declare global {
     interface Window {

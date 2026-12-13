@@ -9,7 +9,7 @@
  *   ② invalid 文件不进候选：run 期查找排除 + run-agent-turn callableAgents
  *      预算排除（主 run 的 task description 文案不出现 invalid 条目；子装配
  *      侧 ：1326 同型 filter 以「清单含坏文件子 run 仍跑通」锁存在性——其
- *      文案出口被 resolveRegistry 的 mode=subagent 摘 task 规则挡住，不可达）。
+ *      文案出口被 resolveNames 的 mode=subagent 摘 task 规则挡住，不可达）。
  *
  * 走真 registry（两层文件合并）+ VFS 文件直写——文件直写是生产里智能体
  * 用文件工具绕过 registry 撞名校验的真实通道；mock 只替换 subagent 装配的
@@ -357,7 +357,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         // 子装配点 ：1326 同型 filter 的行为面：清单含 invalid 条目时子 run 仍正常装配
         // 跑通——filter 被删的话 invalid 条目无 def，callable 映射当场 TypeError 崩。
         assertTaskDescription(modelRequests.toolsByCall[0], goodName, ghostName, ghostFile, "主 run");
-        // 子 run 的 registry 不含 task（resolveRegistry 对 mode=subagent 无条件摘除，
+        // 子 run 的回合名单不含 task（resolveNames 对 mode=subagent 无条件摘除，
         // 子装配的 callable 文案因此不可达）——回归锁子代理不可再派生。
         const childTask = modelRequests.toolsByCall[1]?.find((t) => t.name === "task");
         assert.equal(childTask, undefined, "子 run（mode=subagent）的 tools 不应含 task");

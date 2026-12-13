@@ -10,7 +10,7 @@ import type {
     BuiltinToolSubagentContext,
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
@@ -113,12 +113,11 @@ function setupParallel(opts: SetupOpts = {}): {
 describe("task 工具并行派生与 abort 级联", () => {
     it("T-T4: 单消息 2 个 task tool_use 并发执行，各自独立子 session 与回流", async () => {
         const { ctx } = setupParallel();
-        const registry = new ToolRegistry<BuiltinToolContext>();
+        const registry = mountToolRegistry();
         registry.register(subagentTool);
         const runner = new ToolRunner();
 
-        const outcomes = await runner.runParallel(registry, 
-            [
+        const outcomes = await runner.runParallel([
                 {
                     name: "task",
                     input: {
@@ -154,13 +153,12 @@ describe("task 工具并行派生与 abort 级联", () => {
         const { ctx, runChildAgentCalls } = setupParallel({
             parentSignal: parentController.signal,
         });
-        const registry = new ToolRegistry<BuiltinToolContext>();
+        const registry = mountToolRegistry();
         registry.register(subagentTool);
         const runner = new ToolRunner();
 
         // 启动 task 后立即 abort 父 signal。
-        const promise = runner.runParallel(registry, 
-            [
+        const promise = runner.runParallel([
                 {
                     name: "task",
                     input: {

@@ -11,7 +11,6 @@ import { DEFAULT_HIDE_START_DEPTH, type CompactionConditions } from "@/api/model
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 import type { CompactionConditionsStore } from "../port/compaction-conditions-store.port.js";
 
 const MODULE = "nm-compaction-conditions";
@@ -34,7 +33,7 @@ function invalidSchemaError(error: AppError): AppError {
 }
 
 export class DefaultCompactionConditionsStore implements CompactionConditionsStore {
-    private get kkv(): KkvService { return CoreInternal.get("kkv"); }
+    private get kkv() { return CoreInternal.get("kkv"); }
 
     async getConditions(): Promise<Result<CompactionConditions | null, AppError>> {
         const raw = await this.kkv.get(MODULE, KEY_POLICY);

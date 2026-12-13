@@ -28,12 +28,7 @@ export const DEFAULT_RICH_DOCUMENT_LABELS: RichDocumentLabels = {
     ui: DEFAULT_RICH_DOCUMENT_UI_LABELS,
 };
 
-export namespace Labels {
-    /** 单键最小占位：缺键/非字符串一律回退默认。 */
-    function labelOr(value: unknown, fallback: string): string {
-        return typeof value === 'string' && value.length > 0 ? value : fallback;
-    }
-
+export const Labels = {
     // nm-style: keep-public — web 侧 labels 缺省回退唯一入口（旧宿主/init 缺省兼容）；
     // 内联会把默认文案回退埋进 bridge 的 init 分支，测试也无法直测回退表。
     /**
@@ -41,7 +36,7 @@ export namespace Labels {
    * `DEFAULT_RICH_DOCUMENT_UI_LABELS` 兜底；非法/缺省回退默认中文；不认识的
    * 字段忽略（旧宿主多下发的键天然兼容）。
    */
-    export function resolve(payload: unknown): RichDocumentLabels {
+    resolve: (payload: unknown): RichDocumentLabels => {
         const p = (payload ?? {}) as Partial<Record<'ui', unknown>>;
         const rawUi = typeof p.ui === 'object' && p.ui !== null && !Array.isArray(p.ui) ? (p.ui as Record<string, unknown>) : {};
         const uiLabels: Record<string, string> = {};
@@ -51,5 +46,5 @@ export namespace Labels {
         return {
             ui: {...DEFAULT_RICH_DOCUMENT_UI_LABELS, ...uiLabels},
         };
-    }
-}
+    },
+} as const;

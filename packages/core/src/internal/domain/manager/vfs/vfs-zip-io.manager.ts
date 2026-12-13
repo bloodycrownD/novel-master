@@ -9,7 +9,6 @@ import { Path } from "@/api/common/path.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
 import { VfsZipParse } from "@/internal/domain/component/zip/vfs-zip-parse.js";
 import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
@@ -18,25 +17,18 @@ import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
 import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { VfsZipValidate } from "@/internal/domain/component/zip/vfs-zip-validate.js";
-import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
-import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
 import { ImportTargetChecks } from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
-import { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import { VfsImportMetrics } from "@/internal/domain/manager/vfs/vfs-import-metrics.manager.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { ImportFailure } from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { VfsExportZipOfPathsRequest } from "@/internal/domain/model/vfs/vfs-io-service.js";
@@ -44,28 +36,6 @@ import type { VfsExportZipOfPathsRequest } from "@/internal/domain/model/vfs/vfs
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
-
-/**
- * 本函数只在 `import` 段 B0 的 `repos.execute` 事务回调内调用：失败以返回值交还，
- * 调用方把它写成回调的失败分支触发整体回滚，import 链把失败包成 ImportFailure。
- */
-async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string): Promise<Result<void, AppError>> {
-    if (logical === "/") {
-        return Result.ok(undefined);
-    }
-    const parents = await ParentDirs.ensure(repo, `${logical}/__vfs_zip_placeholder`);
-    if (!parents.ok) return Result.err(parents.error);
-    const existing = await repo.findByPath(logical);
-    if (!existing.ok) return Result.err(existing.error);
-    if (existing.value == null) {
-        const inserted = await repo.insertDirectory(logical);
-        return inserted.ok ? Result.ok(undefined) : Result.err(inserted.error);
-    }
-    if (existing.value.entryKind !== "directory") {
-        return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` }));
-    }
-    return Result.ok(undefined);
-}
 
 /** ZIP 导入内部选项。 */
 type ZipIoImportOptions = {
@@ -188,12 +158,25 @@ export class VfsZipIoManager {
         const outcome = await this.repos.execute(async (tx) => {
             const repoTx = tx.get(SqliteVfsEntryRepository);
             this.testHook?.onBeforeDeletePrefix?.();
-            await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
-            // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在
+            await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
+            // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在。
+            // 原 ensureEmptyDirectoryRow 内联回唯一调用点：父链补行（parentDirs 行取件）
+            // + 自身行补齐 + 目录类型断言；失败写成回调的 failed 分支触发整体回滚。
             const ensuredPaths = [directoryPath, ...directories];
             for (const logical of ensuredPaths) {
-                const ensured = await ensureEmptyDirectoryRow(repoTx, logical);
-                if (!ensured.ok) return { kind: "failed", error: ensured.error };
+                if (logical === "/") {
+                    continue;
+                }
+                const parents = await CoreInternal.get("parentDirs").ensureInTransaction(tx, `${logical}/__vfs_zip_placeholder`);
+                if (!parents.ok) return { kind: "failed", error: parents.error };
+                const existing = await repoTx.findByPath(logical);
+                if (!existing.ok) return { kind: "failed", error: existing.error };
+                if (existing.value == null) {
+                    const inserted = await repoTx.insertDirectory(logical);
+                    if (!inserted.ok) return { kind: "failed", error: inserted.error };
+                } else if (existing.value.entryKind !== "directory") {
+                    return { kind: "failed", error: new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` }) };
+                }
             }
             return { kind: "completed", value: undefined };
         });
@@ -228,13 +211,8 @@ export class VfsZipIoManager {
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
             let shardViaFastPath = false;
             const outcome = await this.repos.execute(async (tx) => {
-                const repoTx = tx.get(SqliteVfsEntryRepository);
-                const revisionTx = tx.get(SqliteVfsRevisionRepository);
                 if (!slowShard) {
-                    const fast = await LiveHeadRevisionSeeder.insertFreshFilesBatch({
-                        entryRepo: repoTx,
-                        revisionRepo: revisionTx,
-                        contentStore: tx.get(SqliteVfsContentStore),
+                    const fast = await CoreInternal.get("liveHeadRevisionSeeder").insertFreshFilesBatchInTransaction(tx, {
                         targetDir: directoryPath,
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                         source: "import",
@@ -257,9 +235,9 @@ export class VfsZipIoManager {
                         return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
                     }
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await ParentDirs.ensure(repoTx, logical);
+                    const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, logical);
                     if (!ensured.ok) return { kind: "failed", error: ensured.error };
-                    await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
+                    await CoreInternal.get("liveHeadRevisionSeeder").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
                 }
                 return { kind: "completed", value: undefined };
             });
@@ -267,7 +245,7 @@ export class VfsZipIoManager {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
                 // 整体吞错只记 warn——补偿失败不掩盖主错误；半途版本行的回收交 version-cleanup。
                 const compensated = await this.repos.execute(async (tx) => {
-                    await VfsTreeCopy.deletePrefix(tx.get(SqliteVfsEntryRepository), directoryPath);
+                    await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
                     return { kind: "completed", value: undefined };
                 });
                 if (compensated.kind === "failed") {
@@ -293,13 +271,10 @@ export class VfsZipIoManager {
         // 调用时从库里现扫（`listDirectoryPathsUnderPrefix`）；独立事务看不到
         // 未提交行 ⇒ 放进某一片会漏补后续片造出的目录。
         const dirRules = await this.repos.execute(async (tx) => {
-            await ImportDirRuleEnsurer.ensure({
-                vfsRepo: tx.get(SqliteVfsEntryRepository),
-                // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会
-                // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-                workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : tx.get(SqliteWorkplaceRepository),
-                directoryPath,
-            });
+            // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会
+            // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。仓储在
+            // importDirRuleEnsurer 行的体内经取件口取。
+            await CoreInternal.get("importDirRuleEnsurer").ensureInTransaction(tx, { directoryPath });
             return { kind: "completed", value: undefined };
         });
         if (dirRules.kind === "failed") {

@@ -36,24 +36,32 @@ import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager
 import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-
-/** 项目层三级同构目录行（prd.md:83-95 / 迁移体 §6.1 步骤 4 的补种集同口径）：项目根 + meta / workplace / sessions 三个子层。建项目与复制共用，失败写成返回分支由调用点收进事务回调的 failed 分支。 */
-async function ensureProjectDirs(vfs: VfsEntryRepository, projectId: string): Promise<Result<void, AppError>> {
-    for (const dir of [VfsRoots.projectRoot(projectId), VfsRoots.projectMeta(projectId), VfsRoots.projectWorkplace(projectId), VfsRoots.projectSessionsDir(projectId)]) {
-        const ensured = await ParentDirs.ensureDir(vfs, dir);
-        if (!ensured.ok) return Result.err(ensured.error);
-    }
-    return Result.ok(undefined);
-}
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 export class ProjectManager {
     private get repos() { return CoreInternal.get("repos"); }
 
     private get eventBus() { return CoreInternal.get("eventBus"); }
 
+    /** 目录行建树（内部行 parentDirs，取件口参数化）。 */
+    private get parentDirs(): ParentDirs { return CoreInternal.get("parentDirs"); }
+
+    /** 树拷贝（内部行 vfsTreeCopy，取件口参数化）。 */
+    private get vfsTreeCopy(): VfsTreeCopy { return CoreInternal.get("vfsTreeCopy"); }
+
     /** 复制中的项目 id（进程内防重锁槽）：同一项目在途再复制返回 PROJECT_BUSY_COPYING，事务结束（成败都算）移出。 */
     private readonly copyingIds = new Set<string>();
+
+    /** 项目层三级同构目录行（prd.md:83-95 / 迁移体 §6.1 步骤 4 的补种集同口径）：项目根 + meta / workplace / sessions 三个子层。建项目与复制共用，失败写成返回分支由调用点收进事务回调的 failed 分支。 */
+    @Transactional
+    private async ensureProjectDirsInTransaction(tx: TxRepositories, projectId: string): Promise<Result<void, AppError>> {
+        for (const dir of [VfsRoots.projectRoot(projectId), VfsRoots.projectMeta(projectId), VfsRoots.projectWorkplace(projectId), VfsRoots.projectSessionsDir(projectId)]) {
+            const ensured = await this.parentDirs.ensureDirInTransaction(tx, dir);
+            if (!ensured.ok) return Result.err(ensured.error);
+        }
+        return Result.ok(undefined);
+    }
 
     /** §5.3 编排收口：建项目编排（校验 + 构造行 + 事务 + 错误收口），服务一行转调。 */
     async create(name: string): Promise<Result<ChatProject, AppError>> {
@@ -74,7 +82,7 @@ export class ProjectManager {
         return Outcome.toResult(await this.repos.execute(async (tx) => {
             const projects = tx.get(SqliteProjectRepository);
             await projects.insert(project);
-            const dirs = await ensureProjectDirs(tx.get(SqliteVfsEntryRepository), project.id);
+            const dirs = await this.ensureProjectDirsInTransaction(tx, project.id);
             if (!dirs.ok) return { kind: "failed", error: dirs.error };
             return { kind: "completed", value: project };
         }));
@@ -149,13 +157,13 @@ export class ProjectManager {
                 }
                 // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
                 // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
-                const dirs = await ensureProjectDirs(vfs, copy.id);
+                const dirs = await this.ensureProjectDirsInTransaction(tx, copy.id);
                 if (!dirs.ok) return { kind: "failed", error: dirs.error };
                 // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
                 //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
                 const contentStore = tx.get(SqliteVfsContentStore);
-                await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: VfsRoots.projectWorkplace(project.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) }, contentStore });
-                await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: VfsRoots.projectMeta(project.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) }, contentStore });
+                await this.vfsTreeCopy.copyTreeInTransaction(tx, { from: { pathPrefix: VfsRoots.projectWorkplace(project.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) } });
+                await this.vfsTreeCopy.copyTreeInTransaction(tx, { from: { pathPrefix: VfsRoots.projectMeta(project.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) } });
                 await tx.get(SqliteSkillRegisterRepository).copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
                 await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectWorkplace(copy.id), contentStore, source: "system" });
                 await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectMeta(copy.id), contentStore, source: "system" });
@@ -181,18 +189,16 @@ export class ProjectManager {
         return Result.ok(project);
     }
 
-    /** §5.3 编排收口：项目改名（api/service/chat/impl/project.service.ts 的 rename 逐字搬入，
-     * ChatEntity.rename 骨架随迁；改名是事务外单语句写，不开事务）。 */
+    /** §5.3 编排收口：项目改名（api/service/chat/impl/project.service.ts 的 rename 逐字搬入；
+     * 改名是事务外单语句写，不开事务，读实体与写改名两步在本类，trim/非空校验与错误载荷纯规则在 ChatEntity）。 */
     async rename(id: string, name: string): Promise<Result<ChatProject, AppError>> {
-        return ChatEntity.rename({
-            id,
-            rawName: name,
-            field: "name",
-            emptyDetail: "project name must not be empty",
-            kind: "project",
-            notFoundDetail: `project not found: ${id}`,
-            getExisting: () => this.getById(id),
-            update: (sessionId, trimmed, updatedAtMs) => this.repos.get(SqliteProjectRepository).updateName(sessionId, trimmed, updatedAtMs),
-        });
+        const trimmed = ChatEntity.trim(name, "project name must not be empty");
+        if (!trimmed.ok) return Result.err(trimmed.error);
+        const existing = await this.getById(id);
+        if (!existing.ok) return existing;
+        const updatedAtMs = Date.now();
+        const updated = await this.repos.get(SqliteProjectRepository).updateName(id, trimmed.value, updatedAtMs);
+        if (!updated) return Result.err(ChatEntity.notFound("project", id, `project not found: ${id}`));
+        return Result.ok({ ...existing.value, name: trimmed.value, updatedAtMs });
     }
 }

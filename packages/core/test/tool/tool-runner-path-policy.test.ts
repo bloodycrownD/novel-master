@@ -5,7 +5,7 @@ import type { AppError } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
 import {  Path  } from "../../src/api/common/path.js";
@@ -221,12 +221,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("allowedPaths 未设置时正常通过（向后兼容）", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register(makeWriteTool(ran));
         const runner = new ToolRunner();
 
-        const out = unwrap(await runner.call(registry, 
-            "write",
+        const out = unwrap(await runner.call("write",
             { path: "anywhere/secret.txt", content: "x" },
             {}, // 没有 allowedPaths
         ));
@@ -236,12 +235,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("allowedPaths 覆盖到放行前缀，调用正常", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register(makeWriteTool(ran));
         const runner = new ToolRunner();
 
-        const out = unwrap(await runner.call(registry, 
-            "write",
+        const out = unwrap(await runner.call("write",
             { path: "/src/a.ts", content: "x" },
             { allowedPaths: ["/src", "/docs"] },
         ));
@@ -251,14 +249,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("T-SC9: 越界写被拒，抛 FORBIDDEN，且 tool.run 绝不被调到", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register(makeWriteTool(ran));
         const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(registry, 
-                    "write",
+                runner.call("write",
                     { path: "/secrets/key.txt", content: "x" },
                     { allowedPaths: ["/src", "/docs"] },
                 ),
@@ -277,14 +274,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("T-SC9: 路径层级伪前缀不能绕过（/src-foo 不在 /src 下）", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register(makeWriteTool(ran));
         const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(registry, 
-                    "write",
+                runner.call("write",
                     { path: "/src-evil/x.ts", content: "x" },
                     { allowedPaths: ["/src"] },
                 ),
@@ -295,15 +291,14 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("T-SC9: fs.mv 同时校验 from 与 to，任一越界即拒", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register(makeFsMvTool(ran));
         const runner = new ToolRunner();
 
         // from 在 /src 下，to 跑到 /secrets 下——必须被拒
         await rejectsErr(
             () =>
-                runner.call(registry, 
-                    "fs",
+                runner.call("fs",
                     { action: "mv", from: "/src/a.ts", to: "/secrets/a.ts" },
                     { allowedPaths: ["/src"] },
                 ),
@@ -322,7 +317,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("task 的 fileAttachment 越界同样被拒（数组展开后参与 allowedPaths 校验）", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "task",
             description: "stub task",
@@ -341,8 +336,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
         await rejectsErr(
             () =>
-                runner.call(registry, 
-                    "task",
+                runner.call("task",
                     {
                         description: "d",
                         prompt: "p",
@@ -363,14 +357,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("schema 校验失败时仍走 INVALID_ARGUMENT（policy 在 schema 之后）", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register(makeWriteTool(ran));
         const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(registry, 
-                    "write",
+                runner.call("write",
                     // @ts-expect-error 故意少字段
                     { path: "/src/a.ts" },
                     { allowedPaths: ["/src"] },
@@ -382,7 +375,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     it("T-T4: 外部工具的路径白名单检查仍生效（path 越界 → TOOL_FORBIDDEN，run 未执行）", async () => {
         const ran = { ok: false };
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "ext.write",
             description: () => "external writer",
@@ -395,7 +388,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const runner = new ToolRunner();
 
         await rejectsErr(
-            () => runner.call(registry, "ext.write", { path: "/secrets/key.txt" }, { allowedPaths: ["/src"] }),
+            () => runner.call("ext.write", { path: "/secrets/key.txt" }, { allowedPaths: ["/src"] }),
             (e) => AppErrorOps.is(e, "TOOL_FORBIDDEN"),
         );
         assert.equal(ran.ok, false, "被拒时 run() 绝不执行");

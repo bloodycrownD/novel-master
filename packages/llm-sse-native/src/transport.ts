@@ -111,28 +111,53 @@ export const NativeSseTransport = {
         const routes = new Map<string, StreamRoutes>();
 
         bridge.events.addListener(LLM_SSE_EVENT_HEADERS, (event) => {
-            const parsed = parseHeadersEvent(event);
-            if (parsed != null) {
-                routes.get(parsed.requestId)?.onHeaders(parsed);
+            const record = asRecord(event);
+            if (record == null) {
+                return;
             }
+            const requestId = requireString(record, "requestId");
+            const status = record["status"];
+            if (requestId == null || typeof status !== "number") {
+                return;
+            }
+            const contentType = typeof record["contentType"] === "string" ? record["contentType"] : null;
+            routes.get(requestId)?.onHeaders({ requestId, status, contentType });
         });
         bridge.events.addListener(LLM_SSE_EVENT_CHUNK, (event) => {
-            const parsed = parseChunkEvent(event);
-            if (parsed != null) {
-                routes.get(parsed.requestId)?.onChunk(parsed);
+            const record = asRecord(event);
+            if (record == null) {
+                return;
             }
+            const requestId = requireString(record, "requestId");
+            const text = record["text"];
+            if (requestId == null || typeof text !== "string") {
+                return;
+            }
+            routes.get(requestId)?.onChunk({ requestId, text });
         });
         bridge.events.addListener(LLM_SSE_EVENT_DONE, (event) => {
-            const parsed = parseDoneEvent(event);
-            if (parsed != null) {
-                routes.get(parsed.requestId)?.onDone(parsed);
+            const record = asRecord(event);
+            if (record == null) {
+                return;
             }
+            const requestId = requireString(record, "requestId");
+            if (requestId == null) {
+                return;
+            }
+            routes.get(requestId)?.onDone({ requestId });
         });
         bridge.events.addListener(LLM_SSE_EVENT_ERROR, (event) => {
-            const parsed = parseErrorEvent(event);
-            if (parsed != null) {
-                routes.get(parsed.requestId)?.onError(parsed);
+            const record = asRecord(event);
+            if (record == null) {
+                return;
             }
+            const requestId = requireString(record, "requestId");
+            const kind = record["kind"];
+            const message = requireString(record, "message");
+            if (requestId == null || message == null || (kind !== "network" && kind !== "timeout" && kind !== "http")) {
+                return;
+            }
+            routes.get(requestId)?.onError({ requestId, kind, message });
         });
 
         return {
@@ -234,58 +259,4 @@ function asRecord(event: unknown): Record<string, unknown> | null {
 function requireString(record: Record<string, unknown>, key: string,): string | null {
     const value = record[key];
     return typeof value === "string" ? value : null;
-}
-
-function parseHeadersEvent(event: unknown): LlmSseHeadersEvent | null {
-    const record = asRecord(event);
-    if (record == null) {
-        return null;
-    }
-    const requestId = requireString(record, "requestId");
-    const status = record["status"];
-    if (requestId == null || typeof status !== "number") {
-        return null;
-    }
-    const contentType = typeof record["contentType"] === "string" ? record["contentType"] : null;
-    return { requestId, status, contentType };
-}
-
-function parseChunkEvent(event: unknown): LlmSseChunkEvent | null {
-    const record = asRecord(event);
-    if (record == null) {
-        return null;
-    }
-    const requestId = requireString(record, "requestId");
-    const text = record["text"];
-    if (requestId == null || typeof text !== "string") {
-        return null;
-    }
-    return { requestId, text };
-}
-
-function parseDoneEvent(event: unknown): LlmSseDoneEvent | null {
-    const record = asRecord(event);
-    if (record == null) {
-        return null;
-    }
-    const requestId = requireString(record, "requestId");
-    return requestId == null ? null : { requestId };
-}
-
-function parseErrorEvent(event: unknown): LlmSseErrorEvent | null {
-    const record = asRecord(event);
-    if (record == null) {
-        return null;
-    }
-    const requestId = requireString(record, "requestId");
-    const kind = record["kind"];
-    const message = requireString(record, "message");
-    if (
-        requestId == null ||
-        message == null ||
-        (kind !== "network" && kind !== "timeout" && kind !== "http")
-    ) {
-        return null;
-    }
-    return { requestId, kind, message };
 }

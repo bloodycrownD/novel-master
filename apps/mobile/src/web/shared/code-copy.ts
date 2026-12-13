@@ -17,8 +17,8 @@ const COPY_FEEDBACK_MS = 1500;
 /** 挂接点击委托（幂等：重复调用只挂一次；模块内 holder，对象管理）。 */
 const copyAttachState = { attached: false };
 
-export namespace CodeCopy {
-    export function attach(post: PostToHost): void {
+export const CodeCopy = {
+    attach(post: PostToHost): void {
         if (copyAttachState.attached || typeof document === 'undefined') {
             return;
         }
@@ -43,5 +43,5 @@ export namespace CodeCopy {
             window.setTimeout(() => btn.classList.remove('copied'), COPY_FEEDBACK_MS);
         };
         document.addEventListener('click', onClick, true);
-    }
-}
+    },
+} as const;

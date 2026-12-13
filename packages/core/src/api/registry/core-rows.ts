@@ -62,6 +62,7 @@ import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.
 import { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
@@ -574,6 +575,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 函数清空：依赖改各类内取值属性；调用那一刻才知道的值（会话对象、工具注册表、事务
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
     agentRunner: () => new DefaultAgentRunner(),
+    toolRegistry: () => new ToolRegistry(),
     toolRunner: () => new ToolRunner<BuiltinToolContext>(),
     attachmentHydrator: () => new AttachmentHydrator(),
     backfillBaselineOps: () => new BackfillBaselineOps(),

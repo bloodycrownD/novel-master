@@ -18,7 +18,6 @@
  */
 
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -26,9 +25,6 @@ import { Path } from "@/api/common/path.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
 import { ReplaceResult } from "@/internal/domain/component/vfs/compute-replace-result.js";
-// WHY 同层引用：WriteWithRevision.write 是共享写路径（批量 ingest 复用同一条写
-// 实现，见 domain/manager/vfs/write-with-revision.ts），本文件的写路径必须引用它。
-import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
@@ -115,12 +111,10 @@ export class RevisionAwareVfsService implements VfsService {
         return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.writeInTransaction(tx, path, content, source))));
     }
 
-    /** nm-style: keep-public — 事务内形态（共享写路径）是 rollback-flow / skills / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），调用点在收口中的消息检查点域与技能域，不内联。仓储经回调取件口取，版本行 source 走方法参数（缺省 "user"）。 */
+    /** nm-style: keep-public — 事务内形态（共享写路径）是 rollback-flow / skills / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），调用点在收口中的消息检查点域与技能域，不内联。写路径取内部行 writeWithRevision（仓储在体内经取件口取），版本行 source 走方法参数（缺省 "user"）。 */
     @Transactional
     async writeInTransaction(repos: TxRepositories, path: string, content: string, source: VfsRevisionSource = "user"): Promise<Result<{ version: number }, AppError>> {
-        const entryRepo = repos.get(SqliteVfsEntryRepository);
-        const revisionRepo = repos.get(SqliteVfsRevisionRepository);
-        const written = await WriteWithRevision.write({ entryRepo, revisionRepo, path, content, source });
+        const written = await CoreInternal.get("writeWithRevision").writeInTransaction(repos, { path, content, source });
         if (written.ok) {
             this.scheduleMaintenance();
         }
@@ -197,7 +191,7 @@ export class RevisionAwareVfsService implements VfsService {
                 if (under.length === 0) {
                     return Result.ok(undefined);
                 }
-                await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, source);
+                await this.appendDeletedRevisionsForSubtree(repos, normalized, source);
                 const settledResult = await entryRepo.delete(normalized, { recursive: true });
                 if (!settledResult.ok) return Result.err(settledResult.error);
                 return Result.ok(undefined);
@@ -211,7 +205,7 @@ export class RevisionAwareVfsService implements VfsService {
                 return Result.ok(undefined);
             }
             if (recursive) {
-                await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, source);
+                await this.appendDeletedRevisionsForSubtree(repos, normalized, source);
                 const settledResult = await entryRepo.delete(normalized, { recursive: true });
                 if (!settledResult.ok) return Result.err(settledResult.error);
                 return Result.ok(undefined);
@@ -434,6 +428,32 @@ export class RevisionAwareVfsService implements VfsService {
         this.scheduleMaintenance();
         return Result.ok(undefined);
     }
+
+    /**
+   * 给子树里每个 live file head 追加一条 deleted revision（墓碑，全局发号）。
+   *
+   * 实现走批量圈定：{@link VfsEntryRepository.listFileHeadsUnderPrefix} 一次查出
+   * 前缀下所有 live file head，再按「基准号 + 序数」连续取号逐条 append 墓碑行
+   * （content_hash NULL，status='deleted'）；entry 行由调用方随后整树删除。
+   * ref_count 手工账本已删——墓碑只承担「删除在文件历史可见」的记录职责（§3.2）。
+   */
+    @Transactional
+    private async appendDeletedRevisionsForSubtree(repos: TxRepositories, path: string, source: VfsRevisionSource): Promise<void> {
+        const revisionRepo = repos.get(SqliteVfsRevisionRepository);
+        const entryRepo = repos.get(SqliteVfsEntryRepository);
+        const heads = await entryRepo.listFileHeadsUnderPrefix(path);
+        const liveHeads = heads.filter((h) => h.path !== path);
+        if (liveHeads.length === 0) {
+            return;
+        }
+        const base = (await revisionRepo.selectMaxVersion()) + 1;
+        const mtimeMs = Date.now();
+        let version = base;
+        for (const head of liveHeads) {
+            await revisionRepo.append({ version, path: head.path, contentHash: null, status: "deleted", mtimeMs, source });
+            version += 1;
+        }
+    }
 }
 
 /** 事务复用方法边界的基础设施失败包装：非域异常（DB 故障等）收进 INFRA，本层承诺 Result、不 reject。 */
@@ -445,27 +465,4 @@ function infraFailure(cause: unknown): AppError {
 function notFoundOrInfra(error: AppError): Result<void, AppError> {
     if (error.key === "VFS_NOT_FOUND") return Result.err(error);
     return Result.err(infraFailure(error));
-}
-
-/**
- * 给子树里每个 live file head 追加一条 deleted revision（墓碑，全局发号）。
- *
- * 实现走批量圈定：{@link VfsEntryRepository.listFileHeadsUnderPrefix} 一次查出
- * 前缀下所有 live file head，再按「基准号 + 序数」连续取号逐条 append 墓碑行
- * （content_hash NULL，status='deleted'）；entry 行由调用方随后整树删除。
- * ref_count 手工账本已删——墓碑只承担「删除在文件历史可见」的记录职责（§3.2）。
- */
-async function appendDeletedRevisionsForSubtree(revisionRepo: SqliteVfsRevisionRepository, entryRepo: VfsEntryRepository, path: string, source: VfsRevisionSource): Promise<void> {
-    const heads = await entryRepo.listFileHeadsUnderPrefix(path);
-    const liveHeads = heads.filter((h) => h.path !== path);
-    if (liveHeads.length === 0) {
-        return;
-    }
-    const base = (await revisionRepo.selectMaxVersion()) + 1;
-    const mtimeMs = Date.now();
-    let version = base;
-    for (const head of liveHeads) {
-        await revisionRepo.append({ version, path: head.path, contentHash: null, status: "deleted", mtimeMs, source });
-        version += 1;
-    }
 }

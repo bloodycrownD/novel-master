@@ -69,12 +69,12 @@ export const DEFAULT_LABELS: TranscriptLabels = {
     ui: DEFAULT_UI_LABELS,
 };
 
-export namespace Labels {
-    /** 单键最小占位：缺键/非字符串一律回退默认。 */
-    function labelOr(value: unknown, fallback: string): string {
-        return typeof value === 'string' && value.length > 0 ? value : fallback;
-    }
+/** 单键最小占位：缺键/非字符串一律回退默认。 */
+function labelOr(value: unknown, fallback: string): string {
+    return typeof value === 'string' && value.length > 0 ? value : fallback;
+}
 
+export const Labels = {
     // nm-style: keep-public — web 侧 labels 缺省回退唯一入口（旧宿主/init 缺省兼容）；
     // 内联会把四键默认文案回退埋进 bridge 的 init 分支，测试也无法直测回退表。
     /**
@@ -82,7 +82,7 @@ export namespace Labels {
    * 字符串后覆盖 `DEFAULT_UI_LABELS` 兜底；非法/缺省回退默认中文；不认识的
    * 字段忽略（旧宿主多下发的键天然兼容）。
    */
-    export function resolve(payload: unknown): TranscriptLabels {
+    resolve: (payload: unknown): TranscriptLabels => {
         const p = (payload ?? {}) as Partial<Record<keyof TranscriptLabels, unknown>>;
         const rawUi = typeof p.ui === 'object' && p.ui !== null && !Array.isArray(p.ui) ? (p.ui as Record<string, unknown>) : {};
         const uiLabels: Record<string, string> = {};
@@ -96,7 +96,7 @@ export namespace Labels {
             loadOlder: labelOr(p.loadOlder, DEFAULT_LABELS.loadOlder),
             ui: {...DEFAULT_UI_LABELS, ...uiLabels},
         };
-    }
+    },
 
     // nm-style: keep-public — R6 波 4a web 层接线唯一取值入口：组件经
     // `state.labels`（白名单直读）或 props 下传的 labels 对象取 `ui.*` 文案，
@@ -106,11 +106,11 @@ export namespace Labels {
    * 回 key（resolve 已并入 DEFAULT_UI_LABELS，正常路径恒命中；缺键说明
    * 消费方用了未登记键，显式露出便于排查）。
    */
-    export function uiText(labels: TranscriptLabels, key: string, params?: Record<string, string | number>): string {
+    uiText: (labels: TranscriptLabels, key: string, params?: Record<string, string | number>): string => {
         const raw = labels.ui[key] ?? key;
         if (params == null) return raw;
         return raw.replace(/\{(\w+)\}/g, (match, name: string) =>
             name in params && params[name] != null ? String(params[name]) : match,
         );
-    }
-}
+    },
+} as const;

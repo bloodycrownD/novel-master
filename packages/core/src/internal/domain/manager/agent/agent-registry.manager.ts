@@ -22,6 +22,7 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
@@ -77,6 +78,9 @@ export class AgentRegistryManager {
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
     private get state(): PersistentState { return CoreInternal.get("state"); }
+
+    /** 内置工具名单（写入门禁 policy 校验的 registeredToolNames 入参；名单与顺序同注册表）。 */
+    private builtinToolNames(): Set<string> { return new Set(BuiltinTools.names()); }
 
     /** R16 模型标签三态读口（saved-model / provider 仓储直读；与 ProviderManager.get 同款归一）——每次现造切片对象，照旧在方法里 new。 */
     private modelInfo(): AgentRegistryModelInfo {
@@ -160,7 +164,7 @@ export class AgentRegistryManager {
                 defaulted = { ...def, prompts: { ...prompts, ...(persist == null ? { persist: [] } : {}), ...(dynamic == null ? { dynamic: [] } : {}) } };
             }
         }
-        const validation = await AgentDefinitionValidator.validate(defaulted, options);
+        const validation = await AgentDefinitionValidator.validate(defaulted, this.builtinToolNames(), options);
         if (!validation.ok) return validation;
         const trimmedName = defaulted.name.trim();
         if (trimmedName.length === 0) {
@@ -272,7 +276,7 @@ export class AgentRegistryManager {
         const decoded = AgentYamlCodec.decode(params.yaml);
         if (!decoded.ok) return Result.err(decoded.error);
         const def = decoded.value;
-        const validation = await AgentDefinitionValidator.validate(def);
+        const validation = await AgentDefinitionValidator.validate(def, this.builtinToolNames());
         if (!validation.ok) return Result.err(validation.error);
         const saved = await this.upsert(params.agentId ?? "", def);
         if (!saved.ok) return Result.err(saved.error);

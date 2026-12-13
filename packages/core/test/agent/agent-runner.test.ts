@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -18,7 +19,7 @@ import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_FAILED, EVENT_AGENT_STREAM_TEXT_DELTA, type AgentStepCommittedPayload, type  AgentRunFinishedPayload, type  AgentRunStartedPayload, type  AgentStreamTextDeltaPayload } from "@novel-master/core/model/events";
 import {  Random  } from "../../src/api/common/random.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
@@ -55,12 +56,12 @@ const MOCK_SESSION_ID = "test-session";
 function makeRunner(options: {
     session: AgentSession;
     modelRequests: Pick<DefaultModelRequestService, "request">;
-    registry: ToolRegistry<BuiltinToolContext>;
+    registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
+}): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -76,10 +77,12 @@ function makeRunner(options: {
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
+    const runContext = { session: options.session, toolNames: new Set(options.registry.list()), toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -215,8 +218,8 @@ describe("AgentRunner", () => {
             },
         };
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -253,8 +256,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -293,8 +296,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -341,8 +344,8 @@ describe("AgentRunner", () => {
             },
         };
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const bus = new SimpleEventBus();
         const phases: AgentStepCommittedPayload["phase"][] = [];
         bus.subscribe(EVENT_AGENT_STEP_COMMITTED, (p: AgentStepCommittedPayload) => {
@@ -401,15 +404,15 @@ describe("AgentRunner", () => {
             },
         };
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const innerRunner = new ToolRunner<BuiltinToolContext>();
         const trackingRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 runParallelInvoked = true;
                 return innerRunner.runParallel(...args);
             },
-            call: innerRunner.call.bind(innerRunner, registry),
+            call: innerRunner.call.bind(innerRunner),
         } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = makeRunner({
             session,
@@ -460,8 +463,8 @@ describe("AgentRunner", () => {
             }),
         };
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -502,8 +505,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const innerRunner = new ToolRunner<BuiltinToolContext>();
         const abortAfterToolsRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
@@ -511,7 +514,7 @@ describe("AgentRunner", () => {
                 controller.abort();
                 return results;
             },
-            call: innerRunner.call.bind(innerRunner, registry),
+            call: innerRunner.call.bind(innerRunner),
         } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = makeRunner({
             session,
@@ -577,7 +580,7 @@ describe("AgentRunner", () => {
             },
         };
 
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -620,8 +623,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -685,8 +688,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -716,7 +719,7 @@ describe("AgentRunner", () => {
                 raw: {},
             },
         ]);
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -762,8 +765,8 @@ describe("AgentRunner", () => {
                 raw: {},
             },
         ]);
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -826,8 +829,8 @@ describe("AgentRunner", () => {
                 raw: {},
             },
         ]);
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -864,8 +867,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -927,8 +930,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -999,8 +1002,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -1060,8 +1063,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const vfs = ctx.sessionVfs(project.id, session.id);
         const runner = makeRunner({
             session: chatSession,
@@ -1154,8 +1157,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -1219,8 +1222,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -1284,8 +1287,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -1346,8 +1349,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -1398,8 +1401,8 @@ describe("AgentRunner", () => {
                 raw: {},
             },
         ]);
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -1449,8 +1452,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -1511,8 +1514,8 @@ describe("AgentRunner", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -1552,8 +1555,8 @@ describe("AgentRunner", () => {
             { assistantText: "ok", blocks: [{ type: "text", text: "ok-1" }], raw: {} },
             { assistantText: "ok", blocks: [{ type: "text", text: "ok-2" }], raw: {} },
         ]);
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -1605,8 +1608,8 @@ describe("AgentRunner", () => {
         const model = createMockModel([
             { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} },
         ]);
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = makeRunner({
             session,
             modelRequests: model,
@@ -1655,8 +1658,8 @@ describe("AgentRunner", () => {
                 },
             };
 
-            const registry = new ToolRegistry();
-            BuiltinTools.register(registry);
+            const registry = mountToolRegistry();
+            BuiltinTools.ensure();
             const runner = makeRunner({
                 session,
                 modelRequests: model,

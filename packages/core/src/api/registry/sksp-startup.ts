@@ -15,7 +15,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { EnvSecretStoreLike } from "@/api/model/sksp/env-secret-store-like.js";
+import type { EnvSecretStoreLike } from "@/api/driver/sksp.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SkspPlatform, type PlatformSkspName } from "@/internal/domain/component/sksp/platform.js";
 

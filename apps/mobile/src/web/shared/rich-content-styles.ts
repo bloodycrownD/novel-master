@@ -3,9 +3,9 @@
  * 构建脚本与测试从此模块读取；禁止在 assemble/build 内再嵌第二份规则。
  */
 
-export namespace RichContentStyles {
+export const RichContentStyles = {
     /** 按根选择器生成复合规则（如 `.bubble.rich p, .thinking-body.rich p`）。 */
-    export function buildCssRules(selectors: readonly string[]): string {
+    buildCssRules(selectors: readonly string[]): string {
         const group = selectors.join(', ');
         const child = (tag: string) => selectors.map(s => `${s} ${tag}`).join(', ');
         const mermaidBlock = selectors.map(s => `${s} .mermaid-block`).join(', ');
@@ -203,8 +203,8 @@ export namespace RichContentStyles {
     }
     ${mermaidFailedCode}::before { content: attr(data-mermaid-error, "图表渲染失败，已回退源码"); color: var(--danger, #d92d20); opacity: 0.9; }
   `.trim();
-    }
-}
+    },
+} as const;
 
 /** 聊天 transcript 气泡 + thinking 富文本规则。 */
 export const CHAT_TRANSCRIPT_RICH_CSS = RichContentStyles.buildCssRules(['.bubble.rich', '.bubble-body.rich', '.thinking-body.rich']);

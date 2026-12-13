@@ -11,7 +11,7 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Random } from "@/api/common/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoordinatedWrite } from "@/internal/domain/component/common/coordinated-write.js";
+import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";

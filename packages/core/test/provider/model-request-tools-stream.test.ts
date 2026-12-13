@@ -5,7 +5,7 @@ import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl
 import {  GeminiProtocolService  } from "../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 
 import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions.js";
@@ -239,9 +239,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
     });
 
     it("ToolDefinitions.fromRegistry produces serializable schemas", () => {
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
-        const tools = ToolDefinitions.fromRegistry(registry, { subagent: { callableAgents: [{ name: "general" }] } });
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
+        const tools = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } });
         assert.ok(tools.length >= 6);
         for (const t of tools) {
             assert.equal(typeof t.name, "string");

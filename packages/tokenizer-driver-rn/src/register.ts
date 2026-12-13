@@ -51,7 +51,7 @@ export const TokenizerRnRegister = {
             },
             // 平台取消能力槽：app 的取消编排（PreciseUpgrade.cancel）经
             // registry 能力槽下发，不再直引 android-native-bridge。
-            cancelSessionCounts: (sessionId) => AndroidNativeBridge.cancelSessionCounts(sessionId),
+            cancelSessionCounts: AndroidNativeBridge.cancelSessionCounts,
         });
     },
 } as const;

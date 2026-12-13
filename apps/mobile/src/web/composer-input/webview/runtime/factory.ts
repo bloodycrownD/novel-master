@@ -45,31 +45,31 @@ type ComposerRuntimeHandle = {
     readonly emitReady: boolean;
 };
 
-export namespace ComposerFactory {
+export const ComposerFactory = {
     /**
    * 挂载点解析：元素直通；选择器字符串走 querySelector（合成包挂 `#composer-input`）。
    *
    * 模块内私有：全仓只有本工厂自用（cr1-P1-1 收回导出——外部零消费方的 export 是
    * 死面，留着只会让人以为它是一条可依赖的公开契约）。
    */
-    function resolveComposerHost(host: HTMLElement | string): HTMLElement | null {
+    resolveComposerHost(host: HTMLElement | string): HTMLElement | null {
         if (typeof host === 'string') {
             return document.querySelector(host);
         }
         return host ?? null;
-    }
+    },
 
     /**
    * 装配 composer runtime 的全部顶层副作用（挂载 / 绑通道 / 发 ready）。
    * @param host    挂载点元素或选择器；未命中时跳过挂载（不抛，与旧 main.ts 的 null 守卫同口径）
    * @param options 三个开关，缺省即旧包现行为
    */
-    export function create(host: HTMLElement | string, options: ComposerRuntimeOptions = {}): ComposerRuntimeHandle {
+    create(host: HTMLElement | string, options: ComposerRuntimeOptions = {}): ComposerRuntimeHandle {
         const heightReport = options.heightReport !== false;
         const bindChannel = options.bindChannel !== false;
         const emitReady = options.emitReady !== false;
 
-        const parent = resolveComposerHost(host);
+        const parent = ComposerFactory.resolveComposerHost(host);
         if (parent != null) {
             ComposerEditor.mount(parent, {heightReport});
         }
@@ -89,5 +89,5 @@ export namespace ComposerFactory {
             bindChannel,
             emitReady,
         };
-    }
-}
+    },
+} as const;

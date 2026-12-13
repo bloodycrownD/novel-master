@@ -15,12 +15,13 @@ import {ComposerEditor} from './editor';
 
 export const post = Post.bound(BRIDGE_V);
 
-export namespace ComposerBridge {
-    function payloadOf(msg: {payload?: Record<string, unknown>}): Record<string, unknown> {
-        return msg.payload ?? {};
-    }
+/** 信封解包（模块内助手，不上面）：payload 缺省给空对象。 */
+function payloadOf(msg: {payload?: Record<string, unknown>}): Record<string, unknown> {
+    return msg.payload ?? {};
+}
 
-    export function handle(raw: unknown): void {
+export const ComposerBridge = {
+    handle(raw: unknown): void {
         const msg = HostMessageChannel.match(raw, BRIDGE_V);
         if (!msg) {
             return;
@@ -54,5 +55,5 @@ export namespace ComposerBridge {
                 // 未知 type：协议内不存在的消息（含其它管线遗留的死消息）丢弃
                 return;
         }
-    }
-}
+    },
+} as const;

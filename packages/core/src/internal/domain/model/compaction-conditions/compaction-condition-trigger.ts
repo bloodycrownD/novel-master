@@ -1,16 +1,17 @@
 /**
- * Compaction condition trigger port (OR semantics via composite).
+ * 压缩评估入参（runner 填充的数据形状）。
+ *
+ * 触发器契约（CompactionConditionTrigger / CompactionTriggerSession）原住本文件，
+ * repo-as-parameter 规则二判定纯逻辑层类型上不许声明返回 Promise 的函数成员，随实现
+ * 迁 api/service/compaction-conditions/impl/composite-trigger.ts（服务端口旁）；
+ * sessionKkv 成员随「仓储不当参数传」撤下入参，触发器经内部行 sessionKkv 自取。
  *
  * @module domain/model/compaction-conditions/compaction-condition-trigger
  */
 
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 
 interface CompactionConditionModelContext {
     readonly workspaceModelId: string;
@@ -33,11 +34,6 @@ export interface CompactionEvaluationContext {
    */
     readonly tools?: readonly LlmToolDefinition[];
     /**
-   * 会话 KKV（runner 填入）：token 读口用它取跨重启的 API 占用值。
-   * 缺省时读口退化为纯进程内读（测试/非 runner 调用方）。
-   */
-    readonly sessionKkv?: SessionKkvService;
-    /**
    * runner 本 step 已从 `AgentSession.list()` 拿到的可见消息条数。
    *
    * 有了它 {@link VisibleFloorTrigger} 直接复用，不再发第二次全会话读；
@@ -45,14 +41,4 @@ export interface CompactionEvaluationContext {
    * 因此这条对所有既有调用方与测试**零行为变化**。
    */
     readonly visibleMessageCount?: number;
-}
-
-/** 触发器消费的会话窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型；实现方只用 `list()`）。 */
-interface CompactionTriggerSession {
-    list(): Promise<readonly ChatMessageData[]>;
-}
-
-/** Returns true when this trigger slice is satisfied. */
-export interface CompactionConditionTrigger {
-    shouldTrigger(session: CompactionTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>>;
 }

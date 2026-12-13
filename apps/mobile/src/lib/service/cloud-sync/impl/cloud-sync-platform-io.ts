@@ -22,14 +22,39 @@ import {AwsRnS3Client} from '@/lib/infra/aws/aws-rn-s3-client';
 import {CloudSyncSdkErrorMapper} from '@/lib/logic/cloud-sync/map-cloud-sync-sdk-error';
 import type {CloudSyncStorageCreate} from '../port/cloud-sync.port';
 
+/** SKSP 引用：S3 Secret Access Key（红线 R1：与核心 config manager 逐字同值）。 */
+const CLOUD_SYNC_SECRET_REF = 'cloud-sync/s3-secret-key';
+
+/** 按完整 S3 配置组装带平台边界错误映射的存储客户端（fs 管线注入 react-native-blob-util，对应 A-26）。 */
+function buildWrappedMobileStorage(config: S3StorageConfig): ObjectStoragePort {
+    const storage = S3ObjectStorage.create(config, {
+        client: AwsRnS3Client.create(config),
+        // mobile 端注入基于 react-native-blob-util 的 FileSystemPort（对应 A-26）。
+        fileSystem: {
+            readFile: CloudSyncPlatformIo.readFileBytes,
+            writeFile: async (path, bytes) => {
+                await CloudSyncPlatformIo.mapStorageThrow(async () => {
+                    await ReactNativeBlobUtil.fs.writeFile(path, Buffer.from(bytes).toString('base64'), 'base64');
+                });
+            },
+        },
+    });
+    // 端口各方法包一层平台边界错误映射（put/putFile/getToPath 的 Result 通道原样转发）。
+    const wrapped: ObjectStoragePort = {
+        head: key => CloudSyncPlatformIo.mapStorageThrow(() => storage.head(key)),
+        get: key => CloudSyncPlatformIo.mapStorageThrow(() => storage.get(key)),
+        put: (key, body, options) => CloudSyncPlatformIo.mapStorageThrow(() => storage.put(key, body, options)),
+    };
+    if (typeof storage.putFile === 'function') wrapped.putFile = (key, filePath, options) => CloudSyncPlatformIo.mapStorageThrow(() => storage.putFile!(key, filePath, options));
+    if (typeof storage.getToPath === 'function') wrapped.getToPath = (key, destPath) => CloudSyncPlatformIo.mapStorageThrow(() => storage.getToPath!(key, destPath));
+    return wrapped;
+}
+
 // nm-style: keep-public — 云同步平台 IO 的收口 namespace（裸函数 gate p24）：装配缝与平台工具的单一入口面。
 // nm-style: keep-namespace — 持模块私有常量（SKSP ref）与泛型工具族（mapStorageThrow<T>）；object namespace 无私有成员面，转换会扩大公开面。
-export namespace CloudSyncPlatformIo {
-    /** SKSP 引用：S3 Secret Access Key（红线 R1：与核心 config manager 逐字同值）。 */
-    const CLOUD_SYNC_SECRET_REF = 'cloud-sync/s3-secret-key';
-
+export const CloudSyncPlatformIo = {
     /** 平台边界错误映射：存储侧未知错误（含 fs 异常）转成 CLOUD_SYNC_* AppError 后上抛，取消信号原样透传不进映射。 */
-    export async function mapStorageThrow<T>(io: () => Promise<T>): Promise<T> {
+    mapStorageThrow: async <T>(io: () => Promise<T>): Promise<T> => {
         try {
             return await io();
         } catch (error) {
@@ -38,23 +63,23 @@ export namespace CloudSyncPlatformIo {
             // nm-throw: keep — 同上端口契约：存储侧未知错误在此映射为 CLOUD_SYNC_* AppError 后原样上抛，由核心协调器 / flow manager 的 catch 收口（core 探针端口口径「错误映射保留在两端实现」）。
             throw CloudSyncSdkErrorMapper.map(error);
         }
-    }
+    },
 
     /** 读取文件字节（base64 往返，避免整包二进制字符串进 JS 堆）。 */
-    export async function readFileBytes(path: string): Promise<Uint8Array> {
-        return mapStorageThrow(async () => {
+    readFileBytes: async (path: string): Promise<Uint8Array> => {
+        return CloudSyncPlatformIo.mapStorageThrow(async () => {
             const base64 = await ReactNativeBlobUtil.fs.readFile(path, 'base64');
             return new Uint8Array(Buffer.from(base64, 'base64'));
         });
-    }
+    },
 
     /** 读取文件大小（stat.size）。 */
-    export async function getFileSize(path: string): Promise<number> {
-        return mapStorageThrow(async () => {
+    getFileSize: async (path: string): Promise<number> => {
+        return CloudSyncPlatformIo.mapStorageThrow(async () => {
             const stat = await ReactNativeBlobUtil.fs.stat(path);
             return Number(stat.size);
         });
-    }
+    },
 
     /**
      * 组装手机端云同步存储 IO 装配缝：`createStorage` 由非密字段组装 S3 客户端
@@ -65,7 +90,7 @@ export namespace CloudSyncPlatformIo {
      * 编排消费。
      */
     // nm-style: keep-public — 装配缝收口（p24 裸函数 gate 的 namespace 形态）：唯一调用点 bootstrap 装配段造 cloudSyncSeams 条目，SKSP 闭包 + 双工厂口内联会散进 bootstrap。
-    export function createCloudSyncStorageIo(deps: {secretStore: SecretStore}): {createStorage: CloudSyncStorageCreate; createStorageFromConfig: CloudSyncStorageFactory} {
+    createCloudSyncStorageIo: (deps: {secretStore: SecretStore}): {createStorage: CloudSyncStorageCreate; createStorageFromConfig: CloudSyncStorageFactory} => {
         const createStorage: CloudSyncStorageCreate = async base => {
             const secretKey = await deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
             if (secretKey == null || secretKey.length === 0) return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'));
@@ -73,35 +98,10 @@ export namespace CloudSyncPlatformIo {
         };
         const createStorageFromConfig: CloudSyncStorageFactory = config => buildWrappedMobileStorage({endpoint: config.endpoint, bucket: config.bucket, region: config.region, accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey, forcePathStyle: config.forcePathStyle});
         return {createStorage, createStorageFromConfig};
-    }
-
-    /** 按完整 S3 配置组装带平台边界错误映射的存储客户端（fs 管线注入 react-native-blob-util，对应 A-26）。 */
-    function buildWrappedMobileStorage(config: S3StorageConfig): ObjectStoragePort {
-        const storage = S3ObjectStorage.create(config, {
-            client: AwsRnS3Client.create(config),
-            // mobile 端注入基于 react-native-blob-util 的 FileSystemPort（对应 A-26）。
-            fileSystem: {
-                readFile: readFileBytes,
-                writeFile: async (path, bytes) => {
-                    await mapStorageThrow(async () => {
-                        await ReactNativeBlobUtil.fs.writeFile(path, Buffer.from(bytes).toString('base64'), 'base64');
-                    });
-                },
-            },
-        });
-        // 端口各方法包一层平台边界错误映射（put/putFile/getToPath 的 Result 通道原样转发）。
-        const wrapped: ObjectStoragePort = {
-            head: key => mapStorageThrow(() => storage.head(key)),
-            get: key => mapStorageThrow(() => storage.get(key)),
-            put: (key, body, options) => mapStorageThrow(() => storage.put(key, body, options)),
-        };
-        if (typeof storage.putFile === 'function') wrapped.putFile = (key, filePath, options) => mapStorageThrow(() => storage.putFile!(key, filePath, options));
-        if (typeof storage.getToPath === 'function') wrapped.getToPath = (key, destPath) => mapStorageThrow(() => storage.getToPath!(key, destPath));
-        return wrapped;
-    }
+    },
 
     /** 核心探针端口实现（bootstrap 传入 CloudSyncServiceFactory 的 probeStorage）：AwsRnS3Client HeadBucket 直探 → ListObjectsV2 兜底，存储侧故障映射后沿 `Result.err` 上行。 */
-    export async function probeCloudSyncStorage(config: CloudSyncStorageConfig): Promise<Result<CloudSyncTestOutcome, AppError>> {
+    probeCloudSyncStorage: async (config: CloudSyncStorageConfig): Promise<Result<CloudSyncTestOutcome, AppError>> => {
         const client = AwsRnS3Client.create(config);
         try {
             await client.send(new HeadBucketCommand({Bucket: config.bucket}));
@@ -114,5 +114,5 @@ export namespace CloudSyncPlatformIo {
                 return Result.err(CloudSyncSdkErrorMapper.map(listError ?? headError));
             }
         }
-    }
-}
+    },
+} as const;

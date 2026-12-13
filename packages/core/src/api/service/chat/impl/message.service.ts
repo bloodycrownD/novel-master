@@ -13,7 +13,7 @@
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";

@@ -15,10 +15,11 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { SavedModel } from "@novel-master/core/model/provider";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
@@ -64,12 +65,12 @@ async function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession;
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
-        readonly registry: ToolRegistry<BuiltinToolContext>;
+        readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly eventBus?: SimpleEventBus;
         readonly savedModelRow?: SavedModel | null;
     },
-): Promise<{ run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> }> {
+): Promise<{ run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> }> {
     const ctx = getNovelMasterTestContext();
     const core = freshCore(ctx.conn);
     const stubRow: SavedModel = {
@@ -90,10 +91,12 @@ async function runnerDeps(
     if (deps.eventBus != null) core.register("eventBus", deps.eventBus as unknown as CoreSet["eventBus"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
+    // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
+    registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
-    const runContext = { session: deps.session, registry: deps.registry, toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
+    const runContext = { session: deps.session, toolNames: new Set(deps.registry.list()), toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
@@ -181,8 +184,8 @@ describe("agent-runner usage passthrough (T-S2)", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
             session,
             modelRequests: model,
@@ -221,8 +224,8 @@ describe("agent-runner usage passthrough (T-S2)", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
             session,
             modelRequests: model,
@@ -268,8 +271,8 @@ describe("agent-runner usage passthrough (T-S2)", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
             session,
             modelRequests: model,
@@ -358,8 +361,8 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
             session,
             modelRequests: model,
@@ -407,8 +410,8 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
             session,
             modelRequests: model,
@@ -442,8 +445,8 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
             },
         ]);
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
             session,
             modelRequests: model,
@@ -479,8 +482,8 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         );
         const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         // runnerDeps 默认的 noop repo 现返回启用实体；这里显式覆盖为「查不到」。
         const runner = await runnerDeps({
         session,
@@ -508,8 +511,8 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         );
         const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 
-        const registry = new ToolRegistry();
-        BuiltinTools.register(registry);
+        const registry = mountToolRegistry();
+        BuiltinTools.ensure();
         const runner = await runnerDeps({
         session,
         modelRequests: model,

@@ -28,6 +28,14 @@ export const LlmProviderSql = {
     FROM llm_provider
     WHERE builtin_key = #{builtinKey})
 `,
+    dumpBackupRows: `SELECT * FROM llm_provider
+`,
+    backupRestoreColumns: `SELECT name FROM pragma_table_info('llm_provider')
+`,
+    backupRestoreRows: `INSERT INTO llm_provider (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+`,
+    scrubBackupRows: `DELETE FROM <if test="alias">\${alias}.</if>llm_provider
+`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -44,4 +52,8 @@ export const LlmProviderSqlParams = {
     update: ["protocol", "baseUrl", "displayName", "secretRef", "headersJson", "bodyParamsJson", "updatedAtMs", "id"],
     delete: ["id"],
     seedBuiltin: ["id", "builtinKey", "protocol", "baseUrl", "displayName", "now"],
+    dumpBackupRows: [],
+    backupRestoreColumns: [],
+    backupRestoreRows: [],
+    scrubBackupRows: [],
 } as const;

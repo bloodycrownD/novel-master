@@ -51,8 +51,8 @@ type DraftAnnotationFields = {
     readonly renderEnd: number;
 };
 
-export namespace AnnotateRecogitoMap {
-    export function draftToAnnotation(draft: RecogitoRenderDraft): RecogitoTextAnnotation {
+export const AnnotateRecogitoMap = {
+    draftToAnnotation: (draft: RecogitoRenderDraft): RecogitoTextAnnotation => {
         return {
             id: draft.id,
             bodies: [],
@@ -66,13 +66,13 @@ export namespace AnnotateRecogitoMap {
                 ],
             },
         };
-    }
+    },
 
     /**
    * 从 Recogito annotation 抽出草稿投影字段。
    * selector 缺失或非法时返回 null（不写脏 offset）。
    */
-    export function annotationToDraftFields(annotation: RecogitoAnnotationInput): DraftAnnotationFields | null {
+    annotationToDraftFields: (annotation: RecogitoAnnotationInput): DraftAnnotationFields | null => {
         if (annotation == null) {
             return null;
         }
@@ -102,17 +102,17 @@ export namespace AnnotateRecogitoMap {
             renderStart,
             renderEnd,
         };
-    }
+    },
 
     /** 仅投影带成对 renderStart/renderEnd 的草稿（R8：旧 VFS offset 稿可不投影）。 */
-    export function draftsToAnnotations(drafts: readonly DraftAnnotationInput[]): RecogitoTextAnnotation[] {
+    draftsToAnnotations: (drafts: readonly DraftAnnotationInput[]): RecogitoTextAnnotation[] => {
         const out: RecogitoTextAnnotation[] = [];
         for (const d of drafts) {
             if (typeof d.renderStart !== 'number' || typeof d.renderEnd !== 'number' || d.renderStart < 0 || d.renderEnd <= d.renderStart) {
                 continue;
             }
-            out.push(draftToAnnotation({id: d.id, originalText: d.originalText, renderStart: d.renderStart, renderEnd: d.renderEnd}));
+            out.push(AnnotateRecogitoMap.draftToAnnotation({id: d.id, originalText: d.originalText, renderStart: d.renderStart, renderEnd: d.renderEnd}));
         }
         return out;
-    }
-}
+    },
+} as const;

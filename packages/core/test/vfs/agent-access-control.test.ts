@@ -16,7 +16,7 @@ import {  restrictVfs  } from "../../src/internal/domain/component/vfs/restrict-
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import {  AgentAllowedPaths  } from "../../src/internal/domain/component/vfs/agent-allowed-paths.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
 import type {  BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
@@ -74,11 +74,11 @@ const pathsOf = (entries: readonly { readonly path: string }[]): string[] => ent
 function openRunner(allowed: VfsService): { runner: ToolRunner<BuiltinToolContext>; ctx: BuiltinToolContext } {
     const tools = FileTools.create();
     assert.ok(tools.some((tool) => tool.name === "fs"), "内置文件工具面必须含 fs");
-    const registry = new ToolRegistry<BuiltinToolContext>();
+    const registry = mountToolRegistry();
     for (const tool of tools) {
         registry.register(tool);
     }
-    return { runner: new ToolRunner(), registry, ctx: { vfs: allowed, projectId: PROJECT, sessionId: SESSION, allowedPaths: AgentAllowedPaths.build(PROJECT, SESSION) } };
+    return { runner: new ToolRunner(), ctx: { vfs: allowed, projectId: PROJECT, sessionId: SESSION, allowedPaths: AgentAllowedPaths.build(PROJECT, SESSION) } };
 }
 
 describe("AgentAllowedPaths.build（spec §3.3 前缀集合）", () => {
@@ -350,18 +350,18 @@ describe("ToolRunner 双闸串联（真实 fs 工具 × restrictVfs，T-ACC1 导
     it("fs ls 从 / 逐级走到 /projects/p1/meta：policy 放行父链、主闸返回过滤后条目，兄弟会话分支不可达", async () => {
         const { conn, allowed } = await openAccess();
         try {
-            const { runner, registry, ctx } = openRunner(allowed);
-            const root = unwrap(await runner.call(registry, "fs", { action: "ls", path: "/" }, ctx));
+            const { runner, ctx } = openRunner(allowed);
+            const root = unwrap(await runner.call("fs", { action: "ls", path: "/" }, ctx));
             assert.ok(entriesOf(root).includes("/projects"), "根层必须看得见 /projects 目录行（第二道闸不再拦断导航链）");
-            assert.deepEqual(entriesOf(unwrap(await runner.call(registry, "fs", { action: "ls", path: "/projects" }, ctx))), ["/projects/p1"]);
-            assert.deepEqual(entriesOf(unwrap(await runner.call(registry, "fs", { action: "ls", path: "/projects/p1" }, ctx))), [
+            assert.deepEqual(entriesOf(unwrap(await runner.call("fs", { action: "ls", path: "/projects" }, ctx))), ["/projects/p1"]);
+            assert.deepEqual(entriesOf(unwrap(await runner.call("fs", { action: "ls", path: "/projects/p1" }, ctx))), [
                 "/projects/p1/meta",
                 "/projects/p1/sessions",
                 "/projects/p1/workplace",
             ]);
             // sessions 层只见父链上的本会话，兄弟分支到叶子都不可达（宽口径的边界在叶子）
-            assert.deepEqual(entriesOf(unwrap(await runner.call(registry, "fs", { action: "ls", path: "/projects/p1/sessions" }, ctx))), ["/projects/p1/sessions/s1"]);
-            const meta = unwrap(await runner.call(registry, "fs", { action: "ls", path: "/projects/p1/meta" }, ctx));
+            assert.deepEqual(entriesOf(unwrap(await runner.call("fs", { action: "ls", path: "/projects/p1/sessions" }, ctx))), ["/projects/p1/sessions/s1"]);
+            const meta = unwrap(await runner.call("fs", { action: "ls", path: "/projects/p1/meta" }, ctx));
             assert.deepEqual(entriesOf(meta), ["/projects/p1/meta/项目设定.md"]);
         } finally {
             await conn.close();
@@ -371,8 +371,8 @@ describe("ToolRunner 双闸串联（真实 fs 工具 × restrictVfs，T-ACC1 导
     it("双闸串联下越界叶子仍被拒在 policy 层（TOOL_FORBIDDEN，tool.run 不执行）", async () => {
         const { conn, allowed } = await openAccess();
         try {
-            const { runner, registry, ctx } = openRunner(allowed);
-            await rejectsErr(() => runner.call(registry, "fs", { action: "ls", path: "/projects/p1/sessions/s2/workplace/大纲.md" }, ctx), (e: unknown) => {
+            const { runner, ctx } = openRunner(allowed);
+            await rejectsErr(() => runner.call("fs", { action: "ls", path: "/projects/p1/sessions/s2/workplace/大纲.md" }, ctx), (e: unknown) => {
                 assert.ok(AppErrorOps.is(e, "TOOL_FORBIDDEN"), `应报 TOOL_FORBIDDEN，实际 ${AppErrorOps.is(e) ? e.key : String(e)}`);
             });
         } finally {
@@ -451,8 +451,8 @@ describe("祖先目录突变闸（独立复审 2026-12-05：递归删除不得�
     it("双闸串联：fs rm /projects 在 policy 层拒（TOOL_FORBIDDEN，run 不执行），整树原样", async () => {
         const { conn, inner, allowed } = await openAccess();
         try {
-            const { runner, registry, ctx } = openRunner(allowed);
-            await rejectsErr(() => runner.call(registry, "fs", {action: "rm", path: "/projects"}, ctx), (e: unknown) => {
+            const { runner, ctx } = openRunner(allowed);
+            await rejectsErr(() => runner.call("fs", {action: "rm", path: "/projects"}, ctx), (e: unknown) => {
                 assert.ok(AppErrorOps.is(e, "TOOL_FORBIDDEN"), `应报 TOOL_FORBIDDEN，实际 ${AppErrorOps.is(e) ? e.key : String(e)}`);
             });
             // 复审端到端探针的回归锁：探针放行形态下这条 rm 把兄弟会话、项目 meta、
@@ -468,11 +468,11 @@ describe("祖先目录突变闸（独立复审 2026-12-05：递归删除不得�
     it("fs rm 的目录自动递归在自身范围内保持：mkdir + write + rm（不带 -r）删净子树", async () => {
         const { conn, inner, allowed } = await openAccess();
         try {
-            const { runner, registry, ctx } = openRunner(allowed);
+            const { runner, ctx } = openRunner(allowed);
             const dir = "/projects/p1/sessions/s1/workplace/tmp待删";
-            unwrap(await runner.call(registry, "fs", {action: "mkdir", path: dir}, ctx));
-            unwrap(await runner.call(registry, "write", {path: `${dir}/note.md`, content: "x"}, ctx));
-            unwrap(await runner.call(registry, "fs", {action: "rm", path: dir}, ctx));
+            unwrap(await runner.call("fs", {action: "mkdir", path: dir}, ctx));
+            unwrap(await runner.call("write", {path: `${dir}/note.md`, content: "x"}, ctx));
+            unwrap(await runner.call("fs", {action: "rm", path: dir}, ctx));
             const gone = await inner.list(dir);
             assert.ok(!gone.ok && AppErrorOps.is(gone.error, "VFS_NOT_FOUND"), "rm 目录（自动递归）后自身行与子树应删净");
         } finally {

@@ -8,7 +8,7 @@
  * @module domain/component/abort/abort-registry
  */
 
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 
 /** CoreSet 成员标注端口（存储名单守卫：装配集合成员类型不得写实现类名 AbortRegistry）。

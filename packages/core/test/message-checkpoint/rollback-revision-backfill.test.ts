@@ -7,7 +7,6 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
 import {  BackfillMissingRevision  } from "../../src/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -126,13 +125,12 @@ describe("MessageRollbackService (revision head backfill)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const revisions = new SqliteVfsRevisionRepository(ctx.conn);
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
         const ghostPath = `/projects/${project.id}/sessions/${session.id}/workplace/ghost.md`;
 
         // entry 不存在（路径从未落过 entry 行）=「当时无文件」语义（S-4 同构）：
         // 回补 deleted 墓碑占位，restore 链据此走 deleteIfLive。目标版本按全局发号续号。
         const targetVersion = (await revisions.selectMaxVersion()) + 1;
-        const backfilled = unwrap(await new BackfillMissingRevision().backfillIfNeeded({ revisionRepo: revisions, entryRepo: entries, logicalPath: ghostPath, targetVersion }));
+        const backfilled = unwrap(await new BackfillMissingRevision().backfillIfNeeded({ logicalPath: ghostPath, targetVersion }));
 
         assert.equal(backfilled, true);
         const rows = await ctx.conn.query<{ status: string }>(
@@ -296,8 +294,6 @@ describe("MessageRollbackService (revision head backfill)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const revisions = new SqliteVfsRevisionRepository(ctx.conn);
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/exists.md`, "content");
@@ -307,7 +303,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
             [`${wp}/exists.md`],
         );
 
-        const backfilled = unwrap(await new BackfillMissingRevision().backfillIfNeeded({ revisionRepo: revisions, entryRepo: entries, logicalPath: `${wp}/exists.md`, targetVersion: headVersion }));
+        const backfilled = unwrap(await new BackfillMissingRevision().backfillIfNeeded({ logicalPath: `${wp}/exists.md`, targetVersion: headVersion }));
 
         assert.equal(backfilled, false);
         const after = await ctx.conn.query<{ version: number }>(

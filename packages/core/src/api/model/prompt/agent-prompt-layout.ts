@@ -88,7 +88,7 @@ export interface AgentPromptLayout {
     readonly customAttach?: string;
     /**
    * 技能能力总开关；缺省视为 `true`（注入技能索引 + 注册 skill 工具）。
-   * `false` = 不注入索引且不注册 skill 工具（AgentTools.resolveRegistry 摘除，
+   * `false` = 不注入索引且不注册 skill 工具（AgentTools.resolveNames 摘除，
    * D4 联动随之生效）；用户显式 `$` 引用不受影响。
    */
     readonly skillsEnabled?: boolean;

@@ -4,21 +4,21 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
 describe("ToolRunner", () => {
     it("throws NOT_FOUND for missing tool", async () => {
-        const registry = new ToolRegistry();
+        mountToolRegistry();
         const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call(registry, "no.such.tool", {}, {}),
+            () => runner.call("no.such.tool", {}, {}),
             (e) => AppErrorOps.is(e, "TOOL_NOT_FOUND"),
         );
     });
 
     it("T-T1: 自带工具入参不合法 → TOOL_INVALID_ARGUMENT，带 issues（原有行为，防回归）", async () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "test.sum",
             description: () => "sum",
@@ -30,7 +30,7 @@ describe("ToolRunner", () => {
         });
         const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call(registry, "test.sum", { a: 1 }, {}),
+            () => runner.call("test.sum", { a: 1 }, {}),
             (e) =>
                 AppErrorOps.is(e) && e.key.startsWith("TOOL_") &&
                 e.key === "TOOL_INVALID_ARGUMENT" &&
@@ -40,7 +40,7 @@ describe("ToolRunner", () => {
     });
 
     it("T-T3: 外部工具没有 outputSchema → run 的成功值原样返回（不做 schema 校验）", async () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "ext.weird",
             description: () => "external tool",
@@ -50,12 +50,12 @@ describe("ToolRunner", () => {
             },
         });
         const runner = new ToolRunner();
-        const out = unwrap(await runner.call(registry, "ext.weird", { q: 1 }, {}));
+        const out = unwrap(await runner.call("ext.weird", { q: 1 }, {}));
         assert.deepEqual(out, { anything: [1, "two", { three: null }] });
     });
 
     it("wraps thrown errors as FAILED and preserves cause", async () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "test.fail",
             description: () => "fail",
@@ -66,7 +66,7 @@ describe("ToolRunner", () => {
         });
         const runner = new ToolRunner();
         // 工具闭包 throw（未知异常）经 normalizeToolFailure 收进 Err（与工具闭包 Err 同一出口）。
-        const result = await runner.call(registry, "test.fail", {}, {});
+        const result = await runner.call("test.fail", {}, {});
         assert.ok(!result.ok, "工具闭包 throw 应收进 Err");
         const e = result.error;
         assert.ok(
@@ -78,7 +78,7 @@ describe("ToolRunner", () => {
     });
 
     it("fails when output violates schema", async () => {
-        const registry = new ToolRegistry();
+        const registry = mountToolRegistry();
         registry.register({
             name: "test.badOutput",
             description: () => "bad output",
@@ -90,7 +90,7 @@ describe("ToolRunner", () => {
         });
         const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call(registry, "test.badOutput", {}, {}),
+            () => runner.call("test.badOutput", {}, {}),
             (e) => AppErrorOps.is(e, "TOOL_FAILED"),
         );
     });

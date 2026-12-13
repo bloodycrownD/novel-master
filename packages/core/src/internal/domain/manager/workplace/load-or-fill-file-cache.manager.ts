@@ -15,7 +15,6 @@
 
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -79,8 +78,8 @@ type FileMetaProbe = {
     readonly mtimeMs: number | undefined;
 };
 
-/** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 RuleSnapshotCodec 序列化写入。 */
-const writeFileCache = (sessionKkv: SessionKkvService, deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => sessionKkv.set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
+/** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 RuleSnapshotCodec 序列化写入（会话 KKV 经登记表内部行现取）。 */
+const writeFileCache = (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => CoreInternal.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
 
 export const FileCache = {
     /**
@@ -134,8 +133,6 @@ export const FileCache = {
    *   {@link FillFileCacheOptions}）；返回值始终是读到的内容，与写回无关。
    */
     async fillFromVfs(deps: LoadOrFillFileCacheDeps, options?: FillFileCacheOptions): Promise<FileCachePayload> {
-        // 会话 KKV 经 CoreInternal 取当代内部行实例（对象装配拍板②，同 loadOrFill）。
-        const sessionKkv = CoreInternal.get("sessionKkv");
         const key = RuleSnapshotCodec.fileCacheKey(deps.status, deps.path);
 
         // 轻量 meta 探测提到 status 判断之外：filename 档也需要它拿真实 mtimeMs
@@ -188,14 +185,14 @@ export const FileCache = {
             // 128ms，逼近纯读的 108ms。推迟一个宏任务让本轮读链先跑完，正文先交到
             // 读者手里，压缩随后在后台把缓存填上。
             const settled = new Promise<void>((resolve) => {
-                setTimeout(() => void writeFileCache(sessionKkv, deps, key, filled.payload).then(resolve, resolve), 0);
+                setTimeout(() => void writeFileCache(deps, key, filled.payload).then(resolve, resolve), 0);
             });
             pendingBackfills.add(settled);
             void settled.then(() => {
                 pendingBackfills.delete(settled);
             });
         } else {
-            await writeFileCache(sessionKkv, deps, key, filled.payload);
+            await writeFileCache(deps, key, filled.payload);
         }
         return filled.payload;
     },

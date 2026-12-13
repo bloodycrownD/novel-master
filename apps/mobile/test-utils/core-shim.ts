@@ -32,7 +32,7 @@ export type {ManualCompactionManagerDeps} from '../../../packages/core/dist/inte
 // Result 同时是值（ok/err 静态入口）与类型（Ok|Err 联合）：云同步测试按
 // coordinator 的 Result 通道造 mock 返回值（错误通道迁移四期适配）。
 export {Result} from '../../../packages/core/dist/api/common/errors/either.js';
-export type {KkvService} from '../../../packages/core/dist/internal/domain/model/kkv/kkv.js';
+export type {KkvService} from '../../../packages/core/dist/api/common/kkv.js';
 export {DepthSlice} from '../../../packages/core/dist/internal/domain/component/depth/depth-slice.js';
 export {WorkplaceEval} from '../../../packages/core/dist/internal/domain/component/workplace/workplace-eval.js';
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/api/model/workplace/default-dir-rule.js';
@@ -63,7 +63,6 @@ export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '
 // 本 shim 直连 dist 深文件（exports 无 dist 通配键，深 subpath import 会被拒）。
 export {Release} from '../../../packages/core/dist/api/common/release.js';
 export {promptWholeCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js';
-export {sessionApiPromptTokenCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js';
 export {tokenChunkCache, TokenChunkCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js';
 // ChunkSplitter 已按 service-rules §1.4 平移 api/common/tokenizer（留任 tokenizer 四件的同批）。
 export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/chunk-splitter.js';

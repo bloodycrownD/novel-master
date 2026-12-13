@@ -23,7 +23,7 @@
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { MCP_DEFAULT_TIMEOUT_MS } from "@/api/model/mcp/mcp-server-config.js";
-import { McpOAuthFactory } from "@/internal/domain/repo/mcp/mcp-oauth-provider.js";
+import { McpOAuthFactory } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
 import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
@@ -73,7 +73,7 @@ export class McpRuntime implements McpRuntimeSeams {
             bearerToken: secretStore.get.bind(secretStore),
             disabledTools: this.configService.disabledToolsSync.bind(this.configService),
         });
-        // oauth 最后装配。
-        this.oauth = McpOAuthFactory.create({ listServers: () => this.configService.listServersSync(), secretStore });
+        // oauth 最后装配（SKSP 单键存取由 oauth 工厂经密钥库出口自取，不再经 deps 传入）。
+        this.oauth = McpOAuthFactory.create({ listServers: () => this.configService.listServersSync() });
     }
 }

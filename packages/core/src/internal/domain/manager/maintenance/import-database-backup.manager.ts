@@ -24,14 +24,20 @@ import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { LogFactory } from "@/api/common/log/index.js";
+import { Coerce } from "@/api/common/coerce.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import type { ProviderBackupTableName, ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import { SqliteBackupHeader } from "@/internal/infra/db-backup/sqlite-backup-header.js";
-import { ProviderTableSnapshotIo } from "@/internal/domain/repo/provider/provider-table-snapshot.js";
 
 const log = LogFactory.create("core.maintenance.import");
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model.manager 同款先例）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
+
+/** 与 LlmProtocolKind 运行时枚举保持一致的单源。 */
+const KNOWN_PROTOCOLS: ReadonlySet<LlmProtocolKind> = new Set(["openai", "anthropic", "gemini"]);
 
 /** 导入链路的平台注入点（连接重建 / bak 路径 / 文件机制）。 */
 export type ImportDatabaseBackupDeps = {
@@ -125,7 +131,7 @@ export class ImportDatabaseBackup {
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
         const liveConn = await deps.getLiveConnection();
-        const providerSnapshot = await ProviderTableSnapshotIo.dump(liveConn);
+        const providerSnapshot = await CoreInternal.get("providerTableBackup")(liveConn).dump();
 
         const dbExists = await deps.exists(dbPath);
         let bakCreated = false;
@@ -148,7 +154,13 @@ export class ImportDatabaseBackup {
 
             const restoreConn = await deps.openRestoreConnection();
             try {
-                await ProviderTableSnapshotIo.restore(restoreConn, providerSnapshot);
+                const validation = this.validateSnapshot(providerSnapshot);
+                if (!validation.ok) {
+                    // nm-throw: keep — restore 入口校验解包：调用方 db-backup 双端在本方法边界 catch 收编
+                    // （DB_BACKUP_REPLACE_INCOMPLETE 链路），本层为事务前置的校验门（error-matrix-final W4 定性）。
+                    throw validation.error;
+                }
+                await CoreInternal.get("providerTableBackup")(restoreConn).restore(providerSnapshot);
             } finally {
                 await restoreConn.close();
             }
@@ -188,5 +200,83 @@ export class ImportDatabaseBackup {
             }
         }
         return {kind: "completed", value: {databaseReplaced: true, providerTablesRestored: true}};
+    }
+
+    /**
+     * 对即将写入主库的快照做整体校验：行级字段 + 跨表 FK 一致性。
+     * 任一行非法即返回 `Err`（首错即止），调用方在事务外先校验，再决定是否进入
+     * scrub + INSERT 流程（restore 的前置门；自 provider-table-snapshot 逐字搬入）。
+     *
+     * validate 是 db-backup 还原前对 provider 三表快照的 service 级校验。设计意图：
+     * db-backup import / cloud-sync pull 这两条入口之前直接走 raw INSERT，完全绕过
+     * service upsert。schema 层 CHECK 只能拦 protocol enum，对 display_name 空字符串、
+     * saved_model FK 悬空、sksp_secrets 字段类型等都失防。这里把 service upsert
+     * 路径里的运行时约束（requireNonEmptyDisplayName / protocol enum /
+     * saved_model.provider_id 必须命中 provider 主键）抽出来作为统一校验入口。
+     *
+     * llm_provider 行与 SqliteProviderRepository.rowToProvider +
+     * ProviderManager.requireNonEmptyDisplayName 对齐；llm_saved_model
+     * 只校验两种 schema 都有的不变式（provider_id 命中、vendor_model_id /
+     * settings_json 非空）；sksp_secrets 的 iv 允许 NULL，其余字段必填。
+     */
+    // nm-style: keep-local — 校验序列「首错即止」的错误优先级是既定行为（T-SC12 系列逐键钉住），内联进 importToPath 会把整段校验埋进替换/回滚状态机里拆散顺序不变量。
+    private validateSnapshot(snapshot: ProviderTableSnapshot): Result<void, AppError> {
+        for (const [rowIndex, row] of snapshot.llm_provider.entries()) {
+            const table: ProviderBackupTableName = "llm_provider";
+            const id = Coerce.nonEmptyText(row.id);
+            if (id == null) {
+                return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_ID_MISSING", { row_index: rowIndex, table }));
+            }
+            const protocol = Coerce.strictText(row.protocol);
+            if (protocol == null || !KNOWN_PROTOCOLS.has(protocol as LlmProtocolKind)) {
+                return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_PROTOCOL_INVALID", { row_index: rowIndex, protocol: String(row.protocol), table }));
+            }
+            if (Coerce.nonEmptyText(row.base_url) == null) {
+                return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_BASE_URL_EMPTY", { row_index: rowIndex, id, table }));
+            }
+            if (Coerce.nonEmptyText(row.display_name) == null) {
+                return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_DISPLAY_NAME_EMPTY", { row_index: rowIndex, id, table }));
+            }
+            if (Coerce.strictNumber(row.is_builtin) == null) {
+                return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_IS_BUILTIN_NOT_NUMBER", { row_index: rowIndex, id, table }));
+            }
+            if (Coerce.strictNumber(row.created_at_ms) == null || Coerce.strictNumber(row.updated_at_ms) == null) {
+                return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_TIMESTAMP_INVALID", { row_index: rowIndex, id, table }));
+            }
+        }
+        const knownProviderIds = new Set(snapshot.llm_provider.map((row) => Coerce.nonEmptyText(row.id)).filter((id): id is string => id != null));
+        for (const [rowIndex, row] of snapshot.llm_saved_model.entries()) {
+            const table: ProviderBackupTableName = "llm_saved_model";
+            const providerId = Coerce.nonEmptyText(row.provider_id);
+            if (providerId == null) {
+                return Result.err(new AppError("DB_BACKUP_SAVED_MODEL_ROW_PROVIDER_ID_EMPTY", { row_index: rowIndex, table }));
+            }
+            if (!knownProviderIds.has(providerId)) {
+                return Result.err(new AppError("DB_BACKUP_DANGLING_SAVED_MODEL", { row_index: rowIndex, provider_id: providerId, table }));
+            }
+            if (Coerce.nonEmptyText(row.vendor_model_id) == null) {
+                return Result.err(new AppError("DB_BACKUP_SAVED_MODEL_ROW_VENDOR_MODEL_ID_EMPTY", { row_index: rowIndex, provider_id: providerId, table }));
+            }
+            if (Coerce.strictText(row.settings_json) == null) {
+                return Result.err(new AppError("DB_BACKUP_SAVED_MODEL_ROW_SETTINGS_JSON_MISSING", { row_index: rowIndex, provider_id: providerId, table }));
+            }
+        }
+        for (const [rowIndex, row] of snapshot.sksp_secrets.entries()) {
+            const table: ProviderBackupTableName = "sksp_secrets";
+            const ref = Coerce.nonEmptyText(row.ref);
+            if (ref == null) {
+                return Result.err(new AppError("DB_BACKUP_SECRET_ROW_REF_MISSING", { row_index: rowIndex, table }));
+            }
+            if (row.ciphertext == null) {
+                return Result.err(new AppError("DB_BACKUP_SECRET_ROW_CIPHERTEXT_MISSING", { row_index: rowIndex, ref, table }));
+            }
+            if (Coerce.nonEmptyText(row.algo) == null) {
+                return Result.err(new AppError("DB_BACKUP_SECRET_ROW_ALGO_EMPTY", { row_index: rowIndex, ref, table }));
+            }
+            if (Coerce.strictNumber(row.version) == null) {
+                return Result.err(new AppError("DB_BACKUP_SECRET_ROW_VERSION_NOT_NUMBER", { row_index: rowIndex, ref, table }));
+            }
+        }
+        return Result.ok(undefined);
     }
 }

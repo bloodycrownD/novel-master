@@ -14,6 +14,8 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
 import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import { SmartSortPattern, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
@@ -229,7 +231,7 @@ export class SmartSortRuleManager {
             // + 返回值所需的 listOrdered（返回「调完 renumber 后的有序列表」语义不变式）。
             return Outcome.toResult(await this.repos.execute(async (tx) => {
                 const rules = tx.get(SqliteSmartSortRuleRepository);
-                await this.renumber(rules, snapshot, ids);
+                await this.renumberInTransaction(tx, snapshot, ids);
                 return { kind: "completed", value: await rules.listOrdered() };
             }));
         }
@@ -250,7 +252,7 @@ export class SmartSortRuleManager {
         }
         return Outcome.toResult(await this.repos.execute(async (tx) => {
             const rules = tx.get(SqliteSmartSortRuleRepository);
-            await this.renumber(rules, snapshot, orderedIds);
+            await this.renumberInTransaction(tx, snapshot, orderedIds);
             return { kind: "completed", value: await rules.listOrdered() };
         }));
     }
@@ -322,7 +324,7 @@ export class SmartSortRuleManager {
             // 显式重编号（D2）：builtin 按种子序恒在前、用户规则按删除前相对序紧随
             // 其后，恢复 sort_order 连续 1..N；不走 listOrdered() 兜底（见上方撞号说明）。
             const finalOrder = [...BUILTIN_SMART_SORT_RULE_ROWS.map((row) => row.ruleId), ...userIds];
-            await this.renumber(rules, snapshot, finalOrder);
+            await this.renumberInTransaction(tx, snapshot, finalOrder);
             return { kind: "completed", value: undefined };
         });
         // nm-throw: keep — 本方法契约走异常通道（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
@@ -389,17 +391,19 @@ export class SmartSortRuleManager {
 
     /**
    * 整表重编号（D2）：把 `orderedIds` 映射成 sortOrder 1..N，**一次批量 UPDATE** 落库
-   * （时间戳不刷，沿用既有语义）。
+   * （时间戳不刷，沿用既有语义）。只在事务里被调用（三个调用点全在 `repos.execute`
+   * 回调内），按「只留 InTransaction 一种」收口：仓储经回调取件口现取
+   * （`repos.get`——外连接的 `this.rules()` 在事务持有互斥锁期间会死锁）。
    *
-   * 三个参数缺一不可：
-   * ① `rules` —— 事务回调内必须传 `tx` 造的仓储；
-   * ② `current` —— 调用方在**事务外**读好的列表快照，本方法内部不再 `listOrdered()`
+   * 两个参数缺一不可：
+   * ① `current` —— 调用方在**事务外**读好的列表快照，本方法内部不再 `listOrdered()`
    *    （否则事务内会多一次读）；
-   * ③ `orderedIds` —— 目标 id 序。
+   * ② `orderedIds` —— 目标 id 序。
    *
    * 只把「顺序确实会变」的行放进 pairs（未变动的行不进），由仓储按 200 对分片。
    */
-    private async renumber(rules: SmartSortRuleRepository, current: readonly SmartSortRule[], orderedIds: readonly string[]): Promise<void> {
+    @Transactional
+    private async renumberInTransaction(repos: TxRepositories, current: readonly SmartSortRule[], orderedIds: readonly string[]): Promise<void> {
         const byId = new Map(current.map((r) => [r.ruleId, r]));
         const pairs = orderedIds
             .map((id, i) => {
@@ -409,7 +413,7 @@ export class SmartSortRuleManager {
             .filter((p): p is { ruleId: string; sortOrder: number; previous: number } => p != null && p.previous !== p.sortOrder)
             .map((p) => ({ ruleId: p.ruleId, sortOrder: p.sortOrder }));
         if (pairs.length > 0) {
-            await rules.updateSortOrders(pairs);
+            await repos.get(SqliteSmartSortRuleRepository).updateSortOrders(pairs);
         }
     }
 }

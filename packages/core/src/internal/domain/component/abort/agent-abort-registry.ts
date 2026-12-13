@@ -17,7 +17,7 @@
  * @module domain/component/abort/agent-abort-registry
  */
 
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { AbortRegistry } from "./abort-registry.js";
 
 /**

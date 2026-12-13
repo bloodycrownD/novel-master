@@ -17,7 +17,10 @@ import {  beforeEach, describe, it  } from "node:test";
 import {  Tiktoken  } from "js-tiktoken/lite";
 import * as cl100kRanksModule from "js-tiktoken/ranks/cl100k_base";
 import {  ChunkSplitter  } from "../../../src/api/common/tokenizer/chunk-splitter.js";
-import {  TokenChunkCache, tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import {  TokenChunkCache  } from "../../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
+
+/** 被测实例（类补成后本地构造，语义与原模块级单例同代：beforeEach 的 clearForTests 复位本实例全部状态）。 */
+const tokenChunkCache = new TokenChunkCache();
 
 /** ranks 命名空间取默认导出兼容形态（ESM default vs CJS 命名导出）。 */
 function unwrapRanks(mod: unknown): unknown {
