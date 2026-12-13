@@ -12,7 +12,7 @@ import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampl
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { LlmChatRequest, LlmProtocolService } from "../port/llm-protocol.port.js";
+import type { LlmChatRequest, LlmProtocolService } from "../../port/llm-protocol.port.js";
 import { AnthropicMapper } from "./anthropic-content-mapper.js";
 import { AnthropicSseParser } from "./anthropic-sse-parser.js";
 import { AnthropicToolNames, type AnthropicToolNameWire } from "./anthropic-tool-names.js";

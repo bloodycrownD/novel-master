@@ -10,7 +10,7 @@ import { MessageBodyText } from "@/internal/domain/component/chat/message-body-t
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
-import type { LlmChatRequest, LlmProtocolService } from "../port/llm-protocol.port.js";
+import type { LlmChatRequest, LlmProtocolService } from "../../port/llm-protocol.port.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { GeminiSseParser } from "./gemini-sse-parser.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";

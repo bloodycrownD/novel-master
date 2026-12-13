@@ -111,7 +111,7 @@ import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/open
 import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
