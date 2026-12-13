@@ -1,7 +1,7 @@
 /**
  * 会话级 API promptTokens 进程内缓存（按 sessionId 分桶）。
  *
- * @module domain/repo/tokenizer/impl/session-api-prompt-token-cache
+ * @module domain/manager/tokenizer/session-api-prompt-token-cache
  */
 
 /** 单会话缓存条目。 */
@@ -27,6 +27,10 @@ interface SessionApiPromptTokenCacheEntry {
  * 原模块级单例对象补成类（分词器缓存对象化拍板）：store 状态收进私有字段，
  * 登记常驻内部行 `sessionApiPromptTokenCache`（core-rows 行体 + CORE_STICKY_KEYS），
  * 行为与原进程级单例一致。方法体逐字保留，方法签名不变。
+ *
+ * 归位定性（归位复核整改）：自 repo/tokenizer/impl 归位 manager/tokenizer——
+ * 带状态的缓存不是仓储，升管理器（prompt-whole-cache / token-chunk-cache 同批先例）；
+ * 消费方 session-api-prompt-token-store 仓储经常驻行取实例，不直引本类。
  */
 export class SessionApiPromptTokenCache {
     private readonly store = new Map<string, SessionApiPromptTokenCacheEntry>();

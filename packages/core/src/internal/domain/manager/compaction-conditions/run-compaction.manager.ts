@@ -38,7 +38,7 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

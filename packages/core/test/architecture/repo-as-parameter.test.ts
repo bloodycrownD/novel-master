@@ -6,13 +6,17 @@
  * 规则一：domain 的 manager、component、model 与 api 的 service、model 里，任何函数或方法的参数
  * 都不许是仓储类型。仓储类型按定义位置认——类型解析之后，声明落在 internal/domain/repo/<功能>/
  * 的 port/ 或 impl/ 下就是仓储（含别名及其类型实参、泛型盒/数组/Record/Pick/Omit/元组拆实参、
- * extends 基链、交叉类型里的成员、解构字段的类型；参数不解构时，参数对象成员里的仓储同抓）。
+ * extends 基链、交叉类型里的成员、解构字段的类型；参数不解构时，参数对象成员里的仓储同抓；
+ * 回调类型定义在扫描目录外时参数上只剩类型引用，沿类型解析挖到回调签名的参数、收仓储同抓）。
  * 取件口 TxRepositories 本身不是仓储类型，放行——整只收取件口是 @Transactional 的合法形态，
  * 不深入其成员；从它解构出来的字段类型是仓储，照抓。
  *
  * 规则二：component 与 model 是纯逻辑层，不许在类型上声明返回 Promise 的函数成员或函数参数
  * （`getExisting: () => Promise<…>` 与方法签名 `load(): Promise<…>`）——闭包包着仓储递进来也是
- * 当参数传。用 TypeScript 语法树认（接口、对象类型字面量、类型别名的成员）。
+ * 当参数传。用 TypeScript 语法树认（接口、对象类型字面量、类型别名的成员）：联合或括号裹着的
+ * 函数形态（`load?: (() => Promise<…>) | null`、`load(): Promise<…> | null`）与同文件类型别名
+ * 指到的函数形态（`type Fetcher = () => Promise<…>` 后 `fetch: Fetcher`）照抓；接口 extends 到
+ * 异步基口也抓，基口住在 manager、repo 这些不扫的目录按裸名字跟继承链，记在声明行上。
  *
  * 规则三：没写类型标注的解构参数（`writeGap(deps, { checkpointRepo: writeRepo })`）在语法树上
  * 只有字段名，类型解析不出来，只能按字段名或别名以 Repository、Repo 结尾来认。
@@ -154,6 +158,31 @@ function isTxRepositories(checker: ts.TypeChecker, type: ts.Type): boolean {
     return false;
 }
 
+/** 回调（函数类型或带调用签名的类型）的参数里是不是收着仓储：闭包包着仓储递进来，与把仓储
+ *  直接声明成参数同性质。回调类型定义在扫描目录外时，参数上只剩类型引用（`h: Handler`），
+ *  isRepoType 不挖函数成员的签名参数，只能沿类型解析跟别名目标、拆签名参数；回调参数收
+ *  取件口 TxRepositories 照放行。 */
+function signatureParamCarriesRepo(checker: ts.TypeChecker, type: ts.Type, srcRoot: string, depth = 0): boolean {
+    if (depth > 4) return false;
+    if (type.isUnionOrIntersection()) return type.types.some((member) => signatureParamCarriesRepo(checker, member, srcRoot, depth + 1));
+    if (type.aliasSymbol !== undefined) {
+        for (const declaration of type.aliasSymbol.getDeclarations()?.filter(ts.isTypeAliasDeclaration) ?? []) {
+            if (signatureParamCarriesRepo(checker, checker.getTypeFromTypeNode(declaration.type), srcRoot, depth + 1)) return true;
+        }
+    }
+    return checker.getSignaturesOfType(type, ts.SignatureKind.Call).some((signature) =>
+        signature.parameters.some((parameter) => {
+            const parameterType = checker.getTypeOfSymbol(parameter);
+            return !isTxRepositories(checker, parameterType) && isRepoType(checker, parameterType, srcRoot);
+        }),
+    );
+}
+
+/** 参数对象成员上收仓储：成员本身是仓储，或成员是回调且回调参数收仓储。 */
+function memberCarriesRepo(checker: ts.TypeChecker, type: ts.Type, srcRoot: string): boolean {
+    return isRepoType(checker, type, srcRoot) || signatureParamCarriesRepo(checker, type, srcRoot);
+}
+
 function paramLines(checker: ts.TypeChecker, param: ts.ParameterDeclaration, srcRoot: string, unannotated: number[], typed: number[]): void {
     const name = param.name;
     if (ts.isObjectBindingPattern(name)) {
@@ -166,7 +195,10 @@ function paramLines(checker: ts.TypeChecker, param: ts.ParameterDeclaration, src
                 if (/(Repository|Repo)$/.test(textOf(field)) || /(Repository|Repo)$/.test(textOf(element.name))) unannotated.push(lineOf(element));
                 continue;
             }
-            if (symbol !== undefined && isRepoType(checker, checker.getTypeOfSymbolAtLocation(symbol, element), srcRoot)) typed.push(lineOf(element));
+            if (symbol !== undefined) {
+                const fieldType = checker.getTypeOfSymbolAtLocation(symbol, element);
+                if (isRepoType(checker, fieldType, srcRoot) || signatureParamCarriesRepo(checker, fieldType, srcRoot)) typed.push(lineOf(element));
+            }
         }
         return;
     }
@@ -174,10 +206,12 @@ function paramLines(checker: ts.TypeChecker, param: ts.ParameterDeclaration, src
     if (symbol === undefined || param.type === undefined) return;
     const type = checker.getTypeOfSymbolAtLocation(symbol, param);
     const paramItself = isRepoType(checker, type, srcRoot);
-    // 参数不解构时深入参数对象成员（VfsTreeCopyParams.repo 这类：仓储藏在命名参数对象里）；
-    // 整只 TxRepositories 取件口放行，不深入。
-    const memberCarries = !paramItself && !isTxRepositories(checker, type) && checker.getPropertiesOfType(type).some((property) => isRepoType(checker, checker.getTypeOfSymbol(property), srcRoot));
-    if (paramItself || memberCarries) typed.push(lineOf(param));
+    // 参数不解构时深入参数对象成员（VfsTreeCopyParams.repo 这类：仓储藏在命名参数对象里；回调
+    // 成员沿签名参数挖，回调类型定义在扫描目录外时参数上只剩引用）；整只 TxRepositories
+    // 取件口放行，不深入。参数本身就是回调（裸函数别名/带调用签名的接口）时回调参数同挖。
+    const memberCarries = !paramItself && !isTxRepositories(checker, type) && checker.getPropertiesOfType(type).some((property) => memberCarriesRepo(checker, checker.getTypeOfSymbol(property), srcRoot));
+    const callbackCarries = !paramItself && !isTxRepositories(checker, type) && signatureParamCarriesRepo(checker, type, srcRoot);
+    if (paramItself || memberCarries || callbackCarries) typed.push(lineOf(param));
 }
 
 function paramHits(srcRoot: string, dirs: readonly string[]): { typed: RepoParamHit[]; unannotated: RepoParamHit[] } {
@@ -203,19 +237,45 @@ function paramHits(srcRoot: string, dirs: readonly string[]): { typed: RepoParam
     return { typed: typed.sort(byFile), unannotated: unannotated.sort(byFile) };
 }
 
+/** 返回类型是不是 Promise：联合与括号也拆开看（`Promise<X> | null` 同样是异步成员）。 */
 function isPromiseType(node: ts.TypeNode): boolean {
+    if (ts.isParenthesizedTypeNode(node)) return isPromiseType(node.type);
+    if (ts.isUnionTypeNode(node)) return node.types.some(isPromiseType);
     return ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && node.typeName.text === "Promise";
 }
 
-/** 类型成员的行号：返回 Promise 的函数类型成员。 */
-function asyncMemberLines(typeNode: ts.TypeNode): number[] {
+/** 同文件里的类型别名声明表：别名成员（`fetch: Fetcher`）跟到目标才认得出函数形态。 */
+function fileAliasDecls(source: ts.SourceFile): Map<string, ts.TypeAliasDeclaration> {
+    const aliases = new Map<string, ts.TypeAliasDeclaration>();
+    const visit = (node: ts.Node): void => {
+        if (ts.isTypeAliasDeclaration(node)) aliases.set(node.name.text, node);
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return aliases;
+}
+
+/** 类型节点里的函数类型节点：括号与联合拆开看（`(() => Promise<X>) | null`），同文件别名跟到
+ *  目标（`type Fetcher = () => Promise<void>`），seen 防别名互指成环。 */
+function fnTypeNodes(node: ts.TypeNode | undefined, aliases: ReadonlyMap<string, ts.TypeAliasDeclaration>, seen: ReadonlySet<string>): readonly ts.FunctionTypeNode[] {
+    if (node === undefined) return [];
+    if (ts.isParenthesizedTypeNode(node)) return fnTypeNodes(node.type, aliases, seen);
+    if (ts.isUnionTypeNode(node)) return node.types.flatMap((member) => fnTypeNodes(member, aliases, seen));
+    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+        const alias = aliases.get(node.typeName.text);
+        if (alias !== undefined && !seen.has(alias.name.text)) return fnTypeNodes(alias.type, aliases, new Set([...seen, alias.name.text]));
+    }
+    return ts.isFunctionTypeNode(node) ? [node] : [];
+}
+
+/** 类型成员的行号：返回 Promise 的函数类型成员（含联合里的函数、同文件别名指到的函数形态）。 */
+function asyncMemberLines(typeNode: ts.Node, aliases: ReadonlyMap<string, ts.TypeAliasDeclaration>): number[] {
     const members = ts.isInterfaceDeclaration(typeNode) || ts.isTypeAliasDeclaration(typeNode) || ts.isTypeLiteralNode(typeNode) ? (typeNode as { members?: ts.NodeArray<ts.TypeElement> }).members : undefined;
     if (members === undefined) return [];
     const lines: number[] = [];
     for (const member of members) {
         if (ts.isPropertySignature(member)) {
-            const type = member.type;
-            if (type !== undefined && ts.isFunctionTypeNode(type) && isPromiseType(type.type)) lines.push(lineOf(member));
+            if (fnTypeNodes(member.type, aliases, new Set()).some((fn) => isPromiseType(fn.type))) lines.push(lineOf(member));
         } else if (ts.isMethodSignature(member)) {
             // 方法签名形态 `load(): Promise<X>`——与属性箭头形态同性质。
             const type = member.type;
@@ -225,15 +285,58 @@ function asyncMemberLines(typeNode: ts.TypeNode): number[] {
     return lines;
 }
 
-/** 规则二的收集器：纯逻辑层里在类型上声明了异步函数成员的文件与行号。 */
+/** 接口继承链信息：基口可能住在 manager、repo 这些不扫的目录里，按裸名字跨文件跟 extends
+ *  （规则二没有类型检查器，纯语法认；接口重名按最后声明算，是这套认法的已知边界）。 */
+interface InterfaceDeclInfo {
+    ownAsyncLines: number[];
+    baseNames: string[];
+}
+
+function interfaceBaseNames(declaration: ts.InterfaceDeclaration): string[] {
+    const names: string[] = [];
+    for (const clause of declaration.heritageClauses ?? []) for (const type of clause.types) if (ts.isIdentifier(type.expression)) names.push(type.expression.text);
+    return names;
+}
+
+/** 继承链上有没有异步基口：基口自身带异步成员即中，再往它的基口递（seen 防基口互指成环）。 */
+function inheritsAsync(baseNames: readonly string[], interfaces: ReadonlyMap<string, InterfaceDeclInfo>, seen: ReadonlySet<string>): boolean {
+    return baseNames.some((name) => {
+        if (seen.has(name)) return false;
+        const info = interfaces.get(name);
+        if (info === undefined) return false;
+        if (info.ownAsyncLines.length > 0) return true;
+        return inheritsAsync(info.baseNames, interfaces, new Set([...seen, name]));
+    });
+}
+
+/** 规则二的收集器：纯逻辑层里在类型上声明了异步函数成员的文件与行号；接口还跟 extends——
+ *  空接口继承异步基口同样是把异步递进纯逻辑层，记在接口声明行上。 */
 function collectAsyncMembers(srcRoot: string, dirs: readonly string[] = ASYNC_MEMBER_DIRS): RepoParamHit[] {
+    const sources = new Map<string, ts.SourceFile>();
+    const interfaces = new Map<string, InterfaceDeclInfo>();
+    for (const file of [...walkTsFiles(join(srcRoot, "internal")), ...walkTsFiles(join(srcRoot, "api"))]) {
+        const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+        sources.set(file, source);
+        const aliases = fileAliasDecls(source);
+        const visit = (node: ts.Node): void => {
+            if (ts.isInterfaceDeclaration(node)) interfaces.set(node.name.text, {ownAsyncLines: asyncMemberLines(node, aliases), baseNames: interfaceBaseNames(node)});
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+    }
     const hits: RepoParamHit[] = [];
     for (const dir of dirs) {
         for (const file of walkTsFiles(join(srcRoot, dir))) {
-            const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+            const source = sources.get(file) ?? ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+            const aliases = fileAliasDecls(source);
             const lines: number[] = [];
             const visit = (node: ts.Node): void => {
-                if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isTypeLiteralNode(node)) lines.push(...asyncMemberLines(node));
+                if (ts.isInterfaceDeclaration(node)) {
+                    lines.push(...asyncMemberLines(node, aliases));
+                    if (inheritsAsync(interfaceBaseNames(node), interfaces, new Set())) lines.push(lineOf(node));
+                } else if (ts.isTypeAliasDeclaration(node) || ts.isTypeLiteralNode(node)) {
+                    lines.push(...asyncMemberLines(node, aliases));
+                }
                 ts.forEachChild(node, visit);
             };
             visit(source);
@@ -355,6 +458,46 @@ describe("仓储不当参数传", () => {
         });
     });
 
+    it("守卫有牙（规则一 callback 补牙）：回调类型定义在扫描目录外，manager 收它的参数照样抓到；同文件定义的对照组按类型声明行抓", () => {
+        const fixture: Record<string, string> = {
+            ...FIXTURE_REPOS,
+            "internal/infra/callbacks/callbacks.port.ts": [
+                'import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/index.js";',
+                "",
+                "export type Handler = { run: (repo: VfsEntryRepository) => Promise<void> };",
+                "export type HandlerFn = (repo: VfsEntryRepository) => Promise<void>;",
+                "",
+            ].join("\n"),
+            "internal/domain/manager/vfs/c.manager.ts": [
+                'import type { Handler, HandlerFn } from "@/internal/infra/callbacks/callbacks.port.js";',
+                "",
+                "export const C = {",
+                "    handle: async (h: Handler): Promise<void> => {},",
+                "    run: async (fn: HandlerFn): Promise<void> => {},",
+                "};",
+                "",
+            ].join("\n"),
+            "internal/domain/manager/vfs/d.manager.ts": [
+                'import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/index.js";',
+                "type Local = { run: (repo: VfsEntryRepository) => Promise<void> };",
+                "export const D = {",
+                "    handle: async (h: Local): Promise<void> => {},",
+                "};",
+                "",
+            ].join("\n"),
+        };
+        withFixture(fixture, (root) => {
+            assert.deepEqual(
+                paramHits(root, ["internal/domain/manager"]).typed,
+                [
+                    { file: "internal/domain/manager/vfs/c.manager.ts", lines: [4, 5] },
+                    { file: "internal/domain/manager/vfs/d.manager.ts", lines: [2, 4] },
+                ],
+                "回调类型（对象成员函数与裸函数别名）定义在 infra 等非扫描目录时，manager 里收它的参数要按参数行抓到；定义在扫描目录内时类型声明行与参数行都抓",
+            );
+        });
+    });
+
     it("守卫有牙（规则二）：返回 Promise 的函数成员被抓到，同步函数成员放行", () => {
         withFixture(
             {
@@ -374,6 +517,28 @@ describe("仓储不当参数传", () => {
             },
             (root) => {
                 assert.deepEqual(collectAsyncMembers(root), [{ file: "internal/domain/component/chat/methods.ts", lines: [2, 4] }], "方法签名与属性箭头两种形态都抓到；同步方法放行");
+            },
+        );
+    });
+
+    it("守卫有牙（规则二再补牙）：联合裹着的函数、同文件别名的函数、extends 到不扫目录的异步基口都抓到", () => {
+        withFixture(
+            {
+                "internal/domain/manager/chat/async-port.manager.ts": "export interface ManagerAsyncPort {\n    work(): Promise<void>;\n}\n",
+                "internal/domain/component/chat/unions.ts": "interface Opt {\n    load?: (() => Promise<string>) | null;\n    pull(): Promise<string> | null;\n}\n",
+                "internal/domain/component/chat/alias.ts": "type Fetcher = () => Promise<void>;\ninterface Client {\n    fetch: Fetcher;\n    sync: () => void;\n}\n",
+                "internal/domain/component/chat/extends.ts": 'import type { ManagerAsyncPort } from "@/internal/domain/manager/chat/async-port.manager.js";\n\ninterface View extends ManagerAsyncPort {}\n',
+            },
+            (root) => {
+                assert.deepEqual(
+                    collectAsyncMembers(root),
+                    [
+                        { file: "internal/domain/component/chat/alias.ts", lines: [3] },
+                        { file: "internal/domain/component/chat/extends.ts", lines: [3] },
+                        { file: "internal/domain/component/chat/unions.ts", lines: [2, 3] },
+                    ],
+                    "联合里的函数属性与方法返回联合带 Promise、别名函数成员、extends 异步基口（基口住不扫的 manager）都抓到，各自记成员行/声明行；同步成员放行",
+                );
             },
         );
     });

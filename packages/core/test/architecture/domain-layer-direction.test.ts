@@ -556,6 +556,11 @@ const SERVICE_IMPL_COMPANION_FILES = new Set([
     // —— llm-protocol：Gemini 家伴生件 ——
     "llm-protocol/impl/gemini/gemini-content-mapper.ts",
     "llm-protocol/impl/gemini/gemini-sse-parser.ts",
+    // —— compaction-conditions：三个压缩条件触发器（契约随异步成员归位，与触发器类同居
+    //    服务实现旁；repo-as-parameter 账本归位 2026-12-13 定稿落点）——
+    "compaction-conditions/impl/composite-trigger.ts",
+    "compaction-conditions/impl/token-ratio-trigger.ts",
+    "compaction-conditions/impl/visible-floor.trigger.ts",
 ]);
 
 /** 命名③的收集器：service/<功能>/impl/ 递归枚举，报出非 *.service.ts、非 index.ts 且不在钉样清单内的文件。 */
@@ -800,8 +805,9 @@ describe("生成物专区守卫（generated/）", () => {
 /**
  * 密钥保管（sksp）归位守卫（用户 2026-12-06 拍板：sksp 是有自有表的功能，不是
  * 基础设施）。sksp 按四层落 domain：契约 model/sksp、纯逻辑 component/sksp、
- * 表访问 repo/sksp、工厂编排 manager/sksp；Node 平台加密件（AesGcm、
- * SkspNodeFactory，依赖 node:crypto）只经 `./sksp-node` 入口暴露。
+ * 表访问 repo/sksp、工厂编排 manager/sksp；Node 平台加密件（SkspNodeFactory 与
+ * 其加密件 AesGcm，依赖 node:crypto，2026-12-14 起同住 api/driver/driver-kit/）只经
+ * `./sksp-node` 入口暴露。
  */
 
 /** 从入口文件出发递归收集仓库内 import 闭包（`./` `../` `@/`，相对 SRC_ROOT posix）。 */

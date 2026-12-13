@@ -39,6 +39,7 @@ import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-co
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import type {  RepositoryConstructor, TxRepositories  } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 
 // vfs-revision.sql 的触发器 DDL 已随统一路径重做迁 resources/sql/schema/vfs-revision.sql；
 // 测试断言锁的是契约字面值，就地内联。
@@ -85,6 +86,12 @@ async function openGcTestConnection(): Promise<TdbcConnection> {
 /** 单树服务装配（fixture 同款生产形态）：write 链走真 blob 表，触发器计数可观测。 */
 function singleTreeVfs(conn: TdbcConnection): RevisionAwareVfsManager {
     return new RevisionAwareVfsManager();
+}
+
+/** 按构造器把手工仓原样交回（保内存夹具接线不变），未列的构造器在 conn 上现造（成类后仓储经取件口在类内取，视图即注入缝）。 */
+function reposView(conn: TdbcConnection, made: ReadonlyArray<readonly [RepositoryConstructor, unknown]>): TxRepositories {
+    const byCtor = new Map(made);
+    return { get: (ctor) => (byCtor.get(ctor) ?? new ctor(conn)) as never };
 }
 
 async function blobRefCount(conn: TdbcConnection, hash: string): Promise<number | null> {
@@ -182,13 +189,13 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
             const keepHash = unwrap(await entryRepo.findContentHash(keepPath))!;
             assert.equal(await blobRefCount(conn, keepHash), 1, "保留文件 blob 初始 ref_count=1");
 
-            await VfsTreeCopy.replaceSubtree({
-                repo: entryRepo,
-                from: { pathPrefix: srcPrefix },
-                to: { pathPrefix: dstPrefix },
-                revisions: revisionRepo,
-                contentStore,
-            });
+            // 成类后 replaceSubtree 收事务内取件口：手工仓经视图交回，方法体内自取
+            // entry / contentStore 并经内部行 seeder 播种（仓储成员已从参数对象拆除）。
+            unwrap(await new VfsTreeCopy().replaceSubtreeInTransaction(reposView(conn, [
+                [SqliteVfsEntryRepository, entryRepo],
+                [SqliteVfsContentStore, contentStore],
+                [SqliteVfsRevisionRepository, revisionRepo],
+            ]), { from: { pathPrefix: srcPrefix }, to: { pathPrefix: dstPrefix } }));
 
             // 前缀外保留文件：内容不变，blob 仍被 live head revision 引用，ref_count 不变
             assert.equal(unwrap(await svfs.read(keepPath)).content, `keep-${suffix}`);

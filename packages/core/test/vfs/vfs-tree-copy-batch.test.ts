@@ -25,6 +25,8 @@ import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqli
 import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  VfsTreeCopy  } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  LiveHeadRevisionSeeder  } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import {  decodedContentCache  } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -39,6 +41,11 @@ async function blobRefCount(contentHash: string): Promise<number> {
     );
     assert.equal(rows.length, 1, `blob 行应存在: ${contentHash}`);
     return Number(rows[0]!.ref_count);
+}
+
+/** 事务回调内取件口：按构造器在给定连接上现造仓储（live-head-revision-seeder 同款 reposView）。 */
+function txRepos(conn: TdbcConnection): TxRepositories {
+    return { get: (ctor) => new ctor(conn) as never };
 }
 
 describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
@@ -62,14 +69,10 @@ describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
         const hashNested = Hash.sha256Hex(`nested-${suffix}`);
 
         await ctx.conn.transaction(async (tx) => {
-            const vfs = new SqliteVfsEntryRepository(tx);
-            const revisions = new SqliteVfsRevisionRepository(tx);
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: vfs,
-	from: { pathPrefix: fromRoot },
-	to: { pathPrefix: toRoot },
- revisions, contentStore: new SqliteVfsContentStore(tx) ,
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: fromRoot },
+                to: { pathPrefix: toRoot },
+            }));
         });
 
         // 目标 entry：content_hash 与源一致
@@ -109,14 +112,10 @@ describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
 
         // 第一次正常拷贝（源→目标）
         await ctx.conn.transaction(async (tx) => {
-            const vfs = new SqliteVfsEntryRepository(tx);
-            const revisions = new SqliteVfsRevisionRepository(tx);
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: vfs,
-	from: { pathPrefix: fromRoot },
-	to: { pathPrefix: toRoot },
- revisions, contentStore: new SqliteVfsContentStore(tx) ,
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: fromRoot },
+                to: { pathPrefix: toRoot },
+            }));
         });
 
         // 手动删掉 /a.txt 的 blob 行，破坏源侧可回退明文
@@ -135,13 +134,10 @@ describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
         await assert.rejects(
             () =>
                 ctx.conn.transaction(async (tx) => {
-                    const vfs = new SqliteVfsEntryRepository(tx);
-                    outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: vfs,
-	from: { pathPrefix: fromRoot },
-	to: { pathPrefix: toRoot },
-                            contentStore: new SqliteVfsContentStore(tx),
-}));
+                    outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                        from: { pathPrefix: fromRoot },
+                        to: { pathPrefix: toRoot },
+                    }));
                 }),
         );
 
@@ -189,16 +185,17 @@ describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
             await targetVfs.write(targetPath, old);
         }
         let calls = 0;
-        const outcome = await VfsTreeCopy.copyTree({
-	repo: new SqliteVfsEntryRepository(ctx.conn),
-	from: { pathPrefix: `${sourceRoot}/src` },
-	to: { pathPrefix: `${targetRoot}/dst` },
-                contentStore: new SqliteVfsContentStore(ctx.conn),
-                hooks: {
-                    // 第 1 次在批量 INSERT 前，第 2 次起逐文件；第 3 次命中中断。
-                    checkpoint: () => (++calls >= 3 ? { kind: "cancelled", reason: "user-stop" } : null),
-                },
-});
+        // 事务形态直调但**不包 conn.transaction**：本用例锁「中断前已复制的文件保留
+        // 完整新文」的逐文件原子语义——包整体事务会把 cancelled 翻成整体回滚，
+        // 部分进展的观测就没了（生产 session-copy 的取消回滚是它自己事务边界的语义）。
+        const outcome = await new VfsTreeCopy().copyTreeInTransaction(txRepos(ctx.conn), {
+            from: { pathPrefix: `${sourceRoot}/src` },
+            to: { pathPrefix: `${targetRoot}/dst` },
+            hooks: {
+                // 第 1 次在批量 INSERT 前，第 2 次起逐文件；第 3 次命中中断。
+                checkpoint: () => (++calls >= 3 ? { kind: "cancelled", reason: "user-stop" } : null),
+            },
+        });
         assert.deepEqual(outcome, { kind: "cancelled", reason: "user-stop" }, "中途 abort 必须返回 Outcome.cancelled");
         assert.ok(calls >= 3, "检查点必须在逐文件边界真实触发");
         let updated = 0;
@@ -224,14 +221,10 @@ describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
         await projectVfs.write(`${fromRoot}/a.txt`, `a-${suffix}`);
         await projectVfs.write(`${fromRoot}/b.txt`, `b-${suffix}`);
         await ctx.conn.transaction(async (tx) => {
-            const vfs = new SqliteVfsEntryRepository(tx);
-            const revisions = new SqliteVfsRevisionRepository(tx);
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: vfs,
-	from: { pathPrefix: fromRoot },
-	to: { pathPrefix: toRoot },
- revisions, contentStore: new SqliteVfsContentStore(tx) ,
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: fromRoot },
+                to: { pathPrefix: toRoot },
+            }));
         });
 
         const revisionRepo = new SqliteVfsRevisionRepository(ctx.conn);
@@ -257,7 +250,7 @@ describe("replaceVfsSubtree 快慢路径 / copyVfsTree 批量", () => {
         // 全局发号下「(entryId,version) 已存在跳过」的防重天然失效（变更点 14）：
         // 重复 seed 是**会追加版本**的行为，同链不双建由单一执行点纪律保证。
         // 这里锁新契约：reseed 返回 2（两文件各追加一条），blob ref_count 相应 +1。
-        const reseeded = unwrap(await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: entries, revisionRepo: revisionRepo, pathPrefix: toRoot, source: "system" }));
+        const reseeded = unwrap(await new LiveHeadRevisionSeeder().seedUnderPrefixInTransaction(txRepos(ctx.conn), { pathPrefix: toRoot, source: "system" }));
         assert.equal(reseeded, 2);
         assert.equal(await blobRefCount(blobAE!), beforeRef + 1);
     });
@@ -314,14 +307,11 @@ describe("replaceVfsSubtree excludePrefixes（隔离豁免，T-SK1）", () => {
         // global workplace 不含 meta/skills，replace 后其余路径照常被替换
         await ctx.globalVfs().write(`${globalRoot}/g-${suffix}.md`, `g-${suffix}`);
         await ctx.conn.transaction(async (tx) => {
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: new SqliteVfsEntryRepository(tx),
-	from: { pathPrefix: globalRoot },
-	to: { pathPrefix: projectRoot },
-                    revisions: new SqliteVfsRevisionRepository(tx),
-                    contentStore: new SqliteVfsContentStore(tx),
-                    excludePrefixes: [`${projectRoot}/meta/skills`],
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: globalRoot },
+                to: { pathPrefix: projectRoot },
+                excludePrefixes: [`${projectRoot}/meta/skills`],
+            }));
         });
 
         // 排除前缀：entry 保留、内容不变、revision 不变
@@ -361,14 +351,11 @@ describe("replaceVfsSubtree excludePrefixes（隔离豁免，T-SK1）", () => {
         await gvfs.write(`${globalRoot}/meta/skills-${suffix}/bar/references/timeline.md`, `timeline-${suffix}`);
 
         await ctx.conn.transaction(async (tx) => {
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: new SqliteVfsEntryRepository(tx),
-	from: { pathPrefix: globalRoot },
-	to: { pathPrefix: projectRoot },
-                    revisions: new SqliteVfsRevisionRepository(tx),
-                    contentStore: new SqliteVfsContentStore(tx),
-                    excludePrefixes: [`${globalRoot}/meta/skills-${suffix}`],
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: globalRoot },
+                to: { pathPrefix: projectRoot },
+                excludePrefixes: [`${globalRoot}/meta/skills-${suffix}`],
+            }));
         });
 
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
@@ -409,14 +396,11 @@ describe("replaceVfsSubtree excludePrefixes（隔离豁免，T-SK1）", () => {
 
         await ctx.globalVfs().write(`${globalRoot}/g-${suffix}.md`, `g-${suffix}`);
         await ctx.conn.transaction(async (tx) => {
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: new SqliteVfsEntryRepository(tx),
-	from: { pathPrefix: globalRoot },
-	to: { pathPrefix: projectRoot },
-                    revisions: new SqliteVfsRevisionRepository(tx),
-                    contentStore: new SqliteVfsContentStore(tx),
-                    excludePrefixes: [`${projectRoot}/meta/skills`],
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: globalRoot },
+                to: { pathPrefix: projectRoot },
+                excludePrefixes: [`${projectRoot}/meta/skills`],
+            }));
         });
 
         // /keep.md 被 sweep（删除+重拷）后 seed 补种（重拷后是新 entry，需重查）；
@@ -453,13 +437,10 @@ describe("replaceVfsSubtree excludePrefixes（隔离豁免，T-SK1）", () => {
         await ctx.globalVfs().write(`${globalRoot}/g-${suffix}.md`, `g-${suffix}`);
 
         await ctx.conn.transaction(async (tx) => {
-            outcomeValue(await VfsTreeCopy.replaceSubtree({
-	repo: new SqliteVfsEntryRepository(tx),
-	from: { pathPrefix: globalRoot },
-	to: { pathPrefix: projectRoot },
-                    revisions: new SqliteVfsRevisionRepository(tx),
-                    contentStore: new SqliteVfsContentStore(tx),
-}));
+            outcomeValue(await new VfsTreeCopy().replaceSubtreeInTransaction(txRepos(tx), {
+                from: { pathPrefix: globalRoot },
+                to: { pathPrefix: projectRoot },
+            }));
         });
 
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);

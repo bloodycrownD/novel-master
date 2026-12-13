@@ -9,6 +9,7 @@ import type { PersistentPreferences } from "../../src/api/service/persistent-pre
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import type {  AgentRunnerPreferences, AgentRunnerSkills, AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
@@ -17,25 +18,10 @@ import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { type VfsPort } from "@novel-master/core/service/vfs";
 import type { WorkplacePort } from "@novel-master/core/service/workplace";
 
-// mock 必须先注册：下面 fixture / fresh-core / agent-runner 的动态 import 都会连带加载
-// workplace.manager 真模块，ESM 缓存里的真类抢在 mock 前落地就拦不住了（node 的模块
-// mock 不回溯已加载模块，实证见本文件 git 历史）。
-// runner 在 run 内按根路径现造 WorkplaceManager（协作类现造，不经登记表），观测缝只能
-// 落在这一个类上：mock.module 换类，构造即返回当前用例备好的假件——构造器返回对象会
-// 替换 this，端口方法全部转发到假件上，renderFileTree 的调用计数原样可断言。
-let currentWorkplace: WorkplacePort | undefined;
-mock.module("../../src/internal/domain/manager/workplace/workplace.manager.js", {
-    namedExports: {
-        WorkplaceManager: class {
-            constructor(_rootPath: string) {
-                if (currentWorkplace == null) {
-                    throw new Error("currentWorkplace not set for this test");
-                }
-                return currentWorkplace as unknown as object;
-            }
-        },
-    },
-});
+// runner 已不再现造 WorkplaceManager：装配改造后经内部行 workplaceManager 取件
+//（零参行，agent-runner.manager.ts 的 wt 取件处），观测缝随之从 mock.module 换类
+// 改为登记行换装——registerRunnerDeps 里把用例假件登记进 workplaceManager 行，
+// renderFileTree 的调用计数原样可断言。
 
 // fixture（→ novel-master → @novel-master/core）与 fresh-core（→ core-rows → 各服务行）
 // 的静态 import 会在 mock 注册前把真模块装进缓存——一律挪到 mock.module 之后动态加载。
@@ -67,9 +53,9 @@ novelMasterTestFixture();
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
  * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
  * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / messageCheckpoint
- * 走登记表真件（与原缺省填充一致）。workplace 不在登记表（runner 按 run 现造
- * WorkplaceManager，本文件顶的 mock.module 已把该类换成「构造即返回 currentWorkplace」），
- * 传 workplace 即把用例的假件接到那条缝上。
+ * 走登记表真件（与原缺省填充一致）。workplace 经内部行 workplaceManager 换装
+ *（装配改造后 runner 经 CoreInternal.get("workplaceManager") 取件、不再按 run 现造），
+ * 传 workplace 即把用例假件登记进该行。
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
@@ -86,7 +72,7 @@ function registerRunnerDeps(options: {
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    if (options.workplace != null) currentWorkplace = options.workplace;
+    if (options.workplace != null) registerInternalRow("workplaceManager", options.workplace as unknown as WorkplaceManager);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {

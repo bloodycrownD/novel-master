@@ -456,8 +456,8 @@ describe('T-TC5 驱动缓存（message-token-cache Step 3 / rn，经 manager 全
         mockCountPrompt.mockReset();
         nativeBridgeState.available = true;
         // L1/L2 是进程级单例：跨用例清空，避免被上方既有用例的缓存条目污染。
-        promptWholeCache.clearForTests();
-        tokenChunkCache.clearForTests();
+        promptWholeCache().clearForTests();
+        tokenChunkCache().clearForTests();
     });
 
     afterEach(() => {
@@ -533,8 +533,8 @@ describe('T-TC5 驱动缓存（message-token-cache Step 3 / rn，经 manager 全
         // 后零 encode，这条「局部性」断言才成立。
         const scope = TokenChunkCache.buildCounterScope({vendorModelId: 'openai/gpt-4o', tokenizerFamily: 'tiktoken', driverName: 'rn'});
         const chunks = {
-            lookup: (chunk: string) => tokenChunkCache.lookup(TokenChunkCache.chunkHash16(chunk), scope),
-            record: (chunk: string, count: number) => tokenChunkCache.record(TokenChunkCache.chunkHash16(chunk), scope, count),
+            lookup: (chunk: string) => tokenChunkCache().lookup(TokenChunkCache.chunkHash16(chunk), scope),
+            record: (chunk: string, count: number) => tokenChunkCache().record(TokenChunkCache.chunkHash16(chunk), scope, count),
         };
         const deps = {model: {vendorModelId: 'openai/gpt-4o', tokenizerOverride: 'auto' as TokenizerOverride}, chunks};
 
@@ -584,8 +584,8 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
         mockCancelCount.mockReset();
         nativeBridgeState.available = true;
         // L1/L2 是进程级单例：跨用例清空，取消用例的「未写缓存」断言才成立。
-        promptWholeCache.clearForTests();
-        tokenChunkCache.clearForTests();
+        promptWholeCache().clearForTests();
+        tokenChunkCache().clearForTests();
     });
 
     afterEach(() => {

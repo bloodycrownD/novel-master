@@ -158,4 +158,52 @@ describe("RepositoryManager", () => {
         assert.ok(listA.some(p => p.id === "gen-a"));
         assert.ok(!listA.some(p => p.id === "gen-b"));
     });
+
+    it("scoped(连接)：仓储绑指定的连接写库，与当代条目连接互不串（当代 get/execute 照常）", async () => {
+        const now = Date.now();
+        freshCore(connA); // 重装一代：当代条目连接明确是 connA，行缓存清空
+        const repos = getInternalRow("repos");
+        await repos.scoped(connB).get(SqliteProjectRepository).insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
+        // scoped(connB) 的仓储写进 B 库：当代条目连接（connA）读不到它，scoped(connB) 读得到
+        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
+        assert.ok((await repos.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
+        // 当代连接那套照常：get 懒造缓存、写入落 connA
+        await repos.get(SqliteProjectRepository).insert({ id: "gen-a-scoped", name: "A库", createdAtMs: now, updatedAtMs: now });
+        assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
+        assert.ok((await repos.get(SqliteProjectRepository).list()).some(p => p.id === "gen-a-scoped"));
+    });
+
+    it("scoped(连接).runInTransaction：回调里 tx 取的仓储绑在事务上，提交后外面读得到", async () => {
+        const repos = getInternalRow("repos");
+        const now = Date.now();
+        const result = await repos.scoped(connB).runInTransaction(async tx => {
+            assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
+            await tx.get(SqliteProjectRepository).insert({ id: "scoped-tx", name: "事务", createdAtMs: now, updatedAtMs: now });
+            return "done";
+        });
+        assert.strictEqual(result, "done");
+        assert.ok((await repos.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
+        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
+    });
+
+    it("scoped(连接).runInTransaction：回调抛错整体回滚且错误沿 cause 链原样可达", async () => {
+        const repos = getInternalRow("repos");
+        const now = Date.now();
+        const marker = new Error("boom");
+        await assert.rejects(
+            repos.scoped(connB).runInTransaction(async tx => {
+                await tx.get(SqliteProjectRepository).insert({ id: "scoped-rollback", name: "半截", createdAtMs: now, updatedAtMs: now });
+                throw marker;
+            }),
+            (err: unknown) => {
+                let cur: unknown = err;
+                while (typeof cur === "object" && cur !== null) {
+                    if (cur === marker) return true;
+                    cur = (cur as { cause?: unknown }).cause;
+                }
+                return false;
+            },
+        );
+        assert.ok(!(await repos.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-rollback"));
+    });
 });

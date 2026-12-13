@@ -12,8 +12,9 @@
  * 来源注（driver-system spec A.2/A.5）：SkspNodeFactory 自
  * internal/domain/manager/sksp/sksp-node-factory.manager.ts、SkspRowBinary 自
  * internal/domain/component/sksp/row-binary.ts 逐字搬入本文件；端口与错误类自
- * @/api/driver/sksp.js、Row 自 @/api/driver/tdbc.js 引；AesGcm 仍住
- * internal/domain/manager/sksp/aes-gcm.manager.ts（非端口逻辑留原处）。
+ * @/api/driver/sksp.js、Row 自 @/api/driver/tdbc.js 引；AesGcm 自
+ * internal/domain/manager/sksp/aes-gcm.manager.ts 逐字搬入本目录 sksp-crypto.ts
+ * （2026-12-14 收口时归位，A.4② internal/ 零平台调用）。
  *
  * @module api/driver/driver-kit/sksp-node
  */
@@ -21,7 +22,7 @@
 import { createDecipheriv, randomBytes } from "node:crypto";
 import type { Row } from "@/api/driver/tdbc.js";
 import { SkspError, type SkspErrorCode, type SkspCryptoStrategy } from "@/api/driver/sksp.js";
-import { AesGcm } from "../../../internal/domain/manager/sksp/aes-gcm.manager.js";
+import { AesGcm } from "./sksp-crypto.js";
 
 /**
  * `sksp_secrets` 行的 ciphertext / iv 列解码：BLOB（Uint8Array）或 binary 文本。

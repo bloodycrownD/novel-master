@@ -21,10 +21,9 @@
  *    或 api/service/ 判红。「核心包源码只许从 api/driver 取端口和登记表」由 ① 结构性保证
  *    ——api/driver 里只有端口、类型、错误类与登记表可被 import。
  *
- * 全树零命中断言已打开（不静默跳过、不缩范围）；唯一存量欠账（AesGcm 的 node:crypto，
- * pre-driver-system 之前就在，2026-12-13 主代理裁定不在这轮归位）按 PLATFORM_CALL_DEBT_ALLOWED
- * 账本逐条登记——登记存量不算缩守卫：账外任何平台调用即红，账内文件不再命中（欠账还清）
- * 也红，逼着清账。夹具用例往临时目录写同一形态的树跑同一套收集器，证明守卫有牙
+ * 全树零命中断言已打开（不静默跳过、不缩范围）；AesGcm 的 node:crypto 已于 2026-12-14 收口
+ * 归位 api/driver/driver-kit/sksp-crypto.ts（主代理裁定，负责人合并时交代），internal/ 下不再有
+ * 任何平台调用。夹具用例往临时目录写同一形态的树跑同一套收集器，证明守卫有牙
  * （common-surface / domain-layer-direction 同款做法）。
  */
 import assert from "node:assert/strict";
@@ -44,13 +43,6 @@ const PLATFORM_TOKEN_RE = [
     /["']react-native["']/,
     /(?:from|require|import)\s*\(?\s*["']node:crypto["']/,
 ] as const;
-
-/** 平台调用存量账（A.4②）：AesGcm 用 node:crypto、留在 internal，待搬 driver-kit（下一轮
- * 处理，这轮不动实现）。2026-12-13 主代理裁定的存量登记（负责人规矩：存量逐条记账、新增
- * 即红），负责人尚未认可，合并时交代。账外即红、账内失效也红。 */
-const PLATFORM_CALL_DEBT_ALLOWED = new Set([
-    "internal/domain/manager/sksp/aes-gcm.manager.ts",
-]);
 
 interface Violation {
     rel: string;
@@ -257,21 +249,13 @@ describe("驱动出口表面守卫（driver-system A.4）", () => {
         );
     });
 
-    it("②：internal/** 与 api/service/** 零平台调用（XMLHttpRequest / react-native / node:crypto；平台件只许住驱动小包、应用端 driver/ 与 api/driver/driver-kit/；存量欠账按 PLATFORM_CALL_DEBT_ALLOWED 逐条登记，账外即红、账内失效也红）", () => {
+    it("②：internal/** 与 api/service/** 零平台调用（XMLHttpRequest / react-native / node:crypto；平台件只许住驱动小包、应用端 driver/ 与 api/driver/driver-kit/）", () => {
         const violations = collectPlatformCallViolations(SRC_ROOT);
-        const debtFiles = [...PLATFORM_CALL_DEBT_ALLOWED];
-        const fresh = violations.filter((v) => !PLATFORM_CALL_DEBT_ALLOWED.has(v.rel));
-        const stale = debtFiles.filter((rel) => !violations.some((v) => v.rel === rel));
-        const report = fresh.map((v) => v.what).join("\n");
+        const report = violations.map((v) => v.what).join("\n");
         assert.equal(
-            fresh.length,
+            violations.length,
             0,
-            `核心包内部出现具体平台调用（A.4②）：\n${report}\n——平台件撤到驱动小包、应用端 driver/ 目录或 api/driver/driver-kit/（sksp-node 的 node:crypto 在 src/api/driver/driver-kit/，不在扫描树内）；既有欠账要在 PLATFORM_CALL_DEBT_ALLOWED 登记后按轮次清偿`,
-        );
-        assert.deepEqual(
-            stale,
-            [],
-            `平台调用存量账失效（A.4②）：账内登记的欠账已不再命中平台调用，欠账还清请同步清账：\n${stale.join("\n")}`,
+            `核心包内部出现具体平台调用（A.4②）：\n${report}\n——平台件撤到驱动小包、应用端 driver/ 目录或 api/driver/driver-kit/（sksp-node 与其加密件 AesGcm 的 node:crypto 在 src/api/driver/driver-kit/，不在扫描树内）`,
         );
     });
 

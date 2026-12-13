@@ -18,7 +18,9 @@
  * this/super callee 分支——无 callee 形态限制是超集；@Transactional 事务接缝豁免——D.1 第 3 条
  * InTransaction 委托 Via）→ 引用计数分支（0/1/多）→ keep 指令裁决
  * （keep-local 现行语义 = 单点引用且 >20 行；keep-public 不再限容器成员面；keep 指令是拍板
- * 记录，命中即不按符号入账——无指令的同类形态照旧 DEAD/INLINE_CANDIDATE/PASS_THROUGH）。
+ * 记录，命中即不按符号入账——无指令的同类形态照旧 DEAD/INLINE_CANDIDATE/PASS_THROUGH；
+ * 同名多定义分支同样认 keep-public——撞名在第①步短路、走不到④，指令在分支入口先行裁决，
+ * keep-local 与无指令的撞名照旧 AMBIGUOUS）。
  *
  * 阻断矩阵（编码为 blocking 布尔，mode 由 cli 层传入）：AMBIGUOUS / KEEP_* 恒不阻断；
  * private 与 class-public 的 DEAD / INLINE_CANDIDATE / PASS_THROUGH 任何模式阻断（旧 inline+methods
@@ -697,6 +699,17 @@ function isPromiseExecutorBody(fnNode: ts.Node | null): boolean {
 // class 成员的唯一生产引用恰是出口树的装配转调时，「只有一处引用，内联」不成立：出口转出的
 // 装配位不是可内联的单点消费，不按符号入账；引用来自非出口树（同款 manager 间转调）照报。
 
+// ---------- driver-system 拍板形态识别·api 编排消费（judgeExported 段） ----------
+// spec §3.3 拆层拍板（2026-12-14）：可见性过滤这类纯判定件住 internal/domain/component，包在
+// 外面的单树服务装饰壳挪进调用它的编排——编排服务住 packages/core/src/api/service/（既有结构）。
+// 生产口径（symbols.isProductionPath）把 core 的 api 树整体排除在 prod/test 分桶外，该口径的
+// 历史语义是「api 面=对外出口/装配面」，不认识「api 编排服务逐方法消费 internal 组件」——
+// RestrictVfs 一家被 run-agent-turn 的 restrictVfs 工厂逐方法调用却被判生产 0 引用。symbols 层
+// 给 core api 编排树（api/driver 出口树除外——出口转出是另一拍板形态，装配位不算消费）单开
+// apiUses 桶（不进 prod/test 分桶、不制造单点内联），judgeExported 在 prod 0 的 DEAD /
+// TEST_ONLY / FAKE_PUBLIC 判定前救援：apiUses > 0 即真实存活，不按符号入账；出口树转出引用
+// 与完全零引用照报（反例测试见 test/hygiene.test.mjs api 编排消费段）。
+
 /** 驱动出口树：packages/core/src/api/driver/ 全树（种类出口 + driver-kit 套件出口）。 */
 const DRIVER_EXIT_TREE = /^packages\/core\/src\/api\/driver\//;
 
@@ -820,6 +833,11 @@ function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string
     const transactional = hasTransactionalDecorator(anchor?.declNode ?? null);
     const ambiguous = ambiguousCount(symbol, index, scanSet, anchor);
     if (ambiguous > 0) {
+        // keep 指令是拍板记录（头注释「命中即不按符号入账」）——撞名在第①步短路、走不到④的
+        // keep 裁决，指令在分支入口先行裁决：keep-public 命中不按符号入账（拆层判定件的跨容器
+        // 同构撞名，标记沿用同文件既有拍板）；无指令的撞名与 keep-local 撞名照旧走族判定与
+        // AMBIGUOUS（反例测试见 test/hygiene.test.mjs 撞名分支认 keep 指令段）。
+        if (directive === "keep-public") return null;
         if (isRegistryBinding(symbol, index, driverRegistries) || isPortMember(symbol, portMembers) || driverTwinDupCount(symbol, index, scanSet) >= 2) return null;
         // 分词器缓存对象化拍板（spec §0/F.3：带状态缓存改成类、方法体逐字保留）：缓存类
         // （名字以 Cache 结尾）成员的撞名是缓存词表（lookup / record / clear* / stats 这些生命周期名）
@@ -935,6 +953,12 @@ function judgeExported(symbol: SymbolInfo, index: SymbolIndex, directive: KeepDi
         if (refs.seamCalls > 0 && (symbol.form === "bare-fn" || symbol.form === "var-fn")) {
             return emit(symbol, "exported", "KEEP_PUBLIC", `api 面装配调用 ${refs.seamCalls} 处（引用面口径外，需在报告说明理由）`, blockingOf("exported", "KEEP_PUBLIC", mode));
         }
+        // driver-system 拆层拍板（spec §3.3：编排服务住 api/service、纯判定件住 internal/component；
+        // run-agent-turn 的 restrictVfs 工厂逐方法调 RestrictVfs）下的 api 编排消费：core api 树
+        // （api/driver 出口树除外，那是出口转出拍板、另有出口树引用判定）里的引用是真实运行时
+        // 消费——prod 0 时照判 DEAD / TEST_ONLY / FAKE_PUBLIC 全是假阳性，不按符号入账；
+        // 不进 prod 分桶所以单点 api 消费照旧不豁免 INLINE_CANDIDATE，出口树转出与零引用照报（反例测试钉住）。
+        if (refs.apiUses > 0) return null;
         if (index.publicNames.has(symbol.name)) return emit(symbol, "exported", "FAKE_PUBLIC", `生产 0 引用且命中 public snapshot allowlist（${globalRefInfo(refs)}）`, blockingOf("exported", "FAKE_PUBLIC", mode));
         if (test > 0) return emit(symbol, "exported", "TEST_ONLY", `生产 0 引用，仅测试消费（${globalRefInfo(refs)}）`, blockingOf("exported", "TEST_ONLY", mode));
         return emit(symbol, "exported", "DEAD", `生产 0 引用（${globalRefInfo(refs)}）`, blockingOf("exported", "DEAD", mode));

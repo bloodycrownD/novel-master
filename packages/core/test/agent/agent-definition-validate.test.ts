@@ -51,7 +51,7 @@ describe("AgentDefinitionValidator.validate", () => {
         );
         let seen = "";
         const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, {
-            assertSavedModel: async (savedModelId) => {
+            assertSavedModel: (savedModelId) => {
                 seen = savedModelId;
             },
         });
@@ -70,7 +70,7 @@ describe("AgentDefinitionValidator.validate", () => {
             agentDefinitionSchema
         );
         await expectInvalid(def, "AGENT_INVALID_MODEL", new RegExp(`unknown model: ${TEST_SAVED_MODEL_GHOST}`), {
-            assertSavedModel: async () => {
+            assertSavedModel: () => {
                 throw new Error(`unknown model: ${TEST_SAVED_MODEL_GHOST}`);
             },
         });
@@ -87,7 +87,7 @@ describe("AgentDefinitionValidator.validate", () => {
         );
         let called = false;
         const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, {
-            assertSavedModel: async () => {
+            assertSavedModel: () => {
                 called = true;
             },
         });

@@ -30,7 +30,7 @@ import { SessionPromptInputManager } from "../../../packages/core/dist/internal/
 // session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：对象装配后工厂
 // 退役（方案行表「sessionKkv 行改 new SqliteSessionKkv」），按「测试一律直调
 // 装配落点」的口径经 shim 同款深路径现造（conn 在类内经取值属性取当代条目）。
-import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { type CoreRows, CoreServices } from "@novel-master/core/registry";
 import type { MessageRuntimeService } from "@novel-master/core/service/chat";
 import {

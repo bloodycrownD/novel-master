@@ -128,7 +128,7 @@ export const WorkplaceRuleOps = {
         if (sessionCtx != null && p.session != null) {
             renamed = await p.session({sessionId: sessionCtx.sessionId, oldPath: p.oldPath, newPath: p.newPath});
         } else {
-            renamed = await CoreInternal.get("vfsMove").move(CoreInternal.get("vfs")(), p.oldPath, p.newPath);
+            renamed = await CoreInternal.get("vfsMove").movePath(CoreInternal.get("vfs")(), p.oldPath, p.newPath);
         }
         if (!renamed.ok) return Result.err(renamed.error);
         if (isDir && p.workplace != null) {

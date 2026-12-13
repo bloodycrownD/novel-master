@@ -186,6 +186,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             cloudSyncFlowManager: true,
             compactionRunDefault: true,
             composerSendScan: true,
+            coordinatedWrite: true,
             databaseBackupExport: true,
             dbMaintenance: true,
             defaultSavedModelSettings: true,
@@ -277,6 +278,25 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             checkpointRecordGc: true,
             purgeDeletedSoft: true,
             versionCleanup: true,
+            // —— 驱动系统收口并行线新增内部行（行表 core-rows.ts 同段）——
+            // 分词器缓存线三个带状态缓存行（prompt-whole-cache / token-chunk-cache /
+            // session-api-prompt-token-cache 原 repo 散件与模块级单例归位 manager/tokenizer）；
+            // db-backup 线服务商三表备份仓储行（函数行，按连接现造）；消息检查点线
+            // sessionFiles 行（live file heads 与路径换算）；工具线 toolRegistry 行（实体表）；
+            // VFS 托管片六行（树复制 / 父目录链 / 共享写路径 / live head 播种 / 路径移动 /
+            // 导入目录规则补行）。
+            importDirRuleEnsurer: true,
+            liveHeadRevisionSeeder: true,
+            parentDirs: true,
+            promptWholeCache: true,
+            providerTableBackupManager: true,
+            sessionApiPromptTokenCache: true,
+            sessionFiles: true,
+            tokenChunkCache: true,
+            toolRegistry: true,
+            vfsMove: true,
+            vfsTreeCopy: true,
+            writeWithRevision: true,
         };
         const expected = Object.keys(planRows).sort();
         assert.deepEqual([...registry.rowNames()].sort(), expected);

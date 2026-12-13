@@ -6,11 +6,11 @@
  * service-rules §4.1 转真：服务接口真源是本目录
  * `port/persistent-state.port.ts` 的 {@link PersistentStateService}
  * （实现类 `impl/persistent-state.service.ts` 包 repo 逐方法转调）；
- * repo 端口类型 `PersistentState` 保留转出（既有消费方的类型标注面，
- * 与 {@link PersistentStateService} 结构一致）。
+ * 原 repo 端口类型 `PersistentState` 的转出已撤（service-no-storage ①：
+ * 服务层不 import internal/domain/repo，type-only 同算；类型标注消费方改引
+ * {@link PersistentStateService}——方法面与 repo 端口逐字一致）。
  *
  * @module api/service/persistent-state
  */
 
 export type { PersistentStateService } from "./port/persistent-state.port.js";
-export type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";

@@ -43,7 +43,9 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
     // 不再是旧 VfsError short code。
     it('文件改名目标已存在 → VFS_ALREADY_EXISTS 且双端内容不变', async () => {
         const vfs = seededVfs();
-        const denied = await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/b.md'});
+        // vfs 已不进参数（workplace 域不引 vfs 域）：假 vfs 登记成核心行，编排体经取件口现取。
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        const denied = await CoreServices.get('workplaceOps').migrateRulesForRename({workplace: null, oldPath: '/a.md', newPath: '/b.md'});
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -54,7 +56,8 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
 
     it('目录改名目标已存在（非空）→ VFS_ALREADY_EXISTS 且子树未动', async () => {
         const vfs = seededVfs();
-        const deniedDir = await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/target'});
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        const deniedDir = await CoreServices.get('workplaceOps').migrateRulesForRename({workplace: null, oldPath: '/old', newPath: '/target'});
         expect(deniedDir.ok).toBe(false);
         if (!deniedDir.ok) {
             expect(deniedDir.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -66,7 +69,8 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
 
     it('rename 源不存在 → VFS_NOT_FOUND', async () => {
         const vfs = seededVfs();
-        const missing = await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/missing.md', newPath: '/c.md'});
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        const missing = await CoreServices.get('workplaceOps').migrateRulesForRename({workplace: null, oldPath: '/missing.md', newPath: '/c.md'});
         expect(missing.ok).toBe(false);
         if (!missing.ok) {
             expect(missing.error).toMatchObject({name: 'VFS_NOT_FOUND'});
@@ -77,14 +81,16 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
 describe('vfs 改名成功路径与路径边界', () => {
     it('文件改名：旧路径 NOT_FOUND、新路径内容保留', async () => {
         const vfs = seededVfs();
-        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/renamed.md'})).ok).toBe(true);
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({workplace: null, oldPath: '/a.md', newPath: '/renamed.md'})).ok).toBe(true);
         expect(vfs.files.has('/a.md')).toBe(false);
         expect(vfs.files.get('/renamed.md')).toBe('content-a');
     });
 
     it('目录改名：子树路径整体 remap', async () => {
         const vfs = seededVfs();
-        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/fresh'})).ok).toBe(true);
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({workplace: null, oldPath: '/old', newPath: '/fresh'})).ok).toBe(true);
         expect(vfs.files.has('/old/sub/note.md')).toBe(false);
         expect(vfs.files.get('/fresh/sub/note.md')).toBe('note');
         expect(vfs.dirs.has('/fresh/sub')).toBe(true);
@@ -92,7 +98,8 @@ describe('vfs 改名成功路径与路径边界', () => {
 
     it('目标路径带尾斜杠可归一化成功', async () => {
         const vfs = seededVfs();
-        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/moved.md/'})).ok).toBe(true);
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({workplace: null, oldPath: '/a.md', newPath: '/moved.md/'})).ok).toBe(true);
         expect(vfs.files.get('/moved.md')).toBe('content-a');
     });
 

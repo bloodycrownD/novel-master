@@ -94,7 +94,7 @@ async function runnerDeps(
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
     // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
-    registerInternalRow("toolRegistry", options.registry);
+    registerInternalRow("toolRegistry", deps.registry);
     const runner = new DefaultAgentRunner();
     const runContext = { session: deps.session, toolNames: new Set(deps.registry.list()), toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
     return { run: (args) => runner.run({ ...runContext, ...args }) };

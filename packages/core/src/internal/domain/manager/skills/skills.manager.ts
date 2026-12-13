@@ -16,7 +16,6 @@ import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
@@ -388,9 +387,9 @@ export class SkillsManager {
         if (!dirOk.ok) return Result.err(dirOk.error);
 
         const removed = Outcome.toResult(await this.repos.execute(async (tx) => {
-            const entryRepo = tx.get(SqliteVfsEntryRepository);
-            // 整目录删 entry；旧版本行是技能文件的文件历史，回收统一交 version-cleanup。
-            await VfsTreeCopy.deletePrefix(entryRepo, prefix);
+            // 整目录删 entry（内部行 vfsTreeCopy 的事务内形态，仓储在体内经取件口取）；
+            // 旧版本行是技能文件的文件历史，回收统一交 version-cleanup。
+            await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, prefix);
 
             // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
             // 否则会留下指向不存在技能的孤儿行。

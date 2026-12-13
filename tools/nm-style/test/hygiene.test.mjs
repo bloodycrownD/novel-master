@@ -761,6 +761,83 @@ test("driver-system 拍板形态·出口文件转出：class 成员的消费恰�
   assert.equal(verdictOf(findings, "BoxCipher.wipe"), "DEAD", "反例：出口树无限定名引用的零引用成员照判 DEAD");
 });
 
+test("driver-system 拍板形态·api 编排消费：api/service 编排服务逐方法消费 internal 组件容器与其成员不入 DEAD 账；出口树转出与零引用照报", () => {
+  const gate = unit("packages/core/src/internal/gate.component.ts", [
+    "export const Gate = {",
+    "  filtered(path: string): boolean { return path.length > 0; },",
+    "};",
+    "",
+  ].join("\n"));
+  const orchestrator = unit("packages/core/src/api/service/agent/impl/run-turn.service.ts", [
+    'import { Gate } from "../../../../internal/gate.component.js";',
+    "export function makeReader() {",
+    "  return {",
+    "    readEntry(path: string): boolean { return Gate.filtered(path); },",
+    "  };",
+    "};",
+    "",
+  ].join("\n"));
+  const findings = scan([gate, orchestrator], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "Gate"), undefined, "编排服务对组件容器的引用（成员访问的容器名）是真实运行时消费（api 编排消费拍板），不按 DEAD 入账");
+  assert.equal(findings.find((finding) => finding.symbol === "Gate.filtered"), undefined, "编排服务逐方法调用组件成员同理不入 DEAD 账");
+  const exitOnly = unit("packages/core/src/api/driver/driver-kit/gate-node.ts", [
+    'import { Gate } from "../../../internal/gate.component.js";',
+    "export const GateNode = { run(): boolean { return Gate.filtered(\"x\"); } };",
+    "",
+  ].join("\n"));
+  const exitFindings = scan([gate, exitOnly], { mode: "all" });
+  assert.equal(verdictOf(exitFindings, "Gate.filtered"), "DEAD", "反例：唯一引用来自 api/driver 出口树是出口转出拍板形态（装配位不算消费），照判 DEAD");
+  const aloneFindings = scan([gate], { mode: "all" });
+  assert.equal(verdictOf(aloneFindings, "Gate.filtered"), "DEAD", "反例：完全零引用照判 DEAD");
+  const tester = unit("packages/core/test/gate.test.ts", [
+    'import { Gate } from "../src/internal/gate.component.js";',
+    "Gate.filtered(\"/x\");",
+    "",
+  ].join("\n"));
+  const testFindings = scan([gate, tester], { mode: "all" });
+  assert.equal(verdictOf(testFindings, "Gate.filtered"), "TEST_ONLY", "反例：只有测试引用照报 TEST_ONLY（api 编排消费救援不吞 test 分桶）");
+});
+
+test("keep 指令裁决·撞名分支：同名多定义的成员带 keep-public 不入账；无指令、keep-local 与指令挂错成员照报 AMBIGUOUS", () => {
+  const pinned = unit("packages/demo/src/bag-pinned.component.ts", [
+    "export const BagPinned = {",
+    "  // nm-style: keep-public — 拆层裁定 fixture：判定件留组件层，唯一调用方是取数壳。",
+    "  classifySource(raw: string): string { return raw.trim(); },",
+    "};",
+    "",
+  ].join("\n"));
+  const twin = unit("packages/demo/src/bag-twin.component.ts", [
+    "export const BagTwin = {",
+    "  classifySource(raw: string): string { return raw.trimEnd(); },",
+    "};",
+    "",
+  ].join("\n"));
+  const findings = scan([pinned, twin], { mode: "all" });
+  assert.equal(findings.find((finding) => finding.symbol === "BagPinned.classifySource"), undefined, "撞名分支认 keep 指令（拍板记录命中即不按符号入账）：带 keep-public 的成员不报");
+  assert.equal(verdictOf(findings, "BagTwin.classifySource"), "AMBIGUOUS", "撞名的另一侧没指令照报 AMBIGUOUS");
+  const plainFindings = scan([
+    twin,
+    unit("packages/demo/src/bag-plain.component.ts", "export const BagPlain = { classifySource(raw: string): string { return raw.trim(); } };\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(plainFindings, "BagTwin.classifySource"), "AMBIGUOUS", "反例：撞名双方都没指令照报");
+  assert.equal(verdictOf(plainFindings, "BagPlain.classifySource"), "AMBIGUOUS", "反例：撞名双方都没指令照报");
+  const localFindings = scan([
+    unit("packages/demo/src/bag-local.component.ts", "export const BagLocal = {\n  // nm-style: keep-local — 单点引用超 20 行 fixture。\n  classifySource(raw: string): string { return raw.trim(); },\n};\n"),
+    twin,
+  ], { mode: "all" });
+  assert.equal(verdictOf(localFindings, "BagLocal.classifySource"), "AMBIGUOUS", "反例：keep-local 不救撞名（语义是单点引用内联门槛）照报");
+  const misplaced = unit("packages/demo/src/bag-misplaced.component.ts", [
+    "export const BagMisplaced = {",
+    "  // nm-style: keep-public — 指令挂在我身上。",
+    "  other(): null { return null; },",
+    "  classifySource(raw: string): string { return raw.trim(); },",
+    "};",
+    "",
+  ].join("\n"));
+  const misplacedFindings = scan([misplaced, twin], { mode: "all" });
+  assert.equal(verdictOf(misplacedFindings, "BagMisplaced.classifySource"), "AMBIGUOUS", "反例：指令写在别的方法上、撞名方法没指令照报");
+});
+
 test("driver-system 拍板形态·驱动小包孪生同名：同一名字跨 ≥2 个驱动实现小包的同名多定义不入账；只挂单包与非驱动包撞名照报", () => {
   const node = unit("packages/tokenizer-driver-node/src/impl/prompt-usage.ts", [
     "export function usePromptUsage(value: number): void {}",

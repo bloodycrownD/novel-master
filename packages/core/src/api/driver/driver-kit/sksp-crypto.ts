@@ -2,14 +2,18 @@
  * AES-256-GCM 加密（Linux Secret Service / macOS Keychain 共用）。
  *
  * ciphertext 尾部固定附加 16 字节 GCM tag；iv 12 字节。
- * 解密随唯一调用点内联进 `api/driver/driver-kit/sksp-node.ts`（2026-12-13 收口）。
+ * 解密随唯一调用点内联进 `driver-kit/sksp-node.ts`（2026-12-13 收口）。
  *
- * 只经 `api/driver/driver-kit/sksp-node.ts` 暴露：依赖 `node:crypto`（RN bundle 无垫片，
- * 会解析失败），禁止进入 `api/sksp.ts` 的依赖闭包。落在 manager 层是
- * T-L6 纯度守卫的机械要求（component 禁 node:crypto），manager 已有
- * `export-database-backup.manager.ts` 引 node:fs/zlib 的先例。
+ * **禁止**从 `@novel-master/core/driver/sksp` 或任何会被手机端解析到的入口
+ * 转出：依赖 `node:crypto`（RN bundle 无垫片，会解析失败），只经
+ * `driver-kit/sksp-node.ts`（`@novel-master/core/driver/driver-kit/sksp-node`）
+ * 暴露。
  *
- * @module domain/manager/sksp/aes-gcm.manager
+ * 来源注（driver-system spec A.3 补行）：自
+ * internal/domain/manager/sksp/aes-gcm.manager.ts 逐字搬入本目录
+ * （2026-12-14 收口时归位 driver-kit，A.4② internal/ 零平台调用）。
+ *
+ * @module api/driver/driver-kit/sksp-crypto
  */
 
 import { createCipheriv, randomBytes } from "node:crypto";

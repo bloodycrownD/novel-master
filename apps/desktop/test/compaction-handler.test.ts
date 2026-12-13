@@ -38,7 +38,7 @@ import {
 // session kkv 三域（file_cache / rule_snapshot / user_vfs_pending）的读写口随
 // service-rules 裁决②撤出 runtime 契约：测试按「测试一律直调装配落点」的口径
 // 经 conn 现造（形态对齐 core-shim 的 dist 深文件直连）。
-import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";

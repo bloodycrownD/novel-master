@@ -182,7 +182,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     "api/registry/core-set.port.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/file-history-view.service.js",
-    "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-io.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/workplace/impl/workplace.service.js",
     "api/registry/core-set.port.ts -> @/api/service/workplace/port/workplace-ops.port.js",

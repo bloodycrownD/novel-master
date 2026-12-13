@@ -23,7 +23,10 @@ import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat
 // registerInternalRow / CoreServices.register 盖行，finally 恢复。
 import {  CoreServices  } from "../../src/api/registry/core-services.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
+// 行一代一实例（install 换代清行缓存）：这里必须用时现取、不许模块级抓实例——
+// 夹具 before() 里 freshCore(conn) 重装一代后，store / compaction 运行时经
+// CoreInternal 现取的是新一代实例，模块级抓死的旧实例不再被失效路径触达。
+const sessionApiPromptTokenCache = () => getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
@@ -157,12 +160,12 @@ describe("runCompaction", () => {
             await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
             await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
             // 预置 prompt token cache，验证会被 invalidate（热层 + KKV 行双删）。
-            sessionApiPromptTokenCache.set(sessionId, {
+            sessionApiPromptTokenCache().set(sessionId, {
                 promptTokens: 1234,
                 updatedAt: Date.now(),
             });
             await seedPromptTokenRow(sessionId);
-            assert.ok(sessionApiPromptTokenCache.get(sessionId) != null);
+            assert.ok(sessionApiPromptTokenCache().get(sessionId) != null);
 
             const result = await getInternalRow("compactionRunDefault").runCompaction({
                 sessionId,
@@ -183,7 +186,7 @@ describe("runCompaction", () => {
             assert.deepEqual(fcKeys, ["fc-key"]);
 
             // prompt token cache 失效（进程内热层 + session KKV 行双删）。
-            assert.equal(sessionApiPromptTokenCache.get(sessionId), undefined);
+            assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
             await assertPromptTokenRowGone(sessionId);
         }
     });
@@ -211,7 +214,7 @@ describe("runCompaction", () => {
         // （等价「手动调整工作区规则」的效果），所以这里必须都清掉。
         await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
         await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
-        sessionApiPromptTokenCache.set(sessionId, {
+        sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 1234,
             updatedAt: Date.now(),
         });
@@ -238,7 +241,7 @@ describe("runCompaction", () => {
         assert.deepEqual(fcKeys, []);
 
         // prompt token cache 失效断言与 auto 路径完全一致（口径不变）。
-        assert.equal(sessionApiPromptTokenCache.get(sessionId), undefined);
+        assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
         await assertPromptTokenRowGone(sessionId);
     });
 
@@ -358,7 +361,7 @@ describe("runCompaction", () => {
         ]);
 
         await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
-        sessionApiPromptTokenCache.set(sessionId, {
+        sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 99,
             updatedAt: Date.now(),
         });
@@ -379,7 +382,7 @@ describe("runCompaction", () => {
         // rule_snapshot 不清（2026-09-29 修正，见 run-compaction 头注释）。
         const snapKeys = await ctx.sessionKkv.listKeys(sessionId, RULE_SNAPSHOT);
         assert.deepEqual(snapKeys, ["canon"]);
-        assert.equal(sessionApiPromptTokenCache.get(sessionId), undefined);
+        assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
         await assertPromptTokenRowGone(sessionId);
     });
 
@@ -407,7 +410,7 @@ describe("runCompaction", () => {
         // 否则手动压缩会把「hide 没生效」也刷成 workplace 刷新。
         await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
         await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
-        sessionApiPromptTokenCache.set(sessionId, {
+        sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 555,
             updatedAt: Date.now(),
         });
@@ -431,7 +434,7 @@ describe("runCompaction", () => {
         const fcKeys = await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE);
         assert.deepEqual(snapKeys, ["canon"]);
         assert.deepEqual(fcKeys, ["fc-key"]);
-        assert.ok(sessionApiPromptTokenCache.get(sessionId) != null);
+        assert.ok(sessionApiPromptTokenCache().get(sessionId) != null);
         // KKV 行同样保留（result.ok 门控：压缩失败不得清任何缓存）
         assert.ok((await promptTokenRow(sessionId)) != null);
     });

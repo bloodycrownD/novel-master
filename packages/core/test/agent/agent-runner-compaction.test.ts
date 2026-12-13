@@ -165,6 +165,11 @@ function runnerDeps(
     if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
     if (deps.messages != null) core.register("messages", deps.messages as unknown as CoreSet["messages"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
+    // di 测试改道：runner 的压缩 ops 已从「构造体绑死」改为压缩分支每 step 经内部行
+    // compactionOps 现取（CoreInternal.get("compactionOps")）——上面的 mock.module 只拦
+    // 「模块新加载时的类」，拦不住行工厂装载期攥住的真类实例；计数桩改走行位登记
+    // （entries 优先于行缓存，run 内现取当代必命中本桩），runCompactionCalls 记录口径不变。
+    registerInternalRow("compactionOps", { run: runCompactionMock } as unknown as CoreSet["compactionOps"]);
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor, ...rest) =>
@@ -177,7 +182,7 @@ function runnerDeps(
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
     // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
-    registerInternalRow("toolRegistry", options.registry);
+    registerInternalRow("toolRegistry", deps.registry);
     const runner = new DefaultAgentRunner();
     const runContext = { session: deps.session, toolNames: new Set(deps.registry.list()), toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
     return { run: (args) => runner.run({ ...runContext, ...args }) };

@@ -22,6 +22,7 @@
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import { SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough.js";
@@ -61,7 +62,7 @@ export class SessionRunUnitManager {
     private get store(): SessionRunStateStore { return CoreInternal.get("sessionRunState"); }
 
     /** 速率读回（水合 settled 行）用：内部行 sessionKkv。 */
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv(): SessionKkvService { return CoreInternal.get("sessionKkv"); }
 
     /** per-session run 状态登记（内存状态机：受理 starting → running → settled；替换吸收=覆盖 set）。 */
     private readonly statuses = new Map<string, SessionRunStatus>();

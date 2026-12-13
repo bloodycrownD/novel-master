@@ -1,12 +1,14 @@
 /**
- * Session KKV 能力契约（会话生命周期内的键值存储）。
+ * Session KKV 能力契约：会话生命周期内的键值存储（sessionId × domain × key 隔离）。
  *
- * 自 repo/session-kkv/port 归位 api/model（目录门禁：服务接口不放仓储端口文件）；
- * 摆法照 KKV 的同构先例 api/model/kkv/kkv.ts（能力契约真源住 model，实现住服务侧）。
- * 实现由 `manager/session-kkv` 的 SqliteSessionKkv 提供（登记表内部行 `sessionKkv`，
+ * 契约真源住本文件（自 api/model/session-kkv/session-kkv.ts 归位：纯逻辑层
+ * api/model 的类型上不许有返回 Promise 的函数成员——repo-as-parameter 规则二；
+ * 消费方横跨 registry 装配面与 internal 的 manager/repo，唯一全层可达且不在
+ * 扫描面的落点就是 api/common——api/common/kkv.ts 同款裁决。实现由
+ * `manager/session-kkv` 的 SqliteSessionKkv 提供（登记表内部行 `sessionKkv`，
  * 应用取不到——service-rules §六 G-E，服务端口不设公开子路径）。
  *
- * @module api/model/session-kkv/session-kkv
+ * @module common/session-kkv
  */
 
 /**

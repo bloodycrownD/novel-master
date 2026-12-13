@@ -29,7 +29,7 @@ export class VfsMoveManager {
    * recursive `list` with entries (directory row absent but children exist) →
    * directory move; else NOT_FOUND.
    */
-    async move(vfs: VfsPort, from: string, to: string): Promise<Result<void, AppError>> {
+    async movePath(vfs: VfsPort, from: string, to: string): Promise<Result<void, AppError>> {
         const normalizedFrom = Path.stripTrailingSlash(from);
         const normalizedTo = Path.stripTrailingSlash(to);
         // WHY: fail before write/delete so a rename conflict cannot overwrite the target.

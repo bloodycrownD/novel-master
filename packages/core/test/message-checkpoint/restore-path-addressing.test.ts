@@ -4,6 +4,8 @@ import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  WriteWithRevision  } from "../../src/internal/domain/manager/vfs/write-with-revision.manager.js";
+import {  ParentDirs  } from "../../src/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
@@ -59,13 +61,20 @@ async function openRestoreCtx(): Promise<{
     // 绑最小取件口：Maintenance.schedule 读 conn 条目、清理任务经内部行 repos 取仓储
     //（RepositoryManager 自身经取值属性读 conn）、restore / revive 链经内部行
     // directoryChain 取目录链、vfs.read 经内部行 vfsManager 取单树管理器
-    //（构造参数整改后 RevisionAwareVfsManager 零参）。本链不消费其余行，误取即断言红。
+    //（构造参数整改后 RevisionAwareVfsManager 零参）；写链（vfs.write 直调）经内部行
+    // writeWithRevision 取共享写路径、parentDirs 取父目录链，DirectoryChain.ensure 经
+    // rollbackVfs（工厂函数行）取 restore 侧 vfs，restore 的 deleted 分支经
+    // reviveDeletedEntryOps 取复活 ops。本链不消费其余行，误取即断言红。
     bindCoreInternal({
         get: (name: string) => {
-            assert.equal(["conn", "repos", "directoryChain", "vfsManager"].includes(name), true, `本用例登记表只供 conn / repos / directoryChain / vfsManager，误取行：${name}`);
+            assert.equal(["conn", "repos", "directoryChain", "vfsManager", "writeWithRevision", "parentDirs", "rollbackVfs", "reviveDeletedEntryOps"].includes(name), true, `本用例登记表只供 conn / repos / directoryChain / vfsManager / writeWithRevision / parentDirs / rollbackVfs / reviveDeletedEntryOps，误取行：${name}`);
             if (name === "conn") return conn;
             if (name === "repos") return new RepositoryManager();
             if (name === "vfsManager") return new VfsManager();
+            if (name === "writeWithRevision") return new WriteWithRevision();
+            if (name === "parentDirs") return new ParentDirs();
+            if (name === "rollbackVfs") return () => new RevisionAwareVfsManager();
+            if (name === "reviveDeletedEntryOps") return new ReviveDeletedEntryOps();
             return new DirectoryChain();
         },
     } as never);

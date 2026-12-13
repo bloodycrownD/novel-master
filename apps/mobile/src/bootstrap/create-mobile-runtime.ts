@@ -65,8 +65,8 @@ export const MobileRuntimeFactory = {
         // 核心包登记表条目装配（di 方案）：本代全部核心产物改从 CoreServices.get(行名)
         // 取，行在 get 时才造、造过缓存，install 整体替换条目并清行缓存（换代通道）。
         // 手机不装 skspEnv / agentTurnExtras（密钥库无环境源、turn 不注入
-        // secretStore/streamRegistry）；sessionFsOptions 生产装 {yieldFn}，开发版
-        // 再加回滚探针（与原 SessionFsServiceFactory options 逐字等价）。
+        // secretStore/streamRegistry）；sessionFsOptions 只在开发版装回滚探针
+        // （片间让步是运行时能力，由顶层 yieldFn 条目承载，不再进 sessionFsOptions）。
         const nativeLlmModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
         const nativeRequest = nativeLlmModule != null && typeof nativeLlmModule.request === 'function' ? nativeLlmModule.request.bind(nativeLlmModule) : null;
         const nativeRequestAbort = nativeLlmModule != null && typeof nativeLlmModule.requestAbort === 'function' ? nativeLlmModule.requestAbort.bind(nativeLlmModule) : null;
@@ -78,7 +78,7 @@ export const MobileRuntimeFactory = {
             requestFnFor: timeoutMs => McpRequestAdapter.create({request: nativeRequest, ...(nativeRequestAbort == null ? {} : {requestAbort: nativeRequestAbort}), timeoutMs}),
             yieldFn: messageParseYield,
             skspDb: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
-            sessionFsOptions: {yieldFn: messageParseYield, ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {})},
+            sessionFsOptions: typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {},
         });
 
         // 家族计数器注册（驱动系统 A.3：登记行 tokenizerFamilyRegistry 退役，mount

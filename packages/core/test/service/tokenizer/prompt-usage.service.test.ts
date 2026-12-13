@@ -14,18 +14,13 @@ import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokenizer/last-prompt-usage.js";
-const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
-// 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行，测试经行取同一实例（读口
-// 管理器的取值属性取的就是这两行；clearForTests/stats 断言必须命中同一份状态）。
-const promptWholeCache = getInternalRow("promptWholeCache");
-const tokenChunkCache = getInternalRow("tokenChunkCache");
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
-import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { TokenizerRegistry } from "../../../src/api/driver/nmtp.js";
 
@@ -34,6 +29,13 @@ import { TokenizerRegistry } from "../../../src/api/driver/nmtp.js";
 // registry 数据参数改传 TokenizerRegistry 登记表常量（api/driver/nmtp）。
 freshCore({} as TdbcConnection);
 const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
+// 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行，测试经行取同一实例（读口
+// 管理器的取值属性取的就是这两行；clearForTests/stats 断言必须命中同一份状态）。
+// 三个常量必须在 freshCore 之后取：install 会清非常驻行缓存，模块顶层先取到的
+// 是上一代孤例，读写都落不进读口管理器经行现取的那一份。
+const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
+const promptWholeCache = getInternalRow("promptWholeCache");
+const tokenChunkCache = getInternalRow("tokenChunkCache");
 
 const SESSION_ID = "sess-token-resolve";
 const RUN_MODEL_ID = "openai/gpt-4o";
@@ -43,8 +45,20 @@ const RUN_MODEL_ID = "openai/gpt-4o";
  * 本文件的用例几乎全部只关心 completed 分支（弃权语义单独在 shouldBail 两个用例
  * 里直判 Outcome.cancelled），统一从这里取 value。
  */
-async function resolveCompleted(sessionId: string, params: Parameters<PromptUsageManager["resolve"]>[1], options?: Parameters<PromptUsageManager["resolve"]>[2]) {
-    const outcome = await promptTokenUsage.resolve(sessionId, params, options);
+async function resolveCompleted(
+    sessionId: string,
+    params: Parameters<PromptUsageManager["resolve"]>[1],
+    options?: { sessionKkv?: ReturnType<typeof createMemorySessionKkv> } & Partial<NonNullable<Parameters<PromptUsageManager["resolve"]>[2]>>,
+) {
+    // sessionKkv 改经内部行登记（resolve 的 options 不再收它，管理器取值属性行间现取）；
+    // 其余 options 原样透传。
+    if (options?.sessionKkv != null) {
+        registerInternalRow("sessionKkv", options.sessionKkv);
+    }
+    const outcome = await promptTokenUsage.resolve(sessionId, params, {
+        ...(options?.preferEstimate === true ? { preferEstimate: true } : {}),
+        ...(options?.shouldBail != null ? { shouldBail: options.shouldBail } : {}),
+    });
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
@@ -71,6 +85,8 @@ function countParams() {
 describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        // 每例登记一代新空 sessionKkv 假件：行条目登记整代留存，不覆盖会让本例读到上一例遗留的 KKV 残行。
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
         sessionApiPromptTokenCache.clearAll();
     });
 
@@ -265,12 +281,14 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
 
     it("T-T8: recordUsage 回锚写入可被下次 resolve 读到（KKV 落库跨重启）", async () => {
         const sessionKkv = createMemorySessionKkv();
+        // recordUsage / invalidate 不再收 sessionKkv 参数（管理器行间现取），假件先登记进内部行。
+        registerInternalRow("sessionKkv", sessionKkv);
         promptTokenUsage.recordUsage(SESSION_ID, {
             promptTokens: 6_600,
             atMs: 1_700_000_000_000,
             savedModelId: RUN_MODEL_ID,
             anchorSeq: 9,
-        }, sessionKkv);
+        });
 
         // 模拟重启：热层清空，KKV 留存——读口仍走 api 分支并加锚点增量。
         sessionApiPromptTokenCache.clearAll();
@@ -289,10 +307,12 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
 
     it("T-T8: invalidate 收口（热层 + KKV 双删后读回 local）", async () => {
         const sessionKkv = createMemorySessionKkv();
-        promptTokenUsage.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID }, sessionKkv);
+        // recordUsage / invalidate 不再收 sessionKkv 参数（管理器行间现取），假件先登记进内部行。
+        registerInternalRow("sessionKkv", sessionKkv);
+        promptTokenUsage.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID });
         sessionApiPromptTokenCache.clearAll();
 
-        await promptTokenUsage.invalidate(SESSION_ID, sessionKkv);
+        await promptTokenUsage.invalidate(SESSION_ID);
         const raw = unwrap(await sessionKkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY));
         assert.equal(raw, null, "KKV 行已删");
         const resolved = await resolveCompleted(SESSION_ID, countParams(), { sessionKkv });
@@ -331,6 +351,8 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
     beforeEach(() => {
         tiktokenFake = chunkCountingFakeFactory("tiktoken");
         mountTokenizerRegistryForTests({ families: { tiktoken: tiktokenFake.factory } });
+        // 每例登记一代新空 sessionKkv 假件：行条目登记整代留存，不覆盖会让本例读到上一例遗留的 KKV 残行。
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -605,6 +627,8 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
 describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        // 每例登记一代新空 sessionKkv 假件：行条目登记整代留存，不覆盖会让本例读到上一例遗留的 KKV 残行。
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -695,6 +719,8 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
     });
 
     it("无 sessionKkv（CLI / 测试）：本地计数只推内存代、不持久化", async () => {
+        // 行制下 sessionKkv 行常在（beforeEach 登记的是无任何残行的空假件）：
+        // 本例钉的是「KKV 无存量时本地计数照常推内存代」的行为不变。
         const params = countParamsWithText("他把伞收了，窗外的雨顺着玻璃往下淌。");
         const resolved = await resolveCompleted(SESSION_ID, params);
         assert.equal(resolved.source, "local");
@@ -812,6 +838,8 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
 describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        // 每例登记一代新空 sessionKkv 假件：行条目登记整代留存，不覆盖会让本例读到上一例遗留的 KKV 残行。
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -883,8 +911,9 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             registry: TokenizerRegistry,
         };
 
+        // sessionKkv 改经内部行登记（resolve 的 options 不再收它）。
+        registerInternalRow("sessionKkv", sessionKkv);
         const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
-            sessionKkv,
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });
         assert.equal(bailed.kind, "cancelled", "命中弃权点必须收成 Outcome.cancelled（不再 throw 哨兵）");
@@ -921,6 +950,8 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
 describe("L1 整串行 seed-once（r3-cache-2 读口级）", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        // 每例登记一代新空 sessionKkv 假件：行条目登记整代留存，不覆盖会让本例读到上一例遗留的 KKV 残行。
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();

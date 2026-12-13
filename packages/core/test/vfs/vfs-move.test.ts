@@ -22,7 +22,7 @@ describe("moveVfsPath", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
 
         unwrap(await vfs.write("/old.md", "content"));
-        assertOk(await mover.move(vfs, "/old.md", "/new.md"));
+        assertOk(await mover.movePath(vfs, "/old.md", "/new.md"));
 
         const read = unwrap(await vfs.read("/new.md"));
         assert.equal(read.content, "content");
@@ -42,7 +42,7 @@ describe("moveVfsPath", () => {
         unwrap(await vfs.write("/src/a.md", "a"));
         unwrap(await vfs.write("/src/sub/b.md", "b"));
 
-        assertOk(await mover.move(vfs, "/src", "/dst"));
+        assertOk(await mover.movePath(vfs, "/src", "/dst"));
 
         assert.equal(unwrap(await vfs.read("/dst/a.md")).content, "a");
         assert.equal(unwrap(await vfs.read("/dst/sub/b.md")).content, "b");
@@ -60,7 +60,7 @@ describe("moveVfsPath", () => {
         unwrap(await vfs.mkdir("/empty-dir"));
 
         // 空目录（有 directory 行、零子项）也必须允许 rename，不能误报 NOT_FOUND。
-        assertOk(await mover.move(vfs, "/empty-dir", "/renamed-dir"));
+        assertOk(await mover.movePath(vfs, "/empty-dir", "/renamed-dir"));
 
         // directory 行的 path 已更新：新路径是空目录（list 成功且为空），旧路径不存在。
         assert.deepEqual(unwrap(await vfs.list("/renamed-dir")), []);
@@ -88,7 +88,7 @@ describe("moveVfsPath", () => {
         unwrap(await vfs.mkdir(oldDir));
         unwrap(await vfs.write(`${oldDir}/child.md`, "child"));
 
-        assertOk(await mover.move(vfs, oldDir, newDir));
+        assertOk(await mover.movePath(vfs, oldDir, newDir));
 
         assert.equal(unwrap(await vfs.read(`${newDir}/child.md`)).content, "child");
         const children = unwrap(await vfs.list(newDir));
@@ -113,7 +113,7 @@ describe("moveVfsPath", () => {
         unwrap(await vfs.write("/a.md", "original-a"));
         unwrap(await vfs.write("/b.md", "original-b"));
 
-        const result = await mover.move(vfs, "/b.md", "/a.md");
+        const result = await mover.movePath(vfs, "/b.md", "/a.md");
         assert.equal(result.ok, false);
         if (!result.ok) assert.equal(result.error.key, "VFS_ALREADY_EXISTS");
         assert.equal(unwrap(await vfs.read("/a.md")).content, "original-a");
@@ -129,7 +129,7 @@ describe("moveVfsPath", () => {
         unwrap(await vfs.mkdir("/dirA"));
         unwrap(await vfs.write("/other.md", "stay"));
 
-        const result = await mover.move(vfs, "/other.md", "/dirA");
+        const result = await mover.movePath(vfs, "/other.md", "/dirA");
         assert.equal(result.ok, false);
         if (!result.ok) assert.equal(result.error.key, "VFS_ALREADY_EXISTS");
         assert.equal(unwrap(await vfs.read("/other.md")).content, "stay");
@@ -143,7 +143,7 @@ describe("moveVfsPath", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
 
         unwrap(await vfs.write("/same.md", "content"));
-        assertOk(await mover.move(vfs, "/same.md", "/same.md"));
+        assertOk(await mover.movePath(vfs, "/same.md", "/same.md"));
         assert.equal(unwrap(await vfs.read("/same.md")).content, "content");
     });
 
@@ -153,7 +153,7 @@ describe("moveVfsPath", () => {
         const session = await ctx.sessions.create(project.id);
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const result = await mover.move(vfs, "/missing", "/elsewhere");
+        const result = await mover.movePath(vfs, "/missing", "/elsewhere");
         assert.equal(result.ok, false);
         if (!result.ok) assert.equal(result.error.key, "VFS_NOT_FOUND");
     });

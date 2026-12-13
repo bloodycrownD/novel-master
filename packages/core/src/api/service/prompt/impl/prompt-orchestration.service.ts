@@ -18,7 +18,6 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 
 export class PromptOrchestration {
@@ -28,9 +27,8 @@ export class PromptOrchestration {
     private get messages() { return CoreInternal.get("messages"); }
     // nm-style: keep-local — 跨域读口改打管理器行（服务层边界守卫④清偿：providerModels 行是服务形态，providerModelManager 行是管理器形态，读口签名一致）。
     private get providerModelManager(): ProviderModelManager { return CoreInternal.get("providerModelManager"); }
-    // nm-style: keep-local — 工作区模型指针改打仓储行（同上清偿：state 行是服务形态，persistentState 行是仓储读口，getCurrentModelId 签名一致）。
-    private get persistentState(): PersistentState { return CoreInternal.get("persistentState"); }
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    // nm-style: keep-local — 工作区模型指针改打仓储行（同上清偿：state 行是服务形态，persistentState 行是仓储读口，getCurrentModelId 签名一致）。不写显式类型标注：类型经行表推断为仓储读口 PersistentState——service-no-storage ① 禁 api/service 引 internal/domain/repo 类型（type-only 同算），服务层边界守卫①禁跨域互引，仓储读口两侧都放行。
+    private get persistentState() { return CoreInternal.get("persistentState"); }
     private get promptTokenUsage() { return CoreInternal.get("promptTokenUsage"); }
 
     /** 行值对外形状与原行体返回值一致（桌面组装根取行只触挂载，不读成员）。 */
@@ -52,8 +50,8 @@ export class PromptOrchestration {
                 getContextWindow: (savedModelId) => this.providerModelManager.getContextWindow(savedModelId),
             },
             // savedModels 不在挂载清单：已保存模型仓储由用量管理器自己经内部行 repos 现取
-            //（同 promptPreviewManager 口径），服务不再造仓储。
-            sessionKkv: this.sessionKkv,
+            //（同 promptPreviewManager 口径），服务不再造仓储。sessionKkv 同款：用量管理器
+            // 经内部行 sessionKkv 自取，挂载清单不再收。
             messages: { listBySession: (sessionId) => this.messages.listBySession(sessionId) },
             workspaceModel: { getCurrentModelId: () => this.persistentState.getCurrentModelId() },
         });

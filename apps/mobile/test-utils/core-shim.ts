@@ -62,8 +62,16 @@ export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '
 // 撤桶导出（layout 方案四 4.2）：仅测试使用的符号不再从 core 桶流出，测试经
 // 本 shim 直连 dist 深文件（exports 无 dist 通配键，深 subpath import 会被拒）。
 export {Release} from '../../../packages/core/dist/api/common/release.js';
-export {promptWholeCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js';
-export {tokenChunkCache, TokenChunkCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js';
+// promptWholeCache / tokenChunkCache 已随分词器缓存对象化补成类并登记常驻内部行
+// （core-rows.ts），经内部取件口取行实例（行缓存同代同一实例；对齐
+// apps/desktop/test/core-shim.ts 同名条目）。返回类型显式注解：推断类型需引
+// dist 深文件里的类名，从深文件 import 类名标注（与本文件其它行的直连形态一致）。
+import {CoreInternal} from '../../../packages/core/dist/api/registry/core-internal.js';
+import type {PromptWholeCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js';
+import type {TokenChunkCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js';
+export const promptWholeCache = (): PromptWholeCache => CoreInternal.get('promptWholeCache');
+export const tokenChunkCache = (): TokenChunkCache => CoreInternal.get('tokenChunkCache');
+export {TokenChunkCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js';
 // ChunkSplitter 已按 service-rules §1.4 平移 api/common/tokenizer（留任 tokenizer 四件的同批）。
 export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/chunk-splitter.js';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（默认模板统一核心一份，G-B 撤桶）：

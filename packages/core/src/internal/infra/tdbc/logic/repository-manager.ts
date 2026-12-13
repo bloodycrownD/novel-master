@@ -12,7 +12,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import type { RepositoryConstructor, RepositoryManagerPort, RepositoryRestArgs, TxRepositories } from "../ports/repository-manager.port.js";
+import type { ConnectionRepositories, RepositoryConstructor, RepositoryManagerPort, RepositoryRestArgs, TxRepositories } from "../ports/repository-manager.port.js";
 
 /** 入口自用的回滚信号（不许漏到调用方）：驱动事务只认抛错回滚——事务回调的返回值会被事务包装层无视，非 completed 分支包在信号里抛出驱动 ROLLBACK；execute 的 catch 沿驱动包出来的 cause 链把信号解出，分支原样交还。 */
 class TxRollbackSignal<T> extends Error {
@@ -64,6 +64,18 @@ export class RepositoryManager implements RepositoryManagerPort {
             if (domain != null) return { kind: "failed", error: domain };
             return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }) };
         }
+    }
+
+    /** 绑定调用方给的连接的取件口（备份编排：导出主连接 / 导入链 live 与整库替换后的短命连接——都不是当代条目，取件与开事务按这条连接走）。短命连接不留缓存，按仓储类每次现取；事务用驱动级回调（抛错回滚、正常返回提交），区别于当代连接上 Outcome 收口的 execute。 */
+    scoped(conn: TdbcConnection): ConnectionRepositories {
+        return {
+            get: (ctor, ...rest) => {
+                // 同 scopedTo.get 的 rest 桥接口径：条件类型展开直不过构造签名的 never[]，编译期断言，运行时同一调用。
+                if (rest.length > 0) return new ctor(conn, ...(rest as unknown as never[])) as never;
+                return new ctor(conn) as never;
+            },
+            runInTransaction: fn => conn.transaction(tx => fn(this.scopedTo(tx))),
+        };
     }
 
     /** 两处调用：事务外 get 给当前连接造一套（换代重造），execute 给事务视图造一套（回调内缓存，只活到回调结束）。 */

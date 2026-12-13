@@ -24,7 +24,7 @@ export interface ValidateAgentDefinitionOptions {
    * `AGENT_INVALID_MODEL`，detail 转码与旧 throw 路径逐字一致）；void /
    * throw 通道保留向后兼容，宿主未迁移时行为不变。
    */
-    readonly assertSavedModel?: (savedModelId: string) => void | Result<void, AppError> | Promise<void | Result<void, AppError>>;
+    readonly assertSavedModel?: (savedModelId: string) => void | Result<void, AppError>;
 }
 
 export const AgentDefinitionValidator = {

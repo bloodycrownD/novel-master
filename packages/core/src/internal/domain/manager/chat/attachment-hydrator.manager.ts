@@ -10,7 +10,7 @@ import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
 import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";

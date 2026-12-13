@@ -32,7 +32,7 @@
 import { z } from "zod";
 import { Encoding } from "@/api/common/encoding.js";
 import { Text } from "@/api/common/text.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";

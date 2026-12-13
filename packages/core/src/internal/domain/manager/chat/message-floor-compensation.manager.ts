@@ -17,7 +17,6 @@ import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 
 /** 消息置位操作结果。 */
 export interface SetMessageFloorResult {
@@ -67,7 +66,7 @@ export class MessageFloorOps {
         let hiddenCount = 0;
         let shownCount = 0;
 
-        const write = new CoordinatedWrite();
+        const write = CoreInternal.get("coordinatedWrite")();
         if (hidePrefix != null) {
             write.register({
                 name: "hide-prefix",

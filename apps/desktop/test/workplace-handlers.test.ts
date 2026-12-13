@@ -13,7 +13,7 @@ import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-com
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 // session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
 // 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
-import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,

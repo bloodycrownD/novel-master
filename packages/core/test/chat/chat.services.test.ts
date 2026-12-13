@@ -24,7 +24,6 @@ import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/rep
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type {  ChatMessageData  } from "../../src/api/model/chat/message.js";
 import {  EVENT_PROJECT_DELETED, type ProjectDeletedPayload  } from "../../src/api/model/events/event-types.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
@@ -1154,7 +1153,7 @@ describe("session soft delete / async copy", () => {
         // 仓储一律回调给的 tx 取件；prepareTarget 的 Err 在回调里写成 failed 整体回滚。
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
         const seedOutcome = await getInternalRow("repos").execute(async (tx) => {
-            const vfsCopied = await VfsTreeCopy.copyTree({ repo: tx.get(SqliteVfsEntryRepository), from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) }, contentStore: tx.get(SqliteVfsContentStore) });
+            const vfsCopied = await new VfsTreeCopy().copyTreeInTransaction(tx, { from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) } });
             assert.equal(vfsCopied.kind, "completed");
             return outcomeOf(await new ForkCopySeeder().prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));
         });

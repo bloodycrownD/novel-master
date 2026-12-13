@@ -36,7 +36,7 @@ const FORBIDDEN_ROOTS = [join(SRC_ROOT, "internal"), join(SRC_ROOT, "api/service
 const ROOT_FILES = new Set([
     "arrays.ts", "assert.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "driver-registry.ts", "encoding.ts", "errors.ts",
     "events.ts", "front-matter.ts", "guards.ts", "hash.ts", "i18n.ts", "index.ts", "json.ts", "kkv.ts",
-    "macro.ts", "number.ts", "path.ts", "random.ts", "release.ts", "tdbc-bindings.ts", "tdbc-open.ts", "text.ts", "token-format.ts",
+    "macro.ts", "number.ts", "path.ts", "random.ts", "release.ts", "session-kkv.ts", "tdbc-bindings.ts", "tdbc-open.ts", "text.ts", "token-format.ts",
     "update-check.ts", "xml.ts",
 ]);
 
@@ -51,7 +51,7 @@ const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "
  */
 const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
     errors: new Set(["abort-error.ts", "app-error.ts", "domain.ts", "either.ts", "error-codes.ts", "guards.ts", "index.ts", "outcome.ts", "tdbc-error.ts"]),
-    cancel: new Set(["create-abort-scope.ts", "request-abort.ts"]),
+    cancel: new Set(["abort-scope.ts", "create-abort-scope.ts", "request-abort.ts"]),
     log: new Set(["index.ts", "log-file-policy.ts", "log-record.ts", "logger.ts", "sanitize-log.ts"]),
     i18n: new Set(["catalog.ts", "catalog/chat.ts", "catalog/settings.ts", "error-message.ts", "generated-catalog.ts", "generated-chat-catalog.ts", "generated-settings-catalog.ts", "index.ts", "keys.ts", "localized-message.ts"]),
     serialization: new Set(["decode.ts", "encode.ts", "parse-text.ts", "stringify-text.ts", "zod-to-json-schema.ts"]),

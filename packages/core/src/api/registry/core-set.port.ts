@@ -8,6 +8,7 @@
  */
 
 import type { SimpleEventBus } from "@/api/common/events.js";
+import type { KkvService } from "@/api/common/kkv.js";
 import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
@@ -51,7 +52,6 @@ import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resol
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import type { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
@@ -61,27 +61,34 @@ import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prom
 import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
+import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
+import type { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
+import type { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
 import type { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
 import type { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import type { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
 import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import type { BackfillMissingRevision } from "@/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
 import type { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
+import type { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
+import type { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
 import type { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import type { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import type { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import type { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
+import type { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
-import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
+import type { SessionKkvPort } from "@/api/common/session-kkv.js";
 import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
 import type { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.service.js";
+import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsPartsService } from "@/api/service/vfs/port/vfs-parts.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
@@ -105,12 +112,10 @@ import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usa
 import type { PromptAssembleService } from "@/api/service/prompt/port/prompt-assemble.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
-import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
 import type { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-protocol.service.js";
 import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
 import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
-import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
@@ -120,8 +125,15 @@ import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/reposito
 import type { AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
-import type { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import type { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
+import type { RevisionAwareVfsManager } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import type { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
+import type { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import type { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
+import type { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import type { VfsMoveManager } from "@/internal/domain/manager/vfs/vfs-move.manager.js";
 import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
@@ -211,9 +223,9 @@ export interface CoreRows {
     readonly sessionFs: SessionFsService;
     readonly sessionRunState: SessionRunStateService;
     /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例（同 vfsIo 口径）；inner 单树管理器经取值属性取内部行 vfsManager。 */
-    readonly vfs: () => RevisionAwareVfsService;
+    readonly vfs: () => RevisionAwareVfsManager;
     /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
-    readonly vfsIo: VfsIoService;
+    readonly vfsIo: DefaultVfsIoService;
     /** 文件历史绑定面：conn 在 FileHistoryView 内经取值属性取当代连接，方法即 FileHistory 同一函数。 */
     readonly fileHistory: FileHistoryView;
     readonly skills: SkillService;
@@ -309,6 +321,8 @@ export interface CoreInternalRows {
     readonly defaultSavedModelSettings: DefaultSavedModelSettings;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
     readonly databaseBackupExport: DatabaseBackupExport;
+    /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
+    readonly providerTableBackupManager: ProviderTableBackupManager;
     /** provider API key 解析（SKSP 覆盖 + 内置回落；原 ProviderApiKey 对象字面量补成类）。 */
     readonly providerApiKey: ProviderApiKey;
     /** 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类）。 */
@@ -327,6 +341,12 @@ export interface CoreInternalRows {
     readonly promptLlmInputCount: PromptLlmInputCount;
     /** token 读口近似链（原 PromptUsageApprox 对象字面量补成类）。 */
     readonly promptUsageApprox: PromptUsageApprox;
+    /** L1 会话级整串 prompt 计数缓存（message-token-cache 第一层；自 repo 缓存仓储归位成管理器）。 */
+    readonly promptWholeCache: PromptWholeCache;
+    /** L2 块 token 平面缓存（message-token-cache 第二层，进程内跨会话共享一份）。 */
+    readonly tokenChunkCache: TokenChunkCache;
+    /** 会话级 API promptTokens 进程内缓存（按 sessionId 分桶；自 repo 缓存仓储归位成管理器）。 */
+    readonly sessionApiPromptTokenCache: SessionApiPromptTokenCache;
     // —— 以下为 manager/message-checkpoint 域（消息检查点线）新增（同上先例：原对象字面量补成类，行名 = 原对象名小驼峰）——
     /** 检查点 capture 事务（原 CheckpointCapture 对象字面量补成类）。 */
     readonly checkpointCapture: CheckpointCapture;
@@ -344,10 +364,24 @@ export interface CoreInternalRows {
     readonly backfillRunner: BackfillRunner;
     /** 回滚族操作对象（messageRollback 行 rollbackToMessage 的状态机本体；「取值属性只许取件」片新增）。 */
     readonly rollbackFlow: RollbackFlow;
-    /** rollback reconcile 的事务内 VFS（RevisionAwareVfsService）。行体「返回造实例的函数」（同 vfs 行口径）：构造零参、实例无状态，版本行 source 是写/删方法的方法参数（restore 链的墓碑删除由调用点传 "rollback"）——manager/message-checkpoint 不直接 import manager/vfs 类（方向守卫 R3），实例经本行取。 */
-    readonly rollbackVfs: () => RevisionAwareVfsService;
+    /** 会话 workplace 子树的 live file heads 与路径换算（检查点 capture / 回滚恢复共用）。 */
+    readonly sessionFiles: SessionFiles;
+    /** rollback reconcile 的事务内 VFS（RevisionAwareVfsManager）。行体「返回造实例的函数」（同 vfs 行口径）：构造零参、实例无状态，版本行 source 是写/删方法的方法参数（restore 链的墓碑删除由调用点传 "rollback"）——manager/message-checkpoint 不直接 import manager/vfs 类（方向守卫 R3），实例经本行取。 */
+    readonly rollbackVfs: () => RevisionAwareVfsManager;
     /** 单树 VFS 管理器（manager/vfs 域内部行，vfs / rollbackVfs 行的 inner；「管理器全部托管」——生产代码不 new 管理器类，一律经本行取）。 */
     readonly vfsManager: VfsManager;
+    /** 单树 VFS 树复制（fork / 会话复制的 workplace 子树前缀拷贝与整前缀删除；同上「管理器全部托管」）。 */
+    readonly vfsTreeCopy: VfsTreeCopy;
+    /** 父目录链补建（统一路径模型下逐级建真实目录行；ensure 事务内外双形态）。 */
+    readonly parentDirs: ParentDirs;
+    /** 写文件 + 全局发号 append revision 的共享写路径（批量 ingest 与 RevisionAwareVfsManager 写路径的本体；事务内形态）。 */
+    readonly writeWithRevision: WriteWithRevision;
+    /** live head 版本播种（replaceSubtree 链：ZIP / 角色卡 / 项目复制与模板拉取）。 */
+    readonly liveHeadRevisionSeeder: LiveHeadRevisionSeeder;
+    /** VFS 路径移动编排管理器（fs 工具 mv 分支与 workplace 改名编排；行名随调用面既定名 vfsMove，类名 VfsMoveManager）。 */
+    readonly vfsMove: VfsMoveManager;
+    /** 导入目录规则补行编排（角色卡 / ZIP 导入的新增目录统一补默认启用规则行）。 */
+    readonly importDirRuleEnsurer: ImportDirRuleEnsurer;
     // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
     /** 数据库维护链：存储统计 + 孤儿行清理 → 缓存 GC → checkpoint → VACUUM（原 DbMaintenance 对象与 create(conn) 工厂补成类；conn 在类内经取值属性取）。 */
     readonly dbMaintenance: DbMaintenance;
@@ -451,6 +485,13 @@ export interface CoreInternalRows {
     readonly workplaceViewCache: WorkplaceViewCacheSlot;
     /** 事务入口（方案红线「管理器不碰连接」：管理器开事务经 execute / executeForResult，事务外取仓储经 get；类 RepositoryManager，端口 RepositoryManagerPort）。 */
     readonly repos: RepositoryManagerPort;
+    // —— 以下为「构造参数整改」线 · CoordinatedWrite 托管新增（同上「管理器全部托管」口径）：
+    // 跨资源写协调器是每次操作一个实例——steps 集合是实例态，注册的一套步骤随 run 一次消费，
+    // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 fileAgentDefinitionRepository
+    // 函数行口径）；provider create/edit/delete、消息楼层补偿、agent turn append+capture 三处
+    // 补偿回滚链经本行取，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3）——
+    /** 跨资源写协调器（manager/common/coordinated-write.manager 的 CoordinatedWrite；调用点 `CoreInternal.get("coordinatedWrite")()` 按操作现造实例，随后 register / run）。 */
+    readonly coordinatedWrite: () => CoordinatedWrite;
 }
 
 /** 装配集合：条目 ∪ 内部行 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */

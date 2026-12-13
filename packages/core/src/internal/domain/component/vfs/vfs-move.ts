@@ -75,6 +75,7 @@ export const VfsMove = {
    * 是真实目录，直接判为目录移动，不依赖子项列表——list 只返回子项、不含目录自身行，
    * 空目录下列表恒空）；NOT_FOUND → 交列表兜底；其余透传。
    */
+    // nm-style: keep-public — 拆层裁定（2026-12-13）：源形态判定是纯计算、住组件层，唯一生产调用方是 vfs-move.manager 的取数壳，内联会把判定折回 IO 编排、组件层清空，违背本轮验收标准（与同文件 checkTarget 同一拍板）。
     classifySource(fromRead: Result<VfsReadResult, AppError>): Result<"file" | "directoryRow" | "tree", AppError> {
         if (fromRead.ok) return Result.ok("file");
         if (fromRead.error.key === "VFS_IS_DIRECTORY") return Result.ok("directoryRow");

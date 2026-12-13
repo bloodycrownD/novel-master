@@ -160,6 +160,18 @@ const EXCEPTIONS = [
     domains: ["errors", "i18n"],
     why: "错误通道（Result/Outcome/AppError/码表）与文案翻译（createTranslator/目录/ErrorMessage）原是独立子路径，layer-exports 并入 common 单出口——机制件归横向层，域语义不变（@module 注释即旧面清单的迁移凭证）",
   },
+  {
+    face: "model/abort",
+    domains: ["common"],
+    symbols: ["AbortScope", "LongTaskHooks"],
+    why: "取消契约类型真源与出厂件同居 api/common/cancel/abort-scope.ts（自 api/model/abort 归位到工厂旁：纯逻辑层 api/model 的类型上不许有返回 Promise 的函数成员）；对外语义域是 abort——`@novel-master/core/model/abort` 子路径转出保持不变（真源 @module 注释即迁移凭证），apps/mobile port 与 desktop 测试经此消费",
+  },
+  {
+    face: "service/kkv",
+    domains: ["common"],
+    symbols: ["KkvService"],
+    why: "KkvService 契约真源住 api/common/kkv.ts（自 api/model/kkv 归位：消费方横跨 api/model、api/service 与 internal，公共层表面守卫禁止 api/common 引 api/service，全层可达且不在扫描面的唯一落点）；对外语义域是 kkv——service/kkv 出口只转出端口类型，实例经 /registry 登记表行取",
+  },
 ];
 
 /** 收集出口文件清单：face 相对路径（posix，相对 src/api）列表。 */

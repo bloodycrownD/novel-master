@@ -30,7 +30,7 @@
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";

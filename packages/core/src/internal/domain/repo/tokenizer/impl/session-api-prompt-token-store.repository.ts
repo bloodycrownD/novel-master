@@ -33,13 +33,12 @@
 import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
-import type { SessionApiPromptTokenCache } from "./session-api-prompt-token-cache.repository.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 
 const log = LogFactory.create("tokenizer.session-api-store");
 
-/** 热层缓存经常驻内部行取（原模块级单例随缓存补成类改行间取；调用时现取，LazyRegistry 行缓存保证同代同一实例）。 */
-const cache = (): SessionApiPromptTokenCache => CoreInternal.get("sessionApiPromptTokenCache");
+/** 热层缓存经常驻内部行取（原模块级单例随缓存补成类改行间取；调用时现取，LazyRegistry 行缓存保证同代同一实例）。类型经常驻行推断（repo 不直引 manager 类，同 repo 取行先例）。 */
+const cache = () => CoreInternal.get("sessionApiPromptTokenCache");
 
 /**
  * 落库/回读一条 prompt 占用值所需的全部字段。

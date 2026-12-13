@@ -13,10 +13,10 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  Row, TdbcConnection  } from "../../src/api/driver/tdbc.js";
+import type {  TxRepositories  } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 
 let db: CheckpointDb;
 
@@ -27,6 +27,11 @@ before(async () => {
 after(async () => {
     await db.conn.close();
 });
+
+/** 事务连接 → 事务内取件口：按构造器在 tx 连接上现造仓储（live-head-revision-seeder.test 的 reposView 同款——成类后仓储经取件口在类内取，视图即注入缝）。 */
+function txRepos(conn: TdbcConnection): TxRepositories {
+    return { get: (ctor) => new ctor(conn) as never };
+}
 
 /** 记录 SQL 文本的连接探针。 */
 function sqlProbe(inner: TdbcConnection): { readonly conn: TdbcConnection; readonly sqls: string[] } {
@@ -64,17 +69,16 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
         await db.writeWorkplaceFile(pid, sid, "a.md", "alpha");
         await db.writeWorkplaceFile(pid, sid, "c.md", "charlie");
 
-        // 开启一个事务 tx1，在 tx1 内扫描 heads
+        // 开启一个事务 tx1，在 tx1 内扫描 heads（成类后 listHeads 收事务内取件口，
+        // 事务回调内经回调连接现造仓储）
         const tx1Heads = await db.conn.transaction(async (tx) => {
-            const txEntries = new SqliteVfsEntryRepository(tx);
-            return SessionFiles.listHeads(txEntries, pid, sid);
+            return getInternalRow("sessionFiles").listHeadsInTransaction(txRepos(tx), pid, sid);
         });
 
         // tx1 提交后写 b.md，再开 tx2 扫描
         await db.writeWorkplaceFile(pid, sid, "b.md", "bravo");
         const tx2Heads = await db.conn.transaction(async (tx) => {
-            const txEntries = new SqliteVfsEntryRepository(tx);
-            return SessionFiles.listHeads(txEntries, pid, sid);
+            return getInternalRow("sessionFiles").listHeadsInTransaction(txRepos(tx), pid, sid);
         });
 
         const tx1Paths = tx1Heads.map((h) => h.path).sort();

@@ -27,6 +27,7 @@ export const VfsCopy = {
    * 目录树（交 recursive 列表规划，文件/目录区分口径与 VfsMove 的源形态判定一致）；
    * 其余路径错误透传。
    */
+    // nm-style: keep-public — 拆层裁定（2026-12-13）：源形态判定是纯计算、住组件层，唯一生产调用方是 fs-command.manager 的取数壳，内联会把判定折回 IO 编排、组件层清空，违背本轮验收标准（与同文件 planTree / checkTarget 同一拍板）。
     classifySource(existing: Result<VfsReadResult, AppError>): Result<CopySourcePlan, AppError> {
         if (existing.ok) return Result.ok({ kind: "file", content: existing.value.content });
         if (existing.error.key !== "VFS_NOT_FOUND" && existing.error.key !== "VFS_IS_DIRECTORY") return Result.err(existing.error);

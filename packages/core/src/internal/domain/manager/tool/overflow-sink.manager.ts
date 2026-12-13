@@ -23,7 +23,7 @@
  * @module domain/manager/tool/overflow-sink.manager
  */
 
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";

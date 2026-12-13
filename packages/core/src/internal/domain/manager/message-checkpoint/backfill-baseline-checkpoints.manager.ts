@@ -9,7 +9,7 @@
  */
 
 import { SessionFiles } from "./list-session-files.manager.js";
-import type { CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
+import { CheckpointPayload, type CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { MessageCheckpointRepository } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
 import { SqliteMessageCheckpointRepository } from "../../repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
@@ -20,7 +20,7 @@ import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/po
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { IntegrityRepairOperation } from "@/internal/domain/model/message-checkpoint/integrity-repair-operation.js";
+import type { IntegrityRepairOperation } from "@/internal/domain/manager/message-checkpoint/integrity-repair.manager.js";
 
 /**
  * `backfill` / `writeGap` 的执行结果。
@@ -182,7 +182,12 @@ export class BackfillBaselineOps {
             record: null,
         };
 
-        const record = await SessionFiles.encodeRecord(entryRepo, projectId, sessionId);
+        // 编码沿 deps 的 entryRepo 现扫（同 SessionFiles.encodeRecordVia 逐字节等价）：
+        // deps 通道可能来自调用方事务回调现构（角色卡 / ZIP 导入段 C），走 sessionFiles 行的
+        // 事务外形态会拿绑外连接的仓储，撞驱动 mutex 死锁。
+        const workplaceRoot = SessionFiles.workplaceRoot(projectId, sessionId);
+        const heads = await entryRepo.listFileHeadsUnderPrefix(workplaceRoot);
+        const record = heads.length === 0 ? null : CheckpointPayload.encode(heads.map((head) => ({ path: head.path.slice(workplaceRoot.length + 1), version: head.headVersion })));
         if (record == null) {
             return empty;
         }
@@ -239,10 +244,14 @@ export class BackfillBaselineOps {
      * 「查时」，并不真正消除它）。调用方按普通失败重试即可：backfill 幂等，
      * 下轮重新扫描拿到的是收敛后的空窗段。
      */
-    /** 写段形态（D.1「参数对象去掉仓储成员，只留取件口与数据」）：checkpointRepo 不再由调用方递进，体内经取件口取（原 deps 的其余成员随 deps 整改归检查点域线处理）。 */
+    /** 写段形态（D.1「参数对象去掉仓储成员，只留取件口与数据」）：checkpointRepo 由体内经取件口取（backfill-runner / checkpoint-backfill 在事务回调里经回调 tx 调用）。 */
     @Transactional
     async writeGap(repos: TxRepositories, { sessionId, scan, signal }: { readonly sessionId: string; readonly scan: BackfillScanResult; readonly signal?: AbortSignal }): Promise<BackfillBaselineResult> {
-        const writeRepo = repos.get(SqliteMessageCheckpointRepository);
+        return this.writeGapVia(repos.get(SqliteMessageCheckpointRepository), sessionId, scan, signal);
+    }
+
+    /** 两形态共用体（D.1 第 3 条 Via）：段 2 的连续前缀复核与逐条补写。writeGap 走取件口取件；backfill 复合段的通道由 deps 的 checkpointRepo 递进（deps 可能来自调用方事务回调现构，本文件是 repo-as-parameter 规则一的存量欠账户）。 */
+    private async writeGapVia(writeRepo: MessageCheckpointRepository, sessionId: string, scan: BackfillScanResult, signal: AbortSignal | undefined): Promise<BackfillBaselineResult> {
         const gap = scan.gapMessageIds;
         if (gap.length === 0 || scan.record == null) {
             return { confirmedNoGap: scan.confirmedNoGap };
@@ -289,7 +298,7 @@ export class BackfillBaselineOps {
      */
     async backfill(deps: BackfillBaselineDeps, { signal }: { readonly signal?: AbortSignal } = {}): Promise<BackfillBaselineResult> {
         const scan = await this.scanGap(deps, { signal });
-        return this.writeGap(deps, { checkpointRepo: deps.checkpointRepo, scan, signal });
+        return this.writeGapVia(deps.checkpointRepo, deps.sessionId, scan, signal);
     }
 
     /**
@@ -313,7 +322,8 @@ export class BackfillBaselineOps {
             name: `baseline-checkpoint-backfill:session=${sessionId}`,
             kind: "backfill",
             async detect() {
-                const files = await SessionFiles.listHeads(entryRepo, projectId, sessionId);
+                // 只判有无 live 文件：沿 deps 的 entryRepo 现扫（同 scanGap，通道可能来自事务回调）。
+                const files = await entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
                 if (files.length === 0) {
                     return Result.ok({ needsRepair: false });
                 }

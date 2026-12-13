@@ -131,7 +131,7 @@ export class ImportDatabaseBackup {
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
         const liveConn = await deps.getLiveConnection();
-        const providerSnapshot = await CoreInternal.get("providerTableBackup")(liveConn).dump();
+        const providerSnapshot = await CoreInternal.get("providerTableBackupManager").dump(liveConn);
 
         const dbExists = await deps.exists(dbPath);
         let bakCreated = false;
@@ -160,7 +160,7 @@ export class ImportDatabaseBackup {
                     // （DB_BACKUP_REPLACE_INCOMPLETE 链路），本层为事务前置的校验门（error-matrix-final W4 定性）。
                     throw validation.error;
                 }
-                await CoreInternal.get("providerTableBackup")(restoreConn).restore(providerSnapshot);
+                await CoreInternal.get("providerTableBackupManager").restore(restoreConn, providerSnapshot);
             } finally {
                 await restoreConn.close();
             }

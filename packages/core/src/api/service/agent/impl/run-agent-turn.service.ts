@@ -57,7 +57,6 @@ import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js"
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {CoordinatedWrite} from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type {AgentRegistryService} from "@/api/service/agent/port/agent-registry.port.js";
 
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -1171,7 +1170,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
             // S-1：append + capture 这条跨资源写链走 CoordinatedWrite，任一步失败按逆序补偿。
             // append 的补偿是删掉刚写入的消息；capture 的补偿是 release 刚写的 checkpoint。
-            const coordinatedWrite = new CoordinatedWrite();
+            const coordinatedWrite = CoreInternal.get("coordinatedWrite")();
             if (shouldAppendNewUser) {
                 stage = "append-user-message";
                 coordinatedWrite.register({

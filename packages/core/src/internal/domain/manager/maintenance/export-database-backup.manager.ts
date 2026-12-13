@@ -5,7 +5,7 @@
  * connection 模块）、库路径解析（desktop 同步 / mobile 异步）、文件拷贝
  * （node copyFile / RN blobFs.cp）。busy 互斥的 acquire/release 配对留在各端壳里，
  * 本对象只覆盖「checkpoint → copy → scrub」这段策略。三表清空走内部行
- * providerTableBackup（repo/db-backup，连接经 deps 注入的外来连接现造仓储）。
+ * providerTableBackupManager（manager/db-backup，deps 注入的连接作方法首参上传）。
  *
  * @module domain/manager/maintenance/export-database-backup
  */
@@ -66,7 +66,7 @@ export class DatabaseBackupExport {
             return hit;
         }
         await deps.copyFile(dbPath, destPath);
-        await CoreInternal.get("providerTableBackup")(conn).scrubInDatabase(destPath, EXPORT_ATTACH_ALIAS);
+        await CoreInternal.get("providerTableBackupManager").scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
         return { kind: "completed", value: undefined };
     }
 }

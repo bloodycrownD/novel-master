@@ -23,6 +23,7 @@ import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/i
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { ChatMessageHeader } from "../../src/api/model/chat/message.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
+import type { TxRepositories } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 
 interface Counters {
@@ -72,6 +73,21 @@ async function referenceFirstGapIndex(
         }
     }
     return 0;
+}
+
+/** writeGap 的事务取件口桩（D.1「参数对象去掉仓储成员」后 writeGap 首参是 TxRepositories）：
+ * writeGap 体内只 get(SqliteMessageCheckpointRepository) 一件，桩只接待这一件、计数代理从这里
+ * 进去，其余构造器误取即抛。TxRepositories 的泛型 get 对单构造器桩类型上不可证，按 fresh-core
+ * 「测试档假件经 as unknown 强转入参」同款整对象强转。 */
+function txReposOf(checkpointRepo: MessageCheckpointRepository): TxRepositories {
+    return {
+        get: (ctor: unknown) => {
+            if (ctor !== SqliteMessageCheckpointRepository) {
+                throw new Error(`backfill-gap-index-join.test 的 txRepos 桩只接待 SqliteMessageCheckpointRepository，误取：${String(ctor)}`);
+            }
+            return checkpointRepo as unknown as SqliteMessageCheckpointRepository;
+        },
+    } as unknown as TxRepositories;
 }
 
 describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
@@ -129,7 +145,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             const ops = new BackfillBaselineOps();
             const scan = await ops.scanGap(opsDeps, );
             assert.equal(scan.gapMessageIds.length, 3, "gap 应为最后 3 条");
-            await ops.writeGap(opsDeps, { checkpointRepo: repo, scan });
+            await ops.writeGap(txReposOf(repo), { sessionId: withGap.sessionId, scan });
             assert.equal(counters.findLastCheckpointedMessageId, 1, "定位必须只发一条查询");
             assert.ok(
                 counters.hasCheckpoint <= scan.gapMessageIds.length,
@@ -150,7 +166,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             const scan = await ops.scanGap(opsDeps, );
             assert.deepEqual(scan.gapMessageIds, []);
             assert.equal(scan.confirmedNoGap, true);
-            await ops.writeGap(opsDeps, { checkpointRepo: repo, scan });
+            await ops.writeGap(txReposOf(repo), { sessionId: noGap.sessionId, scan });
             assert.equal(counters.hasCheckpoint, 0, "空 gap 一次复核都不该发");
         }
 
@@ -166,7 +182,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             const ops = new BackfillBaselineOps();
             const scan = await ops.scanGap(opsDeps, );
             assert.equal(scan.gapMessageIds.length, allGap.ids.length);
-            await ops.writeGap(opsDeps, { checkpointRepo: repo, scan });
+            await ops.writeGap(txReposOf(repo), { sessionId: allGap.sessionId, scan });
             assert.equal(counters.hasCheckpoint, 1, "全 gap 只需复核到第一条就停");
         }
     });
@@ -190,7 +206,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             const ops = new BackfillBaselineOps();
             const scan = await ops.scanGap(opsDeps, );
             assert.equal(scan.gapMessageIds.length, 3, "两条会话的 gap 必须都是 3");
-            await ops.writeGap(opsDeps, { checkpointRepo: repo, scan });
+            await ops.writeGap(txReposOf(repo), { sessionId: seeded.sessionId, scan });
             return counters.hasCheckpoint;
         };
 
@@ -252,7 +268,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             const scan = await ops.scanGap(opsDeps, );
             assert.deepEqual(scan.gapMessageIds, [], "无空窗 ⇒ 不补任何消息");
             assert.equal(scan.confirmedNoGap, true);
-            await ops.writeGap(opsDeps, { checkpointRepo: new SqliteMessageCheckpointRepository(conn), scan });
+            await ops.writeGap(txReposOf(new SqliteMessageCheckpointRepository(conn)), { sessionId: tail.sessionId, scan });
             assert.deepEqual(await checkpointIds(conn, tail.sessionId), before);
         }
 

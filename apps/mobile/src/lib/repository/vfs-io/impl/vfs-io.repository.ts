@@ -13,7 +13,7 @@ import {Encoding, Path} from '@novel-master/core/common';
 import {type VfsImportFormat, type VfsImportOutcome} from '@novel-master/core/service/vfs';
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {CoreServices} from '@novel-master/core/registry';
-import type {VfsIoPort} from '@novel-master/core/service/vfs';
+import type {VfsIoPort as CoreVfsIoPort} from '@novel-master/core/service/vfs';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {Services} from '@/lib/service/registry';
 import type {DocumentIoPort, PickAndReadOptions} from '../../document-io/port/document-io.port';
@@ -99,7 +99,7 @@ export function assertCharacterCardFileName(name: string | null | undefined): Re
 /** vfsIoRepo 行的仓储类：依赖经取值属性现取（核心行 vfsIo 与登记行 documentIoRepo / fileIoRepo），仓储不自己取 runtime。 */
 export class VfsIoRepository implements VfsIoPort {
     /** core VFS IO 服务（核心行 vfsIo；构造参数整改后行体拍平成缓存实例，服务无内存状态，与原每次现造同语义）。 */
-    private get vfsIo(): VfsIoPort {
+    private get vfsIo(): CoreVfsIoPort {
         return CoreServices.get('vfsIo');
     }
 

@@ -126,7 +126,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             // fork 链 VFS 段直调（copyTree 的 workplace 前缀接线由 fork-copy-parity
             // T-F2 端到端锁定；本用例锁 prepareTarget 内部的验 blob / seedUnderPrefix
             // 前缀收窄——meta 不播种 revision 行）。
-            const copied = await VfsTreeCopy.copyTree({ repo: db.entryRepo, from: { pathPrefix: SessionFiles.workplaceRoot(pid, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(pid, tgtSid) }, contentStore: db.contentStore });
+            const copied = await repos.execute(async (tx) => new VfsTreeCopy().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(pid, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(pid, tgtSid) } }));
             if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
             await repos.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid })));
 
@@ -181,7 +181,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             await db.createSession(pid, srcSid);
             await db.writeWorkplaceFile(pid, srcSid, "story/a.md", "body");
 
-            const copied = await VfsTreeCopy.copyTree({ repo: db.entryRepo, from: { pathPrefix: SessionFiles.workplaceRoot(pid, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(pid, tgtSid) }, contentStore: db.contentStore });
+            const copied = await repos.execute(async (tx) => new VfsTreeCopy().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(pid, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(pid, tgtSid) } }));
             if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
             await repos.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid })));
 

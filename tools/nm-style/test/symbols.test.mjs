@@ -9,7 +9,8 @@ import { buildSymbolIndex, isProductionPath } from "../dist/lib/symbols.js";
 
 const unit = (file, text) => ({ file, text });
 // seamCalls：api/装配面 call 消费单列（对象装配拍板「api 面装配接缝」豁免用），契约扩展后期望工厂带上恒 0 位。
-const refs = (prodCalls, prodRefs, testCalls, testRefs) => ({ prodCalls, prodRefs, testCalls, testRefs, seamCalls: 0 });
+// apiUses：core api 编排树消费单列（driver-system 拆层拍板「api 编排消费」救援用），同款恒 0 位。
+const refs = (prodCalls, prodRefs, testCalls, testRefs) => ({ prodCalls, prodRefs, testCalls, testRefs, seamCalls: 0, apiUses: 0 });
 
 test("T-SI1 八值 form 收集矩阵：嵌套函数与全部容器成员一表全收", () => {
   const index = buildSymbolIndex([
@@ -257,8 +258,9 @@ alpha();
     );
     const [alpha] = index.find("alpha", null);
     // named(1) + as 别名(1) + namespace import(1) = 3 个生产调用点；测试文件进 test 桶；core/api 不进 prod 桶——
-    // 但 reexport.ts 的 call 形态消费单列 seamCalls（api 面装配接缝，对象装配拍板），new 注册位不计。
-    assert.deepEqual(index.globalRefs(alpha), { prodCalls: 3, prodRefs: 0, testCalls: 1, testRefs: 0, seamCalls: 1 });
+    // 但 reexport.ts 的 call 形态消费单列 seamCalls（api 面装配接缝，对象装配拍板），new 注册位不计；
+    // reexport.ts 也在 core api 编排树内（非出口树），同一调用按 api 编排消费口径并行计 apiUses。
+    assert.deepEqual(index.globalRefs(alpha), { prodCalls: 3, prodRefs: 0, testCalls: 1, testRefs: 0, seamCalls: 1, apiUses: 1 });
     const [ping] = index.find("ping", "Store");
     assert.deepEqual(index.globalRefs(ping), refs(2, 0, 0, 0)); // b.ts 直链 + d.ts namespace 链
     const [store] = index.find("Store", null);

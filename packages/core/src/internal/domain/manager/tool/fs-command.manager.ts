@@ -104,7 +104,7 @@ export const FsCommandOps = {
                 return Result.ok({ ok: true as const });
             }
             case "mv": {
-                const moved = await CoreInternal.get("vfsMove").move(vfs, parsed.from, parsed.to);
+                const moved = await CoreInternal.get("vfsMove").movePath(vfs, parsed.from, parsed.to);
                 if (!moved.ok) return Result.err(moved.error);
                 return Result.ok({ ok: true as const });
             }

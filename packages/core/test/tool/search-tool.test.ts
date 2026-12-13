@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
 
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  SEARCH_TOOL_NAME, searchTool  } from "../../src/internal/domain/manager/tool/search/search-tool.manager.js";
@@ -46,13 +47,17 @@ function fakeStores(): { secretStore: SecretStore } {
             return Result.ok(undefined);
         },
     };
-    // manager 经取值属性取 kkv 登记行（对象装配拍板②）。本文件只消费 kkv 行，经
-    // bindCoreInternal 挂最小取件引擎（CoreServices 全表装配走打包别名解析，本环境
-    // node:test 直连不可达——package-exports-t0 / rename-mcp-server 同款环境性失败）。
+    // manager 经取值属性取 kkv / toolRegistry 登记行（对象装配拍板②）。本文件消费 kkv 行
+    // （假件）与 toolRegistry 行（makeRunner 经 mountToolRegistry 挂进 CoreServices 的一代，
+    // ensure 补注册与 ToolRunner 整表准入都读它）：toolRegistry 行经 getInternalRow 直读
+    // CoreServices 转发（不绕回本守卫），其余行误取即抛。经 bindCoreInternal 挂最小取件
+    // 引擎（CoreServices 全表装配走打包别名解析，本环境 node:test 直连不可达——
+    // package-exports-t0 / rename-mcp-server 同款环境性失败）。
     bindCoreInternal({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
-            if (name !== "kkv") throw new Error(`search-tool.test 只装 kkv 行，误取：${String(name)}`);
-            return kkv as CoreSet["kkv"];
+            if (name === "kkv") return kkv as CoreSet["kkv"];
+            if (name === "toolRegistry") return getInternalRow("toolRegistry");
+            throw new Error(`search-tool.test 只装 kkv / toolRegistry 行，误取：${String(name)}`);
         },
     });
     const secretStore: SecretStore = {

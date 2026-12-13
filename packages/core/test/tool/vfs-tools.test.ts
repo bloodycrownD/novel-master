@@ -114,7 +114,7 @@ describe("Builtin file tools V2 (unit)", () => {
         //（messageKey 保留 VFS_INVALID_PATH，模型可见「path must start with /」）。
         const rejected = await runner.call("write", { path: "drafts/a.md", content: "hi" }, ctx);
         assert.ok(!rejected.ok && rejected.error.messageKey === "VFS_INVALID_PATH");
-        const result = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const result = unwrap(await runner.call<{ version: number }>("write",
             { path: "/drafts/a.md", content: "hi" },
             ctx,
         ));
@@ -237,7 +237,7 @@ describe("Builtin file tools V2 (unit)", () => {
         BuiltinTools.ensure();
         const runner = new ToolRunner();
 
-        const result = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const result = unwrap(await runner.call<{ version: number }>("write",
             { path: "/e/f/g/a.md", content: "new" },
             ctx,
         ));
@@ -272,7 +272,7 @@ describe("Builtin file tools V2 (unit)", () => {
         const runner = new ToolRunner();
 
         // write 主流程不受探测失败影响，但补规则被保守跳过
-        const result = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const result = unwrap(await runner.call<{ version: number }>("write",
             { path: "/p/q/a.md", content: "hi" },
             ctx,
         ));
@@ -295,18 +295,18 @@ describe("Builtin file tools V2 (integration)", () => {
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        const written = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const written = unwrap(await runner.call<{ version: number }>("write",
             { path: "/t.txt", content: "hello world" },
             baseCtx,
         ));
 
-        const edited = unwrap(await runner.call<{ version: number; replacements: number }>(registry, "edit",
+        const edited = unwrap(await runner.call<{ version: number; replacements: number }>("edit",
             { path: "/t.txt", oldString: "world", newString: "there" },
             baseCtx,
         ));
         assert.equal(edited.replacements, 1);
 
-        const read = unwrap(await runner.call<{ content: string; version: number }>(registry, "read",
+        const read = unwrap(await runner.call<{ content: string; version: number }>("read",
             { path: "/t.txt" },
             baseCtx,
         ));
@@ -325,15 +325,15 @@ describe("Builtin file tools V2 (integration)", () => {
         BuiltinTools.ensure();
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
-        const read = async () => unwrap(await runner.call<{ content: string }>(registry, "read", { path: "/t.txt" }, baseCtx)).content;
+        const read = async () => unwrap(await runner.call<{ content: string }>("read", { path: "/t.txt" }, baseCtx)).content;
 
         unwrap(await runner.call("write", { path: "/t.txt", content: "alpha beta gamma" }, baseCtx));
 
-        const emptied = unwrap(await runner.call<{ replacements: number }>(registry, "edit", { path: "/t.txt", oldString: "beta", newString: "" }, baseCtx));
+        const emptied = unwrap(await runner.call<{ replacements: number }>("edit", { path: "/t.txt", oldString: "beta", newString: "" }, baseCtx));
         assert.equal(emptied.replacements, 1);
         assert.equal(await read(), "alpha  gamma");
 
-        const omitted = unwrap(await runner.call<{ replacements: number }>(registry, "edit", { path: "/t.txt", oldString: " gamma" }, baseCtx));
+        const omitted = unwrap(await runner.call<{ replacements: number }>("edit", { path: "/t.txt", oldString: " gamma" }, baseCtx));
         assert.equal(omitted.replacements, 1);
         assert.equal(await read(), "alpha ");
     });
@@ -351,7 +351,7 @@ describe("Builtin file tools V2 (integration)", () => {
 
         unwrap(await runner.call("write", { path: "/t.txt", content: "v1" }, baseCtx));
         unwrap(await runner.call("write", { path: "/t.txt", content: "v2" }, baseCtx));
-        const read = unwrap(await runner.call<{ content: string }>(registry, "read",
+        const read = unwrap(await runner.call<{ content: string }>("read",
             { path: "/t.txt" },
             baseCtx,
         ));
@@ -371,7 +371,7 @@ describe("Builtin file tools V2 (integration)", () => {
 
         unwrap(await runner.call("write", { path: "/t.txt", content: "v1" }, baseCtx));
         // 旧调用方（或 LLM 顺手）多传的 options 字段被 schema 剥离，不报错、不启校验。
-        const second = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const second = unwrap(await runner.call<{ version: number }>("write",
             {
                 path: "/t.txt",
                 content: "v2",
@@ -380,7 +380,7 @@ describe("Builtin file tools V2 (integration)", () => {
             baseCtx,
         ));
 
-        const third = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const third = unwrap(await runner.call<{ version: number }>("write",
             { path: "/t.txt", content: "stale" },
             baseCtx,
         ));
@@ -407,17 +407,17 @@ describe("Builtin file tools V2 (integration)", () => {
             entries: Array<{ path: string; kind: string }>;
             total: number;
             truncated: boolean;
-        }>(registry, "fs", { action: "ls", path: `${root}/docs` }, baseCtx));
+        }>("fs", { action: "ls", path: `${root}/docs` }, baseCtx));
         const paths = listed.entries.map((e) => e.path).sort();
         assert.deepEqual(paths, [`${root}/docs/a.md`, `${root}/docs/b.txt`].sort());
 
-        const md = unwrap(await runner.call<{ paths: string[] }>(registry, "glob",
+        const md = unwrap(await runner.call<{ paths: string[] }>("glob",
             { pattern: "**/*.md", options: { cwd: root } },
             baseCtx,
         ));
         assert.deepEqual(md.paths, [`${root}/docs/a.md`]);
 
-        const hits = unwrap(await runner.call<{ matches: any[] }>(registry, "grep",
+        const hits = unwrap(await runner.call<{ matches: any[] }>("grep",
             { pattern: "#", options: { pathPrefix: root } },
             baseCtx,
         ));
@@ -439,7 +439,7 @@ describe("Builtin file tools V2 (integration)", () => {
         unwrap(await runner.call("fs", { action: "mkdir", path: "/agent-dir" }, baseCtx));
         const listed = unwrap(await runner.call<{
             entries: Array<{ path: string; kind: string }>;
-        }>(registry, "fs", { action: "ls", path: "/" }, baseCtx));
+        }>("fs", { action: "ls", path: "/" }, baseCtx));
         assert.ok(
             listed.entries.some((e) => e.path === "/agent-dir" && e.kind === "directory"),
         );
@@ -560,7 +560,7 @@ describe("Builtin file tools V2 (integration)", () => {
             returnedLines: number;
             nextOffset?: number;
             totalLines: number;
-        }>(registry, "read", { path: "/big.txt" }, baseCtx));
+        }>("read", { path: "/big.txt" }, baseCtx));
 
         assert.equal(read.totalLines, 5000);
         assert.equal(read.returnedLines, TOOL_OUTPUT_MAX_LINES);
@@ -617,7 +617,7 @@ describe("Builtin file tools V2 (integration)", () => {
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        const read = unwrap(await runner.call<{ content: string; truncated: boolean }>(registry, "read",
+        const read = unwrap(await runner.call<{ content: string; truncated: boolean }>("read",
             { path: "/long.txt" },
             baseCtx,
         ));
@@ -649,7 +649,7 @@ describe("Builtin file tools V2 (integration)", () => {
             nextOffset?: number;
             returnedLines: number;
             totalLines: number;
-        }>(registry, "read", { path: "/long-oneline.txt" }, baseCtx));
+        }>("read", { path: "/long-oneline.txt" }, baseCtx));
 
         assert.equal(read.totalLines, 1);
         assert.equal(read.returnedLines, 1);
@@ -695,7 +695,7 @@ describe("Builtin file tools V2 (integration)", () => {
             nextOffset?: number;
             returnedLines: number;
             totalLines: number;
-        }>(registry, "read", { path: "/multi-big.txt" }, baseCtx));
+        }>("read", { path: "/multi-big.txt" }, baseCtx));
 
         assert.equal(read.totalLines, 11);
         assert.equal(read.truncated, true);
@@ -710,14 +710,14 @@ describe("Builtin file tools V2 (integration)", () => {
         // 不是同一行——重读被截行会因预算不变再次截断，死循环）。
         assert.equal(read.nextOffset, 6);
         // 续读一：第 6-9 行完整 + 第 10 行('c' 100KB 单行)截断前缀。
-        const next = unwrap(await runner.call<{ content: string; nextOffset?: number }>(registry, "read",
+        const next = unwrap(await runner.call<{ content: string; nextOffset?: number }>("read",
             { path: "/multi-big.txt", offset: 6 },
             baseCtx,
         ));
         assert.ok(next.content.startsWith("bbbb"));
         assert.ok(next.content.endsWith("c"));
         // 续读二：跳过被截的 'c' 行，从第 11 行 'd' 起（预算重置可整行读出）。
-        const final = unwrap(await runner.call<{ content: string }>(registry, "read",
+        const final = unwrap(await runner.call<{ content: string }>("read",
             { path: "/multi-big.txt", offset: 11 },
             baseCtx,
         ));
@@ -743,7 +743,7 @@ describe("Builtin file tools V2 (integration)", () => {
             returnedLines: number;
             totalLines: number;
             lastLineTruncated?: boolean;
-        }>(registry, "read", { path: "/normal.txt" }, baseCtx));
+        }>("read", { path: "/normal.txt" }, baseCtx));
 
         // 全量返回：content 与原文一致、无任何截断标记（与旧行为快照一致）。
         assert.equal(read.content, content);
@@ -771,7 +771,7 @@ describe("Builtin file tools V2 (integration)", () => {
             returnedLines: number;
             nextOffset?: number;
             lastLineTruncated?: boolean;
-        }>(registry, "read", { path: "/big-t-r2.txt" }, baseCtx));
+        }>("read", { path: "/big-t-r2.txt" }, baseCtx));
 
         assert.equal(read.returnedLines, TOOL_OUTPUT_MAX_LINES);
         assert.equal(read.truncated, true);
@@ -794,7 +794,7 @@ describe("Builtin file tools V2 (integration)", () => {
         const runner = new ToolRunner();
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        const grep = unwrap(await runner.call<{ total: number; truncated: boolean; matches: unknown[] }>(registry, "grep",
+        const grep = unwrap(await runner.call<{ total: number; truncated: boolean; matches: unknown[] }>("grep",
             { pattern: "needle" },
             baseCtx,
         ));
@@ -802,7 +802,7 @@ describe("Builtin file tools V2 (integration)", () => {
         assert.equal(grep.truncated, true);
         assert.equal(grep.matches.length, TOOL_OUTPUT_MAX_MATCHES);
 
-        const glob = unwrap(await runner.call<{ total: number; truncated: boolean; paths: string[] }>(registry, "glob",
+        const glob = unwrap(await runner.call<{ total: number; truncated: boolean; paths: string[] }>("glob",
             { pattern: "**/m-*.txt" },
             baseCtx,
         ));
@@ -886,11 +886,11 @@ describe("Builtin file tools V2 (integration)", () => {
             truncated: boolean;
             lastLineTruncated?: boolean;
             nextOffset?: number;
-        }>(registry, "read", { path: rec.savedPath!, limit: 150 }, baseCtx));
+        }>("read", { path: rec.savedPath!, limit: 150 }, baseCtx));
         assert.equal(page1.truncated, true);
         assert.equal(page1.lastLineTruncated, undefined);
         assert.equal(page1.nextOffset, 151);
-        const page2 = unwrap(await runner.call<{ content: string; truncated: boolean }>(registry, "read",
+        const page2 = unwrap(await runner.call<{ content: string; truncated: boolean }>("read",
             { path: rec.savedPath!, offset: 151, limit: 150 },
             baseCtx,
         ));
@@ -979,7 +979,7 @@ describe("Builtin file tools V2 (integration)", () => {
         assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f/g`)), undefined);
 
         // 编辑：经工具 write 同一路径，内容更新但祖先目录仍无规则行
-        const edited = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const edited = unwrap(await runner.call<{ version: number }>("write",
             { path: `${root}/e/f/g/a.md`, content: "v2" },
             baseCtx,
         ));
@@ -1027,7 +1027,7 @@ describe("Builtin file tools V2 (integration)", () => {
             workplace: brokenWorkplace,
         };
 
-        const written = unwrap(await runner.call<{ version: number }>(registry, "write",
+        const written = unwrap(await runner.call<{ version: number }>("write",
             { path: `${root}/boom/x/a.md`, content: "hi" },
             baseCtx,
         ));

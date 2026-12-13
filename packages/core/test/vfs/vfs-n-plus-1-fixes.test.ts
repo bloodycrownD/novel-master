@@ -16,7 +16,8 @@ import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-count
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
+import {  outcomeOf, unwrap  } from "../helpers/result-unwrap.js";
 
 /** 带 SQL 计数的测试上下文：conn 是装饰过的，counter 和它一对一。 */
 type CountedCtx = Awaited<ReturnType<typeof openSqlCountingNovelMasterTestConnection>>;
@@ -94,10 +95,8 @@ describe("T-DEL2 deleteVfsPrefix 批量删", () => {
             await vfs.write(`${prefix}/f${i}.md`, `body-${i}`);
         }
 
-        const repo = new SqliteVfsEntryRepository(c.conn);
-
         c.counter.clear();
-        await VfsTreeCopy.deletePrefix(repo, prefix);
+        await getInternalRow("repos").execute(async (tx) => outcomeOf(await new VfsTreeCopy().deletePrefixInTransaction(tx, prefix)));
 
         const entryDeletes = c.counter.countBySubstring("DELETE FROM vfs_entry");
         assert.equal(
@@ -115,11 +114,10 @@ describe("T-DEL2 deleteVfsPrefix 批量删", () => {
     it("空 prefix（目录已空）不抛异常，静默返回", async () => {
         const c = getCtx();
         const project = await c.projects.create("p-del2-empty");
-        const repo = new SqliteVfsEntryRepository(c.conn);
 
         // 该 project 还没写过任何文件，prefix 下为空，不应抛 vfsNotFound。
         c.counter.clear();
-        await assert.doesNotReject(() => VfsTreeCopy.deletePrefix(repo, `/projects/${project.id}/workplace/none`));
+        await assert.doesNotReject(() => getInternalRow("repos").execute(async (tx) => outcomeOf(await new VfsTreeCopy().deletePrefixInTransaction(tx, `/projects/${project.id}/workplace/none`))));
         // 空探测不应发 DELETE。
         assert.equal(c.counter.countBySubstring("DELETE FROM vfs_entry"), 0);
     });

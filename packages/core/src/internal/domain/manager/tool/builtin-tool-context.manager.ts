@@ -12,7 +12,7 @@ import type { MessageAttachment } from "@/api/model/chat/message-attachment.sche
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";

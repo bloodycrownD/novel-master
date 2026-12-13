@@ -11,7 +11,6 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Random } from "@/api/common/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
@@ -85,7 +84,7 @@ export class ProviderManager {
 
         // S-1：secretStore.set → providers.insert 这条跨资源写链走 CoordinatedWrite。
         // 中间步骤失败时逆序补偿：先删 provider 行，再删 secret，避免留半套凭据。
-        const write = new CoordinatedWrite();
+        const write = CoreInternal.get("coordinatedWrite")();
         if (input.apiKey) {
             const ref = secretRef!;
             write.register({
@@ -161,7 +160,7 @@ export class ProviderManager {
 
         // S-1：secretStore 写 → providers.update 走 CoordinatedWrite。
         // secret 回滚靠上面捕获的原始明文；providers 回滚靠 update 回原始行。
-        const write = new CoordinatedWrite();
+        const write = CoreInternal.get("coordinatedWrite")();
         if (secretOp !== "noop") {
             write.register({
                 name: "write-secret",
@@ -236,7 +235,7 @@ export class ProviderManager {
         // ⚠️⚠️ 改动任一调用方（新增第三个端、或调整上述顺序）**必须**同步复核另外
         // 两端，否则软指针悬空会静默复发。
 
-        const write = new CoordinatedWrite();
+        const write = CoreInternal.get("coordinatedWrite")();
         write.register({
             name: "delete-suggestions",
             execute: async () => {

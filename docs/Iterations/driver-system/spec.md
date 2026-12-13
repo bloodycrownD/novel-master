@@ -88,6 +88,7 @@ apps/mobile/src/lib/driver/transport/        手机端的网络传输实现（�
 | `EncodingHandle`、`CloudSyncConfigInput` | 全仓零消费与模型类型，从驱动出口删掉；后者照旧从 `api/model/cloud-sync` 走 |
 | `cloudSyncStorage` 登记行 | 退役；两端改成 `ObjectStorageRegistry.register`，驱动的形状就是现在那条行的 `createStorage` 与 `probeStorage` 两个成员 |
 | `BaseSqliteSecretStore`、`SkspNodeFactory`、`SkspRowBinary` | 出驱动出口，进 `api/driver/driver-kit/` |
+| `AesGcm`（`internal/domain/manager/sksp/aes-gcm.manager.ts`） | 进 `api/driver/driver-kit/`（`sksp-crypto.ts`），只经 `sksp-node` 子路径暴露；2026-12-14 收口时归位 driver-kit |
 | `TdbcOpen` | 见 A.5 第 3 条 |
 
 ### A.4 守卫

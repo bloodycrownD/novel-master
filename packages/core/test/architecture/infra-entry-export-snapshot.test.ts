@@ -44,7 +44,9 @@ const PKG = JSON.parse(readFileSync(join(CORE_ROOT, "package.json"), "utf8")) as
  *   （驱动小包共用实现底座，不是对外接口），runtime 面由 public-subpath-allowlist 的
  *   driver/driver-kit/sksp-node 快照锁；
  * - `./driver/sksp`：BaseSqliteSecretStore 出口进 `driver/driver-kit/sksp`；端口/错误/登记表
- *   定义体逐字搬入入口文件，新增 SkspDriver / SkspErrorCode；
+ *   定义体逐字搬入入口文件，新增 SkspDriver / SkspErrorCode；EnvSecretStoreLike 随录
+ *   （端口真源自 api/model/sksp 归位到入口文件旁，定义体住入口文件即成入口导出——
+ *   core-set.port 的 skspEnv 条目与 sksp-startup 的 createEnvSecretStore 消费）；
  * - `./driver/tdbc`：AsyncMutex / TdbcBindings / TdbcOpen 出驱动出口（A.5-3，进
  *   `api/common`），SqlValue/Row/ExecuteResult/BatchResult/OpenOptions/TdbcConnection/
  *   TdbcDriver 定义体落入口文件，新增 TdbcErrorCode；
@@ -66,6 +68,7 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
         "TdbcRegistry",
     ],
     "./driver/sksp": [
+        "EnvSecretStoreLike",
         "SecretStore",
         "SkspCryptoStrategy",
         "SkspDriver",

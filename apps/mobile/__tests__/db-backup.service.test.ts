@@ -47,19 +47,6 @@ jest.mock('@novel-master/core/common', () => {
     };
 });
 
-// core 导入事务按相对路径 import 本模块（dump/restore/scrub 全走这里）：mock 掉
-// 同一 dist 文件，三段断言仍走本测试的 mock。
-jest.mock(
-    '../../../packages/core/dist/internal/domain/repo/provider/provider-table-snapshot.js',
-    () => ({
-        ProviderTableSnapshotIo: {
-            scrubInDatabase: (...args: unknown[]) => mockScrubInDatabase(...args),
-            dump: (...args: unknown[]) => mockDumpSnapshot(...args),
-            restore: (...args: unknown[]) => mockRestoreSnapshot(...args),
-        },
-    }),
-);
-
 jest.mock('@/lib/infra/db/connection', () => {
     const legacy = {
     checkpointMobileDatabase: (...args: unknown[]) => mockCheckpoint(...args),
@@ -130,6 +117,20 @@ describe('db-backup.service', () => {
     // （DatabaseBackupExport）在核心侧经 CoreInternal 取 conn——两端登记表都要有这一代连接。
     CoreServices.register('conn', liveConn as never);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentActivityTracker', {isActive: () => mockAgentActive()});
+    // 服务商三表备份读写口已随驱动整改归位 manager/db-backup（ProviderTableBackupManager，
+    // 零参托管单例行）。核心侧 manager 每次调用经 CoreInternal.get('providerTableBackupManager')
+    // 取行（条目先于行缓存，登记假件即拦住全链路）：连接是调用时才知道的值、各方法首参收——
+    // dump(conn) / restore(conn, 快照) / scrubInDatabase(conn, 路径, 'export_db')
+    // 三段断言期望值原样保住。
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register(
+        'providerTableBackupManager',
+        {
+            dump: async (conn: unknown) => mockDumpSnapshot(conn),
+            restore: async (conn: unknown, snapshot: unknown) => mockRestoreSnapshot(conn, snapshot),
+            scrubInDatabase: async (conn: unknown, attachPath: unknown, alias: unknown) =>
+                mockScrubInDatabase(conn, attachPath, alias),
+        },
+    );
     const backup = Services.get('dbBackup');
     const onRebootstrap = jest.fn();
     /** bytes 导入临时文件的内存镜像（writeStream 落盘的 ascii 串）。 */

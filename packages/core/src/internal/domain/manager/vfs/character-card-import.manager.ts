@@ -4,12 +4,8 @@
  * @module domain/manager/vfs/character-card-import
  */
 
-import {LiveHeadRevisionSeeder} from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
-import {VfsTreeCopy} from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {Maintenance} from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import {SqliteVfsEntryRepository} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {SqliteVfsRevisionRepository} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {SqliteVfsContentStore} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type {MdTree} from "@/internal/domain/model/character-card/character-card.js";
 import {CharacterCardToMdTree} from "@/internal/domain/component/character-card/character-card-to-md-tree.js";
 import {
@@ -35,10 +31,8 @@ import {
 import {SqliteSessionKkvRepository} from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import {SessionPromptCaches} from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk.js";
-import {ImportDirRuleEnsurer} from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import {VfsImportMetrics} from "@/internal/domain/manager/vfs/vfs-import-metrics.manager.js";
 import type {VfsIoTestHook} from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
-import {SqliteWorkplaceRepository} from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {ImportFailure} from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import {LogFactory} from "@/api/common/log/logger.js";
 
@@ -158,7 +152,7 @@ export class CharacterCardImportManager {
         const outcome = await this.repos.execute(async (tx) => {
             const repoTx = tx.get(SqliteVfsEntryRepository);
             this.testHook?.onBeforeDeletePrefix?.();
-            await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
+            await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
             if (directoryPath !== "/") {
                 // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
                 const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, `${directoryPath}/__vfs_card_placeholder`);
@@ -208,13 +202,8 @@ export class CharacterCardImportManager {
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
             let shardViaFastPath = false;
             const outcome = await this.repos.execute(async (tx) => {
-                const repoTx = tx.get(SqliteVfsEntryRepository);
-                const revisionTx = tx.get(SqliteVfsRevisionRepository);
                 if (!slowShard) {
-                    const fast = await LiveHeadRevisionSeeder.insertFreshFilesBatch({
-                        entryRepo: repoTx,
-                        revisionRepo: revisionTx,
-                        contentStore: tx.get(SqliteVfsContentStore),
+                    const fast = await CoreInternal.get("liveHeadRevisionSeeder").insertFreshFilesBatchInTransaction(tx, {
                         targetDir: directoryPath,
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                         source: "import",
@@ -239,7 +228,7 @@ export class CharacterCardImportManager {
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
                     const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, logical);
                     if (!ensured.ok) return { kind: "failed", error: ensured.error };
-                    await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
+                    await CoreInternal.get("liveHeadRevisionSeeder").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
                 }
                 return { kind: "completed", value: undefined };
             });
@@ -247,7 +236,7 @@ export class CharacterCardImportManager {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态，跑在**独立事务**里；
                 // 半途版本行的回收交 version-cleanup。
                 const compensated = await this.repos.execute(async (tx) => {
-                    await VfsTreeCopy.deletePrefix(tx.get(SqliteVfsEntryRepository), directoryPath);
+                    await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
                     return { kind: "completed", value: undefined };
                 });
                 if (compensated.kind === "failed") {
@@ -273,13 +262,10 @@ export class CharacterCardImportManager {
         // 段 R（独立短事务）：补目录规则默认行 —— 必须**晚于全部片提交**
         // （目录全集靠 `listDirectoryPathsUnderPrefix` 在调用时现扫）。
         const dirRules = await this.repos.execute(async (tx) => {
-            await ImportDirRuleEnsurer.ensure({
-                vfsRepo: tx.get(SqliteVfsEntryRepository),
-                // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会撞
-                // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-                workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : tx.get(SqliteWorkplaceRepository),
-                directoryPath,
-            });
+            // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会撞
+            // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。仓储在
+            // importDirRuleEnsurer 行的体内经取件口取。
+            await CoreInternal.get("importDirRuleEnsurer").ensureInTransaction(tx, { directoryPath });
             return { kind: "completed", value: undefined };
         });
         if (dirRules.kind === "failed") {

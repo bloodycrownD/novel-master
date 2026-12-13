@@ -27,13 +27,10 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import type { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
@@ -49,6 +46,9 @@ export class ProjectManager {
 
     /** 树拷贝（内部行 vfsTreeCopy，取件口参数化）。 */
     private get vfsTreeCopy(): VfsTreeCopy { return CoreInternal.get("vfsTreeCopy"); }
+
+    /** live head revision 播种（内部行 liveHeadRevisionSeeder，取件口参数化）。 */
+    private get liveHeadRevisionSeeder(): LiveHeadRevisionSeeder { return CoreInternal.get("liveHeadRevisionSeeder"); }
 
     /** 复制中的项目 id（进程内防重锁槽）：同一项目在途再复制返回 PROJECT_BUSY_COPYING，事务结束（成败都算）移出。 */
     private readonly copyingIds = new Set<string>();
@@ -135,8 +135,6 @@ export class ProjectManager {
             // 期间不可用，那是死锁不是报错）；成败收口经 Outcome.toResult。
             return Outcome.toResult(await this.repos.execute(async (tx) => {
                 const projects = tx.get(SqliteProjectRepository);
-                const vfs = tx.get(SqliteVfsEntryRepository);
-                const revisions = tx.get(SqliteVfsRevisionRepository);
                 const now = Date.now();
                 // 副本名去重：依次尝试「原名 (copy)」「原名 (copy) 2」…，取第一个未被占用的。
                 const taken = new Set((await projects.list()).map((p) => p.name));
@@ -161,12 +159,11 @@ export class ProjectManager {
                 if (!dirs.ok) return { kind: "failed", error: dirs.error };
                 // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
                 //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
-                const contentStore = tx.get(SqliteVfsContentStore);
                 await this.vfsTreeCopy.copyTreeInTransaction(tx, { from: { pathPrefix: VfsRoots.projectWorkplace(project.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) } });
                 await this.vfsTreeCopy.copyTreeInTransaction(tx, { from: { pathPrefix: VfsRoots.projectMeta(project.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) } });
                 await tx.get(SqliteSkillRegisterRepository).copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
-                await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectWorkplace(copy.id), contentStore, source: "system" });
-                await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectMeta(copy.id), contentStore, source: "system" });
+                await this.liveHeadRevisionSeeder.seedUnderPrefixInTransaction(tx, { pathPrefix: VfsRoots.projectWorkplace(copy.id), source: "system" });
+                await this.liveHeadRevisionSeeder.seedUnderPrefixInTransaction(tx, { pathPrefix: VfsRoots.projectMeta(copy.id), source: "system" });
                 return { kind: "completed", value: copy };
             }));
         } finally {

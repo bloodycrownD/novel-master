@@ -63,6 +63,8 @@ export interface GlobalRefs {
     testRefs: number;
     /** api/装配面（packages 各包 src 下被生产口径排除的单元）里的 call 形态消费数：引用面口径外真实发生的装配调用（new 注册不计），供「api 面装配接缝」豁免。 */
     seamCalls: number;
+    /** core api 编排树（api/service、api/registry 等，api/driver 出口树除外）里的 call+ref 消费数：driver-system 拆层拍板（编排服务住 api/service、纯判定件住 internal/component）下编排对 internal 符号的引用是真实运行时消费——不进 prod/test 分桶（不制造单点内联），只供 DEAD 判定辨存活。 */
+    apiUses: number;
 }
 
 export interface SymbolUnit {
@@ -98,6 +100,15 @@ export function isProductionPath(rel: string): boolean {
     if (isTestPath(rel)) return false;
     if (rel.startsWith("packages/core/src/api/")) return false;
     return /^packages\/[^/]+\/src\//.test(rel) || /^apps\/[^/]+\/src\//.test(rel) || /^apps\/desktop\/(renderer|shared|src)\//.test(rel);
+}
+
+/**
+ * core api 编排树单元：api/service、api/registry 等对 internal 的消费按 driver-system 拆层拍板
+ * （编排住 api/service、纯判定件住 internal/component）计 apiUses。api/driver 出口树不在内——
+ * 出口文件的转出装配位不算消费（spec A.1「出口文件转出」拍板，另有出口树引用判定管）。
+ */
+function isCoreApiOrchestrationUnit(rel: string): boolean {
+    return rel.startsWith("packages/core/src/api/") && !rel.startsWith("packages/core/src/api/driver/");
 }
 
 // ---------- 内部结构 ----------
@@ -677,7 +688,7 @@ function globalRefsOf(index: IndexCtx, symbol: SymbolInfo): GlobalRefs {
     // 编程护栏（assert 通道）：symbol 必来自本索引 defs（index.symbols / binding.member 同源），此分支不可达。
     const def = defBySymbol.get(symbol);
     assertInvariant(def != null, "nm-style: symbol 不属于本索引");
-    const refs: GlobalRefs = { prodCalls: 0, prodRefs: 0, testCalls: 0, testRefs: 0, seamCalls: 0 };
+    const refs: GlobalRefs = { prodCalls: 0, prodRefs: 0, testCalls: 0, testRefs: 0, seamCalls: 0, apiUses: 0 };
     // 定义文件恒参与（同文件用法是真实消费，旧 fake-exports 的 localCalls 语义）；桶：test 文件进 test，其余（含非 prod/test 路径的定义文件）进 prod。
     if (def.info.container == null) {
         const name = def.info.name;
@@ -694,6 +705,19 @@ function globalRefsOf(index: IndexCtx, symbol: SymbolInfo): GlobalRefs {
                         if (u.validBindingNodes.has(occ.node)) continue;
                         if (def.body != null && isInside(occ.node, def.body)) continue;
                         refs.seamCalls += 1;
+                    }
+                }
+                // core api 编排树（api/driver 出口树除外——出口转出是另一拍板形态，装配位不算消费）：
+                // 编排服务对 internal 符号的引用（成员访问的容器名 ref 也在内）是真实运行时消费，
+                // 单列 apiUses，不进 prod/test 分桶。
+                if (!u.isTest && isCoreApiOrchestrationUnit(u.file) && u.importedNames.has(name)) {
+                    for (const occ of u.occurrences) {
+                        if (occ.name !== name) continue;
+                        if (u.validBindingNodes.has(occ.node)) continue;
+                        if (def.body != null && isInside(occ.node, def.body)) continue;
+                        // new 注册位（行体 new 类）是登记不是消费（与 seamCalls 同款语义），不计。
+                        if (ts.isNewExpression(occ.node.parent) && occ.node.parent.expression === occ.node) continue;
+                        refs.apiUses += 1;
                     }
                 }
                 continue; // 非生产/非测试路径不参与引用面
@@ -720,7 +744,19 @@ function globalRefsOf(index: IndexCtx, symbol: SymbolInfo): GlobalRefs {
     if (container == null) return refs;
     for (const u of unitData) {
         const isDefining = u === def.unit;
-        if (!isDefining && !u.isProd && !u.isTest) continue;
+        if (!isDefining && !u.isProd && !u.isTest) {
+            // core api 编排树（出口树除外）对成员的消费按同一归因口径单列 apiUses（顶层分支同源）。
+            if (!u.isTest && isCoreApiOrchestrationUnit(u.file)) {
+                memberSitesIn(u, (site) => {
+                    if (site.member !== def.info.name) return;
+                    if (ts.isIdentifier(site.node.expression) && u.namespaceLocals.has(site.node.expression.text)) return;
+                    if (def.info.isPrivate) return; // private 面是同文件口径，api 单元不在其内
+                    const targets = resolveReceiver(u, site.node.expression, containersByName);
+                    if (targets == null || targets.includes(container)) refs.apiUses += 1;
+                });
+            }
+            continue;
+        }
         memberSitesIn(u, (site) => {
             if (site.member !== def.info.name) return;
             if (ts.isIdentifier(site.node.expression) && u.namespaceLocals.has(site.node.expression.text)) return; // ns.X 走裸名层面

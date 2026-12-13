@@ -275,7 +275,7 @@ describe("T-RB3: 截断点与墓碑语义", () => {
         // （参数是事务取件口）——各包一条事务，与原两段各自独立事务的边界一致。
         const repos = getInternalRow("repos");
         const seeder = new ForkCopySeeder();
-        const copied = await VfsTreeCopy.copyTree({ repo: db.entryRepo, from: { pathPrefix: SessionFiles.workplaceRoot(projectId, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(projectId, tgtSid) }, contentStore: db.contentStore });
+        const copied = await repos.execute(async (tx) => new VfsTreeCopy().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(projectId, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(projectId, tgtSid) } }));
         if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
         const prepared = await repos.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId, sourceSessionId: srcSid, targetSessionId: tgtSid })));
         if (prepared.kind === "failed") throw prepared.error;

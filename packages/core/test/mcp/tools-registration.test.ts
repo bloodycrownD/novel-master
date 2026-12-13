@@ -128,10 +128,12 @@ describe("BuiltinTools.registerMcpTools", () => {
 
     it("工具结果是 JSON 时整理成多行返回，非 JSON 文本原样", async () => {
         const managerWith = (text: string): McpConnectionManager => ({ ...stubManager(), callTool: async () => Result.ok({ content: [{ type: "text", text }], isError: false }) });
+        // 调用通道在 run 时经 mcp 行现取（对象装配方案「测试」节）：两个假件各自装配完立刻调用，后注册的会覆盖前者。
         const json = makeTurn(mcpSnapshot("kb", ["query"]), managerWith('{"hits":[{"id":1798274923044444160,"title":"a"}]}')).registry.get("mcp__kb__query");
-        const plain = makeTurn(mcpSnapshot("kb", ["query"]), managerWith("第一行\n第二行 plain text")).registry.get("mcp__kb__query");
-        assert.ok(json != null && plain != null);
+        assert.ok(json != null);
         const jsonResult = await json.run({}, mockToolCtx);
+        const plain = makeTurn(mcpSnapshot("kb", ["query"]), managerWith("第一行\n第二行 plain text")).registry.get("mcp__kb__query");
+        assert.ok(plain != null);
         const plainResult = await plain.run({}, mockToolCtx);
         assert.ok(jsonResult.ok && plainResult.ok);
         assert.equal(jsonResult.value, '{\n  "hits": [\n    {\n      "id": 1798274923044444160,\n      "title": "a"\n    }\n  ]\n}');

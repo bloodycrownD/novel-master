@@ -8,13 +8,16 @@
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import { LogFactory } from "@/api/common/log/logger.js";
+import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
 import { KEY_CURRENT_AGENT_ID, KEY_CURRENT_MODEL_ID, KEY_CURRENT_PROJECT_ID, KEY_CURRENT_PROVIDER_ID, KEY_CURRENT_SESSION_ID, WORKSPACE_STATE_MODULE } from "@/internal/domain/model/kkv/workspace-state-keys.js";
 
 const MODULE = WORKSPACE_STATE_MODULE;
+
+const log = LogFactory.create("persistent-state.pointers");
 
 /** 工作区指针 SSoT：`invalidatesPromptTokens` 决定 set 后是否丢弃当前会话 API 占用。 */
 const STATE_KEYS = {
@@ -112,7 +115,20 @@ export class DefaultPersistentState implements PersistentState {
         if (!STATE_KEYS[name].invalidatesPromptTokens) return Result.ok(undefined);
         const sessionId = await this.getPointer("currentSessionId");
         if (!sessionId.ok) return Result.err(sessionId.error);
-        if (sessionId.value != null) await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, sessionId.value);
+        if (sessionId.value != null) {
+            // 失效双删（SessionApiPromptTokenEntry.invalidate 口径逐字内联——repo 不引
+            // repo:tokenizer 的读口，进程内热层经 manager 行 sessionApiPromptTokenCache 取，
+            // 类型经常驻行推断）：热层同步清；KKV 行删除失败吞错记 warn（失效是
+            // best-effort，残留行靠下一次 completed run 覆盖或会话删除整表清兜底）。
+            CoreInternal.get("sessionApiPromptTokenCache").invalidate(sessionId.value);
+            if (this.sessionKkv != null) {
+                try {
+                    await this.sessionKkv.delete(sessionId.value, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+                } catch (error) {
+                    log.warn(`KKV 删除失败（session=${sessionId.value}）`, { error });
+                }
+            }
+        }
         return Result.ok(undefined);
     }
 

@@ -14,7 +14,7 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/common/session-kkv.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 
 /** SQLite `session_kkv_entry` 端口适配器（行体 `sessionKkv: () => new SqliteSessionKkv()`）。 */
