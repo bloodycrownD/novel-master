@@ -177,7 +177,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
 export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）；仓储按 conn 现造收进 DefaultKkvService 类内取值属性（对象装配拍板②），行体只剩 new

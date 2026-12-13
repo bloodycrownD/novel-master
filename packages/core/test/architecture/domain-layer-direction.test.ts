@@ -307,7 +307,6 @@ function collectViolations(rootDir: string): { violations: Violation[]; dangling
 const MIGRATION_DEBT = new Map<string, string>([
     // —— 接口归位节点（2026-12-06）：搬移落位产生的结构债（清一项删一项）——
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
-    ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
     // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
     // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
@@ -334,19 +333,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     //    形态接口归位 repo/session-kkv/port 后，读侧消费方的类型 import 随落点改指 repo
     //    port，跨功能/向上引用为归位显形债（同族先例：上面「接口归位节点」各条）；
     //    解决需抽共用窄读口、契约类型落 model 或注入，暂记 ——
-    ["internal/domain/component/chat/attachment/render-dir-attach-tree.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 component:chat → repo：目录树渲染读会话 KKV 的类型 import 随 SessionKkvService 归位 repo port 改指，暂记"],
-    ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:persistent-state → repo:session-kkv：工作区状态指针读 SessionKkvService 类型随归位改指，暂记"],
-    ["internal/domain/repo/tokenizer/prompt-whole-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：全文缓存读 SessionKkvService 类型随归位改指，暂记"],
-    ["internal/domain/repo/tokenizer/seed-once-kkv.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：seed-once 前半段抽单源（prompt-whole-cache / token-chunk-cache 两条 seedFromKkv 逐行同构的前半段），SessionKkvService 类型参数随实现进新文件；与相邻两条同族同债，抽共用窄读口或注入时一并清偿，暂记"],
-    ["internal/domain/repo/tokenizer/session-api-prompt-token-store.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：session-api token 读口随归位改指（与上面 persistent-state → tokenizer 条同族），暂记"],
-    ["internal/domain/repo/tokenizer/token-chunk-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：块缓存读 SessionKkvService 类型随归位改指，暂记"],
-    ["internal/domain/model/compaction-conditions/compaction-condition-trigger.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 model → repo：SessionKkvService 归位 repo port（裁定三）后压缩条件触发器的类型 import 随落点改指（S1 随手改），暂记"],
     // —— service-rules（2026-12-10）：零件从 api/common 收回 internal 后，既有横边进入
     //    分层扫描面显形（原位置 api/ 不判层；方案 §1.4「随迁/原样保留」的边逐条落账，
     //    清偿挂拍板 3 主题合并或后续结构节点）——
-    ["internal/domain/component/agent/builtin-tool-probe.ts -> @/internal/domain/component/tool/tool-registry.js", "R2 跨主题：BuiltinToolProbe 随方案 §1.2 表 5 收 component/agent，探针名单读 tool-registry 的既有横边随迁显形（方案 §1.4「随迁」原样保留），暂记"],
-    ["internal/domain/component/agent/builtin-tool-probe.ts -> @/internal/domain/manager/tool/register-builtin-tools.manager.js", "向上引用 component:agent → manager：同上——方案 §1.4 明示「component→manager 的既有横边原样保留——本轮不重排 manager 内部结构，只消除公共层边」，暂记"],
-    ["internal/domain/component/agent/builtin-tool-probe.ts -> @/internal/domain/manager/tool/builtin-tool-context.manager.js", "向上引用 component:agent → manager：同上（type import），暂记"],
     ["internal/domain/component/chat/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
     ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：与上方 compile-smart-sort-rule 同族同债——SmartSortPattern 随方案 §1.2 表 23 收 component/smart-sort-rule 后既有横边显形，拍板3 主题合并调整时一并清偿，暂记"],
     ["internal/domain/component/zip/vfs-zip-validate.ts -> @/internal/domain/component/vfs/vfs-zip-path.js", "R2 跨主题：VfsZipPath 随方案 §1.2 表 28 收 component/vfs 后，zip 校验器的既有横边进入扫描面显形（zip 校验与 vfs 路径公式是既有同族边，同 attachment-xml-codec → user-vfs-action-xml 先例），主题合并调整时一并清偿，暂记"],

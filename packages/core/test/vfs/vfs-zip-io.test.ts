@@ -17,7 +17,6 @@ import type { WorkplaceDirRule } from "../../src/api/model/workplace/workplace-t
 import type { WorkplaceRepository } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  VfsZipValidate  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";
@@ -626,6 +625,7 @@ describe("VfsZipIoService", () => {
 
     it("T-IC2: 会话 workplace ZIP 导入后清空 rule_snapshot/file_cache 并失效 token cache", async () => {
         const ctx = getNovelMasterTestContext();
+        const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
         const project = unwrap(await ctx.projects.create(`P-tic2-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
@@ -652,6 +652,7 @@ describe("VfsZipIoService", () => {
 
     it("T-IC3: workplace 导入后 session KKV 与 token cache 均不动", async () => {
         const ctx = getNovelMasterTestContext();
+        const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
         const project = unwrap(await ctx.projects.create(`P-tic3z-${testIsolationSuffix()}`));
         // session 仅用来埋脏数据；导入走全局 workplace（非会话目标，三件套不触发）
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -674,6 +675,7 @@ describe("VfsZipIoService", () => {
 
     it("T-IC5: 两服务可构造且 sessionKkv 注入后导入对齐生效", async () => {
         const ctx = getNovelMasterTestContext();
+        const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
         const zipSvc = new VfsZipIoManager();
         const cardSvc = new CharacterCardImportManager();
         assert.equal(typeof zipSvc.import, "function");

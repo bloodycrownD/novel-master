@@ -15,16 +15,19 @@
  *
  * 对象装配拍板② + D.1：原对象字面量补成类，登记内部行 importDirRuleEnsurer
  * （构造零参）——全部调用方都在事务回调里，只留 InTransaction 形态；仓储
- * （entry / workplace）在方法体内经取件口取，调用时才知道的值（目录路径）
+ * （entry / workplace）在方法体内经取件口取（workplace 可被测试缝
+ * vfsIoTestHook.createWorkplaceRepo 替换做故障注入），调用时才知道的值（目录路径）
  * 是方法参数。
  *
  * @module domain/manager/vfs/ensure-import-dir-rules
  */
 
 import { Path } from "@/api/common/path.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { ImportDirRules } from "@/internal/domain/component/vfs/import-dir-rules.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { LogFactory } from "@/api/common/log/logger.js";
@@ -33,6 +36,9 @@ const log = LogFactory.create("vfs.import-dir-rules");
 
 /** 导入事务内目录规则补行编排。 */
 export class ImportDirRuleEnsurer {
+    /** 导入测试缝（可选条目 vfsIoTestHook；生产未装 = undefined，测试经登记表 register 注入）。 */
+    private get testHook(): VfsIoTestHook | undefined { return CoreInternal.get("vfsIoTestHook"); }
+
     /**
    * 导入事务内补目录规则默认行。
    *
@@ -44,7 +50,8 @@ export class ImportDirRuleEnsurer {
     async ensureInTransaction(repos: TxRepositories, p: { /** 导入目标目录（绝对路径前缀，含自身）。 */ readonly directoryPath: string }): Promise<void> {
         const { directoryPath } = p;
         const vfsRepo = repos.get(SqliteVfsEntryRepository);
-        const workplaceRepo = repos.get(SqliteWorkplaceRepository);
+        // 测试缝 createWorkplaceRepo 替换事务内 workplace repo（故障注入），缺省 tx.get 直取——原 zip 管理器调用点的口径随仓储取件一起搬进本管理器。
+        const workplaceRepo = this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(repos) : repos.get(SqliteWorkplaceRepository);
         try {
             const normalizedPrefix = Path.normalize(directoryPath);
             if (!normalizedPrefix.ok) {
