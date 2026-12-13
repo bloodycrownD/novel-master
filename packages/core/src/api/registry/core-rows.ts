@@ -492,7 +492,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；conn 在各类内经取值
     // 属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（repos 内部行落地前的
     // 过渡口径，事务入口迁移六片统一改 this.repos）。
-    // 注：sksp 的 AesGcm 与 driver-kit/sksp-node 的 SkspNodeFactory、CheckpointBackfillTask /
+    // 注：sksp 的 AesGcm 与 api/driver/driver-kit/sksp-node 的 SkspNodeFactory、CheckpointBackfillTask /
     // FileCacheGcTask 不登记行——前两者依赖 node:crypto（进 core-rows 会把 Node 内建拖进手机端
     // Metro 依赖闭包），后者由 bootstrap 装配点现造登记。
     dbMaintenance: () => new DbMaintenance(),
@@ -514,7 +514,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 逐个登记，行名 = 类名小驼峰（Default 前缀剥掉），同上方各域先例）。行体只剩 new；依赖在
     // 各类内经取值属性取（对象装配拍板②）。原「带数据参数现造不在本批」的几个 options 类
     //（VfsZipIoManager({testHook}) 等）与 CompactionOps 已随构造参数整改线登记；仍不登记的：
-    // WorkplaceManager(rootPath)（工作区线）、sksp AesGcm 与 driver-kit/sksp-node 的
+    // WorkplaceManager(rootPath)（工作区线）、sksp AesGcm 与 api/driver/driver-kit/sksp-node 的
     // SkspNodeFactory（依赖 node:crypto，进手机端 Metro 依赖闭包）、CheckpointBackfillTask /
     // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),

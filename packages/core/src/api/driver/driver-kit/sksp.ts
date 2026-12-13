@@ -1,5 +1,5 @@
 /**
- * SQLite `sksp_secrets` 编排抽象基类（`@novel-master/core/driver-kit/sksp`）：
+ * SQLite `sksp_secrets` 编排抽象基类（`@novel-master/core/driver/driver-kit/sksp`）：
  * 四个密钥库小包共用的实现底座，不是对外接口，核心包自己不用。
  *
  * 模板方法模式：base 负责校验 ref、跑 SELECT/INSERT/DELETE（SQL 文本见
@@ -15,12 +15,12 @@
  * SecretStore / SkspCryptoStrategy / SkspError 自 @/api/driver/sksp.js 引；
  * SkspRefAssert 仍住 internal/domain/model/sksp/sksp-error.ts。
  *
- * @module driver-kit/sksp
+ * @module api/driver/driver-kit/sksp
  */
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { TdbcTemplate } from "../internal/infra/tdbc/logic/template-helper.js";
-import { SqlTemplateParser } from "../internal/infra/sql-template/index.js";
+import { TdbcTemplate } from "../../../internal/infra/tdbc/logic/template-helper.js";
+import { SqlTemplateParser } from "../../../internal/infra/sql-template/index.js";
 import { SkspSql } from "@/internal/generated/sql/sksp/sksp.mapper.generated.js";
 import { SkspError, type SecretStore, type SkspCryptoStrategy } from "@/api/driver/sksp.js";
 import { SkspRefAssert } from "@/internal/domain/model/sksp/sksp-error.js";

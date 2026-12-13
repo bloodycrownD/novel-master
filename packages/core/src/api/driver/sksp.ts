@@ -14,8 +14,8 @@
  * **备份：** `sksp_secrets` 含平台绑定密文；跨用户/设备恢复可能 DECRYPT_FAILED；
  *   完整备份导出可能含密文（产品层策略）。
  * **零 native 依赖**；SQLite 编排底座 BaseSqliteSecretStore 与 Node 平台加密件
- *   （AES-GCM、钥匙串主密钥）不进本出口，住 `@novel-master/core/driver-kit/sksp`
- *   与 `@novel-master/core/driver-kit/sksp-node`（驱动小包共用的实现底座，不是对外
+ *   （AES-GCM、钥匙串主密钥）不进本出口，住 `@novel-master/core/driver/driver-kit/sksp`
+ *   与 `@novel-master/core/driver/driver-kit/sksp-node`（驱动小包共用的实现底座，不是对外
  *   接口）。CLI/Desktop 可选 `NM_SKSP_DISABLE_ENV=1` 关闭 env 层以降低信任面。
  *
  * 来源注（driver-system spec A.1/A.2，逐字搬入、只改 import 来源）：SecretStore 自

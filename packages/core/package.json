@@ -30,9 +30,9 @@
       "types": "./dist/api/driver/*.d.ts",
       "import": "./dist/api/driver/*.js"
     },
-    "./driver-kit/*": {
-      "types": "./dist/driver-kit/*.d.ts",
-      "import": "./dist/driver-kit/*.js"
+    "./driver/driver-kit/*": {
+      "types": "./dist/api/driver/driver-kit/*.d.ts",
+      "import": "./dist/api/driver/driver-kit/*.js"
     },
     "./common": {
       "types": "./dist/api/common/index.d.ts",

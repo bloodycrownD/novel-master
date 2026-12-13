@@ -1,5 +1,5 @@
 /**
- * SKSP Node 端共享实现（`@novel-master/core/driver-kit/sksp-node`）：钥匙串主密钥
+ * SKSP Node 端共享实现（`@novel-master/core/driver/driver-kit/sksp-node`）：钥匙串主密钥
  * 工厂与 `sksp_secrets` 行列解码。只给 Node 平台包（sksp-linux / sksp-mac /
  * sksp-windows）用，不进手机包。
  *
@@ -15,13 +15,13 @@
  * @/api/driver/sksp.js、Row 自 @/api/driver/tdbc.js 引；AesGcm 仍住
  * internal/domain/manager/sksp/aes-gcm.manager.ts（非端口逻辑留原处）。
  *
- * @module driver-kit/sksp-node
+ * @module api/driver/driver-kit/sksp-node
  */
 
 import { randomBytes } from "node:crypto";
 import type { Row } from "@/api/driver/tdbc.js";
 import { SkspError, type SkspErrorCode, type SkspCryptoStrategy } from "@/api/driver/sksp.js";
-import { AesGcm } from "../internal/domain/manager/sksp/aes-gcm.manager.js";
+import { AesGcm } from "../../../internal/domain/manager/sksp/aes-gcm.manager.js";
 
 /**
  * `sksp_secrets` 行的 ciphertext / iv 列解码：BLOB（Uint8Array）或 binary 文本。
