@@ -4,11 +4,10 @@
  * @module domain/repo/provider/sqlite-saved-model.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";

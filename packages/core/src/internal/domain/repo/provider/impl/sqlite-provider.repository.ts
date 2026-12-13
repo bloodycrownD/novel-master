@@ -4,12 +4,11 @@
  * @module domain/repo/provider/sqlite-provider.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LlmProviderSql } from "@/internal/generated/sql/provider/llm_provider.mapper.generated.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import { Coerce } from "@/api/common/coerce.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";

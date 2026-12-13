@@ -2,15 +2,15 @@
  * SKSP 通用工厂：composite / env secret store（RN 安全，零 node 依赖）。
  *
  * Node 专属的 `SkspNodeFactory`（AES-GCM 策略与钥匙串主密钥，依赖
- * `node:crypto`）在 `./sksp-node-factory.manager.js`，只经
- * `api/driver/sksp-node.ts`（`@novel-master/core/sksp-node`）暴露，禁止进入
- * 本文件与 `api/sksp.ts` 的依赖闭包。
+ * `node:crypto`）在 `@/driver-kit/sksp-node.js`，只经
+ * `driver-kit/sksp-node.ts`（`@novel-master/core/driver-kit/sksp-node`）暴露，禁止进入
+ * 本文件与 `api/driver/sksp.ts` 的依赖闭包。
  *
  * @module domain/manager/sksp/sksp-factory.manager
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SecretStore } from "../../model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import { SkspRefToEnv } from "../../component/sksp/ref-to-env.js";
 import { SkspEnvOverride } from "../../component/sksp/env-override.js";
 // EnvSecretStoreLike 定义已搬 api/model/sksp（di 登记表：desktop 装 skspEnv 条目

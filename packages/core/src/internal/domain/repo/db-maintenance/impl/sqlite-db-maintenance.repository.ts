@@ -12,7 +12,7 @@
  */
 
 import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { DbMaintenanceRepository } from "../port/db-maintenance.port.js";
 import { DbMaintenanceSql } from "@/internal/generated/sql/db-maintenance/db_maintenance.mapper.generated.js";
 

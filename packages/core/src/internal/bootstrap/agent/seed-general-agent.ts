@@ -11,7 +11,7 @@
  * @module bootstrap/agent/seed-general-agent
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";

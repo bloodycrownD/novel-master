@@ -4,11 +4,10 @@
  * @module domain/repo/session-run-state/sqlite-session-run-state.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStateRepository } from "../port/session-run-state.port.js";

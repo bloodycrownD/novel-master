@@ -9,7 +9,7 @@ import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata.js";
 import { VFS_SEMANTIC_KINDS } from "@/api/model/chat/message-metadata.js";
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 /** 组装三区边界（相对 `PromptBuilder.llmInput` 的 messages 数组）。 */
 export interface LlmExportZones {

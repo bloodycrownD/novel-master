@@ -4,7 +4,7 @@
  * @module domain/manager/provider/infer-llm-protocol-from-model-id
  */
 
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUID_PROTOCOLS } from "../../model/provider/builtin-providers.js";
 import { SqliteProviderRepository } from "../../repo/provider/impl/sqlite-provider.repository.js";

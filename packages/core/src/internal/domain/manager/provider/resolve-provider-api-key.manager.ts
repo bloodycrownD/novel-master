@@ -8,7 +8,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ProviderModel, type LlmProvider } from "@/api/model/provider/provider.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import { BuiltinProviders } from "../../model/provider/builtin-providers.js";
 
 type ProviderApiKeyError = AppError<"PROVIDER_API_KEY_NOT_SET">;

@@ -4,9 +4,8 @@
  * @module domain/repo/chat/sqlite-session.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionRepository } from "../port/session.port.js";

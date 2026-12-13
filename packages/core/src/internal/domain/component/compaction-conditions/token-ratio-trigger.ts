@@ -1,7 +1,8 @@
 /**
  * Token-ratio compaction condition (v3; uses persisted context window).
  *
- * 读数来源经行间取（providerModels / promptTokenUsage / tokenizerFamilyRegistry，
+ * 读数来源经行间取（providerModels / promptTokenUsage；家族注册中心直用驱动出口
+ * 的 TokenizerRegistry 登记表常量，行 tokenizerFamilyRegistry 退役，
  * 对象装配拍板②：原装配点注入的两个 resolve 回调改成类内取值属性）——压缩触发器
  * 不反向依赖 service（读口接线住本触发器，经登记表行间取）；安全系数只认读数的
  * `estimated` 标记，不做 counterKind 字符串比对。
@@ -23,6 +24,7 @@ import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CompactionEvaluationContext, CompactionConditionTrigger } from "../../model/compaction-conditions/compaction-condition-trigger.js";
 
@@ -72,7 +74,7 @@ export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
         // 压缩评估路径必传 tools：本地估算含 tools 段后与 API 口径可比；sessionKkv 交给读口做跨重启的 API 值恢复。
         // preferEstimate：无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run；估算档自动乘保守系数，方向安全。
         const override = await this.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
-        const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreInternal.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: CoreInternal.get("tokenizerFamilyRegistry"), tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true }) : { kind: "failed", error: override.error };
+        const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreInternal.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true }) : { kind: "failed", error: override.error };
         if (tokenRead.kind !== "completed") {
             // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，
             // 恒不到）：不触发压缩，绝不为阈值判定阻塞 run。

@@ -28,7 +28,7 @@ import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.
 import type { McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 
 /** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */
 interface McpOAuthPersisted {

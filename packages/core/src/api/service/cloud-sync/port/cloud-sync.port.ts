@@ -8,9 +8,8 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
+import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PullResult, PushOptions, PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
-import type { ObjectStoragePort } from "@/internal/infra/cloud-sync/ports/object-storage.port.js";
 import type { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
 
 /**
@@ -21,9 +20,6 @@ import type { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js"
  */
 export type CloudSyncPullRequest = { kind: "pull"; deps: CloudSyncCoordinatorDeps; options: PullOptions };
 export type CloudSyncPushRequest = { kind: "push"; deps: CloudSyncCoordinatorDeps; options: PushOptions };
-
-/** 存储驱动工厂端口（平台驱动面：desktop S3ObjectStorage / mobile AwsRnS3Client 经装配注入）。 */
-export type CloudSyncStorageFactory = (config: CloudSyncStorageConfig) => ObjectStoragePort;
 
 /**
  * 云同步服务契约：同步执行、配置读写、连接测试、远端 rev 读取与任务取消。

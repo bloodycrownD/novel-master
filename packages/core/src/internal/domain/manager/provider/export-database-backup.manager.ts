@@ -12,7 +12,7 @@
 import {AppError} from "@/api/common/errors/app-error.js";
 import type {Result} from "@/api/common/errors/either.js";
 import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
-import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
+import type {TdbcConnection} from "@/api/driver/tdbc.js";
 import {ProviderTableSnapshotIo} from "@/internal/domain/repo/provider/provider-table-snapshot.js";
 
 /** scrub 导出副本时 ATTACH 的别名（两端逐字一致）。 */

@@ -8,7 +8,7 @@
  */
 
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { TdbcConnection } from "./connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 
 /** 能进本入口的仓储构造器：第一个参数是连接，由取件口给；其余构造参数调用方跟在类后面传。 */
 export type RepositoryConstructor = new (conn: TdbcConnection, ...rest: never[]) => unknown;

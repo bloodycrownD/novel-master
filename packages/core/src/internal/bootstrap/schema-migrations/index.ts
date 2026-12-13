@@ -5,7 +5,7 @@
  */
 
 import { assert } from "@/api/common/assert.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";

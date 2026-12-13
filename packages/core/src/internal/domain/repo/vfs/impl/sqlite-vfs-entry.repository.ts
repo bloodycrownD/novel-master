@@ -11,7 +11,7 @@
  * @module domain/repo/vfs/sqlite-vfs-entry.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";

@@ -8,7 +8,7 @@
  * @module domain/repo/chat/usage-stats/usage-stats.port
  */
 
-import type { Row } from "@/internal/infra/tdbc/types.js";
+import type { Row } from "@/api/driver/tdbc.js";
 
 /** 聚合谓词参数（fromMs/toMs 为 null 表示不加时间谓词 = 全历史）。 */
 export type UsageStatsAggregateParams = {

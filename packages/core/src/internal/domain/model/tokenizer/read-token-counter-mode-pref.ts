@@ -8,7 +8,7 @@
  */
 
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
-import type { TokenizerFamily } from "./tokenizer-family.js";
+import type { TokenizerFamily } from "@/api/driver/nmtp.js";
 
 const VALID_FAMILIES: ReadonlySet<string> = new Set([
     "auto",

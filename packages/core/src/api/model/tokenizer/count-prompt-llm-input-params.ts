@@ -1,15 +1,15 @@
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
-import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { TokenizerFamilyRegistry } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
+import type { LlmToolDefinition } from "@/api/model/llm/index.js";
+import type { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 
 export interface CountPromptLlmInputParams {
     readonly layout: AgentPromptLayout;
     readonly ctx: PromptRenderContext;
     readonly savedModelId: string;
-    readonly registry: TokenizerFamilyRegistry;
+    readonly registry: typeof TokenizerRegistry;
     readonly tokenizerOverride?: TokenizerOverride;
     /** When set, resolves vendor model id via {@link findById}. */
     readonly savedModels?: Pick<SavedModelRepository, "findById">;

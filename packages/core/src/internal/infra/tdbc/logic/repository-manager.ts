@@ -11,7 +11,7 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { TdbcConnection } from "../ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { RepositoryConstructor, RepositoryManagerPort, RepositoryRestArgs, TxRepositories } from "../ports/repository-manager.port.js";
 
 /** 入口自用的回滚信号（不许漏到调用方）：驱动事务只认抛错回滚——事务回调的返回值会被事务包装层无视，非 completed 分支包在信号里抛出驱动 ROLLBACK；execute 的 catch 沿驱动包出来的 cause 链把信号解出，分支原样交还。 */

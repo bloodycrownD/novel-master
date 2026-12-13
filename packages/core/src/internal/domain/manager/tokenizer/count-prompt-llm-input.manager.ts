@@ -13,14 +13,13 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { TokenCountCancelledError } from "@/internal/domain/repo/tokenizer/port/token-cancel.port.js";
-import type { TokenCountReading } from "@/internal/domain/repo/tokenizer/port/token-counter.port.js";
-import { TokenizerFamilyResolver } from "@/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
+import { TokenCountCancelledError, TokenizerRegistry, type TokenCountReading } from "@/api/driver/nmtp.js";
+import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokenizer/token-chunk-cache.js";
-import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
+import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
 // 计数契约类型经管理器转出（服务层不碰存储守卫：api/service 不直取 repo 面类型，
@@ -32,15 +31,13 @@ import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prom
 /**
  * 统一 prompt token 计数编排（原 PromptLlmInputCount 对象字面量补成类，登记
  * 内部行 promptLlmInputCount）：依赖构造参数改取值属性（对象装配拍板②）——
- * 家族注册中心改 tokenizerFamilyRegistry 行在用的时候才取；params.savedModels
+ * 家族注册中心直用驱动出口的 TokenizerRegistry 登记表常量（行
+ * tokenizerFamilyRegistry 退役）；params.savedModels
  * 保留入参透传（可选语义绑定上游装配：不传即跳过 vendor model 解析，改恒取
  * 会改计数口径；类型 CountPromptLlmInputParams 住公共模型）。无内存状态，方法体
  * 逐字保留（成员互调从对象名改 this），与原单例语义一致。
  */
 export class PromptLlmInputCount {
-    /** 家族计数器注册中心（tokenizerFamilyRegistry 内部行，常驻行）。 */
-    private get registry(): CountPromptLlmInputParams["registry"] { return CoreInternal.get("tokenizerFamilyRegistry"); }
-
     /**
    * 唯一计数入口：savedModel → vendorModel、override 解析、家族解析、提示词拼串
    * （含 tools）、L1 整串缓存、家族计数器调用、口径归一、L1 写回。取消
@@ -53,7 +50,7 @@ export class PromptLlmInputCount {
         // 1. savedModelId → vendorModelId（现状逻辑）。
         const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.savedModels);
         // 2. override 解析：显式实参优先，其次注册中心的偏好读口槽，缺省 auto。
-        const override = params.tokenizerOverride ?? (await this.registry.getTokenizerOverride?.()) ?? "auto";
+        const override = params.tokenizerOverride ?? (await TokenizerRegistry.getTokenizerOverride?.()) ?? "auto";
         // 3. 家族解析（core 单源，不动）。
         const family = TokenizerFamilyResolver.resolve(vendorModelId, override);
         // 4. 拼串：提示词 + tools 段同串（空 tools 拼接恒等；压缩评估必须传 tools 的约定见 port 注释）。
@@ -62,7 +59,7 @@ export class PromptLlmInputCount {
         const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
         // 5. L1 整串缓存（从两驱动的 count() 上移）：scope 四段身份 + 整串指纹；驱动
         // 内部查缓存一律传空 sessionId（键含内容指纹，跨会话共享安全；会话语义由读口层决定）。
-        const scope = TokenChunkCache.buildCounterScope({ vendorModelId, tokenizerOverride: override, tokenizerFamily: family, driverName: this.registry.driverName });
+        const scope = TokenChunkCache.buildCounterScope({ vendorModelId, tokenizerOverride: override, tokenizerFamily: family, driverName: TokenizerRegistry.driverName });
         const contentHash = TokenChunkCache.chunkHash16(serialized);
         const cached = promptWholeCache.lookup("", scope, contentHash);
         if (cached != null) {
@@ -76,7 +73,7 @@ export class PromptLlmInputCount {
             record: (chunk, count) => tokenChunkCache.record(TokenChunkCache.chunkHash16(chunk), scope, count),
         };
         const counterModel = { vendorModelId, tokenizerOverride: override, ...(params.sessionId != null ? { sessionId: params.sessionId } : {}) };
-        const counter = this.registry.forFamily(family, { model: counterModel, chunks }) ?? this.registry.approximation;
+        const counter = TokenizerRegistry.forFamily(family, { model: counterModel, chunks }) ?? TokenizerRegistry.approximation;
         // 7/9. 计数 + 取消穿透 + 异常兜底：TokenCountCancelledError 原样上抛（C3——
         // 取消轮到不了第 8 步写回，也不落兜底重算）；其余计数异常沿旧驱动 catch-all
         // 语义退 heuristic 兜底档（cl100k 优先 → 字符折算最后一级，读数恒 estimated:true
@@ -90,7 +87,7 @@ export class PromptLlmInputCount {
             // TokenCountCancelledError，本 manager 原样穿透、不得吞成兜底；依赖方是 mobile
             // chat-prompt-tokens.service 的 instanceof catch（取消轮收场），SDK 不检查该型。
             if (error instanceof TokenCountCancelledError) throw error;
-            reading = await (this.registry.forFamily("heuristic", { model: counterModel, chunks }) ?? this.registry.approximation).countText(serialized);
+            reading = await (TokenizerRegistry.forFamily("heuristic", { model: counterModel, chunks }) ?? TokenizerRegistry.approximation).countText(serialized);
         }
         // 口径归一（D5）：estimated 只在「该家族自己的真分词器」时为 false，此时 kind
         // 才配报家族名；强制档/降级近似一律归 heuristic。
@@ -121,7 +118,7 @@ export class PromptLlmInputCount {
         const family = TokenizerFamilyResolver.resolve(vendorModelId, "auto");
         const serializedResolved = await CoreInternal.get("promptBuilder").cliText(layout, ctx);
         if (!serializedResolved.ok) return Result.err(serializedResolved.error);
-        const reading = await this.registry.approximation.countText(serializedResolved.value + TokenCountTools.serialize(params.tools));
+        const reading = await TokenizerRegistry.approximation.countText(serializedResolved.value + TokenCountTools.serialize(params.tools));
         return Result.ok(pack(savedModelId, vendorModelId, family, reading.tokenCount, "heuristic", true));
     }
 }

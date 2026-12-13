@@ -22,7 +22,7 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 /** 剥离选项。 */
 export interface ThinkingContextOptions {

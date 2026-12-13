@@ -31,7 +31,6 @@ import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
-import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，agent-registry.manager 同款先例）。 */
@@ -234,7 +233,7 @@ export class ProviderModelManager {
                 return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId }));
             }
             const apiKey = apiKeyResult.value;
-            const adapter = Registry.getProtocolAdapter(provider.protocol);
+            const adapter = CoreInternal.get("llmProtocolService").forKind(provider.protocol);
             // 缺省 scope = 不可取消（CLI / 旧调用点）；desktop handler 会传入带 deadline 的 scope。
             const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey, extraHeaders: provider.headers, scope: effective });
 

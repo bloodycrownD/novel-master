@@ -24,7 +24,7 @@ import { McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRena
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 
 /** 工厂依赖：调用方注入 kkv 与 secretStore 实例（desktop / mobile runtime 装配）。 */

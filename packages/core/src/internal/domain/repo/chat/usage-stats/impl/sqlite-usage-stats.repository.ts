@@ -8,8 +8,7 @@
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { UsageStatsSql } from "@/internal/generated/sql/chat/usage-stats/usage_stats.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import type { UsageStatsAggregateParams, UsageStatsRepository, UsageStatsRequestPageParams } from "../port/usage-stats.port.js";
 
 /** 空桶的零值聚合行（DST 空钟点桶直接复用，省一次查询）。 */

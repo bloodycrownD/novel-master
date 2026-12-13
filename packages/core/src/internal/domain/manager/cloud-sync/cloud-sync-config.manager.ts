@@ -16,6 +16,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { Coerce, Kkv, Path } from "@/api/common/index.js";
 import { Random } from "@/api/common/random.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 
 /** KKV 模块名（红线 R1：逐字迁移） */
@@ -40,9 +41,6 @@ const CLOUD_SYNC_KEY_LAST_PUSH_AT = "lastPushAt";
 const CLOUD_SYNC_KEY_LAST_PULL_RESULT = "lastPullResult";
 const CLOUD_SYNC_KEY_LAST_PUSH_RESULT = "lastPushResult";
 
-/** 连接测试探针端口（平台驱动面，两端装配注入：desktop aws-sdk / mobile AwsRnS3Client 各自 HeadBucket→ListObjectsV2 与错误映射保留）。 */
-export type CloudSyncStorageProbe = (config: CloudSyncStorageConfig) => Promise<Result<CloudSyncTestOutcome, AppError>>;
-
 /** 14 个 KKV 键一次并行读齐的展开形状（KKV 原始字符串，未 parse）。 */
 type CloudSyncRawConfig = {
     endpoint?: string;
@@ -65,13 +63,13 @@ type CloudSyncRawConfig = {
  * 云同步配置管理器（业务编排住管理器，rules §二）。
  */
 export class CloudSyncConfigManager {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretStore 行间取，探针端口经 cloudSyncStorage 条目取。 */
+    /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretStore 行间取，探针端口经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）。 */
     private get kkv() { return CoreInternal.get("kkv"); }
 
     private get secretStore() { return CoreInternal.get("secretStore"); }
 
-    /** 云同步平台存储条目（probeStorage / createStorage 从条目成员取）。 */
-    private get cloudSyncStorage() { return CoreInternal.get("cloudSyncStorage"); }
+    /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；probeStorage / createStorage 形状与调用不变）。 */
+    private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }
 
     /** 读侧主链：14 个键并行读齐、任一已知失败整包 err（desktop readPublicConfig 同款），原始字符串原样返回。 */
     private async readRaw(): Promise<Result<CloudSyncRawConfig, AppError>> {

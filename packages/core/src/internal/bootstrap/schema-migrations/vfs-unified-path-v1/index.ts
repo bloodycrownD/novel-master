@@ -24,7 +24,7 @@
  * @module bootstrap/schema-migrations/vfs-unified-path-v1
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LogFactory } from "@/api/common/log/logger.js";

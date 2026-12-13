@@ -29,7 +29,7 @@ import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { McpSecretRefs } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpOAuthState, McpSecretRefKind } from "@/api/model/mcp/mcp-config.js";
 
 const log = LogFactory.create("mcp.config");

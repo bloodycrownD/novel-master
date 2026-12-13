@@ -4,6 +4,6 @@
  * @module domain/model/tokenizer/tokenizer-override
  */
 
-import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
+import type { TokenizerFamily } from "@/api/driver/nmtp.js";
 
 export type TokenizerOverride = TokenizerFamily | "auto" | "heuristic";

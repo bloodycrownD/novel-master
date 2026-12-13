@@ -4,9 +4,8 @@
  * @module domain/repo/chat/sqlite-project.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { ChatProject } from "@/api/model/chat/project.js";
 import type { ProjectRepository } from "../port/project.port.js";

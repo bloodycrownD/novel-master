@@ -4,7 +4,7 @@
  * @module bootstrap/schema-migrations/schema-migrations-table
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { SchemaMigrationsSql } from "@/internal/generated/migration/schema_migrations.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";

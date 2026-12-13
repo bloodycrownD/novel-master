@@ -8,7 +8,7 @@
  */
 
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpConfigService } from "@/api/service/mcp/port/mcp-config.port.js";
 import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";

@@ -12,27 +12,23 @@
  * @module domain/manager/tokenizer/prompt-usage-approx
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { TokenizerFamilyRegistry as TokenizerFamilyRegistryPort } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
+import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 
 /**
  * token 读口近似链（兜底计数口径单源；原 PromptUsageApprox 对象字面量补成类，
  * 登记内部行 promptUsageApprox）：依赖构造参数改取值属性（对象装配拍板②）——
- * 家族注册中心改 tokenizerFamilyRegistry 行在用的时候才取，无内存状态，与原
- * 单例语义一致。
+ * 家族注册中心直用驱动出口的 TokenizerRegistry 登记表常量（行
+ * tokenizerFamilyRegistry 退役），无内存状态，与原单例语义一致。
  */
 export class PromptUsageApprox {
-    /** 家族计数器注册中心（tokenizerFamilyRegistry 内部行，常驻行）。 */
-    private get registry(): TokenizerFamilyRegistryPort { return CoreInternal.get("tokenizerFamilyRegistry"); }
-
     /**
    * 兜底计数口径单源（mobile countFallback / desktop computeStats 无模型分支同款）：
    * `forFamily("heuristic", { vendorModelId: savedModelId ?? "", tokenizerOverride: "auto" })`
    * 优先（驱动注册的 approximation counter，cl100k 优先），无驱动注册回落
-   * `registry.approximation` 字符折算地板。
+   * `TokenizerRegistry.approximation` 字符折算地板。
    */
     async countFallback(text: string, savedModelId?: string): Promise<number> {
-        const fallback = this.registry.forFamily("heuristic", { model: { vendorModelId: savedModelId ?? "", tokenizerOverride: "auto" } }) ?? this.registry.approximation;
+        const fallback = TokenizerRegistry.forFamily("heuristic", { model: { vendorModelId: savedModelId ?? "", tokenizerOverride: "auto" } }) ?? TokenizerRegistry.approximation;
         return (await fallback.countText(text)).tokenCount;
     }
 }

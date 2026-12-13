@@ -22,20 +22,16 @@ import { Result } from "@/api/common/errors/either.js";
 import { Concurrency } from "@/api/common/index.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
-import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
+import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { CloudSyncStatusParser } from "@/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import { CloudSyncCoordinator, type CloudSyncCoordinatorDeps, type PullOptions, type PullResult, type PushOptions } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
-import type { ObjectStoragePort } from "@/internal/infra/cloud-sync/ports/object-storage.port.js";
-import type { CloudSyncStorageConfig } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import { CloudSyncRecordedResult } from "@/api/model/cloud-sync/cloud-sync-record.js";
 import type { CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
-
-/** 存储驱动工厂端口（平台驱动面，两端装配注入：desktop S3ObjectStorage / mobile AwsRnS3Client）。 */
-export type CloudSyncStorageFactory = (config: CloudSyncStorageConfig) => ObjectStoragePort;
 
 /** status 文档解析函数（零件层纯规则经编排方注入，infra 引擎不向上引零件层——裁决 I）。 */
 export type CloudSyncStatusJsonParser = (raw: unknown) => Result<CloudSyncStatus, AppError>;
@@ -49,10 +45,11 @@ export class CloudSyncFlowManager {
     /** 任务取消登记（裁决②：登记表收核心内部；键空间 `ABORT_KEY.cloudSync` 不变，红线 R6）。 */
     private readonly abortRegistry = new AbortRegistry();
 
-    /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 经内部行取（无状态，依赖在类内行间取）、平台存储工厂经 cloudSyncStorage 条目取、status 解析函数直调零件层纯规则本体（静态零件不经登记表）。 */
+    /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 经内部行取（无状态，依赖在类内行间取）、平台存储经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）、status 解析函数直调零件层纯规则本体（静态零件不经登记表）。 */
     private get config() { return CoreInternal.get("cloudSyncConfigManager"); }
 
-    private get cloudSyncStorage() { return CoreInternal.get("cloudSyncStorage"); }
+    /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；createStorage / probeStorage 形状与调用不变）。 */
+    private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }
 
     /** 取消在途同步任务：中止 `ABORT_KEY.cloudSync(id)` 登记的作用域（键不存在静默 no-op）。 */
     cancelSync(id: string): void {

@@ -12,7 +12,7 @@
  */
 
 import { parseJSONRPCMessage, type JSONRPCMessage } from "@modelcontextprotocol/client";
-import { SseDataLine } from "@/internal/infra/llm-protocol/logic/sse-data-line.js";
+import { SseDataLine } from "@/api/common/net/sse-data-line.js";
 
 /** 单个无法解析成 JSON-RPC 消息的帧：原文 + 失败原因（只标记，不断流）。 */
 export interface SseInvalidFrame {

@@ -17,7 +17,7 @@ import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import { HttpUtil } from "@/internal/infra/llm-protocol/logic/http-util.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 
 function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<string, AppError> {

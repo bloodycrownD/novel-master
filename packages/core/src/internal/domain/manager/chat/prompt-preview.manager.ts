@@ -20,7 +20,7 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
 import { BuiltinToolProbe } from "@/internal/domain/component/agent/builtin-tool-probe.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";

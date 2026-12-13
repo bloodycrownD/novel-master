@@ -12,7 +12,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { LlmChatResult } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 
 /** 请求选项类型随端口转出（消费方经 `@novel-master/core/service/provider` 取用）。 */

@@ -27,7 +27,7 @@ import { Json } from "@/api/common/json.js";
 import { Kkv } from "@/api/common/kkv.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 import { CurlImport } from "@/internal/domain/component/tool/search/curl-import.js";
 import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";

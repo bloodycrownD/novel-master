@@ -18,8 +18,7 @@
  * @module bootstrap/schema-migrations/vfs-unified-path-v1/content-reconciler
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { SqlValue } from "@/internal/infra/tdbc/types.js";
+import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";

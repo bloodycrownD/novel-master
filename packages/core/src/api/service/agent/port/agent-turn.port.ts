@@ -33,11 +33,11 @@ import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/sear
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
-import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import type { LlmChatResult } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";

@@ -4,10 +4,9 @@
  * @module domain/repo/vfs/sqlite-vfs-content-store
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { SqlValue } from "@/internal/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { Hash } from "@/api/common/hash.js";

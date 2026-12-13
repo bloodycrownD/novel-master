@@ -24,7 +24,7 @@ import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { LogFactory } from "@/api/common/log/index.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { SqliteBackupHeader } from "@/internal/infra/db-backup/sqlite-backup-header.js";
 import { ProviderTableSnapshotIo } from "@/internal/domain/repo/provider/provider-table-snapshot.js";
 

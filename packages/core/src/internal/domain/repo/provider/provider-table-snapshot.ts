@@ -19,13 +19,12 @@ import { Coerce } from "@/api/common/coerce.js";
 import { assert } from "@/api/common/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { ProviderBackupSql } from "@/internal/generated/sql/provider/provider_backup.mapper.generated.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
 import { DB_BACKUP_PROVIDER_TABLES, type ProviderBackupTableName, type ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 
 const log = LogFactory.create("provider.table-snapshot");

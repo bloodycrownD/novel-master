@@ -5,8 +5,7 @@
  */
 
 import type { SqlTemplateParser } from "../../sql-template/index.js";
-import type { TdbcConnection } from "../ports/connection.port.js";
-import type { ExecuteResult, Row } from "../types.js";
+import type { TdbcConnection, ExecuteResult, Row } from "@/api/driver/tdbc.js";
 
 /**
  * 多值 INSERT 每块的绑定变量数上限（≤ 老版 SQLITE_MAX_VARIABLE_NUMBER=999，留余量）。

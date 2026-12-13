@@ -39,7 +39,7 @@ import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-
 import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
-import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
+import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { OfficialMcpClient } from "@/internal/infra/mcp/impl/official-mcp-client.js";
 import { McpTransportError, type McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 

@@ -26,7 +26,7 @@
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";

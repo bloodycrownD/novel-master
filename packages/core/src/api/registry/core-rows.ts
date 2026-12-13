@@ -38,7 +38,6 @@ import { DefaultAgentRunLifecycleServiceImpl } from "@/api/service/agent/impl/ag
 import { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import { FamilyRegistryContainer } from "@/internal/domain/manager/tokenizer/family-registry.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
@@ -150,6 +149,10 @@ import { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.servic
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
+import { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-protocol.service.js";
+import { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import type { RegistryRow } from "@/api/common/registry/registry.port.js";
@@ -161,7 +164,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "tokenizerFamilyRegistry", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks"];
 
 export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）；仓储按 conn 现造收进 DefaultKkvService 类内取值属性（对象装配拍板②），行体只剩 new
@@ -218,7 +221,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
     // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进
     // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 providerModels /
-    // promptTokenUsage / tokenizerFamilyRegistry 行间取），行体只剩 new
+    // promptTokenUsage 行间取，分词家族经 TokenizerRegistry 驱动登记表取），行体只剩 new
     compactionConditions: () => new DefaultCompactionConditionsService(),
 
     // 来自 CompactionFactory.createRunService（api/factory/compaction-conditions/compaction-factory.ts）；
@@ -316,6 +319,14 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     databaseBackupExport: () => new DatabaseBackupExport(),
     providerApiKey: () => new ProviderApiKey(),
     llmProtocol: () => new LlmProtocol(),
+    // 内部行（驱动系统方案 A：大模型协议是核心包里的服务，不是驱动——端口 LlmProtocolService 加
+    // 每家一个实现类，底下走 transport 驱动；自 repo/llm/registry 的 Registry 迁来登记）。行体
+    // 只剩 new；各实现类的网络传输经取值属性从 TransportRegistry 驱动登记表取，没登记时非流式
+    // 请求回落运行环境自带的全局 fetch、流式断言报错（两端在启动装配登记，位置不动）。
+    llmProtocolService: () => new DefaultLlmProtocolService(),
+    openAiProtocolService: () => new OpenAiProtocolService(),
+    anthropicProtocolService: () => new AnthropicProtocolService(),
+    geminiProtocolService: () => new GeminiProtocolService(),
     dynamicMacrosExpansion: () => new DynamicMacrosExpansion(),
     llmExport: () => new LlmExport(),
     orphanToolResults: () => new OrphanToolResults(),
@@ -446,11 +457,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     agentActivityTracker: () => new AgentActivityTracker(),
     promptTokenUsage: () => new PromptUsageManager(),
 
-    // 内部行（方案行表「内部行」）：原模块级单例 TokenizerFamilyRegistry（FamilyRegistryContainer，
-    // 驱动 register 与两端 runtime 装配都挂它）改常驻行——行为与原进程级单例一致；mount 的目标
-    // 改经本行取（行随类走，类本体归 manager/tokenizer 归属线）。
-    tokenizerFamilyRegistry: () => new FamilyRegistryContainer(),
-
     // 方案行表「新增（公开）」：原 api/service/maintenance/impl/maintenance.service.ts 的模块级
     // 单例 MaintenanceService 改行。常驻行：长任务守卫与取消登记（tracker+registry）跨 install
     // 换代保留，与今天的进程级单例一致——tracker 经常驻行 agentActivityTracker、registry 经
@@ -458,8 +464,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     maintenance: () => new DefaultMaintenanceService(),
 
     // 方案行表外新增（负责人拍板）：云同步服务行——原两端装配段经 CloudSyncServiceFactory 造
-    // （工厂随「不许工厂函数造对象」退役）；kkv / secretStore / cloudSyncStorage 条目改类内
-    // 取值属性。非常驻行（flow 的取消登记表随行换代重建，方案常驻名单不含本行）。
+    // （工厂随「不许工厂函数造对象」退役）；kkv / secretStore 条目改类内取值属性，平台对象存储
+    // 改经 ObjectStorageRegistry 驱动登记表取（cloudSyncStorage 条目随驱动整改退役）。
+    // 非常驻行（flow 的取消登记表随行换代重建，方案常驻名单不含本行）。
     cloudSync: () => new DefaultCloudSyncService(),
 
     // 来自 mountPromptOrchestration（api/factory/tokenizer/mount-prompt-orchestration.ts，
@@ -485,9 +492,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；conn 在各类内经取值
     // 属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（repos 内部行落地前的
     // 过渡口径，事务入口迁移六片统一改 this.repos）。
-    // 注：sksp 的 AesGcm / SkspNodeFactory 与 CheckpointBackfillTask / FileCacheGcTask 不登记行——
-    // 前者依赖 node:crypto（进 core-rows 会把 Node 内建拖进手机端 Metro 依赖闭包），后者由
-    // bootstrap 装配点现造登记。
+    // 注：sksp 的 AesGcm 与 driver-kit/sksp-node 的 SkspNodeFactory、CheckpointBackfillTask /
+    // FileCacheGcTask 不登记行——前两者依赖 node:crypto（进 core-rows 会把 Node 内建拖进手机端
+    // Metro 依赖闭包），后者由 bootstrap 装配点现造登记。
     dbMaintenance: () => new DbMaintenance(),
     importDatabaseBackup: () => new ImportDatabaseBackup(),
     skillRegisterGc: () => new SkillRegisterGc(),
@@ -507,8 +514,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 逐个登记，行名 = 类名小驼峰（Default 前缀剥掉），同上方各域先例）。行体只剩 new；依赖在
     // 各类内经取值属性取（对象装配拍板②）。原「带数据参数现造不在本批」的几个 options 类
     //（VfsZipIoManager({testHook}) 等）与 CompactionOps 已随构造参数整改线登记；仍不登记的：
-    // WorkplaceManager(rootPath)（工作区线）、sksp AesGcm / SkspNodeFactory（依赖 node:crypto，
-    // 进手机端 Metro 依赖闭包）、CheckpointBackfillTask / FileCacheGcTask（bootstrap 装配点现造）。
+    // WorkplaceManager(rootPath)（工作区线）、sksp AesGcm 与 driver-kit/sksp-node 的
+    // SkspNodeFactory（依赖 node:crypto，进手机端 Metro 依赖闭包）、CheckpointBackfillTask /
+    // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
     providerModelManager: () => new ProviderModelManager(),
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),

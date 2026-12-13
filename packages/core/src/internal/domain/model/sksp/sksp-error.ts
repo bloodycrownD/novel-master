@@ -1,28 +1,13 @@
 /**
  * SKSP error types.
  *
+ * SkspErrorCode / SkspError 已随端口直接写进 api/driver/sksp.ts（driver-system
+ * spec A.1），本文件只留配套的轻量断言面，SkspError 改从端口出口引。
+ *
  * @module domain/model/sksp/sksp-error
  */
 
-/** Discriminant codes for {@link SkspError}. */
-export type SkspErrorCode = "NOT_REGISTERED" | "ENCRYPT_FAILED" | "DECRYPT_FAILED" | "DB_ERROR" | "INVALID_REF";
-
-/**
- * Unified error for SKSP driver and composite operations.
- */
-export class SkspError extends Error {
-    readonly code: SkspErrorCode;
-    readonly ref?: string;
-    readonly cause?: unknown;
-
-    constructor(code: SkspErrorCode, message: string, options?: { ref?: string; cause?: unknown }) {
-        super(message);
-        this.name = "SkspError";
-        this.code = code;
-        this.ref = options?.ref;
-        this.cause = options?.cause;
-    }
-}
+import { SkspError } from "@/api/driver/sksp.js";
 
 const MAX_REF_LENGTH = 512;
 

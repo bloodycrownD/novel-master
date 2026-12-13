@@ -5,7 +5,7 @@
  * @module domain/repo/tokenizer/port/count-prompt-llm-input.port
  */
 
-import type { TokenCounterKind, TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
+import type { TokenCounterKind, TokenizerFamily } from "@/api/driver/nmtp.js";
 
 export interface PromptTokenCountResult {
     readonly tokenCount: number;

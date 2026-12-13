@@ -9,10 +9,9 @@
  * @module domain/repo/chat/base-sqlite-chat-repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
 
 /** 子类差异部分：三条 mapper 生成物语句键与两组行/参数映射。 */
 type SqliteChatRepositoryOptions<TEntity> = {

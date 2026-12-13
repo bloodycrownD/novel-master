@@ -4,7 +4,7 @@
  * @module domain/model/provider/thinking-level-presets
  */
 
-import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import type { SavedModelSamplingSettings } from "@/api/model/provider/saved-model-settings.js";
 import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";

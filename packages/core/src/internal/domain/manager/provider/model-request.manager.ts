@@ -10,16 +10,14 @@ import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import { Registry } from "@/internal/domain/repo/llm/registry.js";
-import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { LlmProtocolAdapter } from "@/internal/domain/repo/llm/port/adapter.port.js";
+import type { CoreSet } from "@/api/registry/core-set.port.js";
+import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
-import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
+import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 
@@ -42,8 +40,8 @@ export interface ModelRequestOptions {
     readonly scope: AbortScope;
     /** 显式重试策略覆盖（tests / callers without storage；缺省读 retryPolicy 行，再缺省内置默认）。 */
     readonly retryPolicy?: ModelRetryPolicy;
-    /** 协议适配器读口覆盖（tests；缺省 Registry.getProtocolAdapter）。 */
-    readonly resolveAdapter?: (kind: LlmProtocolKind) => LlmProtocolAdapter;
+    /** 协议适配器读口覆盖（tests；缺省 llmProtocolService 行的 forKind）。 */
+    readonly resolveAdapter?: (kind: LlmProtocolKind) => ReturnType<CoreSet["llmProtocolService"]["forKind"]>;
 }
 
 const DEFAULT_RETRY_POLICY = {
@@ -182,7 +180,7 @@ export class DefaultModelRequestService {
             }
         }
 
-        const resolveAdapter = options?.resolveAdapter ?? Registry.getProtocolAdapter;
+        const resolveAdapter = options?.resolveAdapter ?? ((kind: LlmProtocolKind) => CoreInternal.get("llmProtocolService").forKind(kind));
         const adapter = resolveAdapter(row.protocol);
         // 无 options 的调用方显式表达「不可取消」：建一个无定时器、无父的 scope。
         const scope = options?.scope ?? AbortScopeFactory.create();

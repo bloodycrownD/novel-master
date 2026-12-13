@@ -19,7 +19,7 @@ import { parseJSONRPCMessage, serializeMessage, type JSONRPCMessage, type Messag
 import { McpRequestHeaders } from "@/internal/infra/mcp/logic/build-request-headers.js";
 import { ParseSseFrames } from "@/internal/infra/mcp/logic/parse-sse-frames.js";
 import { McpTransportError, type McpHttpRequest, type McpRequestFn, type RawMcpResponse } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
-import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
+import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 
 /** HttpMcpTransport 的装配依赖：目标端点 + 请求函数 + 可选认证与自定义头。 */
 export interface HttpMcpTransportDeps {

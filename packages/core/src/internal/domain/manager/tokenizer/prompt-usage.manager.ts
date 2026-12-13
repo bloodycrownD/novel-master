@@ -23,7 +23,7 @@
  * R15 扩员（service-rules §二）：`estimateSession` / `estimateText` /
  * `cancelSessionCounts`——两端 chat-prompt-tokens 计算段的合并单源；会话级
  * 编排依赖由装配面经 {@link PromptUsageManager.mountSessionDeps}
- * 挂载（模块级单例的依赖只能装配期注入，同 FamilyRegistryContainer 惯例）。
+ * 挂载（模块级单例的依赖只能装配期注入，同 TokenizerRegistry 登记表惯例）。
  *
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
@@ -39,7 +39,8 @@ import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/estimate
 import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import type { PromptWholeCacheEntry } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import { TokenizerFamilyResolver } from "@/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
+import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
+import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
@@ -167,9 +168,6 @@ export interface EstimateSessionParams {
 export class PromptUsageManager {
     private sessionDeps: PromptTokenUsageSessionDeps | undefined;
 
-    /** 家族计数器注册中心（tokenizerFamilyRegistry 内部行，常驻行）。 */
-    private get familyRegistry() { return CoreInternal.get("tokenizerFamilyRegistry"); }
-
     /** prompt token 计数编排（内部行 promptLlmInputCount）。 */
     private get promptLlmInputCount(): PromptLlmInputCount { return CoreInternal.get("promptLlmInputCount"); }
 
@@ -245,7 +243,7 @@ export class PromptUsageManager {
         if (text.length === 0) {
             return 0;
         }
-        const heuristic = await this.familyRegistry.approximation.countText(text);
+        const heuristic = await TokenizerRegistry.approximation.countText(text);
         return Math.max(heuristic.tokenCount, CjkAwareEstimate.estimate(text));
     }
 
@@ -261,14 +259,14 @@ export class PromptUsageManager {
         // 预查是纯优化：任何一步失败（registry 异常 / KKV 种子失败）都静默按
         // miss 走估算——估算路径是首帧与压缩评估的关键路径，不能被 L1 预查带崩。
         try {
-            const override = params.tokenizerOverride ?? (await this.familyRegistry.getTokenizerOverride?.()) ?? "auto";
+            const override = params.tokenizerOverride ?? (await TokenizerRegistry.getTokenizerOverride?.()) ?? "auto";
             const vendorModelId = await this.promptLlmInputCount.resolveVendorModelIdFromSaved(params.savedModelId, params.savedModels);
             const family = TokenizerFamilyResolver.resolve(vendorModelId, override);
             const scope = TokenChunkCache.buildCounterScope({
                 vendorModelId,
                 tokenizerOverride: override,
                 tokenizerFamily: family,
-                driverName: this.familyRegistry.driverName,
+                driverName: TokenizerRegistry.driverName,
             });
             const contentHash = TokenChunkCache.chunkHash16(serialized);
             const hit = promptWholeCache.lookup("", scope, contentHash);
@@ -609,7 +607,7 @@ export class PromptUsageManager {
         // 传 sessionKkv 命中上次 completed run 落库的 API 占用（含跨重启），与压缩
         // 评估同一读口、同一口径；preferEstimate / shouldBail 按调用方现值透传
         // （mobile :225-232 同款 boolean → Interrupt 映射，run 在途收 replaced）。
-        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: this.familyRegistry, tokenizerOverride: mode.value, savedModels: this.repos.get(SqliteSavedModelRepository) }, {
+        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: TokenizerRegistry, tokenizerOverride: mode.value, savedModels: this.repos.get(SqliteSavedModelRepository) }, {
             sessionKkv: deps.sessionKkv,
             ...(preferEstimate ? { preferEstimate: true } : {}),
             shouldBail: shouldBail != null ? (): Interrupt | null => (shouldBail() === true ? { kind: "replaced" } : null) : undefined,
@@ -693,7 +691,7 @@ export class PromptUsageManager {
    * register 注入桥实现；desktop 缺省 undefined 时 no-op 不抛）。
    */
     cancelSessionCounts(sessionId: string): void {
-        this.familyRegistry.cancelSessionCounts?.(sessionId);
+        TokenizerRegistry.cancelSessionCounts?.(sessionId);
     }
 }
 

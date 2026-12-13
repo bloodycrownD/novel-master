@@ -9,7 +9,7 @@ import type { Result } from "@/api/common/errors/either.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 
 interface CompactionConditionModelContext {

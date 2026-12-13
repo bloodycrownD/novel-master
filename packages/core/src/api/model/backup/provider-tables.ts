@@ -4,7 +4,7 @@
  * @module domain/repo/provider/provider-tables
  */
 
-import type { Row } from "@/internal/infra/tdbc/types.js";
+import type { Row } from "@/api/driver/tdbc.js";
 
 /** 导出备份时需清除、导入时需保留的三张服务商表（顺序与 DDL 无关）。 */
 export const DB_BACKUP_PROVIDER_TABLES = [

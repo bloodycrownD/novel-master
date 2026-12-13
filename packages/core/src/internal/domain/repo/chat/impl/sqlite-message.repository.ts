@@ -4,10 +4,9 @@
  * @module domain/repo/chat/sqlite-message.repository
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/index.js";
-import type { Row } from "@/internal/infra/tdbc/types.js";
+import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";

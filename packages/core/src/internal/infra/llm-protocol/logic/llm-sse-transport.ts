@@ -1,4 +1,5 @@
 /**
+ * 待搬：两端照这个文件搬完后，由收尾步删除。
  * LLM SSE HTTP transport: registered native transport, fetch stream body, or
  * React Native XMLHttpRequest.
  *
@@ -43,10 +44,10 @@
 import { Text } from "@/api/common/text.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { FetchFn } from "./http-util.js";
-import { SseChunkEmitter } from "./sse-chunk-emitter.js";
-import { SseDispatch } from "./dispatch-sse-chunk.js";
-import { HttpUtil } from "./http-util.js";
+import type { FetchFn } from "@/api/common/net/http-util.js";
+import { SseChunkEmitter } from "@/api/common/net/sse-chunk-emitter.js";
+import { SseDispatch } from "@/api/common/net/dispatch-sse-chunk.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
 
 const log = LogFactory.create("llm.sse-transport");
 

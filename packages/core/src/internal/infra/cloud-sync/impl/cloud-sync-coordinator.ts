@@ -14,7 +14,7 @@ import { PushAgentMutex, type PushAgentLockHandle } from "../logic/push-agent-mu
 import { CloudSyncPaths } from "../logic/paths.js";
 import { EMPTY_CLOUD_SYNC_STATUS, type CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../ports/db-sync.port.js";
-import type { ObjectStoragePort } from "../ports/object-storage.port.js";
+import type { ObjectStoragePort } from "@/api/driver/cloud-sync.js";
 
 const log = LogFactory.create("cloud-sync.coordinator");
 

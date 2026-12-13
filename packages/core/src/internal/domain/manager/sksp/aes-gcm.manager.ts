@@ -3,7 +3,7 @@
  *
  * ciphertext 尾部固定附加 16 字节 GCM tag；iv 12 字节。
  *
- * 只经 `api/driver/sksp-node.ts` 暴露：依赖 `node:crypto`（RN bundle 无垫片，
+ * 只经 `driver-kit/sksp-node.ts` 暴露：依赖 `node:crypto`（RN bundle 无垫片，
  * 会解析失败），禁止进入 `api/sksp.ts` 的依赖闭包。落在 manager 层是
  * T-L6 纯度守卫的机械要求（component 禁 node:crypto），manager 已有
  * `export-database-backup.manager.ts` 引 node:fs/zlib 的先例。
@@ -12,7 +12,7 @@
  */
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { SkspError } from "../../model/sksp/sksp-error.js";
+import { SkspError } from "@/api/driver/sksp.js";
 
 const IV_BYTES = 12;
 const TAG_BYTES = 16;

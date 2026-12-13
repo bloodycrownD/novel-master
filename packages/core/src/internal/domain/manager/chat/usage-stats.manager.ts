@@ -10,7 +10,7 @@
  * @module domain/manager/chat/usage-stats
  */
 
-import type { Row } from "@/internal/infra/tdbc/types.js";
+import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/datetime.js";
 import { MessageContentParse } from "@/internal/domain/component/chat/content/parse-message-content.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";

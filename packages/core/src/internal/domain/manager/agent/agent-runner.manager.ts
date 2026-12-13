@@ -23,7 +23,7 @@ import { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import { ToolDefinitions } from "@/internal/domain/repo/llm/tool-definitions.js";
+import { ToolDefinitions } from "@/internal/domain/component/tool/tool-definitions.js";
 import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
@@ -54,7 +54,7 @@ import {
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
 } from "@/api/model/events/event-types.js";
-import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import { Random } from "@/api/common/random.js";
 import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/component/agent/agent-run-max-steps.js";
 

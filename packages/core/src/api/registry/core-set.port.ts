@@ -85,8 +85,7 @@ import type { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.s
 import type { VfsPartsService } from "@/api/service/vfs/port/vfs-parts.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
-import type { CloudSyncService, CloudSyncStorageFactory } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
-import type { FamilyRegistryContainer } from "@/internal/domain/manager/tokenizer/family-registry.manager.js";
+import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import type { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
 import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
@@ -107,12 +106,16 @@ import type { PromptAssembleService } from "@/api/service/prompt/port/prompt-ass
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
+import type { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-protocol.service.js";
+import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
@@ -136,7 +139,7 @@ import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workp
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
-import type { CloudSyncConfigManager, CloudSyncStorageProbe } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
+import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
 import type { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
@@ -169,8 +172,6 @@ export interface CoreEntries {
     readonly vfsIoTestHook?: VfsIoTestHook;
     /** VFS 导入完成后的 baseline 回填开关（可选条目，构造参数整改）：生产不装 = 缺省开启。 */
     readonly vfsIoBackfillBaseline?: boolean;
-    /** 云同步的平台存储端口（负责人拍板新增条目；两端装配段装：desktop S3ObjectStorage+aws-sdk / mobile AwsRnS3Client 同款）。 */
-    readonly cloudSyncStorage: { readonly createStorage: CloudSyncStorageFactory; readonly probeStorage: CloudSyncStorageProbe };
 }
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
@@ -237,8 +238,6 @@ export interface CoreRows {
     /** 行体构造即挂载（挂 prompt 行与内部行 promptTokenUsage），缓存保证一代只挂一次。 */
     readonly promptOrchestration: PromptOrchestration;
     readonly secretStore: SecretStore;
-    /** 家族计数器注册中心（常驻公开行：原模块级单例 TokenizerFamilyRegistry；两端驱动包装配把本行实例注入驱动 register，驱动包不再持模块单例）。类型按产物写实现类（mount 装配接缝在类上，同 agentStreamRegistry / prompt 行先例），消费面切片见 port。 */
-    readonly tokenizerFamilyRegistry: FamilyRegistryContainer;
 }
 
 /**
@@ -402,6 +401,17 @@ export interface CoreInternalRows {
     readonly providerModelsAbortRegistry: AbortRegistryPort;
     /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistory / prompt 行先例）。 */
     readonly mcpConfigServiceFactory: DefaultMcpConfigService;
+    // —— 以下为驱动系统整改线新增内部行：大模型协议是核心包里的服务（端口 LlmProtocolService 加
+    // 每家一个实现类，底下走 transport 驱动），自 repo/llm/registry 的 Registry 迁来登记；类型写
+    // 实现类（同 mcpConfigServiceFactory 行先例），网络传输经取值属性从 TransportRegistry 取 ——
+    /** 大模型协议服务分派口（forKind 按 LlmProtocolKind 返回三家的实现行之一）。 */
+    readonly llmProtocolService: DefaultLlmProtocolService;
+    /** OpenAI 协议实现（请求体映射与流解析跟自家类走）。 */
+    readonly openAiProtocolService: OpenAiProtocolService;
+    /** Anthropic 协议实现（api-version 与工具名两家专用件跟实现类走）。 */
+    readonly anthropicProtocolService: AnthropicProtocolService;
+    /** Gemini 协议实现。 */
+    readonly geminiProtocolService: GeminiProtocolService;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——

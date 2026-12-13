@@ -4,7 +4,7 @@
  * @module bootstrap/schema-migrations/schema-migration.types
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 
 /**
  * 迁移执行期的可选回调，只供测试注入（步骤计时、中途失败、强制杀进程）；生产调用方不传。

@@ -1,8 +1,8 @@
 /**
  * @novel-master/core 根出口：启动入口与启动期宿主注册钩子
  * （layer-exports-plan §1——对外按层暴露，本根面只保留启动入口与宿主
- * 装配件：NovelMasterBootstrap / ZlibAccelerator / DebugFetch /
- * LlmProtocolBootstrap，后两件系漏网符号归位自 `driver/llm-protocol` 收回）。
+ * 装配件：NovelMasterBootstrap / ZlibAccelerator / DebugFetch
+ * （最后一件系漏网符号归位自 `driver/llm-protocol` 收回）。
  *
  * 服务端口与业务零件走 `@novel-master/core/service/*`；数据契约走
  * `@novel-master/core/model/*`；装配走 `@novel-master/core/registry`；
@@ -32,15 +32,4 @@ export { ZlibAccelerator } from "../internal/domain/component/common/zlib-accele
  * `Registry.configureLlmFetch` 注册——与 ZlibAccelerator 同属启动期宿主
  * 装配件；驱动包零消费，不属驱动契约面，故收回本启动面。
  */
-export { DebugFetch } from "../internal/infra/llm-protocol/logic/debug-fetch.js";
-
-/**
- * LLM 协议栈的启动期宿主注册钩子：两端 setup-llm-fetch 在启动装配期把平台
- * fetch（mobile native shim / desktop 调试 logging）经
- * `LlmProtocolBootstrap.configureLlmFetch` 注入协议适配器登记处。登记处本体
- * `Registry` 收归 core 内部（应用侧只拿注入这一个动作，拿不到
- * getProtocolAdapter / clearProtocolAdapters）——驱动包对它零引用，driver
- * 出口不挂宿主注册钩子。未注入（CLI / 测试默认）时适配器按
- * `globalThis.fetch` 惰性装配，现行为零变化。
- */
-export { LlmProtocolBootstrap } from "../internal/bootstrap/llm-protocol-bootstrap.js";
+export { DebugFetch } from "./common/net/debug-fetch.js";

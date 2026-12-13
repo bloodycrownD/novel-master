@@ -39,6 +39,13 @@ export type { EventSubscription } from "./events.js";
 export { SerializationParseText } from "./serialization/parse-text.js";
 export { SerializationStringifyText } from "./serialization/stringify-text.js";
 
+// —— 驱动通用工具段（driver-system spec A.3）：驱动小包写驱动要用的通用工具，
+// 自 internal/infra/tdbc 平移进本目录（AsyncMutex 并入 concurrency.ts），
+// 不再从驱动出口 @novel-master/core/driver/tdbc 转。
+export { AsyncMutex } from "./concurrency.js";
+export { TdbcBindings } from "./tdbc-bindings.js";
+export { TdbcOpen, type ParsedTdbcUrl } from "./tdbc-open.js";
+
 // —— 登记表引擎段（spec di §总体方案「引擎」）：核心包 CoreServices 与手机端 Services
 // 共用的懒登记表引擎；行表两端各一张，不在此处（引擎不知道任何业务）。
 export { LazyRegistry } from "./registry/lazy-registry.js";
@@ -51,6 +58,26 @@ export { ChunkCount } from "./tokenizer/chunk-count.js";
 export { OpenAiStyleMessageCount } from "./tokenizer/count-openai-style-message.js";
 export { IncrementalTokenCounter } from "./tokenizer/incremental-token-counter.js";
 export { SlidingTokenRate } from "./tokenizer/sliding-token-rate.js";
+// 驱动系统整改：编码表注册中心、家族解析、启发式估算计数器与折算比是驱动小包
+// 与三端共用的通用件，自驱动出口 @novel-master/core/driver/nmtp 移到本出口。
+export { CHARACTERS_PER_TOKEN_RATIO } from "./tokenizer/heuristic-token-count.js";
+export { HeuristicTokenCounter } from "./tokenizer/heuristic-token-counter.js";
+export { EncodingRegistry, type EncodingHandle } from "./tokenizer/encoding-registry.js";
+export { TokenizerFamilyResolver } from "./tokenizer/resolve-tokenizer-family.js";
+
+// —— 网络传输零件段（driver-system spec A.3）：原 internal/infra/llm-protocol/logic
+// 里平台无关的纯函数平移进本目录 net/；核心包协议解析与两端传输实现（fetch 版、
+// 原生优先回落 XHR 版）共用的 HTTP、分行、分发与整流小工具。`FetchFn` 不从本桶
+// 出（update-check 的同名 `FetchFn` 已占此名，两者同形）；要指名时走
+// `@novel-master/core/driver/transport` 的 `SsePostParams` 或本目录子路径。
+export { HttpUtil } from "./net/http-util.js";
+export { DebugFetch } from "./net/debug-fetch.js";
+export { SseDispatch } from "./net/dispatch-sse-chunk.js";
+export { SseChunkEmitter, DEFAULT_TICK_MS } from "./net/sse-chunk-emitter.js";
+export { SseDataLine } from "./net/sse-data-line.js";
+export { SseLineBuffer } from "./net/sse-line-buffer.js";
+export { StreamWatchdog, STREAM_IDLE_TIMEOUT_MS } from "./net/stream-watchdog.js";
+export { ToolArguments } from "./net/tool-arguments-parse.js";
 
 // update-check 链路（layer-exports-plan §3 cmn 段）：定义已平移进本目录，
 // desktop `update-check.service` / mobile `check-for-updates` 两端平台壳经本出口消费。

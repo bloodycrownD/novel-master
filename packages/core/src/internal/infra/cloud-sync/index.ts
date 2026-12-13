@@ -1,5 +1,6 @@
 /**
- * 跨端云同步：协调器、锁、status schema、端口定义与导入换代哨兵。
+ * 跨端云同步：协调器、锁、status schema、端口转出（对象存储端口定义住
+ * api/driver/cloud-sync）与导入换代哨兵。
  *
  * @module infra/cloud-sync
  */
@@ -7,7 +8,7 @@
 export type {
     ObjectStorageHeadResult,
     ObjectStoragePort,
-} from "./ports/object-storage.port.js";
+} from "@/api/driver/cloud-sync.js";
 export type { DbSyncPort } from "./ports/db-sync.port.js";
 
 export { EMPTY_CLOUD_SYNC_STATUS } from "@/api/model/cloud-sync/cloud-sync-status.js";
