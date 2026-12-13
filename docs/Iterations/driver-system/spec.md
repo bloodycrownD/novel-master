@@ -103,7 +103,7 @@ apps/mobile/src/lib/driver/transport/        手机端的网络传输实现（�
 
 | 名字 | 在哪 | 形状 |
 |---|---|---|
-| `TransportRegistry` | `api/driver/transport.ts` | 导出常量：`register(transport)`、`get(): HttpTransport | undefined` |
+| `TransportRegistry` | `api/driver/transport.ts` | 导出常量：`register(transport)`、`get()`，返回 `HttpTransport`，没登记返回 undefined |
 | `HttpTransport` | 同上 | `{ readonly name: string; fetch: 全局 fetch 的类型; postSse(params: SsePostParams): Promise<void> }`；`SsePostParams` 与传输错误类也定义在这个文件里 |
 | `TokenizerRegistry` | `api/driver/nmtp.ts` | 导出常量，成员照现在 `FamilyRegistryContainer`：`driverName`、`mount(deps)`、`forFamily(family, deps)`、`approximation`、`getTokenizerOverride?`、`cancelSessionCounts?`、`clearForTests()`；`mount` 的入参类型 `MountTokenizerFamilyRegistryDeps` 一并导出 |
 | `ObjectStorageRegistry` | `api/driver/cloud-sync.ts` | 导出常量：`register(driver)`、`resolve(name?)`、`clear()`；驱动的形状是 `{ name; createStorage: CloudSyncStorageFactory; probeStorage: CloudSyncStorageProbe }`，后两个类型也定义在这个文件里 |
