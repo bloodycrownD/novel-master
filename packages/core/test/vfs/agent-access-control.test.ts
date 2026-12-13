@@ -12,8 +12,8 @@ import {
     VFS_SCHEMA_STATEMENTS,
 } from "../../src/internal/generated/schema/schema.generated.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import {  restrictVfs  } from "../../src/internal/domain/component/vfs/restrict-vfs.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import {  restrictVfs  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  AgentAllowedPaths  } from "../../src/internal/domain/component/vfs/agent-allowed-paths.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -53,7 +53,7 @@ const TREE_FILES: readonly (readonly [path: string, content: string])[] = [
     ["/projects/p2/meta/别项目设定.md", "其他项目设定"],
 ];
 
-async function openAccess(): Promise<{ conn: TdbcConnection; inner: VfsManager; allowed: VfsService }> {
+async function openAccess(): Promise<{ conn: TdbcConnection; inner: VfsManager; allowed: VfsPort }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
@@ -71,7 +71,7 @@ async function openAccess(): Promise<{ conn: TdbcConnection; inner: VfsManager; 
 const pathsOf = (entries: readonly { readonly path: string }[]): string[] => entries.map((entry) => entry.path).sort();
 
 /** 生产装配形态（run-agent-turn 主/子两处）：六个文件工具全量注册，ctx.vfs 换装过滤服务、allowedPaths 接同一集合。 */
-function openRunner(allowed: VfsService): { runner: ToolRunner<BuiltinToolContext>; ctx: BuiltinToolContext } {
+function openRunner(allowed: VfsPort): { runner: ToolRunner<BuiltinToolContext>; ctx: BuiltinToolContext } {
     const tools = FileTools.create();
     assert.ok(tools.some((tool) => tool.name === "fs"), "内置文件工具面必须含 fs");
     const registry = mountToolRegistry();

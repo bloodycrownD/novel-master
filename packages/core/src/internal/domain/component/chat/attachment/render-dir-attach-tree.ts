@@ -2,22 +2,23 @@
  * `@` 目录附件：仅列出根下直子名字（文件 / 文件夹），`$filetree` 风格 ASCII，
  * 不读正文、不写 file_cache、无加载状态后缀。
  *
+ * 2026-12-14 拆层：本组件只留纯计算——输入是调用方（attachment-hydrator
+ * 管理器）已经取到的目录条目，输出是树正文字符串；取数（list）的异步步骤
+ * 由管理器先行 await，目录不存在（list Err）按空清单传入，仍输出根行。
+ *
  * @module domain/component/chat/attachment/render-dir-attach-tree
  */
 
 import {Encoding} from "@/api/common/encoding.js";
-import type {VfsService} from "@/internal/domain/model/vfs/vfs-service.js";
-import type {SessionKkvService} from "@/api/model/session-kkv/session-kkv.js";
+import type {VfsListEntry} from "@/api/model/vfs/vfs-list-entry.js";
 
 /** 单次目录树拼装 UTF-8 上限（SPEC：512KiB）。 */
 const ATTACH_DIR_TREE_MAX_UTF8_BYTES = 512 * 1024;
 
-/** {@link DirAttachTreeRenderer.render} 依赖。 */
-interface RenderDirAttachTreeDeps {
-    readonly sessionId: string;
-    /** 保留透传兼容；本函数不再读写 file_cache。 */
-    readonly sessionKkv: SessionKkvService;
-    readonly vfs: VfsService;
+/** {@link DirAttachTreeRenderer.render} 入参（目录根、已取到的直子条目、可选截断阈值）。 */
+interface RenderDirAttachTreeParams {
+    readonly rootDir: string;
+    readonly entries: readonly VfsListEntry[];
     /** 覆盖截断阈值（单测用）；默认 {@link ATTACH_DIR_TREE_MAX_UTF8_BYTES}。 */
     readonly maxUtf8Bytes?: number;
 }
@@ -32,8 +33,9 @@ function entryDisplayName(entryPath: string, kind: "file" | "directory"): string
 }
 
 /**
- * 渲染以 `rootDir` 为根的 depth=1 `$filetree` ASCII 树正文（**无**外层 `<dir>`）；
- * 超长截断并在树末追加 `[truncated]` 注释行。
+ * 目录树渲染纯件：`normalizeRoot` 供管理器取数（list）与渲染共用同一归一根；
+ * `render` 渲染以 `rootDir` 为根的 depth=1 `$filetree` ASCII 树正文（**无**外层
+ * `<dir>`），超长截断并在树末追加 `[truncated]` 注释行。
  *
  * 例：
  * ```
@@ -45,10 +47,15 @@ function entryDisplayName(entryPath: string, kind: "file" | "directory"): string
  */
 export const DirAttachTreeRenderer = {
 
+    /** 归一化目录根（去尾斜杠，空串回根 `/`）；list 取数与 render 共用同一归一结果。 */
+    normalizeRoot(rootDir: string): string {
+        return rootDir.replace(/\/+$/, "") || "/";
+    },
+
     /** nm-style: keep-public — prepare 目录附件单点渲染入口；测试直接锁 ASCII 树。 */
-    async render(rootDir: string, deps: RenderDirAttachTreeDeps): Promise<string> {
-        const maxBytes = deps.maxUtf8Bytes ?? ATTACH_DIR_TREE_MAX_UTF8_BYTES;
-        const normalizedRoot = rootDir.replace(/\/+$/, "") || "/";
+    render(p: RenderDirAttachTreeParams): string {
+        const maxBytes = p.maxUtf8Bytes ?? ATTACH_DIR_TREE_MAX_UTF8_BYTES;
+        const normalizedRoot = DirAttachTreeRenderer.normalizeRoot(p.rootDir);
         let rootLine = "/";
         if (normalizedRoot !== "/") {
             const idx = normalizedRoot.lastIndexOf("/");
@@ -56,12 +63,7 @@ export const DirAttachTreeRenderer = {
             rootLine = base.length > 0 ? `${base}/` : "/";
         }
 
-        const listed = await deps.vfs.list(normalizedRoot, {recursive: false});
-        if (!listed.ok) {
-            // 目录不存在时仍输出根行，便于 prompt 侧感知路径
-            return rootLine;
-        }
-        const entries = listed.value;
+        const entries = p.entries;
 
         const dirs: ChildEntry[] = [];
         const files: ChildEntry[] = [];
@@ -99,4 +101,3 @@ export const DirAttachTreeRenderer = {
         return treeBody;
     },
 } as const;
-

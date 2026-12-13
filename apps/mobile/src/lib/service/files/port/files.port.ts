@@ -19,7 +19,7 @@ import type {PickedImportBytes} from '@/lib/repository/vfs-io/port/vfs-io.port';
  * core 值；片5 切上游后 props 链上只流手机端句柄。
  */
 export interface VfsServiceHandle {
-    /** 列目录。options 是核心包 VfsListServiceOptions 的字段镜像（核心包桶文件未导出该类型，按原字段形状内联）。 */
+    /** 列目录。options 是核心包 VfsListPortOptions 的字段镜像（核心包桶文件未导出该类型，按原字段形状内联）。 */
     list(dir: string, options?: {readonly recursive?: boolean; readonly maxDepth?: number; readonly relativeTo?: string}): Promise<Result<VfsListEntry[], AppError>>;
     /** `path` 相对 `base` 的展示用相对路径（同步纯方法，无 IO）。 */
     relativePath(path: string, base: string): Result<string, AppError>;

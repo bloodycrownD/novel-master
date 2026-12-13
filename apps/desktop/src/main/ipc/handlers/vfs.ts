@@ -201,8 +201,7 @@ async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions
     const session = VfsRoots.sessionContextOfPath(targetDir);
     // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
     if (session != null && rt.userVfsTurn.isUnifiedToolTurnEnabled()) {
-        const vfs = rt.vfs();
-        // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-io.port.ts`）：
+        // BatchIngestWriter 适配器（core port）：
         // writer 端口已知失败沿 `Result.err` 回传，由 `applyBatchIngestWithWriter` 逐项聚合进
         // `Report.failed`（Result 契约之外的未知异常仍按 catch 落表，不整批 err）。
         const writer: BatchIngestWriter = {
@@ -210,7 +209,7 @@ async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions
                 return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, logicalPath)));
             },
             async writeFile(logicalPath: string, content: string): Promise<Result<void, AppError>> {
-                const baselineResult = await VfsParts.readUserVfsSaveBaseline(vfs, logicalPath);
+                const baselineResult = await VfsParts.readUserVfsSaveBaseline(logicalPath);
                 if (!baselineResult.ok) return Result.err(baselineResult.error);
                 const baseline = baselineResult.value;
                 if (baseline == null)
@@ -269,7 +268,7 @@ export const Vfs = {
             // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
             const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                const baselineRes = await VfsParts.readUserVfsSaveBaseline(vfs, req.path);
+                const baselineRes = await VfsParts.readUserVfsSaveBaseline(req.path);
                 if (!baselineRes.ok) return IpcResults.err(FormatIpcError.format(baselineRes.error));
                 const baseline = baselineRes.value;
                 if (
@@ -334,9 +333,9 @@ export const Vfs = {
                 const exec = await rt.userVfsTurn.deleteEntryWithRulesCleanup({ sessionId: session.sessionId, path: req.path, recursive });
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
             } else {
-                // 规则清理并入删除事务（cleanupRules 语义见 VfsService.delete），不再
+                // 规则清理并入删除事务（cleanupRules 语义见 VfsPort.delete），不再
                 // 删除后单独调规则服务。
-                await VfsParts.deleteEntry(rt.vfs(), req.path, { recursive, cleanupRules: true });
+                await VfsParts.deleteEntry(req.path, { recursive, cleanupRules: true });
             }
 
             pushWorkspaceMutated([dirnameOf(req.path)]);
@@ -362,7 +361,6 @@ export const Vfs = {
             // 转码给渲染层。
             const moved = await CoreServices.get("workplaceOps").migrateRulesForRename({
                 workplace: rt.workplace,
-                vfs: rt.vfs(),
                 oldPath: req.oldPath,
                 newPath: req.newPath,
                 session: async (p) => toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(p.sessionId, () => rt.userVfsTurn.rename(p.sessionId, p.oldPath, p.newPath))),

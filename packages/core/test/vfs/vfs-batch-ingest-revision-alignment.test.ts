@@ -18,7 +18,7 @@
  */
 
 import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  CheckpointPayload  } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -26,7 +26,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { VfsService } from "@novel-master/core/service/vfs";
+import type { VfsPort } from "@novel-master/core/service/vfs";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -38,7 +38,7 @@ function enc(s: string): Uint8Array {
 describe("CS-06 批量 ingest 与 revision 层对齐", () => {
     let ctx: NovelMasterTestContext;
     let conn: TdbcConnection;
-    let vfs: VfsService;
+    let vfs: VfsPort;
 
     before(async () => {
         ctx = await openNovelMasterTestConnection();
@@ -47,7 +47,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         // 全局发号版本语义，D1/D5 的「多版历史」断言才有对照物。
         // 构造零参（inner 经取值属性取内部行 vfsManager）；装代把 conn 绑进登记表。
         freshCore(conn);
-        vfs = new RevisionAwareVfsService();
+        vfs = new RevisionAwareVfsManager();
     });
 
     after(async () => {

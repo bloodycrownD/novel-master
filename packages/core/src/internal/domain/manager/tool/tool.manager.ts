@@ -1,7 +1,12 @@
 /**
- * Tool model: schema-validated callable units.
+ * Tool 能力契约：schema 校验的可调用单元（管理器层的原子能力接口）。
  *
- * @module domain/model/tool/tool
+ * 自原 `internal/domain/model/tool/tool.ts` 逐字搬入：实现方是 manager/tool 的
+ * 各工具管理器（register-builtin-tools / vfs-tools / skill-tool / curl-tool /
+ * subagent-tool）与 manager/mcp 的 to-nm-tool（外部工具适配），消费方经 R3
+ * 已登记的 `manager:mcp -> manager:tool` 边与本域文件取用。
+ *
+ * @module domain/manager/tool/tool
  */
 
 import type { z } from "zod";

@@ -17,18 +17,8 @@ import { Path } from "@/api/common/path.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
-import type {
-    BatchApplyOptions,
-    BatchApplyReport,
-    BatchApplyWithWriterParams,
-    BatchConflict,
-    BatchExportPlan,
-    BatchExportSkip,
-    BatchIngestPlan,
-    BatchIngestPlanEntry,
-    BatchIngestRawEntry,
-    VfsIoService,
-} from "@/internal/domain/model/vfs/vfs-io-service.js";
+import type { BatchApplyOptions, BatchApplyReport, BatchConflict, BatchExportPlan, BatchExportSkip, BatchIngestPlan, BatchIngestPlanEntry, BatchIngestRawEntry } from "@/api/model/vfs/vfs-io-data.js"
+import type { BatchApplyWithWriterParams, VfsIoPort } from "@/internal/domain/manager/vfs/vfs-io-port.manager.js";
 
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type VfsBatchImportTestHook = Pick<VfsIoTestHook, "throwOnWriteLogical" | "fixedShardSize">;
@@ -57,8 +47,8 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
     return Result.ok(under.length === 0 ? rootName : `${rootName}/${under}`);
 }
 
-/** 内部协作对象：批量协议四成员签名随 {@link VfsIoService} 的迁入成员锁定。 */
-export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
+/** 内部协作对象：批量协议四成员签名随 {@link VfsIoPort} 的迁入成员锁定。 */
+export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
     // 内部行（不存和某一代绑定的实例）。构造参数整改：构造函数清空，登记内部行

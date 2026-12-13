@@ -2,7 +2,7 @@
  * File-backed agent definition repository。
  *
  * 读侧逐文件解析（坏文件 invalid 降级），写侧经统一写入口落盘。VFS 能力经取值
- * 属性取内部行 vfs（vfs 行现造零参 RevisionAwareVfsService——revision-aware 包装
+ * 属性取内部行 vfs（vfs 行现造零参 RevisionAwareVfsManager——revision-aware 包装
  * 等编排沉在行装配，构造零参）。目录缺失/读取失败收空清单或 null——单点 IO 失败不炸
  * 清单（守卫纪律），坏文件语义由条目级 invalid 承载。缺失重种（general /
  * agent-config）不在此做——repository 无写副作用，执行点在 bootstrap 启动段。

@@ -4,7 +4,7 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js"
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
@@ -777,7 +777,7 @@ describe("VfsBatchIoService 分片事务计数", () => {
     let conn: TdbcConnection;
     let probe: TransactionProbe;
     let ctx: Awaited<ReturnType<typeof openNovelMasterTestConnection>>;
-    const singleTree = (): VfsService => new VfsManager();
+    const singleTree = (): VfsPort => new VfsManager();
 
     before(async () => {
         ctx = await openNovelMasterTestConnection();

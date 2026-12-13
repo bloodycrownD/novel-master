@@ -49,7 +49,7 @@ export class VfsRepository implements VfsPort {
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async createFile(path: string, content = ''): Promise<Result<void, unknown>> {
         try {
-            await this.vfsParts.createEntryFile(this.vfs(), path, content);
+            await this.vfsParts.createEntryFile(path, content);
             return Result.ok(undefined);
         } catch (error) {
             return Result.err(error);
@@ -60,7 +60,7 @@ export class VfsRepository implements VfsPort {
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async createDirectory(path: string): Promise<Result<void, unknown>> {
         try {
-            await this.vfsParts.createEntryDirectory(this.vfs(), path);
+            await this.vfsParts.createEntryDirectory(path);
             return Result.ok(undefined);
         } catch (error) {
             return Result.err(error);
@@ -89,7 +89,7 @@ export class VfsRepository implements VfsPort {
     }
 
     migrateRulesForRename(p: MigrateRulesForRenameParams): Promise<Result<void, AppError>> {
-        return this.workplaceOps.migrateRulesForRename({...p, vfs: this.vfs()});
+        return this.workplaceOps.migrateRulesForRename(p);
     }
 
     setDefaultDirRule(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirRule: SetDirRuleInput}): Promise<Result<void, AppError>> {
@@ -97,6 +97,6 @@ export class VfsRepository implements VfsPort {
     }
 
     moveEntriesBatch(p: MoveEntriesBatchParams): Promise<MoveEntriesBatchReport> {
-        return this.workplaceOps.moveEntriesBatch({...p, vfs: this.vfs()});
+        return this.workplaceOps.moveEntriesBatch(p);
     }
 }

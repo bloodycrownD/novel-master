@@ -5,7 +5,6 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 
 /** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
 export interface PromptSkillIndexEntry {
@@ -26,7 +25,7 @@ interface PromptWorkplaceFileEntry {
     readonly body: string;
 }
 
-/** Workplace + 会话消息 + VFS 上下文（dynamic 宏展开）。 */
+/** Workplace + 会话消息上下文（dynamic 宏展开）。 */
 export interface PromptRenderContext {
     readonly workplaceDisplay: string;
     readonly messages: readonly ChatMessageData[];
@@ -36,8 +35,6 @@ export interface PromptRenderContext {
     readonly workplaceRootPath?: string;
     /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于 {@link workplaceRootPath} 实时渲染。 */
     readonly filetree?: string;
-    /** Session VFS（其他调用方仍可传；`{{$filetree}}` 不再读取）。 */
-    readonly vfs?: VfsService;
     /**
    * 生效技能索引（名称 + 描述 + 来源域），由生产方按 projectId 预算
    * （`SkillService.effectiveSkills`）；空/缺省不产生技能索引段。

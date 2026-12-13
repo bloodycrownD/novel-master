@@ -7,13 +7,13 @@
  */
 import {AppError} from '@novel-master/core/common';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
-import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {type WorkplacePort} from '@novel-master/core/service/workplace';
 import {CoreServices} from '@novel-master/core/registry';
 import {Services} from '@/lib/service/registry';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, makeWorkplace, seededVfs} from './helpers/vfs-file-manager-fakes';
 
 /** workplace 假件形态：对象装配后消费方经 Services.get('workplace') 拿服务实例（rootPath 是每个方法的首参）；makeWorkplace 工厂形态仅剩 deleteRules 补偿回调这一处自用。 */
-type WorkplaceFake = WorkplaceService | ((rootPath: string) => WorkplaceService);
+type WorkplaceFake = WorkplacePort | ((rootPath: string) => WorkplacePort);
 
 /** 组装被测 entry manager：假件逐名登记（核心行 vfs / workplaceAt / userVfsTurn + 手机端条目 workplace 与假件行），实例经 vfsEntries 行取（spec §测试）。 */
 function makeEntryManager(vfs: FakeVfs, workplace: WorkplaceFake, rulesCleanup?: {fail?: boolean; rootPath?: string}) {
@@ -183,7 +183,7 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
             listDir,
             buildListRows,
             getDirRule,
-        } as unknown as WorkplaceService;
+        } as unknown as WorkplacePort;
         return {workplace, listDir, buildListRows, getDirRule};
     }
 
@@ -226,7 +226,7 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
         const workplace = (() => ({
             rootPath: '/projects/p1/sessions/s1/workplace',
             listDir: async () => ({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})}),
-        })) as unknown as (rootPath: string) => WorkplaceService;
+        })) as unknown as (rootPath: string) => WorkplacePort;
         const loaded = await makeListManager({} as never, workplace).reloadRows({workplaceRootPath: '/projects/p1/sessions/s1/workplace', path: '/missing', labelByPath: new Map()});
         expect(loaded.ok).toBe(false);
     });
@@ -282,7 +282,7 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
                 }
                 return {ok: true as const, value: undefined};
             },
-        } as unknown as WorkplaceService;
+        } as unknown as WorkplacePort;
         return {workplace, setDirRuleCalls, renameCalls};
     }
 

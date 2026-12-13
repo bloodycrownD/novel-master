@@ -1,7 +1,7 @@
 /**
  * DefaultSkillService：两域技能读写 / 合并视图 / 启停 / 复制删除。
  *
- * 文件读写走单树 VfsService（两域绝对前缀 `/meta/skills/{name}/` 与
+ * 文件读写走单树 VfsPort（两域绝对前缀 `/meta/skills/{name}/` 与
  * `/projects/{pid}/meta/skills/{name}/`），整目录删除走 repo 层
  * `sweepRevisionsUnderScope`（同 project copy 的装配），启停状态走
  * `skill_register` 注册表 repository——纯「范围 + 技能名 → 是否启用」的

@@ -23,7 +23,7 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { VfsRestorePort } from "@/internal/domain/model/vfs/vfs-restore.js";
+import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";

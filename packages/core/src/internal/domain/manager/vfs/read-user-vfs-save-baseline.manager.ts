@@ -6,14 +6,14 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 export const UserVfsSaveBaseline = {
     /**
    * 保存映射用的 baseline：读盘当前内容；新文件（NOT_FOUND）返回 null，
    * 其余失败进 `Result.err`。
    */
-    async read(vfs: VfsService, path: string): Promise<Result<string | null, AppError>> {
+    async read(vfs: VfsPort, path: string): Promise<Result<string | null, AppError>> {
         const read = await vfs.read(path);
         if (read.ok) return Result.ok(read.value.content);
         if (read.error.key === "VFS_NOT_FOUND") return Result.ok(null);

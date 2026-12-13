@@ -2,7 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 
@@ -33,7 +33,7 @@ function parseTree(input: Uint8Array | string): ReadonlyMap<string, string> {
     return result.value;
 }
 
-async function listFilePaths(vfs: VfsService, dir = "/"): Promise<string[]> {
+async function listFilePaths(vfs: VfsPort, dir = "/"): Promise<string[]> {
     const entries = unwrap(await vfs.list(dir, { recursive: true }));
     return entries
         .filter((entry) => entry.kind === "file")
@@ -285,7 +285,7 @@ describe("CharacterCardImportService", () => {
             assert.equal(rule.fillPolicy, "header");
         }
 
-        // 经 WorkplaceService 文件树视图确认导入目录参与裁剪（PRD 验收第 5 条）；
+        // 经 WorkplacePort 文件树视图确认导入目录参与裁剪（PRD 验收第 5 条）；
         // materializeLiveView 已降为实现内部函数，断言打实现类。
         const view = unwrap(await (wt as DefaultWorkplaceService).materializeLiveView(wp));
         assert.ok(view.filetreeDisplay.includes("设定.md"));

@@ -9,7 +9,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 
 novelMasterTestFixture();
 
-describe("WorkplaceService.listDir", () => {
+describe("WorkplacePort.listDir", () => {
     it("T-C1：listDir(root) 顺序与 buildListRows 的 DFS 直接子项序一致", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));

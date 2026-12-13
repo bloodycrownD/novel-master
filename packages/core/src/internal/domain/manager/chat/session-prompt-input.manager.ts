@@ -20,8 +20,8 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -48,10 +48,10 @@ export class SessionPromptInputManager {
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     /** 单树 VFS 读口（vfs 行：行体造的函数，每次现造）。 */
-    private get vfs(): () => VfsService { return CoreInternal.get("vfs"); }
+    private get vfs(): () => VfsPort { return CoreInternal.get("vfs"); }
 
     /** workplace 管理器（内部行 workplaceManager：组装链依赖完整端口面直用管理器，门面没有 listDirRules；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
-    private get workplaceManager(): WorkplaceService { return CoreInternal.get("workplaceManager"); }
+    private get workplaceManager(): WorkplacePort { return CoreInternal.get("workplaceManager"); }
 
     /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
     private get skills(): HydratorSkillServiceSlice { return CoreInternal.get("skills"); }
@@ -134,7 +134,6 @@ export class SessionPromptInputManager {
             workplaceDisplay,
             messages,
             workplaceRootPath: wtRootPath,
-            vfs,
             // 结构化文件清单（预览侧 workplace 二级卡数据源）：组装顺产直通。
             workplaceFiles,
             workplaceFingerprint: fingerprint,

@@ -107,7 +107,7 @@ const fakeVfs = {
 // 槽给字面量假件（本用例只触 refreshRuleSnapshot）。
 fakeServices('vfsRepo', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
 fakeServices('vfsIoRepo', {} as never);
-// vfs / workplace 条目是工厂方法（runtime.vfs(): VfsService）：vfs 槽给返回同一
+// vfs / workplace 条目是工厂方法（runtime.vfs(): VfsPort）：vfs 槽给返回同一
 // fakeVfs 的工厂（Host 的 vfs prop 与槽产物同引用），workplace 工厂本用例不触
 // （Host 不传 workplace，workplaceRootPath 恒 undefined）。
 fakeServices('vfs', () => fakeVfs as never);

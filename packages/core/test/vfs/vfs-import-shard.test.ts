@@ -23,7 +23,7 @@ import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
-import type { VfsService } from "@novel-master/core/service/vfs";
+import type { VfsPort } from "@novel-master/core/service/vfs";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
@@ -60,7 +60,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
     let conn: TdbcConnection;
     let probe: TransactionProbe;
 
-    const singleTree = (): VfsService => new VfsManager();
+    const singleTree = (): VfsPort => new VfsManager();
 
     before(async () => {
         ctx = await openNovelMasterTestConnection();

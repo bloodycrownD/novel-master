@@ -94,8 +94,8 @@ function makeManager(
             CoreServices.register("messages", messagesProbe);
         }
         // workplace 足迹：vfs 行（行缓存「造的函数」）；rt.vfs 是装配期捕获的原行
-        // 函数引用，替身内调它不会经条目回环。行面返回 RevisionAwareVfsService
-        // （runtime 契约面放宽成 VfsService，装配点 rt.vfs 即本行函数），断言回行
+        // 函数引用，替身内调它不会经条目回环。行面返回 RevisionAwareVfsManager
+        // （runtime 契约面放宽成 VfsPort，装配点 rt.vfs 即本行函数），断言回行
         // 面。计数口径 = 装配段句柄获取（build 在 assemble 前经该工厂现造读口，
         // 弃权检查点②之后才执行）；分段弃权用例显式传 definition 短路 resolver——
         // agent 定义解析也消费本工厂，不短路时解析段的调用会污染「弃权后计数

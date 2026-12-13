@@ -39,7 +39,7 @@ import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
-import type { Tool } from "../../../model/tool/tool.js";
+import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "../builtin-tool-context.manager.js";
 import { OverflowSink } from "../overflow-sink.manager.js";
 import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/types.js";

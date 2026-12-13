@@ -31,7 +31,7 @@ import type {SimpleEventBus} from '@novel-master/core/common';
 import type {ModelRequestService, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
-import type {VfsIoService, VfsService} from '@novel-master/core/service/vfs';
+import type {VfsIoPort, VfsPort} from '@novel-master/core/service/vfs';
 import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {SearchConfigService} from '@novel-master/core/service/search';
@@ -54,9 +54,9 @@ export interface MobileNovelMasterRuntime {
     readonly messageCheckpoint: MessageCheckpointService;
     readonly eventBus: SimpleEventBus;
     /** 单树 VFS（统一路径模型唯一服务）：全部方法收树内绝对路径。 */
-    vfs(): VfsService;
+    vfs(): VfsPort;
     /** VFS 导入导出统一服务（zip / 角色卡 / 单文件按 format 分支 + 批量协议）。 */
-    vfsIo(): VfsIoService;
+    vfsIo(): VfsIoPort;
     /**
    * 工作区规则服务（核心行 `workplace`，无参真行）：规则行以树内绝对路径为键，
    * rootPath 是每个用到它的方法的首个参数，由调用方逐方法上传。

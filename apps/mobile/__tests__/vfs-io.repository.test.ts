@@ -11,7 +11,7 @@
 import {AppError, AppErrorOps} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import type {VfsIoService} from '@novel-master/core/service/vfs';
+import type {VfsIoPort} from '@novel-master/core/service/vfs';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/utils/i18n/core';
 
@@ -48,7 +48,7 @@ function stubExportZipArchiveDefault(): void {
 }
 
 /** core io 替身（模块级：登记表口径在它之上建一次被测仓储，jest.fn 在 beforeEach 重置）。 */
-const io = {import: mockIoImport, export: mockIoExport, exportZipArchive: mockIoExportZipArchive} as never as VfsIoService;
+const io = {import: mockIoImport, export: mockIoExport, exportZipArchive: mockIoExportZipArchive} as never as VfsIoPort;
 /** 被测仓储：假 vfsIo 服务实例直接登记为核心条目（构造参数整改后核心行缓存的就是实例）后 new。
  *  vfsApi 槽装真实例：FormatError.format 的 VFS 分支经它现取核心 vfsParts 行（无状态纯格式化），文案断言照钉真实格式化结果。 */
 fakeServices('documentIoRepo', new DocumentIo());

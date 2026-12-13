@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
-import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import { RevisionAwareVfsManager } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -12,8 +12,8 @@ novelMasterTestFixture();
 
 const PID = "proj-two-layer";
 
-function testVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionAwareVfsService {
-    return new RevisionAwareVfsService();
+function testVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionAwareVfsManager {
+    return new RevisionAwareVfsManager();
 }
 
 /** 项目层直写（与生产「文件工具直写 /projects/{pid}/meta/agents/*.yaml」同通道形态）。 */

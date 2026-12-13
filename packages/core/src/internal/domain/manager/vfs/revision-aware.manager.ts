@@ -1,7 +1,7 @@
 /**
  * VFS service wrapper that appends vfs_revision rows on file write/delete.
  *
- * 统一路径模型下实现 {@link VfsService}（入参即全树绝对路径，无 scope 维度）。
+ * 统一路径模型下实现 {@link VfsPort}（入参即全树绝对路径，无 scope 维度）。
  * 版本层契约：全局发号（`SELECT MAX(version) + 1`）、来源
  * `source` 随版本行落库、rename 按 §3.2 契约发同内容新版本行（旧路径历史保留
  * 在旧 path 下）、ref_count 手工账本全删。
@@ -9,16 +9,16 @@
  * 事务形态（对象装配「事务入口」定稿）：类不收构造参数、不存连接与协作对象——
  * inner 单树管理器经取值属性取内部行 vfsManager。写库方法各两个形态——
  * `<方法>InTransaction(tx, …)` 标 {@link Transactional}、只能被别人的
- * `repos.execute` 回调调用，方法体用回调给的取件口取仓储；接口形态（`VfsService`
+ * `repos.execute` 回调调用，方法体用回调给的取件口取仓储；接口形态（`VfsPort`
  * 原签名）方法体一行包 `this.repos.execute`，按 Outcome 分支原样转回 Result——
  * 事务外调用方照旧调接口形态，零改动。版本行 source 是写 / 删方法的方法参数
  * （构造不再收通道身份）：缺省 `"user"`，rollback / system 等通道由调用方逐调用传。
  *
- * @module domain/manager/vfs/revision-aware-vfs.service
+ * @module domain/manager/vfs/revision-aware.manager
  */
 
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
-import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { VfsManager, type VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { Path } from "@/api/common/path.js";
@@ -37,7 +37,9 @@ import { Outcome } from "@/api/common/errors/outcome.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
-import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsListPortOptions } from "@/api/model/vfs/vfs-reading.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 
 /** delete 的 options（cleanupRules：规则行与 VFS 行同一绝对路径坐标系，按被删路径前缀清理；source：墓碑版本行的写入通道身份，缺省 "user"；createWorkplaceRepo 是 delete 链测试缝——故障注入让规则清理语句真失败、验证删除整体回滚 vfs_entry 行不丢，缺省用 tx.get(SqliteWorkplaceRepository)）。 */
 export type VfsDeleteOptions = { recursive?: boolean; cleanupRules?: boolean; source?: VfsRevisionSource; createWorkplaceRepo?: (repos: TxRepositories) => WorkplaceRepository };
@@ -55,7 +57,7 @@ function outcomeOf<T>(result: Result<T, AppError>): Outcome<T> {
  * 通道身份由调用方逐调用传，构造不再收装配配置；仓储取件不带 contentStore
  * 参数（默认装配 SqliteVfsContentStore(conn) 与生产同构）。
  */
-export class RevisionAwareVfsService implements VfsService {
+export class RevisionAwareVfsManager implements VfsPort {
     /** inner 单树管理器（内部行 vfsManager）：类不存协作对象实例，每次经取值属性取。 */
     private get inner(): VfsManager { return CoreInternal.get("vfsManager"); }
 
@@ -73,7 +75,7 @@ export class RevisionAwareVfsService implements VfsService {
         Maintenance.schedule("blob-gc", "version-cleanup");
     }
 
-    list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>> {
+    list(dir: string, options?: VfsListPortOptions): Promise<Result<VfsListEntry[], AppError>> {
         return this.inner.list(dir, options);
     }
 

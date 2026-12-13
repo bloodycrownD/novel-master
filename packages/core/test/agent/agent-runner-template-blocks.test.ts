@@ -24,7 +24,7 @@ import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
@@ -81,7 +81,7 @@ function registerRunnerDeps(options: {
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -108,10 +108,10 @@ function mockVfs(): VfsService {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
-function mockToolCtx(vfs: VfsService): BuiltinToolContext {
+function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,

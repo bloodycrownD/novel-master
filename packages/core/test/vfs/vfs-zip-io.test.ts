@@ -5,7 +5,7 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -24,7 +24,7 @@ import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 
-async function listFilePaths(vfs: VfsService, dir: string): Promise<string[]> {
+async function listFilePaths(vfs: VfsPort, dir: string): Promise<string[]> {
     const entries = unwrap(await vfs.list(dir, { recursive: true }));
     return entries
         .filter((entry) => entry.kind === "file")

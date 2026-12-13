@@ -7,8 +7,8 @@
 import {Path} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import type {VfsListEntry} from '@novel-master/core/model/vfs';
-import type {VfsService} from '@novel-master/core/service/vfs';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import type {VfsPort} from '@novel-master/core/service/vfs';
+import type {WorkplacePort} from '@novel-master/core/service/workplace';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export type FakeEntry = {path: string; kind: 'file' | 'directory'; relativePath: string};
@@ -194,7 +194,7 @@ export function makeWorkplace(options?: {deleteRulesFails?: boolean}) {
             }
             return {ok: true as const, value: undefined};
         },
-    }) as unknown as WorkplaceService;
+    }) as unknown as WorkplacePort;
     return {workplace, deleteRulesCalls};
 }
 
@@ -210,6 +210,6 @@ export function seededVfs(): FakeVfs {
     return vfs;
 }
 
-export function asVfs(fake: FakeVfs): VfsService {
-    return fake as unknown as VfsService;
+export function asVfs(fake: FakeVfs): VfsPort {
+    return fake as unknown as VfsPort;
 }

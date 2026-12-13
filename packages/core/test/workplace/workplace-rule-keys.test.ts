@@ -1,6 +1,6 @@
 /**
  * T-WP1①：规则读写在新键形（dir_path / path 主键，与 vfs_entry 同一绝对路径坐标系）
- * 下的往返一致 + WorkplaceService 绑定工作区根的服务面（变更点 35）。
+ * 下的往返一致 + WorkplacePort 绑定工作区根的服务面（变更点 35）。
  *
  * 自建内存库直驱（checkpoint-db 形态），不走 novel-master-fixture（G-34 挡面）。
  *
@@ -118,7 +118,7 @@ describe("WorkplaceRepository 新键形往返（T-WP1①）", () => {
     });
 });
 
-describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
+describe("WorkplacePort 绑定工作区根（T-WP1① 服务面）", () => {
     it("setDirRule/getDirRule/listDirRules/setFileRule 在根子树内往返；根规则禁用被锁", async () => {
         const db = await openCheckpointDb();
         const projectId = checkpointTestId("proj");

@@ -13,11 +13,11 @@ import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-cod
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 
 /** {@link RuleSnapshot.refresh} 依赖面。 */
 export type RefreshRuleSnapshotDeps = {
-    readonly workplace: Pick<WorkplaceService, "evaluateRuleView">;
+    readonly workplace: Pick<WorkplacePort, "evaluateRuleView">;
     /** 规则评估的会话工作区根（服务不再绑定根，随 deps 上传）。 */
     readonly workplaceRootPath: string;
 };

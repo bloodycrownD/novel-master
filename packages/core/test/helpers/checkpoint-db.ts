@@ -14,7 +14,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { freshCore } from "./fresh-core.js";
 import type { MessageCheckpointService } from "../../src/api/service/message-checkpoint/port/message-checkpoint.port.js";
 import type { MessageRollbackService, SessionFsService } from "../../src/api/service/session-fs/port/session-fs.port.js";
@@ -38,7 +38,7 @@ export type CheckpointDb = {
     readonly checkpointRepo: SqliteMessageCheckpointRepository;
     readonly entryRepo: SqliteVfsEntryRepository;
     readonly revisionRepo: SqliteVfsRevisionRepository;
-    readonly vfs: RevisionAwareVfsService;
+    readonly vfs: RevisionAwareVfsManager;
     readonly messages: DefaultMessageManager;
     readonly messageCheckpoint: MessageCheckpointService;
     readonly rollback: MessageRollbackService;
@@ -78,10 +78,10 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     const revisionRepo = new SqliteVfsRevisionRepository(conn);
     const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
     const contentStore = new SqliteVfsContentStore(conn);
-    // 对象装配拍板②：RevisionAwareVfsService 构造零参（inner 经取值属性取内部行
+    // 对象装配拍板②：RevisionAwareVfsManager 构造零参（inner 经取值属性取内部行
     // vfsManager，仓储一律经内部行 repos 取当代连接的仓储——上面的 freshCore(conn)
     // 已装代，与夹具自建仓储同连接、同默认 content store）。
-    const vfs = new RevisionAwareVfsService();
+    const vfs = new RevisionAwareVfsManager();
     // 阶段二：单树内层直接产出管理器、消息面走管理器（truncateAfter 等
     // 管理器独有方法已不进门面），与生产装配同构。对象装配拍板②：DefaultMessageManager
     // 的依赖全部改类内取值属性（conn 经 CoreInternal 取当代条目、仓储按连接现造），

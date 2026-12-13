@@ -38,7 +38,7 @@ import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js"
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import type { VfsService } from "@novel-master/core/service/vfs";
+import type { VfsPort } from "@novel-master/core/service/vfs";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
@@ -93,7 +93,7 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -120,7 +120,7 @@ function mockVfs(): VfsService {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
 function mockToolCtx(): BuiltinToolContext {

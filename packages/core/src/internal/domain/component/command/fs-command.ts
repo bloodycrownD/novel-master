@@ -5,7 +5,7 @@
  * JSON 参数（`action` + 各字段）让路径可以是任意字符串，与 read/write/edit 风格一致。
  *
  * 跨工具调用分类（write / edit / fs / skill 的 dispatch）与命令执行段在
- * `domain/manager/tool/fs-command`（引注入的 VfsService 与 model/tool 工具名）。
+ * `domain/manager/tool/fs-command`（引注入的 VfsPort 与 model/tool 工具名）。
  *
  * @module domain/component/command/fs-command
  */

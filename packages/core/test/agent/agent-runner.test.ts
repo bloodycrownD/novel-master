@@ -25,7 +25,7 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
@@ -93,7 +93,7 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -121,10 +121,10 @@ function mockVfs(): VfsService {
         async delete() {
             return Result.ok(undefined);
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
-function mockToolCtx(vfs: VfsService): BuiltinToolContext {
+function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
     return {
         vfs,
         projectId: MOCK_PROJECT_ID,

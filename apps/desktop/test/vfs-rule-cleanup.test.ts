@@ -1,7 +1,7 @@
 /**
  * T-D1：删除与规则清理（desktop 侧）。
  *
- * - 非会话分支：规则清理并入 VfsService.delete 的事务（cleanupRules 通道），
+ * - 非会话分支：规则清理并入 VfsPort.delete 的事务（cleanupRules 通道），
  *   handler 不再删除后单独调规则服务——注入 deleteRules 失败也不影响删除成功；
  * - 会话分支（userVfsTurn 通道，按路径前缀判据）：删除后仍清理规则，清理失败以错误返回；
  * - 目录改名 renameRules 失败以错误返回（不并入 VFS 改名事务：move 已生效）。

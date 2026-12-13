@@ -49,7 +49,7 @@ function ledgerShape(rows: ReadonlyArray<{path: string; content_hash: string | n
     return rows.map((r) => ({rel: r.path.slice(root.length), content_hash: r.content_hash, status: r.status}));
 }
 
-describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", () => {
+describe("VfsIoPort 导入分片（时间预算切片 + 批量快路径）", () => {
     it("T-C11: 5000 文件按 200 上限切成 ≥ 25 片、片间有让步", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tc11-${testIsolationSuffix()}`));

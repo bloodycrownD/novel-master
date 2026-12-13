@@ -216,7 +216,7 @@ import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {coreT} from '@/lib/utils/i18n/core';
 import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
-import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {type WorkplacePort} from '@novel-master/core/service/workplace';
 import {CoreServices} from '@novel-master/core/registry';
 import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';

@@ -4,7 +4,7 @@
  * @module domain/manager/message-checkpoint/ensure-directory-chain
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
 import { Path } from "@/api/common/path.js";
@@ -48,9 +48,16 @@ export class DirectoryChain {
         }
         if (!current.ok) return Result.err(current.error);
         for (const dir of dirs) {
-            const mkdir = await VfsMove.mkdirIgnoreExistingDirectory(repos, this.rollbackVfs(), dir);
-            if (!mkdir.ok) {
-                return Result.err(mkdir.error);
+            // mkdirIgnoreExistingDirectory 的异步壳（组件拆纯后壳住调用方）：mkdir 撞
+            // ALREADY_EXISTS 时二段探测——读得文件报 NOT_A_DIRECTORY、目录幂等成功。
+            const made = await this.rollbackVfs().mkdirInTransaction(repos, dir);
+            if (made.ok) continue;
+            if (!AppErrorOps.is(made.error, "VFS_ALREADY_EXISTS")) {
+                return Result.err(made.error);
+            }
+            const probed = VfsMove.probeExisting(await this.rollbackVfs().readInTransaction(repos, dir), dir);
+            if (!probed.ok) {
+                return Result.err(probed.error);
             }
         }
         return Result.ok(undefined);

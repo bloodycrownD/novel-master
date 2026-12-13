@@ -318,7 +318,7 @@ export const NovelMasterBootstrap = {
         });
 
         // 内置技能 seed 挂事务之后的公共路径（快/慢两分支共用本出口；放事务内
-        // 会与 createSkillsService 内部基于外层 conn 的 VfsService 装配嵌套冲突）。
+        // 会与 createSkillsService 内部基于外层 conn 的 VfsPort 装配嵌套冲突）。
         // 种入属可选内容——失败仅记日志不阻断启动，下次启动幂等重试。两条失败通道
         // 都要记：`Result.err` 是域内已知失败（技能读/写），throw 是 SQL 级未知异常。
         try {

@@ -31,7 +31,7 @@ import { VfsImportMetrics } from "@/internal/domain/manager/vfs/vfs-import-metri
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import { ImportFailure } from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { VfsExportZipOfPathsRequest } from "@/internal/domain/model/vfs/vfs-io-service.js";
+import type { VfsExportZipOfPathsRequest } from "@/api/model/vfs/vfs-io-data.js";
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
@@ -43,7 +43,7 @@ type ZipIoImportOptions = {
     readonly directoryPath?: string;
 };
 
-/** 内部协作对象：不再直接对外（VfsIoService 统一入口），旧方法签名保持。 */
+/** 内部协作对象：不再直接对外（VfsIoPort 统一入口），旧方法签名保持。 */
 export class VfsZipIoManager {
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取

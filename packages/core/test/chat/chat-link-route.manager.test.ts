@@ -15,7 +15,7 @@ import {  ChatLinkRouter  } from "../../src/internal/domain/manager/chat/chat-li
 import {  VfsRoots  } from "../../src/api/model/vfs/vfs-roots.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsListEntry } from "../../src/api/model/vfs/vfs-list-entry.js";
 // di 测试改道（对象装配方案「测试」节）：探测通道改经登记表 vfs 行取件（行缓存「造实例
 // 的函数」），构造期注入随取值属性整改退役——假件经 registerInternalRow 登记假行。
@@ -27,12 +27,12 @@ const PROJECT_ID = "p-1";
 const SESSION_ID = "s-1";
 
 /** 假树服务：按父目录给条目（missingDirs 模拟父目录不存在的 list err 分支）。 */
-function stubVfs(entriesByDir: Readonly<Record<string, readonly VfsListEntry[]>>, missingDirs: readonly string[] = []): VfsService {
+function stubVfs(entriesByDir: Readonly<Record<string, readonly VfsListEntry[]>>, missingDirs: readonly string[] = []): VfsPort {
     return {
         list: async (dir: string) => (missingDirs.includes(dir)
             ? Result.err(new AppError("VFS_NOT_FOUND", { detail: dir }))
             : Result.ok([...(entriesByDir[dir] ?? [])])),
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
 /** 登记本用例的假 vfs 行（register 只盖同名，每用例各盖各的探测树）。 */

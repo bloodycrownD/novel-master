@@ -28,7 +28,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import { SKILL_TOOL_NAME, type Tool } from "../../model/tool/tool.js";
+import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 import { SkillTruncation } from "../../component/tool/skill-read-truncation.js";
 import { ToolWiring } from "../../component/tool/tool-wiring.js";

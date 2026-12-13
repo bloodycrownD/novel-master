@@ -7,7 +7,7 @@
 /** Persisted entry kind for list results. */
 export type VfsEntryKind = "file" | "directory";
 
-/** A single path returned from {@link VfsService.list}. */
+/** A single path returned from {@link VfsPort.list}. */
 export interface VfsListEntry {
     readonly path: string;
     readonly kind: VfsEntryKind;

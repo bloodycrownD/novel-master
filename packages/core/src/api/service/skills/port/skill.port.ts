@@ -24,7 +24,7 @@ export type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills
 /**
  * 技能应用服务。
  *
- * @remarks 读写经单树 VfsService 落 `vfs_entry`（两域绝对前缀
+ * @remarks 读写经单树 VfsPort 落 `vfs_entry`（两域绝对前缀
  * `/meta/skills/{name}/` 与 `/projects/{pid}/meta/skills/{name}/`）；
  * 启停状态读写技能注册表 `skill_register`——纯「范围 + 技能名 → 是否启用」
  * 的开关表，只在用户拨开关时写入（无行 = 启用），与目录清单没有一致性

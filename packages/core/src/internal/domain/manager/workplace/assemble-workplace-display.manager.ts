@@ -6,7 +6,6 @@
 
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { RuleSnapshotCodec, type WorkplaceDisplayStatus } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -15,15 +14,17 @@ import { type RuleSnapshotEntry } from "@/internal/domain/component/rule-snapsho
 import { Path } from "@/api/common/path.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import type { VfsReadSlice } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
 export interface AssembleWorkplaceDisplayDeps {
-    readonly workplace: WorkplaceService;
+    readonly workplace: WorkplacePort;
     /** 规则评估的会话工作区根（服务不再绑定根，随 deps 上传）。 */
     readonly workplaceRootPath: string;
-    readonly vfs: VfsService;
+    /** file_cache 回填的 VFS 读口（VfsReadSlice 窄切片；agent 链传受限包装、组装链传行现造实例）。 */
+    readonly vfs: VfsReadSlice;
     /** Agent layout；`workplace` 未开则短路返回空且不写 kkv。 */
     readonly layout: Pick<AgentPromptLayout, "workplace">;
 }

@@ -7,7 +7,7 @@
  * 意图执行（openFileEditor / Linking 外跳）由
  * useChatTabScope.openChatLink 与 SubagentSessionScreen 各自接线完成。
  *
- * 探测原语：VfsService 无 stat、read 拉全文代价大、glob 有转义问题，
+ * 探测原语：VfsPort 无 stat、read 拉全文代价大、glob 有转义问题，
  * 故用 `list(parent)` 单层列举比对 basename——父目录不存在时 list 走
  * `Result.err`，一律按不存在处理。仅 `kind === 'file'` 命中（目录目标 no-op）。
  *

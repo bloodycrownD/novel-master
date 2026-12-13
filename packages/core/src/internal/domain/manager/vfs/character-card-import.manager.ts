@@ -54,7 +54,7 @@ type CardImportOptions = {
     readonly directoryPath?: string;
 };
 
-/** 内部协作对象：不再直接对外（VfsIoService 统一入口），旧方法签名保持。 */
+/** 内部协作对象：不再直接对外（VfsIoPort 统一入口），旧方法签名保持。 */
 export class CharacterCardImportManager {
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取

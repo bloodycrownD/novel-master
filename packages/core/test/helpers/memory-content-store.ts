@@ -6,7 +6,7 @@ import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vf
  * 内存版 VfsContentStore（测试夹具）。
  *
  * 与真实 SqliteVfsContentStore 同契约：put 按**内容寻址幂等**（同明文同 hash、
- * 同 hash 复用行）——RevisionAwareVfsService 的写链依赖「entry put 与 revision
+ * 同 hash 复用行）——RevisionAwareVfsManager 的写链依赖「entry put 与 revision
  * append 的 put 得到同一 hash」这一不变量，非内容寻址的假 store 会让该不变量
  * 在夹具里假红。G-9 窗口（pack 读侧保留至 Step 18/20）下，无 pack 表的新装库
  * 不能用默认 SqliteVfsContentStore，故各仓储/服务定向测试注入本 store。

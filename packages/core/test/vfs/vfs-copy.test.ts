@@ -2,7 +2,7 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsCopy  } from "../../src/internal/domain/component/vfs/vfs-copy.js";
+import {  FsCommandOps  } from "../../src/internal/domain/manager/tool/fs-command.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -20,7 +20,7 @@ describe("copyVfsPath", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
 
         unwrap(await vfs.write(`${root}/a.txt`, "hello"));
-        assertOk(await VfsCopy.copy(vfs, `${root}/a.txt`, `${root}/b.txt`));
+        assertOk(await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/a.txt`, to: `${root}/b.txt`, recursive: false }));
 
         assert.equal(unwrap(await vfs.read(`${root}/a.txt`)).content, "hello");
         assert.equal(unwrap(await vfs.read(`${root}/b.txt`)).content, "hello");
@@ -36,7 +36,7 @@ describe("copyVfsPath", () => {
         unwrap(await vfs.mkdir(`${root}/src`));
         unwrap(await vfs.write(`${root}/src/x.md`, "x"));
 
-        assertOk(await VfsCopy.copy(vfs, `${root}/src`, `${root}/dst`, { recursive: true }));
+        assertOk(await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: true }));
 
         assert.equal(unwrap(await vfs.read(`${root}/src/x.md`)).content, "x");
         assert.equal(unwrap(await vfs.read(`${root}/dst/x.md`)).content, "x");
@@ -52,7 +52,7 @@ describe("copyVfsPath", () => {
         unwrap(await vfs.mkdir(`${root}/src`));
         unwrap(await vfs.write(`${root}/src/x.md`, "x"));
 
-        const result = await VfsCopy.copy(vfs, `${root}/src`, `${root}/dst`);
+        const result = await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: false });
         assert.equal(result.ok, false);
         if (!result.ok) assert.equal(result.error.key, "VFS_IS_DIRECTORY");
         assert.equal(unwrap(await vfs.read(`${root}/src/x.md`)).content, "x");

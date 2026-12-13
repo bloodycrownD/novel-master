@@ -5,7 +5,7 @@
  */
 
 import { assert } from "@/api/common/assert.js";
-import type { RegisteredTool } from "../../model/tool/tool.js";
+import type { RegisteredTool } from "@/internal/domain/manager/tool/tool.manager.js";
 
 /**
  * 工具登记表管理器（登记内部行 toolRegistry，全局唯一实例）：名字 → 工具实体

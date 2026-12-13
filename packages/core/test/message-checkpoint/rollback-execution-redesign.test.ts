@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  RevisionAwareVfsService  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -54,7 +54,7 @@ describe("rollback execution redesign", () => {
         // 回滚链事务内走 InTransaction 形态（restore-path.manager.ts:125），事务外
         // 包装 resetHeadToVersion 不再经过——mock 目标随事务写法定稿改道，守护的
         // 「仅 diff 路径实质拨回」不变。
-        const resetSpy = mock.method(RevisionAwareVfsService.prototype, "resetHeadToVersionInTransaction");
+        const resetSpy = mock.method(RevisionAwareVfsManager.prototype, "resetHeadToVersionInTransaction");
         try {
             await ctx.sessionFs.rollbackFilesToMessage(
                 session.id,

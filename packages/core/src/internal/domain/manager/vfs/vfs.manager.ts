@@ -1,8 +1,8 @@
 /**
  * Default VFS application service implementation（统一路径模型的唯一树服务）。
  *
- * 实现 {@link VfsService}（入参即全树绝对路径）；`resetHeadToVersion` 维持
- * unsupported 失败（无 revision 层），生产 wiring 走 RevisionAwareVfsService；
+ * 实现 {@link VfsPort}（入参即全树绝对路径）；`resetHeadToVersion` 维持
+ * unsupported 失败（无 revision 层），生产 wiring 走 RevisionAwareVfsManager；
  * `hardDelete` 维持走 `delete`；`renamePath` / `renamePrefix` 失败 unsupported。
  *
  * 事务形态（对象装配「事务入口」定稿）：类不收构造参数、不存仓储。本管理器的
@@ -13,7 +13,7 @@
  * 形态传 `this.repos` 复用同一实现——事务外的 `repos.get` 拿的是外连接仓储，
  * 不在事务里跑，不会死锁。
  *
- * @module domain/manager/vfs/vfs.service
+ * @module domain/manager/vfs/vfs.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -24,20 +24,110 @@ import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-siz
 import { ReplaceResult } from "@/internal/domain/component/vfs/compute-replace-result.js";
 import { Path } from "@/api/common/path.js";
 import { GlobMatch } from "@/internal/domain/component/vfs/glob-match.js";
-import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsListPortOptions } from "@/api/model/vfs/vfs-reading.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import { VfsGrep } from "@/internal/domain/component/vfs/vfs-grep.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /**
+ * Virtual file system capability (read/write/list/glob/grep/delete/mkdir).
+ *
+ * 单树服务：入参即全树绝对路径（`/projects/{pid}/sessions/{sid}/workplace/…`）。
+ * 管理器层的原子能力接口（自原 model/vfs/vfs-service.ts 归位）：实现方是本文件
+ * 的 {@link VfsManager} 与版本包装 RevisionAwareVfsManager（行 `vfs` 的产物）；
+ * 消费方经 R3 已登记的跨管理器边或 api/service 取用。
+ * 错误通道迁移四期：路径解析失败走返回值通道（`Result<T, AppError>`）；
+ * 业务错（VFS_NOT_FOUND / VFS_IS_DIRECTORY / VFS_OPERATION_UNSUPPORTED 等）仍按边界抛出。
+ */
+export interface VfsPort {
+    list(dir: string, options?: VfsListPortOptions): Promise<Result<VfsListEntry[], AppError>>;
+
+    /**
+   * `path` 相对 `base` 的展示用相对路径（同步纯方法，无 IO；`Path.relative` 的
+   * 服务入口）。`path` 不在 `base` 之下报路径错误；`path === base` 返回空串。
+   */
+    relativePath(path: string, base: string): Result<string, AppError>;
+
+    mkdir(path: string): Promise<Result<void, AppError>>;
+
+    read(path: string): Promise<Result<VfsReadResult, AppError>>;
+
+    /**
+   * 按路径轻量探测文件 content 大小（不解正文）。
+   *
+   * @remarks 供读取侧降级闸门使用：超大文件不进 `read` 全文读取，避免后动
+   * 历史毒数据（巨型角色卡导入产物）在组装/渲染链上触发原生 OOM。
+   * 目录行 / 路径不存在等无法探测的情形返回 `null`，由调用方回退。
+   */
+    findContentSize(path: string): Promise<Result<VfsContentSize | null, AppError>>;
+
+    write(path: string, content: string): Promise<Result<{ version: number }, AppError>>;
+
+    replace(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ version: number; replacements: number }, AppError>>;
+
+    glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>>;
+
+    grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>>;
+
+    /**
+   * 删除路径（文件单删，目录按 `recursive` 整树删）。
+   *
+   * @param options.cleanupRules 传入 `true` 时，规则清理（workplace 纳入/目录规则按
+   *   被删路径前缀删，规则行与 VFS 行同一绝对路径坐标系，无 scope 键）
+   *   与本删除落在同一事务：一起提交或一起回滚。
+   */
+    delete(path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<Result<void, AppError>>;
+
+    /**
+   * 失败补偿：将 live head 拨回指定 revision，不 append、不 bump。
+   *
+   * @remarks
+   * revision 缺失或 `status='deleted'` 时明确抛错。
+   * live entry 不存在时按该 revision 重建（含父目录），禁止走 `write` 注水。
+   */
+    resetHeadToVersion(path: string, version: number): Promise<Result<void, AppError>>;
+
+    /**
+   * 失败补偿：物理删除 entry（及约定子树），不 append `deleted` 墓碑 revision。
+   */
+    hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
+
+    /**
+   * 单文件重命名/移动（单事务 UPDATE path + parent_path，版本行契约见 revision-aware）。
+   *
+   * @remarks
+   * 是 rename 还是目录内部移动由服务端实现根据路径前缀判断：
+   * 同目录改名 = rename；跨目录移动 = rename + 路径前缀变更。
+   * 底层统一走 `renameVfsEntry` 原语，entry_id 不变。
+   *
+   * @throws 目标路径已存在时抛 ALREADY_EXISTS（需调用方先校验或传 options.overwrite）
+   * @throws 未接 revision 层的实现抛 unsupported
+   */
+    renamePath(from: string, to: string, options?: { overwrite?: boolean }): Promise<Result<void, AppError>>;
+
+    /**
+   * 目录前缀批量重命名（单事务 UPDATE 全部子路径的 path + parent_path，含目录行自身）。
+   *
+   * @remarks
+   * 底层统一走 `renamePrefixInScope` 原语，范围含被改目录行自身与所有子孙。
+   * 调用方保证 oldDir 和 newDir 归一化（无尾斜杠）。
+   *
+   * @throws 旧目录不存在时抛 NOT_FOUND
+   * @throws 未接 revision 层的实现抛 unsupported
+   */
+    renamePrefix(oldDir: string, newDir: string): Promise<Result<void, AppError>>;
+}
+
+/**
  * VFS service delegating persistence to the entry repository（仓储经内部行 repos 取件口按连接现造缓存，不存实例字段）。
  */
-export class VfsManager implements VfsService {
+export class VfsManager implements VfsPort {
     /** 事务外取件口（红线「管理器不碰连接」）：仓储一律经内部行 repos 取，不存字段、不自开事务。 */
     private get repos() { return CoreInternal.get("repos"); }
 
-    async list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>> {
+    async list(dir: string, options?: VfsListPortOptions): Promise<Result<VfsListEntry[], AppError>> {
         const repo = this.repos.get(SqliteVfsEntryRepository);
         const resolved = Path.normalize(dir);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -119,7 +209,7 @@ export class VfsManager implements VfsService {
         return this.readInTransaction(this.repos, path);
     }
 
-    /** nm-style: keep-public — 事务内形态：skills 改名链在别人的 execute 回调里经 RevisionAwareVfsService.readInTransaction 复用（@Transactional 双形态定稿），方法体用回调给的 tx 取仓储，不内联。 */
+    /** nm-style: keep-public — 事务内形态：skills 改名链在别人的 execute 回调里经 RevisionAwareVfsManager.readInTransaction 复用（@Transactional 双形态定稿），方法体用回调给的 tx 取仓储，不内联。 */
     @Transactional
     async readInTransaction(repos: TxRepositories, path: string): Promise<Result<VfsReadResult, AppError>> {
         const repo = repos.get(SqliteVfsEntryRepository);
@@ -222,7 +312,7 @@ export class VfsManager implements VfsService {
         return Result.err(new AppError("VFS_OPERATION_UNSUPPORTED", { detail: `resetHeadToVersion is unsupported without revision history: ${path}` }));
     }
 
-    /** nm-style: keep-public — VfsService 端口方法；无 revision 层时与物理 delete 等价。 */
+    /** nm-style: keep-public — VfsPort 端口方法；无 revision 层时与物理 delete 等价。 */
     hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
         // 无墓碑可 append 时与物理 delete 一致
         return this.delete(path, options);
@@ -230,7 +320,7 @@ export class VfsManager implements VfsService {
 
     async renamePath(from: string, _to: string, _options?: { overwrite?: boolean }): Promise<Result<void, AppError>> {
         // rename 原语依赖事务 + repo，本服务只拿 repo 不在事务里跑；
-        // 生产 wiring 走 RevisionAwareVfsService，不会命中此分支。
+        // 生产 wiring 走 RevisionAwareVfsManager，不会命中此分支。
         return Result.err(new AppError("VFS_OPERATION_UNSUPPORTED", { detail: `renamePath is unsupported without revision history: ${from}` }));
     }
 

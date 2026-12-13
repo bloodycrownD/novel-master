@@ -6,7 +6,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 
 /** 起始 head 快照：路径不存在。 */
@@ -75,7 +75,7 @@ export const MutatingPathHeads = {
    * 读取 mutating paths 当前 head，供 executeOp 失败时回滚。
    */
     // nm-style: keep-public — 与 restore 构成捕获/恢复配对：两半共享同一份 MutatingPathHeadSnapshot 形状契约（absent/present/directory 快照 Map），配对半边的生产入口在 api/service/chat/impl/user-vfs-turn.service 补偿链（跨层唯一入口）；内联会把 manager 的捕获管线搬进 service 调用点、拆散配对形状，测试也以这对公开入口验证「捕获→变更→恢复」语义。
-    async captureSnapshots(vfs: VfsService, paths: readonly string[]): Promise<Result<Map<string, MutatingPathHeadSnapshot>, AppError>> {
+    async captureSnapshots(vfs: VfsPort, paths: readonly string[]): Promise<Result<Map<string, MutatingPathHeadSnapshot>, AppError>> {
         const snapshots = new Map<string, MutatingPathHeadSnapshot>();
         for (const path of paths) {
             const read = await vfs.read(path);
@@ -121,7 +121,7 @@ export const MutatingPathHeads = {
    * @remarks 走 resetHeadToVersion / hardDelete 补偿原语，禁止 write 注水；
    *   多路径失败聚合成 `VFS_RESTORE_FAILED`（保留 CompositeError 的多 cause 语义）。
    */
-    async restore(vfs: VfsService, snapshots: ReadonlyMap<string, MutatingPathHeadSnapshot>, paths: readonly string[]): Promise<Result<void, AppError>> {
+    async restore(vfs: VfsPort, snapshots: ReadonlyMap<string, MutatingPathHeadSnapshot>, paths: readonly string[]): Promise<Result<void, AppError>> {
         const errors: unknown[] = [];
         for (const path of paths) {
             const snapshot = snapshots.get(path);

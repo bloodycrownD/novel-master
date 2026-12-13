@@ -25,7 +25,7 @@ import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { Hash } from "../../src/api/common/hash.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
@@ -42,7 +42,7 @@ novelMasterTestFixture();
 const LAYOUT: Pick<AgentPromptLayout, "workplace"> = { workplace: "【done】" };
 
 /** 未超限的轻量 vfs fake：findContentSize 走 inlineChars 正常值。 */
-function fakeVfs(content: string): VfsService {
+function fakeVfs(content: string): VfsPort {
     return {
         async read() {
             return Result.ok({
@@ -59,7 +59,7 @@ function fakeVfs(content: string): VfsService {
                 mtimeMs: 1_700_000_000_000,
             } as const);
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
 /**

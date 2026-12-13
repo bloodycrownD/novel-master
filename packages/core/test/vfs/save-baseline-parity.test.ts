@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  UserVfsSaveMapping  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping.js";
 import {  UserVfsSaveBaseline  } from "../../src/internal/domain/manager/vfs/read-user-vfs-save-baseline.manager.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
@@ -14,7 +14,7 @@ describe("save baseline parity", () => {
 
         const vfs = {
             read: async () => Result.ok({ path: "/note.md", content: diskB, version: 2, mtimeMs: 0 }),
-        } as VfsService;
+        } as VfsPort;
 
         const baseline = unwrap(await UserVfsSaveBaseline.read(vfs, "/note.md"));
         const fromDisk = UserVfsSaveMapping.mapToToolUses({ baseline, path: "/note.md", fileContentAtSave: contentC });

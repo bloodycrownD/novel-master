@@ -322,7 +322,7 @@ async function waitFor(
 const OPEN_FILE = jest.fn();
 // fake workplace / vfs 必须是模块级稳定引用：reload 的依赖数组含 workplace，
 // 渲染期新建对象会让 reload effect 每轮重跑成死循环。
-// relativePath 是核心层 WorkplaceService/VfsService 的同步换算方法（面包屑用），
+// relativePath 是核心层 WorkplacePort/VfsPort 的同步换算方法（面包屑用），
 // 参照点 = 服务 rootPath / 入参 base；fake 的 workplace 参照点取 '/'（与 Host
 // 默认 rootPath 一致；rootPath=/subdir 的用例不锁面包屑文案）。
 const FAKE_WORKPLACE = {rootPath: '/', listDir, getDirRule, setDirRule, setFileRule, relativePath: (path: string) => Path.relative('/', path)};

@@ -266,7 +266,7 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
 
         // 会话分支删除走 rt.userVfsTurn.deleteEntryWithRulesCleanup（R4 补偿编排：
         // 删除 + 删后补 deleteRules 一体，规则清理在核心管理器内同链执行）：
-        // 注入失败 → IPC 错误；直写分支的规则清理并入 VfsService.delete 事务，
+        // 注入失败 → IPC 错误；直写分支的规则清理并入 VfsPort.delete 事务，
         // 注入不会被调用。
         const originalCleanup = rt.userVfsTurn.deleteEntryWithRulesCleanup;
         rt.userVfsTurn.deleteEntryWithRulesCleanup = async () => Result.err(new Error("注入会话通道 deleteEntryWithRulesCleanup 失败"));

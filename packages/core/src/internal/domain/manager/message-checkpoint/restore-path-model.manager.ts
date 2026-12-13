@@ -1,14 +1,54 @@
 /**
- * restore 路径结果、deps / params 与 prefetch 契约（restore-path / revive-deleted-entry 共用）。
+ * restore 路径结果、deps / params 与 prefetch 契约（restore-path / revive-deleted-entry 共用），
+ * 以及 restore 用的 VFS 能力窄口 {@link VfsRestorePort}（自原 model/vfs/vfs-restore.ts 归位）。
  *
  * @module domain/manager/message-checkpoint/restore-path-model
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsRevisionRepository, VfsRevisionPointerMeta } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
-import type { VfsRestorePort } from "@/internal/domain/model/vfs/vfs-restore.js";
+import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
+
+// legacy-port: VfsRestorePort — phase 2
+
+/**
+ * Minimal VFS port for checkpoint restore（本域消费的 VFS 能力窄口）。
+ *
+ * 错误通道迁移四期：与 {@link VfsPort}（manager/vfs/vfs.manager.ts）同为
+ * `Result<T, AppError>` 形态，已知失败走 `Result.err`、基础设施故障由实现层
+ * throw（事务回调内靠抛错回滚）。实现方是 RevisionAwareVfsManager
+ * （结构满足本口，不反向 import 本域）；消费方全部住本域
+ * （restore-path / revive-deleted-entry / RestorePathDeps）。
+ *
+ * 事务写法定稿：restore 链只在事务回调内跑（rollback-flow 的 repos.execute
+ * 回调），全部成员一律事务内形态（带回调取件口 `TxRepositories`）——事务外形态
+ * 会在回调内再用事务外取法取仓储，死锁。`mkdirInTransaction` / `readInTransaction`
+ * 是父目录链重建（VfsMove.mkdirIgnoreExistingDirectory）与 skills 改名链的回调
+ * 复用口（原 `mkdir` / `read` 纯转发靠按回调 tx 现造实例承载，构造零参后改显式
+ * 事务形态）。
+ */
+export interface VfsRestorePort {
+    /** 事务内形态：父目录链重建的幂等 mkdir（回调取件口取仓储，不再自开事务）。 */
+    mkdirInTransaction(repos: TxRepositories, path: string): Promise<Result<void, AppError>>;
+
+    /** 事务内形态：mkdir ALREADY_EXISTS 后的 file / directory 二段探测读。 */
+    readInTransaction(repos: TxRepositories, path: string): Promise<Result<VfsReadResult, AppError>>;
+
+    /** 事务内形态：墓碑删占用 / 删 targetTree 外 live 文件（回调取件口取仓储，不再自开事务）；墓碑 source 由调用点传（restore 链传 { source: "rollback" }）。 */
+    deleteInTransaction(repos: TxRepositories, path: string, options: { readonly source: VfsRevisionSource }): Promise<Result<void, AppError>>;
+
+    /**
+   * 事务内形态：将 live head 拨回指定 version（不 append、不 bump）。
+   *
+   * @remarks restore-path 走 resetHead 语义替代 write 注水。
+   */
+    resetHeadToVersionInTransaction(repos: TxRepositories, path: string, version: number): Promise<Result<void, AppError>>;
+}
 
 /** restore 路径的领域失败：checkpoint 指针指向的 revision / 正文缺失，父目录被文件占用，以及下游路径工具透传的路径类码（四期返回值通道透传，联合放宽为全集）。 */
 export type RestorePathError = AppError;

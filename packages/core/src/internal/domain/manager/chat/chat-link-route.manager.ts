@@ -26,12 +26,12 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** R9 链接路由编排器（探测原语统一为 list 单层列举比对 basename）。 */
 export class ChatLinkRouter {
     /** 本进程会话树服务（与 runtime 契约 `vfs()` 同引用；探测只读 list 单层列举）。 */
-    private get sessionVfs(): () => VfsService { return CoreInternal.get("vfs"); }
+    private get sessionVfs(): () => VfsPort { return CoreInternal.get("vfs"); }
 
     /**
    * 解析链接点击意图：http 外跳 → 识别 → 候选根探测。

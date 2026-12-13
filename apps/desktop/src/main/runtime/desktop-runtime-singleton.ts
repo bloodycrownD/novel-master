@@ -40,7 +40,7 @@ import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
 import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
 import type { DefaultWorkplaceService } from "@novel-master/core/service/workplace";
-import type { VfsFileHistoryBound, VfsIoService, VfsService } from "@novel-master/core/service/vfs";
+import type { VfsFileHistoryBound, VfsIoPort, VfsPort } from "@novel-master/core/service/vfs";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
@@ -80,9 +80,9 @@ export interface DesktopNovelMasterRuntime {
     /** 压缩条件服务（条件读写 + OR 触发器评估读口，评估器类内组装）。 */
     readonly compactionConditions: CompactionConditionsService;
     /** 统一路径模型的唯一树服务（全库一棵真实树，入参即绝对路径）。 */
-    vfs(): VfsService;
+    vfs(): VfsPort;
     /** 统一导入导出服务（zip / 单文件 / 角色卡 + 批量协议），与 {@link vfs} 同 conn。 */
-    vfsIo(): VfsIoService;
+    vfsIo(): VfsIoPort;
     /** 文件历史（按树内绝对路径列版本 / 还原）：函数形态，每次调用取当一代实例。 */
     fileHistory(): VfsFileHistoryBound;
     /** 工作区规则服务（无参真行，核心行 `workplace`）：rootPath 是每个用到它的方法的首个参数，由调用方逐方法上传（`/` 合法 = 全库浏览器）。 */

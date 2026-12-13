@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import type {
     EffectiveSkill,
 } from "../../src/api/model/skills/effective-skill.js";

@@ -14,8 +14,8 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
-import type { WorkplaceService } from "@novel-master/core/service/workplace";
+import { type VfsPort } from "@novel-master/core/service/vfs";
+import type { WorkplacePort } from "@novel-master/core/service/workplace";
 
 // mock 必须先注册：下面 fixture / fresh-core / agent-runner 的动态 import 都会连带加载
 // workplace.manager 真模块，ESM 缓存里的真类抢在 mock 前落地就拦不住了（node 的模块
@@ -23,7 +23,7 @@ import type { WorkplaceService } from "@novel-master/core/service/workplace";
 // runner 在 run 内按根路径现造 WorkplaceManager（协作类现造，不经登记表），观测缝只能
 // 落在这一个类上：mock.module 换类，构造即返回当前用例备好的假件——构造器返回对象会
 // 替换 this，端口方法全部转发到假件上，renderFileTree 的调用计数原样可断言。
-let currentWorkplace: WorkplaceService | undefined;
+let currentWorkplace: WorkplacePort | undefined;
 mock.module("../../src/internal/domain/manager/workplace/workplace.manager.js", {
     namedExports: {
         WorkplaceManager: class {
@@ -79,7 +79,7 @@ function registerRunnerDeps(options: {
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-    workplace?: WorkplaceService;
+    workplace?: WorkplacePort;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
@@ -106,7 +106,7 @@ function registerRunnerDeps(options: {
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -131,10 +131,10 @@ function mockVfs(): VfsService {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
-function mockToolCtx(vfs: VfsService): BuiltinToolContext {
+function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,
@@ -171,7 +171,7 @@ describe("AgentRunner macro turn snapshot", () => {
         // 每次调用返回不同内容：若某 step 走了实时渲染，跨 step 文本必然不一致。
         let renderCount = 0;
         const renderFileTree = mock.fn(async () => Result.ok(`/tree-call-${++renderCount}`));
-        const workplace: WorkplaceService = {
+        const workplace: WorkplacePort = {
             scope: { kind: "session", projectId: PROJECT_ID, sessionId: SESSION_ID },
             renderFileTree,
             renderDisplay: async () => "",
@@ -181,7 +181,7 @@ describe("AgentRunner macro turn snapshot", () => {
                 rows: [],
                 displayByPath: new Map(),
             }),
-        } as unknown as WorkplaceService;
+        } as unknown as WorkplacePort;
 
         const histories: ModelRequestOptions[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
@@ -270,7 +270,7 @@ describe("AgentRunner macro turn snapshot", () => {
         };
 
         const renderFileTree = mock.fn(async () => Result.ok("/tree"));
-        const workplace: WorkplaceService = {
+        const workplace: WorkplacePort = {
             scope: { kind: "session", projectId: PROJECT_ID, sessionId: SESSION_ID },
             renderFileTree,
             renderDisplay: async () => "",
@@ -280,7 +280,7 @@ describe("AgentRunner macro turn snapshot", () => {
                 rows: [],
                 displayByPath: new Map(),
             }),
-        } as unknown as WorkplaceService;
+        } as unknown as WorkplacePort;
 
         const captured: { options?: ModelRequestOptions } = {};
         const model: Pick<DefaultModelRequestService, "request"> = {

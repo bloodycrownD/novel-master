@@ -11,7 +11,7 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  registerInternalRow  } from "../helpers/fresh-core.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
@@ -24,7 +24,7 @@ function fakeVfs(options: {
         | null
         | "throw";
     readonly content?: string;
-}): VfsService & { readCalls: () => number } {
+}): VfsPort & { readCalls: () => number } {
     let readCalls = 0;
     const vfs = {
         async read() {
@@ -44,7 +44,7 @@ function fakeVfs(options: {
             return Result.ok(options.contentSize);
         },
     };
-    return Object.assign(vfs, { readCalls: () => readCalls }) as unknown as VfsService &
+    return Object.assign(vfs, { readCalls: () => readCalls }) as unknown as VfsPort &
         { readCalls: () => number };
 }
 

@@ -2,7 +2,7 @@
  * VFS 导入导出的 mobile 侧收口（spec mobile-03 Step 12）：选文件（pick）→ 统一
  * 导入（importBytes 两段式）与导出落盘（exportBytes）三个入口。
  *
- * core 侧按 format 分支的确认协议在 `VfsIoService`（zip / 角色卡未确认时无条件
+ * core 侧按 format 分支的确认协议在 `VfsIoPort`（zip / 角色卡未确认时无条件
  * needs-confirm；单文件按 plan 冲突判）；本模块只保留系统文件 UI（picker / 另存为）、
  * ZIP 归档检查与另存名推导。DocumentIo 的错误槽位以 throw 传递，本模块统一解包
  * 成 `Result.err`（repository 是 hook 的错误边界）。契约见 ../port/vfs-io.port.ts。
@@ -13,7 +13,7 @@ import {Encoding, Path} from '@novel-master/core/common';
 import {type VfsImportFormat, type VfsImportOutcome} from '@novel-master/core/service/vfs';
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {CoreServices} from '@novel-master/core/registry';
-import type {VfsIoService} from '@novel-master/core/service/vfs';
+import type {VfsIoPort} from '@novel-master/core/service/vfs';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {Services} from '@/lib/service/registry';
 import type {DocumentIoPort, PickAndReadOptions} from '../../document-io/port/document-io.port';
@@ -99,7 +99,7 @@ export function assertCharacterCardFileName(name: string | null | undefined): Re
 /** vfsIoRepo 行的仓储类：依赖经取值属性现取（核心行 vfsIo 与登记行 documentIoRepo / fileIoRepo），仓储不自己取 runtime。 */
 export class VfsIoRepository implements VfsIoPort {
     /** core VFS IO 服务（核心行 vfsIo；构造参数整改后行体拍平成缓存实例，服务无内存状态，与原每次现造同语义）。 */
-    private get vfsIo(): VfsIoService {
+    private get vfsIo(): VfsIoPort {
         return CoreServices.get('vfsIo');
     }
 

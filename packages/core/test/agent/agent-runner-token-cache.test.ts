@@ -34,7 +34,7 @@ import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
@@ -158,7 +158,7 @@ function minimalDefinition(): AgentDefinition {
     };
 }
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     return {
         async read(path: string) {
             return { path, content: "", version: 1, mtimeMs: 0 };
@@ -181,10 +181,10 @@ function mockVfs(): VfsService {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
-function mockToolCtx(vfs: VfsService): BuiltinToolContext {
+function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,

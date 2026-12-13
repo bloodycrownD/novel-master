@@ -26,13 +26,13 @@ import type {
     VfsExportZipOfPathsRequest,
     VfsImportOutcome,
     VfsImportRequest,
-    VfsIoService,
+    VfsIoPort,
 } from "@/api/service/vfs/port/vfs-io.port.js";
 import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
 
-export class DefaultVfsIoService implements VfsIoService {
+export class DefaultVfsIoService implements VfsIoPort {
     // 构造参数整改：构造函数清空（行表 vfsIo 行体拍平成 () => new DefaultVfsIoService()）。
     // 三个协作管理器改经内部行取（vfsZipIoManager / characterCardImportManager /
     // vfsBatchIoManager，各类构造零参自取依赖）；测试缝 testHook 与 baseline 回填开关

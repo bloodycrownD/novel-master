@@ -138,7 +138,7 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
 
     /**
    * 两条 DELETE 直接跑在构造时传入的连接上，不自开事务：外层调用方（如
-   * RevisionAwareVfsService.delete 的规则清理）用 tx 构造本 repo 实例即可落进
+   * RevisionAwareVfsManager.delete 的规则清理）用 tx 构造本 repo 实例即可落进
    * 外层事务（zip 导入段的同款先例）。TDBC 事务不可嵌套，本方法绝不 conn.transaction。
    */
     async deleteRulesUnderPrefix(prefix: string): Promise<Result<void, AppError>> {

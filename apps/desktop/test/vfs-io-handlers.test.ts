@@ -2,7 +2,7 @@
  * T-D2 / T-D3：桌面端 zip 导入导出、角色卡导入、批量导入、单文件另存、
  * 拖拽导出 staging 五条链路改经 runtime `vfsIo()` 后对外行为不变。
  *
- * - T-D2：zip 导入导出与角色卡导入经 VfsIoService 行为不变；角色卡导入失败
+ * - T-D2：zip 导入导出与角色卡导入经 VfsIoPort 行为不变；角色卡导入失败
  *   （损坏字节）时 IPC 返回错误而不是 imported（旧账修复）。
  * - T-D3：批量导入（needs_confirm 逐条目 conflicts、skippedBinary、report.failed
  *   形状）、单文件另存、staging 三条链路返回的 DTO 与改前一致。

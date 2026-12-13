@@ -5,7 +5,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MissingRevisions  } from "../../src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import { CoreInternal } from "../../src/api/registry/core-internal.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
@@ -13,7 +13,7 @@ import type {  RestorePathPrefetch  } from "../../src/internal/domain/manager/me
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { VfsRevisionRepository } from "../../src/internal/domain/repo/vfs/port/vfs-revision.port.js";
-import type { VfsRestorePort } from "../../src/internal/domain/model/vfs/vfs-restore.js";
+import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -267,7 +267,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         // 事务写法定稿：restore 链在事务回调内跑，仓储在其方法体里经回调取件口 tx.get
         // 现造（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
         const outcome = await CoreInternal.get("repos").execute(async (tx) => {
-            const txVfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
+            const txVfs = new RevisionAwareVfsManager(new VfsManager(tx.get(SqliteVfsEntryRepository)));
             const r = await new RestorePathOps().restoreToRevision(tx, txVfs, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };
         });

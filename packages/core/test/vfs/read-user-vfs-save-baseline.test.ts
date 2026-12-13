@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  UserVfsSaveBaseline  } from "../../src/internal/domain/manager/vfs/read-user-vfs-save-baseline.manager.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import type { VfsReadResult, VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js"
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 
 function mockVfs(handlers: {
     read?: (path: string) => Promise<Result<VfsReadResult, AppError>>;
-}): VfsService {
+}): VfsPort {
     return {
         read: handlers.read ?? (async () => Result.ok({ path: "/x", content: "", version: 1, mtimeMs: 0 })),
-    } as VfsService;
+    } as VfsPort;
 }
 
 describe("UserVfsSaveBaseline.read", () => {

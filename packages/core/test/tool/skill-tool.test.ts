@@ -14,7 +14,7 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  skillTool  } from "../../src/internal/domain/manager/tool/skill-tool.manager.js";
-import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type {
     EffectiveSkill,

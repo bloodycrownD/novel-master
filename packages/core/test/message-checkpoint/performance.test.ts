@@ -9,7 +9,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 const FILE_COUNT = 1000;
@@ -29,7 +29,7 @@ function percentile(values: readonly number[], p: number): number {
 }
 
 async function seedFiles(
-    vfs: VfsService,
+    vfs: VfsPort,
     count: number,
     namePrefix = "file",
 ): Promise<void> {

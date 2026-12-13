@@ -1,7 +1,7 @@
 /**
  * 写文件 + 全局发号 append revision 的**共享**写路径。
  *
- * 批量 ingest（非 session 通道）与 RevisionAwareVfsService 的写路径共用同一条
+ * 批量 ingest（非 session 通道）与 RevisionAwareVfsManager 的写路径共用同一条
  * 写实现：统一全局发号（`SELECT MAX(version) + 1`，全库单连接 + AsyncMutex
  * 串行化写不会撞号）、来源 `source` 随版本行落库（§3.2 来源贯通）。
  *

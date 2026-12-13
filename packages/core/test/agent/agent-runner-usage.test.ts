@@ -25,7 +25,7 @@ import type { SavedModel } from "@novel-master/core/model/provider";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -100,7 +100,7 @@ async function runnerDeps(
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -128,10 +128,10 @@ function mockVfs(): VfsService {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
-function mockToolCtx(vfs: VfsService): BuiltinToolContext {
+function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
     return {
         vfs,
         projectId: MOCK_PROJECT_ID,

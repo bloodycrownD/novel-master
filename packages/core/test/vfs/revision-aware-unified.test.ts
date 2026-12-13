@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -18,7 +18,7 @@ import {
 } from "../../src/internal/generated/schema/schema.generated.js";
 
 /**
- * RevisionAwareVfsService 版本链定向测试（统一路径 + 全局发号形态，Step 4）。
+ * RevisionAwareVfsManager 版本链定向测试（统一路径 + 全局发号形态，Step 4）。
  *
  * 锁定变更点 14/15 与 §3.2 契约：删除发墓碑（删除也是版本）、resetHead 拨回
  * 不产新版本、hardDelete 同事务删 entry 行 + 该路径无引用版本行（被存活锚点
@@ -27,7 +27,7 @@ import {
  * 旧路径历史保留；head_version=0 的文件行 rename 不发版本行。
  */
 
-async function openVfs(): Promise<{ conn: TdbcConnection; vfs: RevisionAwareVfsService; entryRepo: SqliteVfsEntryRepository; revisionRepo: SqliteVfsRevisionRepository }> {
+async function openVfs(): Promise<{ conn: TdbcConnection; vfs: RevisionAwareVfsManager; entryRepo: SqliteVfsEntryRepository; revisionRepo: SqliteVfsRevisionRepository }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS, ...MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS]) {
@@ -39,11 +39,11 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: RevisionAwareVfsS
     freshCore(conn);
     // 构造零参（inner 经取值属性取内部行 vfsManager）；版本行 source 是 write / delete
     // 的方法参数（缺省 user），不再随实例装配定。
-    const vfs = new RevisionAwareVfsService();
+    const vfs = new RevisionAwareVfsManager();
     return { conn, vfs, entryRepo, revisionRepo };
 }
 
-describe("RevisionAwareVfsService 版本链（统一路径 + 全局发号）", () => {
+describe("RevisionAwareVfsManager 版本链（统一路径 + 全局发号）", () => {
     it("write / read 往返：版本按全局号单调；source 随写方法参数落库（缺省 user）", async () => {
         const { vfs, revisionRepo } = await openVfs();
         const v1 = unwrap(await vfs.write("/a.md", "one"));

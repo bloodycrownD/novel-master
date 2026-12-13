@@ -35,7 +35,7 @@ import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
-import type { ExternalTool } from "@/internal/domain/model/tool/tool.js";
+import type { ExternalTool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { McpFailure } from "../../model/mcp/mcp-failure.js";
 import type { McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 import { McpToolResultRenderer } from "../../component/mcp/render-mcp-tool-result.js";

@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  VfsErrorForUser  } from "../../src/internal/domain/component/vfs/format-vfs-error-for-user.js";
@@ -36,7 +36,7 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: VfsManager }> {
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    // di 测试改道（对象装配方案「测试」节）：RevisionAwareVfsService / 维护调度器经 CoreInternal
+    // di 测试改道（对象装配方案「测试」节）：RevisionAwareVfsManager / 维护调度器经 CoreInternal
     // 取件（gc / maintenance 任务行），装一代把本 conn 绑进登记表。
     freshCore(conn);
     // 默认装配（SqliteVfsContentStore(conn) 纯 blob）与生产同构：service 与 repo 直构共享同一张 blob 表。
@@ -111,7 +111,7 @@ describe("VFS entry name validation (service)", () => {
             // rename 走 RevisionAware（Step 4 起 rename 链按 §3.2 契约发 source='rename'
             // 版本行；blob 走默认 SqliteVfsContentStore(conn)，与上方写入同一张表）
             const renamed = "/第 3 章【终稿】.txt";
-            const revVfs = new RevisionAwareVfsService();
+            const revVfs = new RevisionAwareVfsManager();
             unwrap(await revVfs.renamePath(zh, renamed));
             assert.equal(unwrap(await vfs.read(renamed)).content, "内容");
 

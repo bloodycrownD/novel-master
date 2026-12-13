@@ -43,7 +43,7 @@ async function projectIo(): Promise<{projectRoot: string; io: DefaultVfsIoServic
     return {projectRoot, io};
 }
 
-describe("VfsIoService（统一导入导出入口）", () => {
+describe("VfsIoPort（统一导入导出入口）", () => {
     it("T-C7: zip 未确认无条件 needs-confirm（损坏字节也不解析）、零写库", async () => {
         const ctx = getNovelMasterTestContext();
         const {projectRoot, io} = await projectIo();

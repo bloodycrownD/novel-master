@@ -39,7 +39,7 @@ import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 
 /** 一次 agent 对话回合的定位（项目 + 会话）。 */
@@ -226,7 +226,7 @@ export interface AgentTurnDeps {
     readonly compactionConditionEvaluator: CompactionConditionEvaluator;
 
     /** 单树 VFS（统一路径模型唯一服务）：会话/项目/meta 全部走同一棵树。 */
-    vfs(): VfsService;
+    vfs(): VfsPort;
 
     /**
      * 技能服务惰性工厂（skill 工具用）。三端 runtime 均已暴露；

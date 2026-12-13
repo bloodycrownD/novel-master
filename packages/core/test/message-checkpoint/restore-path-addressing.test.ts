@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
@@ -44,7 +44,7 @@ import {  DirectoryChain  } from "../../src/internal/domain/manager/message-chec
 
 async function openRestoreCtx(): Promise<{
     conn: TdbcConnection;
-    vfs: RevisionAwareVfsService;
+    vfs: RevisionAwareVfsManager;
     entryRepo: SqliteVfsEntryRepository;
     revisionRepo: SqliteVfsRevisionRepository;
 }> {
@@ -59,7 +59,7 @@ async function openRestoreCtx(): Promise<{
     // 绑最小取件口：Maintenance.schedule 读 conn 条目、清理任务经内部行 repos 取仓储
     //（RepositoryManager 自身经取值属性读 conn）、restore / revive 链经内部行
     // directoryChain 取目录链、vfs.read 经内部行 vfsManager 取单树管理器
-    //（构造参数整改后 RevisionAwareVfsService 零参）。本链不消费其余行，误取即断言红。
+    //（构造参数整改后 RevisionAwareVfsManager 零参）。本链不消费其余行，误取即断言红。
     bindCoreInternal({
         get: (name: string) => {
             assert.equal(["conn", "repos", "directoryChain", "vfsManager"].includes(name), true, `本用例登记表只供 conn / repos / directoryChain / vfsManager，误取行：${name}`);
@@ -77,9 +77,9 @@ async function openRestoreCtx(): Promise<{
     //（外连接实例在事务回调内 put 会排队连接 mutex，死锁）。
     const entryRepo = new SqliteVfsEntryRepository(conn);
     const revisionRepo = new SqliteVfsRevisionRepository(conn);
-    // 对象装配拍板②：RevisionAwareVfsService 构造零参（inner 经取值属性取内部行
+    // 对象装配拍板②：RevisionAwareVfsManager 构造零参（inner 经取值属性取内部行
     // vfsManager，仓储一律经内部行 repos 取），与本夹具自建仓储同连接、同默认 store。
-    const vfs = new RevisionAwareVfsService();
+    const vfs = new RevisionAwareVfsManager();
     return { conn, vfs, entryRepo, revisionRepo };
 }
 
@@ -89,9 +89,9 @@ async function openRestoreCtx(): Promise<{
  * 现造（生产 reconcileVfsPaths 装配同构）。Result → Outcome 收口（err 分支
  * 整体回滚、原样交还）。
  */
-function inTx<T>(run: (tx: TxRepositories, txVfs: RevisionAwareVfsService) => Promise<Result<T, AppError>>): Promise<Outcome<T>> {
+function inTx<T>(run: (tx: TxRepositories, txVfs: RevisionAwareVfsManager) => Promise<Result<T, AppError>>): Promise<Outcome<T>> {
     return CoreInternal.get("repos").execute(async (tx) => {
-        const txVfs = new RevisionAwareVfsService();
+        const txVfs = new RevisionAwareVfsManager();
         const r = await run(tx, txVfs);
         return r.ok ? { kind: "completed", value: r.value } : { kind: "failed", error: r.error };
     });

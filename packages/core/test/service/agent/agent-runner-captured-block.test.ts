@@ -32,7 +32,7 @@ import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/
 import type { DefaultModelRequestService } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../../helpers/noop-saved-model-repo.js";
 
@@ -91,7 +91,7 @@ function minimalDefinition(): AgentDefinition {
     };
 }
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -119,11 +119,11 @@ function mockVfs(): VfsService {
         async delete() {
             return Result.ok(undefined);
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
 function mockToolCtx(
-    vfs: VfsService,
+    vfs: VfsPort,
     sessionKkv: ReturnType<typeof createMemorySessionKkv>,
 ): BuiltinToolContext {
     return {

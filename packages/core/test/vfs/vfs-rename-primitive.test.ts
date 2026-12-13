@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -21,7 +21,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
-async function seed70Files(vfs: VfsService, prefix: string): Promise<void> {
+async function seed70Files(vfs: VfsPort, prefix: string): Promise<void> {
     unwrap(await vfs.mkdir(prefix));
     for (let i = 0; i < 70; i++) {
         // 统一路径模型：write 收敛为 (path, content, source?)——全局发号 + AsyncMutex

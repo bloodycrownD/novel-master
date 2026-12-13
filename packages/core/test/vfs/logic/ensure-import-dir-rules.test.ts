@@ -5,7 +5,7 @@
  * 两个半面：
  * - **stub 半面**：内存 stub 记录调用参数，锁「求差补行 / 目录链派生 / 吞错」契约；
  * - **真实库半面**（Step 12 收口落位的等价性契约）：自建内存库 + 真实仓储，锁
- *   「helper 补入行与 WorkplaceService.setDirRule 产物逐字段等价」与 dir_path 键形
+ *   「helper 补入行与 WorkplacePort.setDirRule 产物逐字段等价」与 dir_path 键形
  *   （规则行落在 workplace_dir_rule 表内、键 = 目录绝对路径）。
  *
  * 全部自建库直驱，不走 novel-master-fixture（G-34 挡面，Step 10 收口）。

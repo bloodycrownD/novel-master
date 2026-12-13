@@ -1,6 +1,6 @@
 /**
  * fs 工具的编排段：跨工具突变分类（write / edit / fs / skill dispatch）、
- * skill 工具分类与 fs 命令执行（走注入的 {@link VfsService}）。
+ * skill 工具分类与 fs 命令执行（走注入的 {@link VfsPort}）。
  *
  * 参数解析与 fs 纯分类在 `domain/component/command/fs-command`（本模块委托它）；
  * dispatch 引 model/tool 的 SKILL_TOOL_NAME 与 component/skills 的 skill-paths。
@@ -13,11 +13,14 @@ import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 import { VfsCopy } from "@/internal/domain/component/vfs/vfs-copy.js";
 import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
 import { FsCommand, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command.js";
-import type { VfsEntryKind, VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
+import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js"
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { Path } from "@/api/common/path.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 
 export const FsCommandOps = {
     /**
@@ -74,7 +77,7 @@ export const FsCommandOps = {
     /** Executes a parsed fs command against the injected VFS instance.
    * 已知失败走返回值通道（四期门⑦）：VFS `Result` 失败原样接力，由调用方工具闭包 → tool-runner 框架级统一收口。
    */
-    async execute(vfs: VfsService, parsed: ParsedFsCommand): Promise<Result<FsCommandResult, AppError>> {
+    async execute(vfs: VfsPort, parsed: ParsedFsCommand): Promise<Result<FsCommandResult, AppError>> {
         switch (parsed.kind) {
             case "rm": {
                 // `rm` 未带 `-r` 时，若目标是目录则自动递归删除（兼容 Agent 常见用法）。
@@ -101,13 +104,34 @@ export const FsCommandOps = {
                 return Result.ok({ ok: true as const });
             }
             case "mv": {
-                const moved = await VfsMove.move(vfs, parsed.from, parsed.to);
+                const moved = await CoreInternal.get("vfsMove").move(vfs, parsed.from, parsed.to);
                 if (!moved.ok) return Result.err(moved.error);
                 return Result.ok({ ok: true as const });
             }
             case "cp": {
-                const copied = await VfsCopy.copy(vfs, parsed.from, parsed.to, { recursive: parsed.recursive });
-                if (!copied.ok) return Result.err(copied.error);
+                // VfsCopy 的异步壳（组件拆纯后壳住调用方）：先读源判形态，文件直接写目标；
+                // 目录树按列表规划建目录链、逐文件读＋写——先查源、再判、再写顺序不变。
+                const source = VfsCopy.classifySource(await vfs.read(parsed.from));
+                if (!source.ok) return Result.err(source.error);
+                if (source.value.kind === "file") {
+                    const written = await vfs.write(parsed.to, source.value.content);
+                    return written.map(() => ({ ok: true as const }));
+                }
+                const listed = await vfs.list(Path.stripTrailingSlash(parsed.from), { recursive: true });
+                const plan = VfsCopy.planTree(listed, parsed.from, parsed.to, parsed.recursive);
+                if (!plan.ok) return Result.err(plan.error);
+                const madeRoot = VfsMove.ignoreExistingMkdir(await vfs.mkdir(plan.value.root));
+                if (!madeRoot.ok) return Result.err(madeRoot.error);
+                for (const dir of plan.value.dirs) {
+                    const made = VfsMove.ignoreExistingMkdir(await vfs.mkdir(dir));
+                    if (!made.ok) return Result.err(made.error);
+                }
+                for (const file of plan.value.files) {
+                    const content = await vfs.read(file.from);
+                    if (!content.ok) return Result.err(content.error);
+                    const written = await vfs.write(file.to, content.value.content);
+                    if (!written.ok) return Result.err(written.error);
+                }
                 return Result.ok({ ok: true as const });
             }
             case "mkdir": {

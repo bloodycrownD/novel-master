@@ -9,10 +9,10 @@ import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, US
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "../../src/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js"
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 // di 测试改道（对象装配方案「测试」节）：UserVfsTurnOps 补成类登记内部行 userVfsTurnOps，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
@@ -34,7 +34,7 @@ async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Pr
 /** 统一路径模型：单树服务即全部坐标（构造零参，inner 经取值属性取内部行 vfsManager；装代保证登记表 conn 当代）。 */
 function singleTree(conn: TdbcConnection) {
     freshCore(conn);
-    return new RevisionAwareVfsService();
+    return new RevisionAwareVfsManager();
 }
 
 /**
@@ -45,9 +45,9 @@ function singleTree(conn: TdbcConnection) {
  * write 沿 Result.err 制造（ToolRunner 归一为同一失败 outcome），restore 原语失败
  * 由假 vfs 的 hardDelete / resetHeadToVersion 制造——断言口径一字不动。
  */
-function userVfsTurnWithVfs(conn: TdbcConnection, vfs: VfsService) {
+function userVfsTurnWithVfs(conn: TdbcConnection, vfs: VfsPort) {
     const core = freshCore(conn);
-    // vfs 行现缓存「造实例的函数」，返回类型按产物写 RevisionAwareVfsService——测试假件按名换装经 as never 断言（同 chat-link-route 假件先例）。
+    // vfs 行现缓存「造实例的函数」，返回类型按产物写 RevisionAwareVfsManager——测试假件按名换装经 as never 断言（同 chat-link-route 假件先例）。
     registerInternalRow("vfs", () => vfs as never);
     return core.get("userVfsTurn");
 }

@@ -1,5 +1,5 @@
 /**
- * Builtin workspace file tools backed by {@link VfsService}.
+ * Builtin workspace file tools backed by {@link VfsPort}.
  *
  * 工具名契约（FILE_TOOL_NAMES 族 + 突变谓词）在 `domain/model/tool/file-tool-names`；
  * write 落盘后的配套动作（file_cache upsert + 目录规则补写）在
@@ -10,8 +10,8 @@
 
 import { z } from "zod";
 
-import type { Tool } from "../../model/tool/tool.js";
-import type { VfsGrepMatch, VfsReadResult } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
+import type { VfsGrepMatch, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 import { FsCommand, type FsCommandResult } from "../../component/command/fs-command.js";
 import { FsCommandOps } from "./fs-command.manager.js";
@@ -58,7 +58,7 @@ export const FileTools = {
    * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
    *
    * @remarks
-   * Visibility and access rules come from the injected `VfsService` instance
+   * Visibility and access rules come from the injected `VfsPort` instance
    * (global / project / session scope). Mutations append revisions via the revision-aware wrapper.
    * 已知失败走返回值通道（四期门⑦）：工具闭包内 `Result` 失败 `return r` 接力，tool-runner 框架级统一收口。
    */

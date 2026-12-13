@@ -14,14 +14,27 @@
  */
 
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
+import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
 
+/**
+ * cache 回填消费的 VFS 读窄切片（WorkplaceManager 依赖的 VfsPort 两成员；就地定义，
+ * workplace 域不引 vfs 域——R3 账上无 manager:workplace → manager:vfs 边；
+ * 完整 VfsPort 与受限包装实例都结构满足本切片）。
+ */
+export interface VfsReadSlice {
+    findContentSize(path: string): Promise<Result<VfsContentSize | null, AppError>>;
+    read(path: string): Promise<Result<VfsReadResult, AppError>>;
+}
+
 export type LoadOrFillFileCacheDeps = {
     readonly sessionId: string;
-    readonly vfs: VfsService;
+    readonly vfs: VfsReadSlice;
     readonly path: string;
     readonly status: WorkplaceDisplayStatus;
 };

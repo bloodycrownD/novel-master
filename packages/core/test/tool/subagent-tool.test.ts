@@ -21,7 +21,7 @@ import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const generalDef: AgentDefinition = {
     name: "general",
@@ -33,9 +33,9 @@ const nonCallableDef: AgentDefinition = {
     prompts: { persist: [], dynamic: [] },
 };
 
-/** 简化的 VfsService mock（仅满足 BuiltinToolContext 类型，不被实际调用）。 */
-function fakeVfs(): VfsService {
-    return {} as unknown as VfsService;
+/** 简化的 VfsPort mock（仅满足 BuiltinToolContext 类型，不被实际调用）。 */
+function fakeVfs(): VfsPort {
+    return {} as unknown as VfsPort;
 }
 
 interface MockRunChildAgentResult {

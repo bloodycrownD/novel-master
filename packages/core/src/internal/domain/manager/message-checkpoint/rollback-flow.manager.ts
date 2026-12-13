@@ -137,7 +137,7 @@ export class RollbackFlow {
     /** checkpoint 缺失 revision 回补（内部行 backfillMissingRevision）。 */
     private get backfillMissingRevision() { return CoreInternal.get("backfillMissingRevision"); }
 
-    /** 事务内 VFS（内部行 rollbackVfs，函数行现造零参实例；RevisionAwareVfsService / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
+    /** 事务内 VFS（内部行 rollbackVfs，函数行现造零参实例；RevisionAwareVfsManager / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
     private get rollbackVfs() { return CoreInternal.get("rollbackVfs"); }
 
     /**
@@ -286,7 +286,7 @@ export class RollbackFlow {
         // source='rollback'：回滚删除 targetTree 外 live 文件（含 S-4 的「当时无文件」
         // 墓碑删除）发 source='rollback' 的墓碑版本行——删除也是版本（§3.2），在文件
         // 历史可见；「回滚恢复不产生版本」特指把指针拨回的那一半。
-        // 事务内 VFS 走 revision-aware 包装（实现 VfsService 端口的写路径权威），实例经
+        // 事务内 VFS 走 revision-aware 包装（实现 VfsPort 端口的写路径权威），实例经
         // 内部行 rollbackVfs 取（构造零参、无状态）；VFS 变更走事务内形态（事务外形态
         // 会在回调内再用事务外取法取仓储，死锁），墓碑删除逐调用传 source "rollback"。
         const vfs = this.rollbackVfs();

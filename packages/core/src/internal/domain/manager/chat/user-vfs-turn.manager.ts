@@ -16,7 +16,7 @@ import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
@@ -30,7 +30,7 @@ export class UserVfsTurnManager {
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     /** workplace 管理器（workplaceManager 内部行：R4 补偿编排消费 deleteRules，工具上下文装配消费 setDirRule / getDirRule / listDirRules）。 */
-    private get workplaceManager(): Pick<WorkplaceService, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreInternal.get("workplaceManager"); }
+    private get workplaceManager(): Pick<WorkplacePort, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreInternal.get("workplaceManager"); }
 
     /** §一表 31 旗标快照的偏好读口（编排只消费 getUserVfsUnifiedToolTurn）。 */
     private get preferences() { return CoreInternal.get("preferences"); }
@@ -148,7 +148,7 @@ export class UserVfsTurnManager {
 
     /**
    * R4 会话通道删除补偿编排（desktop vfs.ts remove 与 mobile vfs-entry.deleteEntry
-   * 的合并单源）：userVfsTurn 写入通道不经 VfsService.delete 的事务，规则清理在
+   * 的合并单源）：userVfsTurn 写入通道不经 VfsPort.delete 的事务，规则清理在
    * 删除后执行——删后补 deleteRules，失败沿 `Result.err` 回传（删除已生效，
    * 两端各自决定报错 / 仅提示，错误文案映射保留在端上）。错误通道如实透传
    * executeOp 的 unknown 形态（与原两端返回一致）。

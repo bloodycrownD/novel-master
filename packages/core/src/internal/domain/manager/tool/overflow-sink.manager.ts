@@ -24,7 +24,7 @@
  */
 
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
@@ -43,7 +43,7 @@ import { LogFactory } from "@/api/common/log/logger.js";
 const log = LogFactory.create("tool.overflow-sink");
 
 /**
- * 目录规则读写切片（`WorkplaceService` 形状收窄到本模块需要的两个成员，就地
+ * 目录规则读写切片（`WorkplacePort` 形状收窄到本模块需要的两个成员，就地
  * 结构化定义——repo 层不引 manager / api 服务形状）。实现宿主是
  * manager/workplace/workplace.manager.ts，装配点注入完整 manager 时结构兼容；
  * rootPath 是两个成员的首个参数（服务不再绑定根），随 ctx.workplaceRootPath 上传。
@@ -62,7 +62,7 @@ interface WorkplaceRuleSink {
 export interface OverflowSinkContext {
     readonly projectId: string;
     readonly sessionId: string;
-    readonly vfs: Pick<VfsService, "write">;
+    readonly vfs: Pick<VfsPort, "write">;
     /** 可选：落盘 / write 成功后 upsert `file_cache` `full:{path}`。 */
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
     /** 可选：为新建目录链补默认目录规则行（见 {@link WorkplaceRuleSink}）。 */

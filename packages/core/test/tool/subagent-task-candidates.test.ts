@@ -26,14 +26,14 @@ import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.port.js";
-import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import { RevisionAwareVfsManager } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import { projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
@@ -65,7 +65,7 @@ const brokenYaml = (name: string): string => `schemaVersion: 1\nname: ${name}\np
 
 /** 与生产文件直写同通道形态的 VFS 直写（file-based repository 同一套 RevisionAware 包装）。 */
 async function writeAgentFile(ctx: ReturnType<typeof getNovelMasterTestContext>, path: string, yaml: string): Promise<void> {
-    const vfs = new RevisionAwareVfsService();
+    const vfs = new RevisionAwareVfsManager();
     unwrap(await vfs.write(path, yaml));
 }
 
@@ -99,7 +99,7 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
             return Result.ok({ stepsExecuted: 1, finished: true, stopReason: "completed" as const, rounds: [] });
         },
     };
-    return { vfs: {} as unknown as VfsService, projectId, sessionId: "parent", subagent };
+    return { vfs: {} as unknown as VfsPort, projectId, sessionId: "parent", subagent };
 }
 
 /** 一轮纯文本完成响应。 */

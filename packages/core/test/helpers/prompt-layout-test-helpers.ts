@@ -2,7 +2,7 @@
  * Agent runner 测试用 sessionKkv / worktree mock。
  */
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { WorkplaceService } from "@novel-master/core/service/workplace";
+import type { WorkplacePort } from "@novel-master/core/service/workplace";
 
 /** 进程内内存 {@link SessionKkvService}（单测用）。 */
 export function createMemorySessionKkv(): SessionKkvService {
@@ -70,12 +70,12 @@ export function mockWorktreeSnapshot(
     return mockWorktreeBlockStore(workplaceDisplay);
 }
 
-/** 最小 WorkplaceService mock（assemble 走 kkv；evaluateRuleView 仅兜底）。 */
+/** 最小 WorkplacePort mock（assemble 走 kkv；evaluateRuleView 仅兜底）。 */
 export function mockWorkplaceService(
     workplaceDisplay = "WT",
     projectId = "test-project",
     sessionId = "test-session",
-): WorkplaceService {
+): WorkplacePort {
     return {
         scope: { kind: "session", projectId, sessionId },
         renderDisplay: async () => workplaceDisplay,
@@ -85,7 +85,7 @@ export function mockWorkplaceService(
             rows: [],
             displayByPath: new Map(),
         }),
-    } as unknown as WorkplaceService;
+    } as unknown as WorkplacePort;
 }
 
 /** 空 layout（仅运行时 chat）。 */

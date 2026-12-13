@@ -18,17 +18,16 @@
 import { Path } from "@/api/common/path.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { InclusionMode, SetDirRuleInput } from "@/api/model/workplace/workplace-types.js";
 import { VfsInclusionCycle } from "@/internal/domain/component/workplace/vfs-inclusion-cycle.js";
-import { VfsEntryOps } from "@/internal/domain/component/vfs/vfs-entry-ops.js";
-import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 
 /** 本管理器消费的 workplace 能力切片（定案②；应用侧门面满足该切片）。根锁判定用的 rootPath 随参数上传（服务不再绑定根）。 */
-export type WorkplaceRuleOpsSlice = Pick<WorkplaceService, "setDirRule" | "setFileRule" | "renameRules">;
+export type WorkplaceRuleOpsSlice = Pick<WorkplacePort, "setDirRule" | "setFileRule" | "renameRules">;
 
 /**
  * 会话通道 rename 适配器（端上注入）：desktop 包 executeSessionOp 调 userVfsTurn.rename、
@@ -37,10 +36,9 @@ export type WorkplaceRuleOpsSlice = Pick<WorkplaceService, "setDirRule" | "setFi
  */
 export type SessionRenameChannel = (p: { readonly sessionId: string; readonly oldPath: string; readonly newPath: string; readonly skipComposerStatusRefresh?: boolean }) => Promise<Result<void, AppError>>;
 
-/** {@link WorkplaceRuleOps.migrateRulesForRename} 参数。 */
+/** {@link WorkplaceRuleOps.migrateRulesForRename} 参数。单树 VFS 不进参数（workplace 域不引 vfs 域——R3 账上无 manager:workplace → manager:vfs 边）：编排体内经取件口取登记表 `vfs` 行的现造函数（两端调用方原先传入的 `rt.vfs()` / `this.vfs()` 与行体同源）。 */
 export type MigrateRulesForRenameParams = {
     readonly workplace: WorkplaceRuleOpsSlice | null;
-    readonly vfs: VfsService;
     readonly oldPath: string;
     readonly newPath: string;
     /** 已知条目类型（mobile 调用方持有）；缺省由核心在 rename 前查（旧路径消失后查不到）。 */
@@ -59,7 +57,6 @@ export type BatchMoveFailure =
 /** {@link WorkplaceRuleOps.moveEntriesBatch} 参数。 */
 export type MoveEntriesBatchParams = {
     readonly workplace: WorkplaceRuleOpsSlice | null;
-    readonly vfs: VfsService;
     readonly paths: readonly string[];
     readonly targetDir: string;
     /** 条目类型速查（mobile hook 现算持有）；`dir` 值或 dirPathSet 命中都算目录。 */
@@ -116,16 +113,22 @@ export const WorkplaceRuleOps = {
     async migrateRulesForRename(p: MigrateRulesForRenameParams): Promise<Result<void, AppError>> {
         let isDir = p.isDir;
         if (isDir === undefined) {
-            const kind = await VfsEntryOps.findKindBeforeRename(p.vfs, p.oldPath);
-            if (!kind.ok) return Result.err(kind.error);
-            isDir = kind.value === "directory";
+            // findKindBeforeRename 的异步壳（组件拆纯后壳住调用方）：kind 必须在 rename
+            // 前探测——执行后旧路径条目已消失，parent list 里查不到；查不到按「非目录」
+            // 处理，不迁移规则。
+            const parentDir = Path.dirname(p.oldPath);
+            if (!parentDir.ok) return Result.err(parentDir.error);
+            const siblings = await CoreInternal.get("vfs")().list(parentDir.value);
+            if (!siblings.ok) return Result.err(siblings.error);
+            // e 显式标注：vfs 行的类型登记在 core-set（行表），行表归位前 get 推断断链。
+            isDir = siblings.value.find((e: VfsListEntry) => e.path === p.oldPath)?.kind === "directory";
         }
         const sessionCtx = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(p.oldPath) : null;
         let renamed: Result<void, AppError>;
         if (sessionCtx != null && p.session != null) {
             renamed = await p.session({sessionId: sessionCtx.sessionId, oldPath: p.oldPath, newPath: p.newPath});
         } else {
-            renamed = await VfsMove.move(p.vfs, p.oldPath, p.newPath);
+            renamed = await CoreInternal.get("vfsMove").move(CoreInternal.get("vfs")(), p.oldPath, p.newPath);
         }
         if (!renamed.ok) return Result.err(renamed.error);
         if (isDir && p.workplace != null) {
@@ -180,7 +183,6 @@ export const WorkplaceRuleOps = {
             try {
                 const renamed = await this.migrateRulesForRename({
                     workplace: p.workplace,
-                    vfs: p.vfs,
                     oldPath: sourcePath,
                     newPath,
                     isDir,

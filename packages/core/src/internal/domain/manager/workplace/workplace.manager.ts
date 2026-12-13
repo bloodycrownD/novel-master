@@ -23,8 +23,74 @@ import { WorkplaceFileTree } from "@/internal/domain/component/workplace/workpla
 import { WorkplaceRuleEngine } from "@/internal/domain/manager/workplace/workplace-rule-engine.manager.js";
 import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
-import type { WorkplaceLiveView, WorkplacePersistBlock, WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workplace/workplace-views.js";
 import { type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
+
+/**
+ * Workplace 能力契约：规则读写、视图物化、目录列取（管理器层的原子能力接口，
+ * 自原 model/workplace/workplace.ts 归位）。
+ *
+ * 实现是本文件的 {@link WorkplaceManager}；消费方经内部行 workplaceManager、
+ * R3 已登记的跨管理器边（chat→workplace）或 api/service 门面取用。
+ *
+ * 统一路径模型：无 scope 维度，工作区根绝对路径（rootPath）是每个用到它的
+ * 方法的首个参数，规则行以树内绝对路径为键（dir_rule 的
+ * dir_path / file_rule 的 path），方法入参均为该坐标系下的绝对路径。
+ */
+export interface WorkplacePort {
+    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
+
+    getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
+
+    /** 拉取根子树内全部目录规则行（工具侧一次取全量、内存求差集用）。 */
+    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
+
+    setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>>;
+
+    /** 删除绝对路径及其子路径下的 workplace 纳入/目录规则（VFS 删除后清理 Explorer 幽灵目录）。 */
+    deleteRules(pathPrefix: string): Promise<Result<void, AppError>>;
+
+    /**
+   * 批量重命名绝对路径及其子路径下的规则（rename 目录时用）。
+   *
+   * 一条 SQL UPDATE 替代逐条 get+set，70 文件目录从 ~1s 降到几 ms。
+   */
+    renameRules(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
+
+    /**
+   * 评估规则视图（不含文件正文）。
+   * 供常驻工作区 assemble 在空 `rule_snapshot` 时写入快照。
+   */
+    evaluateRuleView(rootPath: string): Promise<Result<WorkplaceRuleView, AppError>>;
+
+    /** 工作区列表行。 */
+    buildListRows(rootPath: string): Promise<Result<WorkplaceListRow[], AppError>>;
+
+    /**
+   * 某目录的直接子项（UI 列表一次调用拿齐：纳入状态、展示状态、目录规则、
+   * 文件数、mtime，顺序即排序结果）。
+   *
+   * 口径：目录行只出 VFS 真实目录行；文件只出 live 文件；幽灵规则路径不产行。
+   * 边界：`dir` 只接受 `rootPath` 自身或它子树内的目录，子树之外（含 `rootPath`
+   * 的祖先）报 `VFS_INVALID_PATH`；`dir` 不是目录行且不是根 → `VFS_NOT_FOUND`；
+   * `dir` 指向文件 → `VFS_NOT_A_DIRECTORY`；根 `/` 永远合法。无目录行但前缀下
+   * 有 live 文件的隐含目录放行（对齐 `vfs.list`：无行无子项才算不存在）。无规则
+   * 行的目录 `rule` 为 undefined（消费侧按默认目录规则 DEFAULT_WORKPLACE_DIR_RULE 处理）。
+   * 条目携带必填 `relativePath`（相对 `rootPath`，仅用于展示）。
+   */
+    listDir(rootPath: string, dir: string): Promise<Result<WorkplaceDirEntry[], AppError>>;
+
+    /**
+   * `path` 相对工作区根 `rootPath` 的展示用相对路径（同步纯方法，无 IO）。
+   * `path` 不在 `rootPath` 之下报路径错误；`path === rootPath` 返回空串。
+   */
+    relativePath(rootPath: string, path: string): Result<string, AppError>;
+
+    /**
+   * `{{$filetree}}` 宏树。
+   */
+    renderFileTree(rootPath: string): Promise<Result<string, AppError>>;
+}
 
 /**
  * Workplace manager backed by vfs_entry and workplace tables.
@@ -42,7 +108,7 @@ const byKey = <T>(key: (row: T) => string) => (a: T, b: T): number => {
     return 0;
 };
 
-export class WorkplaceManager implements WorkplaceService {
+export class WorkplaceManager implements WorkplacePort {
     // 对象装配拍板②：依赖在类内部、用的时候才取——仓储经事务入口 repos 行取件
     // （this.repos.get 按类现造）；smart 规则两 provider 改取 smartSortRule
     // 行（类内不存和某一代绑定的实例）。本类登记内部行 workplaceManager（零参构造，
@@ -86,7 +152,7 @@ export class WorkplaceManager implements WorkplaceService {
         return Result.ok(rule.value ?? undefined);
     }
 
-    // nm-style: keep-public — WorkplaceService 端口契约方法（model/workplace/workplace.ts:57 声明，本类 implements 该端口）：tool 域 overflow-sink / builtin-tool-context / curl-tool 经 Pick<WorkplaceService, …> 切片消费；内联等于删端口声明与实现，接口直接编译失败。
+    // nm-style: keep-public — WorkplacePort 端口契约方法（本文件接口声明，本类 implements 该端口）：tool 域 overflow-sink / builtin-tool-context / curl-tool 经就地窄切片消费；内联等于删端口声明与实现，接口直接编译失败。
     async listDirRules(rootPath: string): Promise<WorkplaceDirRule[]> {
         return this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
     }
@@ -117,7 +183,7 @@ export class WorkplaceManager implements WorkplaceService {
         return Result.ok(undefined);
     }
 
-    /** 实现内部函数（不在 WorkplaceService 端口上）：buildListRows / renderFileTree 的共享取数管线（conn 级缓存 + inFlight 去重）。 */
+    /** 实现内部函数（不在 WorkplacePort 端口上）：buildListRows / renderFileTree 的共享取数管线（conn 级缓存 + inFlight 去重）。 */
     async materializeLiveView(rootPath: string): Promise<Result<WorkplaceLiveView, AppError>> {
         // 并发去重由 conn 级缓存 entry.inFlight 承接（升级为跨实例，语义等价于
         // 原实例级 liveViewInFlight 的合并行为）。
@@ -126,7 +192,7 @@ export class WorkplaceManager implements WorkplaceService {
         return Result.ok({ listRows: value.value.view.rows, filetreeDisplay: value.value.filetreeDisplay });
     }
 
-    /** 实现内部函数（不在 WorkplaceService 端口上）：持久 workplace 块物化（直读 VFS 的 live materialize）。 */
+    /** 实现内部函数（不在 WorkplacePort 端口上）：持久 workplace 块物化（直读 VFS 的 live materialize）。 */
     // nm-style: keep-public — 测试接缝：run 链已不调它（agent-runner-captured-block 钉 callCount=0），
     // workplace-materialize / workplace-list-order 两份测试直接对拍物化产物与 DFS 顺序（断言意图不变）；
     // 物化语义由 WorkplaceMaterializeEngine 单测与这里两处覆盖，实现内部函数保留为测试支持 API。
@@ -152,7 +218,7 @@ export class WorkplaceManager implements WorkplaceService {
         return Result.ok([...live.value.listRows]);
     }
 
-    // nm-style: keep-public — WorkplaceService 端口契约方法（workplace.port.ts），mobile VfsListManager.reloadRows 单点消费；端口方法不能内联进调用方，内联等于删端口声明
+    // nm-style: keep-public — WorkplacePort 端口契约方法（workplace.port.ts），mobile VfsListManager.reloadRows 单点消费；端口方法不能内联进调用方，内联等于删端口声明
     async listDir(rootPath: string, dir: string): Promise<Result<WorkplaceDirEntry[], AppError>> {
         const resolved = Path.normalize(dir);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -203,7 +269,7 @@ export class WorkplaceManager implements WorkplaceService {
         return Result.ok(entries);
     }
 
-    /** nm-style: keep-public — WorkplaceService 端口契约方法；内联等于删端口声明。 */
+    /** nm-style: keep-public — WorkplacePort 端口契约方法；内联等于删端口声明。 */
     relativePath(rootPath: string, path: string): Result<string, AppError> {
         return Path.relative(rootPath, path);
     }

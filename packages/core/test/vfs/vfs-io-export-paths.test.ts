@@ -23,7 +23,7 @@ async function projectIo(): Promise<{projectRoot: string; io: DefaultVfsIoServic
 }
 
 /** MEXP：exportZipOfPaths 多路径 ZIP 导出（mobile 多选导出的 core 入口）。 */
-describe("VfsIoService.exportZipOfPaths（一组路径 ZIP 导出）", () => {
+describe("VfsIoPort.exportZipOfPaths（一组路径 ZIP 导出）", () => {
     it("多个文件：各选中文件按去掉当前目录前缀的相对名进包", async () => {
         const {projectRoot, io} = await projectIo();
         const vfs = getNovelMasterTestContext().projectVfs(projectRoot);

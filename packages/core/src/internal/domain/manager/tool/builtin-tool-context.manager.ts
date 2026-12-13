@@ -11,14 +11,14 @@
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -46,6 +46,13 @@ interface SubagentSessionsSlice {
 interface SkillToolServiceSlice {
     listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
     readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
+}
+
+/** 文件工具消费的 workplace 窄切片（WorkplaceManager 三成员；就地定义，tool 域不引 workplace 域——R3 账上无 manager:tool → manager:workplace 边）。 */
+interface BuiltinToolWorkplaceSlice {
+    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
+    getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
+    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
 }
 
 /** `runChildAgent` 透传给子 agent run 的解析后模型信息。 */
@@ -189,7 +196,7 @@ export interface BuiltinToolSearchContext {
 
 /** 注入到内置工具 `run()` 的运行时上下文。 */
 export type BuiltinToolContext = {
-    readonly vfs: VfsService;
+    readonly vfs: VfsPort;
     readonly projectId: string;
     readonly sessionId: string;
     /**
@@ -248,7 +255,7 @@ export type BuiltinToolContext = {
    * 未注入时跳过，行为向后兼容。规则读写按 {@link workplaceRootPath} 上传
    * （workplace 服务不再绑定根）。
    */
-    readonly workplace?: Pick<WorkplaceService, "setDirRule" | "getDirRule" | "listDirRules">;
+    readonly workplace?: BuiltinToolWorkplaceSlice;
     /** 可选：与 {@link workplace} 成对注入的会话工作区根（listDirRules / setDirRule 的取数与根锁边界）。 */
     readonly workplaceRootPath?: string;
     /**

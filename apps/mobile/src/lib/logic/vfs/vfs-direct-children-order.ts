@@ -1,6 +1,6 @@
 /**
  * 无 workplace 宿主（全库模板页物理树、技能详情页 meta 域 VFS）的目录子项排序。
- * 有 workplace 的逻辑 scope 由 core `WorkplaceService.listDir` 直接返回排序结果，
+ * 有 workplace 的逻辑 scope 由 core `WorkplacePort.listDir` 直接返回排序结果，
  * 不再经本模块；这里只服务仍走 `vfs.list` 的分支。排序查询经形参注入（调用方 =
  * vfsList 服务行，查询走服务），本模块只做 dir/file 分组与按序取回的展示编排。
  */

@@ -325,11 +325,10 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         await vfs.write("/notes/sub/b.md", "BBB");
 
         const sk = testSessionKkv(ctx.conn);
-        const tree = await DirAttachTreeRenderer.render("/notes", {
-            sessionId: session.id,
-            sessionKkv: sk,
-            vfs,
-        });
+        // render 拆层后只收已取到的条目：先按管理器同款口径 list（Err 按空清单），再同步渲染。
+        const root = DirAttachTreeRenderer.normalizeRoot("/notes");
+        const listed = await vfs.list(root, {recursive: false});
+        const tree = DirAttachTreeRenderer.render({rootDir: root, entries: listed.ok ? listed.value : []});
 
         // 外层无 <dir>；内层 basename+/ ASCII；├──/└──；dirs 先 files 后
         assert.equal(

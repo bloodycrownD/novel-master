@@ -16,12 +16,7 @@ export class UserVfsTurnRepository implements UserVfsTurnRepo {
         return CoreServices.get('userVfsTurn');
     }
 
-    /** 单树 VFS 造实例函数（核心行 vfs，缓存的是「按需现造」函数）：readUserVfsSaveBaseline 的基线读取每次现建实例（镜像 runtime.vfs()）。 */
-    private get vfs(): CoreRows['vfs'] {
-        return CoreServices.get('vfs');
-    }
-
-    /** VFS 带依赖零件（核心常驻行 vfsParts）：保存基线读取。 */
+    /** VFS 带依赖零件（核心常驻行 vfsParts）：保存基线读取（基线读取的单树 VFS 由 core 实现经取件口自取）。 */
     private get vfsParts(): CoreRows['vfsParts'] {
         return CoreServices.get('vfsParts');
     }
@@ -61,8 +56,8 @@ export class UserVfsTurnRepository implements UserVfsTurnRepo {
         return this.userVfsTurn.isUnifiedToolTurnEnabled();
     }
 
-    /** vfsParts 残余经仓储：基线读取的单树 VFS 由取值属性现建（镜像 runtime.vfs()）。 */
+    /** vfsParts 残余经仓储：基线读取的单树 VFS 由 core 实现经取件口自取。 */
     async readUserVfsSaveBaseline(path: string): Promise<Result<string | null, AppError>> {
-        return this.vfsParts.readUserVfsSaveBaseline(this.vfs(), path);
+        return this.vfsParts.readUserVfsSaveBaseline(path);
     }
 }

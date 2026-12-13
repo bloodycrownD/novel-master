@@ -23,7 +23,7 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
-import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
 function testSessionKkv(conn: TdbcConnection) {
     freshCore(conn);
@@ -37,19 +37,19 @@ function layoutWithWorkplace(): Pick<AgentPromptLayout, "workplace"> {
 }
 
 /** 数 vfs.read 次数的包装（其余方法原样转发）。 */
-function countingVfs(vfs: VfsService): { vfs: VfsService; readCalls: () => number } {
+function countingVfs(vfs: VfsPort): { vfs: VfsPort; readCalls: () => number } {
     let reads = 0;
     const wrapped = new Proxy(vfs, {
         get(target, prop, receiver) {
             if (prop === "read") {
-                return async (...args: Parameters<VfsService["read"]>) => {
+                return async (...args: Parameters<VfsPort["read"]>) => {
                     reads += 1;
                     return target.read(...args);
                 };
             }
             return Reflect.get(target, prop, receiver);
         },
-    }) as VfsService;
+    }) as VfsPort;
     return { vfs: wrapped, readCalls: () => reads };
 }
 

@@ -14,7 +14,7 @@ import {McpToolAdapter} from "@/internal/domain/manager/mcp/to-nm-tool.manager.j
 import {CoreInternal} from "@/api/registry/core-internal.js";
 import type {McpToolSnapshot} from "@/api/model/mcp/mcp-tool-snapshot.js";
 import {LogFactory} from "@/api/common/log/logger.js";
-import type {RegisteredTool} from "../../model/tool/tool.js";
+import type {RegisteredTool} from "@/internal/domain/manager/tool/tool.manager.js";
 import type {BuiltinToolContext} from "./builtin-tool-context.manager.js";
 import {FileTools} from "./vfs-tools.manager.js";
 import {subagentTool} from "./subagent-tool.manager.js";

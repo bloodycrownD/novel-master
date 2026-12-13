@@ -1,5 +1,5 @@
 /**
- * Full-screen file editor: read/write via the unified-path VfsService（无 checkpoint）。
+ * Full-screen file editor: read/write via the unified-path VfsPort（无 checkpoint）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Keyboard, Pressable, Text, View} from 'react-native';

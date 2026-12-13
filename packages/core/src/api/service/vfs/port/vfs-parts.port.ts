@@ -5,31 +5,32 @@
  * 经本端口扩员暴露（`validateEntryName` / `formatErrorForUser`，§一表 26/27）；
  * zip 路径 / zip 归档纯零件为 R3 编排内部使用、不占端口成员。
  *
+ * 单树 VFS 不进方法签名（服务只做编排：实现经取件口取登记表 `vfs` 行，签名只留
+ * 调用时才知道的值；两端调用方原先传入的 `rt.vfs()` / `this.vfs()` 与行体同源）。
+ *
  * @module api/service/vfs/port/vfs-parts.port
  */
 
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { VfsEntryNameValidation } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 
 /**
- * VFS 零件服务（无状态纯规则，单例经服务出口转出）。带 `vfs` 首参的成员
- * 保留首参形态（调用方手上已有树服务实例，参数原样透传）。
+ * VFS 零件服务（无状态纯规则，单例经服务出口转出）。
  */
 export interface VfsPartsService {
     /** 读用户 VFS 保存基线（`write` 保存前的 external-drift 判定输入）。 */
-    readUserVfsSaveBaseline(vfs: VfsService, path: string): Promise<Result<string | null, AppError>>;
+    readUserVfsSaveBaseline(path: string): Promise<Result<string | null, AppError>>;
 
     /** 新建文件（零件内 throw 的业务错原样上抛，边界收口在调用方）。 */
-    createEntryFile(vfs: VfsService, path: string, content?: string): Promise<void>;
+    createEntryFile(path: string, content?: string): Promise<void>;
 
     /** 新建目录（同 createEntryFile 的错误通道）。 */
-    createEntryDirectory(vfs: VfsService, dirPath: string): Promise<void>;
+    createEntryDirectory(dirPath: string): Promise<void>;
 
     /** 删除条目（recursive / cleanupRules 选项原样透传）。 */
-    deleteEntry(vfs: VfsService, path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<void>;
+    deleteEntry(path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<void>;
 
     /** 条目名（路径末段）校验（§一表 26；`EntryNameValidator.validate` 转调，descriptor 形态）。 */
     validateEntryName(name: string): VfsEntryNameValidation;

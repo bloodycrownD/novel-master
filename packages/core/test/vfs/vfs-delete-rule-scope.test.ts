@@ -1,5 +1,5 @@
 /**
- * VfsService.delete 带 cleanupRules 的同事务规则清理（变更点 35 键形：规则行与
+ * VfsPort.delete 带 cleanupRules 的同事务规则清理（变更点 35 键形：规则行与
  * VFS 行同一绝对路径坐标系，按被删路径前缀清理，无 scope 键）。
  *
  * 原 ruleScope 形态的用例（T-C5/T-C6）语义平移到 cleanupRules；自建内存库直驱
@@ -12,14 +12,14 @@ import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import type {  WorkplaceRepository  } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 
-describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
+describe("VfsPort.delete 带 cleanupRules 的同事务规则清理", () => {
     it("T-C5：删除目录时其前缀下的规则行随删除消失，其它子树的规则不受影响", async () => {
         const db = await openCheckpointDb();
         const projectId = checkpointTestId("proj");
@@ -61,7 +61,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
 
         // delete 链测试缝（createWorkplaceRepo 是 delete 的 options 方法参数，构造不再收）：
         // 规则清理必失败。
-        const failingVfs = new RevisionAwareVfsService();
+        const failingVfs = new RevisionAwareVfsManager();
         const failed = unwrapErr(await failingVfs.delete(`${root}/dirs/子`, {
             recursive: true,
             cleanupRules: true,

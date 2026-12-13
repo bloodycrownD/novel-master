@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
 import { CoreInternal } from "../../src/api/registry/core-internal.js";
-import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
@@ -51,7 +51,7 @@ describe("RestorePath.restoreToRevision", () => {
         // 事务写法定稿：restore 链在事务回调内跑，仓储在其方法体里经回调取件口现造
         //（外连接实例在回调内排队连接 mutex，死锁）——err 分支写 failed Outcome 原样交还（整体回滚）。
         const outcome = await CoreInternal.get("repos").execute(async (tx) => {
-            const txVfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
+            const txVfs = new RevisionAwareVfsManager(new VfsManager(tx.get(SqliteVfsEntryRepository)));
             const r = await new RestorePathOps().restoreToRevision(tx, txVfs, { logicalPath: childPath, version: read.value.version });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };
         });

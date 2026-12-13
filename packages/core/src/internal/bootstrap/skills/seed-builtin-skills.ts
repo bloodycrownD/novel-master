@@ -161,7 +161,7 @@ export const BuiltinSkills = {
    *
    * WHY 走 SkillsManager（服务门面之下的实现宿主）而非直写 VFS：多一层技能名 / 路径校验
    * 与领域语义。只能在 bootstrap 事务之外调用（技能读写经
-   * RevisionAwareVfsService 另起连接级装配，事务内嵌套冲突）——技能正文
+   * RevisionAwareVfsManager 另起连接级装配，事务内嵌套冲突）——技能正文
    * 存 VFS（vfs_entry/revision/内容寻址 blob），migration 事务内裸写等于
    * 重实现一遍 VFS 写路径，故升级逻辑挂本 seed 而非 SCHEMA_MIGRATIONS。
    *

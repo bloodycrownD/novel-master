@@ -35,7 +35,7 @@ import type { MessageAttachment } from "@/api/model/chat/message-attachment.sche
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { Tool } from "../../model/tool/tool.js";
+import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import { ToolWiring } from "../../component/tool/tool-wiring.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 

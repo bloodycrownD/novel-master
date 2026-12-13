@@ -27,7 +27,7 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import type { DefaultMessageCheckpointService } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 
 /**
@@ -91,9 +91,9 @@ novelMasterTestFixture();
 
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 
-function mockVfs(): VfsService {
+function mockVfs(): VfsPort {
     const files = new Map<string, string>();
-    // 错误通道迁移四期：VfsService 走 Result 通道。
+    // 错误通道迁移四期：VfsPort 走 Result 通道。
     return {
         async read(path: string) {
             const content = files.get(path) ?? "";
@@ -120,7 +120,7 @@ function mockVfs(): VfsService {
         async delete() {
             return Result.ok({ deleted: true });
         },
-    } as unknown as VfsService;
+    } as unknown as VfsPort;
 }
 
 function mutatingToolRoundModel(): Pick<DefaultModelRequestService, "request"> {

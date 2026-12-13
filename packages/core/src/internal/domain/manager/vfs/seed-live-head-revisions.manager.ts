@@ -140,7 +140,7 @@ export class LiveHeadRevisionSeeder {
 
     /**
    * 插入文件并立即播种 revision（zip / 角色卡的逐条回退路径），对齐
-   * RevisionAwareVfsService 新建路径的全局发号语义。
+   * RevisionAwareVfsManager 新建路径的全局发号语义。
    */
     @Transactional
     async insertFileSeedingInTransaction(repos: TxRepositories, p: { logicalPath: string; content: string; source: VfsRevisionSource }): Promise<Result<{ version: number }, AppError>> {

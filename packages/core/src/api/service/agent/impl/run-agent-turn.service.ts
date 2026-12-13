@@ -30,12 +30,17 @@ import type {
     BuiltinToolSkillsContext,
     RunChildAgentOptions
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {SKILL_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
-import {restrictVfs} from "@/internal/domain/component/vfs/restrict-vfs.js";
+import {RestrictVfs} from "@/internal/domain/component/vfs/restrict-vfs.js";
+import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js"
+import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsListPortOptions } from "@/api/model/vfs/vfs-reading.js"
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js"
+import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import {Path} from "@/api/common/path.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
 import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
@@ -71,7 +76,7 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
-import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
+import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
@@ -173,6 +178,116 @@ export function applySearchToolAvailability(toolNames: Set<string>, searchCtx: B
     if (searchCtx != null && searchCtx.engineSnapshot.length === 0) {
         toolNames.delete(SEARCH_TOOL_NAME);
     }
+}
+
+/** delete 的 options 类型从端口派生（ruleScope 形态跟随端口，不直接引过渡符号）。 */
+type VfsDeleteOptions = Parameters<VfsPort["delete"]>[1];
+
+/**
+ * 把一个 raw 单树 VFS 服务限制在允许前缀集合内（主 / 子两个装配点共用的
+ * ctx.vfs 换装工厂；每次 agent run 各造一份包装——inner 与 allowedPaths 都是
+ * 这一次运行才知道的值，没有依赖、没有业务编排，不属于登记表）。
+ *
+ * 可见性判定与读结果过滤在 component/vfs 的 RestrictVfs 纯闸（spec §3.3
+ * 「可见性过滤是唯一实现点」）；本工厂只做异步编排：单路径先过闸拿到放行
+ * 路径再转调 inner，list/glob/grep 取到条目后按过滤函数收窄再返回。产物
+ * 照旧作为 ctx.vfs 满足单树服务接口被文件工具消费；访问控制测试
+ * （test/vfs/agent-access-control.test.ts）经本工厂装配被过滤视图锁语义。
+ */
+// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
+export function restrictVfs(inner: VfsPort, allowedPaths: readonly string[]): VfsPort {
+    return {
+        async list(dir: string, options?: VfsListPortOptions): Promise<Result<VfsListEntry[], AppError>> {
+            const dirRes = RestrictVfs.requireVisible(allowedPaths, dir);
+            if (!dirRes.ok) return Result.err(dirRes.error);
+            const entries = await inner.list(dirRes.value, options);
+            if (!entries.ok) return entries;
+            // 条目过滤（spec §3.3 目录行过滤细则）：目录行宽口径（父链可见），文件行按前缀严格过滤。
+            return Result.ok(RestrictVfs.filterListEntries(allowedPaths, entries.value));
+        },
+        // 纯换算不涉可见性：直接走 `Path.relative`（与 inner 实现同口径）。
+        relativePath(path: string, base: string): Result<string, AppError> {
+            return Path.relative(base, path);
+        },
+        async mkdir(path: string): Promise<Result<void, AppError>> {
+            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.mkdir(pathRes.value);
+        },
+        async read(path: string): Promise<Result<VfsReadResult, AppError>> {
+            const pathRes = RestrictVfs.requireVisible(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.read(pathRes.value);
+        },
+        async findContentSize(path: string): Promise<Result<VfsContentSize | null, AppError>> {
+            const pathRes = RestrictVfs.requireVisible(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.findContentSize(pathRes.value);
+        },
+        async write(path: string, content: string): Promise<Result<{ version: number }, AppError>> {
+            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.write(pathRes.value, content);
+        },
+        async replace(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ version: number; replacements: number }, AppError>> {
+            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.replace(pathRes.value, oldString, newString, options);
+        },
+        async glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>> {
+            let cwd = options?.cwd;
+            if (cwd != null) {
+                const cwdRes = RestrictVfs.requireVisible(allowedPaths, cwd);
+                if (!cwdRes.ok) return Result.err(cwdRes.error);
+                cwd = cwdRes.value;
+            }
+            const paths = await inner.glob(pattern, cwd == null ? options : {...options, cwd});
+            if (!paths.ok) return paths;
+            // glob 结果含目录行（`**/*` 同样匹配目录），按单路径宽口径过滤。
+            return Result.ok(RestrictVfs.filterGlobPaths(allowedPaths, paths.value));
+        },
+        async grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>> {
+            let nextOptions = options;
+            if (options?.pathPrefix != null) {
+                const prefixRes = RestrictVfs.requireVisible(allowedPaths, options.pathPrefix);
+                if (!prefixRes.ok) return Result.err(prefixRes.error);
+                nextOptions = {...options, pathPrefix: prefixRes.value};
+            }
+            const matches = await inner.grep(pattern, nextOptions);
+            if (!matches.ok) return matches;
+            // 命中行都来自文件内容，按文件行严格口径过滤。
+            return Result.ok(RestrictVfs.filterGrepMatches(allowedPaths, matches.value));
+        },
+        async delete(path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
+            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.delete(pathRes.value, options);
+        },
+        async resetHeadToVersion(path: string, version: number): Promise<Result<void, AppError>> {
+            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.resetHeadToVersion(pathRes.value, version);
+        },
+        async hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
+            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
+            if (!pathRes.ok) return Result.err(pathRes.error);
+            return inner.hardDelete(pathRes.value, options);
+        },
+        async renamePath(from: string, to: string, options?: { overwrite?: boolean }): Promise<Result<void, AppError>> {
+            const fromRes = RestrictVfs.requireOwn(allowedPaths, from);
+            if (!fromRes.ok) return Result.err(fromRes.error);
+            const toRes = RestrictVfs.requireOwn(allowedPaths, to);
+            if (!toRes.ok) return Result.err(toRes.error);
+            return inner.renamePath(fromRes.value, toRes.value, options);
+        },
+        async renamePrefix(oldDir: string, newDir: string): Promise<Result<void, AppError>> {
+            const fromRes = RestrictVfs.requireOwn(allowedPaths, oldDir);
+            if (!fromRes.ok) return Result.err(fromRes.error);
+            const toRes = RestrictVfs.requireOwn(allowedPaths, newDir);
+            if (!toRes.ok) return Result.err(toRes.error);
+            return inner.renamePrefix(fromRes.value, toRes.value);
+        },
+    };
 }
 
 /**
@@ -319,7 +434,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
     // （对象装配拍板②，smart 规则统一走 smartSortRule 行间取）；管理器经内部行
     // workplaceManager 取，rootPath 是每个用到它的方法的首个参数，装配点随 ctx 上传 ——
-    private get workplaceManager(): WorkplaceService { return CoreInternal.get("workplaceManager"); }
+    private get workplaceManager(): WorkplacePort { return CoreInternal.get("workplaceManager"); }
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreInternal.get("sessionRunUnitManager"); }

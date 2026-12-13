@@ -47,7 +47,7 @@ import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/
 import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
 import {  WorkplaceManager  } from "../../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { VfsService } from "@novel-master/core/service/vfs";
+import type { VfsPort } from "@novel-master/core/service/vfs";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -169,8 +169,8 @@ function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestServ
 }
 
 /** 拦截 vfs 工厂调用，记录每次返回的实例（统一路径模型下无 per-session 装配，观测树共享）。 */
-function makeObservingVfs(real: () => VfsService, log: VfsService[]): AgentTurnDeps["vfs"] {
-    let shared: VfsService | null = null;
+function makeObservingVfs(real: () => VfsPort, log: VfsPort[]): AgentTurnDeps["vfs"] {
+    let shared: VfsPort | null = null;
     return () => {
         shared ??= real();
         log.push(shared);
@@ -442,7 +442,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T3"));
 
-        const vfsCalls: VfsService[] = [];
+        const vfsCalls: VfsPort[] = [];
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({

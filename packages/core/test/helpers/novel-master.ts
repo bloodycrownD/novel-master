@@ -13,7 +13,7 @@ import type { MessageService } from "../../src/api/service/chat/port/message.por
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message-checkpoint";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import { type VfsService } from "@novel-master/core/service/vfs";
+import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "./result-unwrap.js";
 import { freshCore, getInternalRow } from "./fresh-core.js";
@@ -29,11 +29,11 @@ export interface NovelMasterTestContext {
     readonly sessionFs: SessionFsService;
     readonly sessionKkv: SessionKkvService;
     readonly messageCheckpoint: MessageCheckpointService;
-    globalVfs(): VfsService;
-    projectVfs(projectId: string): VfsService;
-    sessionVfs(projectId: string, sessionId: string): VfsService;
-    globalMetaVfs(): VfsService;
-    projectMetaVfs(projectId: string): VfsService;
+    globalVfs(): VfsPort;
+    projectVfs(projectId: string): VfsPort;
+    sessionVfs(projectId: string, sessionId: string): VfsPort;
+    globalMetaVfs(): VfsPort;
+    projectMetaVfs(projectId: string): VfsPort;
 }
 
 export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw: TdbcConnection) => TdbcConnection }): Promise<NovelMasterTestContext> {
@@ -77,7 +77,7 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // conn）：CoreServices 是模块级单例，后开的测试连接（如多库隔离用例）freshCore
     // 重装会把「调用时 core.get」劫持到别的连接上，闭包必须指回本代取到的函数。
     const generationVfsAt = core.get("vfs");
-    const singleTreeVfs = (): VfsService => generationVfsAt();
+    const singleTreeVfs = (): VfsPort => generationVfsAt();
     // 阶段二：sessions / messages 与生产同款走 run 时段读口（chatBundle 行已删除，
     // 消费方按对象装配拍板⑦改取 projects / sessions / messages 三个短名真行；
     // SessionRuntimeService / MessageRuntimeService 端口切片）——run-compaction /
