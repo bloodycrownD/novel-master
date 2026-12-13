@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  db-maintenance 连接级维护语句的 SQL mapper（namespace db_maintenance）。
+
+  覆盖「已软删数据估算」的四条聚合 SELECT：SqliteDbMaintenanceRepository
+  .readSoftDeletedBytes 经同名私有读方法逐条执行后累加（项目 id 是
+  Random.uuid() 产物，不含 LIKE 通配符，`/projects/{id}` 路径谓词无需转义）。
+
+  软删范围 = `chat_project.deleted_at_ms IS NOT NULL` 的项目；「该项目下的
+  全部会话」含已软删未清会话（清理体 purgeProject 清该项目全部会话的数据，
+  同一范围）。各条均为不含页开销的下界估算（TEXT 列 LENGTH 得字符数、blob
+  按压缩侧 byte_len 计）。
+
+  结构约定与 chat-project.mapper.xml 一致：语句 id 与仓储里调用它的私有读
+  方法同名（camelCase）。三条无参数 PRAGMA 与 VACUUM 不能参数绑定 / 非查询
+  形态，保持仓储连接直读的既有例外，不进 mapper。
+-->
+<mapper namespace="db_maintenance">
+
+  <!-- 消息正文与内容（content_json 恒非空；raw_json 可空，COALESCE 防 NULL 传染 SUM）。 -->
+  <select id="softDeletedMessageBytes">
+SELECT COALESCE(SUM(LENGTH(m.content_json) + COALESCE(LENGTH(m.raw_json), 0)), 0) AS n
+       FROM chat_message m
+       WHERE m.session_id IN (
+         SELECT s.id FROM chat_session s JOIN chat_project p ON s.project_id = p.id
+         WHERE p.deleted_at_ms IS NOT NULL
+       )
+  </select>
+
+  <!-- 软删范围独占的 vfs_content_blob：判定照 purge-deleted 清 blob 的同一口径——
+       引用集 = vfs_entry ∪ vfs_revision 的非空 content_hash（ContentStore.gc 的
+       gcBlobs 同款，不缩成局部），blob 有引用、且每条引用行的路径都落在软删项目
+       的 /projects/{id} 子树内（含根自身）才算；清理体删完这些行后触发器正好
+       回收这批 blob，字节即届时释放量。 -->
+  <select id="softDeletedBlobBytes">
+SELECT COALESCE(SUM(b.byte_len), 0) AS n
+       FROM vfs_content_blob b
+       WHERE EXISTS (
+         SELECT 1 FROM vfs_entry e WHERE e.content_hash = b.content_hash
+         UNION
+         SELECT 1 FROM vfs_revision r WHERE r.content_hash = b.content_hash
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM vfs_entry e
+         WHERE e.content_hash = b.content_hash
+           AND NOT EXISTS (
+             SELECT 1 FROM chat_project p WHERE p.deleted_at_ms IS NOT NULL
+             AND (e.path = '/projects/' || p.id OR e.path LIKE '/projects/' || p.id || '/%')
+           )
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM vfs_revision r
+         WHERE r.content_hash = b.content_hash
+           AND NOT EXISTS (
+             SELECT 1 FROM chat_project p WHERE p.deleted_at_ms IS NOT NULL
+             AND (r.path = '/projects/' || p.id OR r.path LIKE '/projects/' || p.id || '/%')
+           )
+       )
+  </select>
+
+  <!-- 文件缓存：软删项目全部会话独占的 session_file_cache_blob——引用集 =
+       session_file_cache_entry 全表（file-cache-gc 口径，不缩成单会话，同 body
+       全库单份 blob），有软删会话引用、且不存在存活项目会话的引用才算。 -->
+  <select id="softDeletedFileCacheBytes">
+SELECT COALESCE(SUM(b.byte_len), 0) AS n
+       FROM session_file_cache_blob b
+       WHERE EXISTS (
+         SELECT 1 FROM session_file_cache_entry e
+         JOIN chat_session s ON s.id = e.session_id
+         JOIN chat_project p ON p.id = s.project_id
+         WHERE p.deleted_at_ms IS NOT NULL AND e.content_hash = b.content_hash
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM session_file_cache_entry e
+         JOIN chat_session s ON s.id = e.session_id
+         JOIN chat_project p ON p.id = s.project_id
+         WHERE p.deleted_at_ms IS NULL AND e.content_hash = b.content_hash
+       )
+  </select>
+
+  <!-- 会话键值（session_kkv_entry 旧表；file_cache 域退化路径的理论行同在此表）。 -->
+  <select id="softDeletedKkvBytes">
+SELECT COALESCE(SUM(LENGTH(k.value)), 0) AS n
+       FROM session_kkv_entry k
+       JOIN chat_session s ON s.id = k.session_id
+       JOIN chat_project p ON p.id = s.project_id
+       WHERE p.deleted_at_ms IS NOT NULL
+  </select>
+
+</mapper>

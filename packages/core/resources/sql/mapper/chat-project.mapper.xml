@@ -6,7 +6,7 @@
   - 语句 id 与 repo 方法同名（camelCase），生成器按 id 产出 generated TS 映射
     （src/infra/sql-template/generated/），repo 内只留引用。
   - <sql id="selectColumns"> 经 <include ref> 展开，生成物里每条语句都是完整字面量；
-    同一片段也作为 base repository 的 columns 选项（findById 的结构化拼装消费）。
+    base repository 的 findById / delete 同样只在此定义（子类传生成物语句键执行）。
   - INSERT 的 ? 占位符写死，不用程序生成——列清单改动时必须同步占位符数量。
 -->
 <mapper namespace="chat_project">
@@ -57,6 +57,20 @@
     INSERT INTO chat_project (<include ref="selectColumns"/>)
     VALUES (?, ?, ?, ?)
   </insert>
+
+  <!-- base repository 骨架：findById / delete 与 insert 同为三张 chat_* 表共用的按 id 读/写/删，
+       文本与迁出前的仓储内联模板逐字一致（无软删过滤）。 -->
+  <select id="findById">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_project
+    WHERE id = #{id}
+  </select>
+
+  <delete id="delete">
+    DELETE
+    FROM chat_project
+    WHERE id = #{id}
+  </delete>
 
 
   <!-- 全表扫描（引用扫描）：find-saved-model-references 用。 -->

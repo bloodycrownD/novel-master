@@ -106,6 +106,20 @@
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
+  <!-- base repository 骨架：findById / delete 与 insert 同为按 id 读/写/删，
+       读投影是 selectColumns，文本与迁出前的仓储内联模板逐字一致（无软删过滤）。 -->
+  <select id="findById">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_message
+    WHERE id = #{id}
+  </select>
+
+  <delete id="delete">
+    DELETE
+    FROM chat_message
+    WHERE id = #{id}
+  </delete>
+
   <!-- 三列齐置：写新明文的同时置 NULL 旧 blob 列，避免存量压缩行被看成双形态（T-MP1）。 -->
   <update id="updateContent">
     UPDATE chat_message

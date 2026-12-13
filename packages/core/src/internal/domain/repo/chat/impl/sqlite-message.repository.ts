@@ -21,7 +21,7 @@ import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { MessageUsage } from "../../../model/chat/message-usage.js";
 import type { MessageRepository } from "../port/message.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
-import { ChatMessageSql, ChatMessageSqlFragments } from "@/internal/generated/sql/chat/chat_message.mapper.generated.js";
+import { ChatMessageSql } from "@/internal/generated/sql/chat/chat_message.mapper.generated.js";
 
 
 
@@ -157,9 +157,9 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
    */
     constructor(conn: TdbcConnection, yieldFn?: () => Promise<void>) {
         super(conn, {
-            table: "chat_message",
-            columns: ChatMessageSqlFragments.selectColumns,
+            findByIdSql: ChatMessageSql.findById,
             insertSql: ChatMessageSql.insert,
+            deleteSql: ChatMessageSql.delete,
             entityFromRow: rowToMessage,
             insertParams: toMessageParams,
         });

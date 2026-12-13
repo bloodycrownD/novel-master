@@ -1,8 +1,10 @@
 <!--
-  bootstrap 基线/对齐探测语句。
+  bootstrap 基线/对齐探测与根目录种子语句。
 
-  收编 novel-master-bootstrap 的 assertMinimumBaseline 探测与 schema-align 的
-  一次性 UPDATE；表名走绑定参数（sqlite_master 的 name 是值不是标识符，可绑定）。
+  收编 novel-master-bootstrap 的 assertMinimumBaseline 探测、seedRootEntry 的根目录
+  种子 INSERT 与 schema-align 的一次性 UPDATE；探测表名走绑定参数（sqlite_master 的
+  name 是值不是标识符，可绑定），pragma_table_info 的表名实参走 ${} 原样替换（表值
+  函数参数不可绑定，值来自 SCHEMA_COLUMN_ALIGNMENTS 代码固定声明）。
 
   有意不进本 mapper 的（平台硬边界，保留在 TS 内）：
   - PRAGMA user_version = <程序值>：赋值不接受绑定参数，值来自 SCHEMA_BOOT_VERSION 常量；
@@ -60,4 +62,19 @@
   <select id="probeUserVersion">
     PRAGMA user_version
   </select>
+
+  <!-- ===== 根目录种子（novel-master-bootstrap 的 seedRootEntry，快/慢两路共用） ===== -->
+
+  <!-- 种根行 / 与顶层挂载目录 /meta、/workplace、/projects（canonical DDL 只建表不插行，
+       新装库由 seedRootEntry 补种、迁移库由 vfs-unified-path-v1 步骤 4 补种）。幂等
+       INSERT OR IGNORE，重入 no-op；mtime_ms 取进程时钟（种子行无展示语义，列 NOT NULL
+       仅为满足 DDL），四条共用一次 Date.now() 取值、绑定参数传同值；路径字面量留在语句文本。 -->
+  <insert id="seedRootDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, #{mtimeMs})</insert>
+  <insert id="seedMetaDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, #{mtimeMs})</insert>
+  <insert id="seedWorkplaceDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, #{mtimeMs})</insert>
+  <insert id="seedProjectsDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, #{mtimeMs})</insert>
+
+  <!-- schema-align 逐表列探测：pragma_table_info 表值函数参数不可绑定（probeVfsEntryColumns
+       同款豁免），表名走 ${} 原样替换，值来自 SCHEMA_COLUMN_ALIGNMENTS 的代码固定声明。 -->
+  <select id="probeTableColumns">SELECT name FROM pragma_table_info('${tableName}')</select>
 </mapper>

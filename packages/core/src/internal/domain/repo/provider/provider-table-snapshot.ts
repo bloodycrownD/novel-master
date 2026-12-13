@@ -16,15 +16,22 @@
  */
 
 import { Coerce } from "@/api/common/coerce.js";
+import { assert } from "@/api/common/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { ProviderBackupSql } from "@/internal/generated/sql/provider/provider_backup.mapper.generated.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
 import { DB_BACKUP_PROVIDER_TABLES, type ProviderBackupTableName, type ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 
 const log = LogFactory.create("provider.table-snapshot");
+
+/** 模板解析器（AST 按模板原文缓存，六条语句全程只解析一次）。 */
+const templateParser = new SqlTemplateParser();
 
 
 /** restore 时插入顺序：先父表再子表，与 FK 一致。 */
@@ -49,7 +56,7 @@ export const ProviderTableSnapshotIo = {
             llm_saved_model: [],
         };
         for (const table of DB_BACKUP_PROVIDER_TABLES) {
-            snapshot[table] = await conn.query(`SELECT * FROM ${table}`);
+            snapshot[table] = await TdbcTemplate.query(conn, templateParser, ProviderBackupSql.dumpTable, { table });
         }
         return snapshot;
     },
@@ -73,11 +80,11 @@ export const ProviderTableSnapshotIo = {
    * nm-style: keep-public — 云同步拉取前清副本的接缝（ATTACH ? 绑定防注入 + finally DETACH 收尾的事务形态）由本方法承载；唯一生产调用方 cloud-sync pull 链单点消费。
    */
     async scrubInDatabase(conn: TdbcConnection, attachPath: string, alias: string): Promise<void> {
-        await conn.execute(`ATTACH DATABASE ? AS ${alias}`, [attachPath]);
+        await TdbcTemplate.execute(conn, templateParser, ProviderBackupSql.attachDatabase, { attachPath, alias });
         try {
             await ProviderTableSnapshotIo.scrubWithPrefix(conn, alias);
         } finally {
-            await conn.execute(`DETACH DATABASE ${alias}`);
+            await TdbcTemplate.execute(conn, templateParser, ProviderBackupSql.detachDatabase, { alias });
         }
     },
 
@@ -108,17 +115,17 @@ export const ProviderTableSnapshotIo = {
                 // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
                 // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
                 // 的列打一条日志不静默，落值走目标表 DEFAULT。
-                const tableColumns = new Set((await tx.query<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`)).map((r) => r.name));
+                const tableColumns = new Set((await TdbcTemplate.query<{ name: string }>(tx, templateParser, ProviderBackupSql.tableColumns, { table })).map((r) => r.name));
                 const columns = Object.keys(rows[0]!).filter((column) => {
                     if (tableColumns.has(column)) return true;
                     log.warn("restore 丢弃目标表不认识的列", { table, column });
                     return false;
                 });
-                const columnList = columns.join(", ");
-                const placeholders = columns.map(() => "?").join(", ");
-                const sql = `INSERT INTO ${table} (${columnList}) VALUES (${placeholders})`;
+                const parsed = templateParser.parse(ProviderBackupSql.restoreRows, { table, columns });
+                // 模板文本是生成物常量，解析失败只有生成物与运行时引擎不匹配才可达：编程错误走 assert 通道。
+                assert(parsed.ok, "provider_backup.restoreRows 模板解析失败（生成物损坏）");
                 const parametersList = rows.map((row) => columns.map((column) => row[column] ?? null));
-                await tx.batch(sql, parametersList);
+                await tx.batch(parsed.value.sql, parametersList);
             }
         });
     },
@@ -197,9 +204,8 @@ export const ProviderTableSnapshotIo = {
    * 按删除顺序清空指定前缀（或主库）下的三张表。
    */
     async scrubWithPrefix(conn: TdbcConnection, alias?: string): Promise<void> {
-        const prefix = alias ? `${alias}.` : "";
         for (const table of SCRUB_TABLE_ORDER) {
-            await conn.execute(`DELETE FROM ${prefix}${table}`);
+            await TdbcTemplate.execute(conn, templateParser, ProviderBackupSql.scrubTable, { table, alias });
         }
     },
 } as const;

@@ -9,6 +9,12 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 
+const parser = new SqlTemplateParser();
+
+/** 老库升版补列后的幂等建索引（与 novel-master-bootstrap.ts 的启动通道同文：共享常量会造
+ * 装配循环 import，各留一份；DDL 通道豁免 mapper 的既有形态，migration-ddl.ts 同款）。 */
+const CREATE_CHAT_SESSION_PARENT_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_chat_session_parent ON chat_session(parent_session_id)";
+
 /**
  * 单表缺列补齐声明（仅 ADD COLUMN）。
  *
@@ -40,7 +46,7 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         addColumnSql: "ALTER TABLE chat_session ADD COLUMN parent_session_id TEXT NULL",
         afterAdd: async (tx) => {
             // 老库升版补列后建索引（新库由 bootstrap 末尾的幂等步骤建）。
-            await tx.execute("CREATE INDEX IF NOT EXISTS idx_chat_session_parent ON chat_session(parent_session_id)");
+            await TdbcTemplate.execute(tx, parser, CREATE_CHAT_SESSION_PARENT_INDEX_SQL, {});
         },
     },
     {
@@ -140,7 +146,7 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "head_version",
         addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN head_version INTEGER NOT NULL DEFAULT 1",
         afterAdd: async (tx) => {
-            await TdbcTemplate.execute(tx, new SqlTemplateParser(), BootstrapProbeSql.alignVfsEntryHeadVersion, {});
+            await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.alignVfsEntryHeadVersion, {});
         },
     },
     {

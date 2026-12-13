@@ -72,6 +72,14 @@ export const ChatSessionSql = {
     insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
+    findById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    FROM chat_session
+    WHERE id = #{id}
+`,
+    delete: `DELETE
+    FROM chat_session
+    WHERE id = #{id}
+`,
     listAgentConfigs: `SELECT id, agent_config_json
     FROM chat_session
     WHERE deleted_at_ms IS NULL
@@ -106,5 +114,7 @@ export const ChatSessionSqlParams = {
     setSessionAgentConfig: ["agentConfigJson", "updatedAtMs", "id"],
     touchUpdatedAt: ["updatedAtMs", "id"],
     insert: [],
+    findById: ["id"],
+    delete: ["id"],
     listAgentConfigs: [],
 } as const;

@@ -64,6 +64,14 @@ export const ChatMessageSql = {
     insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, content_encoding, content_blob, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
+    findById: `SELECT id, session_id, seq, role, content_json, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms
+    FROM chat_message
+    WHERE id = #{id}
+`,
+    delete: `DELETE
+    FROM chat_message
+    WHERE id = #{id}
+`,
     updateContent: `UPDATE chat_message
     SET content_json = #{json}, content_encoding = NULL, content_blob = NULL
     WHERE id = #{id}
@@ -103,6 +111,8 @@ export const ChatMessageSqlParams = {
     nextSeq: ["sessionId"],
     listIdsAfterSeq: ["sessionId", "afterSeq"],
     insert: [],
+    findById: ["id"],
+    delete: ["id"],
     updateContent: ["json", "id"],
     updateHiddenRange: ["hidden", "sessionId", "fromSeq", "toSeq", "prevHidden"],
     deleteBySession: ["sessionId"],

@@ -31,6 +31,14 @@ export const ChatProjectSql = {
     insert: `INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms)
     VALUES (?, ?, ?, ?)
 `,
+    findById: `SELECT id, name, created_at_ms, updated_at_ms
+    FROM chat_project
+    WHERE id = #{id}
+`,
+    delete: `DELETE
+    FROM chat_project
+    WHERE id = #{id}
+`,
     listAgentConfigs: `SELECT id, agent_config_json
     FROM chat_project
     WHERE deleted_at_ms IS NULL
@@ -54,5 +62,7 @@ export const ChatProjectSqlParams = {
     getAgentConfig: ["id"],
     updateAgentConfig: ["configJson", "updatedAtMs", "id"],
     insert: [],
+    findById: ["id"],
+    delete: ["id"],
     listAgentConfigs: [],
 } as const;

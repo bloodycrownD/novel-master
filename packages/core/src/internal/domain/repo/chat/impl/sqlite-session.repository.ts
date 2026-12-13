@@ -11,7 +11,7 @@ import { Coerce } from "@/api/common/coerce.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionRepository } from "../port/session.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
-import { ChatSessionSql, ChatSessionSqlFragments } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
+import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
 
 function rowToSession(row: Row): ChatSession {
     return {
@@ -33,9 +33,9 @@ function rowToSession(row: Row): ChatSession {
 export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSession> implements SessionRepository {
     constructor(conn: TdbcConnection) {
         super(conn, {
-            table: "chat_session",
-            columns: ChatSessionSqlFragments.selectColumns,
+            findByIdSql: ChatSessionSql.findById,
             insertSql: ChatSessionSql.insert,
+            deleteSql: ChatSessionSql.delete,
             entityFromRow: rowToSession,
             insertParams: (session) => [session.id, session.projectId, session.title, session.parentSessionId, session.createdAtMs, session.updatedAtMs, session.deletedAtMs, session.copyStatus, session.copySourceSessionId, session.copySourceSeq],
         });

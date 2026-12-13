@@ -11,7 +11,7 @@ import { Coerce } from "@/api/common/coerce.js";
 import type { ChatProject } from "@/api/model/chat/project.js";
 import type { ProjectRepository } from "../port/project.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
-import { ChatProjectSql, ChatProjectSqlFragments } from "@/internal/generated/sql/chat/chat_project.mapper.generated.js";
+import { ChatProjectSql } from "@/internal/generated/sql/chat/chat_project.mapper.generated.js";
 
 function rowToProject(row: Row): ChatProject {
     return {
@@ -26,9 +26,9 @@ function rowToProject(row: Row): ChatProject {
 export class SqliteProjectRepository extends BaseSqliteChatRepository<ChatProject> implements ProjectRepository {
     constructor(conn: TdbcConnection) {
         super(conn, {
-            table: "chat_project",
-            columns: ChatProjectSqlFragments.selectColumns,
+            findByIdSql: ChatProjectSql.findById,
             insertSql: ChatProjectSql.insert,
+            deleteSql: ChatProjectSql.delete,
             entityFromRow: rowToProject,
             insertParams: (project) => [project.id, project.name, project.createdAtMs, project.updatedAtMs],
         });

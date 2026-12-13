@@ -6,9 +6,9 @@
   生成器按 id 产出 generated TS 映射（src/infra/sql-template/generated/），
   schema-migrations-table 内只留引用。
 
-  注意：ensure 的 CREATE TABLE DDL 不在此 mapper——它经 tx.execute 裸执行（不走
-  TdbcTemplate），且按约定不入 NOVEL_MASTER_SCHEMA_STATEMENTS（迁移器先建表再跑
-  迁移），保持原样。
+  注意：ensure 的 CREATE TABLE DDL 不在此 mapper——DDL 通道豁免（migration-ddl.ts 同款：
+  `*_SQL` 常量 + TdbcTemplate.execute 下发），且按约定不入 NOVEL_MASTER_SCHEMA_STATEMENTS
+  （迁移器先建表再跑迁移），保持原样。
 -->
 <mapper namespace="schema_migrations">
 

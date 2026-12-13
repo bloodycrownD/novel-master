@@ -32,6 +32,16 @@ export const BootstrapProbeSql = {
 `,
     probeUserVersion: `PRAGMA user_version
 `,
+    seedRootDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, #{mtimeMs})
+`,
+    seedMetaDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, #{mtimeMs})
+`,
+    seedWorkplaceDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, #{mtimeMs})
+`,
+    seedProjectsDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, #{mtimeMs})
+`,
+    probeTableColumns: `SELECT name FROM pragma_table_info('\${tableName}')
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
@@ -47,4 +57,9 @@ export const BootstrapProbeSqlParams = {
     probeChatSessionColumns: [],
     probeChatProjectColumns: [],
     probeUserVersion: [],
+    seedRootDir: ["mtimeMs"],
+    seedMetaDir: ["mtimeMs"],
+    seedWorkplaceDir: ["mtimeMs"],
+    seedProjectsDir: ["mtimeMs"],
+    probeTableColumns: [],
 } as const;

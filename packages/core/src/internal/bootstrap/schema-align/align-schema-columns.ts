@@ -7,7 +7,12 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import { SCHEMA_COLUMN_ALIGNMENTS } from "./schema-column-alignments.js";
+
+const parser = new SqlTemplateParser();
 
 /**
  * schema 列对齐操作族。
@@ -24,7 +29,7 @@ export const SchemaColumnAlign = {
    */
     async align(tx: TdbcConnection): Promise<void> {
         for (const alignment of SCHEMA_COLUMN_ALIGNMENTS) {
-            const rows = await tx.query<{ name: string }>(`SELECT name FROM pragma_table_info('${alignment.table}')`);
+            const rows = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeTableColumns, { tableName: alignment.table });
             const columnNames = new Set(rows.map((row) => row.name));
             if (columnNames.size === 0 || columnNames.has(alignment.column)) {
                 continue;

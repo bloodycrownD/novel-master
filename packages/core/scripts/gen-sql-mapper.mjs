@@ -14,6 +14,9 @@
  * - 语句标签：select / insert / update / delete；片段标签：sql（经 include 展开）。
  * - `<include>` 只支持一层引用，嵌套 include 直接报错（保持生成器轻量）。
  * - 语句 id = repo 方法名（camelCase），生成物键与之一致。
+ * - 语句文本允许 `${name}` 原样替换（SqlTemplateParser 运行时能力，仅限标识符：
+ *   表名/别名等必须来自代码固定清单或白名单校验）。语句文本含模板字面量保留字符时
+ *   由发射处转义（` → \`、${ → \${），不做拒绝——运行时字符串与 mapper 原文逐字一致。
  * - XML 实体（&lt; 等）由解析器反转义，生成物是普通 SQL 文本。
  *
  * 用法：node scripts/gen-sql-mapper.mjs [--check]（--check 只比对不写回，CI 用）。
@@ -43,6 +46,7 @@ const NAMESPACE_TARGETS = {
     chat_message: "internal/generated/sql/chat",
     chat_project: "internal/generated/sql/chat",
     chat_session: "internal/generated/sql/chat",
+    db_maintenance: "internal/generated/sql/db-maintenance",
     usage_stats: "internal/generated/sql/chat/usage-stats",
     usage_record: "internal/generated/sql/usage",
     file_cache: "internal/generated/sql/session-kkv",
@@ -50,6 +54,7 @@ const NAMESPACE_TARGETS = {
     kkv: "internal/generated/sql/kkv",
     llm_provider: "internal/generated/sql/provider",
     llm_saved_model: "internal/generated/sql/provider",
+    provider_backup: "internal/generated/sql/provider",
     message_checkpoint: "internal/generated/sql/message-checkpoint",
     session_run_state: "internal/generated/sql/session-run-state",
     skill_register: "internal/generated/sql/skills",
@@ -111,10 +116,15 @@ function textOfNodes(nodes, fragments, path) {
   return out;
 }
 
+/** 模板文本进 TS 模板字面量前的转义：` → \`、${ → \${（运行时字符串保留 mapper 原文，${name} 交 SqlTemplateParser 做标识符原样替换）。 */
+function escapeTemplateLiteral(text) {
+  return text.replaceAll("`", "\\`").replaceAll("${", "\\${");
+}
+
 /** 语句模板 → TS 模板字面量：语句值 = 原文本逐字符（生成器不添加缩进——缩进会进字符串值，破坏依赖语句文本形态的断言/豁免正则）。 */
 function templateLines(text) {
   const BT = String.fromCharCode(96);
-  const rest = text.split(NL);
+  const rest = escapeTemplateLiteral(text).split(NL);
   const first = rest.shift();
   return ["    " + BT + first, ...rest, BT + ","].join(NL);
 }
@@ -188,7 +198,6 @@ for (const file of mapperFiles) {
   for (const s of statements) {
     if (seenIds.has(s.id)) throw new Error(`语句 id 重复：${s.id}（${namespace}）`);
     seenIds.add(s.id);
-    if (s.text.includes("`") || s.text.includes("${")) throw new Error(`语句 ${s.id} 含模板字面量保留字符（backtick 或 \${）`);
   }
 
   const lines = [];

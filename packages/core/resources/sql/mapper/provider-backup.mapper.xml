@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  服务商三表备份快照的 SQL mapper（sksp_secrets / llm_provider / llm_saved_model）。
+
+  共用方：domain/repo/provider/provider-table-snapshot（备份导出 dump、恢复 restore、
+  清空 scrub、ATTACH 副本清空 scrubInDatabase）——db-backup 导入导出与云同步拉取共用。
+
+  本 mapper 是 `${name}` 原样替换的登记用例（仅限标识符，值全部来自代码侧，不收外部输入）：
+  - ${table}：ProviderBackupTableName（DB_BACKUP_PROVIDER_TABLES 固定三表的类型联合，
+    调用处只从模块常量 RESTORE_TABLE_ORDER / SCRUB_TABLE_ORDER / DB_BACKUP_PROVIDER_TABLES
+    取值，类型系统即白名单）；
+  - ${alias}：ATTACH 别名，唯一生产调用方传 export-database-backup.manager 的
+    EXPORT_ATTACH_ALIAS 常量（"export_db"），非外部输入；
+  - <foreach collection="columns">${c}</foreach>：恢复时的列清单，取快照行键与
+    pragma_table_info 实测列的交集（tableColumns 语句）——交集即白名单，只有目标表
+    真实存在的列名才可能被拼进语句，跨版本备份多出的列照旧丢弃并打日志。
+  VALUES 侧占位符按列数渲染 `?`（<foreach> 纯文本子节点），参数走 conn.batch 绑定。
+-->
+<mapper namespace="provider_backup">
+
+  <!-- 全表快照读取（dump）：表名走 ${table} 原样替换（白名单见头注） -->
+  <select id="dumpTable">
+    SELECT * FROM ${table}
+  </select>
+
+  <!-- 目标表实测列清单（restore 的列交集白名单来源）：表值函数参数不可绑定，表名按字面量拼 -->
+  <select id="tableColumns">
+    SELECT name FROM pragma_table_info('${table}')
+  </select>
+
+  <!-- 恢复写入：列清单按交集动态渲染，占位符个数与列数一致，行参数由调用处 batch 绑定 -->
+  <insert id="restoreRows">
+    INSERT INTO ${table} (<foreach collection="columns" item="c" separator=", ">${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+  </insert>
+
+  <!-- 清空三表（scrub / restore 前置 / ATTACH 副本）：alias 缺省清主库，给了则清 alias.table -->
+  <delete id="scrubTable">
+    DELETE FROM <if test="alias">${alias}.</if>${table}
+  </delete>
+
+  <!-- ATTACH/DETACH 落 mapper：路径走 #{attachPath} 绑定防注入，别名走 ${alias}（白名单见头注）；
+       ATTACH 非 SELECT/DML，按 MyBatis 惯例挂 <update> 标签（生成器只认四类标签，标签不参与语义） -->
+  <update id="attachDatabase">
+    ATTACH DATABASE #{attachPath} AS ${alias}
+  </update>
+  <update id="detachDatabase">
+    DETACH DATABASE ${alias}
+  </update>
+</mapper>

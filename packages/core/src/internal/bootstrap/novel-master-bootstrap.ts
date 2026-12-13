@@ -109,6 +109,19 @@ export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
 ];
 
 /**
+ * 对齐期补建的幂等索引与版本号写语句（DDL 通道豁免 mapper 的既有形态：migration-ddl.ts /
+ * schema-migrations-table 同款——`*_SQL` 常量 + TdbcTemplate.execute 下发，语句文本逐字不变）。
+ * idx_chat_session_parent 与 schema-column-alignments.ts 的 afterAdd 同文：分属启动与
+ * 对齐两条通道，共享常量会造装配循环 import，各留一份。
+ */
+const CREATE_CHAT_SESSION_PARENT_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_chat_session_parent ON chat_session(parent_session_id)";
+const CREATE_VFS_ENTRY_PARENT_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_vfs_entry_parent ON vfs_entry(parent_path)";
+const CREATE_VFS_REVISION_PATH_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_vfs_revision_path ON vfs_revision(path, version)";
+const CREATE_VFS_ENTRY_CONTENT_HASH_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_vfs_entry_content_hash ON vfs_entry(content_hash) WHERE content_hash IS NOT NULL";
+/** PRAGMA 赋值不接受绑定参数（SQLite 平台限制），版本值来自程序常量——保留在 TS 的 bootstrap SQL 写语句（bootstrap-probe.mapper.xml 头注同款豁免）。 */
+const SET_SCHEMA_USER_VERSION_SQL = `PRAGMA user_version = ${SCHEMA_BOOT_VERSION}`;
+
+/**
  * v1.5.23 之前上线的 schema migration id 清单。
  *
  * 本版本最低支持 v1.5.23，这些 migration 的逻辑已融入 canonical DDL 与 align（或
@@ -290,20 +303,19 @@ export const NovelMasterBootstrap = {
             // parent_session_id 索引不能放在 DDL 里——老库升级路径下 DDL 阶段该列还没被
             // ALIGN 加上，CREATE INDEX 会炸。这里在 ALIGN 之后幂等建一次，保证新老库都有。
             // DDL 通道豁免（schema.generated / schema-migrations 同款）：对齐期补建索引不进 mapper。
-            await tx.execute("CREATE INDEX IF NOT EXISTS idx_chat_session_parent ON chat_session(parent_session_id)");
+            await TdbcTemplate.execute(tx, parser, CREATE_CHAT_SESSION_PARENT_INDEX_SQL, {});
             // 统一路径三服务索引同口径：canonical DDL 不含它们——老库
             // 慢路径 DDL 阶段 parent_path 与 vfs_revision.path 两列尚不存在，建索引会炸整个
             // 事务。老库由 vfs-unified-path-v1 迁移体重建表后立即建出（收口点语句随之成为
             // no-op）；这里幂等补齐新装库与迁移库。idx_vfs_entry_content_hash 是 blob 触发器
             // DELETE/UPDATE 守卫子查询的部分索引（随旧表 DROP 消失故同批重建）。
-            await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_entry_parent ON vfs_entry(parent_path)");
-            await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_revision_path ON vfs_revision(path, version)");
-            await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_entry_content_hash ON vfs_entry(content_hash) WHERE content_hash IS NOT NULL");
+            await TdbcTemplate.execute(tx, parser, CREATE_VFS_ENTRY_PARENT_INDEX_SQL, {});
+            await TdbcTemplate.execute(tx, parser, CREATE_VFS_REVISION_PATH_INDEX_SQL, {});
+            await TdbcTemplate.execute(tx, parser, CREATE_VFS_ENTRY_CONTENT_HASH_INDEX_SQL, {});
             await seedRootEntry(tx);
             await BuiltinProviders.seed(tx);
             await BuiltinSmartSortRules.seed(tx);
-            // PRAGMA 赋值不接受绑定参数（SQLite 平台限制），版本值来自程序常量——唯一保留在 TS 的 bootstrap SQL 写语句。
-            await tx.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION}`);
+            await TdbcTemplate.execute(tx, parser, SET_SCHEMA_USER_VERSION_SQL, {});
         });
 
         // 内置技能 seed 挂事务之后的公共路径（快/慢两分支共用本出口；放事务内
@@ -358,14 +370,17 @@ export const NovelMasterBootstrap = {
    * 一级/顶层行——新装库无创建链经过它们，文件浏览器首屏即依赖。
    * 快/慢两路都跑（幂等 INSERT OR IGNORE，重入为 no-op）。
    *
-   * DDL 通道豁免（idx_chat_session_parent 同款）：单条幂等种子语句、无复用面，
-   * 不进 mapper。mtime_ms 取进程时钟（种子行无展示语义，列 NOT NULL 仅为满足 DDL）。
-   */
+    * 快/慢两路都跑（幂等 INSERT OR IGNORE，重入为 no-op）。
+     *
+     * 种子语句走 bootstrap_probe mapper（seedRootDir 等四条）+ TdbcTemplate 绑定下发；
+     * mtime_ms 取进程时钟（种子行无展示语义，列 NOT NULL 仅为满足 DDL）。
+     */
 // nm-style: keep-bare — 拆对象成员后的源级导出（init 事务内自调用，测试可直调）。
 export async function seedRootEntry(tx: TdbcConnection): Promise<void> {
+        const parser = new SqlTemplateParser();
         const now = Date.now();
-        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, ${now})`);
-        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, ${now})`);
-        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, ${now})`);
-        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, ${now})`);
+        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedRootDir, { mtimeMs: now });
+        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedMetaDir, { mtimeMs: now });
+        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedWorkplaceDir, { mtimeMs: now });
+        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedProjectsDir, { mtimeMs: now });
 }
