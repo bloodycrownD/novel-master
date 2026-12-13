@@ -36,19 +36,8 @@ const SCAN_ROOTS: readonly ScanRoot[] = [
 ];
 
 /** 存量欠账：每个键是一个放错位置的根目录文件或一级子目录（相对 src 的路径）。 */
-const LEDGER = new Set([
-    "internal/domain/repo/chat/usage-stats",
-    "internal/domain/repo/mcp/mcp-oauth-provider.ts",
-    "internal/domain/repo/provider/provider-table-snapshot.ts",
-    "internal/domain/repo/session-kkv/sqlite-session-kkv.ts",
-    "internal/domain/repo/tokenizer/prompt-whole-cache.ts",
-    "internal/domain/repo/tokenizer/seed-once-kkv.ts",
-    "internal/domain/repo/tokenizer/session-api-prompt-token-cache.ts",
-    "internal/domain/repo/tokenizer/session-api-prompt-token-store.ts",
-    "internal/domain/repo/tokenizer/token-chunk-cache.ts",
-    "internal/domain/repo/tool/search",
-    "internal/domain/repo/vfs/resolve-stored-content.ts",
-]);
+/** 2026-12-14 对账：11 条存量欠账已逐键核实归位（usage-stats 升独立功能域、mcp-oauth-provider 归 infra、provider-table-snapshot 重构成 db-backup、sqlite-session-kkv/resolve-stored-content 进 impl、两个 token 缓存升 manager、seed-once-kkv 与 session-api-prompt-token 两件进 impl、tool/search 升 manager+component），账本清零；此后根目录新增即红。 */
+const LEDGER = new Set<string>([]);
 
 /** 收集根目录下放错位置的文件与一级子目录，键是相对 src 根的路径。 */
 function collectStrayRootFiles(srcRoot: string, roots: readonly ScanRoot[] = SCAN_ROOTS): string[] {

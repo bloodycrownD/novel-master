@@ -38,76 +38,18 @@ const REPO_DECL_RE = /(^|\/)internal\/domain\/repo\/[^/]+\/(port|impl)\//;
 
 /** 规则一的存量欠账：还有函数把仓储声明成参数的文件。 */
 const TYPED_LEDGER = new Set<string>([
-    "internal/domain/manager/agent/agent-runner.manager.ts",
-    "internal/domain/manager/chat/project.manager.ts",
-    "internal/domain/manager/chat/session-copy-machine.manager.ts",
-    "internal/domain/manager/chat/session.manager.ts",
     "internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts",
-    "internal/domain/manager/tokenizer/prompt-usage.manager.ts",
-    "internal/domain/manager/workplace/load-or-fill-file-cache.manager.ts",
-    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts",
-    "internal/domain/manager/skills/skills.manager.ts",
-    "internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts",
-    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts",
-    "internal/domain/manager/vfs/revision-aware.manager.ts",
-    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts",
-    "internal/domain/manager/vfs/vfs-zip-io.manager.ts",
-    // ↓ 2026-12-13 收口补牙登记（负责人授权）：收集器补「别名实参/泛型盒/extends/参数对象
-    //   成员」识别后新暴露的存量，复核探针逐条核实；归位由账本归位波次另行处理。
-    "api/service/compaction-conditions/impl/compaction-conditions.service.ts",
-    "api/service/compaction-conditions/port/conditions.service.port.ts",
-    "api/service/prompt/impl/prompt-assemble.service.ts",
-    "api/service/prompt/port/prompt-assemble.port.ts",
-    "api/service/tokenizer/impl/default-prompt-usage.service.ts",
-    "api/service/tokenizer/port/prompt-usage.port.ts",
-    "internal/domain/component/chat/attachment/render-dir-attach-tree.ts",
-    "internal/domain/component/compaction-conditions/composite-trigger.ts",
-    "internal/domain/component/compaction-conditions/token-ratio-trigger.ts",
-    "internal/domain/component/compaction-conditions/visible-floor.trigger.ts",
-    "internal/domain/manager/chat/attachment-hydrator.manager.ts",
-    "internal/domain/manager/chat/prompt-assembler.manager.ts",
-    "internal/domain/manager/chat/prompt-preview.manager.ts",
-    "internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.ts",
-    "internal/domain/manager/mcp/to-nm-tool.manager.ts",
-    "internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts",
-    "internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.ts",
-    "internal/domain/manager/message-checkpoint/restore-path.manager.ts",
-    "internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts",
-    "internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts",
-    "internal/domain/manager/tokenizer/count-prompt-llm-input.manager.ts",
-    "internal/domain/manager/tool/overflow-sink.manager.ts",
-    "internal/domain/manager/vfs/ensure-import-dir-rules.manager.ts",
-    "internal/domain/manager/vfs/seed-live-head-revisions.manager.ts",
-    "internal/domain/manager/vfs/write-with-revision.manager.ts",
-    "internal/domain/model/compaction-conditions/compaction-condition-trigger.ts",
+    // 2026-12-14 对账清账：其余 39 键已逐条对照源码核实归位（参数只剩取件口
+    // repos/tx: TxRepositories、业务 DTO 与窄切片；component/compaction-conditions
+    // 三件套整迁 api/service/compaction-conditions/impl 且新址归位），键已删。
 ]);
 
 /** 规则二的存量欠账：类型上还带着异步函数成员的纯逻辑层文件。 */
 const ASYNC_MEMBER_LEDGER = new Set<string>([
-    "api/model/session/session-fs-options.ts",
-    "internal/domain/component/chat/rename-chat-entity.ts",
-    "internal/domain/component/common/coordinated-write.ts",
-    // ↓ 2026-12-13 收口补牙登记（负责人授权）：收集器补「方法签名 load(): Promise<…>」
-    //   识别后新暴露的存量，复核探针逐条核实；归位由账本归位波次另行处理。
-    "api/model/abort/abort-scope.ts",
-    "api/model/kkv/kkv.ts",
-    "api/model/persistent-state/persistent-state.ts",
-    "api/model/search/search-config-store.ts",
-    "api/model/sksp/env-secret-store-like.ts",
-    "api/model/vfs/vfs-file-history-bound.ts",
-    "internal/domain/component/compaction-conditions/composite-trigger.ts",
-    "internal/domain/component/compaction-conditions/token-ratio-trigger.ts",
-    "internal/domain/component/compaction-conditions/visible-floor.trigger.ts",
-    "internal/domain/component/provider/token-counter-mode.ts",
-    "internal/domain/model/compaction-conditions/compaction-condition-trigger.ts",
-    "internal/domain/model/kkv/kkv-reader.ts",
-    "internal/domain/model/kkv/kkv.ts",
-    "internal/domain/model/message-checkpoint/integrity-repair-operation.ts",
-    "internal/domain/model/tool/tool.ts",
-    "internal/domain/model/vfs/vfs-io-service.ts",
-    "internal/domain/model/vfs/vfs-restore.ts",
-    "internal/domain/model/vfs/vfs-service.ts",
-    "internal/domain/model/workplace/workplace.ts",
+    // 2026-12-14 对账清账：22 键已逐条对照源码核实归位——留址的成员已改纯数据/同步探针；
+    // 其余整迁登记在案（abort→api/common/cancel、kkv→api/common、persistent-state→
+    // repo 端口、sksp→api/driver、vfs 历史绑定→service 端口、触发器→api/service/impl、
+    // tool/kkv-reader/vfs/workplace 能力接口→manager、纯数据留 api/model），键已删。
 ]);
 
 /** 规则三的存量欠账：没写类型的解构参数里还收着仓储字段的文件。 */
