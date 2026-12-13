@@ -5,6 +5,7 @@
  * @module runtime/create-desktop-runtime
  */
 import { SimpleEventBus } from "@novel-master/core/common";
+import { ObjectStorageRegistry } from "@novel-master/core/driver/cloud-sync";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { CoreServices, createEnvSecretStore, resolvePlatformDriverName } from "@novel-master/core/registry";
 import { type McpRequestFn } from "@novel-master/core/service/mcp";
@@ -84,10 +85,11 @@ export const DesktopRuntimeFactory = {
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
         // 工厂退役，KKV / 密钥库在服务类内经取值属性取行）；平台存储的工厂与探针两口经
-        // cloudSyncStorage 条目交给该行（条目在 install 之后 register）。pull/push 用的
-        // SK 闭包组装口存 runtime 契约字段 cloudSyncSeams。
+        // ObjectStorageRegistry 登记为 s3 驱动（A.3：cloudSyncStorage 条目退役；登记
+        // 时机照旧——install 之后）。pull/push 用的 SK 闭包组装口存 runtime 契约字段
+        // cloudSyncSeams。
         const cloudSyncIo = DesktopCloudSyncIo.createDesktopCloudSyncStorageIo({ secretStore });
-        CoreServices.register("cloudSyncStorage", { createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage });
+        ObjectStorageRegistry.register({ name: "s3", createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage });
         const cloudSyncSeams: DesktopCloudSyncSeams = {
             service: CoreServices.get("cloudSync"),
             createStorage: cloudSyncIo.createStorageWithLocalSecret,

@@ -34,19 +34,18 @@ const restoreConn = {close: mockRestoreConnClose};
 
 jest.mock('@novel-master/core/common', () => {
     // 真模块整体保留（同链路的 i18n translator 等依赖不砍）；只把头校验锚到
-    // 下沉 core 的纯函数真实现，测试覆盖「拒绝非 SQLite 字节」的真实分支。
+    // 下沉 core 的纯函数真实现（测试覆盖「拒绝非 SQLite 字节」的真实分支），
+    // TdbcOpen 换成 open 桩（驱动整改后 TdbcOpen 自驱动出口搬来本出口，恢复链
+    // 短连接的开关都拦到这里）。
     const actual = jest.requireActual('@novel-master/core/common');
     return {
         ...actual,
         SqliteBackupHeader: jest.requireActual(
             '../../../packages/core/dist/internal/infra/db-backup/sqlite-backup-header.js',
         ).SqliteBackupHeader,
+        TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
     };
 });
-
-jest.mock('@novel-master/core/driver/tdbc', () => ({
-    TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
-}));
 
 // core 导入事务按相对路径 import 本模块（dump/restore/scrub 全走这里）：mock 掉
 // 同一 dist 文件，三段断言仍走本测试的 mock。

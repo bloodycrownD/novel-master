@@ -291,5 +291,5 @@ export type {DbBackupService};
 export type {ProjectComposerStatusService};
 export type {VfsServiceHandle} from './files';
 export type {McpRuntimeSlice} from './mcp/port/mcp-runtime.port';
-export type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
+export type {CloudSyncConfigInput} from '@novel-master/core/model/cloud-sync';
 export type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';

@@ -6,7 +6,7 @@ import {  SerializationDecode  } from "@/api/common/serialization/decode.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  compactionConditionsSchema  } from "../../src/internal/domain/model/compaction-conditions/compaction-conditions.schema.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "@/api/driver/sksp.js";
 
 /** 行表 compactionConditions 构造期经 providerModels 行消费 secretStore：补登一个不触盘的假件（本文件用例不读密钥）。 */
 function memorySecretStore(): SecretStore {

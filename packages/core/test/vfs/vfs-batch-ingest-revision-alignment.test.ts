@@ -27,7 +27,7 @@ import {  after, before, describe, it  } from "node:test";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

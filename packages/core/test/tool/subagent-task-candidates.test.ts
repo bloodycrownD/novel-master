@@ -34,7 +34,7 @@ import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
-import type { LlmChatResult, LlmToolDefinition } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";

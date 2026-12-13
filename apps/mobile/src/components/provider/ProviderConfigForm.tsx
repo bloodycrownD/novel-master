@@ -9,7 +9,7 @@
  *   创建完成后进详情页再设置。
  */
 import React, {useState} from 'react';
-import type {LlmProtocolKind} from '@novel-master/core/driver/llm-protocol';
+import type {LlmProtocolKind} from '@novel-master/core/model/llm';
 import type {Result} from '@novel-master/core/common';
 import type {LlmProvider} from '@novel-master/core/model/provider';
 import {coreT} from '@/lib/utils/i18n/core';

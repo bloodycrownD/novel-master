@@ -1,4 +1,3 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
@@ -14,7 +13,6 @@ import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs
 import { Hash } from "../../src/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js"
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：UserVfsTurnOps 补成类登记内部行 userVfsTurnOps，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);

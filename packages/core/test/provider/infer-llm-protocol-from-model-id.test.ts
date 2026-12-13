@@ -11,7 +11,7 @@ import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/i
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 function memorySecretStore(): SecretStore {

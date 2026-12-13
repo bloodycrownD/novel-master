@@ -1,7 +1,4 @@
 [
- "CHARACTERS_PER_TOKEN_RATIO",
- "EncodingRegistry",
- "FamilyRegistryContainer",
- "TokenCountCancelledError",
- "TokenizerFamilyResolver"
+  "TokenCountCancelledError",
+  "TokenizerRegistry"
 ]

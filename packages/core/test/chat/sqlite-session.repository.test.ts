@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  ComposerDraftSchema  } from "../../src/api/model/chat/composer-draft.schema.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";

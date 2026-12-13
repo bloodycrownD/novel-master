@@ -22,7 +22,7 @@ import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-regi
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";

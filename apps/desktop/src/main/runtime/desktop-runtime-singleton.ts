@@ -22,8 +22,8 @@ import { createRequire } from "node:module";
 import path, { dirname, resolve } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
-import { AppError, LogFactory, Result, type SimpleEventBus } from "@novel-master/core/common";
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { AppError, LogFactory, Result, TdbcOpen, type SimpleEventBus } from "@novel-master/core/common";
+import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { VfsFileHistoryBound } from "@novel-master/core/model/vfs";
 import { type CoreRows, CoreServices } from "@novel-master/core/registry";
 import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
@@ -195,10 +195,10 @@ export const DesktopDb = {
         connectionSlot.current = c;
         // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
         // 条目已灌（上方），这里直接取 sessions 行。
-        // 家族计数器注册（对象装配：驱动包不再持模块单例，registry 经常驻行
-        // tokenizerFamilyRegistry 注入 mount；行跨 install 换代保留，openConnection
+        // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
+        // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
         // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
-        TokenizerNodeRegister.register({ registry: CoreServices.get("tokenizerFamilyRegistry"), assetsRoot: TokenizerAssetsRoot.resolve() });
+        TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve() });
         void CoreServices.get("sessions").resumeCopies().then(
             (resumed) => {
                 if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });

@@ -16,8 +16,7 @@ import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../help
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type {  TdbcConnection  } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import type {  Row  } from "../../src/internal/infra/tdbc/types.js";
+import type {  Row, TdbcConnection  } from "../../src/api/driver/tdbc.js";
 
 let db: CheckpointDb;
 

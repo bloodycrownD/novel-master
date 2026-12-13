@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";

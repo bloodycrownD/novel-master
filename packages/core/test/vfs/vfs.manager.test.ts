@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,

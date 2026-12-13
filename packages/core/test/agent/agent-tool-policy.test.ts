@@ -12,7 +12,7 @@ import { AgentDefinitionValidator } from "../../src/internal/domain/component/ag
 import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
 import { AppError, AppErrorOps } from "@novel-master/core/common";
 
-import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
+import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  rejectsErr  } from "../helpers/result-unwrap.js";
 

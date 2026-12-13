@@ -11,7 +11,7 @@ import type {
     TdbcConnection,
 } from "@novel-master/core/driver/tdbc";
 import { TdbcError } from "@novel-master/core/driver/tdbc";
-import { AsyncMutex } from "@novel-master/core/driver/tdbc";
+import { AsyncMutex } from "@novel-master/core/common";
 import type { OpSqliteAdapter } from "./adapter.js";
 import { OpSqliteBindings } from "./bindings.js";
 import { RowMapper } from "./row-mapper.js";

@@ -20,16 +20,16 @@ import {  ChatTokenEstimateMemo  } from "../../../src/internal/domain/manager/to
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+import {  TokenizerRegistry  } from "@/api/driver/nmtp.js";
+import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
 
 // di 测试改道（对象装配方案「测试」节）：PromptTokenUsage 单例补成类 PromptUsageManager、
 // ChatTokenEstimateMemo 补成类，分别登记内部行 promptTokenUsage / chatTokenEstimateMemo，
-// 静态调用改取行后调实例方法；TokenizerFamilyRegistry 单例同款（内部行
-// tokenizerFamilyRegistry），registry 是 resolve 的数据参数照传。
+// 静态调用改取行后调实例方法；家族注册中心改用 TokenizerRegistry 登记表常量（行
+// tokenizerFamilyRegistry 退役），registry 是 resolve 的数据参数照传。
 freshCore({} as TdbcConnection);
 const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
 const chatTokenEstimateMemo: ChatTokenEstimateMemo = getInternalRow("chatTokenEstimateMemo");
-const TokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 
 function msg(seq: number, text: string): ChatMessageData {
     return {
@@ -74,7 +74,7 @@ function params(
         layout: layoutOf(layout),
         ctx,
         savedModelId: "openai/gpt-4o",
-        registry: TokenizerFamilyRegistry,
+        registry: TokenizerRegistry,
     };
 }
 
@@ -93,7 +93,7 @@ function keyOf(
 }
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 prompt-usage.service.test.ts）。 */
-async function resolveCompleted(...args: Parameters<typeof PromptUsageManager["resolve"]>) {
+async function resolveCompleted(...args: Parameters<PromptUsageManager["resolve"]>) {
     const outcome = await promptTokenUsage.resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;

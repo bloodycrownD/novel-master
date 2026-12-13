@@ -7,8 +7,8 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiSseParser  } from "../../../src/internal/domain/repo/llm/gemini-sse-parser.js";
-import {  AnthropicSseParser  } from "../../../src/internal/domain/repo/llm/anthropic-sse-parser.js";
+import {  GeminiSseParser  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-sse-parser.js";
+import {  AnthropicSseParser  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
 
 type Block = { type: string; thinkingSignature?: string } & Record<
     string,

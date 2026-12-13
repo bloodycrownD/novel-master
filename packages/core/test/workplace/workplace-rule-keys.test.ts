@@ -15,7 +15,7 @@ import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/work
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参只收 rootPath 数据参数，vfs / workplace
  * 仓储改经 repos 行取——登记按仓储类拦截的假 repos（实例绑本用例 checkpoint 库连接），其余转投真 repos。 */

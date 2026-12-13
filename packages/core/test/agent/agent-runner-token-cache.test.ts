@@ -29,7 +29,8 @@ import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/c
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
+import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
@@ -287,8 +288,8 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(row?.savedModelId, RUN_MODEL_ID);
         assert.equal(typeof row?.atMs, "number");
 
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const params = {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -449,8 +450,8 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -501,8 +502,8 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -546,8 +547,8 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -620,8 +621,8 @@ describe("AgentRunner 每 step usage 回锚", () => {
             },
         ]);
 
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const seen: { tokenCount: number; counterKind: string }[] = [];
 
         const registry = new ToolRegistry();
@@ -797,8 +798,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             },
         ]);
 
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const seen: { tokenCount: number; counterKind: string }[] = [];
         const realTrigger = new TokenRatioConditionTrigger(MUST_TRIGGER_OPTIONS);
 
@@ -862,8 +863,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
     });
 
     it("T-G1b: tool description 变长 → 压缩评估的本地档 tokenCount 明显变大（tools 接上了）", async () => {
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
 
         /**
      * 跑一轮真实链路，返回压缩评估读口读到的本地档 tokenCount。
@@ -1003,8 +1004,8 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
                 raw: {},
             },
         ]);
-        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
-        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
+        // di 测试改道：家族计数器注册中心退役内部行，改 TokenizerRegistry 登记表常量（与生产 prompt-usage 同款；beforeEach 经 mount 助手 mount）。
+        const tokenRegistry = TokenizerRegistry;
         const evaluatedFingerprints: Array<string | undefined> = [];
 
         const runner = registerRunnerDeps({

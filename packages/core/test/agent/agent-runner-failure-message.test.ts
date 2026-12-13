@@ -36,7 +36,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-bu
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";

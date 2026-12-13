@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/internal/domain/repo/llm/gemini-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出

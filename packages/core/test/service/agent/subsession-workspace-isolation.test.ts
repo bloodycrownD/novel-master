@@ -37,7 +37,7 @@ import { type AgentDefinition } from "@novel-master/core/model/agent"
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import {  ChatAgentSession  } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 // 构造改道（service-rules §4.2）：abort 登记表与 savedModelRepo / workplace 等收进
 // AgentTurnServiceImpl 构造期自建——本文件本就不观测登记表（仅喂夹具），创建行

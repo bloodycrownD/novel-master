@@ -1,6 +1,12 @@
-import {  describe, it, mock  } from "node:test";
+import {  after, describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+
+after(() => {
+    TransportRegistry.clear();
+});
 
 describe("AnthropicProtocolAdapter HTTP", () => {
     it("listModels uses GET /v1/models with anthropic headers", async () => {
@@ -13,7 +19,8 @@ describe("AnthropicProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         const result = await adapter.listModels({
             baseUrl: "https://api.anthropic.com",
             apiKey: "sk-ant-test",
@@ -38,7 +45,8 @@ describe("AnthropicProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.anthropic.com/",
             apiKey: "key",
@@ -72,7 +80,8 @@ describe("AnthropicProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.deepseek.com/anthropic",
             apiKey: "key",
@@ -107,7 +116,8 @@ describe("AnthropicProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -146,7 +156,8 @@ describe("AnthropicProtocolAdapter HTTP", () => {
         });
 
         const toolUses: Array<{ input: Record<string, unknown> }> = [];
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -185,7 +196,8 @@ describe("AnthropicProtocolAdapter HTTP", () => {
         const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> =
             [];
         let done = false;
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

@@ -22,7 +22,7 @@ import type { SessionKkvRepository } from "../../src/internal/domain/repo/sessio
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { ChatMessageHeader } from "../../src/api/model/chat/message.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 
 interface Counters {

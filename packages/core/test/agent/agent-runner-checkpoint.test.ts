@@ -24,7 +24,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import type { DefaultMessageCheckpointService } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";

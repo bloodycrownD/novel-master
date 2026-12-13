@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
@@ -13,8 +13,6 @@ import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.ma
 import {  TextBlocks  } from "../../src/api/model/chat/text-blocks.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);

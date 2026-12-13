@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "../../src/api/common/tdbc-open.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { AssertionError } from "../../src/api/common/assert.js";
@@ -23,12 +23,13 @@ import { SimpleEventBus } from "../../src/api/common/events.js";
 import { LazyRegistry } from "../../src/api/common/registry/lazy-registry.js";
 import { CORE_OPTIONAL_KEYS, coreRows } from "../../src/api/registry/core-rows.js";
 import { CoreServices } from "../../src/api/registry/core-services.js";
+import { ObjectStorageRegistry } from "../../src/api/driver/cloud-sync.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
 import { AgentStreamRegistryImpl } from "../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { EnvSecretStoreLike } from "../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 /** 共享内存库：文件级一份，bootstrap 建全表（行的构造纯装配、不读写行）。 */
 let conn: TdbcConnection;
@@ -40,6 +41,7 @@ before(async () => {
 });
 
 after(async () => {
+    ObjectStorageRegistry.clear();
     await conn.close();
 });
 
@@ -65,7 +67,7 @@ const fakeRequestFnFor = (timeoutMs: number): never => {
 };
 const fakeYieldFn = async (): Promise<void> => undefined;
 
-/** 不做事的假件：云同步平台存储端口（负责人拍板新增必需条目），行体构造只登记不调用，误取即抛。 */
+/** 不做事的假件：云同步对象存储驱动（原登记表条目随驱动整改退役，改经 ObjectStorageRegistry 登记），行体构造只登记不调用，误取即抛。 */
 const fakeCloudSyncStorage = {
     createStorage: (): never => {
         throw new Error("cloudSync storage is not wired in registry tests");
@@ -74,6 +76,9 @@ const fakeCloudSyncStorage = {
         throw new Error("cloudSync probe is not wired in registry tests");
     },
 } as const;
+
+/** 云同步对象存储驱动登记（模块级一次，after 复位）：行体与 cloudSync 服务行经 ObjectStorageRegistry.resolve() 惰性取用。 */
+ObjectStorageRegistry.register({ name: "s3", createStorage: fakeCloudSyncStorage.createStorage, probeStorage: fakeCloudSyncStorage.probeStorage });
 
 /** agentTurnExtras 的流注册表（桌面生产形态）：工厂 createAgentStreamRegistry 已随对象装配改造退役，直构同类实例。 */
 const streamRegistry = (): AgentStreamRegistryImpl => new AgentStreamRegistryImpl();
@@ -89,7 +94,6 @@ const installDesktop = (registry: LazyRegistry<CoreSet>): void => {
         skspEnv: envStoreStub,
         sessionFsOptions: undefined,
         agentTurnExtras: { secretStore: memSecretStore(), streamRegistry: streamRegistry() },
-        cloudSyncStorage: fakeCloudSyncStorage,
     } satisfies Partial<CoreEntries>);
 };
 
@@ -104,7 +108,6 @@ const installMobile = (registry: LazyRegistry<CoreSet>): void => {
         skspEnv: undefined,
         sessionFsOptions: { yieldFn: fakeYieldFn },
         agentTurnExtras: undefined,
-        cloudSyncStorage: fakeCloudSyncStorage,
     } satisfies Partial<CoreEntries>);
 };
 
@@ -232,7 +235,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             skillsManager: true,
             smartSortRuleManager: true,
             templatePullService: true,
-            tokenizerFamilyRegistry: true,
             truncateTail: true,
             usageStatsAggregator: true,
             userVfsTurnManager: true,
@@ -252,6 +254,11 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             sessionRunStateManager: true,
             // 文件线（并行）新增：VfsManager 零参托管行（构造参数整改同口径）。
             vfsManager: true,
+            // —— 驱动系统整改线新增内部行：大模型协议服务分派口加三家实现类行（行表 core-rows.ts 同段）——
+            llmProtocolService: true,
+            openAiProtocolService: true,
+            anthropicProtocolService: true,
+            geminiProtocolService: true,
             // 构造参数整改线新增内部行（行名 = 类名小驼峰，行体 () => new 类()）。
             agentRunner: true,
             toolRunner: true,

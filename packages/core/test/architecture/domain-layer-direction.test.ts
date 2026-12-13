@@ -327,9 +327,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // VfsErrorForLlm），落 component/tool 会与 component/vfs 形成 R2 跨主题（vfs 非公共
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
     // manager/tool 现位，留拍板 3 主题合并调整时一并处理。
-    // —— tokenizer 纯件落 component 与 spec 拍板的 port 落点（repo/tokenizer/port）的
-    //    结构张力（风格审查 r2 暴露；port 上移 model 归接口归位后续节点）——
-    ["internal/domain/component/tokenizer/heuristic-token-counter.ts -> @/internal/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
+    // —— tokenizer 纯件落 component 与 repo/tokenizer/port 的结构张力条已随 driver-system
+    //    一轮清偿删账（2026-12-13）：heuristic-token-counter 与 token-counter.port 两文件
+    //    分别落 api/common/tokenizer 与 api/driver/nmtp，这条 component → repo 边不复存在。
     // —— 服务降级阶段一（2026-12-08，demotion-stage1 §3.1 裁定三）：SessionKkvService 服务
     //    形态接口归位 repo/session-kkv/port 后，读侧消费方的类型 import 随落点改指 repo
     //    port，跨功能/向上引用为归位显形债（同族先例：上面「接口归位节点」各条）；
@@ -529,6 +529,49 @@ function walkDirRel(rootDir: string, dir: string = rootDir, out: string[] = []):
     return out;
 }
 
+/**
+ * 命名③的伴生件钉样清单（键 = `<功能>/impl/` 下相对 posix 路径）。原来 impl/ 下只许
+ * *.service.ts 与 index.ts；driver-system 一轮（A.2）把大模型协议服务摆成
+ * impl/<家>/ = 实现类 + 请求体映射 + 流解析、impl/ 根放三家共用零件——每个伴生文件
+ * 逐条显式登记（新文件先进清单再落盘，清单锁改一行是显式留痕点）；清单外的伴生件
+ * 照旧红，守卫仍然检查「服务实现统一 *.service.ts」这件事。
+ */
+const SERVICE_IMPL_COMPANION_FILES = new Set([
+    // —— llm-protocol：三家共用零件（impl/ 根，自 internal/infra/llm-protocol/logic 平移）——
+    "llm-protocol/impl/apply-thinking-to-body.ts",
+    "llm-protocol/impl/inline-thinking-parser.ts",
+    "llm-protocol/impl/sse-json-events.ts",
+    "llm-protocol/impl/sse-parse-errors.ts",
+    "llm-protocol/impl/stream-partial-blocks.ts",
+    "llm-protocol/impl/text-only-content.ts",
+    "llm-protocol/impl/usage-parser.ts",
+    // —— llm-protocol：OpenAI 家伴生件（请求体映射 + 流解析）——
+    "llm-protocol/impl/openai/openai-content-mapper.ts",
+    "llm-protocol/impl/openai/openai-sse-parser.ts",
+    // —— llm-protocol：Anthropic 家伴生件（+两家专用的 api-version / tool-names，A.3）——
+    "llm-protocol/impl/anthropic/anthropic-api-version.ts",
+    "llm-protocol/impl/anthropic/anthropic-content-mapper.ts",
+    "llm-protocol/impl/anthropic/anthropic-sse-parser.ts",
+    "llm-protocol/impl/anthropic/anthropic-tool-names.ts",
+    // —— llm-protocol：Gemini 家伴生件 ——
+    "llm-protocol/impl/gemini/gemini-content-mapper.ts",
+    "llm-protocol/impl/gemini/gemini-sse-parser.ts",
+]);
+
+/** 命名③的收集器：service/<功能>/impl/ 递归枚举，报出非 *.service.ts、非 index.ts 且不在钉样清单内的文件。 */
+function collectServiceImplNamingOffenders(rootDir: string): string[] {
+    const serviceDir = join(rootDir, "api/service");
+    if (!existsSync(serviceDir)) return [];
+    return readdirSync(serviceDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .flatMap((feat) => {
+            const implDir = join(serviceDir, feat.name, "impl");
+            if (!existsSync(implDir)) return [];
+            return walkTsFiles(implDir).map((f) => `${feat.name}/impl/${relative(implDir, f).replace(/\\/g, "/")}`);
+        })
+        .filter((rel) => !rel.endsWith(".service.ts") && rel.split("/").pop() !== "index.ts" && !SERVICE_IMPL_COMPANION_FILES.has(rel));
+}
+
 describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     it("结构①：domain/{model,component,manager}/** 下不允许出现 *.port.ts", () => {
         const offenders = ["model", "component", "manager"]
@@ -591,17 +634,27 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
         assert.deepEqual(offenders, [], "repo/<功能>/impl/ 下的仓储实现统一 xxx.repository.ts");
     });
 
-    it("命名③：service/*/impl/ 下只允许 *.service.ts 与 index.ts", () => {
-        const serviceDir = join(SRC_ROOT, "api/service");
-        const offenders = readdirSync(serviceDir, { withFileTypes: true })
-            .filter((e) => e.isDirectory())
-            .flatMap((feat) => {
-                const implDir = join(serviceDir, feat.name, "impl");
-                if (!existsSync(implDir)) return [];
-                return walkTsFiles(implDir).map((f) => `${feat.name}/impl/${relative(implDir, f).replace(/\\/g, "/")}`);
-            })
-            .filter((rel) => !rel.endsWith(".service.ts") && rel.split("/").pop() !== "index.ts");
-        assert.deepEqual(offenders, [], "service/<功能>/impl/ 下的服务实现统一 xxx.service.ts（工厂/装配已落 api/factory）");
+    it("命名③：service/*/impl/ 下只允许 *.service.ts、index.ts 与钉样清单内的伴生件", () => {
+        const offenders = collectServiceImplNamingOffenders(SRC_ROOT);
+        assert.deepEqual(offenders, [], "service/<功能>/impl/ 下的服务实现统一 xxx.service.ts（工厂/装配已落 api/factory）；伴生件按 SERVICE_IMPL_COMPANION_FILES 钉样显式登记");
+    });
+
+    it("命名③有牙（夹具）：钉样外伴生件被抓出，钉样内放行", () => {
+        const root = fixtureRoot({
+            "api/service/alpha/impl/alpha.service.ts": "export class AlphaService {}",
+            "api/service/alpha/impl/rogue-helper.ts": "export const rogue = 1;",
+            "api/service/llm-protocol/impl/openai/openai-sse-parser.ts": "export const pinned = 1;",
+            "api/service/llm-protocol/impl/llm-protocol.service.ts": "export class LlmProtocolService2 {}",
+        });
+        try {
+            assert.deepEqual(
+                collectServiceImplNamingOffenders(root),
+                ["alpha/impl/rogue-helper.ts"],
+                "钉样外的伴生件要被抓出；钉样清单内的文件与 *.service.ts 放行",
+            );
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });
 
@@ -777,13 +830,13 @@ describe("密钥保管（sksp）归位守卫", () => {
         assert.deepEqual(missing, [], "密钥保管是 domain 功能，四层目录必须齐全（infra 下不留 sksp）");
     });
 
-    it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 ./sksp-node 闭包）", () => {
+    it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 driver-kit/sksp-node）", () => {
         const closure = collectImportClosure("api/driver/sksp.ts");
         const offenders = [...closure].filter((rel) => /from\s+["'](?:node:[\w/]+|(?:fs|path|crypto|zlib|url|util|os|stream|events|http|https|net|child_process|async_hooks|worker_threads))["']/.test(readFileSync(join(SRC_ROOT, rel), "utf8")));
         assert.deepEqual(
             offenders,
             [],
-            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver/sksp-node 暴露：\n${offenders.join("\n")}`,
+            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver-kit/sksp-node 暴露（driver-system A.2，原 ./driver/sksp-node 出口已退役）：\n${offenders.join("\n")}`,
         );
     });
 

@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  CompositeSecretStore, EnvSecretStore  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
-import type { SecretStore } from "../../../src/internal/domain/model/sksp/secret-store.js";
+import {  EnvSecretStore  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
+import type { SecretStore } from "../../../src/api/driver/sksp.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -10,7 +10,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
  * 在类内经取值属性取条目（skspDb 条目；skspEnv 可选条目）——假件经 freshCore
  * 装一代 + register 条目后取 secretStore 行（行体零参 new，每代现造）。
  */
-function compositeWith(db: SecretStore, env: unknown): CompositeSecretStore {
+function compositeWith(db: SecretStore, env: unknown): SecretStore {
     freshCore({} as TdbcConnection);
     registerInternalRow("skspDb", db);
     registerInternalRow("skspEnv", env as never);

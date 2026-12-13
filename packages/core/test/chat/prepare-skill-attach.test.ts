@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 /**
  * T-SK12（hydrate 侧）：skillAttach 附件 hydrate 与 seen 去重（镜像 T-PD2/T-PD3 写法）。

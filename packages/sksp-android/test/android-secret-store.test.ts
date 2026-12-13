@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 
 import { NovelMasterBootstrap } from "@novel-master/core";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {
     BETTER_SQLITE3_DRIVER_NAME,
@@ -57,7 +57,7 @@ describe("AndroidSecretStore", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         try {
             const store = AndroidSecretStoreFactory.create(conn);
             const ref = "provider/test/apiKey";
@@ -93,7 +93,7 @@ describe("AndroidSecretStore", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         try {
             const ref = "provider/v2/apiKey";
             const plain = "sk-v2-plain";
@@ -127,7 +127,7 @@ describe("AndroidSecretStore", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         try {
             const ref = "provider/wrong/algo";
             await conn.execute(

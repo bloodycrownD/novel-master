@@ -25,7 +25,7 @@ import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-
 
 /** fixture 的可变形态：makeRuntime 构造占位、用例内对 eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
 type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
-import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import {  PersistentPreferencesManager  } from "../../../src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";

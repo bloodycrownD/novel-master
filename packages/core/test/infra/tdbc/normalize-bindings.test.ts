@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TdbcBindings  } from "../../../src/internal/infra/tdbc/logic/normalize-bindings.js";
+import {  TdbcBindings  } from "../../../src/api/common/tdbc-bindings.js";
 
 describe("normalizeBindings", () => {
     it("maps undefined to null", () => {

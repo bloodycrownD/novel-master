@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "@novel-master/tdbc";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 /** v10 及更早版本的正则两表 DDL（源自 regex-schema.ts，随系统移除仅存于此作升级夹具）。 */
 const LEGACY_REGEX_TABLE_DDL = [

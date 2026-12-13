@@ -11,8 +11,8 @@
  * 的可观测等价物）。本机状态合成视图（getStatusView）见 cloud-sync.service.test.ts。
  */
 import {AppError, Result} from '@novel-master/core/common';
-import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
-import type {CloudSyncConfig, CloudSyncStorageConfig, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
+import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
+import type {CloudSyncConfigInput, CloudSyncConfig, CloudSyncStorageConfig, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import {CoreServices} from '@novel-master/core/registry';
 import type {CloudSyncService} from '@novel-master/core/service/cloud-sync';
@@ -89,10 +89,12 @@ function makeRuntime() {
     const secretStore = new InMemorySecretStore();
     const probeCalls: CloudSyncStorageConfig[] = [];
     // 对象装配改道（原工厂直构）：假件逐名登记进核心登记表——kkv / secretStore 两行 +
-    // cloudSyncStorage 条目，核心 cloudSync 行的 config manager 类内取值属性调用时现取。
+    // ObjectStorageRegistry 存储驱动登记（cloudSyncStorage 条目随驱动整改退役），核心
+    // cloudSync 行的 config manager 类内取值属性调用时现取。
     CoreServices.register('kkv', kkv as never);
     CoreServices.register('secretStore', secretStore as never);
-    CoreServices.register('cloudSyncStorage', {
+    ObjectStorageRegistry.register({
+        name: 's3',
         // 本文件不触同步链路：createStorage 不会被调到（探针端口走 probeStorage）。
         createStorage: (() => {
             throw new Error('unexpected createStorage call');
@@ -101,7 +103,7 @@ function makeRuntime() {
             probeCalls.push(config);
             return Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome);
         },
-    } as never);
+    });
     const service: CloudSyncService = CoreServices.get('cloudSync');
     return {service, kkv, secretStore, probeCalls};
 }
@@ -257,12 +259,13 @@ describe('云同步配置容错', () => {
         // 类内取值属性调用时现取，读到本用例的坏件）。
         CoreServices.register('kkv', failing);
         CoreServices.register('secretStore', new InMemorySecretStore() as never);
-        CoreServices.register('cloudSyncStorage', {
+        ObjectStorageRegistry.register({
+            name: 's3',
             createStorage: (() => {
                 throw new Error('unexpected createStorage call');
             }) as never,
             probeStorage: async () => Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome),
-        } as never);
+        });
         const service: CloudSyncService = CoreServices.get('cloudSync');
         await expect(service.getConfig()).rejects.toMatchObject({
             name: 'Error',

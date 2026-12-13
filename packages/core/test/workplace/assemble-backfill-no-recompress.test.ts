@@ -14,7 +14,7 @@
  *
  * @module test/workplace/assemble-backfill-no-recompress
  */
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

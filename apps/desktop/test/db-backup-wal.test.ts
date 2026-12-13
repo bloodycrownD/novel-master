@@ -14,7 +14,7 @@ import { copyFile, stat, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import { DbBackupService } from "../src/main/services/db-backup.service.js";
 import { DesktopDb } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";

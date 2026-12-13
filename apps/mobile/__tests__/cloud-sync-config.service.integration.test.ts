@@ -7,6 +7,7 @@
  * 验证手机端服务真实消费核心服务从 KKV + SKSP 装载的状态。
  */
 import {AppError, Result} from '@novel-master/core/common';
+import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
 import type {CloudSyncService as CloudSyncCoreService} from '@novel-master/core/service/cloud-sync';
 import type {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
@@ -61,15 +62,12 @@ function makeDeps() {
         put: () => Promise.reject(new Error('no network in tests')),
     };
     // 对象装配改道（原 CloudSyncServiceFactory.create + 字面量 deps 直构）：核心侧经
-    // kkv / secretStore / cloudSyncStorage 三条目登记后取核心 cloudSync 行；手机端壳
-    // 经 cloudSyncRepo 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
+    // kkv / secretStore 两行 + ObjectStorageRegistry 驱动登记后取核心 cloudSync 行；
+    // 手机端壳经 cloudSyncRepo 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
     // 留作核心条目里的拒网存储（「不触网」口径不变）。
     CoreServices.register('kkv', kkv as never);
     CoreServices.register('secretStore', secretStore as never);
-    CoreServices.register('cloudSyncStorage', {
-        createStorage: () => rejectingStorage as never,
-        probeStorage: async () => Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED')),
-    } as never);
+    ObjectStorageRegistry.register({name: 's3', createStorage: () => rejectingStorage as never, probeStorage: async () => Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'))});
     const coreService = CoreServices.get('cloudSync') as CloudSyncCoreService;
     // 平台 IO 走真实现（SK 经 secretStore 闭包解析）：pull 入口在触网前就被
     // 「SK 缺失 → CLOUD_SYNC_NOT_CONFIGURED」拦下。

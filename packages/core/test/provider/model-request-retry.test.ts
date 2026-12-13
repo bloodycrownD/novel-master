@@ -11,10 +11,10 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
+import type { LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -83,10 +83,10 @@ const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
  * retryPolicy 是公开行；resolveAdapter / retryPolicy 数值仍走 request 的 options 数据参数
  * （签名未变），经本模块级槽位透传。
  */
-let currentAdapter: LlmProtocolAdapter;
+let currentAdapter: LlmProtocolService;
 let currentPolicy: ModelRetryPolicy;
 
-function installStubs(adapter: LlmProtocolAdapter, policy: ModelRetryPolicy): void {
+function installStubs(adapter: LlmProtocolService, policy: ModelRetryPolicy): void {
     currentAdapter = adapter;
     currentPolicy = policy;
     registerInternalRow("repos", {
@@ -114,7 +114,7 @@ function installStubsReposGet(ctor: unknown): unknown {
 }
 
 /** request 调用的统一 options 追加项（adapter 与重试策略走数据参数）。 */
-function stubOptions(): { resolveAdapter: (kind: never) => LlmProtocolAdapter; retryPolicy: ModelRetryPolicy } {
+function stubOptions(): { resolveAdapter: (kind: never) => LlmProtocolService; retryPolicy: ModelRetryPolicy } {
     return {
         resolveAdapter: () => currentAdapter,
         retryPolicy: currentPolicy,
@@ -124,7 +124,7 @@ function stubOptions(): { resolveAdapter: (kind: never) => LlmProtocolAdapter; r
 describe("DefaultModelRequestService retry", () => {
     it("retries transient HTTP failures then succeeds", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -144,7 +144,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("does not retry on abort error", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -160,7 +160,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("retries on 429 then succeeds", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -180,7 +180,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("retries on network failures then succeeds", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -200,7 +200,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("fails explicitly after exceeding maxRetries", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -219,7 +219,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("does not retry when signal aborts before retry", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -239,7 +239,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("T-D7: abort 形态 ProviderError（'Request aborted' 逃离 adapter 吞错窗口）绝不重试", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -260,7 +260,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("T-T4: 首字前流式超时（first-chunk，黑洞耗尽整调用预算）按既有上限重试后成功", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -281,7 +281,7 @@ describe("DefaultModelRequestService retry", () => {
 
     it("T-T4: 流中断超时（idle，已有部分输出）不可重试，直接上抛", async () => {
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -305,7 +305,7 @@ describe("DefaultModelRequestService retry", () => {
         // @ts-expect-error simulate Hermes missing DOMException
         delete g.DOMException;
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async () => {
@@ -332,7 +332,7 @@ describe("DefaultModelRequestService retry", () => {
         // 裸 Error ⇒ isRetryableError 判 true，这是**修复前必然重试**的路径——正是牙齿所在。
         let calls = 0;
         const seen: string[] = [];
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async (req) => {
@@ -361,7 +361,7 @@ describe("DefaultModelRequestService retry", () => {
         // 同时是「逐 attempt 复位」的行为证据：第二次 attempt 的 emit 必须照常转发。
         let calls = 0;
         const seen: string[] = [];
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async (req) => {
@@ -392,7 +392,7 @@ describe("DefaultModelRequestService retry", () => {
         // 若实现把 `:78-80` 改写成「先看闩锁再判 phase」，这条的失败归因会变得不可分辨。
         let calls = 0;
         const seen: string[] = [];
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async (req) => {
@@ -421,7 +421,7 @@ describe("DefaultModelRequestService retry", () => {
         // usage / done 不承载可见输出 ⇒ 不置闩。若把它们也算「已产出」，
         // 「只收到一个 usage 就断流」的黑洞会被彻底不重试——反向 bug。
         let calls = 0;
-        const adapter: LlmProtocolAdapter = {
+        const adapter: LlmProtocolService = {
             kind: "openai",
             listModels: async () => ({ models: [] }),
             chat: async (req) => {

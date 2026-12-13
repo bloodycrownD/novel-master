@@ -27,7 +27,7 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记。

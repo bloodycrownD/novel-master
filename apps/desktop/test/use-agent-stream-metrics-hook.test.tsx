@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
-import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
+import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
 import type { AgentStreamMetricsView } from "@/hooks/useAgentStreamMetrics";
 import type { UseAgentStreamCallbacks } from "@/hooks/useAgentStream";
 import { IncrementalTokenCounter, type IncrementalTokenCounterInstance } from "@shared/logic/format";

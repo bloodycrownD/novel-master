@@ -22,8 +22,8 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { TdbcOpen } from "@/internal/infra/tdbc/index.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { TdbcOpen } from "@/api/common/tdbc-open.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
 import { freshCore } from "./helpers/fresh-core.js";
@@ -68,7 +68,7 @@ async function openDb(dbPath: string): Promise<TdbcConnection> {
     return TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: BETTER_SQLITE3_DRIVER_NAME, filename: dbPath });
 }
 
-const q = async <T extends Row>(conn: TdbcConnection, sql: string, params: readonly unknown[] = []): Promise<T[]> => conn.query<T>(sql, [...params]);
+const q = async <T extends Row>(conn: TdbcConnection, sql: string, params: readonly unknown[] = []): Promise<T[]> => (await conn.query(sql, [...params])) as T[];
 
 /** blob 优先、pack 兜底取明文（旧库 SKILL.md 可能仍在 pack 内，迁移体 readPlainByHash 同口径）。 */
 async function readPlainByHash(conn: TdbcConnection, store: SqliteVfsContentStore, hash: string): Promise<string | null> {

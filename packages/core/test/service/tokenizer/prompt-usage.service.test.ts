@@ -25,13 +25,13 @@ import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpe
 import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { TokenizerRegistry } from "../../../src/api/driver/nmtp.js";
 
 // di 测试改道（对象装配方案「测试」节）：PromptTokenUsage 单例补成类 PromptUsageManager 登记内部行
-// promptTokenUsage（静态调用改取行后调实例方法）；TokenizerFamilyRegistry 单例同款（内部行
-// tokenizerFamilyRegistry），registry 是 resolve 的数据参数照传。
+// promptTokenUsage（静态调用改取行后调实例方法）；分词器登记行随驱动整改退役，resolve 的
+// registry 数据参数改传 TokenizerRegistry 登记表常量（api/driver/nmtp）。
 freshCore({} as TdbcConnection);
 const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
-const TokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 
 const SESSION_ID = "sess-token-resolve";
 const RUN_MODEL_ID = "openai/gpt-4o";
@@ -41,7 +41,7 @@ const RUN_MODEL_ID = "openai/gpt-4o";
  * 本文件的用例几乎全部只关心 completed 分支（弃权语义单独在 shouldBail 两个用例
  * 里直判 Outcome.cancelled），统一从这里取 value。
  */
-async function resolveCompleted(sessionId: string, params: Parameters<typeof PromptUsageManager["resolve"]>[1], options?: Parameters<typeof PromptUsageManager["resolve"]>[2]) {
+async function resolveCompleted(sessionId: string, params: Parameters<PromptUsageManager["resolve"]>[1], options?: Parameters<PromptUsageManager["resolve"]>[2]) {
     const outcome = await promptTokenUsage.resolve(sessionId, params, options);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
@@ -62,7 +62,7 @@ function countParams() {
         layout: { persist: [], dynamic: [] },
         ctx: { workplaceDisplay: "", messages: [] },
         savedModelId: RUN_MODEL_ID,
-        registry: TokenizerFamilyRegistry,
+        registry: TokenizerRegistry,
     };
 }
 
@@ -277,7 +277,7 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [appended] },
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         }, { sessionKkv });
         assert.equal(resolved.source, "api");
         assert.ok(resolved.tokenCount > 6_600, "锚点后追加消息 → 基线 + 增量");
@@ -366,7 +366,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages },
             savedModelId,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
     }
 
@@ -396,7 +396,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
         const tinyApproximationRegistry = {
             driverName: "node",
             approximation: { family: "heuristic", countText: async () => ({ tokenCount: 1, estimated: true }) },
-        } as unknown as typeof TokenizerFamilyRegistry;
+        } as unknown as typeof TokenizerRegistry;
         const baseline = 50_000;
         const params = {
             layout: { persist: [], dynamic: [] },
@@ -527,7 +527,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
             layout: { persist: [], dynamic: [], system: "夜色如水林间小径" },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
         const estimated = await resolveCompleted(
             SESSION_ID,
@@ -563,7 +563,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
             layout: { persist: [], dynamic: [], system: "暖机后首帧直读的精确占位" },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
 
         // 冷 L1 首帧：估算档（gpt ≈ 语义）。
@@ -620,7 +620,7 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
             layout: { persist: [], dynamic: [], system: text },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
     }
 
@@ -836,7 +836,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             layout: { persist: [], dynamic: [], system: "弃权点必须在整串序列化之前" },
             ctx,
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
 
         const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
@@ -878,7 +878,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             layout: { persist: [], dynamic: [], system: "夜色如水林间小径" },
             ctx: { workplaceDisplay: "", messages: [] } as unknown as PromptRenderContext,
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
 
         const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
@@ -897,7 +897,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             layout: { persist: [], dynamic: [], system: "夜色如水林间小径" },
             ctx: { workplaceDisplay: "", messages: [] } as unknown as PromptRenderContext,
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
         const resolved = await resolveCompleted(SESSION_ID, params);
         assert.equal(resolved.source, "local");
@@ -935,7 +935,7 @@ describe("L1 整串行 seed-once（r3-cache-2 读口级）", () => {
             layout: { persist: [], dynamic: [], system: text },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
         };
     }
 

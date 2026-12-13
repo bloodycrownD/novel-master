@@ -8,8 +8,8 @@ import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/pro
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  SavedModel  } from "../../src/api/model/provider/saved-model.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 function memorySecretStore(): SecretStore {
@@ -352,7 +352,6 @@ describe("ProviderService", () => {
     });
 
     it("delete provider clears nm-model-suggestions KKV after fetch", async () => {
-        Registry.clearProtocolAdapters();
         const fetchFn = mock.fn(async () => {
             return new Response(
                 JSON.stringify({
@@ -361,7 +360,7 @@ describe("ProviderService", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("openai", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: async () => undefined });
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
@@ -385,6 +384,6 @@ describe("ProviderService", () => {
         unwrap(await providers.delete(created.id));
         const keysAfter = await kkv.listKeys("nm-model-suggestions");
         assert.ok(!keysAfter.includes(created.id));
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
     });
 });

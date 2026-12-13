@@ -20,7 +20,7 @@ import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/imp
 import { LogFactory } from "@novel-master/core/common";
 import type { LogDetail } from "../../src/api/common/log/log-record.js";
 import type { LogRecord } from "@novel-master/core/common";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import { openNovelMasterTestConnection, type NovelMasterTestContext } from "../helpers/novel-master.js";
 import { testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { freshCore } from "../helpers/fresh-core.js";

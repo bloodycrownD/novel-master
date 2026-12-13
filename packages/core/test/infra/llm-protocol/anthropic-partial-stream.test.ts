@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
-import {  AnthropicSseParser  } from "../../../src/internal/domain/repo/llm/anthropic-sse-parser.js";
+import {  AnthropicSseParser  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
+import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
+import { TransportRegistry } from "../../../src/api/driver/transport.js";
 
 describe("anthropic partial stream", () => {
     it("finishAnthropicSsePartial: only thinking → thinking only", () => {
@@ -43,7 +45,8 @@ describe("anthropic partial stream", () => {
             });
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

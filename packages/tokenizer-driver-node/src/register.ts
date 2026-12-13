@@ -11,8 +11,7 @@
  * @module register
  */
 
-import type { TokenCounterFactory, FamilyRegistryContainer } from "@novel-master/core/driver/nmtp";
-import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
+import { type TokenCounterFactory, type TokenizerFamily, TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { ApproximationCounter } from "./impl/approximation-counter.js";
 import { EncodingCache } from "./impl/encoding-cache.js";
 import { SentencepieceFamilyCounter } from "./impl/sentencepiece-family-counter.js";
@@ -23,8 +22,8 @@ import { NodeTokenizerLoader } from "./node-tokenizer-loader.js";
 export const NODE_DRIVER_NAME = "node";
 
 export interface RegisterTokenizerNodeDriverOptions {
-    /** 家族计数器注册中心（core 登记表 tokenizerFamilyRegistry 行实例，装配点传入）。 */
-    readonly registry: FamilyRegistryContainer;
+    /** 家族计数器注册中心（core 驱动登记表常量 TokenizerRegistry；缺省 = 驱动自己 mount 该常量）。 */
+    readonly registry?: typeof TokenizerRegistry;
     readonly assetsRoot?: string;
 }
 
@@ -50,7 +49,7 @@ export namespace TokenizerNodeRegister {
     export function register(options: RegisterTokenizerNodeDriverOptions): void {
         const root = options.assetsRoot ?? NodeTokenizerLoader.defaultAssetsRoot();
         NodeTokenizerLoader.set(NodeTokenizerLoader.create(root));
-        options.registry.mount({ driverName: NODE_DRIVER_NAME, factories: familyFactories });
+        (options.registry ?? TokenizerRegistry).mount({ driverName: NODE_DRIVER_NAME, factories: familyFactories });
         // 启动预热：启动路径走完后空闲时段建 cl100k 表，避免第一次兜底读数在主进程
         // 同步阻塞 ~250ms（stream-metrics-native `agile-3`）；失败静默，读数路径自会再试。
         setTimeout(() => {

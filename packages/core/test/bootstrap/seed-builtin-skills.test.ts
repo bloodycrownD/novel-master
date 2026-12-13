@@ -18,7 +18,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  AGENT_CONFIG_SKILL_MD, AGENT_CONFIG_SEED_VERSION, BuiltinSkills  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";

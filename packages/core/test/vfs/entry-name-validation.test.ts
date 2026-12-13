@@ -20,10 +20,10 @@ import {  tCore  } from "../helpers/core-i18n.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,

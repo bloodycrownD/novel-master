@@ -13,17 +13,17 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import type { LlmToolDefinition } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
+import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 import {  TokenCountTools  } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
-import {  mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+import {  TokenizerRegistry  } from "@/api/driver/nmtp.js";
+import {  mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
-// di 测试改道（对象装配方案「测试」节）：TokenizerFamilyRegistry 单例补成类登记内部行 tokenizerFamilyRegistry，
-// serializePromptLlmInput（= PromptBuilder.cliText）取行后绑方法。
+// di 测试改道（对象装配方案「测试」节）：serializePromptLlmInput（= PromptBuilder.cliText）
+// 取行后绑方法；家族注册中心改用 TokenizerRegistry 登记表常量（行 tokenizerFamilyRegistry 退役）。
 freshCore({} as TdbcConnection);
-const tokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getInternalRow("promptBuilder").cliText(...args);
 // di 测试改道（对象装配方案「测试」节）：PromptLlmInputCount 对象字面量补成类登记内部行
 // promptLlmInputCount，行实例方法 count / countApproximate 与原单例语义一致。
@@ -82,7 +82,7 @@ describe("serializeToolsForTokenCount", () => {
 describe("本地计数含 tools 段", () => {
     it("countApproximate（core 字符折算兜底）：带 tools 比不带大；空数组与不带一致", async () => {
         mountTokenizerRegistryForTests();
-        const registry = tokenizerFamilyRegistry;
+        const registry = TokenizerRegistry;
         const without = unwrap(await promptLlmInputCount.countApproximate({
             ...BASE_PARAMS,
             registry,
@@ -110,7 +110,7 @@ describe("本地计数含 tools 段", () => {
     it("家族计数路径：tools 文本按同一序列化拼接（结构断言：读数与同串重算一致）", async () => {
         const tiktokenFake = chunkCountingFakeFactory("tiktoken");
         mountTokenizerRegistryForTests({ families: { tiktoken: tiktokenFake.factory } });
-        const registry = tokenizerFamilyRegistry;
+        const registry = TokenizerRegistry;
 
         const without = unwrap(await promptLlmInputCount.count({
             ...BASE_PARAMS,

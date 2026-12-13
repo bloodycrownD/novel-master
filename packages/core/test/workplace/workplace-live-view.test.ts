@@ -9,7 +9,7 @@ import {  DEFAULT_WORKPLACE_DIR_RULE  } from "../../src/api/model/workplace/defa
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经 repos
  * 行取——登记按仓储类拦截的假 repos（实例绑本用例连接），其余转投真 repos。恒返回 true 便于原位替换。 */
@@ -24,7 +24,7 @@ function wireWorkplaceRepos(conn: TdbcConnection, rootPath: string, vfs: VfsEntr
 
 
 function createSpyingWorkplaceService(
-    conn: import("@novel-master/core").TdbcConnection,
+    conn: TdbcConnection,
     projectId: string,
 ) {
     const baseRepo = new SqliteVfsEntryRepository(conn);
@@ -258,7 +258,7 @@ describe("worktree materializeLiveView", () => {
         // 用包装 transaction：驱动层负责 BEGIN/ROLLBACK，但 tx 的 execute 遇到
         // file_rule 语句时抛错，验证事务把已成功的 dir_rule UPDATE 一并回滚。
         const real = ctx.conn;
-        const failingConn: import("@novel-master/core").TdbcConnection = {
+        const failingConn: TdbcConnection = {
             execute: (sql, params) => real.execute(sql, params),
             query: (sql, params) => real.query(sql, params),
             batch: (sql, list) => real.batch(sql, list),

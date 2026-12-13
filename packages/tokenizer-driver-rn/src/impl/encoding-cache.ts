@@ -25,7 +25,7 @@
  *
  * @module tokenizer-driver-rn/impl/encoding-cache
  */
-import { EncodingRegistry } from "@novel-master/core/driver/nmtp";
+import { EncodingRegistry } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 
 const promptUsage = CoreServices.get("promptUsage");

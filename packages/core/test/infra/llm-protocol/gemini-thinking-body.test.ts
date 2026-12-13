@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import {  describe, it, mock  } from "node:test";
-import {  ThinkingBody  } from "../../../src/internal/domain/repo/llm/apply-thinking-to-body.js";
-import {  GeminiProtocolAdapter  } from "../../../src/internal/domain/repo/llm/gemini.adapter.js";
+import {  describe, it, mock, afterEach  } from "node:test";
+import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
+import {  GeminiProtocolService  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
+import { TransportRegistry, type HttpTransport } from "../../../src/api/driver/transport.js";
+
+afterEach(() => TransportRegistry.clear());
 
 describe("Gemini thinking body", () => {
     it("ThinkingBody.apply('gemini') 写入 thinkingConfig", () => {
@@ -47,7 +50,9 @@ describe("Gemini thinking body", () => {
             );
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        const transport: HttpTransport = { name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("streaming not covered by this test")) };
+        TransportRegistry.register(transport);
+        const adapter = new GeminiProtocolService();
         await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",

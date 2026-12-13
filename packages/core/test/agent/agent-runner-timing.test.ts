@@ -27,9 +27,9 @@ import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/c
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { LlmChatRequest } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
+import type { LlmChatRequest } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";

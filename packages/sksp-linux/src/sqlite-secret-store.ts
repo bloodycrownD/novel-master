@@ -8,8 +8,9 @@
  */
 
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { BaseSqliteSecretStore, type SecretStore } from "@novel-master/core/driver/sksp";
-import { SkspNodeFactory } from "@novel-master/core/driver/sksp-node";
+import { BaseSqliteSecretStore } from "@novel-master/core/driver-kit/sksp";
+import type { SecretStore } from "@novel-master/core/driver/sksp";
+import { SkspNodeFactory } from "@novel-master/core/driver-kit/sksp-node";
 import { getOrCreateMasterKey } from "./keychain.js";
 
 const ALGO = "linux-secret-service-aes-gcm-v1";

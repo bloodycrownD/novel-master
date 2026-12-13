@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  ThinkingBody  } from "../../../src/internal/domain/repo/llm/apply-thinking-to-body.js";
-import {  OpenAiProtocolAdapter  } from "../../../src/internal/domain/repo/llm/openai.adapter.js";
+import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
+import {  OpenAiProtocolService  } from "../../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
+
+/** 把假 fetch 登记成网络传输驱动（实现类构造不再收 fetch 参数，走 TransportRegistry）。 */
+function registerFakeFetchTransport(fetchFn: typeof fetch): void {
+    TransportRegistry.register({ name: "fake-fetch", fetch: fetchFn, postSse: async () => undefined });
+}
 
 function jsonResponse(): Response {
     return new Response(
@@ -68,7 +74,8 @@ describe("OpenAI thinking body", () => {
             return jsonResponse();
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        registerFakeFetchTransport(fetchFn as typeof fetch);
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
@@ -90,7 +97,8 @@ describe("OpenAI thinking body", () => {
             return jsonResponse();
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        registerFakeFetchTransport(fetchFn as typeof fetch);
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
@@ -115,7 +123,8 @@ describe("OpenAI thinking body", () => {
             return jsonResponse();
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        registerFakeFetchTransport(fetchFn as typeof fetch);
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",
@@ -139,7 +148,8 @@ describe("OpenAI thinking body", () => {
             return jsonResponse();
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        registerFakeFetchTransport(fetchFn as typeof fetch);
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",

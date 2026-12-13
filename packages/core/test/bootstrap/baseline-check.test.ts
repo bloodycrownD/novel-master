@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  assertMinimumBaseline, BASELINE_MIGRATION_IDS, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";

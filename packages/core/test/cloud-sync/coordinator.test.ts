@@ -13,7 +13,7 @@ import {  CloudSyncLease  } from "../../src/internal/infra/cloud-sync/logic/lock
 import {  PushAgentMutex  } from "../../src/internal/infra/cloud-sync/logic/push-agent-mutex.js";
 import type { CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../../src/internal/infra/cloud-sync/ports/db-sync.port.js";
-import type { ObjectStoragePort } from "../../src/internal/infra/cloud-sync/ports/object-storage.port.js";
+import type { ObjectStoragePort } from "../../src/api/driver/cloud-sync.js";
 
 const PREFIX = "novel-master/sync/";
 const DEVICE_ID = "550e8400-e29b-41d4-a716-446655440000";

@@ -7,7 +7,7 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/component/tool/tool-output-limits.js";
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import { ToolRunner } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import { ToolDefinitions } from "../../src/internal/domain/repo/llm/tool-definitions.js";
+import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";

@@ -19,7 +19,7 @@ import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经 repos
  * 行取——登记按仓储类拦截的假 repos（实例绑本用例连接），其余转投真 repos。恒返回 true 便于原位替换。 */
@@ -34,7 +34,7 @@ function wireWorkplaceRepos(conn: TdbcConnection, rootPath: string, vfs: VfsEntr
 
 
 function createSpyingWorkplaceService(
-    conn: import("@novel-master/core").TdbcConnection,
+    conn: TdbcConnection,
     projectId: string
 ) {
     const rootPath = `/projects/${projectId}/workplace`;

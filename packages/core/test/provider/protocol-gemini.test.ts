@@ -1,6 +1,12 @@
-import {  describe, it, mock  } from "node:test";
+import {  after, describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import {  GeminiProtocolAdapter  } from "../../src/internal/domain/repo/llm/gemini.adapter.js";
+import {  GeminiProtocolService  } from "../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+
+after(() => {
+    TransportRegistry.clear();
+});
 
 describe("GeminiProtocolAdapter HTTP", () => {
     it("listModels uses GET /models with key query param", async () => {
@@ -15,7 +21,8 @@ describe("GeminiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         const result = await adapter.listModels({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
@@ -39,7 +46,8 @@ describe("GeminiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
@@ -67,7 +75,8 @@ describe("GeminiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
@@ -109,7 +118,8 @@ describe("GeminiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
@@ -146,7 +156,8 @@ describe("GeminiProtocolAdapter HTTP", () => {
             });
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",

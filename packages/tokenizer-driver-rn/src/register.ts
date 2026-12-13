@@ -1,6 +1,6 @@
 /**
  * NMTP React Native driver registration：把家族计数器工厂注册进 core 的
- * `TokenizerFamilyRegistry`（「注册了谁」就是路由表，家族→实现不再有并行集合）。
+ * `TokenizerRegistry` 登记表（「注册了谁」就是路由表，家族→实现不再有并行集合）。
  *
  * 每个家族一个实现类，各自决定转给 Kotlin 原生还是 JS、失败退到哪一步：
  * tiktoken → TiktokenFamilyCounter（原生 DJL 优先 → js-tiktoken → 近似）；
@@ -10,7 +10,7 @@
  *
  * @module register
  */
-import type { FamilyRegistryContainer, TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
+import type { TokenCounterFactoryDeps, TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { AndroidNativeBridge } from "./android-native-bridge.js";
 import { ApproximationCounter } from "./impl/approximation-counter.js";
@@ -26,7 +26,7 @@ const nativeCounter = (family: TokenizerFamily) => (deps: TokenCounterFactoryDep
 // nm-style 注记：文件名 register 太泛，按成员主体起名（TokenizerRnRegister）。
 /** Registers the React Native tokenizer driver (js-tiktoken + Android native bridge). */
 export namespace TokenizerRnRegister {
-    export function register(registry: FamilyRegistryContainer): void {
+    export function register(registry: typeof TokenizerRegistry): void {
         registry.mount({
             driverName: RN_DRIVER_NAME,
             factories: {

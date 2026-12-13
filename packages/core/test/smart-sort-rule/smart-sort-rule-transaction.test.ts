@@ -22,7 +22,7 @@ import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js"
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import {  DefaultSmartSortRuleService  } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { CoreServices } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";

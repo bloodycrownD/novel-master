@@ -7,7 +7,9 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import { FetchTransportForTests } from "../helpers/fetch-transport.js";
 import {  ThinkingLevelPresets  } from "../../src/internal/domain/model/provider/thinking-level-presets.js";
 import {  ANTHROPIC_BODY_DEFAULT_MAX_TOKENS  } from "../../src/internal/domain/model/provider/resolve-thinking-wire.js";
 import {  ANTHROPIC_SAMPLING_DEFAULTS  } from "../../src/api/model/provider/protocol-sampling-defaults.js";
@@ -30,7 +32,8 @@ async function captureAnthropicBody(
             { status: 200, headers: { "Content-Type": "application/json" } },
         );
     });
-    const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+    TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+    const adapter = new AnthropicProtocolService();
     await adapter.chat({
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",

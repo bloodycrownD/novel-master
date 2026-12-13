@@ -29,7 +29,7 @@ import { BuiltinTools } from "../../../src/internal/domain/manager/tool/register
 import { ToolRegistry } from "../../../src/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";

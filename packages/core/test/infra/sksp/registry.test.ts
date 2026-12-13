@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  AssertionError  } from "../../../src/api/common/assert.js";
-import {  SkspRegistry  } from "../../../src/internal/domain/component/sksp/registry.js";
+import {  SkspRegistry  } from "../../../src/api/driver/sksp.js";
 
 describe("SKSP registry", () => {
     it("resolves single registered driver", () => {

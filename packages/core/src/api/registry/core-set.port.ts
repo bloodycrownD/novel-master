@@ -24,7 +24,7 @@ import type { ChatAttachmentScanService } from "@/api/service/chat/port/composer
 import type { ChatPresentationService } from "@/api/service/chat/port/presentation.port.js";
 import type { ChatPartsService } from "@/api/service/chat/port/chat-parts.port.js";
 import type { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
-import type { ProjectManager } from "@/internal/domain/manager/chat/project-manager.manager.js";
+import type { ProjectManager } from "@/internal/domain/manager/chat/project.manager.js";
 import type { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import type { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";

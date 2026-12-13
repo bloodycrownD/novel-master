@@ -30,16 +30,19 @@ const SRC_ROOT = resolve(import.meta.dirname, "../../src");
 const COMMON_ROOT = join(SRC_ROOT, "api/common");
 const FORBIDDEN_ROOTS = [join(SRC_ROOT, "internal"), join(SRC_ROOT, "api/service")];
 
-/** §1.3 保留清单：根通用件（一级 .ts 逐名枚举）。 */
+/** §1.3 保留清单：根通用件（一级 .ts 逐名枚举）。driver-system 一轮新增三件：
+ * driver-registry.ts（通用驱动注册表工厂，自 internal/infra/create-driver-registry.ts 平移）、
+ * tdbc-bindings.ts / tdbc-open.ts（驱动小包与两端连接面共用的 TDBC 通用件，自驱动出口撤出，A.5-3）。 */
 const ROOT_FILES = new Set([
-    "arrays.ts", "assert.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "encoding.ts", "errors.ts",
+    "arrays.ts", "assert.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "driver-registry.ts", "encoding.ts", "errors.ts",
     "events.ts", "front-matter.ts", "guards.ts", "hash.ts", "i18n.ts", "index.ts", "json.ts", "kkv.ts",
-    "macro.ts", "number.ts", "path.ts", "random.ts", "release.ts", "text.ts", "token-format.ts",
+    "macro.ts", "number.ts", "path.ts", "random.ts", "release.ts", "tdbc-bindings.ts", "tdbc-open.ts", "text.ts", "token-format.ts",
     "update-check.ts", "xml.ts",
 ]);
 
-/** §1.3 保留清单：允许目录（cancel/ 收平移的取消件定义体；registry/ 是 di 登记表引擎目录，2026-12-12 并入）。 */
-const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "tokenizer", "registry"]);
+/** §1.3 保留清单：允许目录（cancel/ 收平移的取消件定义体；registry/ 是 di 登记表引擎目录，2026-12-12 并入；
+ * net/ 是大模型协议拆层落公共层的平台无关网络纯函数——driver-system A.3「logic 里除传输本体以外的文件」，2026-12-13 并入）。 */
+const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "tokenizer", "registry", "net"]);
 
 /**
  * §1.3 保留清单：允许目录内的逐文件钉样（键 = 目录名，值 = 目录内相对 posix 路径
@@ -52,9 +55,11 @@ const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
     log: new Set(["index.ts", "log-file-policy.ts", "log-record.ts", "logger.ts", "sanitize-log.ts"]),
     i18n: new Set(["catalog.ts", "catalog/chat.ts", "catalog/settings.ts", "error-message.ts", "generated-catalog.ts", "generated-chat-catalog.ts", "generated-settings-catalog.ts", "index.ts", "keys.ts", "localized-message.ts"]),
     serialization: new Set(["decode.ts", "encode.ts", "parse-text.ts", "stringify-text.ts", "zod-to-json-schema.ts"]),
-    tokenizer: new Set(["chunk-count.ts", "chunk-splitter.ts", "count-openai-style-message.ts", "count-text-with-tokenizer.ts", "count-tokens.ts", "heuristic-token-count.ts", "incremental-token-counter.ts", "sliding-token-rate.ts"]),
+    tokenizer: new Set(["chunk-count.ts", "chunk-splitter.ts", "count-openai-style-message.ts", "count-text-with-tokenizer.ts", "count-tokens.ts", "encoding-registry.ts", "heuristic-token-count.ts", "heuristic-token-counter.ts", "incremental-token-counter.ts", "resolve-tokenizer-family.ts", "sliding-token-rate.ts"]),
     // 原来无此目录（引擎未落位）；di 方案引擎两件落 api/common/registry 后钉样（新文件先改本清单）。
     registry: new Set(["lazy-registry.ts", "registry.port.ts"]),
+    // driver-system 一轮落位（A.3：协议服务 logic 里的平台无关纯函数原文件名平移；传输本体拆两端，分行/拼接/整流小工具留公共层）。
+    net: new Set(["debug-fetch.ts", "dispatch-sse-chunk.ts", "http-util.ts", "sse-chunk-emitter.ts", "sse-data-line.ts", "sse-line-buffer.ts", "stream-watchdog.ts", "tool-arguments-parse.ts"]),
 };
 
 /** 相对 posix 路径递归枚举目录下的全部 .ts 文件。 */

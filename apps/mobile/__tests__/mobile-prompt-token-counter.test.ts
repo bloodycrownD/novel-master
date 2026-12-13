@@ -1,7 +1,7 @@
 /**
  * tokenizer-driver-rn 家族计数器测试（原 NMTP RN 驱动入口测试，tokenizer-convergence
  * 起计数入口收敛为「每家族一个实现类，经 TokenizerRnRegister 注册进 core 的
- * TokenizerFamilyRegistry」；本套件经 register + forFamily 构造被测实例，同时
+ * TokenizerRegistry」；本套件经 register + forFamily 构造被测实例，同时
  * 钉住注册中心装配与家族路由）。
  *
  * 套件住 apps/mobile（RN jest 环境现成：react-native mock + core dist 映射齐备；
@@ -55,15 +55,15 @@ const realCl100k = new Tiktoken(cl100kRanksModule.default ?? cl100kRanksModule);
 const cl100kCount = (text: string): number => realCl100k.encode(text).length;
 
 import {CoreServices} from '@novel-master/core/registry';
-import {TokenCountCancelledError, type TokenCounter} from '@novel-master/core/driver/nmtp';
+import {TokenCountCancelledError, TokenizerRegistry, type TokenCounter} from '@novel-master/core/driver/nmtp';
 import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
 import type {TokenizerFamily} from '@novel-master/core/driver/nmtp';
 import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';
 
-// 注册中心单例（di 方案：FamilyRegistryContainer 实例住核心行 tokenizerFamilyRegistry，
-// nmtp 出口只留类型）——register / forFamily / 断言面全部经本行取，与生产同一条装配路。
-const TokenizerFamilyRegistry = CoreServices.get('tokenizerFamilyRegistry');
+// 分词计算驱动登记入口（di 收口：FamilyRegistryContainer 与登记行
+// tokenizerFamilyRegistry 随驱动整改退役，nmtp 出口直接出 TokenizerRegistry 常量）
+// ——register / forFamily / 断言面全部经本常量操作，与生产同一条装配路。
 
 /** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。di 改道（原 createPromptUsage()）：行零依赖、行缓存即同代单份。 */
 const promptUsage = CoreServices.get('promptUsage');
@@ -77,14 +77,14 @@ function chunkHashes(text: string): string[] {
 const ZH_TEXT =
     '夜色如水，林间小径上落满了枯叶，风一吹便沙沙作响。她停下脚步，抬头望向灯火。';
 
-// 装配（幂等 mount）：把七家族工厂 + driverName + 取消能力槽挂进 core 注册中心
-// 行实例——后续用例经 forFamily 构造被测实例，与生产（create-mobile-runtime.ts
-// 传 CoreServices.get('tokenizerFamilyRegistry')）同一条装配路。
-TokenizerRnRegister.register(TokenizerFamilyRegistry);
+// 装配（幂等 mount）：把七家族工厂 + driverName + 取消能力槽挂进 core 的
+// TokenizerRegistry 常量——后续用例经 forFamily 构造被测实例，与生产
+// （create-mobile-runtime.ts 经 TokenizerRegistry 常量装配）同一条装配路。
+TokenizerRnRegister.register(TokenizerRegistry);
 
 /** 经 register + forFamily 构造家族计数器（模型上下文按需带 sessionId）。 */
 function familyCounter(family: TokenizerFamily, vendorModelId: string, override: TokenizerOverride = 'auto', sessionId?: string): TokenCounter {
-    const counter = TokenizerFamilyRegistry.forFamily(family, {
+    const counter = TokenizerRegistry.forFamily(family, {
         model: {vendorModelId, tokenizerOverride: override, ...(sessionId != null ? {sessionId} : {})},
     });
     if (counter == null) {
@@ -102,22 +102,22 @@ async function countOk(params: {
     const counted = await promptUsage.countPromptLlmInput({
         layout: {persist: [], dynamic: []},
         ctx: {workplaceDisplay: '', messages: []},
-        registry: TokenizerFamilyRegistry,
+        registry: TokenizerRegistry,
         ...params,
     });
     if (!counted.ok) throw counted.error;
     return counted.value;
 }
 
-describe('tokenizer-driver-rn 家族注册（TokenizerRnRegister → TokenizerFamilyRegistry）', () => {
+describe('tokenizer-driver-rn 家族注册（TokenizerRnRegister → TokenizerRegistry）', () => {
     it('七家族全注册 + driverName "rn"（T-T3 装配面；取消能力槽 relay 由 T-TC3 用例锁）', () => {
         // registeredFamilies 观测口已删（生产零消费，nm-style DEAD）；装配完整性
         // 改走 forFamily 探测：未注册返回 null、已注册返回构造实例（纯内存绑定）。
         for (const family of ['claude', 'deepseek', 'gemma', 'glm', 'heuristic', 'qwen2', 'tiktoken'] as const) {
-            expect(TokenizerFamilyRegistry.forFamily(family, {model: {vendorModelId: 'openai/gpt-4o', tokenizerOverride: 'auto'}})).not.toBeNull();
+            expect(TokenizerRegistry.forFamily(family, {model: {vendorModelId: 'openai/gpt-4o', tokenizerOverride: 'auto'}})).not.toBeNull();
         }
-        expect(TokenizerFamilyRegistry.driverName).toBe('rn');
-        expect(TokenizerFamilyRegistry.cancelSessionCounts).toBeDefined();
+        expect(TokenizerRegistry.driverName).toBe('rn');
+        expect(TokenizerRegistry.cancelSessionCounts).toBeDefined();
     });
 });
 
@@ -535,14 +535,14 @@ describe('T-TC5 驱动缓存（message-token-cache Step 3 / rn，经 manager 全
 
         const baseText =
             '这是一段完全没有标点与空白的连续中文正文用来验证编辑局部性'.repeat(6);
-        const first = await TokenizerFamilyRegistry.forFamily('tiktoken', deps)!.countText(baseText);
+        const first = await TokenizerRegistry.forFamily('tiktoken', deps)!.countText(baseText);
         expect(first.estimated).toBe(false);
         const callsAfterFirst = encodeCalls;
         expect(callsAfterFirst).toBeGreaterThan(0);
 
         const editedText = baseText.replace('连续', '衔接');
         expect(editedText).not.toBe(baseText);
-        const second = await TokenizerFamilyRegistry.forFamily('tiktoken', deps)!.countText(editedText);
+        const second = await TokenizerRegistry.forFamily('tiktoken', deps)!.countText(editedText);
         expect(second.estimated).toBe(false);
 
         const hashesA = chunkHashes(baseText);
@@ -700,7 +700,7 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
         await expect(promptUsage.countPromptLlmInput({
             layout: {persist: [], dynamic: []},
             ctx: {workplaceDisplay: '', messages: []},
-            registry: TokenizerFamilyRegistry,
+            registry: TokenizerRegistry,
             ...params,
         })).rejects.toBeInstanceOf(TokenCountCancelledError);
 
@@ -735,7 +735,7 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
         await Promise.resolve();
 
         // 经注册中心能力槽下发（app 的取消编排同款路径，不再直引桥）。
-        TokenizerFamilyRegistry.cancelSessionCounts!('s-1');
+        TokenizerRegistry.cancelSessionCounts!('s-1');
         expect(mockCancelCount).toHaveBeenCalledTimes(1);
         expect(mockCancelCount.mock.calls[0][0]).toMatch(/^s-1:\d+$/);
 
@@ -743,12 +743,12 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
         await expect(pending).resolves.toEqual({tokenCount: 7, estimated: false});
         // finally 注销后同会话再 cancel：无在途记录，零指令。
         mockCancelCount.mockClear();
-        TokenizerFamilyRegistry.cancelSessionCounts!('s-1');
+        TokenizerRegistry.cancelSessionCounts!('s-1');
         expect(mockCancelCount).not.toHaveBeenCalled();
     });
 
     it('T-TC3：无在途记录（含 null/undefined）→ cancelSessionCounts no-op 不抛', () => {
-        expect(() => TokenizerFamilyRegistry.cancelSessionCounts!('s-none')).not.toThrow();
+        expect(() => TokenizerRegistry.cancelSessionCounts!('s-none')).not.toThrow();
         expect(() => AndroidNativeBridge.cancelSessionCounts(null)).not.toThrow();
         expect(() => AndroidNativeBridge.cancelSessionCounts(undefined)).not.toThrow();
         expect(mockCancelCount).not.toHaveBeenCalled();
@@ -794,7 +794,7 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
             const pending = familyCounter('claude', 'anthropic/claude-3-5-sonnet', 'auto', 's-1').countText('body');
             await Promise.resolve();
             // cancelCountAvailable() 为假：只发不出的指令必须静默吞掉，不炸取消链路。
-            expect(() => TokenizerFamilyRegistry.cancelSessionCounts!('s-1')).not.toThrow();
+            expect(() => TokenizerRegistry.cancelSessionCounts!('s-1')).not.toThrow();
             resolveCount({tokenCount: 1, counterKind: 'claude', estimated: false});
             await expect(pending).resolves.toMatchObject({tokenCount: 1});
         } finally {

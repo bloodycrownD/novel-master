@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 /**
  * assembleWorkplaceDisplay 的按文件粒度中止 + 内容指纹（2026-09-30
  * 「停止要等 14 秒」与「切会话重算」治本点的回归锁）。

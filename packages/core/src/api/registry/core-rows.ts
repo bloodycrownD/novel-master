@@ -74,7 +74,7 @@ import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manage
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
 import { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
-import { ProjectManager } from "@/internal/domain/manager/chat/project-manager.manager.js";
+import { ProjectManager } from "@/internal/domain/manager/chat/project.manager.js";
 import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";

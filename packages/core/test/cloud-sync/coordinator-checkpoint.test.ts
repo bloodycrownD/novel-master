@@ -16,13 +16,13 @@ import {  join  } from "node:path";
 import {  CloudSyncCoordinator  } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PushOptions } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
-import {  RequestAbort  } from "../../src/internal/infra/llm-protocol/logic/request-abort.js";
+import {  RequestAbort  } from "@/api/common/cancel/request-abort.js";
 import {  PushAgentMutex  } from "../../src/internal/infra/cloud-sync/logic/push-agent-mutex.js";
 import {  CloudSyncPaths  } from "../../src/internal/infra/cloud-sync/logic/paths.js";
 import {  CloudSyncStatusParser  } from "../../src/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import type { CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../../src/internal/infra/cloud-sync/ports/db-sync.port.js";
-import type { ObjectStoragePort } from "../../src/internal/infra/cloud-sync/ports/object-storage.port.js";
+import type { ObjectStoragePort } from "../../src/api/driver/cloud-sync.js";
 
 const PREFIX = "novel-master/sync/";
 const DEVICE_ID = "550e8400-e29b-41d4-a716-446655440000";

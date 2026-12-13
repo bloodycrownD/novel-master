@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
-import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import { FetchTransportForTests } from "../helpers/fetch-transport.js";
 
 describe("adapter sampling", () => {
     it("T9: OpenAI sampling merged into request body", async () => {
@@ -16,7 +18,8 @@ describe("adapter sampling", () => {
             );
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
@@ -45,7 +48,8 @@ describe("adapter sampling", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",

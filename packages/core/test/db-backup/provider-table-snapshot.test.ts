@@ -3,11 +3,11 @@ import {  mkdtemp, rm  } from "node:fs/promises";
 import {  tmpdir  } from "node:os";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
-import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc"
+import { TdbcOpen } from "@novel-master/core/common";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
 import { type ProviderTableSnapshot } from "@novel-master/core/model/backup"
 import { ProviderTableSnapshotIo } from "../../src/internal/domain/repo/provider/provider-table-snapshot.js";
-import {  NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+import {  NOVEL_MASTER_SCHEMA_STATEMENTS, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";

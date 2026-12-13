@@ -22,7 +22,7 @@ import { SerializationParseText } from "@novel-master/core/common";
 import {  SmartSortRuleIo  } from "../../src/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 // TdbcError 与 Errors.normalizeSmartSortImport 同源（src）：barrel 走 dist 副本，
 // 跨模块副本 instanceof 会漏判、DB 故障会被误套「YAML 无效」标签（本文件 D1 的牙齿）。
-import {  TdbcError  } from "../../src/internal/infra/tdbc/errors.js";
+import {  TdbcError  } from "../../src/api/driver/tdbc.js";
 import {  Errors  } from "../../src/api/common/index.js";
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  tCore  } from "../helpers/core-i18n.js";

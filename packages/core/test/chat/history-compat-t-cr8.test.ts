@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 /**
  * T-CR8（历史只读兼容）：历史 workplaceChange 气泡「规则:」；
  * 新规则保存不产出规则 chip；prepare 重放旧 workplace 附件不炸。

@@ -1,6 +1,5 @@
 [
   "DebugFetch",
-  "LlmProtocolBootstrap",
   "NovelMasterBootstrap",
   "ZlibAccelerator"
 ]

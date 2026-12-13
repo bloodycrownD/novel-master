@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { encoding_for_model, get_encoding } from "tiktoken";
-import { CHARACTERS_PER_TOKEN_RATIO, TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
-import { OpenAiStyleMessageCount } from "../../core/dist/internal/domain/component/tokenizer/count-openai-style-message.js";
+import { CHARACTERS_PER_TOKEN_RATIO, TokenizerFamilyResolver } from "@novel-master/core/common";
+import { OpenAiStyleMessageCount } from "../../core/dist/api/common/tokenizer/count-openai-style-message.js";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { TiktokenFamilyCounter } from "../src/impl/tiktoken-family-counter.js";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";

@@ -3,7 +3,8 @@
  */
 import {AppState} from 'react-native';
 import {NovelMasterBootstrap} from '@novel-master/core';
-import {TdbcOpen, type TdbcConnection} from '@novel-master/core/driver/tdbc';
+import {TdbcOpen} from '@novel-master/core/common';
+import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {AppError, Result} from '@novel-master/core/common';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
 import {SkspAndroidRegister} from '@novel-master/sksp-android';

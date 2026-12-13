@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import { FetchTransportForTests } from "../helpers/fetch-transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
@@ -36,7 +37,7 @@ const makeModelRequests = () => new DefaultModelRequestService();
 
 describe("ModelRequestService saved model sampling", () => {
     it("merges enabled settings.sampling when options.sampling omitted", async () => {
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
         let capturedBody: Record<string, unknown> | undefined;
         const fetchFn = mock.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
             capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -47,7 +48,7 @@ describe("ModelRequestService saved model sampling", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("openai", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
 
         const ctx = getNovelMasterTestContext();
         try {
@@ -70,12 +71,12 @@ describe("ModelRequestService saved model sampling", () => {
             });
             assert.equal(capturedBody?.temperature, 0.25);
         } finally {
-            Registry.clearProtocolAdapters();
+            TransportRegistry.clear();
         }
     });
 
     it("disabled or absent sampling does not set sampling", async () => {
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
         let capturedBody: Record<string, unknown> | undefined;
         const fetchFn = mock.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
             capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -86,7 +87,7 @@ describe("ModelRequestService saved model sampling", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("openai", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
 
         const ctx = getNovelMasterTestContext();
         try {
@@ -102,12 +103,12 @@ describe("ModelRequestService saved model sampling", () => {
             });
             assert.equal(capturedBody?.temperature, undefined);
         } finally {
-            Registry.clearProtocolAdapters();
+            TransportRegistry.clear();
         }
     });
 
     it("consumes persisted retry policy in wired modelRequests path", async () => {
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
         let callCount = 0;
         const fetchFn = mock.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
             callCount += 1;
@@ -124,7 +125,7 @@ describe("ModelRequestService saved model sampling", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("openai", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
 
         const ctx = getNovelMasterTestContext();
         try {
@@ -153,7 +154,7 @@ describe("ModelRequestService saved model sampling", () => {
             assert.equal(out.assistantText, "ok");
             assert.equal(callCount, 2);
         } finally {
-            Registry.clearProtocolAdapters();
+            TransportRegistry.clear();
         }
     });
 });

@@ -25,8 +25,7 @@ import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoi
 import { ForkCopySeeder } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import { VfsTreeCopy } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import type { Row } from "../../src/internal/infra/tdbc/types.js";
+import type { Row, TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 let db: CheckpointDb;
 

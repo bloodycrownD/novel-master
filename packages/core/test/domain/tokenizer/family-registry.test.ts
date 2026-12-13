@@ -8,19 +8,15 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { CoreInternal } from "../../../src/api/registry/core-internal.js";
-import {  CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCounter  } from "../../../src/internal/domain/component/tokenizer/heuristic-token-counter.js";
-import {  TokenizerFamilyResolver  } from "../../../src/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
-import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
-import {  freshCore  } from "../../helpers/fresh-core.js";
-
-// 注册中心行取件经 CoreInternal（helper mount 同通道）：本文件不建库，装一代最小
-// 条目供取件（tokenizerFamilyRegistry 行构造不消费 conn，与 count-prompt-llm-input 同款）。
-freshCore({} as unknown as Parameters<typeof freshCore>[0]);
+import {  CHARACTERS_PER_TOKEN_RATIO  } from "../../../src/api/common/tokenizer/heuristic-token-count.js";
+import {  HeuristicTokenCounter  } from "../../../src/api/common/tokenizer/heuristic-token-counter.js";
+import {  TokenizerFamilyResolver  } from "../../../src/api/common/tokenizer/resolve-tokenizer-family.js";
+import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/w2-bootstrap-rest-2-tokenizer-fixtures.js";
+import {  TokenizerRegistry  } from "../../../src/api/driver/nmtp.js";
 
 describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {
-    // 对象装配：模块单例退役，注册中心经登记表 tokenizerFamilyRegistry 行实例断言（mount 见 helper）。
-    const registry = () => CoreInternal.get("tokenizerFamilyRegistry");
+    // 驱动登记表：模块级常量（登记行 tokenizerFamilyRegistry 已退役，core 消费方直接 import 同一份；mount 见 helper）。
+    const registry = () => TokenizerRegistry;
     it("mount 同家族覆盖：forFamily 取到后注册的工厂产物", () => {
         const first = fakeCounterFactory("tiktoken", { tokenCount: 11 });
         const second = fakeCounterFactory("tiktoken", { tokenCount: 22 });

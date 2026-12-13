@@ -47,17 +47,55 @@ function relPosix(rootDir: string, file: string): string {
     return relative(rootDir, file).replace(/\\/g, "/");
 }
 
-/** 取件形态判定：方法体正好一条 `return CoreInternal.get("字面量行名");`。 */
+/** 取件形态判定：返回 null 即取件，否则给违规原因。合法形态（driver-system 一轮扩两种）：
+ * ① `CoreInternal.get("行名")`（原形态）；② 驱动登记表零参直取 `Registry.get()` / `Registry.resolve()`
+ * （A.1/A.6：驱动登记表是导出常量，不进服务登记表，取件经登记表常量）；③ 网络传输未登记时的
+ * 全局 fetch 兜底定式 `Registry.get()?.fetch ?? globalThis.fetch`（A.1 拍板：没登记用运行环境
+ * 自带的全局 fetch，兜底写在取件里、不做任何计算）。 */
+const DRIVER_REGISTRY_NAMES = new Set(["TransportRegistry", "ObjectStorageRegistry", "TokenizerRegistry", "TdbcRegistry", "SkspRegistry"]);
+
+function pickupWhy(expr: ts.Expression): string | null {
+    if (ts.isCallExpression(expr)) {
+        if (!ts.isPropertyAccessExpression(expr.expression)) return "方法体在调别的函数";
+        const recv = expr.expression.expression;
+        const method = expr.expression.name.text;
+        if (ts.isIdentifier(recv) && DRIVER_REGISTRY_NAMES.has(recv.text)) {
+            if (method !== "get" && method !== "resolve") return "方法体在调别的函数";
+            if (expr.arguments.length !== 0) return "登记表取件不许拼参数";
+            return null;
+        }
+        if (method !== "get") return "方法体在调别的函数";
+        if (!ts.isIdentifier(recv) || recv.text !== "CoreInternal") return "接收者不是 CoreInternal";
+        if (expr.arguments.length !== 1) return "取件参数不是单个行名";
+        if (!ts.isStringLiteralLike(expr.arguments[0])) return "行名不是字符串字面量";
+        return null;
+    }
+    if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+        const { left, right } = expr;
+        const leftOk = ts.isPropertyAccessExpression(left)
+            && ts.isCallExpression(left.expression)
+            && ts.isPropertyAccessExpression(left.expression.expression)
+            && left.expression.expression.name.text === "get"
+            && ts.isIdentifier(left.expression.expression.expression)
+            && DRIVER_REGISTRY_NAMES.has(left.expression.expression.expression.text)
+            && left.expression.arguments.length === 0
+            && left.name.text === "fetch";
+        const rightOk = ts.isPropertyAccessExpression(right)
+            && ts.isIdentifier(right.expression)
+            && right.expression.text === "globalThis"
+            && right.name.text === "fetch";
+        if (leftOk && rightOk) return null;
+        return "方法体不是登记表取件加全局 fetch 兜底的定式";
+    }
+    return "方法体不是一行 return CoreInternal.get(\"行名\")";
+}
+
 function isPickupBody(getter: ts.GetAccessorDeclaration): boolean {
     if (getter.body == null) return false;
     if (getter.body.statements.length !== 1) return false;
     const only = getter.body.statements[0];
     if (!ts.isReturnStatement(only) || only.expression == null) return false;
-    const call = only.expression;
-    if (!ts.isCallExpression(call) || call.arguments.length !== 1) return false;
-    if (!ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "get") return false;
-    if (!ts.isIdentifier(call.expression.expression) || call.expression.expression.text !== "CoreInternal") return false;
-    return ts.isStringLiteralLike(call.arguments[0]);
+    return pickupWhy(only.expression) == null;
 }
 
 /** 收集器：两棵树逐文件解析，每个不是取件形态的 get 访问器记一条违规（带原因）。 */
@@ -82,13 +120,7 @@ function collectGetterViolations(rootDir: string): { violations: Violation[] } {
                         else if (!ts.isReturnStatement(statements[0]) || (statements[0] as ts.ReturnStatement).expression == null) why = "方法体不是 return 语句";
                         else {
                             const expr = (statements[0] as ts.ReturnStatement).expression!;
-                            if (ts.isNewExpression(expr)) why = "方法体在 new";
-                            else if (!ts.isCallExpression(expr)) why = "方法体不是一行 return CoreInternal.get(\"行名\")";
-                            else if (!ts.isPropertyAccessExpression(expr.expression) || expr.expression.name.text !== "get") why = "方法体在调别的函数";
-                            else if (!ts.isIdentifier(expr.expression.expression) || expr.expression.expression.text !== "CoreInternal") why = "接收者不是 CoreInternal";
-                            else if (expr.arguments.length !== 1) why = "取件参数不是单个行名";
-                            else if (!ts.isStringLiteralLike(expr.arguments[0])) why = "行名不是字符串字面量";
-                            else why = "方法体不是一行 return CoreInternal.get(\"行名\")";
+                            why = ts.isNewExpression(expr) ? "方法体在 new" : (pickupWhy(expr) ?? "方法体不是一行取件");
                         }
                         const name = getter.name.getText(sf);
                         violations.push({ rel, line: sf.getLineAndCharacterOfPosition(getter.getStart(sf)).line + 1, name, why });
@@ -120,25 +152,32 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
             violations.length,
             0,
             `取值属性方法体不是一行取件：\n${report}\n` +
-                "——拍板「取值属性只许取件」：方法体必须正好是 return CoreInternal.get(\"行名\")，不许 new、不许调别的函数、不许拼参数；计算逻辑搬私有方法，取值属性只留取件",
+                "——拍板「取值属性只许取件」：方法体必须正好是一行取件（return CoreInternal.get(\"行名\")，或驱动登记表零参直取 Registry.get()/resolve()，或网络传输的全局 fetch 兜底定式），不许 new、不许调别的函数、不许拼参数；计算逻辑搬私有方法，取值属性只留取件",
         );
     });
 
-    it("守卫有牙（夹具）：取件形态放行，计算体、new 体、调函数体、多语句体、非字面量行名、非 CoreInternal 接收者、空体被抓", () => {
+    it("守卫有牙（夹具）：取件形态（CoreInternal 与驱动登记表两种）放行，计算体、new 体、调函数体、多语句体、非字面量行名、非取件接收者、拼参数的登记表取件、空体被抓", () => {
         const root = fixtureRoot({
             "api/service/alpha/impl/a.service.ts": [
                 "const CoreInternal = { get(name: string): unknown { return undefined; } };",
                 "const Services = { get(name: string): unknown { return undefined; } };",
+                "const TransportRegistry = { get: () => undefined };",
+                "const ObjectStorageRegistry = { resolve: () => undefined };",
+                "const TdbcRegistry = { list: () => [] };",
                 "export class AService {",
                 "    private rowName(): string { return \"kkv\"; }",
                 "    private make(): number { return 1; }",
                 "    private get conn() { return CoreInternal.get(\"conn\"); }",
+                "    private get transportFetch() { return TransportRegistry.get()?.fetch ?? globalThis.fetch; }",
+                "    private get storage() { return ObjectStorageRegistry.resolve(); }",
                 "    private get computed() { return this.conn == null ? 0 : 1; }",
                 "    private get made() { return new Set<string>(); }",
                 "    private get delegated() { return this.make(); }",
                 "    private get two() { const v = CoreInternal.get(\"kkv\"); return v; }",
                 "    private get dynamic() { return CoreInternal.get(this.rowName()); }",
                 "    private get otherPort() { return Services.get(\"kkv\"); }",
+                "    private get storageArg() { return ObjectStorageRegistry.resolve(this.make()); }",
+                "    private get listed() { return TdbcRegistry.list(); }",
                 "    private get empty() {}",
                 "}",
             ].join("\n"),
@@ -159,12 +198,14 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
                     "api/service/alpha/impl/a.service.ts get delegated（方法体在调别的函数）",
                     "api/service/alpha/impl/a.service.ts get dynamic（行名不是字符串字面量）",
                     "api/service/alpha/impl/a.service.ts get empty（方法体 0 条语句）",
+                    "api/service/alpha/impl/a.service.ts get listed（方法体在调别的函数）",
                     "api/service/alpha/impl/a.service.ts get made（方法体在 new）",
                     "api/service/alpha/impl/a.service.ts get otherPort（接收者不是 CoreInternal）",
+                    "api/service/alpha/impl/a.service.ts get storageArg（登记表取件不许拼参数）",
                     "api/service/alpha/impl/a.service.ts get two（方法体 2 条语句）",
                     "internal/domain/manager/gamma/gamma.manager.ts get broken（方法体不是一行 return CoreInternal.get(\"行名\")）",
                 ],
-                "取件形态（conn、repos）放行；七种非取件形态各能被抓出，对象字面量的 get 同口径",
+                "取件形态（conn、repos、transportFetch、storage）放行；非取件形态各能被抓出，对象字面量的 get 同口径",
             );
         } finally {
             rmSync(root, { recursive: true, force: true });

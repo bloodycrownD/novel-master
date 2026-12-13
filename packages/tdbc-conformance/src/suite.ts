@@ -6,11 +6,8 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import {
-    TdbcError,
-    TdbcOpen,
-    type TdbcConnection,
-} from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
+import { TdbcError, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { TdbcRegistry } from "@novel-master/core/driver/tdbc";
 // SqlTemplateParser 已撤桶（service-rules spec #33 留 internal 撤导出）；本套件是唯一外部消费方，按既有模式直引 core 构建产物 internal 路径。
 import { SqlTemplateParser } from "../../core/dist/internal/infra/sql-template/index.js";

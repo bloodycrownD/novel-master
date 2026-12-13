@@ -7,6 +7,8 @@
 import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {SkspRegistry} from '@novel-master/core/driver/sksp';
+import {TokenizerRegistry} from '@novel-master/core/driver/nmtp';
+import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {NativeModules} from 'react-native';
@@ -79,10 +81,10 @@ export const MobileRuntimeFactory = {
             sessionFsOptions: {yieldFn: messageParseYield, ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {})},
         });
 
-        // 家族计数器注册（对象装配：驱动包不再持模块单例，registry 经常驻行
-        // tokenizerFamilyRegistry 注入 mount；行跨 install 换代保留，runtime 重建
+        // 家族计数器注册（驱动系统 A.3：登记行 tokenizerFamilyRegistry 退役，mount
+        // 目标改 TokenizerRegistry 驱动登记表常量；常量住模块级状态，runtime 重建
         // 时重复 mount 幂等——mount 是字段级覆盖）。
-        TokenizerRnRegister.register(CoreServices.get('tokenizerFamilyRegistry'));
+        TokenizerRnRegister.register(TokenizerRegistry);
 
         // MCP 接缝行（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
         // 在核心行表内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。
@@ -91,12 +93,12 @@ export const MobileRuntimeFactory = {
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
         // 「不许工厂函数造对象」退役，kkv / secretStore / 探针改行内取值属性自取）；平台
-        // IO 的存储工厂与探针两口经 cloudSyncStorage 条目交给该行（条目在 install 后
-        // register 补登——两函数本身不依赖 secretStore 实例，但造 IO 要本代 secretStore，
+        // IO 的存储工厂与探针两口经 ObjectStorageRegistry 驱动登记表交给该行（登记在
+        // install 后补——两函数本身不依赖 secretStore 实例，但造 IO 要本代 secretStore，
         // 只能在 install 之后）；pull/push 用的 SK 闭包组装口存 runtime 契约字段 cloudSyncSeams。
         const secretStore = CoreServices.get('secretStore');
         const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
-        CoreServices.register('cloudSyncStorage', {createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage});
+        ObjectStorageRegistry.register({name: 's3', createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage});
         const cloudSyncSeams = {
             service: CoreServices.get('cloudSync'),
             createStorage: cloudSyncIo.createStorage,

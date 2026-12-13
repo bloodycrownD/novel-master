@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AnthropicMapper  } from "../../../src/internal/domain/repo/llm/anthropic-content-mapper.js";
+import {  AnthropicMapper  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 
 describe("anthropic-content-mapper", () => {

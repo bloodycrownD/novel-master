@@ -6,7 +6,7 @@ import {  after, before, describe, it  } from "node:test";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js"
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";

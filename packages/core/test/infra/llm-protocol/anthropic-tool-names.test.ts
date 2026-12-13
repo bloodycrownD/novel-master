@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AnthropicToolNames  } from "../../../src/internal/infra/llm-protocol/logic/anthropic-tool-names.js";
-import {  AnthropicAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  AnthropicToolNames  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-tool-names.js";
+import {  AnthropicAdapter  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 
 describe("anthropic tool name wire encoding", () => {
     it("leaves wire-safe names unchanged", () => {

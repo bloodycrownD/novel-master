@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  GeminiSseParser  } from "../../../src/internal/domain/repo/llm/gemini-sse-parser.js";
+import {  GeminiSseParser  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-sse-parser.js";
 
 describe("gemini-sse-parser", () => {
     it("SSE-DATA-NS-01: `data:` 无空格形态不再被整流静默丢弃", () => {

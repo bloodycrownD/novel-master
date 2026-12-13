@@ -16,8 +16,8 @@ import {  SavedModel  } from "../../src/api/model/provider/saved-model.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  SavedModelSettings  } from "../../src/api/model/provider/saved-model-settings.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  projectAgentConfigSchema  } from "../../src/internal/domain/model/chat/project-agent-config.schema.js";
@@ -44,7 +44,6 @@ novelMasterTestFixture();
 
 describe("ProviderModelService fetch", () => {
     it("populates suggestions from listModels response", async () => {
-        Registry.clearProtocolAdapters();
         const fetchFn = mock.fn(async () => {
             return new Response(
                 JSON.stringify({
@@ -53,7 +52,7 @@ describe("ProviderModelService fetch", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("openai", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: async () => undefined });
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
@@ -72,11 +71,10 @@ describe("ProviderModelService fetch", () => {
         );
         const saved = unwrap(await bundle.savedList(BUILTIN_PROVIDER_UUID_OPENAI));
         assert.equal(saved.length, 0);
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
     });
 
     it("normalizes prefixed vendor ids when saving fetched models", async () => {
-        Registry.clearProtocolAdapters();
         const fetchFn = mock.fn(async () => {
             return new Response(
                 JSON.stringify({
@@ -85,7 +83,7 @@ describe("ProviderModelService fetch", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("openai", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: async () => undefined });
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
@@ -114,7 +112,7 @@ describe("ProviderModelService fetch", () => {
             SavedModel.displayName(saved, "智谱"),
             SavedModelDisplayName.format("智谱", "glm-4-flash"),
         );
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
     });
 });
 
@@ -511,7 +509,7 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
     });
 
     it("request 入口错误码双轨：已关闭 → PROVIDER_MODEL_UNAVAILABLE（不存在维持 NOT_SAVED）", async () => {
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
@@ -536,6 +534,6 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
             () => modelRequests.request("00000000-0000-4000-8000-000000000000", "hi"),
             (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_MODEL_NOT_SAVED")),
         );
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
     });
 });

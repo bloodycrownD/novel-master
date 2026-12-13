@@ -12,7 +12,7 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import type { McpConnectionManager } from "../../src/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
-import { ToolDefinitions } from "../../src/internal/domain/repo/llm/tool-definitions.js";
+import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 

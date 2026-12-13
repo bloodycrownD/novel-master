@@ -7,7 +7,7 @@ import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.
 import { McpSecretRefs } from "../../src/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
 
 /** 内存 fake SecretStore：明文落 Map，断言直接读。 */

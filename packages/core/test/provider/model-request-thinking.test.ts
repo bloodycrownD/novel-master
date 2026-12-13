@@ -8,10 +8,10 @@ import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provi
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import {  SavedModelUuid  } from "../../src/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
-import type { LlmChatRequest, LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
+import type { LlmChatRequest, LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  DefaultModelRetryPolicyService  } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import type { SavedModelSettings } from "../../src/api/model/provider/saved-model-settings.js";
@@ -20,7 +20,8 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 const secretStore: SecretStore = {
     get: async () => "k",
     set: async () => undefined,
-    delete: async () => undefined,
+    delete: async () => true,
+    has: async () => true,
 };
 
 const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
@@ -94,7 +95,7 @@ function createService(
         deleteByProvider: async () => undefined,
     };
 
-    const adapter: LlmProtocolAdapter = {
+    const adapter: LlmProtocolService = {
         kind: protocol,
         listModels: async () => ({ models: [] }),
         chat: async (req) => {

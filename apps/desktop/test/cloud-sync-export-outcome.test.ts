@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import { type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import { Result } from "@novel-master/core/common";
 import { Path } from "@novel-master/core/common";

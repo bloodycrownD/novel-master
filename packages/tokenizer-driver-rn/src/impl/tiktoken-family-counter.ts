@@ -18,8 +18,7 @@
  *
  * @module tokenizer-driver-rn/impl/tiktoken-family-counter
  */
-import { ChunkCount, OpenAiStyleMessageCount } from "@novel-master/core/common";
-import { TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
+import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 
 const promptUsage = CoreServices.get("promptUsage");

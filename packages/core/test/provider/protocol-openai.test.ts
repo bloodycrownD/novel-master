@@ -1,7 +1,13 @@
-import {  describe, it, mock  } from "node:test";
+import {  after, describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
+import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+
+after(() => {
+    TransportRegistry.clear();
+});
 
 describe("OpenAiProtocolAdapter HTTP", () => {
     it("listModels uses GET /models with bearer auth", async () => {
@@ -14,7 +20,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.listModels({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -46,7 +53,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -90,7 +98,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
                 );
             });
 
-            const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+            TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
             await adapter.chat({
                 baseUrl: "https://api.openai.com/v1",
                 apiKey: "sk-test",
@@ -135,7 +144,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
 
         const deltas: string[] = [];
         let done = false;
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -176,7 +186,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             });
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -243,7 +254,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
         const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> =
             [];
         let done = false;
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -305,7 +317,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             },
         ];
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -338,7 +351,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             );
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -370,7 +384,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             });
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
@@ -397,7 +412,8 @@ describe("OpenAiProtocolAdapter HTTP", () => {
             );
         };
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const history: ChatMessageData[] = [
             {
                 id: "m1",

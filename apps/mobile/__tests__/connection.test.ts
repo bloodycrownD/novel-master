@@ -19,7 +19,10 @@ jest.mock('react-native-blob-util', () => ({
     },
 }));
 
-jest.mock('@novel-master/core/driver/tdbc', () => ({
+// TdbcOpen 随驱动整改自 @novel-master/core/driver/tdbc 搬到 @novel-master/core/common，
+// mock 目标跟着生产 import 走：真模块整体保留（AppError / Result 等依赖不砍），只桩 open。
+jest.mock('@novel-master/core/common', () => ({
+    ...jest.requireActual('@novel-master/core/common'),
     TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
 }));
 

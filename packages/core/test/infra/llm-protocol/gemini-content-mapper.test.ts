@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/internal/domain/repo/llm/gemini-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 // di 测试改道（对象装配拍板②）：OrphanToolResults 对象字面量补成类，登记内部行
 // orphanToolResults——测试经行取件口消费。

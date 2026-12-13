@@ -15,7 +15,8 @@
 export {isVfsError} from '../../../packages/core/dist/internal/domain/component/common/error-domain-guards.js';
 export {VfsZipBuild} from '../../../packages/core/dist/internal/domain/component/zip/vfs-zip-build.js';
 export {VfsZipParse} from '../../../packages/core/dist/internal/domain/component/zip/vfs-zip-parse.js';
-export {TdbcError} from '../../../packages/core/dist/internal/infra/tdbc/errors.js';
+// TdbcError 已随驱动整改住 api/common/errors（tdbc-error.ts），dist 深路径直连。
+export {TdbcError} from '../../../packages/core/dist/api/common/errors/tdbc-error.js';
 // db-backup 导入前的 SQLite 头校验（十七期下沉 core，desktop/mobile 同源）。
 export {SqliteBackupHeader} from '../../../packages/core/dist/internal/infra/db-backup/sqlite-backup-header.js';
 // 跨端控制流哨兵（十九期上收 core）：desktop / mobile / core 导入同一份类，
@@ -73,17 +74,16 @@ export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/ch
 export {AgentDefinitionWire, DefaultAgentDefinition} from '../../../packages/core/dist/internal/domain/component/agent/stored-config-validity/index.js';
 // 布局校验（§一表 18，校验单源在核心）：表单替身的 validatePromptLayout 委托真源。
 export {AgentPromptLayoutValidate} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-prompt-layout.js';
-export {HeuristicTokenCounter} from '../../../packages/core/dist/internal/domain/component/tokenizer/heuristic-token-counter.js';
+// HeuristicTokenCounter 已随 nmtp 驱动整改平移 api/common/tokenizer（原 internal 组件路径已删）。
+export {HeuristicTokenCounter} from '../../../packages/core/dist/api/common/tokenizer/heuristic-token-counter.js';
 export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js';
 export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/chat/message-attachment.schema.js';
 export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/api/common/i18n/keys.js';
 export type {McpConnectionManagerDeps} from '../../../packages/core/dist/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js';
 // LLM fetch 调试抓包件（setup-llm-fetch 自根面导入 DebugFetch，漏网归位后
-// 根面才转出）：直连 dist 深文件，同上不拉主 barrel。
-export {DebugFetch} from '../../../packages/core/dist/internal/infra/llm-protocol/logic/debug-fetch.js';
-// LLM 协议栈宿主注册钩子（漏网归位后 Registry 自 driver 出口收回根面窄切片）：
-// 直连 dist 深文件，同上不拉主 barrel。
-export {LlmProtocolBootstrap} from '../../../packages/core/dist/internal/bootstrap/llm-protocol-bootstrap.js';
+// 根面才转出）：直连 dist 深文件，同上不拉主 barrel。原 internal/infra/llm-protocol
+// 路径已随驱动整改平移 api/common/net。
+export {DebugFetch} from '../../../packages/core/dist/api/common/net/debug-fetch.js';
 // 会话提示词输入组装管理器（R7 编排单源）：mobile session-prompt-input.service
 // 缩成一行转调壳后，编排/分段弃权的替身测试改直测本管理器（形态对齐
 // apps/desktop/test/session-prompt-input.service.test.ts 的直测口径）。

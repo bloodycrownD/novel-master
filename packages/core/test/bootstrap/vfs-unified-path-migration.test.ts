@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { Hash } from "../../src/api/common/hash.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { CheckpointPayload } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
+import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SkillFrontMatter } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SqliteVfsContentStore } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -356,7 +357,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         await NovelMasterBootstrap.init(conn);
         const sid = FIVE_DOMAIN.sessionId;
 
-        const readEntries = async (messageId: string): Promise<CheckpointPayload.Entry[]> => {
+        const readEntries = async (messageId: string): Promise<readonly CheckpointPayloadEntry[]> => {
             const rows = await conn.query<{ payload: string }>(
                 "SELECT cr.payload AS payload FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash WHERE mc.session_id = ? AND mc.message_id = ?",
                 [sid, messageId],

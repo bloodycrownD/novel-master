@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  BuiltinSmartSortRules  } from "../../src/internal/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
 import {  BUILTIN_SMART_SORT_RULE_ROWS  } from "../../src/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";

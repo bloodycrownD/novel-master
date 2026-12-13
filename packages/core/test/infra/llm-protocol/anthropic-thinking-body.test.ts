@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import {  describe, it, mock  } from "node:test";
-import {  ThinkingBody  } from "../../../src/internal/domain/repo/llm/apply-thinking-to-body.js";
-import {  AnthropicProtocolAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  describe, it, mock, afterEach  } from "node:test";
+import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
+import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import { TransportRegistry, type HttpTransport } from "../../../src/api/driver/transport.js";
+
+afterEach(() => TransportRegistry.clear());
 
 describe("Anthropic thinking body", () => {
     it("ThinkingBody.apply('anthropic') 写入 thinking 字段", () => {
@@ -38,7 +41,9 @@ describe("Anthropic thinking body", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        const transport: HttpTransport = { name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("streaming not covered by this test")) };
+        TransportRegistry.register(transport);
+        const adapter = new AnthropicProtocolService();
         await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",

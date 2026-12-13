@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SqlTemplateParser  } from "../../../src/internal/infra/sql-template/index.js";
-import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection, Row } from "../../../src/api/driver/tdbc.js";
 import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/template-helper.js";
 
 describe("template-helper", () => {
@@ -37,10 +37,11 @@ describe("template-helper", () => {
     it("queryTemplate forwards parse result", async () => {
         const connection: TdbcConnection = {
             execute: async () => ({ changes: 0, lastInsertRowid: 0 }),
-            query: async (sql, parameters) => {
+            query: async <T extends Row = Row>(sql: string, parameters?: readonly unknown[]): Promise<T[]> => {
                 assert.match(sql, /SELECT/);
                 assert.deepEqual(parameters, [1]);
-                return [{ id: 1 }];
+                // 假件返回罐头行，与调用方的行类型参数无关；泛型端口下字面量行经 unknown 落到 T[]
+                return [{ id: 1 }] as unknown as T[];
             },
             batch: async () => ({ totalChanges: 0, count: 0 }),
             transaction: async (fn) => fn(connection),

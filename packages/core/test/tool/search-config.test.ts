@@ -10,7 +10,7 @@ import { type SearchEngineTemplate } from "@/api/model/search/search-engine-temp
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** 出厂缺省序（对象声明序即出厂序，DDG 队尾）。 */
 const DEFAULT_ORDER = ["bocha", "tavily", "brave", "searxng", "deepseek", "zhipu", "duckduckgo"];

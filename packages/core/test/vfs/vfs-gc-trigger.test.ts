@@ -28,7 +28,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";

@@ -22,9 +22,9 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
 import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
-import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/internal/infra/llm-protocol/logic/stream-watchdog.js";
+import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/api/common/net/stream-watchdog.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  RequestAbort  } from "../../../src/internal/infra/llm-protocol/logic/request-abort.js";
+import {  RequestAbort  } from "../../../src/api/common/cancel/request-abort.js";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
 

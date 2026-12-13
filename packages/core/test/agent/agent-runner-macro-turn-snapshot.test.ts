@@ -12,7 +12,7 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import type { WorkplaceService } from "@novel-master/core/service/workplace";
 

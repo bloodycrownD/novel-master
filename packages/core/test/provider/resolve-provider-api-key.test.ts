@@ -11,7 +11,7 @@ import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** di 测试改道（对象装配方案「测试」节）：ProviderApiKey / ProviderManager 的依赖改类内取值属性经
  * CoreInternal 取——本用例无库，conn 用空壳占位（本测试路径不消费连接条目）；secretStore 假件

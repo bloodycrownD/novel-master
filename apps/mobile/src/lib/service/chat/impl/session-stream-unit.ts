@@ -51,8 +51,7 @@ import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/comm
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
-import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/driver/nmtp';
-import {LogFactory} from '@novel-master/core/common';
+import {CHARACTERS_PER_TOKEN_RATIO, LogFactory} from '@novel-master/core/common';
 import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
 import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';

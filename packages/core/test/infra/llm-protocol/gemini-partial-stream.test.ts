@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  GeminiProtocolAdapter  } from "../../../src/internal/domain/repo/llm/gemini.adapter.js";
+import {  GeminiProtocolService  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
+import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
+import { TransportRegistry } from "../../../src/api/driver/transport.js";
 
 describe("gemini partial stream", () => {
     it("abort mid-stream returns partial text blocks", async () => {
@@ -31,7 +33,8 @@ describe("gemini partial stream", () => {
             });
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",

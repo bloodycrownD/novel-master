@@ -5,7 +5,7 @@
  */
 
 import { describe } from "node:test";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import { NestedBatch } from "@novel-master/tdbc-conformance";
 import {
     BetterSqlite3Register,

@@ -28,7 +28,7 @@ import type { MessageService } from "../../src/api/service/chat/port/message.por
 import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
 
 /** 捕获压缩 ops.run 调用参数，供断言。 */

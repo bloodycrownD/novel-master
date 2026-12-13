@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
-import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
-import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
-import {  GeminiProtocolAdapter  } from "../../src/internal/domain/repo/llm/gemini.adapter.js";
+import {  after, describe, it, mock  } from "node:test";
+import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  GeminiProtocolService  } from "../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
+import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 
-import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
+import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions.js";
+
+after(() => {
+    TransportRegistry.clear();
+});
 
 describe("ModelRequest tools + stream (adapters)", () => {
     it("Anthropic chat sends tools in request body", async () => {
@@ -21,7 +27,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
             );
         });
 
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -63,7 +70,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         const deltas: string[] = [];
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -109,7 +117,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
             );
         });
 
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
@@ -148,7 +157,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         const deltas: string[] = [];
-        const adapter = new OpenAiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
@@ -180,7 +190,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         const deltas: string[] = [];
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
@@ -210,7 +221,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
             );
         });
 
-        const adapter = new GeminiProtocolAdapter(fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new GeminiProtocolService();
         await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",

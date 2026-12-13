@@ -22,7 +22,7 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { SavedModel } from "@novel-master/core/model/provider";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import { SimpleEventBus } from "@novel-master/core/common"

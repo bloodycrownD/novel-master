@@ -13,7 +13,7 @@
  * - native 请求契约（T-S20 的 JS 侧）：每请求独立 requestId（与流式路径不同
  *   命名空间，重复 id 不可能由 shim 生成）；native 的 `invalid` reject 原样上抛
  * - json()（shim-3）：非法 body 走 rejected Promise，不同步抛
- * - shim 被流式误用：body 为 null，LlmSseTransport.post fetch 分支消费路径命中
+ * - shim 被流式误用：body 为 null，MobileTransport.postSse fetch 分支消费路径命中
  *   core「Empty streaming response body」防御抛 ProviderError
  * - dev logging（shim-2）：body=null 的成功非流式响应不再误报
  *   「streaming may fail on RN」；真实流式请求 body 缺失仍告警
@@ -21,23 +21,10 @@
 
 import {NativeSseAbortError, NativeSseTransportError} from '@novel-master/llm-sse-native';
 import {LLM_NATIVE_FETCH_CALL_TIMEOUT_MS, type LlmNativeRequestDeps, type LlmNativeRequestFn, LlmNativeFetchShim} from '../src/lib/utils/llm-native-fetch-shim';
+import {MobileTransport} from '@/lib/driver/transport/mobile-transport';
 
 /** 测试里把依赖绑成 fetch 形状（与装配点 setup-llm-fetch.ts 的那一行包装同形）。 */
 const bindNativeFetch = (deps: LlmNativeRequestDeps): typeof globalThis.fetch => ((input, init) => LlmNativeFetchShim.performRequest(deps, input, init)) as unknown as typeof globalThis.fetch;
-
-// core 不公开 LlmSseTransport.post / 分支强制位；Empty body 防御的集成断言必须经真实
-// post fetch 分支消费路径，这里 deep-import dist 产物（与 moduleNameMapper
-// 指向的 dist 同一文件实例，模块级注册位共享）。
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const sseTransport = require('../../../packages/core/dist/internal/infra/llm-protocol/logic/llm-sse-transport.js') as {
-    LlmSseTransport: {
-        post: (
-            p: {url: string; init: RequestInit; onChunk: (chunk: string) => void; fetchFn?: typeof globalThis.fetch},
-        ) => Promise<{status: number; contentType: string | null}>;
-        setShouldUseXhrOverrideForTests: (value: boolean | undefined) => void;
-        resetShouldUseXhrCacheForTests: () => void;
-    };
-};
 
 /** native request 迟到 settle 用的 deferred（测取消时序）。 */
 function createDeferred<T>() {
@@ -64,7 +51,7 @@ function createMockRequest(
 
 describe('llm-native-fetch-shim (T-N4)', () => {
     afterEach(() => {
-        sseTransport.LlmSseTransport.resetShouldUseXhrCacheForTests();
+        MobileTransport.resetShouldUseXhrCacheForTests();
     });
 
     describe('method 分发与参数转发', () => {
@@ -447,10 +434,11 @@ describe('llm-native-fetch-shim (T-N4)', () => {
     });
 
     describe('流式误用边界（spec §4：body 置 null 命中 Empty body 防御）', () => {
-        it('LlmSseTransport.post fetch 分支消费 shim → 抛 Empty streaming response body ProviderError', async () => {
+        it('MobileTransport.postSse fetch 分支消费 shim → 抛 Empty streaming response body ProviderError', async () => {
             // 强制 fetch 分支（绕过 XHR 择优），fetchFn 注入 shim——复现
-            // Registry.configureLlmFetch 的 fn 经 options.fetchFn 流入 fetch 分支的路径。
-            sseTransport.LlmSseTransport.setShouldUseXhrOverrideForTests(false);
+            // TransportRegistry 登记的 MobileTransport（fetch 成员即 shim）与
+            // SsePostParams.fetchFn 流入 fetch 分支的路径。
+            MobileTransport.setShouldUseXhrOverrideForTests(false);
             const request = createMockRequest({
                 status: 200,
                 contentType: 'text/event-stream',
@@ -460,7 +448,7 @@ describe('llm-native-fetch-shim (T-N4)', () => {
 
             const chunks: string[] = [];
             await expect(
-                sseTransport.LlmSseTransport.post({
+                new MobileTransport(shim).postSse({
                     url: 'https://api.example.com/v1/chat/completions',
                     init: {method: 'POST', headers: {Authorization: 'Bearer sk'}, body: '{}'},
                     onChunk: chunk => chunks.push(chunk),
@@ -475,10 +463,9 @@ describe('llm-native-fetch-shim (T-N4)', () => {
 
     describe('dev logging（shim-2：收窄告警判据，非流式 body=null 不再误报）', () => {
         // core 不公开 debug-fetch 子路径，告警判据在 core 侧；这里 deep-import dist
-        // 产物做黑盒断言（与上方 llm-sse-transport deep-import 同一口径；dist 重建
-        // 后本组即该判据的护栏）。
+        // 产物做黑盒断言（debug-fetch 已随驱动整改平移 api/common/net）。
         // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const {DebugFetch} = require('../../../packages/core/dist/internal/infra/llm-protocol/logic/debug-fetch.js') as {
+        const {DebugFetch} = require('../../../packages/core/dist/api/common/net/debug-fetch.js') as {
             DebugFetch: {
                 createLoggingFetch: (
                     base: typeof globalThis.fetch,

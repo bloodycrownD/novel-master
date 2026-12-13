@@ -1,7 +1,7 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { NovelMasterBootstrap } from "@novel-master/core";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {
     BETTER_SQLITE3_DRIVER_NAME,
     BetterSqlite3Register,
@@ -24,7 +24,7 @@ describe("SqliteSecretStore", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const store = WindowsSecretStore.create(conn);
         const ref = "provider/test/apiKey";
         await store.set(ref, "sk-secret-123");

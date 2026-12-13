@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 /**
  * workplace 冷 miss 回填写回时序（2026-09-30 冷路径优化）。
  *

@@ -26,7 +26,7 @@ function filesZip(count: number): Uint8Array {
  * revision 对账视图（统一路径模型：版本行直接记 path、version 全局 PK、ref_count
  * 已退役；排除 mtime——批量路径用片时刻，逐条用各文件时刻）。范围谓词含前缀根自身。
  */
-async function revisionLedger(conn: import("../../src/internal/infra/tdbc/ports/connection.port.js").TdbcConnection, rootPath: string) {
+async function revisionLedger(conn: import("../../src/api/driver/tdbc.js").TdbcConnection, rootPath: string) {
     const rows = await conn.query<{path: string; version: number; content_hash: string | null; status: string}>(
         `SELECT path AS path, version AS version, content_hash AS content_hash, status AS status
     FROM vfs_revision

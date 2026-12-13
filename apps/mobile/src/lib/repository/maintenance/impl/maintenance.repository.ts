@@ -9,7 +9,7 @@ import {CoreServices} from '@novel-master/core/registry';
 import type {CoreRows} from '@novel-master/core/registry';
 import type {DatabaseMaintenanceResult, DbImportOutcome, ImportSourceValidation, LongTaskRunParams, StorageStats} from '@novel-master/core/service/maintenance';
 import type {Outcome} from '@novel-master/core/common';
-import {TdbcOpen} from '@novel-master/core/driver/tdbc';
+import {TdbcOpen} from '@novel-master/core/common';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';

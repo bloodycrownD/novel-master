@@ -6,10 +6,10 @@ import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip
 import {  CharacterCardImportManager  } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
 import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 /**
  * 导入目标六根白名单定向测试（变更点 17 的 Step 4 段）。

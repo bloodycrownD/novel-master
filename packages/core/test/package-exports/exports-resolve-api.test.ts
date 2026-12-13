@@ -52,12 +52,16 @@ const PKG = JSON.parse(
 
 /** 通配出口键的代表实例（子路径片段，用时拼包名）。 */
 const WILDCARD_PROBES: Record<string, string[]> = {
-    "./service/*": ["service/chat", "service/kkv", "service/agent"],
+    "./service/*": ["service/chat", "service/kkv", "service/agent", "service/llm-protocol"],
     // （多段捕获探测实例 model/agent/stored-config-validity 已随 §4-33 H1 归位撤出出口。）
-    "./model/*": ["model/chat"],
+    "./model/*": ["model/chat", "model/llm"],
     // presentation 文件粒度专用键（3 桶；rollback-confirm 撤键，import 必须失败）。
     "./model/chat/presentation/*": ["model/chat/presentation/tool-summary", "model/chat/presentation/attachment-chip", "model/chat/presentation/chip-keys"],
-    "./driver/*": ["driver/tdbc", "driver/nmtp", "driver/sksp", "driver/sksp-node", "driver/llm-protocol", "driver/cloud-sync"],
+    // driver-system 一轮：sksp-node / llm-protocol 两实例随桶退役（撤桶探针见下方 removedKeys），
+    // transport 随网络传输驱动新增。
+    "./driver/*": ["driver/tdbc", "driver/nmtp", "driver/sksp", "driver/transport", "driver/cloud-sync"],
+    // 驱动小包共用实现底座（A.2/A.5-2）：唯一不落 dist/api 的出口键，解析落 dist/driver-kit/。
+    "./driver-kit/*": ["driver-kit/sksp", "driver-kit/sksp-node"],
 };
 
 /** 在纯 node 子进程里做一次真实的 exports 解析，绕开 tsx 的 paths 接管。 */
@@ -82,7 +86,7 @@ function resolveViaNode(spec: string): string {
     }
 }
 
-describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版；di Step 6 装配出口换 ./registry）", () => {
+describe("exports 全键的 dist 解析守卫（X4，layer-exports 9 键 + driver-system ./driver-kit/* 10 键版）", () => {
     it("dist/api 产物存在（否则后续断言都是假绿）", () => {
         assert.ok(
             existsSync(`${CORE_ROOT}dist/api`),
@@ -90,12 +94,14 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
         );
     });
 
-    // 原来查「恰为 layer-exports 9 键」；di 并存期一度 10 键（./factory 与 ./registry 短暂并存），
-    // api/factory 目录删除的 Step 6 撤 ./factory 键后回到目标形态——现在仍查「恰为 9 键」
-    // （装配键是 ./registry），键数漂移（多键/少键）照旧红。
-    it("exports 恰为 9 键（layer-exports 目标形态，装配键 ./registry）且全部解析到 dist/api 下、不进 src", () => {
+    // 原来查「恰为 layer-exports 9 键」；driver-system 一轮（A.2/A.5-2）新增驱动小包共用
+    // 实现底座出口 ./driver-kit/*，回到 10 键——键数漂移（多键/少键）照旧红。
+    // 原来查「全部解析到 dist/api 下」；./driver-kit/* 是唯一例外，解析落 dist/driver-kit/
+    // （仍是公共产物、不进 src），旧平铺桶 / dist/public / src/** 照旧红——仍然检查原来
+    // 那件事：出口键不许解析回内部树或源码树。
+    it("exports 恰为 10 键且全部解析到 dist/api 或 dist/driver-kit 下、不进 src", () => {
         const keys = Object.keys(PKG.exports);
-        assert.equal(keys.length, 9, "exports 键数漂移——layer-exports 目标形态 9 键（di Step 6 后装配键 = ./registry），新增/删除出口必须同步本守卫与快照守卫");
+        assert.equal(keys.length, 10, "exports 键数漂移——目标形态 10 键（./driver-kit/* 随驱动小包底座新增），新增/删除出口必须同步本守卫与快照守卫");
         let checked = 0;
         for (const key of keys) {
             const specOf = (k: string) => (k === "." ? "@novel-master/core" : `@novel-master/core/${k.replace(/^\.\//, "")}`);
@@ -105,8 +111,8 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
             for (const spec of specs) {
                 const resolved = resolveViaNode(spec);
                 assert.ok(
-                    resolved.includes("/dist/api/"),
-                    `@novel-master/core${key} 必须解析到公共出口（…/packages/core/dist/api/），` +
+                    resolved.includes("/dist/api/") || resolved.includes("/dist/driver-kit/"),
+                    `@novel-master/core${key} 必须解析到公共出口（…/packages/core/dist/api/ 或 dist/driver-kit/），` +
                         `实际解析到：${resolved}\n` +
                         `若它指向 dist 的旧平铺桶、dist/public、dist/<旧子树> 或 src/**，说明 package.json 的 "${key}" exports 被改回了 layer-exports 之前的路径。`
                 );
@@ -117,7 +123,7 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
                 checked += 1;
             }
         }
-        assert.ok(checked >= 18, `实际解析的说明符数 ${checked} 少于预期（5 个非通配键 + 13 个通配代表实例——model 多段实例 stored-config-validity 已随 §4-33 归位撤出出口）`);
+        assert.ok(checked >= 19, `实际解析的说明符数 ${checked} 少于预期（5 个非通配键 + 14 个通配代表实例——model 多段实例 stored-config-validity 已随 §4-33 归位撤出出口）`);
     });
 
     it("撤键的旧按域桶 import 失败（resolve 不查文件存在，import 才查）", async () => {
@@ -138,6 +144,10 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
             "@novel-master/core/stored-config-validity",
             "@novel-master/core/domain/chat/presentation/tool-summary",
             "@novel-master/core/model/chat/presentation/rollback-confirm",
+            // driver-system 一轮撤桶（A.2/A.3）：./driver/sksp-node 并进 driver-kit/sksp-node、
+            // ./driver/llm-protocol 随服务归位退役——通配键仍能字符串展开，import 必须失败。
+            "@novel-master/core/driver/sksp-node",
+            "@novel-master/core/driver/llm-protocol",
         ];
         for (const spec of removedKeys) {
             let threw = false;

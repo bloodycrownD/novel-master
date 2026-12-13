@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
+import type { SecretStore } from "../../src/api/driver/sksp.js";
+import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();
@@ -31,7 +31,6 @@ novelMasterTestFixture();
 
 describe("ModelRequestService tool_use session round-trip", () => {
     it("persists tool_use block after request with history", async () => {
-        Registry.clearProtocolAdapters();
         const fetchFn = mock.fn(async () => {
             return new Response(
                 JSON.stringify({
@@ -49,7 +48,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
                 { status: 200, headers: { "Content-Type": "application/json" } },
             );
         });
-        Registry.getProtocolAdapter("anthropic", fetchFn as typeof fetch);
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: async () => undefined });
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
@@ -85,6 +84,6 @@ describe("ModelRequestService tool_use session round-trip", () => {
                 (b) => b.type === "text" && b.text === "",
             ),
         );
-        Registry.clearProtocolAdapters();
+        TransportRegistry.clear();
     });
 });

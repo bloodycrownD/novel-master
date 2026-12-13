@@ -20,9 +20,10 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
-import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/internal/infra/llm-protocol/logic/stream-watchdog.js";
-import {  AnthropicProtocolAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  LlmSseTransport, type SseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
+import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/api/common/net/stream-watchdog.js";
+import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import { TransportRegistry, type HttpTransport, type SseByteHandler } from "../../../src/api/driver/transport.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 
@@ -112,7 +113,7 @@ function kindTimeoutError(): Error {
     });
 }
 
-/** 可手动驱动的假 native transport：post 挂起，测试侧经 emit/reject 驱动。 */
+/** 可手动驱动的假 native transport（旧 LlmSseTransport.post 形态）：post 挂起，测试侧经 emit/reject 驱动。 */
 function createHangingTransport(): {
     transport: SseTransport;
     emit(text: string): void;
@@ -123,6 +124,35 @@ function createHangingTransport(): {
     const transport: SseTransport = {
         post(_url, _init, chunkSink) {
             onChunk = chunkSink;
+            return new Promise((_resolve, reject) => {
+                settleReject = reject;
+            });
+        },
+    };
+    return {
+        transport,
+        emit: (text) => {
+            onChunk?.(text);
+        },
+        reject: (error) => {
+            settleReject?.(error);
+        },
+    };
+}
+
+/** 可手动驱动的假传输（HttpTransport 端口形态）：postSse 挂起，测试侧经 emit/reject 驱动。 */
+function createHangingHttpTransport(): {
+    transport: HttpTransport;
+    emit(text: string): void;
+    reject(error: unknown): void;
+} {
+    let onChunk: SseByteHandler | null = null;
+    let settleReject: ((error: unknown) => void) | null = null;
+    const transport: HttpTransport = {
+        name: "test",
+        fetch: () => Promise.reject(new Error("fetch not used by this test")),
+        postSse(p) {
+            onChunk = p.onChunk;
             return new Promise((_resolve, reject) => {
                 settleReject = reject;
             });
@@ -508,19 +538,13 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
     });
 
     it("adapter 层: transport 超时错误经 anthropic adapter rethrow，不吞成 partial 正常完成", async () => {
-        // 触发方式：注册 native transport 抛超时错误（旧版安装包 Kotlin 默认
-        // 600s 的契约形态）。fetch 分支已无任何超时触发源（整调用预算退役），
-        // 而注册 transport 优先于 fetchFn，adapter 的流式路径恰好由此穿过
-        // LlmSseTransport.post 的公共层超时映射——「adapter 不吞超时」的意图不丢。
-        LlmSseTransport.setShouldUseXhrOverrideForTests(false);
-        const fake = createHangingTransport();
-        LlmSseTransport.register(fake.transport);
+        // 触发方式：登记的传输抛超时错误（旧版安装包 Kotlin 默认 600s 的契约
+        // 形态），adapter 的流式路径经 TransportRegistry 取传输——「adapter 不吞
+        // 超时」的意图不丢。
+        const fake = createHangingHttpTransport();
+        TransportRegistry.register(fake.transport);
 
-        const fetchFn = mock.fn(async (): Promise<Response> => {
-            throw new Error("fetch must not be called when native transport registered");
-        });
-
-        const adapter = new AnthropicProtocolAdapter(fetchFn as typeof fetch);
+        const adapter = new AnthropicProtocolService();
         const chatPromise = adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

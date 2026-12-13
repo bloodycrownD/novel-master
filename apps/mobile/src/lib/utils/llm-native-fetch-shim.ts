@@ -1,6 +1,7 @@
 /**
  * 非流式 LLM 请求的 fetch shim：以 llm-sse-native 的 `request`（请求-响应
- * 形态）为底座实现标准 fetch 形状，经 `Registry.configureLlmFetch` 注入后让
+ * 形态）为底座实现标准 fetch 形状，经 TransportRegistry 登记的 MobileTransport
+ * fetch 成员注入后让
  * `listModels` / `chatNonStream` 等一切非流式调用零改动获得 native 连接池
  * （spec llm-stream-native §4 非流式收编）。整调用预算（原 600s callTimeout）
  * 已移除：向原生恒传 0（不设预算），非流式请求不再有任何自动超时——挂死的

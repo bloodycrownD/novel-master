@@ -15,7 +15,7 @@ export {
     type RnTokenEncoding,
 } from "./impl/encoding-cache.js";
 
-import { TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
+import { TokenizerFamilyResolver } from "@novel-master/core/common";
 import { getEncodingNameForModel } from "js-tiktoken/lite";
 import type { RnEncodingName } from "./impl/encoding-cache.js";
 

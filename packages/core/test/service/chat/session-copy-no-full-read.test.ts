@@ -42,8 +42,7 @@ import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
-import type { Row } from "../../../src/internal/infra/tdbc/types.js";
+import type { Row, TdbcConnection } from "../../../src/api/driver/tdbc.js";
 
 type Ctx = Awaited<ReturnType<typeof openSqlCountingNovelMasterTestConnection>>;
 

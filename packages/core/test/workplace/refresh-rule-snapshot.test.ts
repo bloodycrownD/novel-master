@@ -1,4 +1,4 @@
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 /**
  * T-CR2（规则快照半边）：refreshRuleSnapshot 写 canon 并清空 file_cache。
  */

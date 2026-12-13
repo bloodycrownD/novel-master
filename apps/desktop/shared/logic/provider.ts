@@ -10,12 +10,12 @@ import { THINKING_LEVEL_SELECT_OPTIONS as CORE_THINKING_LEVEL_OPTIONS, TOKEN_COU
 import { coreT } from "./core-i18n.js";
 
 export type { ModelSamplingParams, ThinkingLevel } from "@novel-master/core/model/provider";
-export type { LlmProtocolKind } from "@novel-master/core/driver/llm-protocol";
+export type { LlmProtocolKind } from "@novel-master/core/model/llm";
 import type { TokenizerOverride } from "@novel-master/core/model/tokenizer";
 export type { TokenizerOverride };
 
 export { ProtocolSamplingDefaults } from "@novel-master/core/model/provider";
-export { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
+export { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
 
 export const THINKING_LEVEL_SELECT_OPTIONS = CORE_THINKING_LEVEL_OPTIONS.map((option) => ({ ...option, label: coreT(option.label) }));
 

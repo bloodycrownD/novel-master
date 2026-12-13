@@ -34,40 +34,58 @@ const CORE_ROOT = join(import.meta.dirname, "../..");
 const PKG = JSON.parse(readFileSync(join(CORE_ROOT, "package.json"), "utf8")) as { exports: Record<string, { import: string }> };
 
 /**
- * 5 个入口（llm-protocol / sksp / sksp-node / tdbc / log）的收窄后契约快照：api/internal
- * 重组按 plan §3 逐桶清单收窄出口面（只删只被核心包自己用的符号），基准从「搬迁前
- * 旧面」换成收窄后的保留清单（plan §11.2-4 的锚点换底裁决——收窄后面不再等于标签面，
- * 守卫形态与强度不变：仍是逐符号列死、多导出/漏导出都红）。
+ * driver 层入口的契约快照（driver-system 一轮重录，A.2/A.3：端口、错误类、登记表直接住
+ * api/driver/<种类>.ts，不从内部转出）。逐条去处（删掉的导出都有去向）：
+ * - `./driver/llm-protocol` 整桶退役：LlmProtocolKind 等数据类型随 A.3 进 `api/model/llm`，
+ *   LlmSseTransport 拆成两端传输实现（桌 fetch / 手机原生优先回落 XHR），共用分行、拼接、
+ *   整流小工具进 `api/common/net`——该入口不再存在，撤键由 exports-resolve-api 的
+ *   removedKeys 探针钉住；
+ * - `./driver/sksp-node`（SkspNodeFactory / SkspRowBinary）并进 `driver-kit/sksp-node`
+ *   （驱动小包共用实现底座，不是对外接口），runtime 面由 public-subpath-allowlist 的
+ *   driver-kit/sksp-node 快照锁；
+ * - `./driver/sksp`：BaseSqliteSecretStore 出口进 `driver-kit/sksp`；端口/错误/登记表
+ *   定义体逐字搬入入口文件，新增 SkspDriver / SkspErrorCode；
+ * - `./driver/tdbc`：AsyncMutex / TdbcBindings / TdbcOpen 出驱动出口（A.5-3，进
+ *   `api/common`），SqlValue/Row/ExecuteResult/BatchResult/OpenOptions/TdbcConnection/
+ *   TdbcDriver 定义体落入口文件，新增 TdbcErrorCode；
+ * - `./driver/transport`（新，A.1 网络传输驱动）与 `./driver/cloud-sync`（ObjectStorageRegistry
+ *   登记表落位后不再是无值类型面）随 `./driver/*` 通配键出，一并逐符号锁死。
+ * 守卫形态与强度不变：仍是逐符号列死、多导出/漏导出都红。
  */
 const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
-    "./driver/llm-protocol": [
-        "LlmProtocolKind",
-        "LlmSseTransport",
-    ],
-    "./driver/sksp": [
-        "BaseSqliteSecretStore",
-        "SecretStore",
-        "SkspCryptoStrategy",
-        "SkspError",
-        "SkspRegistry",
-    ],
-    "./driver/sksp-node": [
-        "SkspNodeFactory",
-        "SkspRowBinary",
-    ],
     "./driver/tdbc": [
-        "AsyncMutex",
         "BatchResult",
         "ExecuteResult",
         "OpenOptions",
         "Row",
         "SqlValue",
-        "TdbcBindings",
         "TdbcConnection",
         "TdbcDriver",
         "TdbcError",
-        "TdbcOpen",
+        "TdbcErrorCode",
         "TdbcRegistry",
+    ],
+    "./driver/sksp": [
+        "SecretStore",
+        "SkspCryptoStrategy",
+        "SkspDriver",
+        "SkspError",
+        "SkspErrorCode",
+        "SkspRegistry",
+    ],
+    "./driver/transport": [
+        "HttpTransport",
+        "SseByteHandler",
+        "SsePostParams",
+        "TransportRegistry",
+        "TransportTimeoutError",
+    ],
+    "./driver/cloud-sync": [
+        "CloudSyncStorageFactory",
+        "CloudSyncStorageProbe",
+        "ObjectStorageHeadResult",
+        "ObjectStoragePort",
+        "ObjectStorageRegistry",
     ],
 };
 
@@ -91,32 +109,47 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * userVfsUnifiedToolTurnFlag 三条桶转出撤除；留任面 = 根横向工具 + tokenizer 四件 +
  * update-check 全家 + 取消三件 + 错误/日志/i18n 面。diff 逐条过目：只撤零增。
  *
- * 51 符号（2026-12-11 随 di 登记表，守卫对照表「公共层导出快照加入引擎符号」）：
- * 引擎三件 LazyRegistry / RegistryAccessor / RegistryRow 并入公共层导出（api/common/registry）。
+ * 70 符号（2026-12-13 随 driver-system 一轮重录）：驱动出口撤出的通用件并入——
+ * AsyncMutex / TdbcBindings / TdbcOpen / ParsedTdbcUrl（tdbc 出口撤，A.5-3）、
+ * EncodingRegistry / EncodingHandle / TokenizerFamilyResolver / HeuristicTokenCounter /
+ * CHARACTERS_PER_TOKEN_RATIO（nmtp 出口撤，A.3）、net/ 段十件 HttpUtil / DebugFetch /
+ * SseDispatch / SseChunkEmitter / DEFAULT_TICK_MS / SseDataLine / SseLineBuffer /
+ * StreamWatchdog / STREAM_IDLE_TIMEOUT_MS / ToolArguments（A.3 协议 logic 平移）。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
+        "AbortError",
+        "AbortScopeFactory",
         "AppError",
         "AppErrorOps",
         "AssertionError",
+        "AsyncMutex",
+        "CHARACTERS_PER_TOKEN_RATIO",
         "CORE_CATALOGS",
         "ChunkCount",
         "Coerce",
         "Concurrency",
+        "DEFAULT_TICK_MS",
         "DateTime",
+        "DebugFetch",
         "Encoding",
+        "EncodingHandle",
+        "EncodingRegistry",
         "ErrorCodes",
         "ErrorGuards",
         "ErrorKey",
-        "Errors",
         "ErrorMessage",
+        "Errors",
         "EventSubscription",
+        "FetchFn",
         "FrontMatter",
         "Guards",
+        "HeuristicTokenCounter",
+        "HttpUtil",
         "IncrementalTokenCounter",
         "Interrupt",
-        "LazyRegistry",
         "Kkv",
+        "LazyRegistry",
         "LogFactory",
         "LogFileEntry",
         "LogFilePolicy",
@@ -128,25 +161,33 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Number",
         "OpenAiStyleMessageCount",
         "Outcome",
+        "ParsedTdbcUrl",
         "Path",
         "RegistryAccessor",
         "RegistryRow",
+        "RequestAbort",
         "Result",
         "STORAGE_BYTES",
+        "STREAM_IDLE_TIMEOUT_MS",
         "SerializationParseText",
         "SerializationStringifyText",
         "SimpleEventBus",
         "SlidingTokenRate",
+        "SseChunkEmitter",
+        "SseDataLine",
+        "SseDispatch",
+        "SseLineBuffer",
+        "StreamWatchdog",
+        "TdbcBindings",
+        "TdbcOpen",
         "Text",
         "TokenFormat",
-        "AbortError",
-        "AbortScopeFactory",
-        "RequestAbort",
-        "assert",
-        "createTranslator",
-        "FetchFn",
+        "TokenizerFamilyResolver",
+        "ToolArguments",
         "UpdateCheck",
         "UpdateCheckData",
+        "assert",
+        "createTranslator",
     ],
 };
 
@@ -155,8 +196,12 @@ const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "commo
 
 /**
  * 分词器收敛拍板改面的入口（core spec `public/tokenizer`/`public/nmtp` 变更点）：基准是
- * 收敛后的契约快照，逐符号列死——再多导出（如已退役的 TokenizerDriver/TokenizerRegistry/
- * TokenCounterRegistry/DefaultTokenCounterRegistry 回潮）或漏导出都红。
+ * 收敛后的契约快照，逐符号列死——再多导出或漏导出都红。driver-system 一轮重录（A.3）：
+ * FamilyRegistryContainer 管理器类删除、由导出常量 TokenizerRegistry 取代（成员
+ * driverName/mount/forFamily/approximation 逐字搬成常量成员）；EncodingRegistry /
+ * EncodingHandle / TokenizerFamilyResolver / CHARACTERS_PER_TOKEN_RATIO 出驱动出口
+ * （进 `api/common`，字符折算比率 common 本就有一份）；新增 TokenCounterKind /
+ * TokenCounterModelContext / MountTokenizerFamilyRegistryDeps 类型。
  */
 const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
     // 原 ./tokenizer + ./nmtp 两键的收敛契约，layer-exports 后计数契约与驱动注册面
@@ -164,19 +209,17 @@ const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
     // 增量计数器构造走 @novel-master/core/common 的 IncrementalTokenCounter.create
     // 方法、类型走 model/tokenizer——那些出口的 runtime 面由 T-L9 快照守）。
     "./driver/nmtp": [
-        "CHARACTERS_PER_TOKEN_RATIO",
-        "EncodingHandle",
-        "EncodingRegistry",
-        "FamilyRegistryContainer",
+        "MountTokenizerFamilyRegistryDeps",
         "TokenChunkCachePort",
         "TokenCountCancelledError",
         "TokenCountReading",
         "TokenCounter",
         "TokenCounterFactory",
         "TokenCounterFactoryDeps",
+        "TokenCounterKind",
+        "TokenCounterModelContext",
         "TokenizerFamily",
-        "TokenizerFamilyRegistry",
-        "TokenizerFamilyResolver",
+        "TokenizerRegistry",
     ],
 };
 
@@ -271,7 +314,7 @@ function exportedNames(src: EntrySource, pkgRel: string, seen = new Set<string>(
 function sorted(names: string[]): string[] { return [...names].sort(); }
 
 describe("exports 入口导出符号快照（T-L8）", () => {
-    it("driver 层入口与 common 单出口的导出符号与契约快照逐符号一致（4 个 driver 入口 + nmtp 收敛契约 + common 全面）", () => {
+    it("driver 层入口与 common 单出口的导出符号与契约快照逐符号一致（4 个 driver 入口 + nmtp 收敛契约 + common 全面；llm-protocol/sksp-node 桶随 driver-system 退役）", () => {
         for (const [key, expected] of Object.entries(INFRA_ENTRY_PRE_CONTRACT)) {
             assert.deepEqual(sorted(currentEntryNames(key)), sorted(expected), `入口 ${key} 导出符号面与契约快照不一致（+当前 -快照）`);
         }

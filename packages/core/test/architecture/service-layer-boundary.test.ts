@@ -114,6 +114,10 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     "api/registry/core-rows.ts -> @/api/service/kkv/impl/kkv.service.js",
+    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/llm-protocol.service.js",
+    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/openai/openai-protocol.service.js",
+    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js",
+    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js",
     "api/registry/core-rows.ts -> @/api/service/maintenance/impl/maintenance.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
@@ -154,6 +158,10 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/cloud-sync/port/cloud-sync.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/llm-protocol.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/openai/openai-protocol.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js",
     "api/registry/core-set.port.ts -> @/api/service/maintenance/port/maintenance.port.js",
     "api/registry/core-set.port.ts -> @/api/service/message-checkpoint/port/message-checkpoint.port.js",
     "api/registry/core-set.port.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
@@ -269,11 +277,13 @@ function isServiceFormDecl(targetRel: string, decl: ts.Declaration): boolean {
     if (m == null) return false;
     if (m[2].startsWith("port/") && m[2].endsWith(".port.ts")) {
         if (!ts.isInterfaceDeclaration(decl)) return false;
-        // port 文件里的依赖/选项载体（spec §2.2 的 XxxDeps 与 XxxOptions）不是服务面：
-        // 成员是工厂签名与回调、没有实例语义，调用 `deps.vfs()` / `options.onRunFailed()`
-        // 不构成「服务调服务」。服务端口面 = 名字不带这两后缀的 port 接口。
+        // port 文件里的依赖/选项/请求载体（spec §2.2 的 XxxDeps 与 XxxOptions；driver-system
+        // A.6 的 LlmChatRequest 同类——chat(req) 的请求形状，成员是数据与 onStream 回调）
+        // 不是服务面：成员是工厂签名、数据与回调、没有实例语义，调用 `deps.vfs()` /
+        // `options.onRunFailed()` / `req.onStream(...)` 不构成「服务调服务」。
+        // 服务端口面 = 名字不带这三后缀的 port 接口。
         const name = decl.name?.text ?? "";
-        return !/(?:Deps|Options)$/.test(name);
+        return !/(?:Deps|Options|Request)$/.test(name);
     }
     if (m[2].startsWith("impl/") && targetRel.endsWith(".service.ts")) return ts.isClassDeclaration(decl);
     return false;
@@ -467,7 +477,7 @@ describe("服务层边界守卫（服务降级阶段二目标态）", () => {
         assert.equal(
             unexpected.length,
             0,
-            `服务实现出现账外服务调服务（${actualKeys.length} 个键）：\n${unexpectedReport}\n——「另一服务」= port/*.port.ts 接口（XxxDeps/XxxOptions 载体除外，spec §2.2）/ impl 类（this 自调用、文件内本地窄结构与自身端口字段转调不算，SessionKkvService 归位 repo port 后按仓储读口放行）；确属存量的，在 SERVICE_CALL_DEBT 登记键并带理由`,
+            `服务实现出现账外服务调服务（${actualKeys.length} 个键）：\n${unexpectedReport}\n——「另一服务」= port/*.port.ts 接口（XxxDeps/XxxOptions/XxxRequest 载体除外，spec §2.2 与 driver-system A.6）/ impl 类（this 自调用、文件内本地窄结构与自身端口字段转调不算，SessionKkvService 归位 repo port 后按仓储读口放行）；确属存量的，在 SERVICE_CALL_DEBT 登记键并带理由`,
         );
         assert.equal(
             stale.length,
@@ -572,22 +582,23 @@ describe("守卫有牙（夹具）", () => {
         ]);
     });
 
-    it("④：服务实现调另一服务（port 接口 / impl 类，跨域与同域都算）被报出；仓储读口、this 自调用、文件内窄结构、自身端口转调（门面→自家沉没实现）与 Deps/Options 载体放行", () => {
+    it("④：服务实现调另一服务（port 接口 / impl 类，跨域与同域都算）被报出；仓储读口、this 自调用、文件内窄结构、自身端口转调（门面→自家沉没实现）与 Deps/Options/Request 载体放行", () => {
         const root = fixtureRoot({
             "api/service/beta/port/beta.port.ts": "export interface BService { hello(): string }",
             "api/service/alpha/port/alpha.port.ts": `export interface AlphaHelper { ping(): string }
 export interface AlphaDeps { ping(): string }
 export interface AlphaOptions { onPing(): void }
+export interface AlphaRequest { onStream(chunk: string): void }
 export interface AlphaSelf { ping(): string }`,
             "internal/domain/repo/r/port/r.port.ts": "export interface RRepo { get(): number }",
             "api/service/alpha/impl/a.service.ts": `import type { BService } from "../../beta/port/beta.port.js";
-import type { AlphaHelper, AlphaDeps, AlphaOptions, AlphaSelf } from "../port/alpha.port.js";
+import type { AlphaHelper, AlphaDeps, AlphaOptions, AlphaRequest, AlphaSelf } from "../port/alpha.port.js";
 import type { RRepo } from "../../../internal/domain/repo/r/port/r.port.js";
 
 interface NarrowDeps { hello(): string }
 
 export class AService implements AlphaSelf {
-    constructor(private readonly cross: BService, private readonly same: AlphaHelper, private readonly repo: RRepo, private readonly narrow: NarrowDeps, private readonly selfManager: AlphaSelf, private readonly deps: AlphaDeps, private readonly options: AlphaOptions) {}
+    constructor(private readonly cross: BService, private readonly same: AlphaHelper, private readonly repo: RRepo, private readonly narrow: NarrowDeps, private readonly selfManager: AlphaSelf, private readonly deps: AlphaDeps, private readonly options: AlphaOptions, private readonly req: AlphaRequest) {}
     go(): void {
         this.cross.hello();
         this.same.ping();
@@ -597,6 +608,7 @@ export class AService implements AlphaSelf {
         this.selfManager.ping();
         this.deps.ping();
         this.options.onPing();
+        this.req.onStream("x");
     }
     ping(): void {}
     self(): void {}

@@ -2,7 +2,7 @@
  * React Native tokenizer driver for NMTP (Hermes + Android native bridge).
  *
  * 家族计数器经 `TokenizerRnRegister.register()` 注册进 core 的
- * `TokenizerFamilyRegistry`；本入口暴露注册口、Android 原生桥与编码表子路径。
+ * `TokenizerRegistry`；本入口暴露注册口、Android 原生桥与编码表子路径。
  *
  * @module tokenizer-driver-rn
  */

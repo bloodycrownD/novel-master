@@ -1,11 +1,12 @@
 /**
  * LLM 传输装配（runtime 初始化链调用，须早于首个 LLM 请求）。
  *
- * - 流式：注册 native SSE transport（`registerNativeSseTransportWith` 依赖
- *   注入 core 的 `LlmSseTransport.register`；native 缺位返回 false 安全跳过，
+ * - 流式：注册 native SSE transport（`NativeSse.registerWith` 依赖注入
+ *   `MobileTransport.register`——原生登记格随驱动系统整改住
+ *   @/lib/driver/transport/mobile-transport；native 缺位返回 false 安全跳过，
  *   postSse 择优自动回落 XHR，不炸启动）。
- * - 非流式：注册 fetch shim（llm-sse-native `request` 底座）——生产/开发
- *   统一注册，获得整调用 callTimeout 与 native 连接池（spec
+ * - 非流式：MobileTransport.fetch 成员接 fetch shim（llm-sse-native `request`
+ *   底座）——生产/开发统一注册，获得整调用 callTimeout 与 native 连接池（spec
  *   llm-stream-native §4）；`__DEV__` 下组合顺序写死 **logging 最外层包
  *   shim**（`DebugFetch.createLoggingFetch(shim)`——dev 日志覆盖全部非流式流量，包括
  *   走 native 底座的请求；shim 内部零组合逻辑）。生产构建 logging 不参与。
@@ -18,10 +19,11 @@
  */
 
 import {NativeModules} from 'react-native';
-import {DebugFetch, LlmProtocolBootstrap} from '@novel-master/core';
-import {LlmSseTransport} from '@novel-master/core/driver/llm-protocol';
+import {DebugFetch} from '@novel-master/core';
+import {TransportRegistry} from '@novel-master/core/driver/transport';
 import {LogFactory} from '@novel-master/core/common';
 import {NativeSse, type LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
+import {MobileTransport} from '@/lib/driver/transport/mobile-transport';
 import {LlmNativeFetchShim, type LlmNativeRequestDeps} from '@/lib/utils/llm-native-fetch-shim';
 
 const log = LogFactory.create('llm.sse-native');
@@ -39,7 +41,7 @@ export const LlmFetchSetup = {
             return;
         }
         setupState.configured = true;
-        const nativeRegistered = NativeSse.registerWith(LlmSseTransport.register);
+        const nativeRegistered = NativeSse.registerWith(MobileTransport.register);
         const nativeModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
         // 注册结果落文件日志（native 未接管曾静默数月）：成功 info 一条；失败 warn 并带原生
         // 方法面，一眼可辨是模块缺失还是方法面不全（如旧安装包缺方法）。
@@ -69,6 +71,8 @@ export const LlmFetchSetup = {
             }
             shim = globalThis.fetch;
         }
-        LlmProtocolBootstrap.configureLlmFetch(typeof __DEV__ !== 'undefined' && __DEV__ ? DebugFetch.createLoggingFetch(shim) : shim);
+        // 网络传输驱动登记（TransportRegistry，驱动系统 A.3）：postSse 三分支自含，
+        // 非流式 fetch 成员接上面的 shim（__DEV__ 下 logging 最外层包装，条件不变）。
+        TransportRegistry.register(new MobileTransport(typeof __DEV__ !== 'undefined' && __DEV__ ? DebugFetch.createLoggingFetch(shim) : shim));
     },
 } as const;

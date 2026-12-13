@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {  after, describe, it, mock  } from "node:test";
+import {  OpenAiProtocolService  } from "../../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
 
 const sseChunks = [
     'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
@@ -9,27 +11,22 @@ const sseChunks = [
 ];
 
 const postSseMock = mock.fn(
-    async (
-        p: { onChunk: (chunk: string) => void },
-    ): Promise<{ status: number; contentType: string | null }> => {
+    async (p: { onChunk: (chunk: string) => void }): Promise<void> => {
         for (const chunk of sseChunks) {
             p.onChunk(chunk);
         }
-        return { status: 200, contentType: "text/event-stream" };
     },
 );
 
-mock.module("../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js", {
-    namedExports: {
-        LlmSseTransport: { post: postSseMock },
-    },
-});
+/** 非 2xx 分支的替身：postSse 已 mock，fetch 被调到即失败（守卫语义照搬原构造参数）。 */
+const noFetch = async (): Promise<Response> => {
+    throw new Error("fetch must not be called when postSse is mocked");
+};
 
-const { OpenAiProtocolAdapter } = await import(
-    "../../../src/internal/domain/repo/llm/openai.adapter.js"
-);
+TransportRegistry.register({ name: "fake-sse", fetch: noFetch, postSse: postSseMock });
 
 after(() => {
+    TransportRegistry.clear();
     mock.restoreAll();
 });
 
@@ -40,9 +37,7 @@ describe("OpenAiProtocolAdapter chatStream", () => {
             | { readonly type: "done"; readonly result: { assistantText: string } }
             | undefined;
 
-        const adapter = new OpenAiProtocolAdapter(async () => {
-            throw new Error("fetch must not be called when postSse is mocked");
-        });
+        const adapter = new OpenAiProtocolService();
 
         const result = await adapter.chat({
             baseUrl: "https://api.example.com/v1",
@@ -105,9 +100,7 @@ describe("OpenAiProtocolAdapter extraBody 合并", () => {
     it("EX-1: extraBody 存在时原样合并进 body 顶层（含非标准字段）", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenAiProtocolAdapter(async () => {
-            throw new Error("fetch must not be called when postSse is mocked");
-        });
+        const adapter = new OpenAiProtocolService();
 
         await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
@@ -131,9 +124,7 @@ describe("OpenAiProtocolAdapter extraBody 合并", () => {
     it("EX-2: extraBody 与 sampling temperature 冲突时 extraBody 覆盖", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenAiProtocolAdapter(async () => {
-            throw new Error("fetch must not be called when postSse is mocked");
-        });
+        const adapter = new OpenAiProtocolService();
 
         await adapter.chat({
             baseUrl: "https://api.example.com/v1",
@@ -153,9 +144,7 @@ describe("OpenAiProtocolAdapter extraBody 合并", () => {
     it("EX-3: 不传 extraBody 时 body 无多余字段（tool_stream 硬注入已移除）", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenAiProtocolAdapter(async () => {
-            throw new Error("fetch must not be called when postSse is mocked");
-        });
+        const adapter = new OpenAiProtocolService();
 
         await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",

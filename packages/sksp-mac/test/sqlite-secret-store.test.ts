@@ -1,7 +1,7 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { NovelMasterBootstrap } from "@novel-master/core";
-import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcOpen } from "@novel-master/core/common";
 import {
     BETTER_SQLITE3_DRIVER_NAME,
     BetterSqlite3Register,
@@ -29,7 +29,7 @@ describe("MacSqliteSecretStore", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const store = MacSecretStore.create(conn);
         const ref = "provider/test/apiKey";
         const plain = "sk-secret-123";
@@ -59,7 +59,7 @@ describe("MacSqliteSecretStore", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const store = MacSecretStore.create(conn);
         const ref = "provider/wrong/algo";
         await conn.execute(

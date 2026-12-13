@@ -36,8 +36,7 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { isSessionFsError } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import type { Row } from "../../src/internal/infra/tdbc/types.js";
+import type { Row, TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 let db: CheckpointDb;
 

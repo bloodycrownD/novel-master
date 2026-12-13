@@ -6,20 +6,26 @@ import { type ChatMessage } from "@novel-master/core/model/chat";
 
 import { type AgentPromptLayout, type PromptRenderContext } from "@novel-master/core/model/prompt";
 
-import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
-import { OpenAiStyleMessageCount } from "../../core/dist/internal/domain/component/tokenizer/count-openai-style-message.js";
+import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
+import { OpenAiStyleMessageCount } from "../../core/dist/api/common/tokenizer/count-openai-style-message.js";
 import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
-import { serializePromptLlmInput } from "../../core/dist/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
-import { TokenizerTextCount } from "../../core/dist/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
-import { ChunkSplitter } from "../../core/dist/internal/infra/tokenizer/logic/chunk-splitter.js";
+import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/render-prompt.manager.js";
+import { TokenizerTextCount } from "../../core/dist/api/common/tokenizer/count-text-with-tokenizer.js";
+import { ChunkSplitter } from "../../core/dist/api/common/tokenizer/chunk-splitter.js";
 import { ContextWindow } from "../../core/dist/internal/domain/component/tokenizer/resolve-context-window.js";
 import { promptWholeCache } from "../../core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import { tokenChunkCache, TokenChunkCache } from "../../core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
-import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
+import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
+
+// di 整改随迁（只改引用路径/构造方式，期望值不变）：PromptLlmInputCount 对象字面量
+// 补成类，本地绑无参实例；serializePromptLlmInput 并进 PromptBuilder.cliText
+// （render-prompt.manager），无参构造后绑方法，与原单例语义一致。
+const promptLlmInputCount = new PromptLlmInputCount();
+const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => new PromptBuilder().cliText(...args);
 
 /**
  * 驱动家族计数器 × manager 编排的对拍锚点（spec 测试策略「对拍锚点」）：入口是
@@ -105,17 +111,17 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
         tokenChunkCache.clearForTests();
     });
 
-    const registry = TokenizerFamilyRegistry;
+    const registry = TokenizerRegistry;
 
     it("C1: stable count for same input and model", async () => {
         const { layout, ctx } = fixtureParams();
-        const a = (await PromptLlmInputCount.count({
+        const a = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/gpt-4o",
             registry,
         })).value;
-        const b = (await PromptLlmInputCount.count({
+        const b = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/gpt-4o",
@@ -126,12 +132,12 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
     });
 
     it("C2: larger system increases token count", async () => {
-        const base = (await PromptLlmInputCount.count({
+        const base = (await promptLlmInputCount.count({
             ...fixtureParams(),
             savedModelId: "openai/gpt-4o",
             registry,
         })).value;
-        const larger = (await PromptLlmInputCount.count({
+        const larger = (await promptLlmInputCount.count({
             ...fixtureParams({ systemContent: "You are helpful. ".repeat(20) }),
             savedModelId: "openai/gpt-4o",
             registry,
@@ -140,7 +146,7 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
     });
 
     it("claude model on openai provider uses claude family", async () => {
-        const result = (await PromptLlmInputCount.count({
+        const result = (await promptLlmInputCount.count({
             ...fixtureParams(),
             savedModelId: "openai/claude-3-5-sonnet",
             registry,
@@ -186,7 +192,7 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
             "夹具在 o200k / cl100k 下计数应不同，请更换夹具文本",
         );
 
-        const result = (await PromptLlmInputCount.count({
+        const result = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/gpt-4o",
@@ -203,7 +209,7 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
 
     it("unknown model uses heuristic", async () => {
         const { layout, ctx } = fixtureParams();
-        const result = (await PromptLlmInputCount.count({
+        const result = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/my-custom/foo",
@@ -238,7 +244,7 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
             20,
         );
         const { layout, ctx } = fixtureParams({ systemContent: cn });
-        const result = (await PromptLlmInputCount.count({
+        const result = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/my-custom/foo",
@@ -303,11 +309,11 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
         TokenizerNodeRegisterForTests.registerForTests(badAssetsRoot);
         try {
             const { layout, ctx } = fixtureParams();
-            const result = (await PromptLlmInputCount.count({
+            const result = (await promptLlmInputCount.count({
                 layout,
                 ctx,
                 savedModelId: "openai/claude-3-5-sonnet",
-                registry: TokenizerFamilyRegistry,
+                registry: TokenizerRegistry,
             })).value;
             assert.equal(result.tokenizerFamily, "claude");
             // 读数已退到 cl100k 近似：counterKind 若仍报 "claude" 即为谎报，必红。
@@ -331,11 +337,11 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
         TokenizerNodeRegisterForTests.registerForTests(badAssetsRoot);
         try {
             const { layout, ctx } = fixtureParams();
-            const result = (await PromptLlmInputCount.count({
+            const result = (await promptLlmInputCount.count({
                 layout,
                 ctx,
                 savedModelId: "openai/gemma-2b-it",
-                registry: TokenizerFamilyRegistry,
+                registry: TokenizerRegistry,
             })).value;
             assert.equal(result.tokenizerFamily, "gemma");
             assert.equal(result.counterKind, "heuristic");
@@ -362,7 +368,7 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
  * 断言）。L1 整串缓存已上移 manager，命中语义与旧驱动入口逐字节一致。
  */
 describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
-    const registry = TokenizerFamilyRegistry;
+    const registry = TokenizerRegistry;
 
     before(() => {
         TokenizerNodeRegisterForTests.registerForTests();
@@ -403,12 +409,12 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
         });
         const params = { layout, ctx, savedModelId: "openai/gpt-4o", registry };
 
-        const first = (await PromptLlmInputCount.count(params)).value;
+        const first = (await promptLlmInputCount.count(params)).value;
         assert.equal(first.counterKind, "tiktoken");
         const callsAfterFirst = recording.calls();
         assert.ok(callsAfterFirst > 0, "夹具自检：首次计数必须真的调过 baseEncode");
 
-        const second = (await PromptLlmInputCount.count(params)).value;
+        const second = (await promptLlmInputCount.count(params)).value;
         assert.equal(second.tokenCount, first.tokenCount);
         assert.equal(second.counterKind, first.counterKind);
         assert.equal(second.estimated, first.estimated);
@@ -431,7 +437,7 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
             systemContent: baseText,
             messages: [msg("user", baseText)],
         });
-        const first = (await PromptLlmInputCount.count({
+        const first = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/gpt-4o",
@@ -462,7 +468,7 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
         assert.equal(changedChunks, 1, "夹具自检：等长替换只应变化 1 块");
 
         const callsAfterFirst = recording.calls();
-        const second = (await PromptLlmInputCount.count({
+        const second = (await promptLlmInputCount.count({
             layout,
             ctx: ctxB,
             savedModelId: "openai/gpt-4o",
@@ -501,12 +507,12 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
                 savedModelId: "openai/claude-3-5-sonnet",
                 registry,
             };
-            const first = (await PromptLlmInputCount.count(params)).value;
+            const first = (await promptLlmInputCount.count(params)).value;
             assert.equal(first.counterKind, "claude");
             const readsAfterFirst = readJsonCalls;
             assert.ok(readsAfterFirst > 0, "夹具自检：首次 WEB 档计数必须真实加载过资产");
 
-            const second = (await PromptLlmInputCount.count(params)).value;
+            const second = (await promptLlmInputCount.count(params)).value;
             assert.equal(second.tokenCount, first.tokenCount);
             assert.equal(second.counterKind, first.counterKind);
             assert.equal(
@@ -530,7 +536,7 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
  * 分布变化点（spec T-T7 组②），本组把它钉死：estimated 不变、kind 跟着标记走。
  */
 describe("cr-tok-1：强制 tiktoken 档如实报 estimated + counterKind 归一", () => {
-    const registry = TokenizerFamilyRegistry;
+    const registry = TokenizerRegistry;
 
     before(() => {
         TokenizerNodeRegisterForTests.registerForTests();
@@ -543,7 +549,7 @@ describe("cr-tok-1：强制 tiktoken 档如实报 estimated + counterKind 归一
 
     it("WEB 家族（glm）+ tokenizerOverride:tiktoken → estimated:true + counterKind 归一 heuristic", async () => {
         const { layout, ctx } = fixtureParams();
-        const result = (await PromptLlmInputCount.count({
+        const result = (await promptLlmInputCount.count({
             layout,
             ctx,
             // 无 savedModels 注入时 savedModelId 即 vendorModelId：auto 下解析为
@@ -565,7 +571,7 @@ describe("cr-tok-1：强制 tiktoken 档如实报 estimated + counterKind 归一
 
     it("gpt 系 + 无 override → estimated:false + counterKind:tiktoken（防回归：真精确档不受影响）", async () => {
         const { layout, ctx } = fixtureParams();
-        const result = (await PromptLlmInputCount.count({
+        const result = (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/gpt-4o",
@@ -593,7 +599,7 @@ describe("cr-tok-1：强制 tiktoken 档如实报 estimated + counterKind 归一
         } as never;
 
         const { layout, ctx } = fixtureParams();
-        (await PromptLlmInputCount.count({
+        (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "zai/glm-4.6",
@@ -609,7 +615,7 @@ describe("cr-tok-1：强制 tiktoken 档如实报 estimated + counterKind 归一
 
         // 对照组：同夹具下 gpt-4o 精确档（est:false）必须照常进队列落库——
         // 若 record 侧被改成「一律不持久化」，这里必红。
-        (await PromptLlmInputCount.count({
+        (await promptLlmInputCount.count({
             layout,
             ctx,
             savedModelId: "openai/gpt-4o",

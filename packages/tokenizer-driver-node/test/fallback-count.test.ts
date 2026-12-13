@@ -14,16 +14,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
 
-import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
+import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
 import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
-import { serializePromptLlmInput } from "../../core/dist/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/render-prompt.manager.js";
 import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
-import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
+import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { ApproximationCounter } from "../src/impl/approximation-counter.js";
 import { SentencepieceFamilyCounter } from "../src/impl/sentencepiece-family-counter.js";
 import { WebTokenizerFamilyCounter, type WebTokenizerFamily } from "../src/impl/web-tokenizer-family-counter.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
+
+// di 整改随迁（只改引用路径/构造方式，期望值不变）：PromptLlmInputCount 对象字面量
+// 补成类，本地绑无参实例；serializePromptLlmInput 并进 PromptBuilder.cliText
+// （render-prompt.manager），无参构造后绑方法，与原单例语义一致。
+const promptLlmInputCount = new PromptLlmInputCount();
+const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => new PromptBuilder().cliText(...args);
 
 /** 一段中文正文：字符折算在它上面低估得最明显。 */
 const CHINESE =
@@ -82,11 +88,11 @@ describe("兜底计数口径", () => {
 
             const layout = { system: CHINESE, persist: [], dynamic: [] };
             const ctx = { workplaceDisplay: "", messages: [] };
-            const result = (await PromptLlmInputCount.count({
+            const result = (await promptLlmInputCount.count({
                 layout,
                 ctx,
                 savedModelId: "openai/my-custom/foo",
-                registry: TokenizerFamilyRegistry,
+                registry: TokenizerRegistry,
             })).value;
             const serialized =
                 (await serializePromptLlmInput(layout, ctx)).value +
