@@ -84,6 +84,7 @@ import {
     EVENT_AGENT_STREAM_THINKING_DELTA,
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
+    EVENT_PROJECT_DELETED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
 import type {
@@ -111,6 +112,7 @@ import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {RunFinishCalibrationProbe} from '../../../logic/chat/run-finish-calibration-probe';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
+import {ChatTranscriptScrollCache} from '../../../logic/chat/chat-transcript-scroll-cache';
 import {ScopeKeyCache, type LruMap} from '../../../logic/chat/scope-key-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
 import {LogFactory} from '@novel-master/core/common';
@@ -437,6 +439,17 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 }
             }),
         ];
+        // project.deleted（§6）：核心包标记删除成功后同步发布，端上清内存缓存的
+        // 时机从「标记成功后自己再查一遍会话」变成「收到核心包事件时」（事件同步
+        // 发，时机一样）——会话现场逐个经 forgetSession 收口，两张按项目前缀键的
+        // 缓存逐项目清理。
+        this.subscriptions.push(bus.subscribe(EVENT_PROJECT_DELETED, ({projectIds, sessionIds}) => {
+            for (const id of sessionIds) this.forgetSession(id);
+            for (const id of projectIds) {
+                SessionViewCache.clearByProject(id);
+                ChatTranscriptScrollCache.clearByProject(id);
+            }
+        }));
 
         // 通知点按：切 scope 到目标会话（已在目标会话则跳过切换）+ 导航 Chat tab。
         // onBackgroundEvent 为模块级一次注册（handler 引用替换），不随实例退订；
@@ -1501,7 +1514,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /** 保活标签的项目名（语义同 {@link fetchSessionTitleForKeepAlive}）。 */
     private async fetchProjectNameForKeepAlive(projectId: string): Promise<string | undefined> {
         try {
-            const project = await this.projects.get(projectId);
+            const project = await this.projects.getById(projectId);
             const name = project.ok ? project.value?.name ?? undefined : undefined;
             timingLog('keepalive: project name fetched');
             return name;

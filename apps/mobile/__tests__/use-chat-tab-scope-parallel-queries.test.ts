@@ -45,7 +45,6 @@ import {fakeServices} from '../test-utils/fake-services';
 import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
-import {ProjectLifecycleManager} from '../src/lib/manager/project-lifecycle.manager';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
         ok: true as const,
@@ -104,7 +103,6 @@ function buildRuntime() {
                 return deferred.promise;
             }),
             delete: jest.fn(async () => ({ok: true, value: undefined})),
-            purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
             resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
             get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
             getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
@@ -144,21 +142,18 @@ async function mountScopeHarness(
     initial: {projectId?: string; sessionId?: string},
 ) {
     // hook 取件全走登记表槽（spec §10.4）；三个 chat 槽：真工厂 + 本轮 runtime 桥接
-    // （断言面保持打在原 jest.fn 上）。chatProjects：reloadLists 的 list/get；
-    // deleteMany 不在本套件观测面。
-    // 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：repo/core/判活订阅
+    // （断言面保持打在原 jest.fn 上）。chatProjects：reloadLists 的 list/getById；
+    // deleteByIds 不在本套件观测面。
+    // 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：repo/判活订阅
     // 各面仍桥到本轮 runtime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
     fakeServices('projectRepo', {
         list: () => runtime.projects.list(),
-        get: (id: string) => runtime.projects.get(id),
+        getById: (id: string) => runtime.projects.get(id),
         create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
         rename: async () => ({ok: true as const, value: undefined}),
-        markDeleted: async () => ({ok: true as const, value: undefined}),
+        deleteByIds: async () => ({ok: true as const, value: undefined}),
         copy: async () => ({ok: true as const, value: undefined}),
-        listSessions: async () => ({ok: true as const, value: []}),
-        listChildSessions: async () => ({ok: true as const, value: []}),
     });
-    fakeServices('projects', {get: (id: string) => runtime.projects.get(id)});
     fakeServices('sessionStreamUnitManager', {
         activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
         interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
@@ -167,7 +162,6 @@ async function mountScopeHarness(
         stop: (sessionId: string) => runtime.sessionStreamUnitManager.stop(sessionId),
         forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
     });
-    fakeServices('projectLifecycleManager', new ProjectLifecycleManager());
     fakeServices('chatProjects', new ProjectsService());
     // chatSessions：真服务类无参构造，四面依赖拆槽桥接本轮 runtime（断言面不变）。
     fakeServices('sessionRepo', {

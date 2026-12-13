@@ -15,7 +15,6 @@ import {AgentRunManager} from '@/lib/manager/agent-run.manager';
 import {DbBackupManager} from '@/lib/manager/db-backup.manager';
 import {ManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
-import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import {TokenEstimatorFactory, SESSION_STREAM_MAX_SETTLED_UNITS} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
@@ -110,7 +109,7 @@ export const Services = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（71 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（70 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
  *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPrefRepo、projectRepo、sessionRepo、chatSessions、
  *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
  *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPrefRepo/chatSessions/chatProjects
@@ -157,8 +156,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     maintenanceRepo: () => new MaintenanceRepository(),
     // 类内取值属性自取 documentIoRepo / fileIoRepo 两行（对象装配拍板②），行体只剩 new
     yamlDocumentManager: () => new YamlDocumentManager(),
-    // lib/manager 静态对象补类（对象装配拍板②）：repo 依赖改类内取值属性（登记行 projectRepo）；进程级锁 deletingIds 住模块 holder，跨 install 换代保留
-    projectLifecycleManager: () => new ProjectLifecycleManager(),
+    // yamlDocumentManager 行下方原 projectLifecycleManager 行随「项目删除/复制整改」删除：删除编排收进核心包，手机端服务一行转调项目仓储
     // lib/manager 静态对象补类：sessions / appUi / fileIo 三依赖改类内取值属性（登记行 sessionRepo / uiPrefRepo / fileIoRepo），run() 无参
     startupCleanupManager: () => new StartupCleanupManager(),
     // —— chat 域行（W2 批，spec §3.2/§5.2 最终态）——

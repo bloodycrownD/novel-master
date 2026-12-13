@@ -488,16 +488,16 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             const plist = await projectsService.list();
             setProjects(plist);
             const pid = projectId ?? plist[0]?.id;
-            // projects.get 与会话列表拉取只依赖 pid、互不依赖，并行发起
+            // projects.getById 与会话列表拉取只依赖 pid、互不依赖，并行发起
             //（projects.list 必须先行：pid 取自 plist[0] 兜底）；会话侧的
             // 失败语义由 useSessionList 带回（Result.err，列表不覆盖）。
             const nextSessionsPromise = reloadSessionList();
-            // 先挂兜底 handler：get 慢于本查询失败时，等待窗口内不会出现
+            // 先挂兜底 handler：getById 慢于本查询失败时，等待窗口内不会出现
             // unhandled rejection；真正的失败语义由下方 return 原样承接。
             nextSessionsPromise.catch(() => undefined);
             if (pid) {
                 let projectMeta: ChatProject | undefined;
-                const projectResult = await projectsService.get(pid);
+                const projectResult = await projectsService.getById(pid);
                 if (projectResult.ok) {
                     projectMeta = projectResult.value;
                 }
@@ -558,11 +558,15 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         [projectsService, reloadLists, showToast],
     );
 
-    // 复制不切换当前项目：副本只进列表，用户留在原项目。
+    // 复制不切换当前项目：副本只进列表，用户留在原项目；同一项目复制进行中再点
+    // 由核心包返回 PROJECT_BUSY_COPYING 拒绝，界面保持静默。
     const handleCopyProject = useCallback(
         async (targetProjectId: string): Promise<boolean> => {
             const copied = await projectsService.copy(targetProjectId);
             if (!copied.ok) {
+                if (copied.error.key === 'PROJECT_BUSY_COPYING') {
+                    return false;
+                }
                 showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), copied.error), {kind: 'error'});
                 return false;
             }
@@ -576,18 +580,16 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         [projectsService, reloadLists, showToast],
     );
 
-    // 标记、清内存、图标文件与后台清理都在 ProjectsService 里；这里只负责失败提示与成功后的刷新。
+    // 删除与清内存编排都在核心包；这里只负责失败提示与成功后的刷新。
     const handleDeleteProjects = useCallback(async (ids: string[]): Promise<boolean> => {
-        const verdict = await projectsService.deleteMany(ids);
-        if (verdict.kind === 'busy') {
-            showToast(coreT({key: 'ui.project.delete_busy'}));
-            return false;
-        }
-        if (verdict.kind === 'failed') {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), verdict.error), {kind: 'error'});
-            return false;
-        }
-        if (verdict.kind === 'ignored') {
+        const deleted = await projectsService.deleteByIds(ids);
+        if (!deleted.ok) {
+            // PROJECT_BUSY：项目下有会话正在生成，什么都不改，提示忙且界面状态不变。
+            if (deleted.error.key === 'PROJECT_BUSY') {
+                showToast(coreT({key: 'ui.project.delete_busy'}));
+                return false;
+            }
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), deleted.error), {kind: 'error'});
             return false;
         }
         await refreshScope();
@@ -758,7 +760,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         handleCreateProject,
         handleRenameProject,
         handleCopyProject,
-        projectsService,
         handleDeleteProjects,
         sessionsService,
         sessionActions,

@@ -264,11 +264,11 @@ fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgen
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 fakeServices('chatProjects', {
     list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
-    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+    deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
 fakeServices('chatSessions', {
     // 会话列表（useSessionList 经 chatSessions.list 拉取）：进会话子视图要点行 S1。

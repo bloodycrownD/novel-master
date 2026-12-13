@@ -47,11 +47,11 @@ fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgen
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 fakeServices('chatProjects', {
     list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
-    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+    deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
 fakeServices('chatSessions', {
     list: jest.fn(async () => ({ok: true as const, value: []})),

@@ -15,12 +15,14 @@
  *   保活/通知与点按注册的吸收 smoke。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
+import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETED} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
 import type {MessageAttachment} from '@novel-master/core/model/chat';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
+import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {Platform} from 'react-native';
 import notifee, {onForegroundEventUnsubscribe} from '@notifee/react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
@@ -67,7 +69,8 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
         listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
     };
-    // 错误通道迁移二期后 sessions/projects 的 get 走 Result（服务侧 `!ok` 即 throw）。
+    // 错误通道迁移二期后 sessions/projects 走 Result（服务侧 `!ok` 即 throw）；
+    // projects 读口随项目整改改名 getById。
     const sessions = {
         get: jest.fn(async (sessionId: string) => ({
             ok: true as const,
@@ -75,7 +78,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
         })),
     };
     const projects = {
-        get: jest.fn(async (projectId: string) => ({
+        getById: jest.fn(async (projectId: string) => ({
             ok: true as const,
             value: {id: projectId, name: `项目-${projectId}`},
         })),
@@ -768,6 +771,50 @@ describe('SessionStreamUnitManager', () => {
         expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
+    it('project.deleted: 收到事件后 forgetSession 与两个 clearByProject 被按负载调用', () => {
+        // §6：核心包标记删除成功后同步发布，端上清内存现场——负载里的
+        // sessionIds 逐个 forgetSession、projectIds 逐个清两张按项目前缀键
+        // 的缓存（时机从「标记成功后自查会话」换成「收到核心包事件时」）。
+        const h = createHarness();
+        const forgetSession = jest.spyOn(h.manager, 'forgetSession');
+        const clearViewCache = jest.spyOn(SessionViewCache, 'clearByProject');
+        const clearScrollCache = jest.spyOn(ChatTranscriptScrollCache, 'clearByProject');
+
+        h.eventBus.publish(EVENT_PROJECT_DELETED, {
+            projectIds: ['p1', 'p2'],
+            sessionIds: ['s1', 's2'],
+        });
+
+        expect(forgetSession).toHaveBeenCalledTimes(2);
+        expect(forgetSession).toHaveBeenNthCalledWith(1, 's1');
+        expect(forgetSession).toHaveBeenNthCalledWith(2, 's2');
+        expect(clearViewCache).toHaveBeenCalledTimes(2);
+        expect(clearViewCache).toHaveBeenNthCalledWith(1, 'p1');
+        expect(clearViewCache).toHaveBeenNthCalledWith(2, 'p2');
+        expect(clearScrollCache).toHaveBeenCalledTimes(2);
+        expect(clearScrollCache).toHaveBeenNthCalledWith(1, 'p1');
+        expect(clearScrollCache).toHaveBeenNthCalledWith(2, 'p2');
+        jest.restoreAllMocks();
+    });
+
+    it('project.deleted: dispose 后不再响应（统一退订覆盖该订阅）', () => {
+        const h = createHarness();
+        const forgetSession = jest.spyOn(h.manager, 'forgetSession');
+        const clearViewCache = jest.spyOn(SessionViewCache, 'clearByProject');
+        const clearScrollCache = jest.spyOn(ChatTranscriptScrollCache, 'clearByProject');
+
+        h.manager.dispose();
+        h.eventBus.publish(EVENT_PROJECT_DELETED, {
+            projectIds: ['p1'],
+            sessionIds: ['s1'],
+        });
+
+        expect(forgetSession).not.toHaveBeenCalled();
+        expect(clearViewCache).not.toHaveBeenCalled();
+        expect(clearScrollCache).not.toHaveBeenCalled();
+        jest.restoreAllMocks();
+    });
+
     it('MF-5: 构造→dispose→再构造→再 dispose：onForegroundEvent 注册与退订对齐，不随重建累积', () => {
         const h1 = createHarness();
         h1.manager.dispose();
@@ -958,7 +1005,7 @@ describe('SessionStreamUnitManager', () => {
                         resolveTitle = resolve;
                     }),
             );
-            h.projects.get.mockImplementation(
+            h.projects.getById.mockImplementation(
                 () =>
                     new Promise(resolve => {
                         resolveProject = resolve;
@@ -983,7 +1030,7 @@ describe('SessionStreamUnitManager', () => {
             );
             expect(h.runAgentTurn).toHaveBeenCalledTimes(1);
             expect(h.sessions.get).toHaveBeenCalledWith('a');
-            expect(h.projects.get).toHaveBeenCalledWith('p');
+            expect(h.projects.getById).toHaveBeenCalledWith('p');
             expect(notifee.displayNotification).not.toHaveBeenCalled();
 
             // 查回标签：第二段带标签调用经 labelsVersion 同 id 原位刷新

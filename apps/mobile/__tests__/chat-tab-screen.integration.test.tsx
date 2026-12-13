@@ -404,11 +404,11 @@ fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgen
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 fakeServices('chatProjects', {
     list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
-    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+    deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
 // chatSessions 槽：真服务 class 零参构造（依赖改类内取值属性后经登记表现取），
 // sessionRepo 槽给 mockRuntime.sessions 同一批 jest 桩桥接的 repo 形态（chatSessions

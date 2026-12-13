@@ -4,7 +4,6 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
-import type {ProjectsService} from '@/lib/service/projects';
 
 export type NamePromptState =
     | {mode: 'create'}
@@ -20,7 +19,6 @@ export type ProjectDrawerParams = {
     visible: boolean;
     projects: ChatProject[];
     currentProjectId: string | undefined;
-    service: ProjectsService;
     onClose: () => void;
     onSelect: (projectId: string) => void | Promise<void>;
     /** 返回 true 表示界面状态已随这次操作改变（弹窗据此关闭）。 */
@@ -36,7 +34,6 @@ export type ProjectDrawerParams = {
 export function useProjectDrawer({
     visible,
     projects,
-    service,
     onCreateProject,
     onRenameProject,
     onCopyProject,
@@ -66,11 +63,8 @@ export function useProjectDrawer({
         setDeleteIds(null);
     }, [visible, exitBatch]);
 
-    /** 单项目复制：正在复制的不再发第二次请求（service 的登记是锁的真源）；复制期间登记提示。 */
+    /** 单项目复制：复制期间本地登记提示；复制中的重复触发由核心包拒绝（PROJECT_BUSY_COPYING，界面静默）。 */
     const copyOne = useCallback((projectId: string) => {
-        if (service.copyingProjectIds().has(projectId)) {
-            return Promise.resolve(false);
-        }
         setCopyingIds(prev => new Set(prev).add(projectId));
         return onCopyProject(projectId)
             .catch(() => false)
@@ -81,7 +75,7 @@ export function useProjectDrawer({
                     return next;
                 }),
             );
-    }, [service, onCopyProject]);
+    }, [onCopyProject]);
 
     const submitName = useCallback(async (rawName: string) => {
         if (namePrompt == null || submitting) {
@@ -127,8 +121,8 @@ export function useProjectDrawer({
         }
     }, [projects, copyOne]);
 
-    // 批量复制：对勾选项逐条走单项目复制链（登记为锁、复制中提示、行尾菜单同源）；
-    // 正在复制的项目跳过（service 的登记是锁的真源），串行执行避免并发互相踩。
+    // 批量复制：对勾选项逐条走单项目复制链（复制中提示、行尾菜单同源）；
+    // 复制中的项目由核心包拒绝（copyOne 静默收 false），串行执行避免并发互相踩。
     const copySelectedSerially = useCallback(async () => {
         for (const projectId of selectedIds) {
             await copyOne(projectId);
@@ -139,12 +133,6 @@ export function useProjectDrawer({
     const copySelected = useCallback(() => {
         void copySelectedSerially().catch(() => undefined);
     }, [copySelectedSerially]);
-
-    // service 的登记是锁的真源（别的入口发起的复制也要在界面上看得到），本地 state 负责让它触发重渲染。
-    const mergedCopyingIds = useMemo(
-        () => new Set([...copyingIds, ...service.copyingProjectIds()]),
-        [copyingIds, service],
-    );
 
     // 返回对象整体 memo：内部引用稳定后，ProjectDrawer 的 renderItem useCallback 才能命中。
     return useMemo(() => ({
@@ -157,10 +145,10 @@ export function useProjectDrawer({
         cancelNamePrompt: () => setNamePrompt(null),
         deleteIds,
         askDelete: setDeleteIds,
-        copyingIds: mergedCopyingIds,
+        copyingIds,
         submitting,
         submitName,
         confirmDelete,
         selectMenuAction,
-    }), [batch, copySelected, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
+    }), [batch, copySelected, menuProjectId, namePrompt, deleteIds, copyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
 }

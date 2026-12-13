@@ -12,7 +12,6 @@ import type {AgentRunManager} from '@/lib/manager/agent-run.manager';
 import type {DbBackupManager} from '@/lib/manager/db-backup.manager';
 import type {ManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import type {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
-import type {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import type {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {SessionStreamTokenEstimatorFactory, SessionStreamUnitTuning} from '@/lib/service/chat/port/session-stream-unit-manager.port';
@@ -136,7 +135,7 @@ export type RuntimeEntries = {
     readonly promptUpgrade: PreciseUpgrade;
 };
 
-/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 71 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
+/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 70 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
 export interface ServiceRows {
     // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（类行，spec §3.2 最终态）+ logExportManager（取值属性只许取件整改）
     readonly appearance: AppearanceService;
@@ -164,8 +163,6 @@ export interface ServiceRows {
     /** 备份管理器（类 DbBackupManager 的实例；备份逻辑本体，dbBackup 行改薄壳转调，storage/cloud-sync 两服务消费，同层依赖整改②）。 */
     readonly dbBackupManager: DbBackupManager;
     readonly yamlDocumentManager: YamlDocumentManager;
-    /** 项目删除流程管理器（类 ProjectLifecycleManager 的实例；repo 依赖经类内取值属性现取，进程级锁 deletingIds 住模块 holder 跨换代保留）。 */
-    readonly projectLifecycleManager: ProjectLifecycleManager;
     /** 启动收尾管理器（类 StartupCleanupManager 的实例；sessions / appUi / fileIo 三依赖经类内取值属性现取，run() 无参）。 */
     readonly startupCleanupManager: StartupCleanupManager;
     // chat 域行（W2 批，spec §3.2/§5.2）：chatMessages / chatSessionsApi 工厂行 + annotateDraft 常量行（字面量保留，§2.4）
@@ -196,7 +193,7 @@ export interface ServiceRows {
     // chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）；sessionLifecycle 行随 B10 合并删除（删除流清场进 SessionsService.remove，SERVICE_ROW_NAMES 41→40 由 guards 线随改）
     /** 会话管理唯一出口：repo 直用 + manager 五口薄闭包（remove 内联全量清场）；构造期绑定行（spread pick，§3.2 ◆）。 */
     readonly chatSessions: SessionsService;
-    /** 项目侧边栏唯一出口：repo 直用 + core projects.get 薄委托 + forgetSession 闭包；构造期绑定行（spread pick，§3.2 ◆）。 */
+    /** 项目侧边栏唯一出口：项目仓储直用（六个方法一行转调）。 */
     readonly chatProjects: ProjectsService;
     /** Composer 状态条投影：core 单例薄委托（字面量保留，§2.4）。 */
     /** Composer 状态条投影管理器（类 ProjectComposerStatusManager 的实例；投影编排逻辑本体，projectComposerStatus 行改薄壳转调，vfs/scope 域服务消费，同层依赖整改②）。 */

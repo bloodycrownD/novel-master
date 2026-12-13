@@ -460,7 +460,6 @@ function ChatTabScreenContent() {
                 visible={scope.projectDrawerOpen}
                 projects={scope.projects}
                 currentProjectId={ctx.projectId}
-                service={scope.projectsService}
                 onClose={() => scope.setProjectDrawerOpen(false)}
                 onSelect={async id => {
                     await setCurrentProject(id);

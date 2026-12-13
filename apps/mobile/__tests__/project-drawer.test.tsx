@@ -1,13 +1,12 @@
 /**
  * T-S1 侧边栏渲染：行内容、头部图标按钮、菜单三项、全选、新建。
- * T-S2 复制中：行上显示进行中提示。
+ * T-S2 复制中：行上显示进行中提示（复制中状态只来自本地登记，防重已收进核心包）。
  */
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React, {type ReactNode} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {ChatProject} from '@novel-master/core/model/chat';
 import {ProjectDrawer} from '@/components/projects/ProjectDrawer';
-import type {ProjectsService} from '@/lib/service/projects/port/projects.port';
 import {ToastContext} from '@/ui/toast/toast-context';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
@@ -60,20 +59,6 @@ const projects: ChatProject[] = [
     {id: 'p3', name: '散文', createdAtMs: 5, updatedAtMs: 6},
 ];
 
-function makeService(
-    overrides: Partial<ProjectsService> = {},
-): ProjectsService {
-    return {
-        list: jest.fn(async () => projects),
-        create: jest.fn<ProjectsService['create']>(),
-        rename: jest.fn<ProjectsService['rename']>(),
-        deleteMany: jest.fn<ProjectsService['deleteMany']>(),
-        copy: jest.fn<ProjectsService['copy']>(),
-        copyingProjectIds: () => new Set(),
-        ...overrides,
-    };
-}
-
 type Props = React.ComponentProps<typeof ProjectDrawer>;
 
 /** useProjectDrawer 经 useToast 取提示通道：测试树里垫一个 no-op Provider。 */
@@ -90,7 +75,6 @@ async function mount(overrides: Partial<Props> = {}) {
         visible: true,
         projects,
         currentProjectId: 'p2',
-        service: makeService(),
         onClose: jest.fn(),
         onSelect: jest.fn(async () => undefined),
         onCreateProject: jest.fn(async () => true),
@@ -296,11 +280,10 @@ describe('ProjectDrawer T-S1', () => {
         ).toHaveLength(0);
     });
 
-    it('批量复制：胶囊「复制」逐条调 onCopyProject，正在复制的项目跳过', async () => {
+    it('批量复制：胶囊「复制」逐条调 onCopyProject（防重收进核心包，手机端不再跳过）', async () => {
         const onCopyProject = jest.fn(async () => true);
         const {renderer} = await mount({
             onCopyProject,
-            service: makeService({copyingProjectIds: () => new Set(['p2'])}),
         });
         await longPressRow(renderer, 'p1');
         await pressByLabel(renderer, '全选');
@@ -310,9 +293,10 @@ describe('ProjectDrawer T-S1', () => {
                 await Promise.resolve();
             }
         });
-        // p2 已在 service 登记（复制中），批量复制只发 p1、p3。
-        expect(onCopyProject).toHaveBeenCalledTimes(2);
-        expect(onCopyProject.mock.calls.map(call => call[0])).toEqual(['p1', 'p3']);
+        // 手机端不再前置拦截（原 service 登记跳过分支已删）：全部选中项逐条发起，
+        // 复制中的拒绝由核心包 PROJECT_BUSY_COPYING 承接（静默收 false）。
+        expect(onCopyProject).toHaveBeenCalledTimes(3);
+        expect(onCopyProject.mock.calls.map(call => call[0])).toEqual(['p1', 'p2', 'p3']);
     });
 
     it('新建：提交名称（去首尾空白）后调 onCreateProject，成功后列表多一项', async () => {
@@ -324,7 +308,6 @@ describe('ProjectDrawer T-S1', () => {
                     visible={true}
                     projects={list}
                     currentProjectId="p2"
-                    service={makeService()}
                     onClose={jest.fn()}
                     onSelect={jest.fn(async () => undefined)}
                     onCreateProject={async name => {
@@ -369,9 +352,18 @@ describe('ProjectDrawer T-S1', () => {
 });
 
 describe('ProjectDrawer T-S2 复制中', () => {
-    it('复制中的项目行显示进行中提示，行尾菜单不可点', async () => {
+    it('复制中的项目行显示进行中提示（只在这一行），行尾菜单不可点', async () => {
+        let finish!: () => void;
+        const pending = new Promise<void>(resolve => {
+            finish = resolve;
+        });
         const {renderer} = await mount({
-            service: makeService({copyingProjectIds: () => new Set(['p1'])}),
+            onCopyProject: jest.fn(async () => pending.then(() => true)),
+        });
+        // 复制中状态只来自本地登记（service 登记合并视图已删）：经菜单发起并挂起。
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
+        await act(async () => {
+            pressPopoverItem(card, '复制项目');
         });
         // 行是一张 Pressable 卡片：「正在复制项目…」只出现在复制中的那一行。
         const rowTexts = (id: string) =>
@@ -382,6 +374,11 @@ describe('ProjectDrawer T-S2 复制中', () => {
             renderer.root.findByProps({testID: 'project-menu-p1'}).props
                 .disabled,
         ).toBe(true);
+
+        await act(async () => {
+            finish();
+        });
+        expect(rowTexts('p1')).not.toContain('正在复制项目…');
     });
 
     it('菜单选「复制项目」调 onCopyProject；复制期间显示进行中提示，结束后消失', async () => {
@@ -411,17 +408,33 @@ describe('ProjectDrawer T-S2 复制中', () => {
                 .description,
         ).toBeUndefined();
     });
-    it('service 已登记复制中时，菜单选「复制项目」不再调 onCopyProject', async () => {
-        const onCopyProject = jest.fn(async () => true);
-        const {renderer} = await mount({
-            onCopyProject,
-            service: makeService({copyingProjectIds: () => new Set(['p1'])}),
+    it('复制进行中再次发起：手机端不再拦截（防重收进核心包），onCopyProject 照常调', async () => {
+        let finish!: () => void;
+        const pending = new Promise<void>(resolve => {
+            finish = resolve;
         });
-        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
+        let calls = 0;
+        const onCopyProject = jest.fn(async () => {
+            calls += 1;
+            return calls === 1 ? pending.then(() => true) : true;
+        });
+        const {renderer} = await mount({onCopyProject});
+        const first = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
         await act(async () => {
-            pressPopoverItem(card, '复制项目');
+            pressPopoverItem(first, '复制项目');
         });
-        expect(onCopyProject).not.toHaveBeenCalled();
+        // 第一次复制挂起中（本地登记复制中、菜单置灰），再次经菜单发起：
+        // 原「service 登记跳过」分支已删，hook 层照常发起，重复请求由核心包
+        // PROJECT_BUSY_COPYING 拒绝（上层静默收 false）。
+        const second = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
+        await act(async () => {
+            pressPopoverItem(second, '复制项目');
+        });
+        expect(onCopyProject).toHaveBeenCalledTimes(2);
+
+        await act(async () => {
+            finish();
+        });
     });
 
 });

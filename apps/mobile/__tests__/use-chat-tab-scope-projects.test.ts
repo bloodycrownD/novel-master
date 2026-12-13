@@ -1,7 +1,8 @@
 /**
  * 项目四个回调（新建、重命名、删除、复制）走 ProjectsService 后，useChatTabScope 这一层的落点：
  * 提示与刷新。T-D1 的界面侧断言：忙碌时提示且界面状态不变；删当前项目后当前项目落到列表第一个。
- * 项目删除遗忘子会话（原 T-AM1-3 的缺口已收）也在这里验。
+ * 复制防重与删除清内存编排已收进核心包（PROJECT_BUSY_COPYING 静默、EVENT_PROJECT_DELETED 事件
+ * 驱动清缓存）：手机端重复触发不再拦截，删除只透传核心包结果后刷新界面。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
@@ -9,9 +10,6 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {AppError, Result} from '@novel-master/core/common';
 import type {ChatProject, ChatSession} from '@novel-master/core/model/chat';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '../src/lib/logic/chat/chat-transcript-scroll-cache';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/lib/model/chat/ChatTranscriptBridge';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
 // hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
@@ -46,37 +44,20 @@ jest.mock('@/lib/service/registry', () => ({
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
-import {ProjectLifecycleManager} from '../src/lib/manager/project-lifecycle.manager';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-// 依赖拆四槽（对象装配后服务/管理器无构造参数，类内取值属性查槽）：repo/core/遗忘三面
-// 仍桥到 mockRuntime.projects|sessions 的同一批 jest 桩，断言面保持打在原 jest.fn 上，
-// 语义不变；deleteMany 走 projectLifecycleManager 槽的真 deleteFlow（重复触发锁、
-// busy/failed 判定都在真逻辑里跑）。
+// 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：projectRepo 一槽桥到
+// mockRuntime.projects 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变；
+// 成员名用改名后的 getById / deleteByIds（清内存编排已收进核心包，无会话展开读口）。
 // 转发箭头延迟解引用 mockRuntime（槽装配在模块顶层，早于 mockRuntime 声明）。
 fakeServices('projectRepo', {
     list: (...args: Parameters<typeof mockRuntime.projects.list>) => mockRuntime.projects.list(...args),
-    get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
+    getById: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
     create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
     rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
-    markDeleted: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
-    copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
-    // 遗忘展开（evictProjectCaches 顶层+子会话）桥到 sessions 桩的同一数据源。
-    listSessions: (...args: Parameters<typeof mockRuntime.sessions.listByProject>) => mockRuntime.sessions.listByProject(...args),
-    listChildSessions: (...args: Parameters<typeof mockRuntime.sessions.listByParentSession>) => mockRuntime.sessions.listByParentSession(...args),
-});
-// core ProjectService 的 get 薄委托（hook 只调 get，其余桥同一批桩保替身完备）。
-fakeServices('projects', {
-    get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
-    list: () => mockRuntime.projects.list(),
-    create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
-    rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
-    delete: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
+    deleteByIds: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
     copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
 });
-// 遗忘口转发到 manager 桩：删除成功用例断言 forgetSession 的调用面不变。
-fakeServices('sessionStreamUnitManager', {forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId)});
-fakeServices('projectLifecycleManager', new ProjectLifecycleManager());
 fakeServices('chatProjects', new ProjectsService());
 fakeServices('chatSessions', {
     list: jest.fn(async () => ({ok: true as const, value: []})),
@@ -109,18 +90,6 @@ function fakeSession(partial: {id: string; title: string; updatedAtMs: number}):
 
 const busyError = new AppError('PROJECT_BUSY');
 
-/** 等后台的清内存跑完；超时抛错而不是让断言读到半截状态。 */
-async function waitFor(predicate: () => boolean): Promise<void> {
-    for (let i = 0; i < 200 && !predicate(); i++) {
-        await act(async () => {
-            await new Promise(resolve => setTimeout(resolve, 0));
-        });
-    }
-    if (!predicate()) {
-        throw new Error('waitFor 超时');
-    }
-}
-
 /** 把带具体签名的 jest.fn 放宽成任意 mock，方便在用例里换成别的返回值。 */
 function mock(fn: (...args: never[]) => unknown): jest.Mock {
     return fn as unknown as jest.Mock;
@@ -135,7 +104,6 @@ const mockRuntime = {
         create: jest.fn(async (name: string): Promise<Result<ChatProject, AppError>> => Result.ok({id: 'p-new', name, createdAtMs: 0, updatedAtMs: 0})),
         rename: jest.fn(async (id: string, name: string): Promise<Result<ChatProject, AppError>> => Result.ok({id, name, createdAtMs: 0, updatedAtMs: 0})),
         delete: jest.fn(async (): Promise<Result<void, AppError>> => Result.ok(undefined)),
-        purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
         copy: jest.fn(async (): Promise<Result<ChatProject, AppError>> => Result.ok({id: 'p-copy', name: 'P (copy)', createdAtMs: 3, updatedAtMs: 3})),
     },
     sessions: {
@@ -143,7 +111,6 @@ const mockRuntime = {
         listByProject: jest.fn(async (projectId: string): Promise<Result<ChatSession[], AppError>> => Result.ok((projectId === 'p1' ? p1Sessions : []).map(session => fakeSession({id: session.id, title: session.title, updatedAtMs: session.updatedAtMs})))),
         listByParentSession: jest.fn(async (parentSessionId: string): Promise<Result<ChatSession[], AppError>> => Result.ok(parentSessionId === 'p1s1' ? [fakeSession({id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3})] : [])),
         delete: jest.fn(async () => ({ok: true, value: undefined})),
-        purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
         resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
         get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
         getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
@@ -155,15 +122,6 @@ const mockRuntime = {
             value: 'openai/gpt-4o-mini',
         })),
     },
-    sessionStreamUnitManager: {
-        activeSessionIds: jest.fn((): string[] => []),
-        interruptedSessionIds: jest.fn(() => new Set<string>()),
-        subscribe: jest.fn(() => () => undefined),
-        stop: jest.fn(() => true),
-        forgetSession: jest.fn(),
-    },
-    vfs: jest.fn(() => ({})),
-    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
 };
 
 const mockShowToast = jest.fn();
@@ -226,29 +184,11 @@ beforeEach(() => {
         ok: true,
         value: undefined,
     }));
-    SessionViewCache.clearAll();
-    ChatTranscriptScrollCache.clearAll();
 });
 
 describe('useChatTabScope 项目删除', () => {
-    it('成功：core.delete 恰一次、参数是整批 id；顶层与子会话都被遗忘；会话级缓存按项目清；刷新执行', async () => {
+    it('成功：core.delete 恰一次、参数是整批 id；刷新执行（清内存改由核心包事件订阅承接）', async () => {
         const getApi = await mountScope();
-        SessionViewCache.set(SessionViewCache.key('p1', 'p1s1'), {
-            messages: [],
-            hasMoreMessages: false,
-        });
-        ChatTranscriptScrollCache.set(
-            ChatTranscriptScrollCache.key('p1', 'p1s1'),
-            {
-                schemaVersion: CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION,
-                offsetY: 1,
-                nearBottom: false,
-            },
-        );
-        SessionViewCache.set(SessionViewCache.key('p2', 'p2s1'), {
-            messages: [],
-            hasMoreMessages: false,
-        });
 
         let ok!: boolean;
         await act(async () => {
@@ -258,40 +198,14 @@ describe('useChatTabScope 项目删除', () => {
 
         expect(ok).toBe(true);
         expect(mockRuntime.projects.delete.mock.calls).toEqual([[['p1']]]);
-        // 清内存在 deleteMany 返回后于后台进行，这里等到遗忘全部会话为止。
-        await waitFor(
-            () =>
-                mockRuntime.sessionStreamUnitManager.forgetSession.mock.calls
-                    .length >= 3,
-        );
-        expect(
-            mockRuntime.sessionStreamUnitManager.forgetSession.mock.calls
-                .map((call: unknown[]) => call[0])
-                .sort(),
-        ).toEqual(['p1s1', 'p1s1c1', 'p1s2']);
-        expect(
-            SessionViewCache.get(SessionViewCache.key('p1', 'p1s1')),
-        ).toBeUndefined();
-        expect(
-            ChatTranscriptScrollCache.get(
-                ChatTranscriptScrollCache.key('p1', 'p1s1'),
-            ),
-        ).toBeUndefined();
-        expect(
-            SessionViewCache.get(SessionViewCache.key('p2', 'p2s1')),
-        ).toBeDefined();
         expect(getApi().projects).toEqual([
             {id: 'p2', name: 'P2', createdAtMs: 2, updatedAtMs: 2},
         ]);
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
-    it('忙碌：提示「删除失败，会话正在生成中」，界面状态不变（不刷新、项目仍在、缓存仍在）', async () => {
+    it('忙碌：提示「删除失败，会话正在生成中」，界面状态不变（不刷新、项目仍在）', async () => {
         const getApi = await mountScope();
-        SessionViewCache.set(SessionViewCache.key('p1', 'p1s1'), {
-            messages: [],
-            hasMoreMessages: false,
-        });
         mock(mockRuntime.projects.delete).mockImplementation(async () => ({
             ok: false,
             error: busyError,
@@ -314,12 +228,6 @@ describe('useChatTabScope 项目删除', () => {
             'p2',
         ]);
         expect(getApi().currentProject?.id).toBe('p1');
-        expect(
-            SessionViewCache.get(SessionViewCache.key('p1', 'p1s1')),
-        ).toBeDefined();
-        expect(
-            mockRuntime.sessionStreamUnitManager.forgetSession,
-        ).not.toHaveBeenCalled();
     });
 
     it('其他失败：提示「删除失败：<原因>」，界面状态不变', async () => {
@@ -359,7 +267,7 @@ describe('useChatTabScope 项目删除', () => {
         expect(getApi().sessions).toEqual([]);
     });
 
-    it('标记完成前重复触发：第二次直接返回 false，core.delete 仍只有一次', async () => {
+    it('重复触发不再被手机端拦截（删除中锁收进核心包）：core.delete 每次触发都调', async () => {
         const getApi = await mountScope();
         let release!: () => void;
         const pending = new Promise<void>(resolve => {
@@ -371,18 +279,17 @@ describe('useChatTabScope 项目删除', () => {
         });
 
         let first!: Promise<boolean>;
-        let second!: boolean;
+        let second!: Promise<boolean>;
         await act(async () => {
             first = getApi().handleDeleteProjects(['p1']);
-            second = await getApi().handleDeleteProjects(['p1']);
+            second = getApi().handleDeleteProjects(['p1']);
             release();
-            projectRows = [projectRows[1]];
         });
-        const firstResult = await first;
-
-        expect(second).toBe(false);
-        expect(firstResult).toBe(true);
-        expect(mockRuntime.projects.delete).toHaveBeenCalledTimes(1);
+        // 原第二次静默返回 false 的分支已删：两次都透传核心包结果（重复删除的
+        // 「项目不存在或已删除」拒绝语义由核心包测试承接）。
+        expect(await second).toBe(true);
+        expect(await first).toBe(true);
+        expect(mockRuntime.projects.delete).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -414,6 +321,22 @@ describe('useChatTabScope 新建 / 重命名 / 复制', () => {
         ]);
         expect(getApi().currentProject?.id).toBe('p1');
         expect(mockSetCurrentProject).not.toHaveBeenCalled();
+    });
+
+    it('复制中重复触发：核心包返回 PROJECT_BUSY_COPYING，界面保持静默', async () => {
+        const getApi = await mountScope();
+        mock(mockRuntime.projects.copy).mockImplementation(async () => ({
+            ok: false,
+            error: new AppError('PROJECT_BUSY_COPYING'),
+        }));
+
+        let ok!: boolean;
+        await act(async () => {
+            ok = await getApi().handleCopyProject('p1');
+        });
+
+        expect(ok).toBe(false);
+        expect(mockShowToast).not.toHaveBeenCalled();
     });
 
     it('复制失败：提示且列表不变', async () => {
