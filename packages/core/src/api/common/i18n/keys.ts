@@ -146,6 +146,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.chat.project_busy",
     "error.chat.session_busy",
     "error.chat.session_copying",
+    "error.chat.project_busy_copying",
     // cloud_sync：方向与原因入子段
     "error.cloud_sync.already_up_to_date",
     "error.cloud_sync.snapshot_missing",

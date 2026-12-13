@@ -74,7 +74,7 @@ export class SessionCopyOps {
      * 续做全部 `copying` 占位（单飞）。每个占位跑六步复制任务（见内联任务体）；
      * 任一任务失败该占位标 `failed` 并继续下一个，整体返回首个错误（不自动重试
      * `failed`）。整轮结束（含清理分支）提交后安排维护任务（blob/file-cache GC、
-     * version-cleanup 与 checkpoint-record-gc），与 purge-deleted 队列清空后的
+     * version-cleanup 与 checkpoint-record-gc），与 purgeDeletedSoft 清完队列后的
      * 兜底安排同款。
      */
     resume(): Promise<Result<void, AppError>> {

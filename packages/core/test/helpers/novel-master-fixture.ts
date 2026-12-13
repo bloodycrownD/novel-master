@@ -7,6 +7,8 @@
  */
 import {  after, before  } from "node:test";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "./novel-master.js";
+import {  freshCore  } from "./fresh-core.js";
+import {  PurgeDeletedSoft  } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
 
 let sharedCtx: NovelMasterTestContext | undefined;
 
@@ -33,13 +35,19 @@ export function getNovelMasterTestContext(): NovelMasterTestContext {
     return sharedCtx;
 }
 
-/** 软删除后的两步：标记 + 清理，等价旧版「删除即清干净」的断言口径。 */
+/** 显式跑一遍软删清理（项目删除方案 §4：删除/重启都不再自动清，测试要清就显式跑）。 */
+export async function purgeSoftDeleted(): Promise<void> {
+    const { conn } = getNovelMasterTestContext();
+    // freshCore 把 ctx.conn 绑回当代条目（防同文件前序用例换装过别的连接），清理体在类内经取值属性取 repos。
+    freshCore(conn);
+    await new PurgeDeletedSoft().runAll();
+}
+
+/** 软删除后的两步：标记 + 显式跑清理，等价旧版「删除即清干净」的断言口径。 */
 export async function deleteAndPurge(projectId: string): Promise<void> {
-    const { projects, conn } = getNovelMasterTestContext();
-    if (!(await projects.delete([projectId])).ok) throw new Error(`delete failed: ${projectId}`);
-    // purgeDeleted 端口已收编进 maintenance 的 purge-deleted 任务（变更点 34）。
-    const { Maintenance } = await import("../../src/internal/infra/task-scheduler/maintenance-registry.js");
-    await Maintenance.runOne(conn, "purge-deleted");
+    const { projects } = getNovelMasterTestContext();
+    if (!(await projects.deleteByIds([projectId])).ok) throw new Error(`delete failed: ${projectId}`);
+    await purgeSoftDeleted();
 }
 
 /** Unique suffix for project/session names inside a shared DB. */

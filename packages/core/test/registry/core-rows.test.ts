@@ -263,6 +263,13 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             vfsBatchIoManager: true,
             vfsZipIoManager: true,
             compactionOps: true,
+            // 项目删除/复制整改 §2 名字表新增四行（见 core-rows.ts）：三个 GC 维护任务
+            // 由 bootstrap 装配点现造改登记行（手动清理链逐个 await run），purgeDeletedSoft
+            // 为退役 purge-deleted 任务的显式清理体行（自动触发点全撤，手动链经本行调 runAll）。
+            blobGc: true,
+            checkpointRecordGc: true,
+            purgeDeletedSoft: true,
+            versionCleanup: true,
         };
         const expected = Object.keys(planRows).sort();
         assert.deepEqual([...registry.rowNames()].sort(), expected);

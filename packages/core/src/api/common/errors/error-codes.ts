@@ -152,6 +152,7 @@ export const ErrorCodes = {
     // 106 CHAT 006-007：会话软删除 / 异步复制守卫（PROJECT_BUSY 的会话侧对应码）。
     SESSION_BUSY: {code: 106006, desc: "session is still generating", messageKey: "error.chat.session_busy"},
     SESSION_COPYING: {code: 106007, desc: "session is being copied asynchronously", messageKey: "error.chat.session_copying"},
+    PROJECT_BUSY_COPYING: {code: 106008, desc: "project is being copied", messageKey: "error.chat.project_busy_copying"},
 
     // 107 SKILL 001-999：技能名、域参数、路径与内置保护。
     SKILL_INVALID_NAME: {code: 107001, desc: "invalid skill name"},

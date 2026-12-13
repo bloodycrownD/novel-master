@@ -69,7 +69,7 @@ describe("skill-register-gc（孤儿行清理）", () => {
         unwrap(await skills.setDisabled("global", globalKept, true));
 
         // 软删（不 purge）：项目范围已不在用，注册表行按孤儿收走。
-        unwrap(await ctx.projects.delete([project.id]));
+        unwrap(await ctx.projects.deleteByIds([project.id]));
         await ctx.conn.execute("INSERT INTO skill_register (scope_key, skill_name, enabled) VALUES ('weird-scope', ?, 0)", [name]);
 
         await getInternalRow("skillRegisterGc").purgeOrphanRows();

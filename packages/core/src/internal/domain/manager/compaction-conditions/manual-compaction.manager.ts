@@ -71,7 +71,7 @@ function interrupted(hit: Interrupt): Outcome<never> {
  * 手动压缩编排：登记 → 两道检查点 → 读深度 → manual 压缩 → finally 反注册。
  */
 export class ManualCompactionManager {
-    // nm-style: keep-local — registry 是编排与取消成员共享的进程级登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.deletingIds 同款自有状态先例）。
+    // nm-style: keep-local — registry 是编排与取消成员共享的进程级登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.copyingIds 同款自有状态先例）。
     readonly registry = new AbortRegistry();
 
     /** `getHideStartDepth` 经 compactionConditions 行进核心（R21）。 */

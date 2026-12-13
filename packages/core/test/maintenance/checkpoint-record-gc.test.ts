@@ -3,7 +3,7 @@
  *
  * - 孤儿记录删除；与 version-cleanup 相互独立、无先后依赖（独立性断言）；
  * - checkpoint 锚点删除（截断 / 单条消息删除）后对应版本可收；
- * - purge-deleted 队列清空后同批安排 version-cleanup 与 checkpoint-record-gc
+ * - purgeDeletedSoft 队列清空后同批安排 version-cleanup 与 checkpoint-record-gc
  *   （安排点②含 purge 链的回归锁，G-2）。
  *
  * @module test/maintenance/checkpoint-record-gc
@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
 import { CheckpointRecordGcTask } from "../../src/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
-import { PurgeDeletedTask } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import { PurgeDeletedSoft } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { VersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
@@ -78,7 +78,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         const hashesBefore = (await db.checkpointRepo.listAliveRecordHashes()).size;
         await new CheckpointRecordGcTask().run();
         assert.equal((await db.revisionRepo.listByPath(wp("indep.md"))).length, revisionsBefore, "record-gc 不得动版本行");
-        await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
+        await versionCleanupTask().run({ batchBudget: 100 });
         assert.equal((await db.checkpointRepo.listAliveRecordHashes()).size, hashesBefore, "version-cleanup 不得动 record 行");
     });
 
@@ -91,7 +91,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         try {
             // 模拟单条消息删除链的锚点删除 + 提交后安排的清理（同款组合）。
             await db.checkpointRepo.deleteCheckpointsForMessages(sessionId, [message.id]);
-            await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
+            await versionCleanupTask().run({ batchBudget: 100 });
             const remaining = await db.revisionRepo.listByPath(wp("released.md"));
             // 被删锚点释放的版本按无引用口径收：head + 上限 3。
             assert.equal(remaining.length, 4);
@@ -100,15 +100,16 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         }
     });
 
-    it("purge-deleted 队列清空后同批安排 version-cleanup 与 checkpoint-record-gc（G-2）", async () => {
+    it("purgeDeletedSoft 队列清空后同批安排 version-cleanup 与 checkpoint-record-gc（G-2）", async () => {
         const scheduled: string[] = [];
         // di 测试改道：Maintenance.schedule 已去掉 conn 形参（连接改经 CoreInternal 在调用时刻取），mock 签名同步。
         const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
             scheduled.push(...ids);
         });
         try {
-            const result = await new PurgeDeletedTask().run({ conn: db.conn, batchBudget: 100 });
-            assert.deepEqual(result, { done: true });
+            freshCore(db.conn);
+            const purged = await new PurgeDeletedSoft().runAll();
+            assert.equal(purged, 0, "无待清理项：项目计数为 0");
             assert.ok(scheduled.includes("version-cleanup"), `安排点缺 version-cleanup: ${scheduled.join(",")}`);
             assert.ok(scheduled.includes("checkpoint-record-gc"), `安排点缺 checkpoint-record-gc: ${scheduled.join(",")}`);
             // 末尾双 GC 兜底（标记与清理之间被杀的项只剩这里能回收）。

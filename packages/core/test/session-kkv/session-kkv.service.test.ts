@@ -4,8 +4,7 @@ import {  describe, it  } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  Maintenance  } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -94,9 +93,9 @@ describe("SessionKkvService", () => {
             "full:/a.md",
             '{"body":"kept-until-delete","mtimeMs":1}',
         );
-        // delete 标记软删，session_kkv 的级联整表清发生在 purge 链
+        // delete 标记软删，session_kkv 的级联整表清发生在显式跑的清理体
         unwrap(await ctx.sessions.delete([session.id]));
-        await Maintenance.runOne(ctx.conn, "purge-deleted");
+        await purgeSoftDeleted();
         assert.equal(
             unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
             null,

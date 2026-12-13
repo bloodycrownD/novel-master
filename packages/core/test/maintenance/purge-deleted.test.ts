@@ -1,14 +1,15 @@
 /**
- * purge-deleted 任务的行为锁（T-GC3 / T-MT3 的 purge 面 + 变更点 34 清理体全貌）。
+ * purgeDeletedSoft 清理体的行为锁（T-GC3 / T-MT3 的 purge 面 + 变更点 34 清理体全貌）。
  *
  * 骨架纪律（队列按 handled 去重 / 逐项小事务 / 失败不中断整批 / 重列队列续清 /
- * 失败项保留软删标记等下一轮）从 BackgroundPurge 收敛进任务后原样保留：
- *  - **中途失败一项**：任务体吞错继续（失败通道为日志 + 保留标记），另一项已清。
+ * 失败项保留软删标记等下一轮）从 BackgroundPurge 收敛进清理体后原样保留：
+ *  - **中途失败一项**：清理体吞失败分支继续（失败通道为日志 + 保留标记），另一项已清。
  *  - **被打断后重启续清**：失败后重跑只清剩余项、已清项重复清为空操作。
  *  - **清理体全貌（变更点 34）**：删 checkpoint 锚点行 + 按会话路径前缀删
  *    vfs_revision 行 + 按前缀删 vfs_entry 行 + 消息 / kkv / workplace 各步不变；
  *    整体删除不走保留上限（上限压到 1 也不影响前缀删除的全量）。
- *  - **进度回调（T-MT3）**：逐项回调按序上报 purged 计数。
+ *  - **返回值**：runAll 返回删掉的项目数（失败项不计入；T-MT3 的逐批进度回调随
+ *    后台任务退役删除——自动触发点全撤后进度只对任务循环有意义）。
  *  - **末尾安排**：队列清空后同批安排 blob/file-cache GC 与 version-cleanup /
  *    checkpoint-record-gc（已在 checkpoint-record-gc.test.ts 锁，此处不重复）。
  *
@@ -19,7 +20,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { PurgeDeletedTask } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import { PurgeDeletedSoft } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteWorkplaceRepository } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
@@ -79,15 +80,13 @@ async function drainQueue(): Promise<void> {
 }
 
 /**
- * di 测试改道（对象装配「测试」节）：任务类由 bootstrap 装配点现造（不登记行）、
- * 连接在任务内经取值属性走登记表条目（红线「管理器不碰连接」）——freshCore 把
- * conn 装进当代条目后 new 出实例再 run。原 run({conn, batchBudget}) 的 conn /
- * batchBudget 形参随注入面退役（预算收进任务类内），onProgress 仍是 run 的
- * 上下文形参；注失败事务用 wrapped conn 装代即可命中任务内的仓储取件。
+ * di 测试改道（对象装配「测试」节）：清理体登记为内部行 purgeDeletedSoft、连接在类内
+ * 经取值属性走登记表条目（红线「管理器不碰连接」）——freshCore 把 conn 装进当代条目后
+ * new 出实例再 runAll。注失败事务用 wrapped conn 装代即可命中清理体内的仓储取件。
  */
-async function runPurge(conn: TdbcConnection = db.conn, context: { onProgress?: (p: { batch: number; purged: number }) => void } = {}): Promise<{ done: boolean }> {
+async function runPurge(conn: TdbcConnection = db.conn): Promise<number> {
     freshCore(conn);
-    return new PurgeDeletedTask().run(context);
+    return new PurgeDeletedSoft().runAll();
 }
 
 /** 断言该会话已被彻底清掉（行 / 消息 / 锚点 / VFS 前缀 / revision 前缀）。 */
@@ -100,7 +99,7 @@ async function assertSessionGone(projectId: string, sessionId: string): Promise<
     assert.equal(await countRows("SELECT COUNT(*) AS n FROM vfs_revision WHERE path >= ? AND path < ?", [prefix, `${prefix}0`]), 0, "会话前缀 revision 已整体删除");
 }
 
-describe("purge-deleted 任务", () => {
+describe("purgeDeletedSoft 清理体", () => {
     it("清理体全貌：锚点 / 消息 / kkv / entry / revision / workplace 规则行前缀全清，整体删除不受保留上限约束", async () => {
         const a = await seedSessionWithData("pg");
         const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("@/api/model/persistent-preferences/preference-keys.js");
@@ -112,8 +111,8 @@ describe("purge-deleted 任务", () => {
             const workplaceRoot = `/projects/${a.projectId}/sessions/${a.sessionId}/workplace`;
             await new SqliteWorkplaceRepository(db.conn).upsertDirRule({ dirPath: `${workplaceRoot}/bp`, ruleEnabled: true, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "header" });
             await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ? WHERE id = ?", [Date.now(), a.sessionId]);
-            const result = await runPurge();
-            assert.deepEqual(result, { done: true });
+            const purged = await runPurge();
+            assert.equal(purged, 0, "仅会话队列：返回值只计项目数");
             await assertSessionGone(a.projectId, a.sessionId);
             assert.equal(
                 (await new SqliteWorkplaceRepository(db.conn).listDirRulesUnderPrefix(workplaceRoot)).length,
@@ -125,7 +124,7 @@ describe("purge-deleted 任务", () => {
         }
     });
 
-    it("中途失败一项：吞错继续清其余项，失败项保留软删标记与数据", async () => {
+    it("中途失败一项：吞失败分支继续清其余项，失败项保留软删标记与数据", async () => {
         await drainQueue();
         const a = await seedSessionWithData("pgf-a");
         const b = await seedSessionWithData("pgf-b");
@@ -134,10 +133,9 @@ describe("purge-deleted 任务", () => {
         await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ?, created_at_ms = ? WHERE id = ?", [now, 1001, b.sessionId]);
 
         const injected = new AppError("CHAT_INVALID_ARGUMENT", { detail: "injected purge failure" });
-        // 失败通道是日志 + 保留标记（任务契约无 Result 面）：首项事务注入失败，
-        // 队列顺序按 created_at_ms 钉死打在 a 上。
-        const result = await runPurge(failTxAtWith(db.conn, 1, injected));
-        assert.deepEqual(result, { done: true }, "失败项不中断整批");
+        // 失败通道是日志 + 保留标记：首项事务注入失败，队列顺序按 created_at_ms 钉死打在 a 上。
+        const purged = await runPurge(failTxAtWith(db.conn, 1, injected));
+        assert.equal(purged, 0, "仅会话队列：失败项不中断整批，也不计入项目计数");
 
         await assertSessionGone(b.projectId, b.sessionId);
         const rows = await db.conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_session WHERE id = ?", [a.sessionId]);
@@ -165,17 +163,19 @@ describe("purge-deleted 任务", () => {
         assert.equal(await new SqliteSessionRepository(db.conn).listDeleted().then((rows) => rows.filter((row) => row.projectId === a.projectId || row.projectId === b.projectId).length), 0, "已清项不在队列，重复清为空操作");
     });
 
-    it("进度回调：逐项按序上报累计 purged 计数（T-MT3）", async () => {
+    it("runAll 返回删掉的项目数：项目清理连带清项目下会话，失败项不计入", async () => {
         await drainQueue();
-        const a = await seedSessionWithData("pgp-a");
-        const b = await seedSessionWithData("pgp-b");
+        const a = await seedSessionWithData("pgc-a");
+        const b = await seedSessionWithData("pgc-b");
         const now = Date.now();
-        await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ?, created_at_ms = ? WHERE id = ?", [now, 1000, a.sessionId]);
-        await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ?, created_at_ms = ? WHERE id = ?", [now, 1001, b.sessionId]);
+        // 项目级软删：项目 purge 连带清掉项目下会话数据，每个项目计数 1。
+        await db.conn.execute("UPDATE chat_project SET deleted_at_ms = ?, created_at_ms = ? WHERE id = ?", [now, 1000, a.projectId]);
+        await db.conn.execute("UPDATE chat_project SET deleted_at_ms = ?, created_at_ms = ? WHERE id = ?", [now, 1001, b.projectId]);
 
-        const progress: Array<{ batch: number; purged: number }> = [];
-        await runPurge(db.conn, { onProgress: (p) => progress.push({ ...p }) });
-        assert.equal(progress.length, 2, "每个清理项一批");
-        assert.deepEqual(progress.map((p) => p.purged), [1, 2], "purged 累计计数按序上报");
+        assert.equal(await runPurge(), 2, "purged 按删掉的项目数计数");
+        await assertSessionGone(a.projectId, a.sessionId);
+        await assertSessionGone(b.projectId, b.sessionId);
+        assert.equal(await countRows("SELECT COUNT(*) AS n FROM chat_project WHERE id = ?", [a.projectId]), 0, "项目行已删");
+        assert.equal(await countRows("SELECT COUNT(*) AS n FROM chat_project WHERE id = ?", [b.projectId]), 0, "项目行已删");
     });
 });

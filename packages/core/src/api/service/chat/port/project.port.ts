@@ -19,7 +19,7 @@ import type { ChatProject } from "@/api/model/chat/project.js";
 export interface ProjectService {
     list(): Promise<ChatProject[]>;
 
-    get(id: string): Promise<Result<ChatProject, AppError>>;
+    getById(id: string): Promise<Result<ChatProject, AppError>>;
 
     create(name: string): Promise<Result<ChatProject, AppError>>;
 
@@ -28,8 +28,9 @@ export interface ProjectService {
     /**
      * 标记删除（不清理数据）：任一 id 不存在或已标记 → `CHAT_NOT_FOUND`；
      * 这些项目下有会话正在生成 → `PROJECT_BUSY`。两者都不改任何数据。
+     * 提交成功后发布 EVENT_PROJECT_DELETED，数据留待手动清理。
      */
-    delete(ids: readonly string[]): Promise<Result<void, AppError>>;
+    deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>>;
 
     /** Copies project metadata and project-domain template VFS only. */
     copy(id: string): Promise<Result<ChatProject, AppError>>;

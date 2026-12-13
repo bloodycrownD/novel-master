@@ -4,6 +4,8 @@
  * @module common/events
  */
 
+import type { EventPayloadMap } from "@/api/model/events/event-payload-map.js";
+
 type EventHandler<T = unknown> = (payload: T) => void;
 
 export interface EventSubscription {
@@ -25,7 +27,10 @@ export class SimpleEventBus {
         this.onHandlerError = options?.onHandlerError ?? ((eventType, err) => console.error("[events.bus] handler failed:", eventType, err));
     }
 
-    /** 注册 handler，返回用于取消订阅的对象。 */
+    /** 注册 handler，返回用于取消订阅的对象；事件名命中 EventPayloadMap 时负载随键收窄。 */
+    subscribe<K extends keyof EventPayloadMap>(eventType: K, handler: (payload: EventPayloadMap[K]) => void): EventSubscription;
+    /** 注册 handler，返回用于取消订阅的对象（未登记 EventPayloadMap 的事件名走本重载）。 */
+    subscribe<T>(eventType: string, handler: EventHandler<T>): EventSubscription;
     subscribe<T>(eventType: string, handler: EventHandler<T>): EventSubscription {
         let set = this.handlers.get(eventType);
         if (set == null) {

@@ -148,7 +148,9 @@ describe("数据库维护（infra/db-maintenance）", () => {
         assert.equal(stats.freelistPages, Number(fl[0]?.freelist_count ?? -1));
         assert.equal(stats.pageCount, Number(pc[0]?.page_count ?? -1));
         assert.equal(stats.pageSize, Number(ps[0]?.page_size ?? -1));
-        assert.equal(stats.reclaimableBytes, stats.freelistPages * stats.pageSize);
+        // 可回收 = 空闲页字节 + 已软删估算（方案 §5 新口径）；本用例场景无软删
+        // 数据，softDeletedBytes 恒为 0，等式退化为原口径。
+        assert.equal(stats.reclaimableBytes, stats.freelistPages * stats.pageSize + stats.softDeletedBytes);
 
         // 库是 WAL 模式：量主库文件前先把 -wal 内容全部落盘并清空，否则
         // 维护前的数据还全在 -wal 里，主库体积没有比较意义。
@@ -205,7 +207,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         assert.equal(outcome.kind, "failed", "事务内 VACUUM 必须 failed（SQLite 原生拒绝），不得静默成功");
     });
 
-    it("T-DM3 启动维护链路去重：同进程第二次 runStartupMaintenanceOnce 返回 null", async () => {
+    it("T-DM3 启动维护链路去重：同进程第二次 runStartupOnce 返回 null", async () => {
         // 去重标记是**模块级、进程级**的（不是连接级），与本文件其它用例的
         // 执行顺序解耦：用例内先跑一次让标记落位，再断言第二次短路。
         // T-DM1/T-DM2 走的是 `maintenance.runDatabaseMaintenance` 手动路径，
@@ -265,5 +267,138 @@ describe("数据库维护（infra/db-maintenance）", () => {
             )[0]!.freelist_count
         );
         assert.equal(freelistAfter, 0, "PRAGMA 直读复核：VACUUM 真跑了");
+    });
+
+    it("T-DM5 启动那一次维护链不清已软删数据：runStartupChain 后消息、blob、kkv、软删估算全部原样", async () => {
+        // 项目删除/复制整改 §4：删除只做标记，数据留到手动「数据清理」才真删，
+        // 启动链不得带上「清理已软删数据」步。runStartupOnce = runStartupChain
+        // 加进程级去重（T-DM3 已验），去重闩锁此时已被 T-DM3 置位——这里直接调
+        // 真执行体 runStartupChain，与闩锁解耦。
+        await conn.execute(
+            "INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('dm5-del', '软删项目', 1, 1, 1000)"
+        );
+        await conn.execute(
+            "INSERT INTO chat_session (id, project_id, created_at_ms, updated_at_ms) VALUES ('dm5-del-s1', 'dm5-del', 1, 1)"
+        );
+        await conn.execute(
+            "INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms) VALUES ('dm5-m1', 'dm5-del-s1', 1, 'user', 'dm5-content', 1)"
+        );
+        await conn.execute(
+            "INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES ('dm5-del-s1', 'rule_snapshot', 'full:/dm5.md', 'dm5-kkv-value')"
+        );
+        // 软删会话独占的 file_cache blob 与软删项目子树引用的 vfs blob 各一份。
+        await conn.execute(
+            "INSERT INTO session_file_cache_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm5-fc', 'zlib', x'00', 111)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES ('dm5-del-s1', 'full:/dm5-cache.md', 'hash-dm5-fc', 1)"
+        );
+        await conn.execute(
+            "INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm5-vfs', 'zlib', x'00', 44)"
+        );
+        await conn.execute(
+            "INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source) VALUES (900001, '/projects/dm5-del/sessions/dm5-del-s1/messages/0.md', 'active', 1, 'hash-dm5-vfs', 'system')"
+        );
+
+        const before = await maintenance.getStorageStats();
+        // 估算 = 消息正文(11) + 会话键值(13) + file_cache blob(111) + vfs blob(44)。
+        assert.equal(before.softDeletedBytes, 11 + 13 + 111 + 44);
+
+        await new DbMaintenance().runStartupChain();
+
+        // 数据全部原样：消息 / kkv / 两个 blob（含 entry、revision 引用行）都在。
+        const counts = await conn.query<{ n: number }>(
+            "SELECT (SELECT COUNT(*) FROM chat_message WHERE id = 'dm5-m1') AS n"
+        );
+        assert.equal(Number(counts[0]?.n ?? -1), 1, "消息行仍在");
+        const kkv = await conn.query<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id = 'dm5-del-s1'"
+        );
+        assert.equal(Number(kkv[0]?.n ?? -1), 1, "会话键值行仍在");
+        const blobs = await conn.query<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM session_file_cache_blob WHERE content_hash = 'hash-dm5-fc'"
+        );
+        assert.equal(Number(blobs[0]?.n ?? -1), 1, "file_cache blob 仍在（entry 引用未删，GC 不回收）");
+        const vfsBlobs = await conn.query<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM vfs_content_blob WHERE content_hash = 'hash-dm5-vfs'"
+        );
+        assert.equal(Number(vfsBlobs[0]?.n ?? -1), 1, "vfs blob 仍在（revision/entry 未删，触发器不回收）");
+        const after = await maintenance.getStorageStats();
+        assert.equal(after.softDeletedBytes, before.softDeletedBytes, "启动链后软删估算不变（数据未被清理）");
+    });
+
+    it("T-DM6 可回收体积包含已软删数据：软删范围独占的 blob 计入、存活范围共享的不计入", async () => {
+        // 口径见 resources/sql/mapper/db-maintenance.mapper.xml（softDeleted* 语句族）：blob 独占
+        // 判定照清理体删 blob 的同一口径（引用集 = entry/revision 全集，全部引用
+        // 行都落软删项目子树才算）；file_cache blob 照 file-cache-gc 的全表引用集。
+        const baseline = (await maintenance.getStorageStats()).softDeletedBytes;
+        await conn.execute(
+            "INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('dm6-del', '软删项目', 1, 1, 1000)"
+        );
+        await conn.execute(
+            "INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms) VALUES ('dm6-live', '存活项目', 1, 1)"
+        );
+        await conn.execute(
+            "INSERT INTO chat_session (id, project_id, created_at_ms, updated_at_ms) VALUES ('dm6-del-s1', 'dm6-del', 1, 1)"
+        );
+        await conn.execute(
+            "INSERT INTO chat_session (id, project_id, created_at_ms, updated_at_ms) VALUES ('dm6-live-s1', 'dm6-live', 1, 1)"
+        );
+        // 软删会话的消息（content + raw 两段都计入）与会话键值。
+        await conn.execute(
+            "INSERT INTO chat_message (id, session_id, seq, role, content_json, raw_json, created_at_ms) VALUES ('dm6-m1', 'dm6-del-s1', 1, 'user', 'dm6-content', 'dm6-raw', 1)"
+        );
+        await conn.execute(
+            "INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES ('dm6-del-s1', 'rule_snapshot', 'full:/dm6.md', 'dm6-kkv-value')"
+        );
+        // blob A 仅软删会话引用（计入）；blob B 软删+存活共享（不计入）；blob C 仅
+        // 存活会话引用（不计入）。
+        await conn.execute(
+            "INSERT INTO session_file_cache_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm6-a', 'zlib', x'00', 111)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm6-b', 'zlib', x'00', 222)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm6-c', 'zlib', x'00', 333)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES ('dm6-del-s1', 'full:/a.md', 'hash-dm6-a', 1)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES ('dm6-del-s1', 'full:/b.md', 'hash-dm6-b', 1)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES ('dm6-live-s1', 'full:/b-live.md', 'hash-dm6-b', 1)"
+        );
+        await conn.execute(
+            "INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES ('dm6-live-s1', 'full:/c.md', 'hash-dm6-c', 1)"
+        );
+        // vfs blob D 由软删项目子树的 revision 引用（计入）；blob E 由存活项目子树
+        // 的 revision 引用（不计入）。
+        await conn.execute(
+            "INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm6-d', 'zlib', x'00', 44)"
+        );
+        await conn.execute(
+            "INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-dm6-e', 'zlib', x'00', 55)"
+        );
+        await conn.execute(
+            "INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source) VALUES (900002, '/projects/dm6-del/sessions/dm6-del-s1/messages/0.md', 'active', 1, 'hash-dm6-d', 'system')"
+        );
+        await conn.execute(
+            "INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source) VALUES (900003, '/projects/dm6-live/sessions/dm6-live-s1/messages/0.md', 'active', 1, 'hash-dm6-e', 'system')"
+        );
+
+        const stats = await maintenance.getStorageStats();
+        // 计入 = 消息正文(11) + raw(7) + 会话键值(13) + blob A(111) + vfs blob D(44)；
+        // blob B/C 与 blob E 被独占判定排除。
+        assert.equal(stats.softDeletedBytes, baseline + 11 + 7 + 13 + 111 + 44);
+        // reclaimableBytes = 空闲页字节 + 已软删估算（口径见 port 注释）。
+        const fl = await conn.query<{ freelist_count: number }>("PRAGMA freelist_count");
+        const ps = await conn.query<{ page_size: number }>("PRAGMA page_size");
+        assert.equal(
+            stats.reclaimableBytes,
+            Number(fl[0]?.freelist_count ?? -1) * Number(ps[0]?.page_size ?? -1) + stats.softDeletedBytes
+        );
     });
 });

@@ -1,5 +1,7 @@
 /**
- * 数据库维护（数据清理）服务：存储统计 + 缓存 GC/checkpoint/VACUUM 维护链路。
+ * 数据库维护（数据清理）服务：存储统计 + 两条维护链路（启动链
+ * {@link DbMaintenance.runStartupChain} 不清已软删数据；手动完整链
+ * {@link DbMaintenance.runDatabaseMaintenance} 含「清理已软删数据」）。
  *
  * 各端后台搬运任务均已删除；历史库残留的失败兜底标记已无
  * 消费方，手动「数据清理」也不再顺带清标记（见
@@ -29,12 +31,14 @@ export class DbMaintenance implements DbMaintenanceService {
     }
 
     /**
-   * 顺序执行「技能注册表孤儿行清理 → 缓存 GC → 防御性 checkpoint → VACUUM」。
-   * VACUUM **必须事务外直调 conn**（SQLite 原生拒绝事务内
-   * VACUUM，包 transaction 反而制造误用面），也不得与其它语句组合进
-   * 批量执行——每步单独 await，出错即中止并透传错误。
+   * 启动维护链（项目删除/复制整改 §4 拆分）：顺序执行「技能注册表孤儿行清理
+   * → 缓存 GC → 防御性 checkpoint → VACUUM」，即拆分前手动链的步骤原样。
+   *
+   * 与 {@link DbMaintenance.runDatabaseMaintenance} 的差别只在**不含「清理已
+   * 软删数据」**——删除只做标记、数据留到用户手动点「数据清理」才真删，
+   * 启动链若带上清理步就把「重启不再自动清」打破了（方案 §4）。
    */
-    async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
+    async runStartupChain(): Promise<DatabaseMaintenanceResult> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
         await CoreInternal.get("skillRegisterGc").purgeOrphanRows();
@@ -66,13 +70,65 @@ export class DbMaintenance implements DbMaintenanceService {
     }
 
     /**
+   * 顺序执行完整数据清理链（手动「数据清理」）：「技能注册表孤儿行清理 →
+   * 清理已软删数据 → 缓存 GC → blob GC / 版本清理 / 检查点记录回收 →
+   * 防御性 checkpoint → VACUUM」。VACUUM **必须事务外直调 conn**（SQLite
+   * 原生拒绝事务内 VACUUM，包 transaction 反而制造误用面），也不得与其它
+   * 语句组合进批量执行——每步单独 await，出错即中止并透传错误。
+   */
+    async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
+        // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
+        //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
+        await CoreInternal.get("skillRegisterGc").purgeOrphanRows();
+
+        // 2. 清理已软删数据：软删标记过的项目与会话真删（PurgeDeletedSoft.runAll，
+        //    返回删掉的项目数——本链不消费返回值，失败项保留软删标记下次再清）。
+        await CoreInternal.get("purgeDeletedSoft").runAll();
+
+        // 3. before 采样：在「清理已软删数据」之后、其余清理步之前——软删数据
+        //    真删释放的页此时已挂 freelist，reclaimedBytes 才能把这笔产出计入
+        //    （口径见 port 注释）。
+        const before = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+
+        // 4. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
+        //    （语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，手动链直调
+        //    同一条）。
+        await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
+
+        // 5. 三个维护任务逐个 await（行 blobGc / versionCleanup /
+        //    checkpointRecordGc，项目删除/复制整改 §4 改直调行实例）：跑完再往
+        //    下走，删出来的页才赶得上同一次 VACUUM 归还文件系统。batchBudget
+        //    与调度器默认预算同值（只影响分批大小，不影响完成边界）。
+        await CoreInternal.get("blobGc").run();
+        await CoreInternal.get("versionCleanup").run({ batchBudget: 100 });
+        await CoreInternal.get("checkpointRecordGc").run();
+
+        // 6. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
+        //    VACUUM；双端默认 DELETE journal 下为 no-op（照双端
+        //    checkpoint*Database 备份先例）。
+        await this.repos.get(SqliteDbMaintenanceRepository).walCheckpointFull();
+
+        // 7. VACUUM：重建库文件，把 freelist 页归还文件系统。事务外
+        //    直调，不得包 transaction（见方法头注释）。
+        await this.repos.get(SqliteDbMaintenanceRepository).vacuum();
+
+        const after = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+
+        return {
+            before,
+            after,
+            reclaimedBytes: Math.max(0, before.reclaimableBytes - after.reclaimableBytes),
+        };
+    }
+
+    /**
    * 启动期收尾的维护链路（会话级去重版）。
    *
-   * 与 {@link DbMaintenanceService.runDatabaseMaintenance} 走同一条链路
-   * （缓存 GC → checkpoint → VACUUM），区别只在于**同一进程内只真跑一次**：
-   * 首个调用者执行并置标记，其余调用直接短路返回 null。标记在执行前置，
-   * 避免并发调用叠加出多次 VACUUM；VACUUM 失败也不回滚标记——失败不影响
-   * 正确性（数据已落好，页由后续手动「数据清理」或下次启动归还）。
+   * 走 {@link DbMaintenance.runStartupChain}（不含「清理已软删数据」的启动
+   * 链），区别只在于**同一进程内只真跑一次**：首个调用者执行并置标记，其余
+   * 调用直接短路返回 null。标记在执行前置，避免并发调用叠加出多次 VACUUM；
+   * VACUUM 失败也不回滚标记——失败不影响正确性（数据已落好，页由后续手动
+   * 「数据清理」或下次启动归还）。
    *
    * @returns 实际执行的维护结果；已跑过时返回 null（表示本进程跳过）。
    */
@@ -81,7 +137,7 @@ export class DbMaintenance implements DbMaintenanceService {
             return null;
         }
         startupMaintenanceBusy.set(true);
-        return await this.runDatabaseMaintenance();
+        return await this.runStartupChain();
     }
 }
 

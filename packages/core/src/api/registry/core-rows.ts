@@ -103,10 +103,13 @@ import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/trunc
 import { BackfillMissingRevision } from "@/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
 import { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 import { CompositeSecretStore, EnvSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
+import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
+import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
-import { SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
@@ -482,14 +485,21 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；conn 在各类内经取值
     // 属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（repos 内部行落地前的
     // 过渡口径，事务入口迁移六片统一改 this.repos）。
-    // 注：sksp 的 AesGcm / SkspNodeFactory 与五个维护任务类（BlobGcTask / CheckpointBackfillTask /
-    // CheckpointRecordGcTask / FileCacheGcTask / PurgeDeletedTask）不登记行——前者依赖 node:crypto
-    // （进 core-rows 会把 Node 内建拖进手机端 Metro 依赖闭包），后者由 bootstrap 装配点现造登记
-    // （VersionCleanupTask 同款）。
+    // 注：sksp 的 AesGcm / SkspNodeFactory 与 CheckpointBackfillTask / FileCacheGcTask 不登记行——
+    // 前者依赖 node:crypto（进 core-rows 会把 Node 内建拖进手机端 Metro 依赖闭包），后者由
+    // bootstrap 装配点现造登记。
     dbMaintenance: () => new DbMaintenance(),
     importDatabaseBackup: () => new ImportDatabaseBackup(),
     skillRegisterGc: () => new SkillRegisterGc(),
+    // 三个 GC 维护任务改登记行（项目删除/复制整改 §4）：手动清理链（db-maintenance 的
+    // runDatabaseMaintenance）逐个 await 本行的 run 同步执行；调度器登记与自动安排不变。
+    blobGc: () => new BlobGcTask(),
+    versionCleanup: () => new VersionCleanupTask(),
+    checkpointRecordGc: () => new CheckpointRecordGcTask(),
     sessionDataPurge: () => new SessionDataPurge(),
+    // 软删数据清理体改登记行（项目删除/复制整改 §4）：自动触发点全撤（删除/启动都不再自动清），
+    // 手动清理链（db-maintenance 的 runDatabaseMaintenance）经本行显式调 runAll。
+    purgeDeletedSoft: () => new PurgeDeletedSoft(),
     sessionWorkspaceInit: () => new SessionWorkspaceInit(),
     sessionWorkspacePush: () => new SessionWorkspacePush(),
 
@@ -498,7 +508,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 各类内经取值属性取（对象装配拍板②）。原「带数据参数现造不在本批」的几个 options 类
     //（VfsZipIoManager({testHook}) 等）与 CompactionOps 已随构造参数整改线登记；仍不登记的：
     // WorkplaceManager(rootPath)（工作区线）、sksp AesGcm / SkspNodeFactory（依赖 node:crypto，
-    // 进手机端 Metro 依赖闭包）、五个维护任务类（bootstrap 装配点现造）。
+    // 进手机端 Metro 依赖闭包）、CheckpointBackfillTask / FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
     providerModelManager: () => new ProviderModelManager(),
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),

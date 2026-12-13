@@ -49,7 +49,7 @@ export interface SessionRepository {
    * 全部在用会话的窄投影（id + projectId，不含软删行）。
    *
    * checkpoint-backfill 维护任务的会话枚举面：purge 队列成员（软删会话）不补点——
-   * 否则启动期先补点、purge-deleted 又清掉，幂等无害但白做。
+   * 这些会话等手动清理真删，补点白做。
    */
     listAlive(): Promise<ReadonlyArray<{ id: string; projectId: string }>>;
 

@@ -4,10 +4,10 @@ import {  describe, it  } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
+import {  FileCacheGcTask  } from "../../src/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -129,16 +129,18 @@ describe("file_cache 缓存 blob 延期 GC", () => {
         const sharedHash = await currentEntryHash(conn, s1.id, key);
         const soloHash = await currentEntryHash(conn, s3.id, key);
 
-        // 删独占 body 的 s3：delete 标记软删，purge-deleted 任务清引用后末尾安排 GC，独占 blob 应已被回收
+        // 删独占 body 的 s3：delete 标记软删，显式跑 purgeDeletedSoft 清引用，独占 blob 由 GC 回收
         unwrap(await ctx.sessions.delete([s3.id]));
-        await Maintenance.runOne(conn, "purge-deleted");
-        await Maintenance.runOne(conn, "file-cache-gc");
+        await purgeSoftDeleted();
+        // 直构任务跑 GC：SRC Maintenance 的登记表在夹具进程里没有任务（登记发生在
+        // bootstrap 的模块实例里），runOne 会落空拿不到任务。
+        await new FileCacheGcTask().run();
         assert.equal(await blobCountByHash(conn, soloHash!), 0);
 
         // 删共享 body 的 s1：s2 仍引用 shared blob，GC 不得误删，s2 命中不受影响
         unwrap(await ctx.sessions.delete([s1.id]));
-        await Maintenance.runOne(conn, "purge-deleted");
-        await Maintenance.runOne(conn, "file-cache-gc");
+        await purgeSoftDeleted();
+        await new FileCacheGcTask().run();
         assert.equal(await currentEntryHash(conn, s1.id, key), null);
         assert.equal(await blobCountByHash(conn, sharedHash!), 1);
         assert.equal(

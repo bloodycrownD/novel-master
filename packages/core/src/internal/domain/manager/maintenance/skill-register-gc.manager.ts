@@ -3,7 +3,7 @@
  *
  * skill_register 是纯开关表（无行 = 启用），目录里消失的技能的行会残留成
  * 孤儿行——agent 直删目录 / 直改目录名不经 SkillService，没有连带清理；
- * 项目删除另有 purge-deleted 事务内 removeScope 同步清，本步骤只兜底扫描。
+ * 项目删除只做软删标记，removeScope 随手动清理链的 purgeDeletedSoft 清，本步骤只兜底扫描。
  * 清两类行：技能目录里已没有对应名字的行、范围已不存在的行（项目已删/
  * 软删——无恢复通道，软删项目的行本就由 purge 接手）。只删行、绝不改任何
  * enabled；无孤儿零写入。挂 db-maintenance 的 runDatabaseMaintenance，

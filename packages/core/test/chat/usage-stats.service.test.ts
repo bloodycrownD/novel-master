@@ -16,7 +16,6 @@
  */
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
@@ -33,7 +32,7 @@ import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/i
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
@@ -1771,10 +1770,10 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(beforeSummary.totalTokens, 180);
         assert.equal(beforePage.total, 2);
 
-        // 物理硬删会话：delete 标记软删，purge 链清掉 chat_message 行；usage_record
+        // 物理硬删会话：delete 标记软删，显式跑的清理体清掉 chat_message 行；usage_record
         // 无外键无级联，删除链不碰它。
         unwrap(await ctx.sessions.delete([session.id]));
-        await Maintenance.runOne(ctx.conn, "purge-deleted");
+        await purgeSoftDeleted();
         const remaining = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?`,
             [session.id]

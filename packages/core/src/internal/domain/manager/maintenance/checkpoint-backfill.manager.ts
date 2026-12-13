@@ -3,7 +3,7 @@
  *
  * 来源：`createBackfillBaselineOps(...).createOperation()`（现状生产未注册，本次新挂）。
  * per-session 操作形态保留——任务体内枚举 `chat_session` 全部在用会话（软删不入队：
- * purge 队列成员不补点，否则启动期先补点、purge-deleted 又清掉），逐个复用
+ * 这些会话等手动清理真删，补点白做），逐个复用
  * decideShortCircuit / scanGap / writeGap（游标仍在 session KKV），batchBudget
  * 控制单次处理的会话数。每轮发送前补点（run-agent-turn）与导入链补点保持不变。
  *

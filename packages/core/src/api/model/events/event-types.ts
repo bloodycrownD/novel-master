@@ -18,6 +18,8 @@ export const EVENT_AGENT_STREAM_USAGE = "agent.stream.usage" as const;
 export const EVENT_AGENT_STEP_COMMITTED = "agent.step.committed" as const;
 /** 子 agent 会话创建：task 工具执行中即可点击进入子会话浏览。 */
 export const EVENT_SUBAGENT_CHILD_SESSION_CREATED = "subagent.child-session.created" as const;
+/** 项目已删除（软删标记成功后发布；数据留待手动清理，消费端据此清内存缓存）。 */
+export const EVENT_PROJECT_DELETED = "project.deleted" as const;
 
 export interface AgentRunStartedPayload {
     readonly sessionId: string;
@@ -95,4 +97,11 @@ export interface SubagentChildSessionCreatedPayload {
     readonly childSessionId: string;
     /** 子会话标题（来自 task 工具入参 description 或 prompt 前 40 字）；供 UI 按 title 匹配 pending tool_use。 */
     readonly title: string;
+}
+
+export interface ProjectDeletedPayload {
+    /** 本次标记删除的项目 id（去重后的入参清单）。 */
+    readonly projectIds: readonly string[];
+    /** 项目下全部会话 id（含子会话、含已软删行），供消费端逐个清内存缓存。 */
+    readonly sessionIds: readonly string[];
 }

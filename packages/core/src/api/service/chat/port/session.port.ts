@@ -32,7 +32,7 @@ export interface SessionService {
 
     /**
    * 批量软删除：事务内守卫（存在性 + 整树无 starting/running）通过后整树标记
-   * `deleted_at_ms`，数据清理由 maintenance 的 purge-deleted 任务后台完成。整批
+   * `deleted_at_ms`，数据留待用户手动点「数据清理」时经内部行 purgeDeletedSoft 真删。整批
    * 成功或整批失败；任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌
    * 的会话 id）。
    */

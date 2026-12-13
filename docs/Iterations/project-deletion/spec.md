@@ -1,215 +1,154 @@
 # 项目删除/复制整改方案
 
-分支基于 novel-master-version2-update，在独立工作区做。方案通过后直接实现。以 deleteByIds 为例给出核心代码，create / copy 同形态。
+分支基于 novel-master-version2-update，在独立工作区做。方案通过后直接实现。
 
-本方案定稿之后核心包的工厂目录已被登记表取代（`@novel-master/core/registry`）。文中「工厂在装配处构造」一律读作「登记表的行体里构造」，行体写法见「2. 核心包项目链 · 装配」。
+本版按 2026-12-13 之后的现行规矩重写：类不收构造参数、事务入口只留 `execute`、事务回调返回结果分支不抛错、只有被别处复用的事务体才抽成带 `@Transactional` 的方法。原第 1 节「事务入口」和「其余 27 个文件不动」已经在前几轮做完，本版删掉。文中每处现状都对过代码。
 
-## 1. 事务入口：RepositoryManager（类）
+## 1. 目标
 
-全应用一个实例，启动装配时用连接构造，注入给管理器。连接只有它认识。依赖只在构造函数出现，任何方法都不把 repos 当参数传。
+- 删项目只做标记，数据留到用户手动点「数据清理」才真删；重启不再自动清。
+- 复制防重收进核心包，手机端的复制锁、删除流程、清缓存编排整个删掉。
+- 手机端收到「项目已删除」事件后清内存缓存。
+- 「可回收体积」把已软删的数据算进去。
+- 改名：`get` → `getById`，`delete` / `markDeleted` / `deleteMany` → `deleteByIds`。
 
-```ts
-// packages/core/src/internal/infra/tdbc/ports/repository-manager.port.ts
-type RepositoryConstructor = new (conn: TdbcConnection) => unknown;
+## 2. 名字表
 
-/** 事务内取件口。只有 get，没有 execute，回调里想再开一层事务在类型上写不出来。 */
-export interface TxRepositories {
-    get<C extends RepositoryConstructor>(ctor: C): InstanceType<C>;
-}
-
-export interface RepositoryManagerPort extends TxRepositories {
-    execute<T>(fn: (repos: TxRepositories) => Promise<T>): Promise<T>;
-    /** 开事务 + 把成败收进结果。 */
-    executeForResult<T>(fn: (repos: TxRepositories) => Promise<T>): Promise<Result<T, AppError>>;
-}
-```
-
-```ts
-// packages/core/src/internal/infra/tdbc/logic/repository-manager.ts
-export class RepositoryManager implements RepositoryManagerPort {
-    constructor(private readonly conn: TdbcConnection) {}
-
-    private readonly outside: TxRepositories = this.scopedTo(this.conn);
-
-    get<C extends RepositoryConstructor>(ctor: C): InstanceType<C> {
-        return this.outside.get(ctor);
-    }
-
-    execute<T>(fn: (repos: TxRepositories) => Promise<T>): Promise<T> {
-        return this.conn.transaction(tx => fn(this.scopedTo(tx)));
-    }
-
-    async executeForResult<T>(fn: (repos: TxRepositories) => Promise<T>): Promise<Result<T, AppError>> {
-        try {
-            return Result.ok(await this.execute(fn));
-        } catch (cause) {
-            return Result.err(toBoundaryError(cause));   // 现有 runForResult 里的收口逻辑原样搬来
-        }
-    }
-
-    /** 两处调用：构造时给事务外连接造一套，execute 时给事务视图造一套。 */
-    private scopedTo(owner: TdbcConnection): TxRepositories {
-        const made = new Map<RepositoryConstructor, unknown>();
-        return {
-            get: ctor => {
-                let repo = made.get(ctor);
-                if (repo === undefined) {
-                    repo = new ctor(owner);
-                    made.set(ctor, repo);
-                }
-                return repo as never;
-            },
-        };
-    }
-}
-```
-
-约定：
-
-- 事务外的 get 按类懒造并缓存，全应用共用；事务内的 get 每次进回调现造，只活到回调结束。
-- 事务体直接写在回调里，不抽成接收取件口的私有方法。
-- 本期只迁项目链。核心包其余约 27 个文件里的「事务内 new XxxRepository(tx)」不动，列为欠账，加只许减不许增的守卫账本。
-- 构造参数不是连接的仓储不走这个入口，照旧。
-- 回调里误用 `this.deps.repos.get`（外面的）类型上拦不住，靠守卫测试拦：迁移过的管理器文件里，事务回调内不许出现 `this.deps.repos.get`、`new XxxRepository(`、`.execute(`。
-
-## 2. 核心包项目链
-
-管理器是「类 + 构造注入」，与现有 `DefaultMessageManager` 同形态。
-
-```ts
-// packages/core/src/internal/domain/manager/chat/project-lifecycle.manager.ts
-export interface ProjectLifecycleManagerDeps {
-    repos: RepositoryManagerPort;
-    eventBus: SimpleEventBus;
-}
-
-export class ProjectLifecycleManager {
-    constructor(private readonly deps: ProjectLifecycleManagerDeps) {}
-
-    async deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>> {
-        const unique = [...new Set(ids)];
-        if (unique.length === 0) return Result.ok(undefined);
-
-        let sessionIds: readonly string[] = [];
-        const marked = await this.deps.repos.executeForResult(async tx => {
-            const projects = tx.get(SqliteProjectRepository);
-            const sessions = tx.get(SqliteSessionRepository);
-            const runStates = tx.get(SqliteSessionRunStateRepository);
-
-            if (await projects.countAlive(unique) !== unique.length) {
-                throw new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${unique.join(",")}`, kind: "project", id: unique.join(",") });
-            }
-            for (const id of unique) {
-                if (await runStates.countActiveByProject(id) > 0) {
-                    throw new AppError("PROJECT_BUSY", { detail: `project busy: ${id}`, id });
-                }
-            }
-            await projects.markDeleted(unique, Date.now());
-
-            const evicted: string[] = [];
-            for (const id of unique) {
-                await runStates.deleteByProject(id);
-                const queue = await sessions.listAllByProject(id);
-                for (let i = 0; i < queue.length; i++) {
-                    evicted.push(queue[i].id);
-                    queue.push(...await sessions.listAllByParentSession(queue[i].id));
-                }
-            }
-            sessionIds = evicted;
-        });
-
-        if (!marked.ok) return marked;
-        this.deps.eventBus.publish(EVENT_PROJECT_DELETED, { projectIds: unique, sessionIds });
-        return marked;
-    }
-}
-```
-
-```ts
-// packages/core/src/api/service/chat/impl/project.service.ts
-export class DefaultProjectService implements ProjectService {
-    constructor(private readonly deps: { repos: RepositoryManagerPort; lifecycle: ProjectLifecycleManager }) {}
-
-    list() { return this.deps.repos.get(SqliteProjectRepository).list(); }
-
-    deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>> {
-        return this.deps.lifecycle.deleteByIds(ids);
-    }
-
-    copy(id: string): Promise<Result<ChatProject, AppError>> {
-        return this.deps.lifecycle.copy(id);
-    }
-}
-```
-
-### 装配（按登记表）
-
-| 名字 | 去处 | 说明 |
+| 名字 | 位置 | 说明 |
 | --- | --- | --- |
-| 登记表行 `repos` | `api/registry/core-rows.ts`，类型进 `CoreInternalRows` | 行体 `() => new RepositoryManager(get("conn"))`，应用取不到 |
-| 项目行 | 同文件 | 行体里 `new ProjectLifecycleManager({ repos: get("repos"), eventBus: get("eventBus") })`，再交给 `DefaultProjectService` |
+| `ProjectManager.deleteByIds(ids): Promise<Result<void, AppError>>` | `internal/domain/manager/chat/project-manager.manager.ts` | 取代 `remove` |
+| `ProjectManager.getById(id)` | 同上 | 取代 `get` |
+| `ProjectService.getById` / `ProjectService.deleteByIds` | `api/service/chat/port/project.port.ts` | 端口改名，服务一行转调 |
+| 错误码 `PROJECT_BUSY_COPYING`，编号 `106008` | `api/common/errors/error-codes.ts` | 106 段现有到 106007 |
+| `EVENT_PROJECT_DELETED = "project.deleted"` | `api/model/events/event-types.ts` | 新事件 |
+| `ProjectDeletedPayload { projectIds; sessionIds }` | 同上 | 负载 |
+| `EventPayloadMap` | `api/model/events/event-payload-map.ts`（新建） | 事件名到负载类型，只登记新事件，老事件不动 |
+| `SimpleEventBus.subscribe<K extends keyof EventPayloadMap>(eventType: K, handler)` | `api/common/events.ts` | 加一个带类型的重载，原重载保留 |
+| `PurgeDeletedSoft.runAll(): Promise<number>` | `internal/domain/manager/maintenance/purge-deleted.manager.ts`，内部行 `purgeDeletedSoft` | 取代 `PurgeDeletedTask` |
+| 内部行 `blobGc`、`versionCleanup`、`checkpointRecordGc` | `api/registry/core-rows.ts` | 三个维护任务登记成行，手动清理链直接调用 |
+| `MaintenanceRunContext` 去掉 `conn` | `internal/infra/task-scheduler/maintenance-registry.ts` | 没有任务在用；`runAllAtStartup`、`runOne` 不再收连接 |
+| `SqliteDbMaintenanceRepository.readSoftDeletedBytes()` | `internal/domain/repo/db-maintenance` | 见 §5 |
+| `StorageStats.softDeletedBytes` | `internal/infra/db-maintenance/db-maintenance.port.ts` | 新字段 |
+| 手机端 `ProjectPort.getById` / `ProjectPort.deleteByIds` | `apps/mobile/src/lib/repository/project/port/project.port.ts` | `get` / `markDeleted` 改名 |
+| 手机端 `ProjectsService.getById` / `ProjectsService.deleteByIds` | `apps/mobile/src/lib/service/projects/port/projects.port.ts` | `get` / `deleteMany` 改名 |
 
-其余改动：
+## 3. 核心包项目链
 
-- 端口 `ProjectService`：`get` 改 `getById`，`delete` 改 `deleteByIds`。
-- create / copy 的事务体按同形态搬进管理器，逻辑逐字保留；删掉删除后的 `Maintenance.schedule(conn, "purge-deleted")`。
-- 复制防重进核心包：管理器内一个进程级「复制中」集合，同一项目在途时返回新错误码 `PROJECT_BUSY_COPYING`。
+`ProjectManager` 已存在（登记为内部行 `projectManager`，构造函数为空，依赖经取值属性 `repos` 取）。现有的三个事务内方法 `createInTransaction`、`deleteInTransaction`、`copyInTransaction` 在这个类之外没有任何调用方，所以不保留「事务内方法」这一层：事务体直接写在 `execute` 的回调里，`@Transactional` 标注和方法上的事务取件口参数一并去掉。
 
-### 事件
-
-沿用现有 `SimpleEventBus`（按事件名查表分发，低频事件不影响流式事件的发送成本）。三处改动：
+**删除。** 回调里校验、标记、清运行状态、收集会话 id；失败直接返回分支；提交成功后才发事件；不再安排后台清理任务。
 
 ```ts
-// 新建 packages/core/src/api/model/events/project-events.ts
-export const EVENT_PROJECT_DELETED = "project.deleted" as const;
+private get eventBus() { return CoreInternal.get("eventBus"); }
 
-export interface ProjectDeletedPayload {
-    readonly projectIds: readonly string[];
-    /** 被删项目下全部会话（含子会话），供订阅方清内存缓存。 */
-    readonly sessionIds: readonly string[];
+async deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return Result.ok(undefined);
+    const marked = await this.repos.execute(async (tx) => {
+        const projects = tx.get(SqliteProjectRepository);
+        const sessions = tx.get(SqliteSessionRepository);
+        const runStates = tx.get(SqliteSessionRunStateRepository);
+
+        if (await projects.countAlive(unique) !== unique.length) {
+            return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${unique.join(",")}`, kind: "project", id: unique.join(",") }) };
+        }
+        for (const id of unique) {
+            if (await runStates.countActiveByProject(id) > 0) return { kind: "failed", error: new AppError("PROJECT_BUSY") };
+        }
+        await projects.markDeleted(unique, Date.now());
+
+        const sessionIds: string[] = [];
+        for (const id of unique) {
+            // 留着 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
+            await runStates.deleteByProject(id);
+            // 一次查出该项目下全部会话（含子会话、含已软删行）。
+            sessionIds.push(...(await sessions.listAllByProject(id)).map((session) => session.id));
+        }
+        return { kind: "completed", value: sessionIds };
+    });
+    if (marked.kind !== "completed") return Outcome.toResult(marked);
+    this.eventBus.publish(EVENT_PROJECT_DELETED, { projectIds: unique, sessionIds: marked.value });
+    return Result.ok(undefined);
 }
 ```
 
-```ts
-// api/model/events/event-payload-map.ts：事件名 → 负载类型的对照表
-export interface EventPayloadMap {
-    readonly [EVENT_PROJECT_DELETED]: ProjectDeletedPayload;
-    // 老事件不动，以后迁一个登记一个
-}
-
-// SimpleEventBus 加一个重载，登记过的事件名与负载绑定，写错类型编译不过
-subscribe<K extends keyof EventPayloadMap>(eventType: K, handler: (payload: EventPayloadMap[K]) => void): EventSubscription;
-```
-
-事件在事务提交成功后才发。
-
-## 3. 清理时机：只标记，手动清理才真删
-
-- 删两个自动触发点：项目删除后安排、会话删除后安排（`session.manager.ts` 一行，会话流程其余不动）。
-- `purge-deleted` 从维护任务清单和启动全跑清单里拿掉；清理体保留为普通管理器 `PurgeDeleted.runAll(repos, onProgress)`，清理逻辑不改。
-- 手动清理链改为：技能注册表孤儿行 → 清理已软删数据 → blob 回收 → 缓存回收 → 版本清理、检查点记录回收（原来延后跑，现在同一次同步跑完）→ WAL 并回 → VACUUM。
-- 已知并接受：已软删数据随备份导出和云同步推送走，直到点了数据清理。
-
-## 4. 「可回收体积」重算
-
-可回收 = 空闲页字节 + 已软删数据估算字节。估算用 SQL 聚合，范围是已软删项目下的全部会话：消息正文与内容、软删范围独占的 vfs_content_blob.byte_len、文件缓存、会话键值。`StorageStats` 加 `softDeletedBytes` 并入 `reclaimableBytes`，两端界面不改。注释写明这是不含页开销的下界估算。
-
-## 5. 手机端
+**复制防重。** 管理器里一个「复制中」集合；同一项目在途时返回 `PROJECT_BUSY_COPYING`；事务结束（成败都算）后移出。原来的 `copyInTransaction` 事务体逐字内联进回调。
 
 ```ts
-export class ProjectsService implements ProjectsPort {
-    constructor(private readonly deps: { projectRepo: ProjectPort }) {}
-    list()            { return this.deps.projectRepo.list(); }
-    getById(id)       { return this.deps.projectRepo.getById(id); }
-    create(name)      { return this.deps.projectRepo.create(name); }
-    rename(id, name)  { return this.deps.projectRepo.rename(id, name); }
-    deleteByIds(ids)  { return this.deps.projectRepo.deleteByIds(ids); }
-    copy(id)          { return this.deps.projectRepo.copy(id); }
+private readonly copyingIds = new Set<string>();
+
+async copy(id: string): Promise<Result<ChatProject, AppError>> {
+    if (this.copyingIds.has(id)) return Result.err(new AppError("PROJECT_BUSY_COPYING", { id }));
+    this.copyingIds.add(id);
+    try {
+        // 原有的存在性校验与 agent config 读取逐字保留
+        return Outcome.toResult(await this.repos.execute(async (tx) => {
+            // 原 copyInTransaction 的函数体逐字搬到这里
+        }));
+    } finally {
+        this.copyingIds.delete(id);
+    }
 }
-// registry：chatProjects: get => new ProjectsService({ projectRepo: get('projectRepo') })
 ```
 
-监听事件清缓存，写在 `SessionStreamUnitManager` 构造函数里（现有 9 个订阅之后），dispose 统一退订：
+**失败不抛错。** 搬进回调的代码里，原来的抛错都改成返回失败分支：域错误（`CHAT_NOT_FOUND`、`PROJECT_BUSY`）原样交还，仓储返回的其它失败包成 `INFRA_UNEXPECTED_ERROR`。写法照 `revision-aware.manager.ts` 里的 `notFoundOrInfra`。现有的 `nm-throw` 标记随抛错一起删。`ensureProjectDirs` 是建项目和复制共用的，保留为模块级函数，改成返回 `Result`，由两个调用点把失败写成分支。
+
+**改名与清理。** `get` 改 `getById`，`remove` 改 `deleteByIds`；字段 `deletingIds` 没有消费方，删掉。
+
+## 4. 清理时机
+
+要删的自动触发点：
+
+| 位置 | 现状 | 改成 |
+| --- | --- | --- |
+| `project-manager.manager.ts` 删除成功后 | 安排 `purge-deleted` | 随删除体重写一起删掉 |
+| `chat/session.manager.ts:241` 会话删除成功后 | 安排 `purge-deleted` | 删这一行，会话流程其余不动 |
+| `internal/bootstrap/novel-master-bootstrap.ts:341` 启动段 | 装配 `PurgeDeletedTask` 并随启动全跑 | 从装配清单里拿掉；启动全跑的调用不再传连接 |
+| `MaintenanceTaskId` | 含 `"purge-deleted"` | 去掉 |
+| `api/registry/core-rows.ts:486` 的注释 | 提到 `PurgeDeletedTask` | 只改注释 |
+| `apps/mobile/src/lib/manager/startup-cleanup.manager.ts` | 只有注释提到 | 只改注释 |
+| `apps/desktop/src/main/runtime/desktop-runtime-singleton.ts:193` | 只有注释提到 | 只改注释 |
+
+**清理体。** `PurgeDeletedTask` 类删掉。清理逻辑不动，收成 `PurgeDeletedSoft.runAll(): Promise<number>`，返回删掉的项目数，登记为内部行 `purgeDeletedSoft`。里面两处靠抛错把失败冒给任务循环的写法改成返回失败分支，失败的项目保留软删标记等下次清理，行为不变。`purgeProject` 现在把取件口当参数传，改成类的私有方法后自然消失。`SessionDataPurge` 是会话复制的公共清理体，不动。
+
+**手动清理链**（`db-maintenance.manager.ts` 的 `runDatabaseMaintenance`）改为：
+
+技能注册表孤儿行 → 清理已软删数据 → 缓存回收 → blob 回收 → 版本清理、检查点记录回收 → WAL 并回 → VACUUM
+
+其中「blob 回收、版本清理、检查点记录回收」是现有的三个维护任务。它们各自都从内部行 `repos` 取仓储，执行上下文里的连接参数没有任何任务在用，只是调度器一路往下传。所以做两件事就能直接同步调用：`MaintenanceRunContext` 去掉 `conn` 字段，`Maintenance.runAllAtStartup` 和 `runOne` 跟着不再收连接；三个任务类登记为内部行 `blobGc`、`versionCleanup`、`checkpointRecordGc`。手动清理链里逐个 `await` 它们的 `run`，跑完再往下走，这样删出来的页能在同一次 VACUUM 里还给文件系统。
+
+`reclaimedBytes` 的两次采样挪到「清理已软删数据」之后、缓存回收之前，口径见 port 注释。
+
+**启动那一次维护链要拆开。** 现在 `runStartupOnce` 直接调 `runDatabaseMaintenance`。照上面改之后，启动时就会把已软删的数据真删掉，违反「重启不再自动清」。所以拆成两段：
+
+- `runStartupChain()`：技能注册表孤儿行 → 缓存回收 → WAL 并回 → VACUUM（也就是现在的链，原样）。
+- `runDatabaseMaintenance()`：完整链（上面那条）。`runStartupOnce` 改成调 `runStartupChain`。
+
+已知并接受：已软删数据随备份导出和云同步推送走，直到点了数据清理。
+
+## 5. 「可回收体积」重算
+
+可回收 = 空闲页字节 + 已软删数据估算字节。
+
+`SqliteDbMaintenanceRepository` 加读方法 `readSoftDeletedBytes(): Promise<number>`，用 SQL 聚合，范围是已软删项目下的全部会话：消息正文与内容、软删范围独占的 `vfs_content_blob.byte_len`、文件缓存、会话键值。「软删范围独占」的 blob 判定照 `purge-deleted` 清理 blob 时的同一口径，不另起一套。
+
+`readStorageStats` 的 `reclaimableBytes` 改成两项之和，并多返回一个 `softDeletedBytes`。两端界面不改。注释写明这是不含页开销的下界估算。
+
+## 6. 手机端
+
+| 文件 | 现状 | 改成 |
+| --- | --- | --- |
+| `lib/manager/project-lifecycle.manager.ts` | 删除中锁 + 清缓存编排（逐层展开子会话） | 整个删除 |
+| `lib/model/projects/project-ops.ts` | `ProjectCopyOutcome`、转出的 `ProjectDeleteVerdict`、`ProjectEvictContext` | 整个删除 |
+| `lib/service/service-set.port.ts:168` 与 `lib/service/registry.ts:161` | `projectLifecycleManager` 行 | 删除这一行 |
+| `lib/service/projects/port/projects.port.ts` | `get`、`deleteMany` 返回裁决、`copy` 返回 `'copied' \| 'ignored'`、`copyingProjectIds` | `getById`、`deleteByIds` 返回 `Result<void, AppError>`、`copy` 返回 `Result<ChatProject, AppError>`，删 `copyingProjectIds` |
+| `lib/service/projects/impl/projects.service.ts` | 取 `projectRepo`、`projects`、`projectLifecycleManager` 三行，自带 `evictCtx`、`copyLocks` | 六个方法全部一行转给 `projectRepo`，其余删除 |
+| `lib/repository/project/port/project.port.ts` 与实现 | `get`、`markDeleted`、`listSessions`、`listChildSessions` | 前两个改名；后两个只有被删的管理器在用，删除 |
+| `lib/service/registry.ts` 的 `projects` 行 | 只被项目服务用来读单个项目 | 改完后核消费方，没有就删 |
+| `lib/service/chat/impl/session-stream-unit-manager.service.ts` | 构造段里 9 个订阅 | 之后加一个订阅（见下），dispose 统一退订 |
+| `lib/hooks/chat/useChatTabScope.ts:564`、`:581` | 复制失败一律提示；删除按裁决分支 | 复制失败且是 `PROJECT_BUSY_COPYING` 时静默返回 false；删除失败且是 `PROJECT_BUSY` 提示忙，其余提示删除失败；`ignored` 分支删除 |
+| `lib/hooks/projects/use-project-drawer.ts:71`、`:145` | 两处读 `copyingProjectIds()` 并入本地状态 | 删这两处，复制中状态只留本地 state |
+| `lib/manager/startup-cleanup.manager.ts` | 只有注释提到 | 只改注释 |
 
 ```ts
 this.subscriptions.push(bus.subscribe(EVENT_PROJECT_DELETED, ({ projectIds, sessionIds }) => {
@@ -221,33 +160,30 @@ this.subscriptions.push(bus.subscribe(EVENT_PROJECT_DELETED, ({ projectIds, sess
 }));
 ```
 
-- 删除文件 `lib/manager/project-lifecycle.manager.ts`；`copyingProjectIds`、四分支裁决类型、`ProjectEvictContext` 删除。
-- 手机端仓储端口：`get` 改 `getById`，`markDeleted` 改 `deleteByIds`，删掉只为清缓存服务的 `listSessions` / `listChildSessions`。
-- `useChatTabScope`：删除失败且是 `PROJECT_BUSY` 提示忙，其余提示删除失败；复制遇到 `PROJECT_BUSY_COPYING` 静默；保留 `Services.get('chatProjects')` 字样。
-- `use-project-drawer`：复制中状态只留本地 state，删掉两处 `copyingProjectIds()` 调用和合并视图。
-- `session-stream-unit-manager.service.ts` 一处 `projects.get` 跟改名。
+## 7. 桌面端
 
-## 6. 桌面端
+`main/ipc/handlers/projects.ts:69` 的删除调用改成 `rt.projects.deleteByIds([req.id])`。桌面端没有读单个项目的调用，也没有复制锁和清缓存编排，其余不动。
 
-跟随改名：`handlers/projects.ts` 调 `rt.projects.deleteByIds([req.id])`。
+## 8. 测试与守卫
 
-## 7. 测试与守卫
+- 核心包测试：删除后数据仍在 → 跑清理 → 没了，VACUUM 后体积下降；事件在提交后才发、失败不发、负载含子会话；复制中再复制返回 `PROJECT_BUSY_COPYING`，失败后锁解除；改名的现有用例跟着改名字；测试夹具里「删并清理」的辅助改成显式跑清理。
+- 启动链测试：启动后已软删的数据仍在。
+- 手机端：涉及项目删除、复制、侧边栏的测试改替身和断言，期望值只按第 10 节声明的调整。
+- 守卫：现有的 `manager-transaction-form`、`manager-no-connection`、`constructor-form` 不动，它们会自动覆盖本次改动。
+- 验证：核心包清空重建、其余包构建、各项门禁、三端类型检查、三端全量测试顺序跑，全绿后合并进 novel-master-version2-update，不推送。
 
-- 核心包：`RepositoryManager` 测试（同事务提交/回滚、`executeForResult` 收口、回调里不可再 execute）；清理与手动链测试改为「删除后数据仍在 → 跑清理 → 没了，VACUUM 后体积下降」；事件测试（提交后才发、失败不发、负载含子会话）；测试夹具 deleteAndPurge 改为显式跑清理。
-- 守卫：事务内临时新建仓储的欠账账本（只许减不许增）。
-- 手机端 9 个测试文件跟着改替身和断言，期望值只按「9. 会发生的行为变化」声明的调整。
-- 验证：清空重建核心包并确认产物无路径别名残留，三端全量测试顺序跑，类型检查、风格门禁相对主线零新增、抛错审计、立即函数、网页层构建、打包冒烟。全绿后合并进 novel-master-version2-update，不推送，等负责人过目。
-
-## 8. 本期不做
+## 9. 本期不做
 
 - 会话的删除、复制流程改造（只动那一行自动触发点）。
-- 核心包其余 27 个文件迁到 `RepositoryManager`。
 - 手机端会话侧同款的复制锁。
 - 「找回已删除」入口。
 - 老事件登记进对照表。
 
-## 9. 会发生的行为变化
+## 10. 会发生的行为变化
 
 - 删除后数据留到手动清理，重启不再自动清。
-- 手机端重复删除同一项目，从静默变成提示「删除失败」（手机端的删除中锁随管理器删除）。
-- 手机端项目读取 `getById` 改走手机端仓储。
+- 存储页的「可回收」数字在删过项目后会变大，点数据清理后才降下去。
+- 手机端同一项目正在删除时再删一次，从静默忽略变成核心包返回「项目不存在或已删除」，界面提示删除失败。
+- 手机端同一项目复制进行中再点复制，界面仍然是静默，只是拦截点从手机端服务换成了核心包。
+- 手机端读单个项目，从直接取核心包的项目服务行，改成经手机端仓储。
+- 手机端清缓存的时机，从「标记成功后自己再查一遍会话」，变成「收到核心包事件时」；事件是同步发的，时机一样。

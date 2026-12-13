@@ -12,8 +12,18 @@ import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenanc
  * 全部经内部行 repos 取本仓储调用；三条语句均不得包事务。
  */
 export interface DbMaintenanceRepository {
-    /** 采样当前存储统计（三条无参 PRAGMA 直读）。 */
+    /** 采样当前存储统计（三条无参 PRAGMA 直读 + readSoftDeletedBytes 聚合）。 */
     readStorageStats(): Promise<StorageStats>;
+
+    /**
+   * 已软删数据的估算字节（SQL 聚合，无写入副作用）。
+   *
+   * 范围 = 已软删项目（`chat_project.deleted_at_ms IS NOT NULL`）下的全部
+   * 会话：消息正文与内容、软删范围独占的 `vfs_content_blob.byte_len`、
+   * 文件缓存、会话键值。各项均为**不含页与索引开销的下界估算**——行内容
+   * 按 SQL `LENGTH` 直加（TEXT 列得字符数），blob 按压缩侧 `byte_len` 计。
+   */
+    readSoftDeletedBytes(): Promise<number>;
 
     /** 防御性 WAL checkpoint：WAL 模式把 -wal 并回主文件，DELETE journal 下 no-op。 */
     walCheckpointFull(): Promise<void>;

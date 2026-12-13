@@ -19,7 +19,6 @@ import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
 import { SessionDefaultTitle } from "@/internal/domain/component/chat/session-default-title.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -190,7 +189,7 @@ export class DefaultSessionManager {
 
     /**
    * 批量软删除：事务内守卫（存在性 + 整树无生成中）通过后整树标记，
-   * 数据清理由 maintenance 的 purge-deleted 任务后台完成。
+   * 数据留到手动「数据清理」才清（项目删除/复制整改 §4：不再自动安排清理任务）。
    *
    * 整批成功或整批失败：任一 id 不存在 / 已标记，或树内任一会话仍处于
    * starting/running，整个事务回滚，一个会话都不标记。
@@ -236,9 +235,6 @@ export class DefaultSessionManager {
             for (const id of treeIds) await runStates.deleteBySession(id);
             return { kind: "completed", value: undefined };
         }));
-        // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
-        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）。
-        if (marked.ok) Maintenance.schedule("purge-deleted");
         return marked;
     }
 

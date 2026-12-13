@@ -52,7 +52,6 @@ import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manage
 import { CheckpointBackfillTask } from "@/internal/domain/manager/maintenance/checkpoint-backfill.manager.js";
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
-import { PurgeDeletedTask } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
@@ -338,23 +337,23 @@ export const NovelMasterBootstrap = {
             log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error });
         }
 
-        // 启动维护段：显式装配六个内置任务（驱动注册之后、任何
+        // 启动维护段：显式装配五个内置任务（驱动注册之后、任何
         // Maintenance.schedule / runAllAtStartup 之前，重复调用幂等），再挂
-        // Maintenance.runAllAtStartup——六个内置任务（version-cleanup / blob-gc /
-        // file-cache-gc / checkpoint-record-gc / checkpoint-backfill / purge-deleted）
+        // Maintenance.runAllAtStartup——五个内置任务（version-cleanup / blob-gc /
+        // file-cache-gc / checkpoint-record-gc / checkpoint-backfill）
         // 各执行一次，承接上次运行途中被中断的工作；单任务失败只记日志不阻断启动，
-        // 任务全部幂等，下次启动重试。purge-deleted 的两端启动触发点（desktop
-        // connection / mobile startup-cleanup）由本段承接，不再各自显式调用。
+        // 任务全部幂等，下次启动重试。purge-deleted 已退役（项目删除/复制整改 §4：
+        // 重启不再自动清，软删数据由手动清理链经内部行 purgeDeletedSoft 显式清）。
         try {
-            // 就地装配六个内置任务（幂等）：已登记的任务跳过，重复启动不重复注册。
+            // 就地装配五个内置任务（幂等）：已登记的任务跳过，重复启动不重复注册。
             // 任务 id 与保留上限的现读都在任务实例上（id 是实例属性；version-cleanup
             // 的「读偏好 + parse」口径已内联进任务类内 run，对象装配拍板②）。
             const registered = new Set(Maintenance.registeredIds());
-            for (const Task of [BlobGcTask, FileCacheGcTask, CheckpointRecordGcTask, CheckpointBackfillTask, PurgeDeletedTask, VersionCleanupTask]) {
+            for (const Task of [BlobGcTask, FileCacheGcTask, CheckpointRecordGcTask, CheckpointBackfillTask, VersionCleanupTask]) {
                 const task = new Task();
                 if (!registered.has(task.id)) Maintenance.register(task);
             }
-            await Maintenance.runAllAtStartup(conn);
+            await Maintenance.runAllAtStartup();
         } catch (error) {
             log.warn("启动维护任务执行失败（不阻断启动，下次启动重试）", { error });
         }

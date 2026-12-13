@@ -67,10 +67,13 @@ import type { RollbackTargetTree } from "@/internal/domain/manager/message-check
 import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import type { BackfillMissingRevision } from "@/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
 import type { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
+import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
+import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
-import type { SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import type { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import type { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import type { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import type { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
@@ -352,8 +355,16 @@ export interface CoreInternalRows {
     readonly importDatabaseBackup: ImportDatabaseBackup;
     /** 技能注册表孤儿行清理（原 SkillRegisterGc 对象字面量补成类；dbMaintenance 行的手动链调用）。 */
     readonly skillRegisterGc: SkillRegisterGc;
-    /** 会话数据公共五步清（原 SessionDataPurge 对象字面量补成类；purge-deleted 任务与 chat 复制链共用）。 */
+    /** blob 回收任务（blob-gc；项目删除/复制整改 §4 由 bootstrap 装配点现造改登记行，手动清理链逐个调 run）。 */
+    readonly blobGc: BlobGcTask;
+    /** 版本清理任务（version-cleanup；同 blobGc 口径改登记行）。 */
+    readonly versionCleanup: VersionCleanupTask;
+    /** 检查点记录回收任务（checkpoint-record-gc；同 blobGc 口径改登记行）。 */
+    readonly checkpointRecordGc: CheckpointRecordGcTask;
+    /** 会话数据公共五步清（原 SessionDataPurge 对象字面量补成类；purgeDeletedSoft 与 chat 复制链共用）。 */
     readonly sessionDataPurge: SessionDataPurge;
+    /** 软删数据清理体（原 PurgeDeletedTask 退役改登记行，项目删除/复制整改 §4：自动触发点全撤，手动清理链经本行显式调 runAll）。 */
+    readonly purgeDeletedSoft: PurgeDeletedSoft;
     /** 会话工作区从 project template 初始化（pull；原 SessionWorkspaceInit 对象字面量补成类）。 */
     readonly sessionWorkspaceInit: SessionWorkspaceInit;
     /** 会话工作区推送回 project 模板（push；原 SessionWorkspacePush 对象字面量补成类）。 */

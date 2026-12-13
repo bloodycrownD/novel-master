@@ -68,7 +68,7 @@ const AGENT_BUSY_MESSAGE_KEYS = {
  * 维护域长任务编排：守卫 + 取消 scope + 委托各管理器本体。
  */
 export class MaintenanceLongTasks {
-    // nm-style: keep-local — registry 是三个入口共享的进程级取消登记表（取消成员中断的必须是入口登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.deletingIds 同款自有状态先例）。
+    // nm-style: keep-local — registry 是三个入口共享的进程级取消登记表（取消成员中断的必须是入口登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.copyingIds 同款自有状态先例）。
     readonly registry = new AbortRegistry();
 
     /** Agent 运行守卫读口：内部行 agentActivityTracker（常驻行，与 agent activity 服务同一实例）。 */

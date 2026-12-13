@@ -24,9 +24,8 @@ import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import {  Maintenance  } from "../../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import type { SessionKkvService } from "../../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -184,7 +183,7 @@ describe("prompt 占用失效挂点", () => {
             "assistant",
             TextBlocks.of("here")
         ));
-        await svfs.write("/rb.md", "anchor-body", { versionCheck: false });
+        await svfs.write("/rb.md", "anchor-body");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
@@ -193,7 +192,7 @@ describe("prompt 占用失效挂点", () => {
             "assistant",
             TextBlocks.of("later")
         ));
-        await svfs.write("/rb.md", "later-body", { versionCheck: false });
+        await svfs.write("/rb.md", "later-body");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         await seedRow(ctx.sessionKkv, session.id);
@@ -296,9 +295,9 @@ describe("prompt 占用失效挂点", () => {
     it("会话删除（clearSession 整表清）连带清掉 prompt_tokens 行", async () => {
         const { ctx, session } = await makeSession();
         await seedRow(ctx.sessionKkv, session.id);
-        // 走 service 层会话删除：delete 只标记软删，session_kkv 整表清发生在 purge 链
+        // 走 service 层会话删除：delete 只标记软删，session_kkv 整表清发生在显式跑的清理体
         unwrap(await ctx.sessions.delete([session.id]));
-        await Maintenance.runOne(ctx.conn, "purge-deleted");
+        await purgeSoftDeleted();
         assert.equal(
             unwrap(await ctx.sessionKkv.get(
                 session.id,

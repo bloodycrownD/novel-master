@@ -12,14 +12,13 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Maintenance  } from "../../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -146,7 +145,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
             assert.notEqual(rows[0]!.deleted_at_ms, null, "子孙行全部被标记");
         }
 
-        await Maintenance.runOne(ctx.conn, "purge-deleted");
+        await purgeSoftDeleted();
 
         // purge 后父 / 子 / 孙行都没了。
         assert.equal(await repo.findById(parent.id), null);
@@ -173,7 +172,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         assert.equal((await repo.findById(parent.id))?.deletedAtMs ?? null, null);
         assert.equal((await repo.findById(c2.id))?.deletedAtMs ?? null, null);
 
-        await Maintenance.runOne(ctx.conn, "purge-deleted");
+        await purgeSoftDeleted();
         assert.equal(await repo.findById(c1.id), null);
         assert.ok((await repo.findById(parent.id)) != null);
         assert.ok((await repo.findById(c2.id)) != null);

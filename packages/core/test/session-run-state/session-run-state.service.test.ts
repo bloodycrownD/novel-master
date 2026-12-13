@@ -228,7 +228,7 @@ describe("SessionRunStateService", () => {
         await svc.upsert(makeRow(s2.id, project.id, { status: "starting" }));
         await svc.upsert(makeRow(sub.id, project.id, { status: "settled" }));
 
-        assert.equal(unwrapErr(await ctx.projects.delete([project.id])).key, "PROJECT_BUSY");
+        assert.equal(unwrapErr(await ctx.projects.deleteByIds([project.id])).key, "PROJECT_BUSY");
         const repo = new SqliteSessionRunStateRepository(ctx.conn);
         assert.notEqual(await repo.get(sub.id), null);
 

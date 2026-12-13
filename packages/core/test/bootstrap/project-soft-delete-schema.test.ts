@@ -1,6 +1,6 @@
 /**
  * chat_project.deleted_at_ms 列：新建库由 DDL 直接建出；老库（无该列、user_version 落后一代）
- * bootstrap 后由列对齐补上。
+ * bootstrap 后由列对齐补上。启动全跑口径（项目删除方案 §4）：已软删的数据重启后仍在。
  *
  * @module test/bootstrap/project-soft-delete-schema
  */
@@ -8,10 +8,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
+import { TextBlocks } from "@novel-master/core/model/chat";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
+import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { freshCore } from "../helpers/fresh-core.js";
 
 async function openInMemoryConnection(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
@@ -61,6 +66,29 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             const rows = await conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_project WHERE id = 'legacy'");
             assert.equal(rows[0]!.deleted_at_ms, null);
             assert.equal((await new SqliteProjectRepository(conn).list()).map((p) => p.id).join(","), "legacy");
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("启动全跑之后已软删的数据仍在（项目删除方案 §4：重启不再自动清）", async () => {
+        const conn = await openInMemoryConnection();
+        try {
+            // 先装一代条目再 init（生产组装根同序）：启动维护段经登记表行取连接，任务才真跑。
+            freshCore(conn);
+            await NovelMasterBootstrap.init(conn);
+            // 造一个带数据的项目并整体软删（项目与会话行都标记）。
+            await conn.execute("INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('p-startup', '已删项目', 1, 1, 123)");
+            await conn.execute("INSERT INTO chat_session (id, project_id, title, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('s-startup', 'p-startup', '已删会话', 1, 1, 123)");
+            await new SqliteMessageRepository(conn).batchInsert([{ id: "m-startup", sessionId: "s-startup", seq: 1, role: "user", content: TextBlocks.of("数据还在"), provider: null, modelName: null, providerId: null, raw: null, createdAtMs: 1, hidden: false }]);
+
+            // 启动全跑（装配清单已无 purge-deleted）：已软删项目 / 会话 / 数据原样保留。
+            await Maintenance.runAllAtStartup();
+
+            assert.notEqual(await new SqliteProjectRepository(conn).findById("p-startup"), null, "已软删项目行保留");
+            assert.notEqual(await new SqliteSessionRepository(conn).findById("s-startup"), null, "已软删会话行保留");
+            const messages = await conn.query<{ n: number }>("SELECT COUNT(*) AS n FROM chat_message WHERE session_id = 's-startup'");
+            assert.equal(Number(messages[0]!.n), 1, "会话数据（消息行）保留");
         } finally {
             await conn.close();
         }
