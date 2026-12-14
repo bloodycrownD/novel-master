@@ -21,7 +21,7 @@ import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
-import { SessionDefaultTitle } from "@/internal/domain/component/chat/session-default-title.js";
+import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
@@ -52,10 +52,6 @@ export class DefaultSessionManager {
     private get sessionCopyOps(): SessionCopyOps { return CoreInternal.get("sessionCopyOps"); }
 
     async listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
-        const project = await this.repos.get(SqliteProjectRepository).findById(projectId);
-        if (project == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
-        }
         return Result.ok(await this.repos.get(SqliteSessionRepository).listByProject(projectId));
     }
 
@@ -74,16 +70,16 @@ export class DefaultSessionManager {
         return Result.ok(session);
     }
 
-    async create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> {
+    async create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<ChatSession, AppError>> {
         const project = await this.repos.get(SqliteProjectRepository).findById(projectId);
         if (project == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
         }
-        // R17 默认标题：autoTitle 置 true 时由核心起名去重编号（SessionDefaultTitle
-        // 零件按项目内现有命名取首个未占用号）；未置时按显式 title 原样落库（desktop
-        // 不传 autoTitle、行为不变）。
+        // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
+        // 去重编号（NumberedTitle 按项目内现有命名取首个未占用号）；未传时按显式 title
+        // 原样落库（desktop 不传、行为不变）。
         const projectTitles = (await this.repos.get(SqliteSessionRepository).listByProject(projectId)).map((session) => session.title);
-        const title = options?.autoTitle === true ? SessionDefaultTitle.next(projectTitles) : options?.title ?? null;
+        const title = options?.autoTitlePrefix != null ? NumberedTitle.next(projectTitles, options.autoTitlePrefix, "", "") : options?.title ?? null;
         // 复制 workspace 当前 agentId + modelId 落到新会话：state 优先，缺失时回落
         // registry 首项（首项固定 general（valid 文件）；general 缺失/损坏时回落退到
         // 下一个真实 agent，由 registry 的合并清单保证）。
@@ -335,11 +331,12 @@ export class DefaultSessionManager {
         // 事务外读：仓储经 repos 绑根连接（不是 tx）——在事务回调里用外层 conn
         // 会撞驱动层 AsyncMutex 不可重入，那是死锁不是报错。
         const boundarySeq = (await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).nextSeq(src.id)) - 1;
+        const copyTitle = src.title == null ? null : NumberedTitle.next((await this.repos.get(SqliteSessionRepository).listByProject(src.projectId)).map((session) => session.title), src.title);
         const now = Date.now();
         const placeholder: ChatSession = {
             id: Random.uuid(),
             projectId: src.projectId,
-            title: src.title == null ? null : `${src.title} (copy)`,
+            title: copyTitle,
             // fork/copy 出的是独立主会话，不继承源会话的 parent 关系。
             parentSessionId: null,
             createdAtMs: now,

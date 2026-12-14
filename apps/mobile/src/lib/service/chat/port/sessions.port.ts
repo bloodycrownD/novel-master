@@ -15,7 +15,7 @@ export type SessionsActivity = {
 
 export interface SessionsService {
     list(projectId: string): Promise<Result<ChatSession[], AppError>>;
-    /** 新建会话：转发 `autoTitle`，默认名起名去重编号收进核心（spec §二 R17）。 */
+    /** 新建会话：转发 `autoTitlePrefix`（按当前语言取译文），默认名起名去重编号收进核心（spec §二 R17）。 */
     create(projectId: string): Promise<Result<ChatSession, AppError>>;
     rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
     /** 批量软删除：会话生成中由 core 删除守卫拒绝，`SESSION_BUSY` 原样透传（带会话 id）。 */

@@ -25,8 +25,8 @@ export interface SessionService {
 
     get(id: string): Promise<Result<ChatSession, AppError>>;
 
-    /** Creates session and copies project template VFS into session domain. `options.autoTitle` 置 true 时由核心按项目内现有命名起名去重编号（spec §二 R17）。 */
-    create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>>;
+    /** Creates session and copies project template VFS into session domain. `options.autoTitlePrefix` 传入时由核心按项目内现有命名起名去重编号（前缀由调用方按当前语言取译文）。 */
+    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<ChatSession, AppError>>;
 
     rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
 

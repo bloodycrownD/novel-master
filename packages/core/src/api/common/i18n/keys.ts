@@ -371,6 +371,7 @@ const LABEL_MESSAGE_KEYS = [
     "label.attachment.attach_ref",
     // chat
     "label.chat.link_not_found",
+    "label.chat.new_session",
     // prompt_preview：summaryText / metaText / 预览截断
     "label.prompt_preview.tool_calls_chars",
     "label.prompt_preview.segment_fallback",

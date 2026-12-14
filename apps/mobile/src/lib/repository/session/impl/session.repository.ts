@@ -16,7 +16,7 @@ export class SessionRepository implements SessionPort {
         return this.sessions.listByProject(projectId);
     }
 
-    create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> {
+    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<ChatSession, AppError>> {
         return this.sessions.create(projectId, options);
     }
 

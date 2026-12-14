@@ -6,6 +6,7 @@
  */
 import {AppError, LogFactory, Result} from '@novel-master/core/common';
 import {Services} from '@/lib/service/registry';
+import {coreT} from '@/lib/utils/i18n/core';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import type {SessionsService as SessionsServicePort} from '../port/sessions.port';
@@ -36,8 +37,8 @@ export class SessionsService implements SessionsServicePort {
     readonly list: SessionsServicePort['list'] = projectId => this.sessionRepo.listByProject(projectId);
 
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三）；默认名
-    // 起名去重编号收进核心（spec §二 R17），这里只转发 autoTitle。
-    readonly create: SessionsServicePort['create'] = projectId => this.sessionRepo.create(projectId, {autoTitle: true});
+    // 起名去重编号收进核心（spec §二 R17），这里按当前语言取译文作前缀传入。
+    readonly create: SessionsServicePort['create'] = projectId => this.sessionRepo.create(projectId, {autoTitlePrefix: coreT("label.chat.new_session")});
 
     readonly rename: SessionsServicePort['rename'] = (id, title) => this.sessionRepo.rename(id, title);
 

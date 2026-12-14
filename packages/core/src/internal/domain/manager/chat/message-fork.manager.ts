@@ -19,6 +19,7 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 
 /** fork 状态机（repos 行 + 事务外仓储：校验与上界读在事务外，依赖经取值属性取）。 */
 export class MessageForkOps {
@@ -65,18 +66,7 @@ export class MessageForkOps {
         // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
         const projectSessions = await sessions.listAllByProject(source.projectId);
         const forkBaseTitle = source.title?.trim() || "会话";
-        const forkTitlePattern = new RegExp(`^${forkBaseTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_ckpt_(\\d+)$`);
-        let maxForkIndex = 0;
-        for (const session of projectSessions) {
-            if (session.deletedAtMs != null || session.title == null || session.title === "") {
-                continue;
-            }
-            const match = session.title.match(forkTitlePattern);
-            if (match) {
-                maxForkIndex = Math.max(maxForkIndex, Number.parseInt(match[1]!, 10));
-            }
-        }
-        const forkTitle = `${forkBaseTitle}_ckpt_${maxForkIndex + 1}`;
+        const forkTitle = NumberedTitle.next(projectSessions.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
         const forkTransaction = this.repos.execute(async (tx) => {
             const txSessions = tx.get(SqliteSessionRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，

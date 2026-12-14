@@ -417,7 +417,7 @@ fakeServices('chatProjects', {
 // mockRuntime.sessions jest 桩上，语义不变；转发箭头延迟解引用。
 fakeServices('sessionRepo', {
     listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
-    create: (projectId: string, options?: {title?: string | null; autoTitle?: boolean}) => mockRuntime.sessions.create(projectId, options),
+    create: (projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}) => mockRuntime.sessions.create(projectId, options),
     rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
     copy: (id: string) => mockRuntime.sessions.copy(id),
     markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
@@ -961,10 +961,10 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             mockChatSubrowProps.onCreateSession();
         });
-        // 起名去重编号收进核心（R17）：服务只转发 autoTitle 选项，标题不再端上拼。
+        // 起名去重编号收进核心（R17）：服务只把译文好的起名前缀传给核心，标题不再端上拼。
         expect(mockRuntime.sessions.create).toHaveBeenCalledWith(
             'p1',
-            {autoTitle: true},
+            {autoTitlePrefix: 'label.chat.new_session'},
         );
 
         // rename：走既有 prompt（TextInputDialog mock 捕获 props 当观察面）

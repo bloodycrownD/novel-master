@@ -312,7 +312,7 @@ describe("Chat services", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
-        assert.equal(forked.title, "会话_ckpt_1");
+        assert.equal(forked.title, "会话_分叉_1");
         const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forked.id));
         assert.equal(forkedMsgs.length, 2);
         assert.equal(firstTextBlock(forkedMsgs[0]!.content), "1");
@@ -324,17 +324,17 @@ describe("Chat services", () => {
         assert.equal((outcomeValue(await ctx.messages.listBySession(session.id))).length, 3);
     });
 
-    it("message fork titles session as sourceName_ckpt_n", async () => {
+    it("message fork titles session as sourceName_分叉_n", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "新会话1"}));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
 
         const first = unwrap(await ctx.messages.fork(session.id, m1.id));
-        assert.equal(first.title, "新会话1_ckpt_1");
+        assert.equal(first.title, "新会话1_分叉_1");
 
         const second = unwrap(await ctx.messages.fork(session.id, m1.id));
-        assert.equal(second.title, "新会话1_ckpt_2");
+        assert.equal(second.title, "新会话1_分叉_2");
     });
 
     it("message fork 继承源会话的 agent 配置", async () => {
@@ -719,7 +719,7 @@ describe("project soft delete", () => {
     // 显式跑的 purgeDeletedSoft）——同语义由 test/maintenance/purge-deleted.test.ts
     // （失败续清 / 返回计数）与 maintenance-registry.test.ts（in-flight 去重）承接。
 
-    it("T-C3: 连续复制两次得到「(copy)」与「(copy) 2」，源项目与当前项目指针不变", async () => {
+    it("T-C3: 连续复制两次得到「原名_1」与「原名_2」，源项目与当前项目指针不变", async () => {
         const ctx = getNovelMasterTestContext();
         const source = unwrap(await ctx.projects.create(`Dedupe-${testIsolationSuffix()}`));
         unwrap(await ctx.state.setCurrentProjectId(source.id));
@@ -728,8 +728,8 @@ describe("project soft delete", () => {
         const first = unwrap(await ctx.projects.copy(source.id));
         const second = unwrap(await ctx.projects.copy(source.id));
 
-        assert.equal(first.name, `${source.name} (copy)`);
-        assert.equal(second.name, `${source.name} (copy) 2`);
+        assert.equal(first.name, `${source.name}_1`);
+        assert.equal(second.name, `${source.name}_2`);
         assert.notEqual(first.id, source.id);
         assert.equal(unwrap(await ctx.projects.getById(source.id)).name, source.name);
         assert.deepEqual((await ctx.projects.list()).find((p) => p.id === source.id), before.find((p) => p.id === source.id));
@@ -746,14 +746,14 @@ describe("project soft delete", () => {
         await new Promise((resolve) => setTimeout(resolve, 30));
         assert.equal(unwrapErr(await slow.get("projects").copy(source.id)).key, "PROJECT_BUSY_COPYING");
         assert.ok((await inFlight).ok, "在途复制正常完成");
-        assert.equal(unwrap(await slow.get("projects").copy(source.id)).name, `${source.name} (copy) 2`, "成功后锁解除，下一次复制走通");
+        assert.equal(unwrap(await slow.get("projects").copy(source.id)).name, `${source.name}_2`, "成功后锁解除，下一次复制走通");
 
         // 失败后锁解除：复制事务注入失败整体回滚，同一管理器实例的下一次复制仍走通。
         const failing = freshCore(interruptAtTransaction(ctx.conn, 1));
         const failed = await failing.get("projects").copy(source.id);
         assert.equal(failed.ok, false);
         assert.equal(failed.ok ? "" : failed.error.key, "INFRA_UNEXPECTED_ERROR", "注入的基础设施失败经 execute 收口");
-        assert.equal(unwrap(await failing.get("projects").copy(source.id)).name, `${source.name} (copy) 3`, "失败后锁解除，同一管理器实例的下一次复制走通");
+        assert.equal(unwrap(await failing.get("projects").copy(source.id)).name, `${source.name}_3`, "失败后锁解除，同一管理器实例的下一次复制走通");
         // 收尾把登记表绑回真连接（同文件后续用例不再踩在注入包装上）。
         freshCore(ctx.conn);
     });
@@ -983,12 +983,12 @@ describe("session soft delete / async copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "编号源"}));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_ckpt_7"}));
+        const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_分叉_7"}));
         unwrap(await ctx.sessions.delete([deleted.id]));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
 
-        assert.equal(forked.title, "编号源_ckpt_1", "已删行不参与编号");
+        assert.equal(forked.title, "编号源_分叉_1", "已删行不参与编号");
         await purgeSoftDeleted();
     });
 

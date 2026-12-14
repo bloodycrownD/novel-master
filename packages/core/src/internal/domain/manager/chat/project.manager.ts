@@ -35,6 +35,7 @@ import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.man
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 
 export class ProjectManager {
     private get repos() { return CoreInternal.get("repos"); }
@@ -136,12 +137,8 @@ export class ProjectManager {
             return Outcome.toResult(await this.repos.execute(async (tx) => {
                 const projects = tx.get(SqliteProjectRepository);
                 const now = Date.now();
-                // 副本名去重：依次尝试「原名 (copy)」「原名 (copy) 2」…，取第一个未被占用的。
-                const taken = new Set((await projects.list()).map((p) => p.name));
-                let name = `${project.name} (copy)`;
-                for (let n = 2; taken.has(name); n += 1) {
-                    name = `${project.name} (copy) ${n}`;
-                }
+                // 副本名「原名_N」：取第一个未被占用的序号。
+                const name = NumberedTitle.next((await projects.list()).map((p) => p.name), project.name);
                 const copy: ChatProject = {
                     id: Random.uuid(),
                     name,

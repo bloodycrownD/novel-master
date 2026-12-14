@@ -31,7 +31,7 @@ export class DefaultSessionRuntimeService implements SessionRuntimeService {
         return this.manager.get(id);
     }
 
-    create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> {
+    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<ChatSession, AppError>> {
         return this.manager.create(projectId, options);
     }
 

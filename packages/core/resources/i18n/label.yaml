@@ -33,6 +33,7 @@ zh-CN:
   # —— chat ——
   chat:
     link_not_found: "{path} 不存在"
+    new_session: "新会话"
   # —— prompt_preview：summaryText / metaText 与预览截断（desktop 由 main 翻译后写 string DTO）——
   prompt_preview:
     tool_calls_chars: 工具调用 {calls} 次 · {chars} 字
@@ -99,6 +100,8 @@ zh-CN:
 en-US:
   agent:
     max_steps: Max steps {n}
+  chat:
+    new_session: "New session"
   workplace:
     rule_on: Rules · On
     rule_off: Rules · Off

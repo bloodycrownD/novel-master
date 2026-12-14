@@ -1,7 +1,7 @@
 /**
  * T-M5（Step 10）：sessions.service.copy 的重复点击拦截——await 窗口内第二次
  * 调用被 pendingCopyIds 拦下返回 SESSION_COPYING，core 不收到第二个请求。
- * 另覆盖 service 的装配正确性：create 的 autoTitle 转发、remove 的删除流
+ * 另覆盖 service 的装配正确性：create 的 autoTitlePrefix 转发、remove 的删除流
  * （core 守卫 SESSION_BUSY 透传 + 集中清内存，T-C②③④⑤⑥ 断言自
  * session-lifecycle.manager.test.ts 随 §二⑤ 合并迁入）、stop 的 abort key、
  * activity 快照。
@@ -36,7 +36,7 @@ function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
 function makeFakes() {
     const sessionRepo = {
         listByProject: jest.fn(async () => ({ok: true as const, value: [] as ChatSession[]})),
-        create: jest.fn(async (_projectId: string, _options?: {title?: string | null; autoTitle?: boolean}) => ({ok: true as const, value: makeSession()})),
+        create: jest.fn(async (_projectId: string, _options?: {title?: string | null; autoTitlePrefix?: string}) => ({ok: true as const, value: makeSession()})),
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         copy: jest.fn(async () => ({ok: true as const, value: makeSession({id: 'copy-1', copyStatus: 'copying' as const, copySourceSessionId: 's1'})})) as jest.Mock,
         markDeleted: jest.fn(async () => ({ok: true as const, value: undefined})) as jest.Mock,
@@ -119,15 +119,15 @@ describe('sessions.service.copy 重复点击拦截（T-M5）', () => {
 });
 
 describe('sessions.service 装配', () => {
-    it('create 转发 autoTitle，默认名起名由核心承接（R17）', async () => {
+    it('create 转发译文好的起名前缀 autoTitlePrefix，默认名起名由核心承接（R17）', async () => {
         const {sessionRepo} = makeFakes();
         const service = Services.get('chatSessions');
 
         const created = await service.create('p1');
         expect(created.ok).toBe(true);
         // 起名去重编号收进核心（DefaultSessionManager）；「项目内现有标题取下一个
-        // 默认名」的行为断言由核心侧测试承接，端上只验转发形态。
-        expect(sessionRepo.create).toHaveBeenCalledWith('p1', {autoTitle: true});
+        // 默认名」的行为断言由核心侧测试承接，端上只验转发形态（测试里 coreT 被替成原样回显 key）。
+        expect(sessionRepo.create).toHaveBeenCalledWith('p1', {autoTitlePrefix: 'label.chat.new_session'});
     });
 
     // T-C② 迁入（原 session-lifecycle.manager.test.ts）：忙碌预检随裁决 H 删除
