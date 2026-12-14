@@ -32,7 +32,7 @@
   <select id="listAllByProject">
     SELECT <include ref="selectColumns"/>
     FROM chat_session
-    WHERE project_id = #{projectId}
+    WHERE project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
     ORDER BY created_at_ms
   </select>
 

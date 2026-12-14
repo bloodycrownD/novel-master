@@ -245,13 +245,13 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
             "api/service/beta/impl/clean.service.ts": [
                 'import { CoreContainer } from "@/api/registry/core-container.js";',
                 'import type { SomeManager } from "@/internal/domain/manager/m/m.manager.js";',
-                'import type { ChatProject } from "../port/beta.port.js";',
+                'import type { Project } from "../port/beta.port.js";',
                 "export class CleanService {",
                 '    private get sessions() { return CoreContainer.get("sessions"); }',
-                "    make(m: SomeManager, p: ChatProject): string { void this.sessions; void m; return p.id; }",
+                "    make(m: SomeManager, p: Project): string { void this.sessions; void m; return p.id; }",
                 "}",
             ].join("\n"),
-            "api/service/beta/port/beta.port.ts": "export interface ChatProject { id: string; }\n",
+            "api/service/beta/port/beta.port.ts": "export interface Project { id: string; }\n",
         });
         try {
             const { violations, dangling } = collectServiceStorageViolations(root);

@@ -18,6 +18,7 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { RunScope } from "../run-scope.js";
+import { Completed } from "@novel-master/core/common";
 
 /** queryStats completed 的六 kind 核心返回体联合（core-chat 落地 queryStats 时随 port 定型）。 */
 type StatsQueryData = UsageStatsSummary | UsageStatsBucket[] | UsageStatsModelRow[] | string[] | UsageStatsRequestPage | SessionUsageDetail;
@@ -134,7 +135,7 @@ export const UsageStats = {
         return RunScope.abortable(async () => {
             const outcome = await rt.usageStats.queryStats({ kind: req.kind, filter, dayLocalDate: req.dayLocalDate, offset: req.offset, limit: req.limit, sessionId: req.sessionId, runId: req.runId, timeoutMs: 120_000 });
             if (outcome.kind !== "completed") return outcome;
-            return { kind: "completed", value: UsageStats.toResponseDto(req.kind, outcome.value) };
+            return new Completed(UsageStats.toResponseDto(req.kind, outcome.value));
         });
     },
 } as const;

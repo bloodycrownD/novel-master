@@ -42,6 +42,7 @@ import type { Interrupt } from "@/api/common/errors/outcome.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { OfficialMcpClient } from "@/internal/infra/mcp/impl/official-mcp-client.js";
 import { McpTransportError, type McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
+import { Cancelled } from "@/api/common/errors/outcome.js";
 
 /** 单 server 连接预算上限（总体方案 C：只约束「连接」这一步，生产 8000；测试注入小值）。 */
 const MCP_CONNECT_BUDGET_MS = 8_000;
@@ -317,7 +318,7 @@ export const McpConnectionManagerFactory = {
 
         // nm-style: keep-local — callTool 两处重连失败（起点重连、调用失败后的重连）共用的收尾：重连握手期间只有调用方 signal 确实中止才算取消（状态已由连接步骤写回 disconnected）；连接预算到点不是取消，按失败返回。
         const reconnectOutcome = (config: McpServerConfig, signal: AbortSignal, reason: ConnectFailure): Result<unknown, McpFailure> | Interrupt => {
-            if (signal.aborted) return {kind: "cancelled", reason: "user-stop"};
+            if (signal.aborted) return new Cancelled("user-stop");
             // 失败原因取连接步骤已落表的那份（预算到点在那里归一成 network），返回值与状态页显示的是同一个失败。
             return Result.err(connections.get(config.id)?.status.failure ?? failureFrom(config, reason));
         };
@@ -355,7 +356,7 @@ export const McpConnectionManagerFactory = {
                 const outcome = await Promise.race([entry.inflight.then((value): SharedHandshake => ({kind: "settled", value}), (): SharedHandshake => ({kind: "cancelled"})), cancelled]);
                 for (const dispose of disposers) dispose();
                 // inflight 是 connectServer 的 promise、从不 reject，映射到 cancelled 的一支不可达，只为让 await 不引入异常通道。
-                if (outcome.kind === "cancelled") return {kind: "cancelled", reason: "user-stop"};
+                if (outcome.kind === "cancelled") return new Cancelled("user-stop");
                 if (!outcome.value.ok) return Result.err(connections.get(config.id)?.status.failure ?? failureFrom(config, outcome.value.error));
                 client = outcome.value.value;
             } else {
@@ -366,7 +367,7 @@ export const McpConnectionManagerFactory = {
             // 第二段：执行调用。
             const called = await settlePromise(client.callTool(toolName, args, signal));
             if (called.ok) return Result.ok(called.value);
-            if (RequestAbort.isAbortLikeError(called.error) || signal.aborted) return {kind: "cancelled", reason: "user-stop"};
+            if (RequestAbort.isAbortLikeError(called.error) || signal.aborted) return new Cancelled("user-stop");
             // 重连判据读原始错误，不读分类结果（总体方案 C）：①传输错误且没有 HTTP 响应；②404 且此前持有会话。
             // 官方单次请求超时（SdkError / RequestTimeout）两条都不满足，不重连——服务器可能仍在执行。
             const transportError = called.error instanceof McpTransportError ? called.error : null;
@@ -379,7 +380,7 @@ export const McpConnectionManagerFactory = {
             if (!reconnected.ok) return reconnectOutcome(config, signal, reconnected.error);
             const retried = await settlePromise(reconnected.value.callTool(toolName, args, signal));
             if (retried.ok) return Result.ok(retried.value);
-            if (RequestAbort.isAbortLikeError(retried.error) || signal.aborted) return {kind: "cancelled", reason: "user-stop"};
+            if (RequestAbort.isAbortLikeError(retried.error) || signal.aborted) return new Cancelled("user-stop");
             // 重试的调用又失败：按那次失败原样返回，不再第二次重连，状态保持 ready（缓存已被重连替换）。
             return Result.err(failureOf(config, retried.error));
         };

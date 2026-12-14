@@ -39,12 +39,13 @@ import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { Cancelled, Completed, Failed, Replaced } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("chat.usage-stats");
 
 /** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生；manual-compaction.manager 同款）。 */
 function statsInterrupted(hit: Interrupt): Outcome<never> {
-    return hit.kind === "cancelled" ? {kind: "cancelled", reason: hit.reason} : {kind: "replaced"};
+    return hit.kind === "cancelled" ? new Cancelled(hit.reason) : new Replaced();
 }
 
 /** 解析 `YYYY-MM-DD` 为本地日期分量（拒绝溢出日期如 02-30；`label` 用于报错指认字段）。 */
@@ -306,17 +307,17 @@ export class UsageStatsAggregator {
             const re = /^(\d{4})-(\d{2})-(\d{2})$/;
             for (const [name, day] of [["fromDay", range.fromDay], ["toDay", range.toDay]] as const) {
                 const m = re.exec(day);
-                if (m == null) return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 须为 YYYY-MM-DD 格式：${day}` }) };
+                if (m == null) return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 须为 YYYY-MM-DD 格式：${day}` }));
                 const y = Number(m[1]);
                 const mo = Number(m[2]);
                 const d = Number(m[3]);
                 const parsed = new Date(y, mo - 1, d);
                 if (parsed.getFullYear() !== y || parsed.getMonth() !== mo - 1 || parsed.getDate() !== d) {
-                    return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 不是合法日期：${day}` }) };
+                    return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 不是合法日期：${day}` }));
                 }
             }
             if (range.fromDay > range.toDay) {
-                return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `fromDay 不能晚于 toDay：${range.fromDay} > ${range.toDay}` }) };
+                return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `fromDay 不能晚于 toDay：${range.fromDay} > ${range.toDay}` }));
             }
         }
         const key = params.runId != null && params.runId !== "" ? ABORT_KEY.usageStats(params.runId) : null;
@@ -330,47 +331,47 @@ export class UsageStatsAggregator {
                     const summary = await this.getSummary(params.filter);
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return summary.ok ? { kind: "completed", value: summary.value } : { kind: "failed", error: summary.error };
+                    return summary.ok ? new Completed(summary.value) : new Failed(summary.error);
                 }
                 case "daily": {
                     const buckets = await this.getDailyBuckets(params.filter);
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return buckets.ok ? { kind: "completed", value: buckets.value } : { kind: "failed", error: buckets.error };
+                    return buckets.ok ? new Completed(buckets.value) : new Failed(buckets.error);
                 }
                 case "hourly": {
                     const buckets = await this.getHourlyBuckets(params.dayLocalDate ?? "", params.filter);
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return buckets.ok ? { kind: "completed", value: buckets.value } : { kind: "failed", error: buckets.error };
+                    return buckets.ok ? new Completed(buckets.value) : new Failed(buckets.error);
                 }
                 case "modelBreakdown": {
                     const rows = await this.getModelBreakdown(params.filter);
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return rows.ok ? { kind: "completed", value: rows.value } : { kind: "failed", error: rows.error };
+                    return rows.ok ? new Completed(rows.value) : new Failed(rows.error);
                 }
                 case "models": {
                     const models = await this.listModels();
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return { kind: "completed", value: models };
+                    return new Completed(models);
                 }
                 case "requests": {
                     const page = await this.listRequestUsage(params.filter, { offset: params.offset ?? 0, limit: params.limit ?? 50 });
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return page.ok ? { kind: "completed", value: page.value } : { kind: "failed", error: page.error };
+                    return page.ok ? new Completed(page.value) : new Failed(page.error);
                 }
                 case "sessionDetail": {
                     const detail = await this.getSessionUsageDetail(params.sessionId ?? "");
                     const hit = abortScope.checkpoint();
                     if (hit != null) return statsInterrupted(hit);
-                    return detail.ok ? { kind: "completed", value: detail.value } : { kind: "failed", error: detail.error };
+                    return detail.ok ? new Completed(detail.value) : new Failed(detail.error);
                 }
             }
             // 穷尽性兜底：kind 联合全覆盖，到达即联合扩员未同步（编程错误形态，不入业务失败语义）。
-            return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }) };
+            return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }));
         } finally {
             if (key != null) this.registry.unregister(key, abortScope);
             abortScope.dispose();

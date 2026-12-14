@@ -29,7 +29,6 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("vfs.import-dir-rules");
@@ -46,7 +45,6 @@ export class ImportDirRuleEnsurer {
    * 派生目录链直接 upsert dir_rule，无 scope 维度。目录全集含 targetDir 自身；
    * targetDir 自身的规则行若已存在则跳过（内核按 existing 求差），其子目录照常求差补行。
    */
-    @Transactional
     async ensureInTransaction(repos: TxRepositories, p: { /** 导入目标目录（绝对路径前缀，含自身）。 */ readonly directoryPath: string }): Promise<void> {
         const { directoryPath } = p;
         const vfsRepo = repos.get(SqliteVfsEntryRepository);

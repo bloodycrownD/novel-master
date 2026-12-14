@@ -10,7 +10,7 @@ import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/s
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
-import type { SessionRunStateRepository } from "../port/session-run-state.port.js";
+import type { SessionRunStatePort } from "../port/session-run-state.port.js";
 
 function rowToState(row: Row): SessionRunState {
     return {
@@ -37,7 +37,7 @@ function rowToState(row: Row): SessionRunState {
  * 所有写路径均为单语句 UPSERT/DELETE（天然原子），调用方无需包事务；
  * 需要与其它表同事务清理时（删除联动）也可安全地在事务连接上调用。
  */
-export class SqliteSessionRunStateRepository implements SessionRunStateRepository {
+export class SqliteSessionRunStateRepository implements SessionRunStatePort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
@@ -68,17 +68,17 @@ export class SqliteSessionRunStateRepository implements SessionRunStateRepositor
         return result.changes > 0;
     }
 
-    async deleteByProject(projectId: string): Promise<boolean> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, SessionRunStateSql.deleteByProject, { projectId });
+    async deleteByProjectIds(projectIds: readonly string[]): Promise<boolean> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, SessionRunStateSql.deleteByProjectIds, { projectIds });
         return result.changes > 0;
     }
 
-    async countActiveByProject(projectId: string): Promise<number> {
-        const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, SessionRunStateSql.countActiveByProject, { projectId });
+    async countActiveByProjectIds(projectIds: readonly string[]): Promise<number> {
+        const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, SessionRunStateSql.countActiveByProjectIds, { projectIds });
         return Number(rows[0]?.cnt ?? 0);
     }
 
-    /** nm-style: keep-public — SessionRunStateRepository 端口方法（session-run-state.port.ts:37）；session.manager 单点经端口调用，内联会把 SQL 搬进调用层。 */
+    /** nm-style: keep-public — SessionRunStatePort 端口方法（session-run-state.port.ts:37）；session.manager 单点经端口调用，内联会把 SQL 搬进调用层。 */
     async countActiveBySessionIds(sessionIds: readonly string[]): Promise<number> {
         if (sessionIds.length === 0) {
             return 0;

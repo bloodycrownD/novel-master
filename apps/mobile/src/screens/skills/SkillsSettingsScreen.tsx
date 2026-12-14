@@ -19,7 +19,7 @@ import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import {type SkillDomain} from '@novel-master/core/model/skills';
 import {type SkillListItem} from '@novel-master/core/service/skills';
 import {Path} from '@novel-master/core/common';
@@ -65,7 +65,7 @@ type SkillRow = {
 
 /** useFocusListReload 的行集：一个屏要同时维护三份列表，打包成一个 payload。 */
 interface SkillsPayload {
-    projects: ChatProject[];
+    projects: Project[];
     globalSkills: SkillListItem[];
     projectSkills: SkillRow[];
 }

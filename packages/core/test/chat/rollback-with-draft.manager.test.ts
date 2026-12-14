@@ -68,7 +68,6 @@ function makeHarness(anchor: ChatMessageData | null): Harness {
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor) => ctor === SqliteMessageRepository ? ({findById: async (id: string) => (id === ANCHOR_ID ? anchor : null)} as unknown as SqliteMessageRepository) : realRepos.get(ctor),
-        execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     return {manager: new RollbackWithDraftManager(), rollback: (ok) => { state.ok = ok; }, rollbackCalls: state.calls};
 }

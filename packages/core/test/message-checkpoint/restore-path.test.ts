@@ -17,6 +17,7 @@ import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 let db: CheckpointDb;
 
@@ -50,7 +51,7 @@ describe("RestorePath.restoreToRevision", () => {
         // entry 缺失走按路径复活；父级被文件占用时 DirectoryChain.ensure 报 VFS_NOT_A_DIRECTORY。
         // 事务写法定稿：restore 链在事务回调内跑，仓储在其方法体里经回调取件口现造
         //（外连接实例在回调内排队连接 mutex，死锁）——err 分支写 failed Outcome 原样交还（整体回滚）。
-        const outcome = await CoreContainer.get("repos").execute(async (tx) => {
+        const outcome = await Transactional.execute(async (tx) => {
             const txVfs = new RevisionAwareVfsManager(new VfsManager(tx.get(SqliteVfsEntryRepository)));
             const r = await new RestorePathOps().restoreToRevision(tx, txVfs, { logicalPath: childPath, version: read.value.version });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };

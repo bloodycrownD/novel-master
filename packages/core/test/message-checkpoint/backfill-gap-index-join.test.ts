@@ -17,7 +17,7 @@ import {  after, before, describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  BackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { MessageCheckpointPort } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
 import type { SessionKkvRepository } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -33,9 +33,9 @@ interface Counters {
 
 /** 包一层计数代理：只拦两个被验收盯着的读口，其余方法直通。 */
 function countingRepo(
-    repo: MessageCheckpointRepository,
+    repo: MessageCheckpointPort,
     counters: Counters
-): MessageCheckpointRepository {
+): MessageCheckpointPort {
     return new Proxy(repo, {
         get(target, prop, receiver) {
             if (prop === "hasCheckpoint") {
@@ -63,7 +63,7 @@ function countingRepo(
 
 /** 旧实现的参考形态：从尾部逐条 `hasCheckpoint` 倒扫（仅供 F2 对拍）。 */
 async function referenceFirstGapIndex(
-    checkpointRepo: MessageCheckpointRepository,
+    checkpointRepo: MessageCheckpointPort,
     sessionId: string,
     messages: ReadonlyArray<ChatMessageHeader>
 ): Promise<number> {
@@ -79,7 +79,7 @@ async function referenceFirstGapIndex(
  * writeGap 体内只 get(SqliteMessageCheckpointRepository) 一件，桩只接待这一件、计数代理从这里
  * 进去，其余构造器误取即抛。TxRepositories 的泛型 get 对单构造器桩类型上不可证，按 fresh-core
  * 「测试档假件经 as unknown 强转入参」同款整对象强转。 */
-function txReposOf(checkpointRepo: MessageCheckpointRepository): TxRepositories {
+function txReposOf(checkpointRepo: MessageCheckpointPort): TxRepositories {
     return {
         get: (ctor: unknown) => {
             if (ctor !== SqliteMessageCheckpointRepository) {

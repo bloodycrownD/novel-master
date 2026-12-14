@@ -8,8 +8,8 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { VfsRevisionRepository, VfsRevisionPointerMeta } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsEntryPort } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsRevisionPort, VfsRevisionPointerMeta } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
@@ -65,8 +65,8 @@ export type RestorePathOutcome = "skipped_same_version" | "skipped_same_content_
 export type RestorePathDeps = {
     /** 回滚作用域 VFS（墓碑删占用、重建父目录链）。 */
     readonly vfs: VfsRestorePort;
-    readonly revisionRepo: VfsRevisionRepository;
-    readonly entryRepo?: VfsEntryRepository;
+    readonly revisionRepo: VfsRevisionPort;
+    readonly entryRepo?: VfsEntryPort;
     /** 可选 content store：put 幂等确保目标 blob 在位并回取 content_hash。 */
     readonly contentStore?: VfsContentStore;
 };
@@ -84,7 +84,7 @@ export type RestorePathParams = {
 /** reconcile 批量预取的 revision meta / live hash（内存比对，减 N 次 SQL）。
  *
  * `revisionMetaByKey` 的键 = `${path}:${version}`（统一路径 + 全局发号形态下
- * revision 按 (path, version) 寻址；与 `VfsRevisionRepository.findMetasByPathVersions`
+ * revision 按 (path, version) 寻址；与 `VfsRevisionPort.findMetasByPathVersions`
  * 的返回键同约定，VfsRevisionPathVersionPair 注释同源）。 */
 export type RestorePathPrefetch = {
     readonly revisionMetaByKey?: ReadonlyMap<string, VfsRevisionPointerMeta>;

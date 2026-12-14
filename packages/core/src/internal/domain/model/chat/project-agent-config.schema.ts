@@ -1,7 +1,7 @@
 /**
  * {@link ProjectAgentConfig} 的 Zod 校验与 wire 序列化。
  *
- * @module domain/model/chat/project-agent-config.schema
+ * @module domain/model/project/project-agent-config.schema
  */
 
 import {z} from "zod";

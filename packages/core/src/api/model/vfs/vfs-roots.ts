@@ -57,6 +57,9 @@ export const VfsRoots = {
     /** 项目的会话目录（结构层，不是业务根）。 */
     projectSessionsDir: (projectId: string): string => joinRoot(VfsRoots.projectRoot(projectId), "sessions"),
 
+    /** 项目的三级同构目录：项目根 + meta / workplace / sessions 三个子层，父在子前。建项目与复制都靠它把目录行一次建齐。 */
+    projectDirs: (projectId: string): string[] => [VfsRoots.projectRoot(projectId), VfsRoots.projectMeta(projectId), VfsRoots.projectWorkplace(projectId), VfsRoots.projectSessionsDir(projectId)],
+
     /** 会话根。 */
     sessionRoot: (projectId: string, sessionId: string): string => joinRoot(VfsRoots.projectSessionsDir(projectId), sessionId),
 

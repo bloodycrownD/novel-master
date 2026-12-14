@@ -5,7 +5,6 @@
  */
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
@@ -23,7 +22,6 @@ export class SessionWorkspaceInit {
     /**
    * 将会话 VFS/worktree 重置为当前 project template 快照。
    */
-    @Transactional
     async initialize(tx: TxRepositories, projectId: string, sessionId: string, options: InitializeSessionWorkspaceOptions): Promise<void> {
         if (options.clearCheckpoints) {
             // 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（统一清理体的
@@ -31,7 +29,7 @@ export class SessionWorkspaceInit {
             // 锚点行删除后被释放的版本随会话子树**整体删除**（范围含根自身、上界按后继公式；
             // 整体删除
             // 不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
-            // 下方 VfsTreeCopy.replaceSubtree 的 deletePrefix 同前缀删除。
+            // 下方 VfsTreeCopyManager.replaceSubtree 的 deletePrefix 同前缀删除。
             await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForSession(sessionId);
             const sessionRoot = VfsRoots.sessionRoot(projectId, sessionId);
             await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(sessionRoot, Path.subtreeRangeEnd(sessionRoot));
@@ -40,8 +38,8 @@ export class SessionWorkspaceInit {
         const fromRoot = VfsRoots.projectWorkplace(projectId);
         const toRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         // 统一路径模型：同树前缀替换，规则表同树前缀复制
-        // （同构目录两侧行路径形状一致）。树拷贝取内部行 vfsTreeCopy，仓储在方法体内经取件口取。
-        await CoreContainer.get("vfsTreeCopy").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
+        // （同构目录两侧行路径形状一致）。树拷贝取内部行 vfsTreeCopyManager，仓储在方法体内经取件口取。
+        await CoreContainer.get("vfsTreeCopyManager").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
         // 目录行建树：replaceSubtree 的 deletePrefix
         // 会抹掉 to 前缀行（含子树根自身）、copyTree 的目录段跳过源根自身——项目
         // workplace / 会话根 / 会话 workplace 的行在替换之后补齐（ensureDir 含父链：

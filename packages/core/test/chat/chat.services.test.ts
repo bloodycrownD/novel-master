@@ -12,7 +12,7 @@ import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/i
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
 import {  DefaultSessionManager  } from "../../src/internal/domain/manager/chat/session.manager.js";
-import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -23,12 +23,13 @@ import {  type AgentRegistryService  } from "../../src/api/service/agent/port/ag
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
-import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import type {  ChatMessageData  } from "../../src/api/model/chat/message.js";
 import {  EVENT_PROJECT_DELETED, type ProjectDeletedPayload  } from "../../src/api/model/events/event-types.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type {  Outcome  } from "../../src/api/common/errors/outcome.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 function firstTextBlock(content: MessageContent): string {
     const block = content.blocks[0];
@@ -1152,8 +1153,8 @@ describe("session soft delete / async copy", () => {
         // 事务写法定稿（对象装配「事务入口」）：开事务经内部行 repos 的 execute，
         // 仓储一律回调给的 tx 取件；prepareTarget 的 Err 在回调里写成 failed 整体回滚。
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
-        const seedOutcome = await getInternalRow("repos").execute(async (tx) => {
-            const vfsCopied = await new VfsTreeCopy().copyTreeInTransaction(tx, { from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) } });
+        const seedOutcome = await Transactional.execute(async (tx) => {
+            const vfsCopied = await new VfsTreeCopyManager().copyTreeInTransaction(tx, { from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) } });
             assert.equal(vfsCopied.kind, "completed");
             return outcomeOf(await new ForkCopySeeder().prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));
         });

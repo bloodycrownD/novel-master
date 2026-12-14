@@ -12,6 +12,7 @@
 
 import type { AbortReason, AbortScope, AbortSignalView, Interrupt } from "@/api/common/cancel/abort-scope.js";
 import { AbortError } from "../errors/abort-error.js";
+import { Cancelled, Replaced } from "@/api/common/errors/outcome.js";
 
 /** `AbortScopeFactory.create` 入参；`controller` 优先于裸 `signal`（两者都给时都监听）。 */
 export interface CreateAbortScopeOptions {
@@ -75,7 +76,7 @@ const SignalView = {
 export const AbortScopeFactory = {
     /** 可空裸 signal 的中断判定：aborted 即 user-stop 中断，未给 signal / 未 aborted → null（长任务分段检查点与裸 signal 视图共用）。 */
     interruptOf(signal?: AbortSignal): Interrupt | null {
-        return signal?.aborted === true ? { kind: "cancelled", reason: "user-stop" } : null;
+        return signal?.aborted === true ? new Cancelled("user-stop") : null;
     },
 
     /**
@@ -83,7 +84,7 @@ export const AbortScopeFactory = {
    * 无判据/未命中 → null（不中断）。build 分段检查点与 checkpoint 位共用（desktop/mobile 双端收敛点）。
    */
     bailedInterrupt(shouldBail?: () => boolean): Interrupt | null {
-        return shouldBail?.() === true ? { kind: "replaced" } : null;
+        return shouldBail?.() === true ? new Replaced() : null;
     },
 
     /**

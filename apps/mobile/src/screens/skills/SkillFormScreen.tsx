@@ -29,7 +29,7 @@ import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import {Result} from '@novel-master/core/common';
 import {type SkillListItem} from '@novel-master/core/service/skills';
 import {SkillName, type SkillDomain} from '@novel-master/core/model/skills';
@@ -72,7 +72,7 @@ const SCOPE_OPTIONS: ReadonlyArray<{value: 'global' | 'project'; label: string}>
 ];
 
 /** 装载项目清单（create/import 选所属项目；预选失效时默认第一个项目），已取消则不落 state。 */
-async function loadProjectOptions(isCancelled: () => boolean, mode: 'create' | 'import' | 'edit', setProjects: React.Dispatch<React.SetStateAction<ChatProject[]>>, setProjectId: (update: (prev: string) => string) => void): Promise<void> {
+async function loadProjectOptions(isCancelled: () => boolean, mode: 'create' | 'import' | 'edit', setProjects: React.Dispatch<React.SetStateAction<Project[]>>, setProjectId: (update: (prev: string) => string) => void): Promise<void> {
     try {
         const list = await Container.get('skills').projects.list();
         if (isCancelled()) {
@@ -128,7 +128,7 @@ export function SkillFormScreen() {
     // edit 模式无胶囊（改动就地即时提交），占位归零、内容不被胶囊占位。
     const capsuleInset = useBatchModeBottomInset(mode !== 'edit');
 
-    const [projects, setProjects] = useState<ChatProject[]>([]);
+    const [projects, setProjects] = useState<Project[]>([]);
     const [scope, setScope] = useState<'global' | 'project'>(fromTab ?? 'global');
     const [projectId, setProjectId] = useState(defaultProjectId ?? '');
     const [creating, setCreating] = useState(false);

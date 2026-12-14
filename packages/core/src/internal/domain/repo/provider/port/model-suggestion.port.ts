@@ -2,7 +2,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 
-export interface ModelSuggestionRepository {
+export interface ModelSuggestionPort {
     listByProvider(providerId: string): Promise<Result<ModelSuggestion[], AppError>>;
     upsert(suggestion: ModelSuggestion): Promise<Result<void, AppError>>;
     markStaleExcept(providerId: string, seen: ReadonlySet<string>): Promise<Result<void, AppError>>;

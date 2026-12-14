@@ -8,13 +8,13 @@
  * 排序刷新；未动智能规则 → 缓存照旧命中。
  *
  * 计数方式：沿用 workplace-view-cache.test.ts 的 spying 范式——包装
- * VfsEntryRepository 对 listFileMetaUnderPrefix 计数（命中缓存不触它）。
+ * VfsEntryPort 对 listFileMetaUnderPrefix 计数（命中缓存不触它）。
  */
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  SqliteSmartSortRuleRepository  } from "../../src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
@@ -24,6 +24,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  CoreServices  } from "@novel-master/core/registry";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /**
  * spying 构造：provider 组装照生产工厂（createWorkplaceService）同款——
@@ -36,7 +37,7 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
         listFileMetaUnderPrefix: 0,
     };
 
-    const vfs: VfsEntryRepository = {
+    const vfs: VfsEntryPort = {
         list: (...args) => baseRepo.list(...args),
         findByPath: (...args) => baseRepo.findByPath(...args),
         findContentHash: (...args) => baseRepo.findContentHash(...args),
@@ -78,7 +79,7 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : ctor === SqliteSmartSortRuleRepository ? (smartRepo as never) : realRepos.get(ctor as never, ...rest),
-        execute: (fn: never) => realRepos.execute(fn),
+        execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
     CoreServices.register("smartSortRule", {
         listCompiledRules: async () => {

@@ -56,6 +56,9 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // 项目管理器从 manager/chat 迁到 manager/project（随建项目/复制建三级目录行、整树拷贝、
     // live head revision 播种）：原经 manager:chat -> manager:vfs 放行，迁出后按同口径登记。
     "manager:project -> manager:vfs",
+    // 事务范围容器一轮：管理器基类 ManagerBase（可换取件口）住 manager/common，进范围名单的行继承它。
+    "manager:project -> manager:common",
+    "manager:vfs -> manager:common",
     "manager:tool -> manager:agent",
     "manager:tool -> manager:chat",
     "manager:tool -> manager:skills",
@@ -63,11 +66,11 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:mcp -> manager:tool",
     // Step 7（变更点 4 vfs/template 组）：导入链搬 manager/vfs 后，段 C 基线补点
     // 复用 message-checkpoint 的回填族 ops（createBackfillBaselineOps）；template 组搬
-    // manager/template 后，整树替换复用 vfs 的 VfsTreeCopy / ParentDirs。
+    // manager/template 后，整树替换复用 vfs 的 VfsTreeCopyManager / ParentDirs。
     "manager:vfs -> manager:message-checkpoint",
     "manager:template -> manager:vfs",
     // Step 7/8（变更点 4 其余组）：skills 服务搬 manager/skills 后整目录删除与
-    // 事务内目录迁移复用 vfs 的 VfsTreeCopy / 单树服务；agent registry 搬
+    // 事务内目录迁移复用 vfs 的 VfsTreeCopyManager / 单树服务；agent registry 搬
     // manager/agent 后消费 persistent-state 的指针契约类型（PersistentState）；
     // persistent-state 搬 manager/persistent-state 后复用 provider 的
     // SavedModelUuid.isFormat 指针格式校验。
@@ -779,8 +782,8 @@ describe("生成物专区守卫（generated/）", () => {
         const root = fixtureRoot({
             "internal/generated/sql/kkv/kkv.mapper.generated.ts": "export const KkvSql = {};",
             "internal/generated/sql/kkv/handwritten.ts": "export const X = 1;",
-            "internal/generated/sql/x/a.generated.ts": `import type { KkvRepository } from "@/internal/domain/repo/kkv/port/kkv.port.js";`,
-            "internal/domain/repo/kkv/port/kkv.port.ts": "export interface KkvRepository {}",
+            "internal/generated/sql/x/a.generated.ts": `import type { KkvPort } from "@/internal/domain/repo/kkv/port/kkv.port.js";`,
+            "internal/domain/repo/kkv/port/kkv.port.ts": "export interface KkvPort {}",
             "internal/domain/repo/kkv/impl/stray.mapper.generated.ts": "export const Stray = 1;",
         });
         try {

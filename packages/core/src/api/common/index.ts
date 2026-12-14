@@ -90,7 +90,7 @@ export { UpdateCheck, type FetchFn, type UpdateCheckData } from "./update-check.
 export { Result } from "./errors/either.js";
 // Interrupt 与 Outcome 同源（errors/outcome.ts 唯一权威定义处），
 // 是 apps 的公开消费类型，随 Outcome 一起出公开面。
-export { Outcome, type Interrupt } from "./errors/outcome.js";
+export { Outcome, Completed, Failed, Cancelled, Replaced, type Interrupt } from "./errors/outcome.js";
 export { AppError, AppErrorOps } from "./errors/app-error.js";
 // ErrorGuards.domainOf 是域判定唯一入口；DOMAIN_RANGES 段表留在 errors/domain.ts，
 // 供 core 内部守卫与 test 引用，不进公开面。

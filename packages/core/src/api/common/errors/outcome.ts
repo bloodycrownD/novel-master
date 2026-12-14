@@ -21,17 +21,34 @@ import type { AppError } from "./app-error.js";
 /** 中断原因：user-stop 用户停止 / timeout 超时 / shutdown 退出 / parent 上级取消。 */
 export type AbortReason = "user-stop" | "timeout" | "shutdown" | "parent";
 
-/** 控制流中断：只表达流程被打断，不含成功、不含错误。 */
-export type Interrupt =
-    | { readonly kind: "cancelled"; readonly reason: AbortReason }
-    | { readonly kind: "replaced" };
+/** 成功分支：带着值。 */
+export class Completed<T> {
+    readonly kind = "completed" as const;
+    constructor(readonly value: T) {}
+}
 
-/** 一次操作的完整结果：成功 / 被中断 / 被替换 / 失败，四分支平级。 */
-export type Outcome<T> =
-    | { readonly kind: "completed"; readonly value: T }
-    | { readonly kind: "cancelled"; readonly reason: AbortReason }
-    | { readonly kind: "replaced" }
-    | { readonly kind: "failed"; readonly error: AppError };
+/** 中断分支：带着中断原因（用户停止 / 超时 / 退出 / 上级取消）。 */
+export class Cancelled {
+    readonly kind = "cancelled" as const;
+    constructor(readonly reason: AbortReason) {}
+}
+
+/** 被替换分支：流程被同键的新一次操作顶替，不带别的信息。 */
+export class Replaced {
+    readonly kind = "replaced" as const;
+}
+
+/** 失败分支：带着业务错误。 */
+export class Failed {
+    readonly kind = "failed" as const;
+    constructor(readonly error: AppError) {}
+}
+
+/** 控制流中断：只表达流程被打断，不含成功、不含错误。 */
+export type Interrupt = Cancelled | Replaced;
+
+/** 一次操作的完整结果：成功 / 被中断 / 被替换 / 失败，四分支平级。四个分支都是只有构造的数据类：字段全是公开的，JSON 往返之后的普通对象在类型上照样算数，跨进程传递不受影响。 */
+export type Outcome<T> = Completed<T> | Cancelled | Replaced | Failed;
 
 /**
  * Outcome 操作族（与类型 {@link Outcome} 同名双声明）。

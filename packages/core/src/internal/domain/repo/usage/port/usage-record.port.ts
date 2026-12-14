@@ -11,7 +11,7 @@ import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
  * 截尾、清空、删项目都不得触碰本表（账本与内容分离的接口级保证，见
  * usage-record-schema 的模块注释）。
  */
-export interface UsageRecordRepository {
+export interface UsageRecordPort {
     /** 追加一行账本记录（单语句 INSERT，天然原子）。 */
     insert(record: UsageRecordInsert): Promise<void>;
 }

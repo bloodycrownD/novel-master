@@ -207,6 +207,11 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             orphanToolResults: true,
             persistentPreferencesManager: true,
             previewThinkingContext: true,
+            projectCopyGuard: true,
+            projectRepository: true,
+            sessionRepository: true,
+            sessionRunStateRepository: true,
+            skillRegisterRepository: true,
             projectManager: true,
             promptAssembler: true,
             promptBuilder: true,
@@ -286,7 +291,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             // VFS 托管片六行（树复制 / 父目录链 / 共享写路径 / live head 播种 / 路径移动 /
             // 导入目录规则补行）。
             importDirRuleEnsurer: true,
-            liveHeadRevisionSeeder: true,
+            liveHeadRevisionSeedManager: true,
             parentDirs: true,
             promptWholeCache: true,
             providerTableBackupManager: true,
@@ -295,7 +300,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             tokenChunkCache: true,
             toolRegistry: true,
             vfsMove: true,
-            vfsTreeCopy: true,
+            vfsTreeCopyManager: true,
             writeWithRevision: true,
         };
         const expected = Object.keys(planRows).sort();

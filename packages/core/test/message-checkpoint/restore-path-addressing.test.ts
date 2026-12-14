@@ -34,6 +34,7 @@ import {
 import {  bindCoreContainer  } from "../../src/api/registry/core-container.js";
 import {  RepositoryManager  } from "../../src/internal/infra/tdbc/logic/repository-manager.js";
 import {  DirectoryChain  } from "../../src/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /**
  * RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址定向测试（Step 4 收口）。
@@ -99,7 +100,7 @@ async function openRestoreCtx(): Promise<{
  * 整体回滚、原样交还）。
  */
 function inTx<T>(run: (tx: TxRepositories, txVfs: RevisionAwareVfsManager) => Promise<Result<T, AppError>>): Promise<Outcome<T>> {
-    return CoreContainer.get("repos").execute(async (tx) => {
+    return Transactional.execute(async (tx) => {
         const txVfs = new RevisionAwareVfsManager();
         const r = await run(tx, txVfs);
         return r.ok ? { kind: "completed", value: r.value } : { kind: "failed", error: r.error };

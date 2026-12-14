@@ -11,7 +11,7 @@ import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenanc
  * WAL checkpoint、VACUUM），单设一个仓储收口——管理器不碰连接（事务入口红线），
  * 全部经内部行 repos 取本仓储调用；三条语句均不得包事务。
  */
-export interface DbMaintenanceRepository {
+export interface DbMaintenancePort {
     /** 采样当前存储统计（三条无参 PRAGMA 直读 + readSoftDeletedBytes 聚合）。 */
     readStorageStats(): Promise<StorageStats>;
 

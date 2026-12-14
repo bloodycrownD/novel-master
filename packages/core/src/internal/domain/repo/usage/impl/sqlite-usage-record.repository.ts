@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
-import type { UsageRecordRepository } from "../port/usage-record.port.js";
+import type { UsageRecordPort } from "../port/usage-record.port.js";
 import { UsageRecordSql } from "@/internal/generated/sql/usage/usage_record.mapper.generated.js";
 
 /**
@@ -18,7 +18,7 @@ import { UsageRecordSql } from "@/internal/generated/sql/usage/usage_record.mapp
  * 构造参数可为根连接或事务连接——写入点与消息 INSERT 同事务落库时由调用方
  * 传入事务句柄（`conn.transaction` 的 tx）。
  */
-export class SqliteUsageRecordRepository implements UsageRecordRepository {
+export class SqliteUsageRecordRepository implements UsageRecordPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}

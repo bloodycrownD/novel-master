@@ -2,7 +2,7 @@
  * {@link SkillService} facade。
  *
  * 实现已整体沉没 manager/skills/skills.manager.ts（VfsPort 注入依赖与
- * VfsTreeCopy/ParentDirs 随迁，manager:skills → manager:vfs 单向），本文件保留
+ * VfsTreeCopyManager/ParentDirs 随迁，manager:skills → manager:vfs 单向），本文件保留
  * 应用在调的全部 9 个端口方法转调管理器（desktop skills handler、mobile
  * skills.service、prompt-preview 均有应用调用，接口方法集不变）。
  *

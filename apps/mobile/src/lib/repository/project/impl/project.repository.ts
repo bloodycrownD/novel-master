@@ -1,4 +1,4 @@
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import type {ProjectService} from '@novel-master/core/service/project';
 import type {AppError, Result} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
@@ -12,11 +12,11 @@ export class ProjectRepository implements ProjectPort {
         return CoreServices.get('projects');
     }
 
-    list(): Promise<ChatProject[]> { return this.ProjectCoreService.list(); }
-    getById(id: string): Promise<Result<ChatProject, AppError>> { return this.ProjectCoreService.getById(id); }
-    create(name: string): Promise<Result<ChatProject, AppError>> { return this.ProjectCoreService.create(name); }
-    rename(id: string, name: string): Promise<Result<ChatProject, AppError>> { return this.ProjectCoreService.rename(id, name); }
+    list(): Promise<Project[]> { return this.ProjectCoreService.list(); }
+    getById(id: string): Promise<Result<Project, AppError>> { return this.ProjectCoreService.getById(id); }
+    create(name: string): Promise<Result<Project, AppError>> { return this.ProjectCoreService.create(name); }
+    rename(id: string, name: string): Promise<Result<Project, AppError>> { return this.ProjectCoreService.rename(id, name); }
     /** 只做标记，不清理数据；项目下有会话正在生成 → `PROJECT_BUSY`。 */
     deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>> { return this.ProjectCoreService.deleteByIds(ids); }
-    copy(id: string): Promise<Result<ChatProject, AppError>> { return this.ProjectCoreService.copy(id); }
+    copy(id: string): Promise<Result<Project, AppError>> { return this.ProjectCoreService.copy(id); }
 }

@@ -25,7 +25,6 @@ import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoin
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
@@ -59,7 +58,6 @@ export class ReviveDeletedEntryOps {
      *
      * nm-style: keep-public — 「复活已删 entry」是独立语义单元：RestorePathOps 的 entry 缺失分支与测试共用同一复活不变量（占用清除 + entry 重建 + head 拨回），内联会把回滚恢复口径拆散（同 BackfillMissingRevision.backfillIfNeeded 先例）。
      */
-    @Transactional
     async revive(tx: TxRepositories, vfs: VfsRestorePort, params: ReviveDeletedEntryParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { logicalPath, version } = params;
         const revisionRepo = tx.get(SqliteVfsRevisionRepository);

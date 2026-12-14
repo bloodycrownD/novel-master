@@ -1,28 +1,23 @@
 /**
- * 事务写法定稿守卫（对象装配方案 docs/Iterations/object-wiring/spec.md §红线「事务入口」拍板⑨，
- * 事务写法定稿 2026-12-12：事务入口只剩 execute 一个，executeForResult 形态废除）。
+ * 事务写法守卫（事务范围容器一轮改版，2026-12-14：空装饰器 @Transactional 已删——方法落不落
+ * 进事务取决于实例取自哪个容器，标注没有意义了；开事务只剩 Transactional.execute 一个入口）。
  *
- * 管理器的事务写法四条，扫 internal/domain/manager 生产代码树，命中即红：
- * ① 参数带 TxRepositories 的方法必须有事务标注——`@Transactional` 装饰器（infra/tdbc/
- *    transactional.ts 的空标注，按 import 解析识别，本地同名声明不算）或方法签名上方紧邻
- *    注释块（含 JSDoc）/签名行尾注释里的 `// nm-tx: transactional` 标记，两种形态都认；
- * ② 带标注的方法参数里必须有 TxRepositories——与①对查：标注与事务取件口参数必须成对出现，
- *    「标了不收 TxRepositories」与「收了 TxRepositories 没标注」两个方向的漂移都红；
- * ③ 不许出现 executeForResult——成败中断都写成 execute 回调返回 Outcome（四分支平级），
- *    Result 形态的事务入口已废除；
- * ④ 事务回调里不许 throw——`this.repos.execute(...)` 与本地转手（`const repos = this.repos`
- *    后的 `repos.execute(...)`）的最后一个函数实参里，任何 throw 语句（含回调内嵌套闭包里的）
- *    即红：回调冒出的异常会被入口 catch 收成 INFRA_UNEXPECTED_ERROR，业务分支就丢了。
- *    嵌套 repos.execute 的回调归内层这条规则管，不重复记到外层。
+ * 扫 internal/domain/manager 生产代码树：
+ * ① 参数带 TxRepositories 的方法是欠账：逐条登记在下方 TX_PARAM_DEBT（键 = 文件相对路径#
+ * 方法名），账外新增即红、账内条目失效（方法已迁走或改名）也红——迁完一个删一个键，只降不升；
+ * ② 开事务只认 Transactional.execute：别的接收者上的 execute（旧写法 this.repos.execute、
+ *    本地转手 repos.execute、get("repos").execute）即红；@Transactional 装饰器再出现即红；
+ * ③ 不许出现 executeForResult——成败中断都写成 execute 回调返回 Outcome（四分支平级）；
+ * ④ 事务回调里不许 throw——Transactional.execute 的最后一个函数实参里，任何 throw 语句
+ *    （含回调内嵌套闭包里的）即红：回调冒出的异常会被入口 catch 收成 INFRA_UNEXPECTED_ERROR，
+ *    业务分支就丢了。嵌套 execute 的回调归内层这条规则管，不重复记到外层。
  *
- * 覆盖边界：①② 只查类方法与对象字面量方法（含无体的重载签名）——模块级函数只在本文件内
- * 被事务回调直接调用、外面够不着，装饰器语义也挂不上属性箭头成员；④ 的回调以最后一个函数
- * 实参为界，回调经具名引用传入（this.repos.execute(this.cb)）没有词法回调体，查不到。
+ * 覆盖边界：① 只查类方法（含无体的重载签名）——模块级函数只在本文件内被事务回调直接调用、
+ * 外面够不着；④ 的回调以最后一个函数实参为界，回调经具名引用传入（execute(this.cb)）
+ * 没有词法回调体，查不到。
  *
- * 无账本：命中即红。事务入口迁移六片与守卫并行改造中，存量违规由收口修复者清偿。
- * 夹具用例往临时目录写同一形态的树跑同一套收集器，证明四条各能抓到、
- * 合法形态（标注与参数成对、execute 回调返回 Outcome、回调外与无关方法里的 throw、
- * 模块级函数）放行。
+ * 夹具用例往临时目录写同一形态的树跑同一套收集器，证明四条各能抓到、合法形态（账内的
+ * TxRepositories 参数、execute 回调返回 Outcome、回调外与无关方法里的 throw、模块级函数）放行。
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -33,12 +28,62 @@ import ts from "typescript";
 
 const CORE_ROOT = join(import.meta.dirname, "../..");
 const SRC_ROOT = join(CORE_ROOT, "src");
-/** 扫描树：核心包管理器目录（拍板⑨的「核心包管理器」）。 */
+/** 扫描树：核心包管理器目录。 */
 const MANAGER_TREE = "internal/domain/manager";
-/** 注释标记形态（与装饰器二选一）。 */
-const TX_MARKER = "nm-tx: transactional";
-/** repos.execute 的接收者：行名 repos（this.repos，或 const repos = this.repos 后的本地转手）。 */
-const REPOS_RECEIVER_RE = /^(?:[\w$]+\.)*repos$/;
+
+/** ① 的欠账：参数还带 TxRepositories 的管理器方法（调用方在别人的事务回调里把取件口按参数递进来）。迁到事务范围容器（实例取自回调给的容器，签名不带事务参数）之后删键。 */
+const TX_PARAM_DEBT: readonly string[] = [
+    "internal/domain/manager/chat/fork-copy-seeder.manager.ts#prepareTarget",
+    "internal/domain/manager/chat/fork-copy-seeder.manager.ts#seedMessages",
+    "internal/domain/manager/chat/message-deletion-chain.manager.ts#deleteInTransaction",
+    "internal/domain/manager/chat/session-copy-machine.manager.ts#placeholderCopyingVia",
+    "internal/domain/manager/chat/session-copy-machine.manager.ts#purgeSessionData",
+    "internal/domain/manager/chat/session-copy-machine.manager.ts#sourceAliveVia",
+    "internal/domain/manager/chat/session.manager.ts#collectSubtreeIdsInTransaction",
+    "internal/domain/manager/maintenance/purge-deleted.manager.ts#clear",
+    "internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts#writeGap",
+    "internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#backfillIfNeededInTransaction",
+    "internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#backfillIfNeededVia",
+    "internal/domain/manager/message-checkpoint/checkpoint-capture.manager.ts#captureInTransaction",
+    "internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.ts#ensure",
+    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#encodeRecordInTransaction",
+    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#encodeRecordVia",
+    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#listHeadsInTransaction",
+    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#listHeadsVia",
+    "internal/domain/manager/message-checkpoint/restore-path.manager.ts#restoreToRevision",
+    "internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts#revive",
+    "internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#reconcileVfsPaths",
+    "internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts#truncate",
+    "internal/domain/manager/skills/skills.manager.ts#skillDirExistsInTransaction",
+    "internal/domain/manager/skills/skills.manager.ts#skillDirExistsVia",
+    "internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#renumberInTransaction",
+    "internal/domain/manager/template/initialize-session-workspace.manager.ts#initialize",
+    "internal/domain/manager/template/push-session-workspace.manager.ts#push",
+    "internal/domain/manager/vfs/ensure-import-dir-rules.manager.ts#ensureInTransaction",
+    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureDirInTransaction",
+    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureInTransaction",
+    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureRowsVia",
+    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureVia",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#appendDeletedRevisionsForSubtree",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#deleteInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#hardDeleteInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#mkdirInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#readInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#renamePathInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#renamePrefixInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#resetHeadToVersionInTransaction",
+    "internal/domain/manager/vfs/revision-aware.manager.ts#writeInTransaction",
+    "internal/domain/manager/vfs/live-head-revision-seed.manager.ts#insertFileSeedingInTransaction",
+    "internal/domain/manager/vfs/live-head-revision-seed.manager.ts#insertFreshFilesBatchInTransaction",
+    "internal/domain/manager/vfs/live-head-revision-seed.manager.ts#seedUnderPrefixInTransaction",
+    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#copyTreeInTransaction",
+    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#deletePrefixInTransaction",
+    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#replaceSubtreeInTransaction",
+    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#resolvePlainContentMapVia",
+    "internal/domain/manager/vfs/vfs.manager.ts#mkdirInTransaction",
+    "internal/domain/manager/vfs/vfs.manager.ts#readInTransaction",
+    "internal/domain/manager/vfs/write-with-revision.manager.ts#writeInTransaction",
+];
 
 interface Violation {
     rel: string;
@@ -48,10 +93,12 @@ interface Violation {
 }
 
 interface TxFormViolations {
-    /** ① 参数带 TxRepositories 缺标注。 */
-    unmarked: Violation[];
-    /** ② 带标注缺 TxRepositories 参数。 */
-    unparammed: Violation[];
+    /** ① 账外的 TxRepositories 参数方法。 */
+    unledgered: Violation[];
+    /** ① 账内失效的键。 */
+    stale: string[];
+    /** ② 开事务不经过 Transactional.execute；装饰器回潮。 */
+    wrongEntry: Violation[];
     /** ③ executeForResult。 */
     execForResult: Violation[];
     /** ④ 事务回调里的 throw。 */
@@ -74,23 +121,20 @@ function relPosix(rootDir: string, file: string): string {
 
 interface ImportBindings {
     named: Map<string, { imported: string; module: string }>;
-    namespaces: Map<string, string>;
 }
 
-/** 具名与命名空间 import 的本地名 →（原名字，模块说明符），装饰器与 TxRepositories 按它解析别名。 */
+/** 具名 import 的本地名 →（原名字，模块说明符），TxRepositories 与装饰器按它解析别名。 */
 function collectImportBindings(sf: ts.SourceFile): ImportBindings {
     const named = new Map<string, { imported: string; module: string }>();
-    const namespaces = new Map<string, string>();
     const visit = (node: ts.Node): void => {
-        if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier) && node.importClause?.namedBindings != null) {
+        if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier) && node.importClause?.namedBindings != null && !ts.isNamespaceImport(node.importClause.namedBindings)) {
             const module = node.moduleSpecifier.text;
-            if (ts.isNamespaceImport(node.importClause.namedBindings)) namespaces.set(node.importClause.namedBindings.name.text, module);
-            else for (const el of node.importClause.namedBindings.elements) named.set(el.name.text, { imported: (el.propertyName ?? el.name).text, module });
+            for (const el of node.importClause.namedBindings.elements) named.set(el.name.text, { imported: (el.propertyName ?? el.name).text, module });
         }
         ts.forEachChild(node, visit);
     };
     ts.forEachChild(sf, visit);
-    return { named, namespaces };
+    return { named };
 }
 
 /** 参数类型里是否引用 TxRepositories（直名、import 别名、限定名尾段都算；嵌在联合/交叉/包裹类型里也算）。 */
@@ -110,38 +154,26 @@ function resolvesToTxRepositories(typeNode: ts.TypeNode | undefined, named: Impo
     return found;
 }
 
-/** 装饰器是否事务标注：@Transactional 或别名/命名空间形态，且来源模块说明符含 transactional（本地同名不算）。 */
-function isTransactionalDecorator(expr: ts.Expression, bindings: ImportBindings): boolean {
-    if (ts.isIdentifier(expr)) {
-        const binding = bindings.named.get(expr.text);
-        return binding != null && binding.imported === "Transactional" && binding.module.includes("transactional");
-    }
-    if (ts.isPropertyAccessExpression(expr) && expr.name.text === "Transactional" && ts.isIdentifier(expr.expression)) {
-        const module = bindings.namespaces.get(expr.expression.text);
-        return module != null && module.includes("transactional");
-    }
-    return false;
+/** 调用是不是 Transactional.execute（直名或 import 别名，来源模块说明符含 transactional）。 */
+function isTransactionalExecute(sf: ts.SourceFile, node: ts.CallExpression, named: ImportBindings["named"]): boolean {
+    if (!ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "execute" || !ts.isIdentifier(node.expression.expression)) return false;
+    const name = node.expression.expression.text;
+    const binding = named.get(name);
+    return name === "Transactional" || (binding != null && binding.imported === "Transactional" && binding.module.includes("transactional"));
 }
 
-/** 签名上方紧邻注释/空白块或签名行尾注释里的 nm-tx: transactional 标记（startLine 是方法名所在行）。 */
-function hasTxMarker(lines: string[], startLine: number): boolean {
-    for (let i = startLine - 1; i >= 0; i -= 1) {
-        const trimmed = lines[i].trim();
-        const commentish = trimmed === "" || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || trimmed.startsWith("*/");
-        if (!commentish) break;
-        if (lines[i].includes(TX_MARKER)) return true;
-    }
-    const commentAt = lines[startLine].indexOf("//");
-    return commentAt >= 0 && lines[startLine].slice(commentAt).includes(TX_MARKER);
-}
-
-function decoratorsOf(member: ts.Node): readonly ts.Decorator[] {
-    return ts.canHaveDecorators(member) ? ts.getDecorators(member) ?? [] : [];
-}
-
-/** repos 上的 execute 调用：属性名 execute、接收者是行名 repos（this.repos 或本地转手）。 */
+/** ② 旧入口：接收者以 repos 结尾（this.repos、本地转手 repos）或 get("repos") 上的 execute。 */
 function isReposExecuteCall(sf: ts.SourceFile, node: ts.CallExpression): boolean {
-    return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "execute" && REPOS_RECEIVER_RE.test(node.expression.expression.getText(sf));
+    if (!ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "execute") return false;
+    const recv = node.expression.expression.getText(sf);
+    return /(?:^|\.)repos$/.test(recv) || /^[\w$.]*get\("repos"\)$/.test(recv);
+}
+
+/** 装饰器是不是 @Transactional（直名或别名，来源模块说明符含 transactional）。 */
+function isTransactionalDecorator(expr: ts.Expression, named: ImportBindings["named"]): boolean {
+    if (!ts.isIdentifier(expr)) return false;
+    const binding = named.get(expr.text);
+    return expr.text === "Transactional" || (binding != null && binding.imported === "Transactional" && binding.module.includes("transactional"));
 }
 
 /** 事务回调：最后一个函数实参（箭头或函数表达式）。 */
@@ -153,10 +185,10 @@ function callbackArg(call: ts.CallExpression): ts.ArrowFunction | ts.FunctionExp
     return undefined;
 }
 
-/** ④ 回调体里收集 throw（含嵌套闭包里的；嵌套 repos.execute 的回调归内层管，不重复记到外层）。 */
-function collectCallbackThrows(rel: string, lineAt: (node: ts.Node) => number, callback: ts.ArrowFunction | ts.FunctionExpression, sf: ts.SourceFile, out: TxFormViolations): void {
+/** ④ 回调体里收集 throw（含嵌套闭包里的；嵌套 execute 的回调归内层管，不重复记到外层）。 */
+function collectCallbackThrows(rel: string, lineAt: (node: ts.Node) => number, callback: ts.ArrowFunction | ts.FunctionExpression, sf: ts.SourceFile, named: ImportBindings["named"], out: TxFormViolations): void {
     const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && isReposExecuteCall(sf, node)) return;
+        if (ts.isCallExpression(node) && (isReposExecuteCall(sf, node) || isTransactionalExecute(sf, node, named))) return;
         if (ts.isThrowStatement(node)) out.callbackThrows.push({ rel, line: lineAt(node), rule: "④ 事务回调 throw", detail: node.getText(sf).split("\n")[0] });
         ts.forEachChild(node, visit);
     };
@@ -164,36 +196,46 @@ function collectCallbackThrows(rel: string, lineAt: (node: ts.Node) => number, c
 }
 
 /** 收集器：manager 树逐文件解析，四条规则各记各的违规。 */
-function collectManagerTxFormViolations(rootDir: string): TxFormViolations {
-    const out: TxFormViolations = { unmarked: [], unparammed: [], execForResult: [], callbackThrows: [] };
+function collectManagerTxFormViolations(rootDir: string, ledger: readonly string[] = TX_PARAM_DEBT): TxFormViolations {
+    const out: TxFormViolations = { unledgered: [], stale: [], wrongEntry: [], execForResult: [], callbackThrows: [] };
+    const seen = new Set<string>();
     for (const file of walkTsFiles(join(rootDir, MANAGER_TREE))) {
         const rel = relPosix(rootDir, file);
         const src = readFileSync(file, "utf8");
         const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
-        const lines = src.split("\n");
-        const bindings = collectImportBindings(sf);
+        const named = collectImportBindings(sf).named;
         const lineAt = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
         const visit = (node: ts.Node): void => {
             if (ts.isPropertyAccessExpression(node) && node.name.text === "executeForResult") {
                 out.execForResult.push({ rel, line: lineAt(node), rule: "③ executeForResult", detail: node.getText(sf) });
             }
             if (ts.isCallExpression(node) && isReposExecuteCall(sf, node)) {
+                out.wrongEntry.push({ rel, line: lineAt(node), rule: "② 开事务只认 Transactional.execute", detail: node.getText(sf).split("\n")[0] });
+            }
+            if (ts.isCallExpression(node) && isTransactionalExecute(sf, node, named)) {
                 const callback = callbackArg(node);
-                if (callback != null) collectCallbackThrows(rel, lineAt, callback, sf, out);
+                if (callback != null) collectCallbackThrows(rel, lineAt, callback, sf, named, out);
             }
             if (ts.isMethodDeclaration(node)) {
-                // 违规报到签名行（方法名所在行）：带装饰器的方法 getStart 落在装饰器上，按方法名定位。
+                // 违规报到签名行（方法名所在行）。
                 const methodLine = sf.getLineAndCharacterOfPosition(node.name.getStart(sf)).line + 1;
-                const hasTxParam = node.parameters.some((p) => resolvesToTxRepositories(p.type, bindings.named));
-                const marked = decoratorsOf(node).some((d) => isTransactionalDecorator(d.expression, bindings)) || hasTxMarker(lines, methodLine - 1);
                 const name = node.name.getText(sf);
-                if (hasTxParam && !marked) out.unmarked.push({ rel, line: methodLine, rule: "① 参数带 TxRepositories 缺标注", detail: name });
-                if (marked && !hasTxParam) out.unparammed.push({ rel, line: methodLine, rule: "② 标注缺 TxRepositories 参数", detail: name });
+                for (const decorator of ts.canHaveDecorators(node) ? ts.getDecorators(node) ?? [] : []) {
+                    if (isTransactionalDecorator(decorator.expression, named)) out.wrongEntry.push({ rel, line: methodLine, rule: "② 空装饰器 @Transactional 已删", detail: name });
+                }
+                if (!node.parameters.some((p) => resolvesToTxRepositories(p.type, named))) {
+                    ts.forEachChild(node, visit);
+                    return;
+                }
+                const key = `${rel}#${name}`;
+                seen.add(key);
+                if (!ledger.includes(key)) out.unledgered.push({ rel, line: methodLine, rule: "① 参数带 TxRepositories（账外）", detail: name });
             }
             ts.forEachChild(node, visit);
         };
         ts.forEachChild(sf, visit);
     }
+    out.stale = ledger.filter((key) => !seen.has(key));
     return out;
 }
 
@@ -211,42 +253,34 @@ function render(violations: Violation[]): string {
     return violations.map((v) => `${v.rel}:${v.line} ${v.rule}（${v.detail}）`).join("\n");
 }
 
-describe("事务写法定稿守卫（管理器事务标注与回调形态）", () => {
-    it("①②③④：internal/domain/manager 全树零违规（无账本，命中即红）", () => {
-        const { unmarked, unparammed, execForResult, callbackThrows } = collectManagerTxFormViolations(SRC_ROOT);
-        assert.equal(
-            unmarked.length + unparammed.length + execForResult.length + callbackThrows.length,
-            0,
-            `管理器事务写法违规：\n${render(unmarked)}\n${render(unparammed)}\n${render(execForResult)}\n${render(callbackThrows)}\n` +
-                "——事务写法定稿：① 参数带 TxRepositories 的方法加 @Transactional（infra/tdbc/transactional）或签名上方 // nm-tx: transactional；" +
-                "② 标注与 TxRepositories 参数成对出现；③ executeForResult 已废除，成败中断写成 execute 回调返回 Outcome（四分支平级）；" +
-                "④ 事务回调不许 throw——回调冒出的异常会被入口收成 INFRA_UNEXPECTED_ERROR，业务分支就丢了",
-        );
+describe("事务写法守卫（事务入口与回调形态）", () => {
+    it("①②③④：internal/domain/manager 全树——TxRepositories 参数方法全部登记在 TX_PARAM_DEBT（账外为 0、账内无失效条目），开事务只经 Transactional.execute，无 executeForResult，回调不 throw", () => {
+        const { unledgered, stale, wrongEntry, execForResult, callbackThrows } = collectManagerTxFormViolations(SRC_ROOT);
+        assert.equal(unledgered.length, 0, `账外的 TxRepositories 参数方法：\n${render(unledgered)}\n——新方法不要按参数收事务取件口：让它所在的管理器进范围名单（CORE_SCOPE_KEYS、继承 ManagerBase），事务里按行名取事务内实例`);
+        assert.deepEqual(stale, [], "TX_PARAM_DEBT 里有失效条目（方法已迁走或改名）：迁完就删键");
+        assert.equal(wrongEntry.length, 0, `开事务的旧入口：\n${render(wrongEntry)}\n——开事务只认 Transactional.execute（infra/tdbc/transactional）；空装饰器 @Transactional 已删`);
+        assert.equal(execForResult.length, 0, `executeForResult：\n${render(execForResult)}\n——成败中断写成 execute 回调返回 Outcome（四分支平级）`);
+        assert.equal(callbackThrows.length, 0, `事务回调 throw：\n${render(callbackThrows)}\n——回调冒出的异常会被入口收成 INFRA_UNEXPECTED_ERROR，业务分支就丢了`);
     });
 
-    it("守卫有牙（夹具）①：参数带 TxRepositories 没标注被抓；注释标记、装饰器、JSDoc 下标记、别名形态放行；模块级函数在覆盖边界外", () => {
+    it("守卫有牙（夹具）①②：账外的 TxRepositories 参数方法被抓，账内的放行，账内失效的键被报出；旧入口与装饰器被抓，Transactional.execute 放行", () => {
         const root = fixtureRoot({
             "internal/domain/manager/g/g.manager.ts": [
                 'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
+                'import type { TxRepositories as TxRepos } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
                 'import { Transactional } from "@/internal/infra/tdbc/transactional.js";',
                 "export class GManager {",
-                "    async seed(tx: TxRepositories, id: string): Promise<void> { void tx; void id; }",
-                "    // nm-tx: transactional",
-                "    async seedMarked(tx: TxRepositories): Promise<void> { void tx; }",
-                "    @Transactional",
-                "    async seedDecorated(tx: TxRepositories): Promise<void> { void tx; }",
-                "    /** 删除链。 */",
-                "    // nm-tx: transactional",
-                "    async seedDoc(tx: TxRepositories): Promise<void> { void tx; }",
+                "    async ledgered(tx: TxRepositories): Promise<void> { void tx; }",
+                "    async fresh(tx: TxRepos): Promise<void> { void tx; }",
+                "    async ok(): Promise<void> { await Transactional.execute(async (scope) => { void scope; return { kind: \"completed\" as const, value: 1 }; }); }",
                 "}",
             ].join("\n"),
             "internal/domain/manager/h/h.manager.ts": [
-                'import type { TxRepositories as TxRepos } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
-                'import { Transactional as Tx } from "@/internal/infra/tdbc/transactional.js";',
+                'import { Transactional } from "@/internal/infra/tdbc/transactional.js";',
                 "export class HManager {",
-                "    async go(tx: TxRepos): Promise<void> { void tx; }",
-                "    @Tx",
-                "    async ok(tx: TxRepos): Promise<void> { void tx; }",
+                "    async go(repos: { execute(fn: unknown): unknown }): Promise<void> { await repos.execute(async (tx) => { void tx; }); }",
+                "    @Transactional",
+                "    async marked(): Promise<void> {}",
                 "}",
             ].join("\n"),
             "internal/domain/manager/g/helper.manager.ts": [
@@ -255,79 +289,50 @@ describe("事务写法定稿守卫（管理器事务标注与回调形态）", (
             ].join("\n"),
         });
         try {
-            const { unmarked, unparammed } = collectManagerTxFormViolations(root);
+            const { unledgered, stale, wrongEntry } = collectManagerTxFormViolations(root, [
+                "internal/domain/manager/g/g.manager.ts#ledgered",
+                "internal/domain/manager/g/g.manager.ts#gone",
+            ]);
+            assert.deepEqual(unledgered.map((v) => `${v.rel}:${v.line} ${v.detail}`), ["internal/domain/manager/g/g.manager.ts:6 fresh"], "账外的 TxRepositories 参数方法被抓出（别名参数同口径）；账内的 ledgered 放行");
+            assert.deepEqual(stale, ["internal/domain/manager/g/g.manager.ts#gone"], "账内失效的键被报出");
             assert.deepEqual(
-                unmarked.map((v) => `${v.rel}:${v.line} ${v.detail}`).sort(),
-                ["internal/domain/manager/g/g.manager.ts:4 seed", "internal/domain/manager/h/h.manager.ts:4 go"],
-                "未标注的 TxRepositories 方法各能被抓出（别名参数同口径）；注释标记、装饰器、JSDoc 下标记、别名装饰器形态放行；模块级函数在覆盖边界外不报",
+                wrongEntry.map((v) => `${v.rel}:${v.line} ${v.rule}（${v.detail}）`).sort(),
+                ["internal/domain/manager/h/h.manager.ts:3 ② 开事务只认 Transactional.execute（repos.execute(async (tx) => { void tx; })）", "internal/domain/manager/h/h.manager.ts:5 ② 空装饰器 @Transactional 已删（marked）"],
+                "旧入口 repos.execute 与 @Transactional 装饰器各被抓出；Transactional.execute 放行",
             );
-            assert.equal(unparammed.length, 0, "① 的夹具不产生 ② 违规");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
     });
 
-    it("守卫有牙（夹具）②：带标注缺 TxRepositories 参数被抓（装饰器与注释标记两形态都抓），成对出现放行", () => {
-        const root = fixtureRoot({
-            "internal/domain/manager/k/k.manager.ts": [
-                'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
-                'import { Transactional } from "@/internal/infra/tdbc/transactional.js";',
-                "export class KManager {",
-                "    @Transactional",
-                "    async badDecorated(id: string): Promise<void> { void id; }",
-                "    // nm-tx: transactional",
-                "    async badMarked(): Promise<void> {}",
-                "    @Transactional",
-                "    async good(tx: TxRepositories): Promise<void> { void tx; }",
-                "}",
-            ].join("\n"),
-        });
-        try {
-            const { unmarked, unparammed } = collectManagerTxFormViolations(root);
-            assert.deepEqual(
-                unparammed.map((v) => `${v.rel}:${v.line} ${v.detail}`).sort(),
-                ["internal/domain/manager/k/k.manager.ts:5 badDecorated", "internal/domain/manager/k/k.manager.ts:7 badMarked"],
-                "装饰器与注释标记两形态的「缺 TxRepositories 参数」各能被抓出；成对的 good 放行",
-            );
-            assert.equal(unmarked.length, 0, "② 的夹具不产生 ① 违规");
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-        }
-    });
-
-    it("守卫有牙（夹具）③④：executeForResult 抓到；回调 throw（this.repos 与本地转手、嵌套闭包）抓到，嵌套事务回调归内层；无 throw 回调、回调外 throw、无关方法放行", () => {
+    it("守卫有牙（夹具）③④：executeForResult 抓到；回调 throw（嵌套闭包）抓到，嵌套事务回调归内层；无 throw 回调、回调外 throw、无关方法放行", () => {
         const root = fixtureRoot({
             "internal/domain/manager/m/m.manager.ts": [
+                'import { Transactional } from "@/internal/infra/tdbc/transactional.js";',
                 "export class MManager {",
                 "    async go(repos: { execute(fn: unknown): unknown; executeForResult(fn: unknown): unknown }): Promise<void> {",
                 "        await repos.executeForResult(async (tx) => { void tx; });",
-                "        await repos.execute(async (tx) => { void tx; });",
-                "        await this.repos.execute(async (tx) => { if (tx == null) throw new Error(\"bad\"); });",
-                "        const repos = this.repos;",
-                "        await repos.execute(async (tx) => { const wrap = () => { throw new Error(\"nested\"); }; await wrap(); });",
-                "        await this.repos.execute(async (tx) => { await this.repos.execute(async (inner) => { if (inner == null) throw new Error(\"inner\"); }); });",
-                "        try { await this.repos.execute(async (tx) => { void tx; }); } catch { throw new Error(\"outside\"); }",
+                "        await Transactional.execute(async (scope) => { void scope; });",
+                "        await Transactional.execute(async (scope) => { if (scope == null) throw new Error(\"bad\"); });",
+                "        await Transactional.execute(async (scope) => { const wrap = () => { throw new Error(\"nested\"); }; await wrap(); });",
+                "        await Transactional.execute(async (scope) => { await Transactional.execute(async (inner) => { if (inner == null) throw new Error(\"inner\"); }); });",
+                "        try { await Transactional.execute(async (scope) => { void scope; }); } catch { throw new Error(\"outside\"); }",
                 "    }",
                 "    async plain(): Promise<void> { throw new Error(\"plain\"); }",
-                "    private get repos() { return { execute(fn: unknown): unknown { return undefined; } }; }",
                 "}",
             ].join("\n"),
         });
         try {
-            const { execForResult, callbackThrows } = collectManagerTxFormViolations(root);
-            assert.deepEqual(
-                execForResult.map((v) => `${v.rel}:${v.line}`),
-                ["internal/domain/manager/m/m.manager.ts:3"],
-                "executeForResult 调用被抓出（接收者不限）；execute 调用放行",
-            );
+            const { execForResult, callbackThrows } = collectManagerTxFormViolations(root, []);
+            assert.deepEqual(execForResult.map((v) => `${v.rel}:${v.line}`), ["internal/domain/manager/m/m.manager.ts:4"], "executeForResult 调用被抓出（接收者不限）；execute 调用放行");
             assert.deepEqual(
                 callbackThrows.map((v) => `${v.rel}:${v.line} ${v.detail}`).sort(),
                 [
-                    "internal/domain/manager/m/m.manager.ts:5 throw new Error(\"bad\");",
+                    "internal/domain/manager/m/m.manager.ts:6 throw new Error(\"bad\");",
                     "internal/domain/manager/m/m.manager.ts:7 throw new Error(\"nested\");",
                     "internal/domain/manager/m/m.manager.ts:8 throw new Error(\"inner\");",
                 ],
-                "this.repos.execute 与本地转手 repos.execute 的回调里 throw 各被抓出（嵌套闭包里的也算）；嵌套事务回调的 throw 记到内层一处；回调外与无关方法的 throw 放行",
+                "Transactional.execute 的回调里 throw 各被抓出（嵌套闭包里的也算）；嵌套事务回调的 throw 记到内层一处；回调外与无关方法的 throw 放行",
             );
         } finally {
             rmSync(root, { recursive: true, force: true });

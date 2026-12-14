@@ -26,7 +26,7 @@ export type AgentDefinitionEntry =
     | { readonly kind: "invalid"; readonly fileName: string; readonly filePath: string; readonly layer: AgentDefinitionLayer; readonly reason: string };
 
 /** Persistence for workspace agent definitions（文件形态）. */
-export interface AgentDefinitionRepository {
+export interface AgentDefinitionPort {
     /**
    * 列某层全部 `*.yaml` 条目（逐文件解析，坏文件 invalid 降级）。
    * 目录缺失（VFS_NOT_FOUND）与其余读取失败一律收空数组——清单读取

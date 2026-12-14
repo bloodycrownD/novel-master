@@ -55,10 +55,10 @@ import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/
 import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsManager } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { VfsTreeCopyManager } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
-import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
 import { VfsMoveManager } from "@/internal/domain/manager/vfs/vfs-move.manager.js";
 import { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import { FileAgentDefinitionRepository } from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
@@ -168,7 +168,11 @@ import { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthro
 import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
-import type { RegistryRow } from "@/api/common/registry/registry.port.js";
+import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.port.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
+import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
@@ -178,6 +182,10 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
 export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+
+/** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
+// nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
+export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["projectManager", "parentDirs", "projectRepository", "sessionRepository", "sessionRunStateRepository", "skillRegisterRepository"];
 
 export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）；仓储按 conn 现造收进 DefaultKkvService 类内取值属性（对象装配拍板②），行体只剩 new
@@ -298,6 +306,12 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 行体只剩 new；依赖在类内经取值属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储
     //（repos 内部行落地前的过渡口径，事务入口迁移六片统一改 this.repos）。
     projectManager: () => new ProjectManager(),
+    // 复制在途防重（常驻行）：事务内外的项目管理器实例共用同一份在途集合。
+    // 仓储行（试点四个）：事务外用 conn 行现造；事务里由事务范围容器用事务连接 new（见 repositoryRow）。
+    projectRepository: repositoryRow(SqliteProjectRepository),
+    sessionRepository: repositoryRow(SqliteSessionRepository),
+    sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
+    skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
     messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
     forkCopySeeder: () => new ForkCopySeeder(),
@@ -415,7 +429,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionRunState: () => new SessionRunStateServiceImpl(),
 
     // 内部行（manager/vfs 域）：单树 VFS 管理器（vfs / rollbackVfs 行的 inner；读库经内部行
-    // repos 取件口直取，read / mkdir 另带 @Transactional 形态供 restore 链与 skills 在事务
+    // repos 取件口直取，read / mkdir 另有按参数收取件口的形态供 restore 链与 skills 在事务
     // 回调里复用）。构造零参——「管理器全部托管」：生产代码不 new 管理器类，一律经本行取。
     vfsManager: () => new VfsManager(),
 
@@ -426,10 +440,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     //（replaceSubtree 链）、路径移动编排（fs 工具 mv 分支与 workplace 改名编排）、导入
     // 目录规则补行编排（角色卡 / ZIP 导入的新增目录统一补默认启用规则行）。行体只剩 new；
     // 依赖在各类内经取值属性取（对象装配拍板②）。
-    vfsTreeCopy: () => new VfsTreeCopy(),
+    vfsTreeCopyManager: () => new VfsTreeCopyManager(),
     parentDirs: () => new ParentDirs(),
     writeWithRevision: () => new WriteWithRevision(),
-    liveHeadRevisionSeeder: () => new LiveHeadRevisionSeeder(),
+    liveHeadRevisionSeedManager: () => new LiveHeadRevisionSeedManager(),
     vfsMove: () => new VfsMoveManager(),
     importDirRuleEnsurer: () => new ImportDirRuleEnsurer(),
 

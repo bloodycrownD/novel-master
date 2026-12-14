@@ -18,7 +18,7 @@ export const ChatSessionSql = {
 `,
     listAllByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
     FROM chat_session
-    WHERE project_id = #{projectId}
+    WHERE project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
     ORDER BY created_at_ms
 `,
     listAllByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq

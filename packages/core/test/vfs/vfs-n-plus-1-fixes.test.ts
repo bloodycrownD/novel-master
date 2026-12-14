@@ -14,10 +14,11 @@ import {  after, before, describe, it  } from "node:test";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  outcomeOf, unwrap  } from "../helpers/result-unwrap.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /** 带 SQL 计数的测试上下文：conn 是装饰过的，counter 和它一对一。 */
 type CountedCtx = Awaited<ReturnType<typeof openSqlCountingNovelMasterTestConnection>>;
@@ -96,7 +97,7 @@ describe("T-DEL2 deleteVfsPrefix 批量删", () => {
         }
 
         c.counter.clear();
-        await getInternalRow("repos").execute(async (tx) => outcomeOf(await new VfsTreeCopy().deletePrefixInTransaction(tx, prefix)));
+        await Transactional.execute(async (tx) => outcomeOf(await new VfsTreeCopyManager().deletePrefixInTransaction(tx, prefix)));
 
         const entryDeletes = c.counter.countBySubstring("DELETE FROM vfs_entry");
         assert.equal(
@@ -117,7 +118,7 @@ describe("T-DEL2 deleteVfsPrefix 批量删", () => {
 
         // 该 project 还没写过任何文件，prefix 下为空，不应抛 vfsNotFound。
         c.counter.clear();
-        await assert.doesNotReject(() => getInternalRow("repos").execute(async (tx) => outcomeOf(await new VfsTreeCopy().deletePrefixInTransaction(tx, `/projects/${project.id}/workplace/none`))));
+        await assert.doesNotReject(() => Transactional.execute(async (tx) => outcomeOf(await new VfsTreeCopyManager().deletePrefixInTransaction(tx, `/projects/${project.id}/workplace/none`))));
         // 空探测不应发 DELETE。
         assert.equal(c.counter.countBySubstring("DELETE FROM vfs_entry"), 0);
     });

@@ -18,6 +18,7 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
 function testSessionKkv(conn: TdbcConnection) {
     freshCore(conn);
@@ -50,7 +51,7 @@ function createWorkplaceManager(conn: TdbcConnection): WorkplaceManager {
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfsRepo as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
-        execute: (fn: never) => realRepos.execute(fn),
+        execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
     return new WorkplaceManager();
 }

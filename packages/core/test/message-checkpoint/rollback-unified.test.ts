@@ -23,9 +23,10 @@ import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { ForkCopySeeder } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
-import { VfsTreeCopy } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { VfsTreeCopyManager } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import type { Row, TdbcConnection } from "../../src/api/driver/tdbc.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 let db: CheckpointDb;
 
@@ -275,12 +276,12 @@ describe("T-RB3: 截断点与墓碑语义", () => {
         // （参数是事务取件口）——各包一条事务，与原两段各自独立事务的边界一致。
         const repos = getInternalRow("repos");
         const seeder = new ForkCopySeeder();
-        const copied = await repos.execute(async (tx) => new VfsTreeCopy().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(projectId, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(projectId, tgtSid) } }));
+        const copied = await Transactional.execute(async (tx) => new VfsTreeCopyManager().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(projectId, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(projectId, tgtSid) } }));
         if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
-        const prepared = await repos.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId, sourceSessionId: srcSid, targetSessionId: tgtSid })));
+        const prepared = await Transactional.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId, sourceSessionId: srcSid, targetSessionId: tgtSid })));
         if (prepared.kind === "failed") throw prepared.error;
         const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: { blocks: [{ type: "text" as const, text: "m1" }] }, provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
-        const seededMessages = await repos.execute(async (tx) => seeder.seedMessages(tx, { projectId, targetSessionId: tgtSid, messages: [forkMessage] }));
+        const seededMessages = await Transactional.execute(async (tx) => seeder.seedMessages(tx, { projectId, targetSessionId: tgtSid, messages: [forkMessage] }));
         if (seededMessages.kind === "failed") throw seededMessages.error;
 
         // fork 目标写 meta 文件 + 改写 workplace（真实链中 meta 不复制，这里是

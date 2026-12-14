@@ -1,5 +1,5 @@
 import {  Result  } from "../../src/api/common/errors/either.js";
-import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
+import type { SavedModelPort } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 
@@ -12,7 +12,7 @@ import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/pro
  * savedModelId 字符串推断）。要测「查不到」用
  * `{ ...noopSavedModelRepository(), findById: async () => Result.ok(null) }`。
  */
-export function noopSavedModelRepository(): SavedModelRepository {
+export function noopSavedModelRepository(): SavedModelPort {
     // DefaultSavedModelSettings 原对象字面量已随对象装配补成类（登记内部行
     // defaultSavedModelSettings）：无依赖、无内存状态，这里直构实例调 of——与
     // 行体 `() => new DefaultSavedModelSettings()` 同形，不依赖取件口已绑定。

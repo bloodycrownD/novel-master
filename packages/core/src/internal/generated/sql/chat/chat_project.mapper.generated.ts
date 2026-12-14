@@ -28,8 +28,13 @@ export const ChatProjectSql = {
     SET agent_config_json = #{configJson}, updated_at_ms = #{updatedAtMs}
     WHERE id = #{id}
 `,
+    touchUpdatedAt: `UPDATE chat_project SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
+`,
     insert: `INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms)
     VALUES (?, ?, ?, ?)
+`,
+    insertWithAgentConfig: `INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, agent_config_json)
+    VALUES (#{id}, #{name}, #{createdAtMs}, #{updatedAtMs}, #{agentConfigJson})
 `,
     findById: `SELECT id, name, created_at_ms, updated_at_ms
     FROM chat_project
@@ -61,7 +66,9 @@ export const ChatProjectSqlParams = {
     updateName: ["name", "updatedAtMs", "id"],
     getAgentConfig: ["id"],
     updateAgentConfig: ["configJson", "updatedAtMs", "id"],
+    touchUpdatedAt: ["updatedAtMs", "id"],
     insert: [],
+    insertWithAgentConfig: ["id", "name", "createdAtMs", "updatedAtMs", "agentConfigJson"],
     findById: ["id"],
     delete: ["id"],
     listAgentConfigs: [],

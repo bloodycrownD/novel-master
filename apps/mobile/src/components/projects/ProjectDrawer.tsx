@@ -1,7 +1,7 @@
 import React, {useCallback} from 'react';
 import {FlatList, View} from 'react-native';
 import {Portal, Text} from 'react-native-paper';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {projectDrawerStyles} from '@/styles/components/projects/project-drawer.styles';
@@ -36,7 +36,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
         }
     }
 
-    const renderItem = useCallback(({item}: {item: ChatProject}) => (
+    const renderItem = useCallback(({item}: {item: Project}) => (
         <ProjectRow
             project={item}
             isCurrent={item.id === currentProjectId}

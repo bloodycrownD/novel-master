@@ -5,7 +5,7 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
@@ -67,8 +67,8 @@ type UseChatTabScopeParams = {
 
 // nm-style: keep-public — React hook 不能内联进组件（rules of hooks）；唯一调用方是 ChatTabProvider。
 export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
-    const [projects, setProjects] = useState<ChatProject[]>([]);
-    const [currentProject, setCurrentProjectMeta] = useState<ChatProject | undefined>();
+    const [projects, setProjects] = useState<Project[]>([]);
+    const [currentProject, setCurrentProjectMeta] = useState<Project | undefined>();
     const [panel, setPanel] = useState<SessionListPanel>('sessions');
     const [chatSubview, setSubview] = useState<ChatSubview>('sessions');
     // chatSubview 的同步镜像：chip 精确升级轮的弃权判据要在异步链里同步读
@@ -496,7 +496,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             // unhandled rejection；真正的失败语义由下方 return 原样承接。
             nextSessionsPromise.catch(() => undefined);
             if (pid) {
-                let projectMeta: ChatProject | undefined;
+                let projectMeta: Project | undefined;
                 const projectResult = await projectsService.getById(pid);
                 if (projectResult.ok) {
                     projectMeta = projectResult.value;

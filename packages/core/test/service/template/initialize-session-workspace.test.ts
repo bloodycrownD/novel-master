@@ -25,6 +25,7 @@ import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import { Transactional } from "../../../src/internal/infra/tdbc/transactional.js";
 
 novelMasterTestFixture();
 
@@ -118,7 +119,7 @@ describe("session create / workspace initialize (core 层)", () => {
         // 分支1：create 语义（clearCheckpoints=false）不清 checkpoint。
         // initialize 吃 TxRepositories——事务入口走 repos 行的 execute（生产 session.create
         // 同款），驱动 conn.transaction 的回调 tx 没有 tx.get 取件口。
-        await getInternalRow("repos").execute(async (tx) => {
+        await Transactional.execute(async (tx) => {
             await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
                 clearCheckpoints: false,
             });
@@ -131,7 +132,7 @@ describe("session create / workspace initialize (core 层)", () => {
         );
 
         // 分支2：pull 语义（clearCheckpoints=true）清 checkpoint
-        await getInternalRow("repos").execute(async (tx) => {
+        await Transactional.execute(async (tx) => {
             await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
                 clearCheckpoints: true,
             });
@@ -155,7 +156,7 @@ describe("session create / workspace initialize (core 层)", () => {
         // 事务内做一次 replace + copy（真在写库），然后人为抛错回滚。
         // repos.execute 的回调抛错被收口成 failed Outcome（错误 detail 带原消息），
         // 事务已整体回滚——用 kind/detail 断言替代原 conn.transaction 的抛错断言。
-        const rolled = await getInternalRow("repos").execute(async (tx) => {
+        const rolled = await Transactional.execute(async (tx) => {
             await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
                 clearCheckpoints: false,
             });

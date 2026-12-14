@@ -14,7 +14,7 @@ import { assert } from "@/api/common/assert.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
-import type { SavedModelRepository } from "../port/saved-model.port.js";
+import type { SavedModelPort } from "../port/saved-model.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
@@ -35,7 +35,7 @@ function rowToSaved(row: Row): Result<SavedModel, AppError> {
 }
 
 /** TDBC-backed saved model repository. */
-export class SqliteSavedModelRepository implements SavedModelRepository {
+export class SqliteSavedModelRepository implements SavedModelPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
@@ -70,7 +70,7 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
         });
     }
 
-    // nm-style: keep-public — SavedModelRepository 端口方法（saved-model.port 声明）：DefaultProviderModelService 的 editSaved / setEnabled / updateSettings 经端口读-改-写回写，仓储单测直锁整行回写语义。
+    // nm-style: keep-public — SavedModelPort 端口方法（saved-model.port 声明）：DefaultProviderModelService 的 editSaved / setEnabled / updateSettings 经端口读-改-写回写，仓储单测直锁整行回写语义。
     /** ⚠️ 整行回写：调用方必须先读过实体再改（读-改-写），否则 enabled 会被打回默认值。 */
     async updateById(model: SavedModel): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.updateById, {
@@ -82,7 +82,7 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
         });
     }
 
-    /** nm-style: keep-public — 实现 SavedModelRepository 端口，由 service 经接口注入调用。 */
+    /** nm-style: keep-public — 实现 SavedModelPort 端口，由 service 经接口注入调用。 */
     async deleteById(id: string): Promise<boolean> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.deleteById, { id });
         return result.changes > 0;
@@ -102,7 +102,7 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
         await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.scrubBackupRows, { alias });
     }
 
-    /** nm-style: keep-public — SavedModelRepository 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
+    /** nm-style: keep-public — SavedModelPort 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
     async restoreBackupRows(rows: readonly Row[]): Promise<void> {
         if (rows.length === 0) return;
         // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端

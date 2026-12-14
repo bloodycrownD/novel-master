@@ -11,13 +11,13 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 import { ModelSuggestionCache } from "../../../model/provider/model-suggestion-cache.js";
 import { modelSuggestionCacheSchema } from "../../../model/provider/model-suggestion-cache.schema.js";
-import type { ModelSuggestionRepository } from "../port/model-suggestion.port.js";
+import type { ModelSuggestionPort } from "../port/model-suggestion.port.js";
 
 /** KKV module for per-provider fetch candidate caches. */
 const MODULE = "nm-model-suggestions";
 
 /** KKV-backed model suggestion repository（构造参数整改：构造清空，kkv 经取值属性取登记行）。 */
-export class KkvModelSuggestionRepository implements ModelSuggestionRepository {
+export class KkvModelSuggestionRepository implements ModelSuggestionPort {
     private get kkv() { return CoreContainer.get("kkv"); }
 
     async listByProvider(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
@@ -41,7 +41,7 @@ export class KkvModelSuggestionRepository implements ModelSuggestionRepository {
         return Result.ok(undefined);
     }
 
-    /** nm-style: keep-public — 实现 ModelSuggestionRepository 端口，由 service 经接口注入调用。 */
+    /** nm-style: keep-public — 实现 ModelSuggestionPort 端口，由 service 经接口注入调用。 */
     async markStaleExcept(providerId: string, seen: ReadonlySet<string>): Promise<Result<void, AppError>> {
         const cache = await this.readCache(providerId);
         if (!cache.ok) return Result.err(cache.error);

@@ -10,7 +10,7 @@
  * `/projects/{pid}/meta/skills/{name}`（project），域归属由路径本身编码。
  */
 import type {LongTaskHooks} from '@novel-master/core/model/abort';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
 import type {EffectiveSkill, SkillDomain, SkillDocBodyVariant, SkillImportOutcome, SkillZipPreview} from '@novel-master/core/model/skills';
@@ -61,7 +61,7 @@ export interface SkillServiceHandle {
 
 /** 项目清单的手机端窄句柄（新建技能弹窗的项目下拉）。 */
 export interface ProjectServiceHandle {
-    list(): Promise<ChatProject[]>;
+    list(): Promise<Project[]>;
 }
 
 export interface SkillsService {

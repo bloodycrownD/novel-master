@@ -2,7 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {  WorkplaceRuleEngine  } from "../../src/internal/domain/manager/workplace/workplace-rule-engine.manager.js";
 import {  registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -17,7 +17,7 @@ function dirRule(dirPath: string, fillPolicy: "header" | "hidden" | "filename") 
 
 function createSpyVfs(
     contents: ReadonlyMap<string, string>,
-): VfsEntryRepository & { findByPathCalls: string[] } {
+): VfsEntryPort & { findByPathCalls: string[] } {
     const findByPathCalls: string[] = [];
     return {
         findByPathCalls,
@@ -46,7 +46,7 @@ function createSpyVfs(
         listFileMetaUnderPrefix: async () => [],
         listFileHeadsUnderPrefix: async () => [],
         scanContents: async () => [],
-    } as unknown as VfsEntryRepository & { findByPathCalls: string[] };
+    } as unknown as VfsEntryPort & { findByPathCalls: string[] };
 }
 
 describe("worktree materialize engine", () => {

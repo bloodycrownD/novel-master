@@ -32,7 +32,7 @@ import type { SavedModel } from "../../../src/api/model/provider/saved-model.js"
 novelMasterTestFixture();
 
 import {  DefaultSessionManager  } from "../../../src/internal/domain/manager/chat/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";

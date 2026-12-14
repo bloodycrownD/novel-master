@@ -55,6 +55,7 @@ import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stat
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { Completed, Failed, Replaced } from "@/api/common/errors/outcome.js";
 
 export type { ResolvedPromptTokens };
 
@@ -320,16 +321,13 @@ export class PromptUsageManager {
         const entry = await SessionApiPromptTokenEntry.read(this.sessionKkv, sessionId);
         if (entry != null && (entry.savedModelId == null || entry.savedModelId === params.savedModelId)) {
             const delta = await this.estimateAnchoredDelta(entry.anchorSeq, params);
-            return {
-                kind: "completed",
-                value: {
+            return new Completed({
                     tokenCount: entry.promptTokens + delta,
                     source: "api",
                     estimated: false,
                     counterKind: "api",
                     atMs: entry.atMs,
-                },
-            };
+                });
         }
 
         // message-token-cache 分层挂接：计数编排只做内存层（L1 整串
@@ -372,15 +370,12 @@ export class PromptUsageManager {
             if (memoKey != null) {
                 const memoHit = this.memo.lookup(sessionId, memoKey);
                 if (memoHit != null) {
-                    return {
-                        kind: "completed",
-                        value: {
+                    return new Completed({
                             tokenCount: memoHit.tokenCount,
                             source: "local",
                             estimated: memoHit.estimated,
                             counterKind: memoHit.counterKind,
-                        },
-                    };
+                        });
                 }
             }
             // 增量分解估算：CJK 估算是逐字符
@@ -407,7 +402,7 @@ export class PromptUsageManager {
                 const WP_SENTINEL = "W";
                 const sentinelInput = { ...params.ctx, workplaceDisplay: WP_SENTINEL };
                 const sentinelSerialized = await this.promptBuilder.cliText(params.layout, sentinelInput);
-                if (!sentinelSerialized.ok) return { kind: "failed", error: sentinelSerialized.error };
+                if (!sentinelSerialized.ok) return new Failed(sentinelSerialized.error);
                 const sentinelText = sentinelSerialized.value + TokenCountTools.serialize(params.tools);
                 const tokenCount = wpEstimate + CjkAwareEstimate.estimate(sentinelText) - CjkAwareEstimate.estimate(WP_SENTINEL);
                 this.memo.remember(sessionId, memoKey!, {
@@ -415,32 +410,26 @@ export class PromptUsageManager {
                     estimated: true,
                     counterKind: "heuristic",
                 });
-                return {
-                    kind: "completed",
-                    value: {
+                return new Completed({
                         tokenCount,
                         source: "local",
                         estimated: true,
                         counterKind: "heuristic",
-                    },
-                };
+                    });
             }
             const serializedResolved = await this.promptBuilder.cliText(params.layout, params.ctx);
-            if (!serializedResolved.ok) return { kind: "failed", error: serializedResolved.error };
+            if (!serializedResolved.ok) return new Failed(serializedResolved.error);
             const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
             const cached = await this.lookupWholeCacheEntry(sessionId, params, serialized);
             if (cached != null) {
                 // 命中即原样返回（与计数编排的 L1 命中同语义；条目可能是精确档或
                 // heuristic 档——后者与下方估算等价，返回谁都不是降级）。
-                return {
-                    kind: "completed",
-                    value: {
+                return new Completed({
                         tokenCount: cached.tokenCount,
                         source: "local",
                         estimated: cached.estimated,
                         counterKind: cached.counterKind,
-                    },
-                };
+                    });
             }
             // 单趟计数：`max(heuristic, CJK 感知)` 是两趟整串扫，
             // 数学上 CJK 感知恒 ≥ heuristic（CJK 部分 1.64 > 1/3.35，非 CJK 部分
@@ -454,15 +443,12 @@ export class PromptUsageManager {
                     counterKind: "heuristic",
                 });
             }
-            return {
-                kind: "completed",
-                value: {
+            return new Completed({
                     tokenCount,
                     source: "local",
                     estimated: true,
                     counterKind: "heuristic",
-                },
-            };
+                });
         }
 
         if (sessionKkv != null) {
@@ -487,15 +473,12 @@ export class PromptUsageManager {
         if (preciseMemoKey != null) {
             const preciseMemoHit = this.memo.lookup(sessionId, preciseMemoKey);
             if (preciseMemoHit != null && preciseMemoHit.estimated === false) {
-                return {
-                    kind: "completed",
-                    value: {
+                return new Completed({
                         tokenCount: preciseMemoHit.tokenCount,
                         source: "local",
                         estimated: false,
                         counterKind: preciseMemoHit.counterKind,
-                    },
-                };
+                    });
             }
         }
         // 本地分支回落模型自身家族的计数器（fa 路由语义；不对原生家族强制
@@ -507,7 +490,7 @@ export class PromptUsageManager {
         // params 后覆盖 sessionId 一项，调用方显式传的值本就以本读口实参为准
         // （读口签名必带 sessionId，两者冲突时以读口为准才是正确归属）。
         const local = await this.promptLlmInputCount.count({ ...params, sessionId });
-        if (!local.ok) return { kind: "failed", error: local.error };
+        if (!local.ok) return new Failed(local.error);
         this.tokenChunkCache.advanceGeneration(sessionId, {
             persist: { sessionKkv },
             realRefresh: true,
@@ -524,15 +507,12 @@ export class PromptUsageManager {
                 counterKind: local.value.counterKind,
             });
         }
-        return {
-            kind: "completed",
-            value: {
+        return new Completed({
                 tokenCount: local.value.tokenCount,
                 source: "local",
                 estimated: local.value.estimated,
                 counterKind: local.value.counterKind,
-            },
-        };
+            });
     }
 
     /**
@@ -630,7 +610,7 @@ export class PromptUsageManager {
         // （mobile :225-232 同款 boolean → Interrupt 映射，run 在途收 replaced）。
         const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: TokenizerRegistry, tokenizerOverride: mode.value, resolveVendorModelId: true }, {
             ...(preferEstimate ? { preferEstimate: true } : {}),
-            shouldBail: shouldBail != null ? (): Interrupt | null => (shouldBail() === true ? { kind: "replaced" } : null) : undefined,
+            shouldBail: shouldBail != null ? (): Interrupt | null => (shouldBail() === true ? new Replaced() : null) : undefined,
         });
         if (outcome.kind === "failed") {
             // core 读口的已知失败：沿 Result 上行（错误通道迁移四期），不吞成弃权。

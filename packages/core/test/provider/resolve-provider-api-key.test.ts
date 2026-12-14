@@ -10,19 +10,18 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
+import type { ProviderPort } from "../../src/internal/domain/repo/provider/port/provider.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** di 测试改道（对象装配方案「测试」节）：ProviderApiKey / ProviderManager 的依赖改类内取值属性经
  * CoreContainer 取——本用例无库，conn 用空壳占位（本测试路径不消费连接条目）；secretStore 假件
  * 经 register 进条目，provider 仓储假件经假 repos 行拦截 SqliteProviderRepository、其余转投真 repos。 */
-function wireCore(secrets: SecretStore, providers: ProviderRepository): void {
+function wireCore(secrets: SecretStore, providers: ProviderPort): void {
     freshCore({} as TdbcConnection);
     CoreServices.register("secretStore", secrets);
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor, ...rest) => ctor === SqliteProviderRepository ? (providers as unknown as InstanceType<typeof ctor>) : realRepos.get(ctor, ...rest),
-        execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
 }
 
@@ -45,7 +44,7 @@ function memorySecretStore(): SecretStore {
 }
 
 async function resolvedKey(provider: Parameters<ProviderApiKey["resolve"]>[0], secrets: SecretStore): Promise<string> {
-    wireCore(secrets, { async list() { return Result.ok([]); } } as unknown as ProviderRepository);
+    wireCore(secrets, { async list() { return Result.ok([]); } } as unknown as ProviderPort);
     const resolved = await getInternalRow("providerApiKey").resolve(provider);
     if (!resolved.ok) {
         assert.fail(resolved.error.message);
@@ -83,7 +82,7 @@ describe("resolveProviderApiKey", () => {
 
     it("returns PROVIDER_API_KEY_NOT_SET without sksp or builtin default", async () => {
         const secrets = memorySecretStore();
-        wireCore(secrets, { async list() { return Result.ok([]); } } as unknown as ProviderRepository);
+        wireCore(secrets, { async list() { return Result.ok([]); } } as unknown as ProviderPort);
         const resolved = await getInternalRow("providerApiKey").resolve({ id: BUILTIN_PROVIDER_UUID_OPENAI, secretRef: null, builtinKey: "openai" });
         assert.equal(resolved.ok, false);
         if (!resolved.ok) {
@@ -98,7 +97,7 @@ describe("providerApiKeyIsConfigured（经 ProviderManager.list 公开入口）"
         return { id, builtinKey, protocol: "openai", baseUrl: "https://example.com/v1", displayName: id, secretRef: null, headers: {}, bodyParams: {}, isBuiltin: builtinKey != null, createdAtMs: 0, updatedAtMs: 0 };
     }
     function listManager(rows: readonly LlmProvider[], secrets: SecretStore): ProviderManager {
-        wireCore(secrets, { async list() { return Result.ok([...rows]); } } as unknown as ProviderRepository);
+        wireCore(secrets, { async list() { return Result.ok([...rows]); } } as unknown as ProviderPort);
         return new ProviderManager();
     }
 

@@ -16,7 +16,6 @@ import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vf
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /** `BackfillMissingRevision.backfillIfNeeded` 参数：回补定位（路径/版本）。 */
 export type BackfillRevisionParams = {
@@ -50,12 +49,10 @@ export class BackfillMissingRevision {
    * nm-style: keep-public — D.1 三方法形态定稿：公开形态（this.repos 取件）与事务内形态（tx 取件）并列，
    * 各自委托同一私有 Via；内联会拆掉公开/事务两条取件通道。
    */
-    @Transactional
     async backfillIfNeededInTransaction(tx: TxRepositories, p: BackfillRevisionParams): Promise<Result<boolean, AppError>> {
         return this.backfillIfNeededVia(tx, p);
     }
 
-    @Transactional
     private async backfillIfNeededVia(tx: TxRepositories, p: BackfillRevisionParams): Promise<Result<boolean, AppError>> {
         const { logicalPath, targetVersion } = p;
         const revisionRepo = tx.get(SqliteVfsRevisionRepository);

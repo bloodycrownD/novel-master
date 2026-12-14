@@ -15,20 +15,20 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { ProviderBackupSql } from "@/internal/generated/sql/provider/provider_backup.mapper.generated.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { SqliteSkspSecretsRepository } from "@/internal/domain/repo/sksp/impl/sqlite-sksp-secrets.repository.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /** TDBC-backed provider-table backup orchestration manager. */
 export class ProviderTableBackupManager {
     private readonly parser = new SqlTemplateParser();
 
     async dump(conn: TdbcConnection): Promise<ProviderTableSnapshot> {
-        const repos = CoreContainer.get("repos").scoped(conn);
+        const repos = Transactional.scoped(conn);
         const sksp = repos.get(SqliteSkspSecretsRepository);
         const provider = repos.get(SqliteProviderRepository);
         const savedModel = repos.get(SqliteSavedModelRepository);
@@ -54,7 +54,7 @@ export class ProviderTableBackupManager {
     }
 
     async restore(conn: TdbcConnection, snapshot: ProviderTableSnapshot): Promise<void> {
-        await CoreContainer.get("repos").scoped(conn).runInTransaction(async (tx) => {
+        await Transactional.scoped(conn).runInTransaction(async (tx) => {
             // 先子后父清空（savedModel → provider → sksp，scrubAll 同序），再按先父后子写回。
             await tx.get(SqliteSavedModelRepository).scrubBackupRows();
             await tx.get(SqliteProviderRepository).scrubBackupRows();
@@ -67,7 +67,7 @@ export class ProviderTableBackupManager {
 
     /** 按先子后父的顺序清空连接（或 ATTACH 前缀）下的三张表，避免 FK 约束。 */
     private async scrubAll(conn: TdbcConnection, alias?: string): Promise<void> {
-        const repos = CoreContainer.get("repos").scoped(conn);
+        const repos = Transactional.scoped(conn);
         await repos.get(SqliteSavedModelRepository).scrubBackupRows(alias);
         await repos.get(SqliteProviderRepository).scrubBackupRows(alias);
         await repos.get(SqliteSkspSecretsRepository).scrubBackupRows(alias);

@@ -18,9 +18,10 @@ import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/messag
 import { ChatMessage } from "../../../component/chat/message/chat-message.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { MessageUsage } from "../../../model/chat/message-usage.js";
-import type { MessageRepository } from "../port/message.port.js";
+import type { MessagePort } from "../port/message.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/chat/chat_message.mapper.generated.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 
 
@@ -123,7 +124,7 @@ function rowToHeader(row: Row): ChatMessageHeader {
 }
 
 /** TDBC-backed `chat_message` repository. */
-export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessageData> implements MessageRepository {
+export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessageData> implements MessagePort {
     private readonly yieldFn: (() => Promise<void>) | undefined;
 
     /**
@@ -173,7 +174,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 分片条件：既有让路函数或新注入的同步判停任一存在。桌面/CLI 缺省无
         // yieldFn，但注入了 hooks 时同样要按片判停，否则中断只能等在入口。
         if (this.yieldFn == null && hooks?.checkpoint == null) {
-            return { kind: "completed", value: rows.map(rowToMessage) };
+            return new Completed(rows.map(rowToMessage));
         }
         const messages: ChatMessageData[] = [];
         // 注意：分片步长是类静态常量，须以类名引用（this 上取不到 static
@@ -194,7 +195,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
                 await this.yieldFn?.();
             }
         }
-        return { kind: "completed", value: messages };
+        return new Completed(messages);
     }
 
     async listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
@@ -211,7 +212,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return this.mapRows(rows, hooks);
     }
 
-    /** nm-style: keep-public — MessageRepository 端口读口；message.service 的 fork 单点消费。 */
+    /** nm-style: keep-public — MessagePort 端口读口；message.service 的 fork 单点消费。 */
     async listBySessionUpToSeq(sessionId: string, maxSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
         // 与 listBySessionFromSeq 对称：这边收上界。SQL 里**只**加 seq 上界，
         // 不加 AND hidden = 0（fork 要保留 hidden 状态）。
@@ -228,7 +229,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return this.mapRows(rows, hooks);
     }
 
-    /** nm-style: keep-public — MessageRepository 端口读口；message.service 的 truncateAfter 空锚分支消费。 */
+    /** nm-style: keep-public — MessagePort 端口读口；message.service 的 truncateAfter 空锚分支消费。 */
     async listIdsBySession(sessionId: string): Promise<readonly string[]> {
         // 单列窄投影（19 → 1 列）：只取 id，零 parse。**不过滤 hidden**
         // （hidden 行也要在列，否则漏删 checkpoint = 孤儿行）。
@@ -253,7 +254,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return Number(rows[0]!.n);
     }
 
-    /** nm-style: keep-public — MessageRepository 端口读口；backfill 族 ops.decideShortCircuit 单点消费。 */
+    /** nm-style: keep-public — MessagePort 端口读口；backfill 族 ops.decideShortCircuit 单点消费。 */
     async listBySessionOffset(sessionId: string, offset: number): Promise<ChatMessageHeader[]> {
         // 头投影：唯一调用方 backfill 族 ops.decideShortCircuit（backfill 增量段判定）只消费 `id`，
         // 不取正文字节——会话导入 / 复制 /
@@ -297,7 +298,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
         if (messages.length === 0) {
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         }
         // 入口判停：必然取消时不开启事务、不构造任何参数。
         const entryHit = hooks?.checkpoint?.();
@@ -339,13 +340,13 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
                     await this.yieldFn?.();
                 }
             });
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         } catch (error) {
             // 取消不是错误：AbortError 只是事务回滚的载体，转回 Outcome 中断分支。
             if (interrupt != null) return interrupt;
             // 事务已结束，非中断异常收进 Outcome 失败分支：事务回调内的调用方按
             // `kind === "failed"` 转抛触发外层回滚（错误通道总纲：Outcome 方法不 reject）。
-            return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }) };
+            return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
         }
     }
 
@@ -358,7 +359,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteAfterSeq, { sessionId, afterSeq });
     }
 
-    /** nm-style: keep-public — MessageRepository 端口读口；回滚 tail 截断的 checkpoint 清理消费。 */
+    /** nm-style: keep-public — MessagePort 端口读口；回滚 tail 截断的 checkpoint 清理消费。 */
     async listIdsAfterSeq(sessionId: string, afterSeq: number): Promise<string[]> {
         const rows = await TdbcTemplate.query<{ id: string }>(this.conn, this.parser, ChatMessageSql.listIdsAfterSeq, { sessionId, afterSeq });
         return rows.map((row) => String(row.id));

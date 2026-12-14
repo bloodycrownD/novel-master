@@ -8,7 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError, Result} from '@novel-master/core/common';
-import type {ChatProject, ChatSession} from '@novel-master/core/model/chat';
+import type {Project, ChatSession} from '@novel-master/core/model/chat';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -100,11 +100,11 @@ const mockRuntime = {
         list: jest.fn(async () => projectRows),
         // 桩返回 Result 工厂实例（贴 ProjectPort 真类型，桥接类型闭合）；get 的 find
         // 假设调用方传存在的 id（找不到时运行时仍 undefined，类型上显式声明）。
-        get: jest.fn(async (id: string): Promise<Result<ChatProject, AppError>> => Result.ok(projectRows.find(project => project.id === id) as ChatProject)),
-        create: jest.fn(async (name: string): Promise<Result<ChatProject, AppError>> => Result.ok({id: 'p-new', name, createdAtMs: 0, updatedAtMs: 0})),
-        rename: jest.fn(async (id: string, name: string): Promise<Result<ChatProject, AppError>> => Result.ok({id, name, createdAtMs: 0, updatedAtMs: 0})),
+        get: jest.fn(async (id: string): Promise<Result<Project, AppError>> => Result.ok(projectRows.find(project => project.id === id) as Project)),
+        create: jest.fn(async (name: string): Promise<Result<Project, AppError>> => Result.ok({id: 'p-new', name, createdAtMs: 0, updatedAtMs: 0})),
+        rename: jest.fn(async (id: string, name: string): Promise<Result<Project, AppError>> => Result.ok({id, name, createdAtMs: 0, updatedAtMs: 0})),
         delete: jest.fn(async (): Promise<Result<void, AppError>> => Result.ok(undefined)),
-        copy: jest.fn(async (): Promise<Result<ChatProject, AppError>> => Result.ok({id: 'p-copy', name: 'P (copy)', createdAtMs: 3, updatedAtMs: 3})),
+        copy: jest.fn(async (): Promise<Result<Project, AppError>> => Result.ok({id: 'p-copy', name: 'P (copy)', createdAtMs: 3, updatedAtMs: 3})),
     },
     sessions: {
         // 复刻 core：listByProject 只返回顶层会话，子会话经 listByParentSession 展开。

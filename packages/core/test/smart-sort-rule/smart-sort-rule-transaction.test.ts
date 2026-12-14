@@ -20,13 +20,14 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
+import type { SmartSortRulePort } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import {  DefaultSmartSortRuleService  } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { CoreServices } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 novelMasterTestFixture();
 
@@ -71,7 +72,7 @@ function makeHarness(): Harness {
     };
 
     // 守卫仓储：记录「自己是用哪个连接造的」+ 可按调用序号注入故障。
-    const guardRepo = (conn: TdbcConnection): SmartSortRuleRepository => {
+    const guardRepo = (conn: TdbcConnection): SmartSortRulePort => {
         repoConns.push(conn);
         const inner = new SqliteSmartSortRuleRepository(conn);
         const guard = <T>(op: "insert" | "delete" | "update", run: () => T): T => {
@@ -110,7 +111,7 @@ function makeHarness(): Harness {
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => (ctor === SqliteSmartSortRuleRepository ? (guardRepo(countingConn) as never) : realRepos.get(ctor as never, ...rest)),
         execute: (fn) =>
-            realRepos.execute(async (repos) => {
+            Transactional.execute(async (repos) => {
                 repos.get(TxConnCapture);
                 const tx = txConn!;
                 return fn({

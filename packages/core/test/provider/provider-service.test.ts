@@ -317,7 +317,6 @@ describe("ProviderService", () => {
                 (ctor === SqliteProviderRepository && rest.length === 0
                     ? failingProvidersRepo
                     : realRepos.get(ctor, ...rest)) as never,
-            execute: (fn) => realRepos.execute(fn),
         } as never);
         core.register("secretStore", secrets);
         const service = core.get("providers");

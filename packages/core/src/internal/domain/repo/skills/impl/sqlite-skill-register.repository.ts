@@ -7,22 +7,22 @@
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import type { SkillRegisterRepository, SkillRegisterRow } from "../port/skill-register.port.js";
+import type { SkillRegisterPort, SkillRegisterRow } from "../port/skill-register.port.js";
 import { SkillRegisterSql } from "@/internal/generated/sql/skills/skill_register.mapper.generated.js";
 
 /** TDBC-backed `skill_register` repository。 */
-export class SqliteSkillRegisterRepository implements SkillRegisterRepository {
+export class SqliteSkillRegisterRepository implements SkillRegisterPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.listDisabledNames 端口方法；内联会把查询 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SkillRegisterPort.listDisabledNames 端口方法；内联会把查询 SQL 搬进调用层。 */
     async listDisabledNames(scopeKey: string): Promise<string[]> {
         const rows = await TdbcTemplate.query<{ skill_name: string }>(this.conn, this.parser, SkillRegisterSql.listDisabledNames, { scopeKey });
         return rows.map((row) => String(row.skill_name));
     }
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.listAllRows 端口方法；内联会把查询 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SkillRegisterPort.listAllRows 端口方法；内联会把查询 SQL 搬进调用层。 */
     async listAllRows(): Promise<SkillRegisterRow[]> {
         const rows = await TdbcTemplate.query<{ scope_key: string; skill_name: string; enabled: number }>(this.conn, this.parser, SkillRegisterSql.listAllRows, {});
         return rows.map((row) => ({ scopeKey: String(row.scope_key), skillName: String(row.skill_name), enabled: Number(row.enabled) !== 0 }));
@@ -42,12 +42,12 @@ export class SqliteSkillRegisterRepository implements SkillRegisterRepository {
         await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.removeRow, { scopeKey, skillName });
     }
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.removeScope 端口方法；内联会把删除 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SkillRegisterPort.removeScope 端口方法；内联会把删除 SQL 搬进调用层。 */
     async removeScope(scopeKey: string): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.removeScope, { scopeKey });
     }
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.removeAllScopesByName 端口方法；内联会把删除 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SkillRegisterPort.removeAllScopesByName 端口方法；内联会把删除 SQL 搬进调用层。 */
     async removeAllScopesByName(skillName: string): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.removeAllScopesByName, { skillName });
     }
@@ -61,12 +61,12 @@ export class SqliteSkillRegisterRepository implements SkillRegisterRepository {
         await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.renameByNameDelete, params);
     }
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.copyScopeRules 端口方法；内联会把跨 scope 复制 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SkillRegisterPort.copyScopeRules 端口方法；内联会把跨 scope 复制 SQL 搬进调用层。 */
     async copyScopeRules(fromScopeKey: string, toScopeKey: string): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.copyScopeRules, { fromScopeKey, toScopeKey });
     }
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.moveRow 端口方法；内联会把跨范围迁行 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SkillRegisterPort.moveRow 端口方法；内联会把跨范围迁行 SQL 搬进调用层。 */
     async moveRow(fromScopeKey: string, toScopeKey: string, skillName: string): Promise<void> {
         // INSERT OR IGNORE：撞 (scope_key, skill_name) 主键的目标行已存在时跳过不插入
         //（保留目标行及其 enabled、丢弃源行 enabled）；随后无条件清除源行。

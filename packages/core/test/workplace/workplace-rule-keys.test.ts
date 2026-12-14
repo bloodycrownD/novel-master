@@ -16,6 +16,7 @@ import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参只收 rootPath 数据参数，vfs / workplace
  * 仓储改经 repos 行取——登记按仓储类拦截的假 repos（实例绑本用例 checkpoint 库连接），其余转投真 repos。 */
@@ -25,7 +26,7 @@ function wireRepos(conn: TdbcConnection): void {
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfsRepo as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
-        execute: (fn: never) => realRepos.execute(fn),
+        execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
 }
 

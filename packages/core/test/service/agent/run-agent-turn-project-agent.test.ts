@@ -7,7 +7,7 @@ import { type AgentDefinition } from "@novel-master/core/model/agent"
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 

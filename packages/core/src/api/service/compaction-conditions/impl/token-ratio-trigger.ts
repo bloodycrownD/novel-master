@@ -27,6 +27,7 @@ import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { CompactionConditionTrigger, CompactionTriggerSession } from "./composite-trigger.js";
+import { Failed } from "@/api/common/errors/outcome.js";
 
 export interface TokenRatioTriggerOptions {
     readonly tokenRatio: number;
@@ -70,7 +71,7 @@ export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
         // sessionKkv 自取（跨重启的 API 值恢复，仓储不当参数传）。
         // preferEstimate：无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run；估算档自动乘保守系数，方向安全。
         const override = await this.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
-        const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreContainer.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { preferEstimate: true }) : { kind: "failed", error: override.error };
+        const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreContainer.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { preferEstimate: true }) : new Failed(override.error);
         if (tokenRead.kind !== "completed") {
             // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，
             // 恒不到）：不触发压缩，绝不为阈值判定阻塞 run。

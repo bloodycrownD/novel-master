@@ -8,6 +8,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 /**
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
@@ -27,9 +29,9 @@ export class DefaultMessageCheckpointService {
    * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
-        const out = await this.repos.execute(async (tx) => {
+        const out = await Transactional.execute(async (tx) => {
             await this.checkpointCapture.captureInTransaction(tx, { sessionId, projectId, messageId });
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         });
         // nm-throw: keep — 端口方法承诺 void，事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
         if (out.kind === "failed") throw out.error;

@@ -32,6 +32,7 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { Result } from "@/api/common/errors/either.js";
+import { Cancelled, Completed, Failed, Replaced } from "@/api/common/errors/outcome.js";
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
 export type ManualCompactionCancelParams = {
@@ -64,7 +65,7 @@ export interface ManualCompactionDepthReader {
 
 /** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生）。 */
 function interrupted(hit: Interrupt): Outcome<never> {
-    return hit.kind === "cancelled" ? {kind: "cancelled", reason: hit.reason} : {kind: "replaced"};
+    return hit.kind === "cancelled" ? new Cancelled(hit.reason) : new Replaced();
 }
 
 /**
@@ -102,7 +103,7 @@ export class ManualCompactionManager {
         if (cancel?.exclusive === true) {
             if (!this.registry.tryRegister(key, abortScope)) {
                 abortScope.dispose();
-                return {kind: "failed", error: cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key})};
+                return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key}));
             }
         } else {
             this.registry.register(key, abortScope);
@@ -113,7 +114,7 @@ export class ManualCompactionManager {
             if (entry != null) return interrupted(entry);
             // 读深度失败：与抛错出口同收场（failed，UI 按「压缩链抛错」口径处理）。
             const hiddenDepth = await this.conditions.getHideStartDepth();
-            if (!hiddenDepth.ok) return {kind: "failed", error: hiddenDepth.error};
+            if (!hiddenDepth.ok) return new Failed(hiddenDepth.error);
             // hide 前最后一道编排层检查点：hide → invalidate → KKV 清理整段不可
             // 中断（中途抛错会留下「消息已隐藏、缓存未清」的半应用态）。
             const beforeHide = abortScope.checkpoint();
@@ -126,12 +127,12 @@ export class ManualCompactionManager {
             const result = await ops.run({sessionId, hideStartDepth: hiddenDepth.value, trigger: "manual", hooks});
             // hooks 命中时本体返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
             assert(result.cancelled !== true || abortScope.reason != null, "压缩本体报 cancelled 时 scope 必有 reason");
-            if (result.cancelled === true) return {kind: "cancelled", reason: abortScope.reason ?? "user-stop"};
+            if (result.cancelled === true) return new Cancelled(abortScope.reason ?? "user-stop");
             // `result.ok` 是压缩本体自己的「明确返回失败」（不是 failed，保留
             // mobile onFailed(undefined) 的既有语义）。
-            return {kind: "completed", value: {ok: result.ok}};
+            return new Completed({ok: result.ok});
         } catch (error) {
-            return {kind: "failed", error: error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", {detail: error instanceof Error ? error.message : String(error)}, {cause: error})};
+            return new Failed(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", {detail: error instanceof Error ? error.message : String(error)}, {cause: error}));
         } finally {
             this.registry.unregister(key, abortScope);
             abortScope.dispose();

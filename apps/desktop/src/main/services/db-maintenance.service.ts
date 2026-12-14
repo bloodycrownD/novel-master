@@ -15,6 +15,7 @@ import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js
 import { DesktopDbPath } from "../runtime/desktop-runtime-singleton.js";
 import { syncBusy } from "./cloud-sync.service.js";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
+import { Completed, Failed } from "@novel-master/core/common";
 
 export const DbMaintenanceService = {
     /** 采样存储统计：库文件体积（main 侧 stat）+ freelist 可回收量（core PRAGMA）。 */
@@ -43,10 +44,10 @@ export const DbMaintenanceService = {
    */
     async run(options?: { readonly runId?: string }): Promise<Outcome<{ beforeBytes: number; afterBytes: number }>> {
         if (syncBusy.isBusy()) {
-            return { kind: "failed", error: new AppError("CLI_INVALID_ARGUMENT", { detail: "云同步进行中，请稍后再操作" }) };
+            return new Failed(new AppError("CLI_INVALID_ARGUMENT", { detail: "云同步进行中，请稍后再操作" }));
         }
         if (maintenanceBusy.isBusy()) {
-            return { kind: "failed", error: new AppError("CLI_INVALID_ARGUMENT", { detail: "数据清理进行中，请稍后再操作" }) };
+            return new Failed(new AppError("CLI_INVALID_ARGUMENT", { detail: "数据清理进行中，请稍后再操作" }));
         }
         maintenanceBusy.set(true);
         try {
@@ -54,7 +55,7 @@ export const DbMaintenanceService = {
             // （库尚未 bootstrap 落盘）时避免 ENOENT。装配的已知失败沿 Outcome
             // 上行（错误通道迁移十九期），busy 由 finally 复位。
             const built = await DesktopRuntimeSingleton.get();
-            if (!built.ok) return { kind: "failed", error: built.error };
+            if (!built.ok) return new Failed(built.error);
             const runtime = built.value;
             const dbPath = DesktopDbPath.resolve();
             // WAL 模式下数据先落在 -wal：维护前的数据（含启动建表）多半还在
@@ -64,17 +65,14 @@ export const DbMaintenanceService = {
             const beforeInfo = await stat(dbPath);
             // cancel 现值逐字（spec §二取消定案）：数据清理 {}（覆盖式登记、无 deadline）。
             const outcome = await runtime.maintenance.runMaintenance({ runId: options?.runId, cancel: {} });
-            if (outcome.kind === "failed") return { kind: "failed", error: outcome.error };
+            if (outcome.kind === "failed") return new Failed(outcome.error);
             if (outcome.kind !== "completed") return outcome;
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const afterInfo = await stat(dbPath);
-            return {
-                kind: "completed",
-                value: {
+            return new Completed({
                     beforeBytes: beforeInfo.size,
                     afterBytes: afterInfo.size,
-                },
-            };
+                });
         } finally {
             maintenanceBusy.set(false);
         }

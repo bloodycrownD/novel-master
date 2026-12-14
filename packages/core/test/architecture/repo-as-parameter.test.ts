@@ -133,7 +133,7 @@ function isRepoType(checker: ts.TypeChecker, type: ts.Type, srcRoot: string, dep
             REPO_DECL_RE.test(relative(srcRoot, declaration.getSourceFile().fileName).replace(/\\/g, "/")),
     );
     if (declaredInRepoDir) return true;
-    // extends 基链：interface RepoView extends VfsEntryRepository 的视图类型跟到基口。
+    // extends 基链：interface RepoView extends VfsEntryPort 的视图类型跟到基口。
     for (const declaration of declarations) {
         if (!ts.isInterfaceDeclaration(declaration) && !ts.isClassDeclaration(declaration)) continue;
         for (const heritage of declaration.heritageClauses ?? []) {
@@ -370,9 +370,9 @@ function withFixture(files: Record<string, string>, run: (root: string) => void)
 }
 
 const FIXTURE_REPOS = {
-    "internal/domain/repo/vfs/port/vfs-entry.port.ts": "export interface VfsEntryRepository {\n    findByPath(path: string): Promise<string | null>;\n}\n",
-    "internal/domain/repo/vfs/index.ts": "export type { VfsEntryRepository } from \"./port/vfs-entry.port.js\";\n",
-    "internal/infra/tdbc/ports/repository-manager.port.ts": "import type { VfsEntryRepository } from \"@/internal/domain/repo/vfs/index.js\";\n\nexport interface TxRepositories {\n    vfs: VfsEntryRepository;\n    limit: number;\n}\n",
+    "internal/domain/repo/vfs/port/vfs-entry.port.ts": "export interface VfsEntryPort {\n    findByPath(path: string): Promise<string | null>;\n}\n",
+    "internal/domain/repo/vfs/index.ts": "export type { VfsEntryPort } from \"./port/vfs-entry.port.js\";\n",
+    "internal/infra/tdbc/ports/repository-manager.port.ts": "import type { VfsEntryPort } from \"@/internal/domain/repo/vfs/index.js\";\n\nexport interface TxRepositories {\n    vfs: VfsEntryPort;\n    limit: number;\n}\n",
 };
 
 describe("仓储不当参数传", () => {
@@ -401,8 +401,8 @@ describe("仓储不当参数传", () => {
             const fixture: Record<string, string> = {
                 ...FIXTURE_REPOS,
                 "internal/domain/manager/vfs/a.manager.ts": [
-                    'import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/index.js";',
-                    "type Alias = VfsEntryRepository;",
+                    'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
+                    "type Alias = VfsEntryPort;",
                     "type Mixed = Alias & { tag: string };",
                     "type Tx = { vfs: Alias; limit: number };",
                     "export const A = {",
@@ -425,16 +425,16 @@ describe("仓储不当参数传", () => {
         const fixture: Record<string, string> = {
             ...FIXTURE_REPOS,
             "internal/domain/manager/vfs/b.manager.ts": [
-                'import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/index.js";',
+                'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
                 'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
                 "type Box<T> = { value: T };",
-                "type RepoBox = Box<VfsEntryRepository>;",
-                "type Lookup = Record<string, VfsEntryRepository>;",
-                'type ById = Pick<VfsEntryRepository, "findByPath">;',
-                'type Rest = Omit<VfsEntryRepository, "findByPath">;',
-                "type Pair = [VfsEntryRepository, number];",
-                "interface RepoView extends VfsEntryRepository {}",
-                "type Opts = { repo: VfsEntryRepository; limit: number };",
+                "type RepoBox = Box<VfsEntryPort>;",
+                "type Lookup = Record<string, VfsEntryPort>;",
+                'type ById = Pick<VfsEntryPort, "findByPath">;',
+                'type Rest = Omit<VfsEntryPort, "findByPath">;',
+                "type Pair = [VfsEntryPort, number];",
+                "interface RepoView extends VfsEntryPort {}",
+                "type Opts = { repo: VfsEntryPort; limit: number };",
                 "export const B = {",
                 "    a: async (box: RepoBox): Promise<void> => {},",
                 "    b: async (lookup: Lookup): Promise<void> => {},",
@@ -443,7 +443,7 @@ describe("仓储不当参数传", () => {
                 "    i: async (pair: Pair): Promise<void> => {},",
                 "    d: async (view: RepoView): Promise<void> => {},",
                 "    e: async (opts: Opts): Promise<void> => {},",
-                "    f: async (list: readonly VfsEntryRepository[]): Promise<void> => {},",
+                "    f: async (list: readonly VfsEntryPort[]): Promise<void> => {},",
                 "    g: async (tx: TxRepositories): Promise<void> => {},",
                 "};",
                 "",
@@ -462,10 +462,10 @@ describe("仓储不当参数传", () => {
         const fixture: Record<string, string> = {
             ...FIXTURE_REPOS,
             "internal/infra/callbacks/callbacks.port.ts": [
-                'import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/index.js";',
+                'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
                 "",
-                "export type Handler = { run: (repo: VfsEntryRepository) => Promise<void> };",
-                "export type HandlerFn = (repo: VfsEntryRepository) => Promise<void>;",
+                "export type Handler = { run: (repo: VfsEntryPort) => Promise<void> };",
+                "export type HandlerFn = (repo: VfsEntryPort) => Promise<void>;",
                 "",
             ].join("\n"),
             "internal/domain/manager/vfs/c.manager.ts": [
@@ -478,8 +478,8 @@ describe("仓储不当参数传", () => {
                 "",
             ].join("\n"),
             "internal/domain/manager/vfs/d.manager.ts": [
-                'import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/index.js";',
-                "type Local = { run: (repo: VfsEntryRepository) => Promise<void> };",
+                'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
+                "type Local = { run: (repo: VfsEntryPort) => Promise<void> };",
                 "export const D = {",
                 "    handle: async (h: Local): Promise<void> => {},",
                 "};",

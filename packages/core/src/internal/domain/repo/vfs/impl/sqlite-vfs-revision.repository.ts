@@ -1,5 +1,5 @@
 /**
- * SQLite implementation of {@link VfsRevisionRepository}.
+ * SQLite implementation of {@link VfsRevisionPort}.
  *
  * 统一路径与全局发号形态：版本按全局 `version`（WITHOUT ROWID 主键）寻址、
  * 版本行直接记 `path`；按 path 的查询走 idx_vfs_revision_path（不在 canonical
@@ -16,7 +16,7 @@ import {Coerce} from "@/api/common/coerce.js";
 import {SqliteVfsContentStore, StoredContent} from "./sqlite-vfs-content-store.repository.js";
 import type {VfsContentStore} from "../port/vfs-content-store.port.js";
 import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
-import type {VfsRevisionAppendInput, VfsRevisionPathVersionPair, VfsRevisionPointerMeta, VfsRevisionRepository} from "../port/vfs-revision.port.js";
+import type {VfsRevisionAppendInput, VfsRevisionPathVersionPair, VfsRevisionPointerMeta, VfsRevisionPort} from "../port/vfs-revision.port.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/either.js";
 import {Path} from "@/api/common/path.js";
@@ -44,7 +44,7 @@ type RevisionRow = {
 /**
  * TDBC-backed vfs_revision repository（append-only；正文经 ContentStore）。
  */
-export class SqliteVfsRevisionRepository implements VfsRevisionRepository {
+export class SqliteVfsRevisionRepository implements VfsRevisionPort {
     private readonly parser = new SqlTemplateParser();
     private readonly contentStore: VfsContentStore;
 
@@ -127,7 +127,7 @@ export class SqliteVfsRevisionRepository implements VfsRevisionRepository {
         return Number(rows[0]?.max_version ?? 0);
     }
 
-    /** nm-style: keep-public — 实现 VfsRevisionRepository 端口方法；hardDelete 同事务清无引用版本的圈定口。 */
+    /** nm-style: keep-public — 实现 VfsRevisionPort 端口方法；hardDelete 同事务清无引用版本的圈定口。 */
     async listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<number[]> {
         const rows = await TdbcTemplate.query<{ version: number }>(this.conn, this.parser, VfsRevisionSql.listVersionsUnderPrefix, {rootPath, rangeEnd});
         return rows.map((row) => Number(row.version));
@@ -148,7 +148,7 @@ export class SqliteVfsRevisionRepository implements VfsRevisionRepository {
         return Number(result.changes);
     }
 
-    /** nm-style: keep-public — VfsRevisionRepository 端口方法；version-cleanup 任务单点调用。 */
+    /** nm-style: keep-public — VfsRevisionPort 端口方法；version-cleanup 任务单点调用。 */
     async listAllPathVersions(): Promise<ReadonlyArray<{ path: string; version: number; status: VfsRevisionStatus }>> {
         const rows = await TdbcTemplate.query<{ version: number; path: string; status: string }>(this.conn, this.parser, VfsRevisionSql.listAllPathVersions, {});
         return rows.map((row) => ({ version: Number(row.version), path: String(row.path), status: String(row.status) === "deleted" ? "deleted" : "active" }));

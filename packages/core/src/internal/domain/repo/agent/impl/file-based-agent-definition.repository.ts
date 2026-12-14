@@ -19,7 +19,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "../port/agent-definition.port.js";
+import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionPort } from "../port/agent-definition.port.js";
 
 /** agents 子目录派生：meta 根来自 VfsRoots（受控常量），join 失败属编程错误，走断言通道。 */
 const agentsDirOf = (metaRoot: string): string => {
@@ -37,7 +37,7 @@ export const AGENTS_GLOBAL_DIR = agentsDirOf(VfsRoots.globalMeta());
  */
 export const projectAgentsDir = (projectId: string): string => agentsDirOf(VfsRoots.projectMeta(projectId));
 
-export class FileAgentDefinitionRepository implements AgentDefinitionRepository {
+export class FileAgentDefinitionRepository implements AgentDefinitionPort {
     /** VFS 依赖（内部行 vfs）：类不存协作对象实例，经取值属性取造实例的函数、调用点现造（行语义同 vfsIo）。 */
     private get vfs() { return CoreContainer.get("vfs"); }
 

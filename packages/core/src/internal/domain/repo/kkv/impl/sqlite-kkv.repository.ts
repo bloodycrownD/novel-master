@@ -9,12 +9,12 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { KkvEntry } from "../../../model/kkv/kkv-entry.js";
-import type { KkvRepository } from "../port/kkv.port.js";
+import type { KkvPort } from "../port/kkv.port.js";
 
 /**
  * TDBC-backed `kkv_entry` repository.
  */
-export class SqliteKkvRepository implements KkvRepository {
+export class SqliteKkvRepository implements KkvPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}

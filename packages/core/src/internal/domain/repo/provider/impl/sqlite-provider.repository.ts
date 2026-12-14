@@ -15,7 +15,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
-import type { ProviderRepository } from "../port/provider.port.js";
+import type { ProviderPort } from "../port/provider.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
@@ -50,7 +50,7 @@ function rowToProvider(row: Row): Result<LlmProvider, AppError> {
 }
 
 /** TDBC-backed `llm_provider` repository. */
-export class SqliteProviderRepository implements ProviderRepository {
+export class SqliteProviderRepository implements ProviderPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
@@ -116,7 +116,7 @@ export class SqliteProviderRepository implements ProviderRepository {
         await TdbcTemplate.execute(this.conn, this.parser, LlmProviderSql.scrubBackupRows, { alias });
     }
 
-    /** nm-style: keep-public — ProviderRepository 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
+    /** nm-style: keep-public — ProviderPort 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
     async restoreBackupRows(rows: readonly Row[]): Promise<void> {
         if (rows.length === 0) return;
         // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端

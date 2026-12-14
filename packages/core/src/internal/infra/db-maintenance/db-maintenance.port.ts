@@ -24,7 +24,7 @@ export interface StorageStats {
     readonly reclaimableBytes: number;
     /**
    * 已软删数据的估算字节（readSoftDeletedBytes 的 SQL 聚合，口径见
-   * DbMaintenanceRepository）：行内容按 LENGTH 直加、blob 按压缩侧
+   * DbMaintenancePort）：行内容按 LENGTH 直加、blob 按压缩侧
    * byte_len 计，**不含页与索引开销，是下界估算**。
    */
     readonly softDeletedBytes: number;

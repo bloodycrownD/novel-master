@@ -23,7 +23,7 @@ import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/r
 import type { RestorePathError, RestorePathOutcome, RestorePathPrefetch } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { assert } from "@/api/common/assert.js";
 import { Path } from "@/api/common/path.js";
-import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
+import type { MessagePort } from "@/internal/domain/repo/chat/port/message.port.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -35,6 +35,7 @@ import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** 回滚可选参数。 */
 export type RollbackOptions = {
@@ -163,7 +164,7 @@ export class RollbackFlow {
         // plan 段只读通道经 repos 行按类取（messageRepo 带登记表 yieldFn 条目的片间让步——
         // 手机 16ms 量子让步、桌面 setTimeout(0) 宏任务让步，与 messages 行同一让步源；
         // 构造的其余参数跟在类后面传——事务入口统一口径）。
-        const messageRepo: MessageRepository = this.repos.get(SqliteMessageRepository, this.yieldFn);
+        const messageRepo: MessagePort = this.repos.get(SqliteMessageRepository, this.yieldFn);
         const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
         const revisionRepo = this.repos.get(SqliteVfsRevisionRepository);
         const probe = this.probe();
@@ -279,7 +280,6 @@ export class RollbackFlow {
      *
      * nm-style: keep-local — 事务内独立 IO 管线（单次 live 扫描 + 先删后恢复的顺序不变量），内联进重试循环会把状态机拆散。
      */
-    @Transactional
     private async reconcileVfsPaths(tx: TxRepositories, plan: RollbackPlan, useRevisionHeadBackfill: boolean): Promise<VfsReconcileStats> {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
         // 统一路径模型：单树服务 + 绝对路径。
@@ -465,7 +465,7 @@ export class RollbackFlow {
                 }
             }
 
-            const txOutcome = await this.repos.execute(async (tx) => {
+            const txOutcome = await Transactional.execute(async (tx) => {
                 this.probeIfEnabled("rollback.tx.begin", { attempt });
                 // 文件面乐观锁——事务刚开始、未写任何东西之前重读
                 // workplace 子树 MAX(version)，与 plan 阶段记录的快照对比。
@@ -480,13 +480,13 @@ export class RollbackFlow {
                 });
                 if (currentMaxVersion !== plan.maxVersionSnapshot) {
                     // 乐观锁冲突写 failed Outcome：execute 整体回滚并原样交还。
-                    return { kind: "failed", error: new AppError("SESSION_FS_ROLLBACK_CONFLICT", {
+                    return new Failed(new AppError("SESSION_FS_ROLLBACK_CONFLICT", {
                         descriptor: { key: "error.session_fs.rollback_conflict", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } },
                         expectedMessageCount: plan.maxVersionSnapshot,
                         actualMessageCount: currentMaxVersion,
                         sessionId,
                         messageId: anchorMessageId,
-                    }) };
+                    }));
                 }
 
                 if (!options?.skipVfsReconcile) {
@@ -502,7 +502,7 @@ export class RollbackFlow {
                         const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
                         // {detail} 可能是嵌套 descriptor（ErrorMessage.userOf 命中时），translator 递归渲染——走 descriptor 参数通道。
                         // reconcile 管线的失败写 failed Outcome 整体回滚（reconcileVfsPaths 本体的抛错回滚契约不变，异常由 execute 入口收口）。
-                        return { kind: "failed", error: new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }) };
+                        return new Failed(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }));
                     }
                 }
                 // CD-01 第 4 步 · tailIds 断言：TruncateTail.truncate 只吃 afterSeq、
@@ -519,13 +519,13 @@ export class RollbackFlow {
                 }
                 if (!sameTail) {
                     // tail 漂移写 failed Outcome 整体回滚（消息面冲突，不进重试循环）。
-                    return { kind: "failed", error: new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", {
+                    return new Failed(new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", {
                         descriptor: { key: "error.session_fs.rollback_tail_drift", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } },
                         expectedMessageCount: plan.tailMessageIds.length,
                         actualMessageCount: actualTailIds.length,
                         sessionId,
                         messageId: anchorMessageId,
-                    }) };
+                    }));
                 }
                 // 截断只删消息与检查点锚点；版本行的回收交提交后安排的清理任务
                 // （service 提交后的 Maintenance.schedule 承载）。
@@ -535,7 +535,7 @@ export class RollbackFlow {
                     afterSeq: plan.truncateAfterSeq,
                     tailMessages: plan.tailMessageIds.length,
                 });
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             // 成败分流：仅乐观锁冲突才重试；其他错误（护栏、backfill required、vfs restore
             // failed、tail drift）直接向上——tail drift 是消息面冲突，重试会重新

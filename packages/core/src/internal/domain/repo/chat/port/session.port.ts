@@ -7,7 +7,7 @@
 import type { ChatSession } from "@/api/model/chat/session.js";
 
 /** Persistence for `chat_session` rows. */
-export interface SessionRepository {
+export interface SessionPort {
     /**
    * 只返回 `parent_session_id IS NULL` 的顶层会话；子 session 用
    * {@link listByParentSession} 自行 BFS。
@@ -17,8 +17,8 @@ export interface SessionRepository {
     /** 按父 session 查子 session（子 agent 会话）；不含 parent_session_id IS NULL 的主会话。 */
     listByParentSession(parentSessionId: string): Promise<ChatSession[]>;
 
-    /** 该项目全部会话（含子会话、含已标记删除行）；purge 枚举与 fork 标题编号用。 */
-    listAllByProject(projectId: string): Promise<ChatSession[]>;
+    /** 这几个项目的全部会话（含子会话、含已标记删除行）；purge 枚举、fork 标题编号与项目删除用。 */
+    listAllByProject(projectIds: readonly string[]): Promise<ChatSession[]>;
 
     /** 按父 session 查子 session，不过滤已标记删除行；删除守卫的子孙树展开用。 */
     listAllByParentSession(parentSessionId: string): Promise<ChatSession[]>;

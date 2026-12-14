@@ -9,7 +9,6 @@
  * @module api/model/chat
  */
 
-export type { ChatProject } from "./project.js";
 export type { ChatSession } from "./session.js";
 export type { ChatMessageData, MessageAttachment, MessageContent } from "./message.js";
 export type { AnnotateDraft, SendAnnotateDraft } from "./annotate-draft.schema.js";

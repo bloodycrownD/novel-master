@@ -19,7 +19,7 @@ import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { MessageMetadata } from "../../../src/internal/domain/component/chat/message-metadata.js";
 import {  userVfsUnifiedToolTurnFlag  } from "../../../src/internal/infra/config/user-vfs-unified-tool-turn.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
@@ -27,7 +27,7 @@ import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 novelMasterTestFixture();
 
 import {  DefaultSessionManager  } from "../../../src/internal/domain/manager/chat/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";

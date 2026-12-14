@@ -40,13 +40,14 @@ import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsListPortOptions } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** delete 的 options（cleanupRules：规则行与 VFS 行同一绝对路径坐标系，按被删路径前缀清理；source：墓碑版本行的写入通道身份，缺省 "user"；createWorkplaceRepo 是 delete 链测试缝——故障注入让规则清理语句真失败、验证删除整体回滚 vfs_entry 行不丢，缺省用 tx.get(SqliteWorkplaceRepository)）。 */
 export type VfsDeleteOptions = { recursive?: boolean; cleanupRules?: boolean; source?: VfsRevisionSource; createWorkplaceRepo?: (repos: TxRepositories) => WorkplaceRepository };
 
 /** Result → Outcome（事务回调用）：completed / failed 直转（本域方法不产生 cancelled / replaced）；Outcome → Result 的反向收口用现成的 Outcome.toResult。 */
 function outcomeOf<T>(result: Result<T, AppError>): Outcome<T> {
-    return result.ok ? { kind: "completed", value: result.value } : { kind: "failed", error: result.error };
+    return result.ok ? new Completed(result.value) : new Failed(result.error);
 }
 
 /**
@@ -61,8 +62,6 @@ export class RevisionAwareVfsManager implements VfsPort {
     /** inner 单树管理器（内部行 vfsManager）：类不存协作对象实例，每次经取值属性取。 */
     private get inner(): VfsManager { return CoreContainer.get("vfsManager"); }
 
-    /** 事务入口（红线「管理器不碰连接」）：开事务经内部行 repos，仓储一律回调取件口取。 */
-    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * 写入原语的提交后安排点（§3.5 安排点①）：写 / 删 / rename / 拨回成功后安排
@@ -89,7 +88,6 @@ export class RevisionAwareVfsManager implements VfsPort {
     }
 
     /** nm-style: keep-public — 事务内形态：restore 链（VfsRestorePort.mkdirInTransaction → VfsMove.mkdirIgnoreExistingDirectory）在别人的 execute 回调里复用，转发 inner 的事务形态（回调取件口取仓储），不内联。 */
-    @Transactional
     async mkdirInTransaction(repos: TxRepositories, path: string): Promise<Result<void, AppError>> {
         return this.inner.mkdirInTransaction(repos, path);
     }
@@ -99,7 +97,6 @@ export class RevisionAwareVfsManager implements VfsPort {
     }
 
     /** nm-style: keep-public — 事务内形态：skills 改名链在别人的 execute 回调里复用，转发 inner 的事务形态（回调取件口取仓储），不内联。 */
-    @Transactional
     async readInTransaction(repos: TxRepositories, path: string): Promise<Result<VfsReadResult, AppError>> {
         return this.inner.readInTransaction(repos, path);
     }
@@ -110,11 +107,10 @@ export class RevisionAwareVfsManager implements VfsPort {
 
     /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result；source 缺省 "user"。 */
     async write(path: string, content: string, source: VfsRevisionSource = "user"): Promise<Result<{ version: number }, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.writeInTransaction(tx, path, content, source))));
+        return Outcome.toResult(await Transactional.execute(async (tx) => outcomeOf(await this.writeInTransaction(tx, path, content, source))));
     }
 
     /** nm-style: keep-public — 事务内形态（共享写路径）是 rollback-flow / skills / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），调用点在收口中的消息检查点域与技能域，不内联。写路径取内部行 writeWithRevision（仓储在体内经取件口取），版本行 source 走方法参数（缺省 "user"）。 */
-    @Transactional
     async writeInTransaction(repos: TxRepositories, path: string, content: string, source: VfsRevisionSource = "user"): Promise<Result<{ version: number }, AppError>> {
         const written = await CoreContainer.get("writeWithRevision").writeInTransaction(repos, { path, content, source });
         if (written.ok) {
@@ -145,7 +141,7 @@ export class RevisionAwareVfsManager implements VfsPort {
 
     /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result；墓碑 source 走 options.source（缺省 "user"）。 */
     async delete(path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.deleteInTransaction(tx, path, options))));
+        return Outcome.toResult(await Transactional.execute(async (tx) => outcomeOf(await this.deleteInTransaction(tx, path, options))));
     }
 
     /** nm-style: keep-public — 事务内形态是 rollback-flow（reconcileVfsPaths）等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
@@ -156,7 +152,6 @@ export class RevisionAwareVfsManager implements VfsPort {
    * 暴露）。DIRECTORY_NOT_EMPTY 同为已知域失败（rmdir 非空目录），一并收 Err：
    * 域错误都按「已知的走返回值」处置，未识别的（非 AppError）保持 throw。
    */
-    @Transactional
     async deleteInTransaction(repos: TxRepositories, path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
         // 墓碑版本行的写入通道身份（options 方法参数，构造不再收）：缺省 "user"，
         // restore 链等通道由调用方逐调用传。
@@ -226,7 +221,7 @@ export class RevisionAwareVfsManager implements VfsPort {
 
     /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result。 */
     async resetHeadToVersion(path: string, version: number): Promise<Result<void, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.resetHeadToVersionInTransaction(tx, path, version))));
+        return Outcome.toResult(await Transactional.execute(async (tx) => outcomeOf(await this.resetHeadToVersionInTransaction(tx, path, version))));
     }
 
     /** nm-style: keep-public — 事务内形态是 restore-path / restore-mutating-path-heads / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
@@ -234,7 +229,6 @@ export class RevisionAwareVfsManager implements VfsPort {
    * 返回，调用方把失败写成 execute 回调的非完成分支时整体回滚；签名承诺 Result，restore 链
    * （restore-path / restore-mutating-path-heads）按 `!reset.ok` 消费并把失败并进聚合。
    */
-    @Transactional
     async resetHeadToVersionInTransaction(repos: TxRepositories, path: string, version: number): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -274,7 +268,7 @@ export class RevisionAwareVfsManager implements VfsPort {
 
     /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result。 */
     async hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.hardDeleteInTransaction(tx, path, options))));
+        return Outcome.toResult(await Transactional.execute(async (tx) => outcomeOf(await this.hardDeleteInTransaction(tx, path, options))));
     }
 
     /** nm-style: keep-public — 事务内形态是 restore-mutating-path-heads（R4 补偿链）等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
@@ -282,7 +276,6 @@ export class RevisionAwareVfsManager implements VfsPort {
    * 返回，调用方把失败写成 execute 回调的非完成分支时整体回滚；签名承诺 Result，restore 的
    * 容忍分支按 `wiped.error.key === "VFS_NOT_FOUND"` 容忍目标不存在。
    */
-    @Transactional
     async hardDeleteInTransaction(repos: TxRepositories, path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -322,7 +315,7 @@ export class RevisionAwareVfsManager implements VfsPort {
 
     /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result。 */
     async renamePath(from: string, to: string, _options?: { overwrite?: boolean }): Promise<Result<void, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.renamePathInTransaction(tx, from, to, _options))));
+        return Outcome.toResult(await Transactional.execute(async (tx) => outcomeOf(await this.renamePathInTransaction(tx, from, to, _options))));
     }
 
     /** nm-style: keep-public — 事务内形态是 vfs-move / 两端 rename 通道在事务回调内的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
@@ -330,7 +323,6 @@ export class RevisionAwareVfsManager implements VfsPort {
    * 返回（缺源路径回 VFS_NOT_FOUND），调用方把失败写成 execute 回调的非完成
    * 分支时整体回滚（vfs-move / skills 的 rename 失败按 Result 消费）。
    */
-    @Transactional
     async renamePathInTransaction(repos: TxRepositories, from: string, to: string, _options?: { overwrite?: boolean }): Promise<Result<void, AppError>> {
         const resolvedFrom = Path.normalize(from);
         if (!resolvedFrom.ok) return Result.err(resolvedFrom.error);
@@ -381,7 +373,7 @@ export class RevisionAwareVfsManager implements VfsPort {
 
     /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result。 */
     async renamePrefix(oldDir: string, newDir: string): Promise<Result<void, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.renamePrefixInTransaction(tx, oldDir, newDir))));
+        return Outcome.toResult(await Transactional.execute(async (tx) => outcomeOf(await this.renamePrefixInTransaction(tx, oldDir, newDir))));
     }
 
     /** nm-style: keep-public — 事务内形态是 skills（updateSkillInfo / moveSkill）等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），不内联。
@@ -389,7 +381,6 @@ export class RevisionAwareVfsManager implements VfsPort {
    * 返回，调用方把失败写成 execute 回调的非完成分支时整体回滚（同 renamePath：
    * 调用方按 Result 消费失败）。
    */
-    @Transactional
     async renamePrefixInTransaction(repos: TxRepositories, oldDir: string, newDir: string): Promise<Result<void, AppError>> {
         const resolvedOld = Path.normalize(oldDir);
         if (!resolvedOld.ok) return Result.err(resolvedOld.error);
@@ -434,12 +425,11 @@ export class RevisionAwareVfsManager implements VfsPort {
     /**
    * 给子树里每个 live file head 追加一条 deleted revision（墓碑，全局发号）。
    *
-   * 实现走批量圈定：{@link VfsEntryRepository.listFileHeadsUnderPrefix} 一次查出
+   * 实现走批量圈定：{@link VfsEntryPort.listFileHeadsUnderPrefix} 一次查出
    * 前缀下所有 live file head，再按「基准号 + 序数」连续取号逐条 append 墓碑行
    * （content_hash NULL，status='deleted'）；entry 行由调用方随后整树删除。
    * ref_count 手工账本已删——墓碑只承担「删除在文件历史可见」的记录职责（§3.2）。
    */
-    @Transactional
     private async appendDeletedRevisionsForSubtree(repos: TxRepositories, path: string, source: VfsRevisionSource): Promise<void> {
         const revisionRepo = repos.get(SqliteVfsRevisionRepository);
         const entryRepo = repos.get(SqliteVfsEntryRepository);

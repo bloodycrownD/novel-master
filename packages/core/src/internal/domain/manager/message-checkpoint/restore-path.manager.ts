@@ -26,7 +26,6 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
@@ -67,7 +66,6 @@ export class RestorePathOps {
    * - live hash 短路与 entry 复活探测经取件口取 entryRepo，恒启用；prefetch 命中的段不触碰取件口
    * - entry 行已被物理删除时按路径原位复活（ReviveDeletedEntryOps.revive）
    */
-    @Transactional
     async restoreToRevision(tx: TxRepositories, vfs: VfsRestorePort, params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { logicalPath, version, liveHeadByPath, prefetch } = params;
 

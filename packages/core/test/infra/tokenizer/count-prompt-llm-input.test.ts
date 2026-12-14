@@ -236,7 +236,6 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
                         findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
                     } as unknown as SqliteSavedModelRepository)
                     : realRepos.get(ctor, ...rest),
-            execute: (fn) => realRepos.execute(fn),
         } as typeof realRepos);
         const result = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", resolveVendorModelId: true }));
         assert.ok(result.ok);

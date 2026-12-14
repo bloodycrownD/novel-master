@@ -15,7 +15,6 @@ import { Path } from "@/api/common/path.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { SessionFileHead } from "../../model/message-checkpoint/message-checkpoint.js";
 
@@ -58,13 +57,11 @@ export class SessionFiles {
     }
 
     /** 事务内形态：capture / 回滚 / fork 播种等事务回调调用方经回调取件口取仓储。 */
-    @Transactional
     async listHeadsInTransaction(repos: TxRepositories, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
         return this.listHeadsVia(repos, projectId, sessionId);
     }
 
     /** 两形态共用体：取件那行在体内取（D.1 第 3 条 Via）。 */
-    @Transactional
     private async listHeadsVia(repos: TxRepositories, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
         const entryRepo = repos.get(SqliteVfsEntryRepository);
         const heads = await entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
@@ -84,13 +81,11 @@ export class SessionFiles {
     }
 
     /** 事务内形态：capture / fork 播种等事务回调调用方经回调取件口取仓储。 */
-    @Transactional
     async encodeRecordInTransaction(repos: TxRepositories, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
         return this.encodeRecordVia(repos, projectId, sessionId);
     }
 
     /** 两形态共用体：取件那行在体内取（D.1 第 3 条 Via）。 */
-    @Transactional
     private async encodeRecordVia(repos: TxRepositories, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
         const heads = await this.listHeadsVia(repos, projectId, sessionId);
         if (heads.length === 0) {

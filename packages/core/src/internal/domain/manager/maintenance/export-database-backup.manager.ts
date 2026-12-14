@@ -15,6 +15,7 @@ import {CoreContainer} from "@/api/registry/core-container.js";
 import type {Result} from "@/api/common/errors/either.js";
 import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/api/driver/tdbc.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** scrub 导出副本时 ATTACH 的别名（两端逐字一致）。 */
 const EXPORT_ATTACH_ALIAS = "export_db";
@@ -58,7 +59,7 @@ export class DatabaseBackupExport {
         const conn = await deps.getConnection();
         const checkpointed = await deps.checkpointDatabase(conn);
         if (!checkpointed.ok) {
-            return { kind: "failed", error: checkpointed.error };
+            return new Failed(checkpointed.error);
         }
         const dbPath = await deps.resolveDbPath();
         const hit = checkpoint?.();
@@ -67,6 +68,6 @@ export class DatabaseBackupExport {
         }
         await deps.copyFile(dbPath, destPath);
         await CoreContainer.get("providerTableBackupManager").scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
-        return { kind: "completed", value: undefined };
+        return new Completed(undefined);
     }
 }

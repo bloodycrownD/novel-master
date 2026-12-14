@@ -23,7 +23,7 @@ import type { VfsDeleteOptions, VfsListOptions } from "../../../model/vfs/vfs-op
  * 错误通道迁移四期：路径归一化失败、`VFS_NOT_FOUND` 等已知失败走 `Result.err`，
  * 调用方逐层接力（`if (!r.ok) return r`）；事务回调内需回滚时由调用方 throw。
  */
-export interface VfsEntryRepository {
+export interface VfsEntryPort {
     /**
    * 列目录。非递归走 parent 等值语句（行数 = 直接下级数，验收「列目录开销只与
    * 这一层有关」）；`recursive: true` 走范围子树语句（含 dir 自身行的豁免由实现
@@ -198,7 +198,7 @@ export interface VfsEntryRepository {
      * @remarks 每条 entry 的 `headVersion` 由调用方显式传入：全局发号形态下
      *   head 必须指向同事务内落好的 revision 行（导入快路径按全局基准号 +
      *   序数传入）；树拷贝的新建场景传占位 1，由 replaceSubtree 链尾的
-     *   LiveHeadRevisionSeeder 统一重指向全局号。
+     *   LiveHeadRevisionSeedManager 统一重指向全局号。
      *   使用 conn.batch 在一个原生调用内完成所有 INSERT。
      */
     batchInsertFileEntriesWithHash(entries: ReadonlyArray<{ path: string; contentHash: string; headVersion: number; mtimeMs: number }>): Promise<Result<void, AppError>>;

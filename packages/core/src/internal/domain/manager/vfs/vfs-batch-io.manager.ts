@@ -19,6 +19,8 @@ import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/d
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type { BatchApplyOptions, BatchApplyReport, BatchConflict, BatchExportPlan, BatchExportSkip, BatchIngestPlan, BatchIngestPlanEntry, BatchIngestRawEntry } from "@/api/model/vfs/vfs-io-data.js"
 import type { BatchApplyWithWriterParams, VfsIoPort } from "@/internal/domain/manager/vfs/vfs-io-port.manager.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type VfsBatchImportTestHook = Pick<VfsIoTestHook, "throwOnWriteLogical" | "fixedShardSize">;
@@ -180,23 +182,23 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
 
         // 段 B0：mkdir 行独立一条短事务（plan.writes 为空时这就是唯一一条）。
         if (plan.mkdirPaths.length > 0) {
-            const outcome = await this.repos.execute(async (tx) => {
+            const outcome = await Transactional.execute(async (tx) => {
                 const repoTx = tx.get(SqliteVfsEntryRepository);
                 for (const dirLogical of plan.mkdirPaths) {
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
                     const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, `${dirLogical}/__vfs_batch_placeholder`);
-                    if (!ensured.ok) return { kind: "failed", error: ensured.error };
+                    if (!ensured.ok) return new Failed(ensured.error);
                     const found = await repoTx.findByPath(dirLogical);
-                    if (!found.ok) return { kind: "failed", error: found.error };
+                    if (!found.ok) return new Failed(found.error);
                     const existing = found.value;
                     if (existing == null) {
                         const inserted = await repoTx.insertDirectory(dirLogical);
-                        if (!inserted.ok) return { kind: "failed", error: inserted.error };
+                        if (!inserted.ok) return new Failed(inserted.error);
                     } else if (existing.entryKind === "file") {
-                        return { kind: "failed", error: new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical }) };
+                        return new Failed(new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical }));
                     }
                 }
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             if (outcome.kind !== "completed") {
                 failedPath = plan.mkdirPaths[0]!;
@@ -214,30 +216,30 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
                 const shard = step.value;
                 shardStarted = Date.now();
                 const shardWritten: string[] = [];
-                const outcome = await this.repos.execute(async (tx) => {
+                const outcome = await Transactional.execute(async (tx) => {
                     for (const write of shard) {
                         // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
                         const joined = VfsBatchPath.joinTargetLogicalPath(target, write.relativePath);
-                        if (!joined.ok) return { kind: "failed", error: joined.error };
+                        if (!joined.ok) return new Failed(joined.error);
                         const logical = joined.value;
                         if (this.testHook?.throwOnWriteLogical === logical) {
                             // 测试钩子：注入未知失败让本片整体回滚，失败 message 进批次报告（message 经 AppError detail 原样保留）；这是注入点而非业务错误，不纳入 AppError 口径。
                             // nm-throw: keep — 本项目的测试故障注入约定：测试故意注入事务内未知失败（失败 message 进批次报告，批次 IO 契约依赖可区分未知失败），属测试通道非业务错误。
-                            return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test batch ingest failure" }) };
+                            return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test batch ingest failure" }));
                         }
                         // WHY 外面保底父链：writeWithRevision 行的写只在**新建**分支补父链，
                         // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
                         const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, logical);
-                        if (!ensured.ok) return { kind: "failed", error: ensured.error };
+                        if (!ensured.ok) return new Failed(ensured.error);
                         // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
                         // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
                         // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
                         // 变成「导入失败」，改变既有导入语义。
                         const written = await CoreContainer.get("writeWithRevision").writeInTransaction(tx, { path: logical, content: write.content, skipNameValidation: true, source: "import" });
-                        if (!written.ok) return { kind: "failed", error: written.error };
+                        if (!written.ok) return new Failed(written.error);
                         shardWritten.push(logical);
                     }
-                    return { kind: "completed", value: undefined };
+                    return new Completed(undefined);
                 });
                 if (outcome.kind !== "completed") {
                     const failedPathResult = VfsBatchPath.joinTargetLogicalPath(target, shard[0]!.relativePath);
@@ -380,7 +382,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
    * **包括分片失败但已有已提交分片的情形**（那部分是真落库了）。
    * best-effort：helper 自带 try/catch + warn，清理失败不影响导入结果。
    * ⚠️ **有意不补 backfillBaseline**（zip 的段 C 有、这里没有）：批量 ingest 走
-   * `WriteWithRevision.write`，它自带 head 与 revision 对齐（`LiveHeadRevisionSeeder.insertFileSeeding`
+   * `WriteWithRevision.write`，它自带 head 与 revision 对齐（`LiveHeadRevisionSeedManager.insertFileSeeding`
    * 把 head 同步落库），与 zip「整树导入后给历史 message 补 checkpoint 快照」
    * 是两件事——这里没有需要补的 baseline 写点。
    */

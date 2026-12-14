@@ -9,13 +9,14 @@ import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/pro
 import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import {  SavedModelUuid  } from "../../src/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { LlmChatRequest, LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
-import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
-import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
+import type { ProviderPort } from "../../src/internal/domain/repo/provider/port/provider.port.js";
+import type { SavedModelPort } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  DefaultModelRetryPolicyService  } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import type { SavedModelSettings } from "../../src/api/model/provider/saved-model-settings.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 const secretStore: SecretStore = {
     get: async () => "k",
@@ -38,14 +39,14 @@ function defaultSavedModelSettings(): DefaultSavedModelSettings {
 // di 测试改道（对象装配方案「测试」节）：DefaultModelRequestService 的依赖改类内取值属性经
 // CoreContainer 取——providers / savedModels 假件经假 repos 行按仓储类拦截（其余转投真 repos），
 // retryPolicies 走公开行条目、savedModel 断言与 apiKey 解析走内部行假件。
-function wireRepos(providers: ProviderRepository, savedModels: SavedModelRepository): void {
+function wireRepos(providers: ProviderPort, savedModels: SavedModelPort): void {
     freshCore({} as TdbcConnection);
     CoreServices.register("secretStore", secretStore);
     CoreServices.register("retryPolicy", noRetryPolicies as unknown as DefaultModelRetryPolicyService);
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteProviderRepository ? (providers as never) : ctor === SqliteSavedModelRepository ? (savedModels as never) : realRepos.get(ctor as never, ...rest),
-        execute: (fn: never) => realRepos.execute(fn),
+        execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
     registerInternalRow("savedModelUuid", { assert: () => savedModels.findById(TEST_SAVED_MODEL_ID) } as unknown as SavedModelUuid);
     registerInternalRow("providerApiKey", { resolve: async () => Result.ok("k") } as unknown as ProviderApiKey);
@@ -57,7 +58,7 @@ function createService(
     onChat: (req: LlmChatRequest) => void,
     vendorModelId = "test-model",
 ) {
-    const providerRepo: ProviderRepository = {
+    const providerRepo: ProviderPort = {
         list: async () => Result.ok([]),
         findById: async () => Result.ok({
             id: protocol,
@@ -76,7 +77,7 @@ function createService(
         delete: async () => false,
     };
 
-    const savedModels: SavedModelRepository = {
+    const savedModels: SavedModelPort = {
         listByProvider: async () => Result.ok([]),
         findById: async () =>
             Result.ok({

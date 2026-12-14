@@ -18,6 +18,8 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 /** checkpoint-backfill 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。 */
 export class CheckpointBackfillTask implements MaintenanceTask {
@@ -50,12 +52,12 @@ export class CheckpointBackfillTask implements MaintenanceTask {
             if (scan.gapMessageIds.length === 0 && !scan.confirmedNoGap) {
                 continue;
             }
-            const out = await this.repos.execute(async (tx) => {
+            const out = await Transactional.execute(async (tx) => {
                 const result = await ops.writeGap(tx, { sessionId: session.id, scan });
                 if (result.confirmedNoGap) {
                     await tx.get(SqliteSessionKkvRepository).set(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
                 }
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             // nm-throw: keep — 本任务契约走异常通道（schedule / runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             if (out.kind === "failed") throw out.error;

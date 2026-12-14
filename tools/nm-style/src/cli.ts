@@ -22,6 +22,7 @@ import { rangeScanInput, scanSignatures, type SignaturesScanContext } from "./ru
 import { parseThrowBaseline, scanThrowAudit, throwBaselinePayload, throwGateCompare, type ThrowSite } from "./rules/throw-audit.js";
 import { iifeBaselinePayload, iifeGateCompare, parseIifeBaseline, scanIife } from "./rules/immediate-invoke.js";
 import { namespaceBaselinePayload, namespaceGateCompare, parseNamespaceBaseline, scanNamespace } from "./rules/namespace-decls.js";
+import { branchBaselinePayload, branchGateCompare, parseBranchBaseline, scanBranchWeight } from "./rules/branch-weight.js";
 import { scanNestedClosures, type NestedClosure } from "./rules/nested-closures.js";
 import { buildSymbolIndex } from "./lib/symbols.js";
 
@@ -36,6 +37,7 @@ const USAGE_LINES = [
     "  throw-audit  [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 八形态 throw 盘点（默认全量表）",
     "  iife         [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 立即执行函数（IIFE）盘点（存量基线只降不升）",
     "  namespace    [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # TS namespace 声明盘点（存量基线只降不升）",
+    "  branch       [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 单分支 if 的长短放置盘点（长内容进 if、短的放外面、两边都短用三元；存量基线只降不升）",
     "  closures     [--include-tests] [--json]   # 函数内命名闭包盘点 + 捕获集分类（hoist/method/parametrize），盘点不阻断",
     "  index        [--json]",
     "",
@@ -44,13 +46,14 @@ const USAGE_LINES = [
 
 const USAGE = USAGE_LINES.join("\n");
 
-const KNOWN_COMMANDS = new Set(["check", "gate", "list", "baseline", "index", "throw-audit", "closures", "iife", "namespace"]);
+const KNOWN_COMMANDS = new Set(["check", "gate", "list", "baseline", "index", "throw-audit", "closures", "iife", "namespace", "branch"]);
 
 const DUP_BASELINE_NOTE = "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。";
 const BARE_BASELINE_NOTE = "nm-style 裸导出基线。gate bare 判据：新增文件条目或既有文件新增函数名 → exit 1；减少是改善，不阻断。重建：nm-style baseline write bare --baseline <path>。";
 const THROW_BASELINE_NOTE = "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。";
 const IIFE_BASELINE_NOTE = "nm-style 立即执行函数（IIFE）基线。站点键 = 文件 + 调用原文空白归一（不含 void/await/一元外壳，行号会漂、文本才是稳定身份）。gate 拦「基线里没有的键」——新增 IIFE → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 IIFE 在语句上方加 nm-style: keep-iife 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style iife --write-baseline。";
 const NAMESPACE_BASELINE_NOTE = "nm-style TS namespace 声明基线。站点键 = 文件 + 限定名（祖先 namespace 名点连；关键词形态 namespace/export namespace 才算，declare 环境声明与遗留 module 形态不算，行号会漂、名字才是稳定身份）。gate 拦「基线里没有的键」——新增 namespace → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 namespace 在声明上方加 nm-style: keep-namespace 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style namespace --write-baseline。";
+const BRANCH_BASELINE_NOTE = "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。";
 
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -76,6 +79,7 @@ function main(): number {
     if (command === "throw-audit") return runThrowAudit(rest);
     if (command === "iife") return runIife(rest);
     if (command === "namespace") return runNamespace(rest);
+    if (command === "branch") return runBranch(rest);
     if (command === "closures") return runClosures(rest);
     if (command === "index") return runIndex(rest);
     console.error(`nm-style: 命令「${command}」尚未实现`);
@@ -264,6 +268,11 @@ function iifeBaselineDefault(): string {
 /** namespace 缺省基线路径（cwd=被扫仓根）：scripts/namespace-baseline.json。 */
 function namespaceBaselineDefault(): string {
     return path.join("scripts", "namespace-baseline.json");
+}
+
+/** branch 缺省基线路径（cwd=被扫仓根）：scripts/branch-baseline.json。 */
+function branchBaselineDefault(): string {
+    return path.join("scripts", "branch-baseline.json");
 }
 
 /** check 内的 dup 透传：跑一次 gate 比对取数字，不参与 exit code；基线缺失/损坏时降级说明。 */
@@ -834,6 +843,93 @@ function runNamespace(argv: string[]): number {
     console.log(`\nnamespace: ${sites.length} 站点（盘点不阻断；存量走基线只降不升，gate：nm-style namespace --gate）`);
     return 0;
 }
+
+
+/**
+ * `branch [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]`：单分支 if 长短放置规则。
+ * 默认打全量盘点表（不阻断）；--gate 与 baseline 比对（基线里没有的键 → exit 1，键消失=清理改善不拦）；
+ * --write-baseline 落盘当前站点（无人工定性字段，键消失直接丢弃）。
+ */
+function runBranch(argv: string[]): number {
+    const flags = parseFlags(argv);
+    const { value: baselineOpt, error } = optionValueOf(argv, "--baseline");
+    if (error != null) {
+        console.error(`nm-style: ${error}`);
+        return 2;
+    }
+    const baselinePath = path.resolve(process.cwd(), baselineOpt ?? branchBaselineDefault());
+    const write = argv.includes("--write-baseline");
+    const gate = argv.includes("--gate");
+    if (write && gate) {
+        console.error("nm-style: --write-baseline 与 --gate 不能同用（先落盘基线，再跑 gate）");
+        return 2;
+    }
+    const sites = scanBranchWeight(flags.includeTests);
+
+    if (write) {
+        let old: ReturnType<typeof parseBranchBaseline> | null = null;
+        if (fs.existsSync(baselinePath)) {
+            try {
+                old = parseBranchBaseline(fs.readFileSync(baselinePath, "utf8"));
+            } catch (parseError) {
+                console.error(`nm-style: 旧 branch 基线解析失败，按重建处理 —— ${errorMessage(parseError)}`);
+            }
+        }
+        const payload = branchBaselinePayload(sites, BRANCH_BASELINE_NOTE, flags.includeTests);
+        if (old != null) {
+            for (const key of Object.keys(old.sites)) {
+                if (!(key in payload.sites)) console.error(`nm-style: 基线条目「${key}」已不在当前扫描，重建丢弃（已清理）`);
+            }
+        }
+        fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+        fs.writeFileSync(baselinePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+        console.log(`已写基线：${sites.length} 站点 → ${baselinePath}`);
+        return 0;
+    }
+
+    if (flags.json) {
+        console.log(JSON.stringify({ sites }, null, 2));
+        return 0;
+    }
+
+    let baseline: ReturnType<typeof parseBranchBaseline> | null = null;
+    if (gate) {
+        if (!fs.existsSync(baselinePath)) {
+            console.error(`nm-style: 基线不存在：${baselinePath}。先跑 nm-style branch --write-baseline。`);
+            return 2;
+        }
+        try {
+            baseline = parseBranchBaseline(fs.readFileSync(baselinePath, "utf8"));
+        } catch (parseError) {
+            console.error(`nm-style: branch 基线解析失败：${baselinePath} —— ${errorMessage(parseError)}`);
+            return 2;
+        }
+    }
+
+    console.log(`== nm-style branch ==（单分支 if 长短放置 ${sites.length} 站点；长内容进 if、短的放外面、两边都短用三元）`);
+    const byForm = new Map<string, number>();
+    for (const site of sites) byForm.set(site.form, (byForm.get(site.form) ?? 0) + 1);
+    console.log(`形态：${[...byForm.entries()].sort().map(([f, n]) => `${f}=${n}`).join(" ")}`);
+
+    if (baseline != null) {
+        const cmp = branchGateCompare(baseline, sites);
+        console.log(`新增=${cmp.added.length}（基线消失=${cmp.dropped.length}，清理改善）`);
+        if (cmp.dropped.length > 0) for (const key of cmp.dropped) console.log(`  [已清理] ${key}`);
+        if (cmp.added.length > 0) {
+            console.log(`\n[未登记的长短倒挂] ${cmp.added.length} 处——guard：长的主体进肯定条件的 if、短的返回放最后；ternary：两边都只有一条 return，写成 return cond ? a : b; 确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填）后重建基线`);
+            for (const site of cmp.added) console.log(`  ${site.form}  ${site.file}:${site.line}  (if 体 ${site.bodyLines} 行 / 其后 ${site.restLines} 行)  ${site.header}`);
+            console.log(`\nbranch: FIND（新增 ${cmp.added.length} 处）（基线 ${baselinePath}）`);
+            return 1;
+        }
+        console.log(`\nbranch: PASS（无新增站点）（基线 ${baselinePath}）`);
+        return 0;
+    }
+
+    for (const site of sites) console.log(`  ${site.form}  ${site.file}:${site.line}  (if 体 ${site.bodyLines} 行 / 其后 ${site.restLines} 行)  ${site.header}`);
+    console.log(`\nbranch: ${sites.length} 站点（只盘点不阻断；门禁走 nm-style branch --gate）`);
+    return 0;
+}
+
 
 /** `index [--json]`：调试——dump 当前仓（packages+apps 口径树，与 hygiene 引用面同宇宙）的 symbol-index。 */
 function runIndex(argv: string[]): number {

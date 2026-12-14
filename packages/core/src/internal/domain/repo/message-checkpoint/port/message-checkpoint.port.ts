@@ -23,7 +23,7 @@ export interface MessageCheckpointInsertInput {
 /**
  * Persistence for `message_checkpoint` anchors and `checkpoint_record` rows.
  */
-export interface MessageCheckpointRepository {
+export interface MessageCheckpointPort {
     /** Returns whether a checkpoint row exists for the message. */
     hasCheckpoint(sessionId: string, messageId: string): Promise<boolean>;
 
@@ -34,7 +34,7 @@ export interface MessageCheckpointRepository {
    * 统计给定消息里有 checkpoint 的条数（按 ≤900 变量分块的 `IN (...)` 计数）。
    *
    * 等价性依赖 `message_checkpoint` 每 (session_id, message_id) 至多一行
-   * （PK + {@link MessageCheckpointRepository.insertCheckpoint} 的替换语义），
+   * （PK + {@link MessageCheckpointPort.insertCheckpoint} 的替换语义），
    * 所以 `COUNT(*)` 之和恰等于「有 checkpoint 的消息数」——backfill 圈段比对用。
    */
     countCheckpointsForMessages(

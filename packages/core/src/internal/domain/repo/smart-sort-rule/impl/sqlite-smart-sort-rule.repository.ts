@@ -8,7 +8,7 @@ import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { SmartSortRuleRepository } from "../port/smart-sort-rule.port.js";
+import type { SmartSortRulePort } from "../port/smart-sort-rule.port.js";
 import { SmartSortRuleSql } from "@/internal/generated/sql/smart-sort-rule/smart_sort_rule.mapper.generated.js";
 
 function rowToRule(row: Row): SmartSortRule {
@@ -28,12 +28,12 @@ function rowToRule(row: Row): SmartSortRule {
 }
 
 /** TDBC-backed smart sort rule repository. */
-export class SqliteSmartSortRuleRepository implements SmartSortRuleRepository {
+export class SqliteSmartSortRuleRepository implements SmartSortRulePort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
 
-    // nm-style: keep-public — SmartSortRuleRepository 端口方法（smart-sort-rule.port 声明）：SmartSortRuleService 经 rules() 端口读口多处调用（11 处），workplace 工厂 smartRuleRows 亦经端口消费。
+    // nm-style: keep-public — SmartSortRulePort 端口方法（smart-sort-rule.port 声明）：SmartSortRuleService 经 rules() 端口读口多处调用（11 处），workplace 工厂 smartRuleRows 亦经端口消费。
     async listOrdered(): Promise<SmartSortRule[]> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, SmartSortRuleSql.listOrdered, {});
         return rows.map(rowToRule);
@@ -83,7 +83,7 @@ export class SqliteSmartSortRuleRepository implements SmartSortRuleRepository {
    */
     private static readonly SORT_ORDER_CHUNK = 200;
 
-    /** nm-style: keep-public — 实现 SmartSortRuleRepository.updateSortOrders 端口方法；内联会把分块 CASE/IN 批量更新 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SmartSortRulePort.updateSortOrders 端口方法；内联会把分块 CASE/IN 批量更新 SQL 搬进调用层。 */
     async updateSortOrders(pairs: readonly { readonly ruleId: string; readonly sortOrder: number }[]): Promise<void> {
         // 空数组直接返回，不发 SQL（照 batchInsert 的空数组约定）。
         if (pairs.length === 0) {
@@ -101,12 +101,12 @@ export class SqliteSmartSortRuleRepository implements SmartSortRuleRepository {
         await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.delete, { ruleId });
     }
 
-    /** nm-style: keep-public — 实现 SmartSortRuleRepository.deleteAll 端口方法；内联会把删除 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SmartSortRulePort.deleteAll 端口方法；内联会把删除 SQL 搬进调用层。 */
     async deleteAll(): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.deleteAll, {});
     }
 
-    /** nm-style: keep-public — 实现 SmartSortRuleRepository.nextSortOrder 端口方法；内联会把 MAX 查询 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 SmartSortRulePort.nextSortOrder 端口方法；内联会把 MAX 查询 SQL 搬进调用层。 */
     async nextSortOrder(): Promise<number> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, SmartSortRuleSql.nextSortOrder, {});
         const max = Number(rows[0]?.max_sort ?? 0);

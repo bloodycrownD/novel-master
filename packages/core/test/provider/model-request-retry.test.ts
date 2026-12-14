@@ -12,8 +12,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
-import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
-import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
+import type { ProviderPort } from "../../src/internal/domain/repo/provider/port/provider.port.js";
+import type { SavedModelPort } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
@@ -25,7 +25,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 freshCore({} as TdbcConnection);
 const defaultSavedModelSettings: DefaultSavedModelSettings = getInternalRow("defaultSavedModelSettings");
 
-const providerRepo: ProviderRepository = {
+const providerRepo: ProviderPort = {
     list: async () => Result.ok([]),
     findById: async () => Result.ok({
         id: BUILTIN_PROVIDER_UUID_OPENAI,
@@ -46,7 +46,7 @@ const providerRepo: ProviderRepository = {
 
 const SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000001";
 
-const savedModels: SavedModelRepository = {
+const savedModels: SavedModelPort = {
     listByProvider: async () => Result.ok([]),
     findById: async (id) =>
         id === SAVED_MODEL_ID

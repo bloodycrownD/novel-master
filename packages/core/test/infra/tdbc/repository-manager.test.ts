@@ -16,12 +16,14 @@ import { TdbcOpen } from "@novel-master/core/common";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "../../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { AppError } from "../../../src/api/common/errors/app-error.js";
-import { SqliteProjectRepository } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SqliteMessageRepository } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { RepositoryManager } from "../../../src/internal/infra/tdbc/logic/repository-manager.js";
 import type { TxRepositories } from "../../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
+import { CoreContainer } from "../../../src/api/registry/core-container.js";
+import { Transactional } from "../../../src/internal/infra/tdbc/transactional.js";
 
 /** 独立内存库（每次 open 一个新库）+ bootstrap 建全表。 */
 const openMemoryDb = async (): Promise<TdbcConnection> => {
@@ -53,7 +55,7 @@ after(async () => {
 describe("RepositoryManager", () => {
     it("同一事务里两次 get 同一个仓储类拿到同一个实例", async () => {
         const repos = getInternalRow("repos");
-        await repos.execute(async tx => {
+        await Transactional.execute(async tx => {
             assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
             return { kind: "completed", value: undefined };
         });
@@ -67,7 +69,7 @@ describe("RepositoryManager", () => {
     it("回调返回 completed：提交后外面读得到完整数据", async () => {
         const repos = getInternalRow("repos");
         const now = Date.now();
-        const result = await repos.execute(async tx => {
+        const result = await Transactional.execute(async tx => {
             const projects = tx.get(SqliteProjectRepository);
             await projects.insert({ id: "commit-p1", name: "一", createdAtMs: now, updatedAtMs: now });
             await projects.insert({ id: "commit-p2", name: "二", createdAtMs: now, updatedAtMs: now });
@@ -85,7 +87,7 @@ describe("RepositoryManager", () => {
         const now = Date.now();
         // 回调里不许 throw：失败写成返回 failed，入口整体回滚并把分支原样交还。
         const error = new AppError("CHAT_NOT_FOUND", { kind: "project", id: "failed-p" });
-        const result = await repos.execute(async tx => {
+        const result = await Transactional.execute(async tx => {
             await tx.get(SqliteProjectRepository).insert({ id: "failed-p", name: "半截", createdAtMs: now, updatedAtMs: now });
             return { kind: "failed", error };
         });
@@ -98,7 +100,7 @@ describe("RepositoryManager", () => {
         const repos = getInternalRow("repos");
         const now = Date.now();
         // 取消不是错误：中断写成返回 cancelled，不许塞进 failed。
-        const result = await repos.execute(async tx => {
+        const result = await Transactional.execute(async tx => {
             await tx.get(SqliteProjectRepository).insert({ id: "cancelled-p", name: "半截", createdAtMs: now, updatedAtMs: now });
             return { kind: "cancelled", reason: "user-stop" };
         });
@@ -110,7 +112,7 @@ describe("RepositoryManager", () => {
         const repos = getInternalRow("repos");
         const now = Date.now();
         // 仓储方法内部抛出的域错误过驱动事务边界被包成 TdbcError，入口沿 cause 链解包收进 failed。
-        const result = await repos.execute(async tx => {
+        const result = await Transactional.execute(async tx => {
             await tx.get(SqliteProjectRepository).insert({ id: "rollback-p", name: "半截", createdAtMs: now, updatedAtMs: now });
             throw new AppError("CHAT_NOT_FOUND", { kind: "project", id: "rollback-p" });
         });
@@ -122,7 +124,7 @@ describe("RepositoryManager", () => {
     it("回调里再写 execute 在类型上写不出来（@ts-expect-error 证明）", () => {
         assert.ok(typeof (async (repos: TxRepositories) => {
             // @ts-expect-error — TxRepositories 只有 get：回调里想再开一层事务在类型上写不出来
-            await repos.execute(async () => undefined);
+            await Transactional.execute(async () => undefined);
         }) === "function");
     });
 
@@ -163,10 +165,10 @@ describe("RepositoryManager", () => {
         const now = Date.now();
         freshCore(connA); // 重装一代：当代条目连接明确是 connA，行缓存清空
         const repos = getInternalRow("repos");
-        await repos.scoped(connB).get(SqliteProjectRepository).insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
+        await Transactional.scoped(connB).get(SqliteProjectRepository).insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
         // scoped(connB) 的仓储写进 B 库：当代条目连接（connA）读不到它，scoped(connB) 读得到
         assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
-        assert.ok((await repos.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
+        assert.ok((await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
         // 当代连接那套照常：get 懒造缓存、写入落 connA
         await repos.get(SqliteProjectRepository).insert({ id: "gen-a-scoped", name: "A库", createdAtMs: now, updatedAtMs: now });
         assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
@@ -176,13 +178,13 @@ describe("RepositoryManager", () => {
     it("scoped(连接).runInTransaction：回调里 tx 取的仓储绑在事务上，提交后外面读得到", async () => {
         const repos = getInternalRow("repos");
         const now = Date.now();
-        const result = await repos.scoped(connB).runInTransaction(async tx => {
+        const result = await Transactional.scoped(connB).runInTransaction(async tx => {
             assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
             await tx.get(SqliteProjectRepository).insert({ id: "scoped-tx", name: "事务", createdAtMs: now, updatedAtMs: now });
             return "done";
         });
         assert.strictEqual(result, "done");
-        assert.ok((await repos.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
+        assert.ok((await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
         assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
     });
 
@@ -191,7 +193,7 @@ describe("RepositoryManager", () => {
         const now = Date.now();
         const marker = new Error("boom");
         await assert.rejects(
-            repos.scoped(connB).runInTransaction(async tx => {
+            Transactional.scoped(connB).runInTransaction(async tx => {
                 await tx.get(SqliteProjectRepository).insert({ id: "scoped-rollback", name: "半截", createdAtMs: now, updatedAtMs: now });
                 throw marker;
             }),
@@ -204,6 +206,53 @@ describe("RepositoryManager", () => {
                 return false;
             },
         );
-        assert.ok(!(await repos.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-rollback"));
+        assert.ok(!(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-rollback"));
+    });
+});
+
+describe("事务范围容器（execute 回调收到的 TxScope）", () => {
+    const now = 1700000000000;
+    const nameOf = async (id: string) => (await getInternalRow("repos").get(SqliteProjectRepository).findById(id))?.name;
+
+    it("按行名取范围行：给的是事务内实例，不是事务外那个；同一事务里两次取同一个", async () => {
+        const outside = CoreContainer.get("projectManager");
+        await Transactional.execute(async (scope) => {
+            const inside = scope.get("projectManager");
+            assert.notStrictEqual(inside, outside);
+            assert.strictEqual(scope.get("projectManager"), inside);
+            return { kind: "completed", value: undefined };
+        });
+    });
+
+    it("事务内实例的方法落在事务连接上：事务里读得到、回调返回 failed 后外面看不到", async () => {
+        await getInternalRow("repos").get(SqliteProjectRepository).insert({ id: "scope-p1", name: "原名", createdAtMs: now, updatedAtMs: now });
+        const outcome = await Transactional.execute(async (scope) => {
+            const renamed = await scope.get("projectManager").rename("scope-p1", "事务内改名");
+            assert.ok(renamed.ok);
+            // 事务里只能经事务范围容器读（事务外取件口要等事务放锁，这里用了就是死锁）。
+            assert.equal((await scope.get(SqliteProjectRepository).findById("scope-p1"))?.name, "事务内改名");
+            return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { kind: "project", id: "scope-p1" }) };
+        });
+        assert.equal(outcome.kind, "failed");
+        assert.equal(await nameOf("scope-p1"), "原名");
+    });
+
+    it("范围名单外的行给事务外实例；防重行两边是同一个", async () => {
+        await Transactional.execute(async (scope) => {
+            assert.strictEqual(scope.get("vfsTreeCopyManager"), CoreContainer.get("vfsTreeCopyManager"));
+            assert.notStrictEqual(scope.get("parentDirs"), CoreContainer.get("parentDirs"));
+            assert.strictEqual(scope.get("projectCopyGuard"), getInternalRow("projectCopyGuard"));
+            return { kind: "completed", value: undefined };
+        });
+    });
+
+    it("事务里再经 repos 行开事务：收成 failed，不死锁", async () => {
+        const outcome = await Transactional.execute(async (scope) => {
+            const nested = await scope.get("repos").execute(async () => ({ kind: "completed", value: 1 }));
+            assert.equal(nested.kind, "failed");
+            if (nested.kind === "failed") assert.equal(nested.error.key, "INFRA_UNEXPECTED_ERROR");
+            return { kind: "completed", value: undefined };
+        });
+        assert.equal(outcome.kind, "completed");
     });
 });

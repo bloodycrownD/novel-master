@@ -9,7 +9,7 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { UsageStatsSql } from "@/internal/generated/sql/chat/usage-stats/usage_stats.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
-import type { UsageStatsAggregateParams, UsageStatsRepository, UsageStatsRequestPageParams } from "../port/usage-stats.port.js";
+import type { UsageStatsAggregateParams, UsageStatsPort, UsageStatsRequestPageParams } from "../port/usage-stats.port.js";
 
 /** 空桶的零值聚合行（DST 空钟点桶直接复用，省一次查询）。 */
 const ZERO_AGG_ROW: Row = {
@@ -25,7 +25,7 @@ const ZERO_AGG_ROW: Row = {
 };
 
 /** TDBC-backed usage stats 仓储（usage_stats.mapper 的唯一消费方）。 */
-export class SqliteUsageStatsRepository implements UsageStatsRepository {
+export class SqliteUsageStatsRepository implements UsageStatsPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
@@ -35,17 +35,17 @@ export class SqliteUsageStatsRepository implements UsageStatsRepository {
         return rows[0] ?? ZERO_AGG_ROW;
     }
 
-    /** nm-style: keep-public — UsageStatsRepository 端口方法（usage-stats.port.ts:33）；usage-stats.manager 单点经端口调用。 */
+    /** nm-style: keep-public — UsageStatsPort 端口方法（usage-stats.port.ts:33）；usage-stats.manager 单点经端口调用。 */
     async dailyBuckets(params: UsageStatsAggregateParams): Promise<Row[]> {
         return TdbcTemplate.query<Row>(this.conn, this.parser, UsageStatsSql.dailyBuckets, params);
     }
 
-    /** nm-style: keep-public — UsageStatsRepository 端口方法（usage-stats.port.ts:36）；usage-stats.manager 单点经端口调用。 */
+    /** nm-style: keep-public — UsageStatsPort 端口方法（usage-stats.port.ts:36）；usage-stats.manager 单点经端口调用。 */
     async modelBreakdown(params: UsageStatsAggregateParams): Promise<Row[]> {
         return TdbcTemplate.query<Row>(this.conn, this.parser, UsageStatsSql.modelBreakdown, params);
     }
 
-    /** nm-style: keep-public — UsageStatsRepository 端口方法（usage-stats.port.ts:39）；usage-stats.manager 单点经端口调用。 */
+    /** nm-style: keep-public — UsageStatsPort 端口方法（usage-stats.port.ts:39）；usage-stats.manager 单点经端口调用。 */
     async countRequestUsage(params: UsageStatsRequestPageParams): Promise<number> {
         const rows = await TdbcTemplate.query<{ n: number }>(this.conn, this.parser, UsageStatsSql.countRequestUsage, params);
         return Number(rows[0]?.n ?? 0);
@@ -60,7 +60,7 @@ export class SqliteUsageStatsRepository implements UsageStatsRepository {
         return rows.map((row) => String(row.vendor_model_id));
     }
 
-    /** nm-style: keep-public — UsageStatsRepository 端口方法（usage-stats.port.ts:48）；usage-stats.manager 单点经端口调用。 */
+    /** nm-style: keep-public — UsageStatsPort 端口方法（usage-stats.port.ts:48）；usage-stats.manager 单点经端口调用。 */
     async lastRequest(sessionId: string): Promise<Row | undefined> {
         const rows = await TdbcTemplate.query<Row>(this.conn, this.parser, UsageStatsSql.lastRequest, { sessionId });
         return rows[0];
@@ -71,7 +71,7 @@ export class SqliteUsageStatsRepository implements UsageStatsRepository {
         return Number(rows[0]?.n ?? 0);
     }
 
-    /** nm-style: keep-public — UsageStatsRepository 端口方法（usage-stats.port.ts:54）；usage-stats.manager 单点经端口调用。 */
+    /** nm-style: keep-public — UsageStatsPort 端口方法（usage-stats.port.ts:54）；usage-stats.manager 单点经端口调用。 */
     async listAssistantMessageContents(sessionId: string): Promise<Row[]> {
         return TdbcTemplate.query<Row>(this.conn, this.parser, UsageStatsSql.listAssistantMessageContents, { sessionId });
     }

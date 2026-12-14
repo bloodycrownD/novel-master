@@ -24,7 +24,6 @@ import { Path } from "@/api/common/path.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { TxRepositories } from "../../../infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "../../../infra/tdbc/transactional.js";
 import type { VfsRevisionSource } from "../../model/vfs/vfs-revision.js";
 
 type WriteWithRevisionParams = {
@@ -59,7 +58,6 @@ export class WriteWithRevision {
     /**
    * 写一条文件内容并落一条 revision 活行，返回新 head 版本（全局号）。
    */
-    @Transactional
     async writeInTransaction(repos: TxRepositories, p: WriteWithRevisionParams): Promise<Result<{ version: number }, AppError>> {
         const entryRepo = repos.get(SqliteVfsEntryRepository);
         const revisionRepo = repos.get(SqliteVfsRevisionRepository);

@@ -12,6 +12,10 @@ import type { KkvService } from "@/api/common/kkv.js";
 import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
+import type { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import type { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
+import type { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
@@ -122,17 +126,17 @@ import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manag
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import type { AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
-import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
+import type { AgentDefinitionPort } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
+import type { ModelSuggestionPort } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
 import type { RevisionAwareVfsManager } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import type { VfsTreeCopyManager } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import type { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
 import type { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import type { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
-import type { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import type { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
 import type { VfsMoveManager } from "@/internal/domain/manager/vfs/vfs-move.manager.js";
 import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
@@ -270,6 +274,12 @@ export interface CoreContainerRows {
     readonly promptTokenUsage: PromptUsageManager;
     /** 项目事务与复制链（原 ProjectLifecycle 静态对象补成类 ProjectManager）。 */
     readonly projectManager: ProjectManager;
+    /** 项目复制在途防重（常驻行）：同一项目在途时再复制返回 PROJECT_BUSY_COPYING。 */
+    /** 项目 / 会话 / 会话运行态 / 技能登记四个仓储各一行（仓储行试点：与管理器同一套取件写法，事务里按行名取到绑事务连接的实例）。 */
+    readonly projectRepository: SqliteProjectRepository;
+    readonly sessionRepository: SqliteSessionRepository;
+    readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
+    readonly skillRegisterRepository: SqliteSkillRegisterRepository;
     /** 消息删除链事务体（原 MessageDeletionChain 静态对象补成类）。 */
     readonly messageDeletionChain: MessageDeletionChain;
     /** 发送链区间扫描编排（原 ComposerSendScan 静态对象补成类）。 */
@@ -371,13 +381,13 @@ export interface CoreContainerRows {
     /** 单树 VFS 管理器（manager/vfs 域内部行，vfs / rollbackVfs 行的 inner；「管理器全部托管」——生产代码不 new 管理器类，一律经本行取）。 */
     readonly vfsManager: VfsManager;
     /** 单树 VFS 树复制（fork / 会话复制的 workplace 子树前缀拷贝与整前缀删除；同上「管理器全部托管」）。 */
-    readonly vfsTreeCopy: VfsTreeCopy;
+    readonly vfsTreeCopyManager: VfsTreeCopyManager;
     /** 父目录链补建（统一路径模型下逐级建真实目录行；ensure 事务内外双形态）。 */
     readonly parentDirs: ParentDirs;
     /** 写文件 + 全局发号 append revision 的共享写路径（批量 ingest 与 RevisionAwareVfsManager 写路径的本体；事务内形态）。 */
     readonly writeWithRevision: WriteWithRevision;
     /** live head 版本播种（replaceSubtree 链：ZIP / 角色卡 / 项目复制与模板拉取）。 */
-    readonly liveHeadRevisionSeeder: LiveHeadRevisionSeeder;
+    readonly liveHeadRevisionSeedManager: LiveHeadRevisionSeedManager;
     /** VFS 路径移动编排管理器（fs 工具 mv 分支与 workplace 改名编排；行名随调用面既定名 vfsMove，类名 VfsMoveManager）。 */
     readonly vfsMove: VfsMoveManager;
     /** 导入目录规则补行编排（角色卡 / ZIP 导入的新增目录统一补默认启用规则行）。 */
@@ -476,9 +486,9 @@ export interface CoreContainerRows {
     readonly compactionOps: CompactionOps;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 providerModelsAbortRegistry 口径）——
     /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
-    readonly fileAgentDefinitionRepository: () => AgentDefinitionRepository;
+    readonly fileAgentDefinitionRepository: () => AgentDefinitionPort;
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
-    readonly kkvModelSuggestionRepository: ModelSuggestionRepository;
+    readonly kkvModelSuggestionRepository: ModelSuggestionPort;
     /** 工作区指针状态（providerModels 行的 setCurrentModelId 指针下层）。 */
     readonly persistentState: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */

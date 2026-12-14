@@ -15,12 +15,12 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { SkspSql } from "@/internal/generated/sql/sksp/sksp.mapper.generated.js";
 import { assert } from "@/api/common/assert.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { SkspSecretsRepository } from "../port/sksp-secrets.port.js";
+import type { SkspSecretsPort } from "../port/sksp-secrets.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
 /** TDBC-backed `sksp_secrets` repository. */
-export class SqliteSkspSecretsRepository implements SkspSecretsRepository {
+export class SqliteSkspSecretsRepository implements SkspSecretsPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
@@ -33,7 +33,7 @@ export class SqliteSkspSecretsRepository implements SkspSecretsRepository {
         await TdbcTemplate.execute(this.conn, this.parser, SkspSql.scrubBackupRows, { alias });
     }
 
-    // nm-style: keep-public — SkspSecretsRepository 端口方法：db-backup 备份仓储的快照写回原语，与另两表同构。
+    // nm-style: keep-public — SkspSecretsPort 端口方法：db-backup 备份仓储的快照写回原语，与另两表同构。
     async restoreBackupRows(rows: readonly Row[]): Promise<void> {
         if (rows.length === 0) return;
         // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端

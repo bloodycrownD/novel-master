@@ -52,7 +52,7 @@ novelMasterTestFixture();
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
  * 假件（传入用例预置的假件时登记传入的），streamRegistry 经 agentTurnExtras 条目装
  * （桌面生产形态：条目 = {secretStore, streamRegistry}；缺省不装 = 手机代形态），
- * savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
+ * savedModels 经 repos 行按类取——登记只拦 SavedModelPort 的
  * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
  * 走登记表真件（与原缺省填充一致）。
  */
@@ -85,7 +85,6 @@ function registerRunnerDeps(options: {
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
                 : realRepos.get(ctor, ...rest),
-        execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点

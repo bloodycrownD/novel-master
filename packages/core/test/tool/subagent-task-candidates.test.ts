@@ -46,7 +46,7 @@ import { SqliteSavedModelRepository } from "../../src/internal/domain/repo/provi
 import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
 import { DefaultSessionManager } from "../../src/internal/domain/manager/chat/session.manager.js";
-import { SqliteProjectRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";

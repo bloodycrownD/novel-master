@@ -30,6 +30,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { ProviderBackupTableName, ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import { SqliteBackupHeader } from "@/internal/infra/db-backup/sqlite-backup-header.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("core.maintenance.import");
 
@@ -126,7 +127,7 @@ export class ImportDatabaseBackup {
         } else {
             checked = SqliteBackupHeader.assert(await deps.readSourceHead(srcPath));
         }
-        if (!checked.ok) return {kind: "failed", error: checked.error};
+        if (!checked.ok) return new Failed(checked.error);
 
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
@@ -172,7 +173,7 @@ export class ImportDatabaseBackup {
                 keepBakForRecovery = true;
                 const recoveryHint = bakCreated ? coreT({key: "error.db_backup.recovery_hint_kept", params: {path: bakPath}}) : "";
                 const reason = errorDetail(error);
-                return {kind: "failed", error: new AppError("DB_BACKUP_REPLACE_INCOMPLETE", {detail: coreT({key: "error.db_backup.replace_incomplete", params: {reason, recovery_hint: recoveryHint}}), reason, recoveryHint, providerTablesRestored: false}, {cause: error})};
+                return new Failed(new AppError("DB_BACKUP_REPLACE_INCOMPLETE", {detail: coreT({key: "error.db_backup.replace_incomplete", params: {reason, recovery_hint: recoveryHint}}), reason, recoveryHint, providerTablesRestored: false}, {cause: error}));
             }
 
             // 覆盖动作本身失败：库仍是旧库（或根本没换），回滚到备份。
@@ -186,11 +187,11 @@ export class ImportDatabaseBackup {
             }
             if (rollbackError != null) {
                 rollbackFailed = true;
-                return {kind: "failed", error: new AppError("DB_BACKUP_IMPORT_FAILED", {descriptor: {key: "error.db_backup.rollback_failed", params: {path: bakPath, rollback_error: errorDetail(rollbackError), detail: errorDetail(error)}}, detail: coreT({key: "error.db_backup.rollback_failed", params: {path: bakPath, rollback_error: errorDetail(rollbackError), detail: errorDetail(error)}})}, {cause: [error, rollbackError]})};
+                return new Failed(new AppError("DB_BACKUP_IMPORT_FAILED", {descriptor: {key: "error.db_backup.rollback_failed", params: {path: bakPath, rollback_error: errorDetail(rollbackError), detail: errorDetail(error)}}, detail: coreT({key: "error.db_backup.rollback_failed", params: {path: bakPath, rollback_error: errorDetail(rollbackError), detail: errorDetail(error)}})}, {cause: [error, rollbackError]}));
             }
             // 覆盖动作失败但回滚已成功（库已恢复旧态）：统一出口 DB_BACKUP_IMPORT_FAILED
             // （原始错误进 cause），调用方据此重建 runtime。
-            return {kind: "failed", error: new AppError("DB_BACKUP_IMPORT_FAILED", {detail: coreT({key: "error.db_backup.import_failed", params: {detail: errorDetail(error)}})}, {cause: error})};
+            return new Failed(new AppError("DB_BACKUP_IMPORT_FAILED", {detail: coreT({key: "error.db_backup.import_failed", params: {detail: errorDetail(error)}})}, {cause: error}));
         } finally {
             deps.resumeReopen();
             if (deps.deleteBakOnSuccess && bakCreated && !rollbackFailed && !keepBakForRecovery) {
@@ -199,7 +200,7 @@ export class ImportDatabaseBackup {
                 });
             }
         }
-        return {kind: "completed", value: {databaseReplaced: true, providerTablesRestored: true}};
+        return new Completed({databaseReplaced: true, providerTablesRestored: true});
     }
 
     /**

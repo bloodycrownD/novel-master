@@ -14,6 +14,7 @@ import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /**
  * T-DM 系列必须用**临时文件库**：`:memory:` 库的 VACUUM 是 no-op、
@@ -201,7 +202,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         // 一起消失；新形态下维护链的 VACUUM 语句经事务视图（repos.execute 回调
         // 发的 tx 取件口）进事务即撞 SQLite 原生拒绝，事务入口把错误收口成
         // failed——断言「事务中调维护的 VACUUM 得到错误而非静默 completed」。
-        const outcome = await CoreContainer.get("repos").execute(async (tx) => {
+        const outcome = await Transactional.execute(async (tx) => {
             await tx.get(SqliteDbMaintenanceRepository).vacuum();
             return { kind: "completed", value: null };
         });

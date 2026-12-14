@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -17,7 +17,7 @@ export type ProjectMenuAction =
 
 export type ProjectDrawerParams = {
     visible: boolean;
-    projects: ChatProject[];
+    projects: Project[];
     currentProjectId: string | undefined;
     onClose: () => void;
     onSelect: (projectId: string) => void | Promise<void>;

@@ -5,7 +5,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React, {type ReactNode} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {ChatProject} from '@novel-master/core/model/chat';
+import type {Project} from '@novel-master/core/model/project';
 import {ProjectDrawer} from '@/components/projects/ProjectDrawer';
 import {ToastContext} from '@/ui/toast/toast-context';
 import type {ThemeTokens} from '@/ui/theme/tokens';
@@ -53,7 +53,7 @@ afterEach(async () => {
     });
 });
 
-const projects: ChatProject[] = [
+const projects: Project[] = [
     {id: 'p1', name: '星际漂流', createdAtMs: 1, updatedAtMs: 2},
     {id: 'p2', name: '武侠', createdAtMs: 3, updatedAtMs: 4},
     {id: 'p3', name: '散文', createdAtMs: 5, updatedAtMs: 6},

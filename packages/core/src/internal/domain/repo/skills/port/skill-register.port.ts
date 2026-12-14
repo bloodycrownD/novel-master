@@ -12,7 +12,7 @@ export interface SkillRegisterRow {
 }
 
 /** 注册表行读写：无行 = 启用，行存 enabled（1=启用 / 0=关闭）。 */
-export interface SkillRegisterRepository {
+export interface SkillRegisterPort {
     /** 列某域已关闭的技能名（enabled=0 行；listSkills / effectiveSkills 用）。 */
     listDisabledNames(scopeKey: string): Promise<string[]>;
 

@@ -15,7 +15,7 @@ import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
 import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SqliteProjectRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { freshCore } from "../helpers/fresh-core.js";
 

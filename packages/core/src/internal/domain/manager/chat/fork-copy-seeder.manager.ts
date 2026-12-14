@@ -33,8 +33,8 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 type ForkCopySeedError = AppError;
 
@@ -67,7 +67,6 @@ export class ForkCopySeeder {
      *
      * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
      */
-    @Transactional
     async prepareTarget(tx: TxRepositories, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
         const entries = tx.get(SqliteVfsEntryRepository);
         const contentStore = tx.get(SqliteVfsContentStore);
@@ -103,8 +102,8 @@ export class ForkCopySeeder {
 
         // 全局发号播种：为每个目标文件新建 revision 行（path = 目标会话新路径、
         // content_hash 复用源 blob）并把 entry head 重指向全局号。播种取内部行
-        // liveHeadRevisionSeeder（blob 存在性已在上面自验过，不重复 ensure）。
-        const seeded = await CoreContainer.get("liveHeadRevisionSeeder").seedUnderPrefixInTransaction(tx, { pathPrefix: targetRoot, source: "system" });
+        // liveHeadRevisionSeedManager（blob 存在性已在上面自验过，不重复 ensure）。
+        const seeded = await CoreContainer.get("liveHeadRevisionSeedManager").seedUnderPrefixInTransaction(tx, { pathPrefix: targetRoot, source: "system" });
         if (!seeded.ok) {
             return Result.err(seeded.error);
         }
@@ -126,14 +125,13 @@ export class ForkCopySeeder {
      * completed 分支写进 Outcome，execute 整体回滚并把分支原样交还（不再借抛错驱动
      * 回滚——直接 return 只会落到调用方手里，不会让外层事务提交半批消息）。
      */
-    @Transactional
     async seedMessages(tx: TxRepositories, input: SeedMessagesInput): Promise<Outcome<void>> {
         const checkpoints = tx.get(SqliteMessageCheckpointRepository);
         const messages = tx.get(SqliteMessageRepository);
 
         const { projectId, targetSessionId, messages: toInsert, hooks } = input;
         if (toInsert.length === 0) {
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         }
 
         // 失败与中断分支原样交还：execute 对非 completed 分支整体回滚，中断不再折损成
@@ -143,12 +141,12 @@ export class ForkCopySeeder {
 
         const record = await CoreContainer.get("sessionFiles").encodeRecordInTransaction(tx, projectId, targetSessionId);
         if (record == null) {
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         }
         const createdAtMs = Date.now();
         // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
         // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
         await checkpoints.seedCheckpoints(targetSessionId, toInsert, record, createdAtMs);
-        return { kind: "completed", value: undefined };
+        return new Completed(undefined);
     }
 }

@@ -8,7 +8,7 @@ import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
-import type { SessionRepository } from "../port/session.port.js";
+import type { SessionPort } from "../port/session.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
 import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
 
@@ -29,7 +29,7 @@ function rowToSession(row: Row): ChatSession {
 }
 
 /** TDBC-backed `chat_session` repository. */
-export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSession> implements SessionRepository {
+export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSession> implements SessionPort {
     constructor(conn: TdbcConnection) {
         super(conn, {
             findByIdSql: ChatSessionSql.findById,
@@ -50,12 +50,12 @@ export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSessio
         return rows.map(rowToSession);
     }
 
-    async listAllByProject(projectId: string): Promise<ChatSession[]> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listAllByProject, { projectId });
+    async listAllByProject(projectIds: readonly string[]): Promise<ChatSession[]> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listAllByProject, { projectIds });
         return rows.map(rowToSession);
     }
 
-    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    /** nm-style: keep-public — SessionPort 端口方法；session.service 单点调用。 */
     async listAllByParentSession(parentSessionId: string): Promise<ChatSession[]> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listAllByParentSession, { parentSessionId });
         return rows.map(rowToSession);
@@ -81,31 +81,31 @@ export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSessio
         return rows.map(rowToSession);
     }
 
-    /** nm-style: keep-public — SessionRepository 端口方法；checkpoint-backfill 任务单点调用。 */
+    /** nm-style: keep-public — SessionPort 端口方法；checkpoint-backfill 任务单点调用。 */
     async listAlive(): Promise<ReadonlyArray<{ id: string; projectId: string }>> {
         const rows = await TdbcTemplate.query<{ id: string; project_id: string }>(this.conn, this.parser, ChatSessionSql.listAlive, {});
         return rows.map((row) => ({ id: String(row.id), projectId: String(row.project_id) }));
     }
 
-    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    /** nm-style: keep-public — SessionPort 端口方法；session.service 单点调用。 */
     async listByCopyStatus(status: ChatSession["copyStatus"]): Promise<ChatSession[]> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listByCopyStatus, { status });
         return rows.map(rowToSession);
     }
 
-    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    /** nm-style: keep-public — SessionPort 端口方法；session.service 单点调用。 */
     async setCopyStatus(id: string, status: NonNullable<ChatSession["copyStatus"]>): Promise<boolean> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.setCopyStatus, { id, status });
         return result.changes > 0;
     }
 
-    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    /** nm-style: keep-public — SessionPort 端口方法；session.service 单点调用。 */
     async clearCopyState(id: string): Promise<boolean> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.clearCopyState, { id });
         return result.changes > 0;
     }
 
-    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    /** nm-style: keep-public — SessionPort 端口方法；session.service 单点调用。 */
     async updateTitle(id: string, title: string, updatedAtMs: number): Promise<boolean> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.updateTitle, { id, title, updatedAtMs });
         return result.changes > 0;

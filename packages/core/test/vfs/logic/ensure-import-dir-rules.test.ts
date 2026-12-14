@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "../../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { WorkplaceDirRule } from "../../../src/api/model/workplace/workplace-types.js";
 import type { WorkplaceRepository } from "../../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  ImportDirRules  } from "../../../src/internal/domain/component/vfs/import-dir-rules.js";
@@ -45,7 +45,7 @@ function makeStubs(options?: {
             calls.vfsPrefix.push(prefix);
             return options?.directories ?? [];
         },
-    } as unknown as VfsEntryRepository;
+    } as unknown as VfsEntryPort;
     const workplaceRepo = {
         listDirRulesUnderPrefix: async (rootPath: string) => {
             calls.listedPrefixes.push(rootPath);

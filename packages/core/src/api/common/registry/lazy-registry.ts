@@ -48,11 +48,14 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
     private readonly optionalKeys: ReadonlySet<PropertyKey>;
     /** 常驻行名单：install 换代时这些行的缓存保留（跨代单例语义），名单之外的行照旧清空。 */
     private readonly stickyKeys: ReadonlySet<PropertyKey>;
+    /** 范围行名单：这些行能进事务范围容器（openScoped 造事务内实例），名单之外的行照旧给事务外实例。 */
+    private readonly scopeKeys: ReadonlySet<PropertyKey>;
 
-    constructor(private readonly rows: { [K in keyof TSet]?: RegistryRow<TSet, K> }, optionalKeys: readonly OptionalKeys<TSet>[] = [], stickyKeys: readonly Exclude<keyof TSet, keyof TEntries>[] = []) {
+    constructor(private readonly rows: { [K in keyof TSet]?: RegistryRow<TSet, K> }, optionalKeys: readonly OptionalKeys<TSet>[] = [], stickyKeys: readonly Exclude<keyof TSet, keyof TEntries>[] = [], scopeKeys: readonly Exclude<keyof TSet, keyof TEntries>[] = []) {
         for (const [name, row] of Object.entries(rows)) if (row != null) this.rowMap.set(name, row as (get: RegistryAccessor<TSet>) => unknown);
         this.optionalKeys = new Set<PropertyKey>(optionalKeys);
         this.stickyKeys = new Set<PropertyKey>(stickyKeys);
+        this.scopeKeys = new Set<PropertyKey>(scopeKeys);
     }
 
     // nm-style: keep-public — 方案 §总体方案「引擎」点名的类签名：组装根唯一写入口（两端消费，手机端 Container.install 委托于此；并行改造中生产引用尚未接线）
@@ -72,6 +75,21 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
     /** 组装侧现取（行体内允许；impl 方法体一律走 pick 懒解析）。 */
     get<K extends keyof TSet>(name: K): TSet[K] {
         return this.getEntry(name) as TSet[K];
+    }
+
+    /** 造一个事务内实例（事务范围容器按行名取范围行时用，RepositoryManager.execute 的回调里）：不缓存、不进条目；行不在范围名单里返回 undefined。仓储行（repositoryRow 造的）用事务连接 new 一个；别的行按行表现造，取件口经 bindContainer 换成调用方给的事务范围容器，实例没有 bindContainer 是装配错误（AssertionError）。 */
+    openScoped<K extends keyof TSet>(name: K, container: { get(name: PropertyKey): unknown }, conn: unknown): TSet[K] | undefined {
+        if (!this.scopeKeys.has(name)) return undefined;
+        const repository = (this.rows[name] as { readonly repository?: new (conn: never) => unknown } | undefined)?.repository;
+        if (repository != null) return new repository(conn as never) as TSet[K];
+        const made: unknown = this.callRow(name, this.accessor);
+        if (typeof made !== "object" || made === null || !("bindContainer" in made)) {
+            // nm-throw: keep — 不变量破坏：范围名单里的行必须实现 ScopeAware，装配错了才可达
+            throw new AssertionError(`范围行 ${String(name)} 的实例没有 bindContainer：进范围名单的行必须实现 ScopeAware`);
+        }
+        (made as { bindContainer(container: { get(name: PropertyKey): unknown }): void }).bindContainer(container);
+        // made 经上面的对象检查，类型上仍是 unknown：这里断回行类型（与 getEntry 同一口径）。
+        return made as TSet[K];
     }
 
     // nm-style: keep-public — 方案点名的测试钩子（核心行表 T-R5/T-R6 遍历用，手机端 __rowEntries 的委托目标），生产零消费是设计目标

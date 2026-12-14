@@ -5,7 +5,7 @@
  * 类型与 schema 仅保留用于 DB 历史数据的读取兼容与迁移，业务代码不再写入；
  * 列数据由迁移置空（不 DROP COLUMN，保留列以降低老版本回滚风险）。
  *
- * @module domain/model/chat/project-agent-config
+ * @module domain/model/project/project-agent-config
  */
 
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";

@@ -3,7 +3,7 @@
  *
  * 规格：docs/Iterations/workplace-eval-memo/spec.md（T-WMC1~T-WMC9）。
  * 计数方式说明：沿用 workplace-live-view.test.ts 的 spying 范式——包装
- * VfsEntryRepository 委托 baseRepo 并对 `listFileMetaUnderPrefix` 计数，
+ * VfsEntryPort 委托 baseRepo 并对 `listFileMetaUnderPrefix` 计数，
  * 该计数即「全量评估次数」（命中缓存与采样签名都不触它；采样走
  * computeEntrySignature 的单行聚合 SQL）。
  */
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
@@ -20,14 +20,15 @@ import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经 repos
  * 行取——登记按仓储类拦截的假 repos（实例绑本用例连接），其余转投真 repos。恒返回 true 便于原位替换。 */
-function wireWorkplaceRepos(conn: TdbcConnection, rootPath: string, vfs: VfsEntryRepository, workplaceRepo: SqliteWorkplaceRepository): boolean {
+function wireWorkplaceRepos(conn: TdbcConnection, rootPath: string, vfs: VfsEntryPort, workplaceRepo: SqliteWorkplaceRepository): boolean {
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
-        execute: (fn: never) => realRepos.execute(fn),
+        execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
     return true;
 }
@@ -43,7 +44,7 @@ function createSpyingWorkplaceService(
         listFileMetaUnderPrefix: 0,
     };
 
-    const vfs: VfsEntryRepository = {
+    const vfs: VfsEntryPort = {
         list: (...args) => baseRepo.list(...args),
         findByPath: (...args) => baseRepo.findByPath(...args),
         findContentHash: (...args) => baseRepo.findContentHash(...args),

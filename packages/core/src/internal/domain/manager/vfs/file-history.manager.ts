@@ -27,6 +27,8 @@ import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revi
 import type { VfsRevisionHistoryEntry } from "../../model/vfs/vfs-revision.js";
 // 文件历史展示条目是对外数据契约，住 api/model/vfs；实现留本文件。
 import type { FileHistoryEntry } from "@/api/model/vfs/file-history-entry.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 export const FileHistory = {
     /**
@@ -73,12 +75,12 @@ export const FileHistory = {
         const normalized = resolved.value;
         // 回调内唯一写点是链尾的 writeWithRevision.writeInTransaction，其域失败走返回值、无
         // 「检查后写他人」链条——失败直接传 failed 分支，不需要抛错回滚通道。
-        const restored = Outcome.toResult(await CoreContainer.get("repos").execute(async (tx): Promise<Outcome<number>> => {
+        const restored = Outcome.toResult(await Transactional.execute(async (tx): Promise<Outcome<number>> => {
             const revisionRepo = tx.get(SqliteVfsRevisionRepository);
             const selected = await revisionRepo.findByPathAndVersion(normalized, version);
-            if (!selected.ok) return { kind: "failed", error: selected.error };
+            if (!selected.ok) return new Failed(selected.error);
             if (selected.value == null) {
-                return { kind: "failed", error: new AppError("VFS_NOT_FOUND", { path: normalized, detail: `file history version not found: ${normalized}@${version}` }) };
+                return new Failed(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `file history version not found: ${normalized}@${version}` }));
             }
             let content = selected.value.content;
             if (selected.value.status === "deleted") {
@@ -86,18 +88,18 @@ export const FileHistory = {
                 const rows = await revisionRepo.listByPath(normalized);
                 const prev = rows.filter((row) => row.version < version && row.status === "active").at(-1);
                 if (prev == null) {
-                    return { kind: "failed", error: new AppError("VFS_NOT_FOUND", { path: normalized, detail: `no active revision before tombstone to restore: ${normalized}@${version}` }) };
+                    return new Failed(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `no active revision before tombstone to restore: ${normalized}@${version}` }));
                 }
                 const active = await revisionRepo.findByPathAndVersion(normalized, prev.version);
-                if (!active.ok) return { kind: "failed", error: active.error };
+                if (!active.ok) return new Failed(active.error);
                 content = active.value?.content ?? null;
             }
             if (content == null) {
-                return { kind: "failed", error: new AppError("VFS_NOT_FOUND", { path: normalized, detail: `revision content unavailable: ${normalized}@${version}` }) };
+                return new Failed(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `revision content unavailable: ${normalized}@${version}` }));
             }
             const written = await CoreContainer.get("writeWithRevision").writeInTransaction(tx, { path: normalized, content, source: "restore", skipSameContentShortcircuit: true });
-            if (!written.ok) return { kind: "failed", error: written.error };
-            return { kind: "completed", value: written.value.version };
+            if (!written.ok) return new Failed(written.error);
+            return new Completed(written.value.version);
         }));
         if (!restored.ok) return Result.err(restored.error);
         // restore 是走共享写入原语的链（§3.5 安排点①）：提交后安排 blob-gc 与

@@ -16,6 +16,7 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { VfsReadSlice } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
@@ -119,16 +120,13 @@ export const WorkplaceDisplayAssembler = {
  */
     async assemble(sessionId: string, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>> {
     if (!AgentPromptLayout.hasWorkplace(deps.layout)) {
-        return {
-            kind: "completed",
-            value: {
+        return new Completed({
                 workplaceDisplay: "",
                 files: [],
                 prefixPaths: [],
                 visiblePaths: [],
                 fingerprint: "",
-            },
-        };
+            });
     }
 
     const kkvSessionId = options?.kkvSessionId ?? sessionId;
@@ -145,22 +143,19 @@ export const WorkplaceDisplayAssembler = {
     } else {
         const evaluated = await deps.workplace.evaluateRuleView(deps.workplaceRootPath);
         if (!evaluated.ok) {
-            return { kind: "failed", error: evaluated.error };
+            return new Failed(evaluated.error);
         }
         entries = RuleSnapshotCodec.ruleViewToEntries(evaluated.value);
         await sessionKkv.set(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
     }
     if (entries.length === 0) {
-        return {
-            kind: "completed",
-            value: {
+        return new Completed({
                 workplaceDisplay: "",
                 files: [],
                 prefixPaths: [],
                 visiblePaths: [],
                 fingerprint: "",
-            },
-        };
+            });
     }
     // 快照加载是组装的第一段 IO（可能触发规则评估），加载完先看一眼再进
     // 文件循环——批量预取那条 IN 查询之后全是逐文件重活。
@@ -190,7 +185,7 @@ export const WorkplaceDisplayAssembler = {
         }
         const resolved = Path.normalize(entry.path);
         if (!resolved.ok) {
-            return { kind: "failed", error: resolved.error };
+            return new Failed(resolved.error);
         }
         const normalized = resolved.value;
         // 全量可见集（workplace 省略判定用，= 旧 prefixPaths 语义）。
@@ -222,9 +217,7 @@ export const WorkplaceDisplayAssembler = {
         fingerprintParts.push(`${entry.path}|${entry.status}|${payload.mtimeMs}|${payload.body.length}`);
     }
     const workplaceBody = WorkplaceDisplay.joinFileBlocks(blocks);
-    return {
-        kind: "completed",
-        value: {
+    return new Completed({
             // 常驻前缀唯一包裹出口：非空 display 外包一层 `<workplace>`（空串不包）。
             // 禁止在 renderFileBlock / joinFileBlocks（WorkplaceDisplay） / synthetic 路径再次包裹。
             workplaceDisplay: workplaceBody === "" ? "" : `<workplace>\n${workplaceBody}\n</workplace>`,
@@ -235,7 +228,6 @@ export const WorkplaceDisplayAssembler = {
             // 来自缓存/回填载荷。指纹串长度 ≈ path 数 × 几十字节，远小于哈希正文串
             // 本身。
             fingerprint: fingerprintParts.join(";"),
-        },
-    };
+        });
     },
 } as const;

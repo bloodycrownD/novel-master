@@ -29,7 +29,6 @@ import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import { VfsGrep } from "@/internal/domain/component/vfs/vfs-grep.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /**
  * Virtual file system capability (read/write/list/glob/grep/delete/mkdir).
@@ -168,7 +167,6 @@ export class VfsManager implements VfsPort {
     }
 
     /** nm-style: keep-public — 事务内形态：restore 链（VfsRestorePort.mkdirInTransaction → VfsMove.mkdirIgnoreExistingDirectory）在别人的 execute 回调里复用，方法体必须用回调给的 tx 取仓储（事务外取法死锁），不内联。 */
-    @Transactional
     async mkdirInTransaction(repos: TxRepositories, path: string): Promise<Result<void, AppError>> {
         const repo = repos.get(SqliteVfsEntryRepository);
         const resolved = Path.normalize(path);
@@ -210,7 +208,6 @@ export class VfsManager implements VfsPort {
     }
 
     /** nm-style: keep-public — 事务内形态：skills 改名链在别人的 execute 回调里经 RevisionAwareVfsManager.readInTransaction 复用（@Transactional 双形态定稿），方法体用回调给的 tx 取仓储，不内联。 */
-    @Transactional
     async readInTransaction(repos: TxRepositories, path: string): Promise<Result<VfsReadResult, AppError>> {
         const repo = repos.get(SqliteVfsEntryRepository);
         const entry = await repo.findByPath(path);

@@ -20,10 +20,10 @@ import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  BackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
-import type { MessageRepository } from "../../src/internal/domain/repo/chat/port/message.port.js";
-import type { MessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { MessagePort } from "../../src/internal/domain/repo/chat/port/message.port.js";
+import type { MessageCheckpointPort } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
 import type { SessionKkvRepository } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { ChatMessageHeader } from "../../src/api/model/chat/message.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
@@ -91,15 +91,15 @@ function makeScanHarness(args: {
         listFileHeadsUnderPrefix: async () => [
             { entryId: "e1", path: "/a.md", headVersion: 1 },
         ],
-    } as unknown as VfsEntryRepository;
+    } as unknown as VfsEntryPort;
     const messageRepo = {
         listMessageHeadersBySession: async () => headerMessages(args.messageCount),
-    } as unknown as MessageRepository;
+    } as unknown as MessagePort;
     const checkpointRepo = {
         findLastCheckpointedMessageId,
         hasCheckpoint,
         insertCheckpoint,
-    } as unknown as MessageCheckpointRepository;
+    } as unknown as MessageCheckpointPort;
 
     return {
         signal: controller.signal,
@@ -124,15 +124,15 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
                 ],
-            } as unknown as VfsEntryRepository,
+            } as unknown as VfsEntryPort,
             messageRepo: {
                 listMessageHeadersBySession: async () => headerMessages(50),
-            } as unknown as MessageRepository,
+            } as unknown as MessagePort,
             checkpointRepo: {
                 findLastCheckpointedMessageId,
                 hasCheckpoint,
                 insertCheckpoint,
-            } as unknown as MessageCheckpointRepository,
+            } as unknown as MessageCheckpointPort,
             sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
@@ -189,15 +189,15 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
                 ],
-            } as unknown as VfsEntryRepository,
+            } as unknown as VfsEntryPort,
             messageRepo: {
                 listMessageHeadersBySession: async () => headerMessages(6),
-            } as unknown as MessageRepository,
+            } as unknown as MessagePort,
             checkpointRepo: {
                 findLastCheckpointedMessageId,
                 hasCheckpoint,
                 insertCheckpoint,
-            } as unknown as MessageCheckpointRepository,
+            } as unknown as MessageCheckpointPort,
             sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
@@ -248,10 +248,10 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
                 ],
-            } as unknown as VfsEntryRepository,
+            } as unknown as VfsEntryPort,
             messageRepo: {
                 listMessageHeadersBySession: async () => headerMessages(10),
-            } as unknown as MessageRepository,
+            } as unknown as MessagePort,
             checkpointRepo: {
                 // 会话里已有一个 checkpoint 在 m0 ⇒ gap 从 m1 开始。
                 findLastCheckpointedMessageId: async () => "m0",
@@ -261,7 +261,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
                     insertCalls += 1;
                     inserted.push(input.messageId);
                 },
-            } as unknown as MessageCheckpointRepository,
+            } as unknown as MessageCheckpointPort,
             sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",

@@ -15,7 +15,7 @@ import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-
  * - 删除方法（{@link deleteBySession}/{@link deleteByProject}）供
  *   会话/项目删除联动在删除事务内调用。
  */
-export interface SessionRunStateRepository {
+export interface SessionRunStatePort {
     get(sessionId: string): Promise<SessionRunState | null>;
 
     /** 覆盖写该会话的行（不存在则插入）。 */
@@ -28,10 +28,10 @@ export interface SessionRunStateRepository {
     deleteBySession(sessionId: string): Promise<boolean>;
 
     /** 删除该项目的全部行（项目删除级联），返回是否删到。 */
-    deleteByProject(projectId: string): Promise<boolean>;
+    deleteByProjectIds(projectIds: readonly string[]): Promise<boolean>;
 
     /** 该项目下处于 starting / running 的行数。 */
-    countActiveByProject(projectId: string): Promise<number>;
+    countActiveByProjectIds(projectIds: readonly string[]): Promise<number>;
 
     /** 这批会话 id 里处于 starting / running 的行数（会话删除守卫的整树快路径）。 */
     countActiveBySessionIds(sessionIds: readonly string[]): Promise<number>;

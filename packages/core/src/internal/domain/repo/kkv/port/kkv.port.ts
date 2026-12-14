@@ -9,7 +9,7 @@ import type { KkvEntry } from "../../../model/kkv/kkv-entry.js";
 /**
  * Persistence contract for `kkv_entry` rows.
  */
-export interface KkvRepository {
+export interface KkvPort {
     listKeys(module: string): Promise<string[]>;
 
     get(module: string, key: string): Promise<KkvEntry | null>;

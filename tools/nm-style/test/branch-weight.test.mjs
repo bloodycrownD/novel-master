@@ -1,0 +1,121 @@
+// T-BW1~T-BW10：branch-weight 规则——guard 正例、ternary 正例、目标形态与带 else 的负例、
+// 行数口径、keep-branch 豁免、键的稳定性、基线比对与解析、从磁盘读取同样生效。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { branchBaselinePayload, branchGateCompare, branchSitesOfText, parseBranchBaseline, scanBranchWeight } from "../dist/rules/branch-weight.js";
+
+const GUARD = [
+    "async function rename(id: string, name: string) {",
+    "    const trimmed = name.trim();",
+    "    if (trimmed.length === 0) {",
+    '        return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "project name must not be empty" }));',
+    "    }",
+    "    const existing = await this.getById(id);",
+    "    const updatedAtMs = Date.now();",
+    '    const updated = await this.repo.update(id, { name: trimmed, updatedAtMs });',
+    "    return updated ? Result.ok(existing) : Result.err(notFound(id));",
+    "}",
+    "",
+].join("\n");
+const TARGET_FORM = [
+    "async function rename(id: string, name: string) {",
+    "    const trimmed = name.trim();",
+    "    if (trimmed.length !== 0) {",
+    "        const existing = await this.getById(id);",
+    "        const updatedAtMs = Date.now();",
+    '        const updated = await this.repo.update(id, { name: trimmed, updatedAtMs });',
+    "        return updated ? Result.ok(existing) : Result.err(notFound(id));",
+    "    }",
+    '    return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "project name must not be empty" }));',
+    "}",
+    "",
+].join("\n");
+const TERNARY = "function get(id: string) {\n    const row = find(id);\n    if (row != null) {\n        return Result.ok(row);\n    }\n    return Result.err(notFound(id));\n}\n";
+const WITH_ELSE = "function get(id: string) {\n    const row = find(id);\n    if (row != null) {\n        return Result.ok(row);\n    } else {\n        return Result.err(notFound(id));\n    }\n}\n";
+const LONG_REST_RETURN = "function view(props: Props) {\n    if (!props.visible) {\n        return null;\n    }\n    return (\n        <Dialog>\n            <Title text={props.title} />\n            <Body />\n        </Dialog>\n    );\n}\n";
+const NOT_A_BRANCH_AFTER = "function add(id: string) {\n    if (this.busy.has(id)) {\n        return Result.err(new AppError(\"BUSY\"));\n    }\n    this.busy.add(id);\n}\n";
+const BODY_NOT_TERMINAL_ONLY = "function run() {\n    if (ready) {\n        log();\n        return go();\n    }\n    return skip();\n}\n";
+const THROW_GUARD = "function load(raw: string | null) {\n    if (raw == null) throw new AppError(\"EMPTY\");\n    const parsed = JSON.parse(raw);\n    const checked = check(parsed);\n    return save(checked);\n}\n";
+const DISPATCH = "function run(command: string) {\n    if (command === \"a\") return runA();\n    if (command === \"b\") return runB();\n    return usage();\n}\n";
+const EXEMPT = TERNARY.replace("    if (row != null) {", "    // nm-style: keep-branch — 这里的理由写在现场\n    if (row != null) {");
+const LOOP_BODY = "function first(items: string[]) {\n    for (const item of items) {\n        if (item === \"\") {\n            continue;\n        }\n        if (item.startsWith(\"x\")) {\n            return item;\n        }\n    }\n    return \"\";\n}\n";
+
+const scan = (text) => branchSitesOfText("packages/core/src/sample.tsx", text);
+
+test("T-BW1 守卫倒挂（短的 return 占着 if、后面更长）→ guard", () => {
+    const findings = scan(GUARD);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].form, "guard");
+    assert.equal(findings[0].line, 3);
+    assert.equal(findings[0].bodyLines, 1);
+    assert.equal(findings[0].restLines, 4);
+    assert.equal(findings[0].key, "packages/core/src/sample.tsx#trimmed.length === 0");
+});
+
+test("T-BW2 目标形态（长的主体进肯定条件的 if、短的返回放最后）不报", () => {
+    assert.equal(scan(TARGET_FORM).length, 0);
+});
+
+test("T-BW3 两边都只有一条短 return → ternary", () => {
+    const findings = scan(TERNARY);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].form, "ternary");
+});
+
+test("T-BW4 带 else 的不收；其后不是分支（最后一条不是 return / throw）不收；if 体里不全是 return / throw 的不收", () => {
+    assert.equal(scan(WITH_ELSE).length, 0);
+    assert.equal(scan(NOT_A_BRANCH_AFTER).length, 0);
+    assert.equal(scan(BODY_NOT_TERMINAL_ONLY).length, 0);
+});
+
+test("T-BW5 折行的长 return 不算短：不报 ternary，按长短比报 guard", () => {
+    const findings = scan(LONG_REST_RETURN);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].form, "guard");
+    assert.equal(findings[0].restLines, 6);
+});
+
+test("T-BW6 throw 结尾的守卫同样算（不带花括号的单语句 if 体也算）；循环体里的 continue / break 不算 if 体", () => {
+    assert.equal(scan(THROW_GUARD)[0]?.form, "guard");
+    assert.equal(scan(LOOP_BODY).length, 0);
+});
+
+test("T-BW11 多路分派（一个单分支 if 后面紧跟另一个）不算两条分支，不报", () => {
+    assert.equal(scan(DISPATCH).length, 0);
+});
+
+test("T-BW7 keep-branch 前导注释豁免", () => {
+    assert.equal(scan(EXEMPT).length, 0);
+});
+
+test("T-BW8 键 = 文件 + 条件原文（空白归一），条件跨行也稳定", () => {
+    const wrapped = "function get(a: string, b: string) {\n    if (\n        a.length > 0 &&\n        b.length > 0\n    ) {\n        return a;\n    }\n    return b;\n}\n";
+    const key = scan(wrapped)[0].key;
+    assert.equal(key, "packages/core/src/sample.tsx#a.length > 0 && b.length > 0");
+});
+
+test("T-BW9 基线：没登记的键是新增、登记后消失的键是 dropped；payload 与解析往返一致", () => {
+    const sites = scan(GUARD);
+    const baseline = branchBaselinePayload([], "note", false);
+    const cmp = branchGateCompare(baseline, sites);
+    assert.equal(cmp.added.length, 1);
+    const written = branchBaselinePayload(sites, "note", false);
+    const parsed = parseBranchBaseline(JSON.stringify(written));
+    assert.equal(parsed.sites[sites[0].key]?.form, "guard");
+    assert.equal(parsed.sites[sites[0].key]?.line, 3);
+    assert.deepEqual(branchGateCompare(parsed, sites).added, []);
+    assert.deepEqual(branchGateCompare(parsed, []).dropped, [sites[0].key]);
+    assert.deepEqual(parseBranchBaseline("{}").sites, {});
+});
+
+test("T-BW10 从磁盘读取的内容与内存构造判定一致；全仓扫描函数可用", () => {
+    // scanBranchWeight 按仓根相对路径读文件，依赖被扫仓的目录结构；这里验证磁盘内容走同一判定
+    const dir = mkdtempSync(path.join(os.tmpdir(), "nm-style-bw-"));
+    const file = path.join(dir, "from-disk.ts");
+    writeFileSync(file, GUARD);
+    assert.equal(branchSitesOfText(file, readFileSync(file, "utf8"))[0]?.form, "guard");
+    assert.equal(typeof scanBranchWeight, "function");
+});

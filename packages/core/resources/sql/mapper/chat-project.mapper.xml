@@ -52,10 +52,20 @@
     WHERE id = #{id}
   </update>
 
+  <update id="touchUpdatedAt">
+    UPDATE chat_project SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
+  </update>
+
   <!-- 4 个 ? 与 selectColumns 顺序一一对应；base repository 走原始 execute，占位符按位置绑定。 -->
   <insert id="insert">
     INSERT INTO chat_project (<include ref="selectColumns"/>)
     VALUES (?, ?, ?, ?)
+  </insert>
+
+  <!-- 带 agent_config_json 的插入：命名参数，列顺序 = selectColumns 的 4 列 + agent_config_json。 -->
+  <insert id="insertWithAgentConfig">
+    INSERT INTO chat_project (<include ref="selectColumns"/>, agent_config_json)
+    VALUES (#{id}, #{name}, #{createdAtMs}, #{updatedAtMs}, #{agentConfigJson})
   </insert>
 
   <!-- base repository 骨架：findById / delete 与 insert 同为三张 chat_* 表共用的按 id 读/写/删，

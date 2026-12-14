@@ -12,7 +12,7 @@ import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { VfsRevisionRepository } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsRevisionPort } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 
 /** `MissingRevisions.findPointers` 的定位参数。 */
@@ -20,7 +20,7 @@ export type FindMissingRevisionParams = {
     readonly targetTree: ReadonlyMap<string, number>;
     readonly pathsToReconcile: Iterable<string>;
     /** 测试接缝：批量查询断言用假仓储类（D.2 测试钩子形态，构造只收连接）；生产缺省走行表仓储。 */
-    readonly revisionRepoClass?: new (conn: TdbcConnection) => VfsRevisionRepository;
+    readonly revisionRepoClass?: new (conn: TdbcConnection) => VfsRevisionPort;
 };
 
 /** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类，登记内部行 missingRevisions——对象装配拍板②）。 */

@@ -34,6 +34,8 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 /** backfill 三段式（原 createBackfillRunnerOps 闭包，对象字面量补成类——对象装配拍板②）：事务入口经内部行 repos 取，类不存连接字段。 */
 export class BackfillRunner {
@@ -75,7 +77,7 @@ export class BackfillRunner {
         }
 
         // 段 2（短事务，只写）：连续前缀复核 + 逐条补写；确认无空窗才写游标。
-        const out = await this.repos.execute(async (tx) => {
+        const out = await Transactional.execute(async (tx) => {
             // 事务回调里**所有** repo 都必须经回调传入的 tx 取件（tx.get）；用外层
             // this.repos.get 会撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
             const result = await baseline.writeGap(tx, { sessionId, scan, signal: scope?.signal });
@@ -83,7 +85,7 @@ export class BackfillRunner {
                 const kkv = tx.get(SqliteSessionKkvRepository);
                 await kkv.set(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
             }
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         });
         // nm-throw: keep — run 承诺 void（端口方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
         if (out.kind === "failed") throw out.error;

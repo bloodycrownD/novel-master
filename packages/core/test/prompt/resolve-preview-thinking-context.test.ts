@@ -71,7 +71,6 @@ function registerResolveDeps(preferences: PersistentPreferences, findById: (id: 
             ctor === SqliteSavedModelRepository
                 ? ({ findById } as unknown as SqliteSavedModelRepository)
                 : realRepos.get(ctor, ...rest),
-        execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
 }
 

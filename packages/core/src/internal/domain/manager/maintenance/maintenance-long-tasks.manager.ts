@@ -28,6 +28,7 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abor
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model.manager 同款先例）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
@@ -87,14 +88,14 @@ export class MaintenanceLongTasks {
     /** 备份导出（checkpoint → 拷贝 → 清三表）：Agent 运行中拒绝；取消沿 Outcome 上行。 */
     async exportBackup(destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.export);
-        if (busy != null) return {kind: "failed", error: busy};
+        if (busy != null) return new Failed(busy);
         return this.inTaskScope("backup", opts, (checkpoint) => CoreContainer.get("databaseBackupExport").toPath(destPath, deps, checkpoint));
     }
 
     /** 备份导入整段事务（R10）：Agent 运行中拒绝；取消只落在入口检查点，替换段不可中断。 */
     async importBackupToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation } & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.import);
-        if (busy != null) return {kind: "failed", error: busy};
+        if (busy != null) return new Failed(busy);
         const {srcPath, deps, validate, runId, cancel} = params;
         return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => CoreContainer.get("importDatabaseBackup").importToPath({srcPath, deps, validate, checkpoint}));
     }
@@ -102,8 +103,8 @@ export class MaintenanceLongTasks {
     /** 数据清理链（GC → checkpoint → VACUUM）：Agent 运行中拒绝；VACUUM 同步段不可中断，取消只落在入口检查点。 */
     async runMaintenance(opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.maintenance);
-        if (busy != null) return {kind: "failed", error: busy};
-        return this.inTaskScope("dbmaint", opts, async () => ({kind: "completed", value: await CoreContainer.get("dbMaintenance").runDatabaseMaintenance()}));
+        if (busy != null) return new Failed(busy);
+        return this.inTaskScope("dbmaint", opts, async () => (new Completed(await CoreContainer.get("dbMaintenance").runDatabaseMaintenance())));
     }
 
     /** Agent 运行守卫：isActive 即 AGENT_BUSY（键与触发条件不变，红线 R4；文案经核心 i18n descriptor）。 */
@@ -134,7 +135,7 @@ export class MaintenanceLongTasks {
         if (key != null && cancel?.exclusive === true) {
             if (!this.registry.tryRegister(key, scope)) {
                 scope.dispose();
-                return {kind: "failed", error: cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key})};
+                return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key}));
             }
         } else if (key != null) {
             this.registry.register(key, scope);

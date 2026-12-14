@@ -1,7 +1,7 @@
 /**
  * VFS 复制链排除前缀（隔离豁免）判定工具。
  *
- * `VfsTreeCopy.replaceSubtree` / `VfsTreeCopy.copyTree` / sweep / seed 各侧共用同一口径：
+ * `VfsTreeCopyManager.replaceSubtree` / `VfsTreeCopyManager.copyTree` / sweep / seed 各侧共用同一口径：
  * 排除前缀可带或不带前导 `/`（`meta/skills` 与 `/meta/skills` 等价），
  * 命中前缀本身或其子路径都算排除。默认空数组 = 现行为完全不变。
  *

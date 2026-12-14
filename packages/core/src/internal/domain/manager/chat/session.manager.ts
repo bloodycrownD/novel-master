@@ -16,11 +16,10 @@ import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-a
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -28,6 +27,7 @@ import { Outcome } from "@/api/common/errors/outcome.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
 function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Result<string, AppError> {
@@ -102,7 +102,7 @@ export class DefaultSessionManager {
         const configJson = serialized.value;
         // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包
         // INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
-        return Outcome.toResult(await this.repos.execute(async (tx) => {
+        return Outcome.toResult(await Transactional.execute(async (tx) => {
             const sessions = tx.get(SqliteSessionRepository);
             const now = Date.now();
             const session: ChatSession = {
@@ -122,7 +122,7 @@ export class DefaultSessionManager {
                 clearCheckpoints: false,
             });
             await sessions.setSessionAgentConfig(session.id, configJson, now);
-            return { kind: "completed", value: session };
+            return new Completed(session);
         }));
     }
 
@@ -158,18 +158,17 @@ export class DefaultSessionManager {
     }
 
     async rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {
-        const trimmed = ChatEntity.trim(title, "session title must not be empty");
-        if (!trimmed.ok) return Result.err(trimmed.error);
+        const trimmed = title.trim();
+        if (trimmed.length === 0) return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "session title must not be empty" }));
         const existing = await this.get(id);
         if (!existing.ok) return existing;
         const updatedAtMs = Date.now();
-        const updated = await this.repos.get(SqliteSessionRepository).updateTitle(id, trimmed.value, updatedAtMs);
-        if (!updated) return Result.err(ChatEntity.notFound("session", id, `session not found: ${id}`));
-        return Result.ok({ ...existing.value, title: trimmed.value, updatedAtMs });
+        const updated = await this.repos.get(SqliteSessionRepository).updateTitle(id, trimmed, updatedAtMs);
+        if (!updated) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
+        return Result.ok({ ...existing.value, title: trimmed, updatedAtMs });
     }
 
     /** 会话与其全部子孙的 id（不过滤已标记行）：软删标记与 run_state 清理都按这棵树执行（只在 delete 的事务回调里用）。 */
-    @Transactional
     private async collectSubtreeIdsInTransaction(tx: TxRepositories, roots: readonly string[]): Promise<string[]> {
         const sessions = tx.get(SqliteSessionRepository);
         const all: string[] = [];
@@ -198,12 +197,12 @@ export class DefaultSessionManager {
         // 原样交还（AppError 沿 cause 链解包收进 failed 的转码收在入口内），调用方按
         // `!ok` 消费。整树软删事务体，整批成功或整批失败：任一 id 不存在 / 已标记，
         // 或树内任一会话仍处于 starting/running，整体回滚，一个会话都不标记。
-        const marked = Outcome.toResult(await this.repos.execute(async (tx) => {
+        const marked = Outcome.toResult(await Transactional.execute(async (tx) => {
             const sessions = tx.get(SqliteSessionRepository);
             const alive = await sessions.countAlive(unique);
             if (alive !== unique.length) {
                 // 会话不存在/已标记：写 failed 整体回滚（CHAT_NOT_FOUND 是调用方要透给 UI 的业务态）。
-                return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") }) };
+                return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") }));
             }
             // 整树展开（不过滤已删行）后一次计数判忙碌；命中再逐树定位第一个生成中（starting/running）的会话 id。
             const treeIds = await this.collectSubtreeIdsInTransaction(tx, unique);
@@ -222,15 +221,15 @@ export class DefaultSessionManager {
                 }
                 if (busyId == null) {
                     // 计数>0 却定位不到生成中的会话：读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话。
-                    return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "countActiveBySessionIds > 0 but no starting/running session found" }) };
+                    return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "countActiveBySessionIds > 0 but no starting/running session found" }));
                 }
                 // 仍有生成中会话：写 failed 整体回滚（SESSION_BUSY 是调用方要透给 UI 的业务态）。
-                return { kind: "failed", error: new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId }) };
+                return new Failed(new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId }));
             }
             await sessions.markDeleted(treeIds, Date.now());
             // 留着 settled 行会在重启水合时生成幽灵 interrupted 单元（项目 delete 同款）。
             for (const id of treeIds) await runStates.deleteBySession(id);
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         }));
         return marked;
     }
@@ -349,7 +348,7 @@ export class DefaultSessionManager {
         // 占位事务体（**已在事务内**）：insert `copying` 占位 + 继承源会话
         // agent_config_json（v2 后 agentId 必填，源不会是 NULL）。
         // 成败收口在 execute 内，Result 契约经 Outcome.toResult 收口。
-        return Outcome.toResult(await this.repos.execute(async (tx) => {
+        return Outcome.toResult(await Transactional.execute(async (tx) => {
             const sessions = tx.get(SqliteSessionRepository);
             await sessions.insert(placeholder);
             // agent_config_json：继承源会话配置（v2 后 agentId 必填，源不会是 NULL）。
@@ -357,7 +356,7 @@ export class DefaultSessionManager {
             if (sourceAgentConfigJson != null) {
                 await sessions.setSessionAgentConfig(placeholder.id, sourceAgentConfigJson, placeholder.createdAtMs);
             }
-            return { kind: "completed", value: placeholder };
+            return new Completed(placeholder);
         }));
     }
 

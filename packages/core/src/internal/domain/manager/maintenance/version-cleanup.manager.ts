@@ -27,13 +27,15 @@
 
 import { VersionRetention } from "@/internal/domain/component/vfs/version-retention.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { VfsRevisionRepository } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsRevisionPort } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
 import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 /**
  * version-cleanup 任务（原 createVersionCleanupTask 工厂补成类，对象装配
@@ -52,7 +54,7 @@ export class VersionCleanupTask implements MaintenanceTask {
         const entry = await this.repos.get(SqliteKkvRepository).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
         const limit = VfsVersionRetention.parse(entry == null ? undefined : entry.value);
         const entryRepo = this.repos.get(SqliteVfsEntryRepository);
-        const revisionRepo: VfsRevisionRepository = this.repos.get(SqliteVfsRevisionRepository);
+        const revisionRepo: VfsRevisionPort = this.repos.get(SqliteVfsRevisionRepository);
         const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
         const [currentVersions, referencedVersions, rows] = await Promise.all([
             // 当前版本集合 = 全部 file entry 的 head_version（0 = 尚无版本，不入集合）。
@@ -80,9 +82,9 @@ export class VersionCleanupTask implements MaintenanceTask {
         for (let offset = 0; offset < victims.length; offset += batchBudget) {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
-            const out = await this.repos.execute(async (tx) => {
+            const out = await Transactional.execute(async (tx) => {
                 await tx.get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             // nm-throw: keep — 本任务契约走异常通道（schedule / runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             if (out.kind === "failed") throw out.error;

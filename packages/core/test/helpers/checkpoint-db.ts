@@ -19,7 +19,7 @@ import { freshCore } from "./fresh-core.js";
 import type { MessageCheckpointService } from "../../src/api/service/message-checkpoint/port/message-checkpoint.port.js";
 import type { MessageRollbackService, SessionFsService } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -27,7 +27,7 @@ import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkp
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type {  VfsContentStore  } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type {  ChatMessageData  } from "@/api/model/chat/message.js";
-import type {  ChatProject  } from "@/api/model/chat/project.js";
+import type {  Project  } from "@/api/model/project/project.js";
 import type {  ChatSession  } from "@/api/model/chat/session.js";
 import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
 import {  Random  } from "../../src/api/common/random.js";
@@ -43,7 +43,7 @@ export type CheckpointDb = {
     readonly messageCheckpoint: MessageCheckpointService;
     readonly rollback: MessageRollbackService;
     readonly sessionFs: SessionFsService;
-    createProject(projectId: string): Promise<ChatProject>;
+    createProject(projectId: string): Promise<Project>;
     createSession(projectId: string, sessionId: string): Promise<ChatSession>;
     /** 往会话追加一条消息（seq 由仓储分配）。 */
     appendMessage(sessionId: string, role: string, text: string): Promise<ChatMessageData>;
@@ -99,8 +99,8 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
         messageCheckpoint: freshCore(conn).get("messageCheckpoint"),
         rollback: freshCore(conn).get("messageRollback"),
         sessionFs: freshCore(conn).get("sessionFs"),
-        async createProject(projectId: string): Promise<ChatProject> {
-            const project: ChatProject = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
+        async createProject(projectId: string): Promise<Project> {
+            const project: Project = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
             await new SqliteProjectRepository(conn).insert(project);
             return project;
         },

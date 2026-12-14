@@ -42,7 +42,7 @@ export type VfsRevisionPointerMeta = {
  * (path, version) 批量 meta 查询的 map 键：`${path}:${version}`。
  *
  * 库内 path 以 `/` 开头且 version 为纯数字，末段数字即定界符，键无歧义；
- * 消费方（restore prefetch / reconcile plan）与 {@link VfsRevisionRepository.findMetasByPathVersions}
+ * 消费方（restore prefetch / reconcile plan）与 {@link VfsRevisionPort.findMetasByPathVersions}
  * 共用此约定。
  */
 export type VfsRevisionPathVersionPair = {
@@ -50,7 +50,7 @@ export type VfsRevisionPathVersionPair = {
     readonly version: number;
 };
 
-/** {@link VfsRevisionRepository.listAllPathVersions} 的行形态（version-cleanup 候选）。 */
+/** {@link VfsRevisionPort.listAllPathVersions} 的行形态（version-cleanup 候选）。 */
 export type VfsRevisionPathVersionStatus = VfsRevisionPathVersionPair & {
     readonly status: VfsRevisionStatus;
 };
@@ -58,7 +58,7 @@ export type VfsRevisionPathVersionStatus = VfsRevisionPathVersionPair & {
 /**
  * Persistence contract for vfs_revision rows.
  */
-export interface VfsRevisionRepository {
+export interface VfsRevisionPort {
     /**
    * 全局发号：`MAX(version) + 1`（空表为 1）。
    *

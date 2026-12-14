@@ -13,13 +13,13 @@
 
 import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import type { DbMaintenanceRepository } from "../port/db-maintenance.port.js";
+import type { DbMaintenancePort } from "../port/db-maintenance.port.js";
 import { DbMaintenanceSql } from "@/internal/generated/sql/db-maintenance/db_maintenance.mapper.generated.js";
 
 /**
  * 连接级维护语句仓储（构造收连接，经事务入口内部行 repos.get 按类现造）。
  */
-export class SqliteDbMaintenanceRepository implements DbMaintenanceRepository {
+export class SqliteDbMaintenanceRepository implements DbMaintenancePort {
     constructor(private readonly conn: TdbcConnection) {}
 
     /**

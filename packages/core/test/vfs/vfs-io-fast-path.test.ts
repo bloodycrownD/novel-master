@@ -4,7 +4,7 @@ import {  describe, it, mock  } from "node:test";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  Concurrency  } from "../../src/api/common/concurrency.js";
-import {  LiveHeadRevisionSeeder  } from "../../src/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import {  LiveHeadRevisionSeedManager  } from "../../src/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -140,7 +140,7 @@ describe("VfsIoPort 导入分片（时间预算切片 + 批量快路径）", () 
         const beforeLedger = await revisionLedger(ctx.conn, `${projectRoot}/`);
         assert.equal(beforeLedger.some((r) => r.path === `${projectRoot}/fresh.md`), false);
 
-        const fallback = unwrap(await new LiveHeadRevisionSeeder().insertFreshFilesBatchInTransaction(reposView([[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, contentStore]]), {
+        const fallback = unwrap(await new LiveHeadRevisionSeedManager().insertFreshFilesBatchInTransaction(reposView([[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, contentStore]]), {
             targetDir: projectRoot,
             files: [{logicalPath: `${projectRoot}/exists.md`, content: "new"}],
             source: "import",
@@ -149,7 +149,7 @@ describe("VfsIoPort 导入分片（时间预算切片 + 批量快路径）", () 
         assert.equal(unwrap(await vfs.read(`${projectRoot}/exists.md`)).content, "old");
         assert.deepEqual(await revisionLedger(ctx.conn, `${projectRoot}/`), beforeLedger, "fallback 分支不应写库");
 
-        const seeded = unwrap(await new LiveHeadRevisionSeeder().insertFreshFilesBatchInTransaction(reposView([[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, contentStore]]), {
+        const seeded = unwrap(await new LiveHeadRevisionSeedManager().insertFreshFilesBatchInTransaction(reposView([[SqliteVfsEntryRepository, entryRepo], [SqliteVfsRevisionRepository, revisionRepo], [SqliteVfsContentStore, contentStore]]), {
             targetDir: projectRoot,
             files: [{logicalPath: `${projectRoot}/fresh.md`, content: "fresh-body"}],
             source: "import",
@@ -169,7 +169,7 @@ describe("VfsIoPort 导入分片（时间预算切片 + 批量快路径）", () 
 
         const separate = unwrap(await ctx.projects.create(`P-tc12c-${testIsolationSuffix()}`));
         const separateRoot = `/projects/${separate.id}/workplace`;
-        const perFile = unwrap(await new LiveHeadRevisionSeeder().insertFileSeedingInTransaction(
+        const perFile = unwrap(await new LiveHeadRevisionSeedManager().insertFileSeedingInTransaction(
             reposView([[SqliteVfsEntryRepository, new SqliteVfsEntryRepository(ctx.conn)], [SqliteVfsRevisionRepository, new SqliteVfsRevisionRepository(ctx.conn)]]),
             { logicalPath: `${separateRoot}/fresh.md`, content: "fresh-body", source: "import" },
         ));

@@ -1,5 +1,5 @@
 /**
- * SQLite implementation of {@link MessageCheckpointRepository}.
+ * SQLite implementation of {@link MessageCheckpointPort}.
  *
  * 紧凑记录形态：锚点行只记 record_hash；树状态存 checkpoint_record.payload
  * （编解码见 {@link CheckpointPayload}），同一棵树只存一份记录。版本引用由
@@ -14,7 +14,7 @@ import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../../component/message-checkpoint/checkpoint-payload.js";
-import type { MessageCheckpointInsertInput, MessageCheckpointRepository } from "../port/message-checkpoint.port.js";
+import type { MessageCheckpointInsertInput, MessageCheckpointPort } from "../port/message-checkpoint.port.js";
 import { MessageCheckpointSql } from "@/internal/generated/sql/message-checkpoint/message_checkpoint.mapper.generated.js";
 
 /** 多值 INSERT 每块变量数上限已收进模板层（TdbcTemplate.insertMultiValues，900 同源）。 */
@@ -37,24 +37,24 @@ function* chunkIdList(ids: ReadonlyArray<string>): Generator<ReadonlyArray<strin
 /**
  * TDBC-backed message checkpoint repository.
  */
-export class SqliteMessageCheckpointRepository implements MessageCheckpointRepository {
+export class SqliteMessageCheckpointRepository implements MessageCheckpointPort {
     private readonly parser = new SqlTemplateParser();
 
     constructor(private readonly conn: TdbcConnection) {}
 
-    /** nm-style: keep-public — MessageCheckpointRepository 端口方法（message-checkpoint.port.ts:28）；backfill-baseline-checkpoints.manager 经端口调用，内联会把 SQL 搬进调用层。 */
+    /** nm-style: keep-public — MessageCheckpointPort 端口方法（message-checkpoint.port.ts:28）；backfill-baseline-checkpoints.manager 经端口调用，内联会把 SQL 搬进调用层。 */
     async hasCheckpoint(sessionId: string, messageId: string): Promise<boolean> {
         const rows = await TdbcTemplate.query<{ one: number }>(this.conn, this.parser, MessageCheckpointSql.hasCheckpoint, { sessionId, messageId });
         return rows.length > 0;
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.hasAnyCheckpointForSession 端口方法；内联会把 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.hasAnyCheckpointForSession 端口方法；内联会把 SQL 搬进调用层。 */
     async hasAnyCheckpointForSession(sessionId: string): Promise<boolean> {
         const rows = await TdbcTemplate.query<{ one: number }>(this.conn, this.parser, MessageCheckpointSql.hasAnyCheckpointForSession, { sessionId });
         return rows.length > 0;
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.countCheckpointsForMessages 端口方法；内联会把分块计数 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.countCheckpointsForMessages 端口方法；内联会把分块计数 SQL 搬进调用层。 */
     async countCheckpointsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<number> {
         if (messageIds.length === 0) {
             return 0;
@@ -84,7 +84,7 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         });
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.seedCheckpoints 端口方法；ForkCopySeeder 经端口单点调用，内联会把批量 seed SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.seedCheckpoints 端口方法；ForkCopySeeder 经端口单点调用，内联会把批量 seed SQL 搬进调用层。 */
     async seedCheckpoints(sessionId: string, messages: ReadonlyArray<{ readonly id: string }>, record: CheckpointPayloadRecord, createdAtMs: number): Promise<void> {
         if (messages.length === 0) {
             return;
@@ -114,7 +114,7 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         return tree;
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listRecordPathsForMessages 端口方法；内联会把分块锚点 hash + payload 双查询搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.listRecordPathsForMessages 端口方法；内联会把分块锚点 hash + payload 双查询搬进调用层。 */
     async listRecordPathsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<ReadonlySet<string>> {
         const paths = new Set<string>();
         for (const chunk of chunkIdList(messageIds)) {
@@ -137,7 +137,7 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         return rows.length === 0 ? null : String(rows[0]!.message_id);
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.findLastCheckpointedMessageId 端口方法；内联会把查询 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.findLastCheckpointedMessageId 端口方法；内联会把查询 SQL 搬进调用层。 */
     async findLastCheckpointedMessageId(sessionId: string): Promise<string | null> {
         // 形态照抄 findCheckpointMessageIdAtOrBefore，只是去掉 `cm.seq <= #{maxSeq}`
         // 条件（不拿 Number.MAX_SAFE_INTEGER 顶替——那会把一个巨大数字绑进模板，
@@ -146,13 +146,13 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         return rows.length === 0 ? null : String(rows[0]!.message_id);
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listAliveRecordHashes 端口方法；内联会把全表 DISTINCT 查询搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.listAliveRecordHashes 端口方法；内联会把全表 DISTINCT 查询搬进调用层。 */
     async listAliveRecordHashes(): Promise<ReadonlySet<string>> {
         const rows = await TdbcTemplate.query<{ record_hash: string }>(this.conn, this.parser, MessageCheckpointSql.listAliveRecordHashes, {});
         return new Set(rows.map((row) => String(row.record_hash)));
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listVersionsReferencedByAliveAnchors 端口方法；内联会把「hash 集合 → 分块 payload → 解码」三段搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.listVersionsReferencedByAliveAnchors 端口方法；内联会把「hash 集合 → 分块 payload → 解码」三段搬进调用层。 */
     async listVersionsReferencedByAliveAnchors(): Promise<ReadonlySet<number>> {
         const hashes = [...(await this.listAliveRecordHashes())];
         const versions = new Set<number>();
@@ -167,7 +167,7 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         return versions;
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteRecordsNotReferenced 端口方法；checkpoint-record-gc 任务单点调用。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.deleteRecordsNotReferenced 端口方法；checkpoint-record-gc 任务单点调用。 */
     async deleteRecordsNotReferenced(): Promise<number> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteRecordsNotReferenced, {});
         return result.changes;
@@ -184,7 +184,7 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         }
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteCheckpointsForSession 端口方法；内联会把删除 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointPort.deleteCheckpointsForSession 端口方法；内联会把删除 SQL 搬进调用层。 */
     async deleteCheckpointsForSession(sessionId: string): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDeleteCheckpoints, { sessionId });
     }

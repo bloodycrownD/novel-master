@@ -13,10 +13,12 @@
  */
 
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 /**
  * 清一轮孤儿行（db-maintenance 手动链调用；原对象字面量补成类，对象装配
@@ -59,12 +61,12 @@ export class SkillRegisterGc {
         }
         // 注册表行数极小（只有被拨过开关的技能有行）：单事务批量删。
         if (victims.length > 0) {
-            const out = await this.repos.execute(async (tx) => {
+            const out = await Transactional.execute(async (tx) => {
                 const register = tx.get(SqliteSkillRegisterRepository);
                 for (const victim of victims) {
                     await register.removeRow(victim.scopeKey, victim.skillName);
                 }
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             // nm-throw: keep — 本方法契约走异常通道（db-maintenance 清理链吞错兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             if (out.kind === "failed") throw out.error;

@@ -35,7 +35,7 @@ import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-mast
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
@@ -191,7 +191,7 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
 
             // 成类后 replaceSubtree 收事务内取件口：手工仓经视图交回，方法体内自取
             // entry / contentStore 并经内部行 seeder 播种（仓储成员已从参数对象拆除）。
-            unwrap(await new VfsTreeCopy().replaceSubtreeInTransaction(reposView(conn, [
+            unwrap(await new VfsTreeCopyManager().replaceSubtreeInTransaction(reposView(conn, [
                 [SqliteVfsEntryRepository, entryRepo],
                 [SqliteVfsContentStore, contentStore],
                 [SqliteVfsRevisionRepository, revisionRepo],

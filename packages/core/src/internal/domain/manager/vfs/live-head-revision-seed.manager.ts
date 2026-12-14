@@ -9,7 +9,7 @@
  * 「(entryId,version) 已存在跳过」的防双建去重在全局发号下天然失效——同一链上
  * 不双建版本行由单一执行点（本模块被调用一次）保证。
  *
- * 对象装配拍板② + D.1：原对象字面量补成类，登记内部行 liveHeadRevisionSeeder
+ * 对象装配拍板② + D.1：原对象字面量补成类，登记内部行 liveHeadRevisionSeedManager
  * （构造零参）——全部调用方都在事务回调里，只留 InTransaction 形态；仓储
  * （entry / revision / contentStore）在方法体内经取件口取，调用时才知道的值
  * （路径前缀、文件清单、来源）是方法参数。
@@ -24,10 +24,9 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { VfsExcludePrefixes } from "../../component/vfs/vfs-exclude-prefixes.js";
 
-export class LiveHeadRevisionSeeder {
+export class LiveHeadRevisionSeedManager {
     /**
    * 为前缀下每个 live file head 播种 revision 行并重指向全局号。
    *
@@ -39,7 +38,6 @@ export class LiveHeadRevisionSeeder {
    * 缺失时逐个 ensureBlob——回退路径，同库复制不会走到），缺省 false 跳过
    * （fork/copy 链自验 blob 存在性，原 contentStore 缺参调用方的行为）。
    */
-    @Transactional
     async seedUnderPrefixInTransaction(repos: TxRepositories, p: { pathPrefix: string; excludePrefixes?: readonly string[]; ensureMissingBlobs?: boolean; source: VfsRevisionSource }): Promise<Result<number, AppError>> {
         const entryRepo = repos.get(SqliteVfsEntryRepository);
         const revisionRepo = repos.get(SqliteVfsRevisionRepository);
@@ -81,14 +79,13 @@ export class LiveHeadRevisionSeeder {
    * + 1 批全局号 revision 行」。
    *
    * 失败形态刻意收敛在写库开始之前：判定（findExistingPaths
-   * 非空）→ `ok("fallback")`，调用方回退 {@link LiveHeadRevisionSeeder.insertFileSeedingInTransaction}
+   * 非空）→ `ok("fallback")`，调用方回退 {@link LiveHeadRevisionSeedManager.insertFileSeedingInTransaction}
    * （它能处理已存在 entry 的续号）；批量执行中的失败回 `Result.err`——调用方在事务
    * 回调内把失败写成 failed Outcome 分支交入口回滚**整片**，不做片内回退。
    *
    * revision 播种只针对**本片**刚插入的文件集（全局发号下按前缀整扫会把前序
    * 片已播种的 head 再播一遍，多片导入会双建版本行）。
    */
-    @Transactional
     async insertFreshFilesBatchInTransaction(repos: TxRepositories, p: { targetDir: string; files: ReadonlyArray<{readonly logicalPath: string; readonly content: string}>; source: VfsRevisionSource }): Promise<Result<"fallback" | "seeded", AppError>> {
         const entryRepo = repos.get(SqliteVfsEntryRepository);
         const revisionRepo = repos.get(SqliteVfsRevisionRepository);
@@ -142,7 +139,6 @@ export class LiveHeadRevisionSeeder {
    * 插入文件并立即播种 revision（zip / 角色卡的逐条回退路径），对齐
    * RevisionAwareVfsManager 新建路径的全局发号语义。
    */
-    @Transactional
     async insertFileSeedingInTransaction(repos: TxRepositories, p: { logicalPath: string; content: string; source: VfsRevisionSource }): Promise<Result<{ version: number }, AppError>> {
         const entryRepo = repos.get(SqliteVfsEntryRepository);
         const revisionRepo = repos.get(SqliteVfsRevisionRepository);

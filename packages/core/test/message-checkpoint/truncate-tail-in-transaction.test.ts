@@ -16,6 +16,7 @@ import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSI
 import {  TruncateTail  } from "../../src/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 novelMasterTestFixture();
 
@@ -35,7 +36,7 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
-        await getInternalRow("repos").execute(async (tx) => {
+        await Transactional.execute(async (tx) => {
             await new TruncateTail().truncate(tx, {
                 sessionId: session.id,
                 afterSeq: m1.seq,
@@ -89,7 +90,7 @@ describe("TruncateTail.truncate", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
 
-        await getInternalRow("repos").execute(async (tx) => {
+        await Transactional.execute(async (tx) => {
             await new TruncateTail().truncate(tx, {
                 sessionId: session.id,
                 afterSeq: m1.seq,
@@ -141,7 +142,7 @@ describe("TruncateTail.truncate", () => {
 
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("only")));
 
-        await getInternalRow("repos").execute(async (tx) => {
+        await Transactional.execute(async (tx) => {
             await new TruncateTail().truncate(tx, {
                 sessionId: session.id,
                 afterSeq: m1.seq,

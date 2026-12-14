@@ -25,7 +25,7 @@ export type UsageStatsRequestPageParams = UsageStatsAggregateParams & {
 };
 
 /** usage_record 统计仓储（统计读口的 SQL 落点）。 */
-export interface UsageStatsRepository {
+export interface UsageStatsPort {
     /** 单区间聚合（无 GROUP BY，聚合恒返回一行；空结果归零值行）。 */
     aggregate(params: UsageStatsAggregateParams): Promise<Row>;
 

@@ -12,7 +12,6 @@ import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /** tail 截断事务参数。 */
@@ -38,7 +37,6 @@ export class TruncateTail {
    * 三个仓储在方法体里经取件口按类取——调用方用事务回调给的 tx 现造传入的旧形态
    * 退役（外层根连接在事务持锁期间不可用，那是死锁不是报错）。
    */
-    @Transactional
     async truncate(tx: TxRepositories, params: TruncateTailParams): Promise<void> {
         const { sessionId, afterSeq } = params;
         const messageRepo = tx.get(SqliteMessageRepository);

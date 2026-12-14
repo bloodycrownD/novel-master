@@ -235,7 +235,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.ok(columns.has("agent_config_json"));
 
         const { SqliteProjectRepository } = await import(
-            "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js"
+            "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js"
         );
         const repo = new SqliteProjectRepository(conn);
         assert.equal(await repo.getAgentConfig(projectId), null);

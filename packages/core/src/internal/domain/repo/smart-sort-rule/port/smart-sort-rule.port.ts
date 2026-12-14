@@ -7,7 +7,7 @@
 import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** Persistence for the flat smart_sort_rule table (spec D2). */
-export interface SmartSortRuleRepository {
+export interface SmartSortRulePort {
     /** 全量按 sort_order（同序按 rule_id 稳定）。 */
     listOrdered(): Promise<SmartSortRule[]>;
     find(ruleId: string): Promise<SmartSortRule | null>;

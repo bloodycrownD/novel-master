@@ -17,12 +17,13 @@ import {  describe, it  } from "node:test";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import type {  SkillRegisterRepository  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
+import type {  SkillRegisterPort  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
 import {  AGENT_CONFIG_SKILL_MD  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 novelMasterTestFixture();
 
@@ -852,7 +853,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         // 注入缝：listDisabledNames 抛错（listSkills 拼 enabled 的唯一读口），
         // 其余方法委托真实仓储。
         const real = new SqliteSkillRegisterRepository(ctx.conn);
-        const failingRead: SkillRegisterRepository = {
+        const failingRead: SkillRegisterPort = {
             listDisabledNames: async () => {
                 throw new Error("inject-read");
             },
@@ -870,7 +871,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         const realRepos = getInternalRow("repos");
         registerInternalRow("repos", {
             get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteSkillRegisterRepository ? (failingRead as never) : realRepos.get(ctor as never, ...rest),
-            execute: (fn: never) => realRepos.execute(fn),
+            execute: (fn: never) => Transactional.execute(fn),
         } as typeof realRepos);
         const service = new SkillsManager();
 

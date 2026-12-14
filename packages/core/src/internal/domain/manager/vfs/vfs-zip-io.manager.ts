@@ -15,7 +15,7 @@ import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
 import { VfsZipArchive } from "@/internal/domain/component/vfs/vfs-zip-archive.js";
 import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
 import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { VfsZipValidate } from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
@@ -32,6 +32,8 @@ import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-ho
 import { ImportFailure } from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { VfsExportZipOfPathsRequest } from "@/api/model/vfs/vfs-io-data.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
@@ -155,10 +157,10 @@ export class VfsZipIoManager {
         const fileEntries = [...files];
 
         // 段 B0（独立短事务）：删旧子树 + 目标目录行 + 全部显式目录行。
-        const outcome = await this.repos.execute(async (tx) => {
+        const outcome = await Transactional.execute(async (tx) => {
             const repoTx = tx.get(SqliteVfsEntryRepository);
             this.testHook?.onBeforeDeletePrefix?.();
-            await CoreContainer.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
+            await CoreContainer.get("vfsTreeCopyManager").deletePrefixInTransaction(tx, directoryPath);
             // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在。
             // 原 ensureEmptyDirectoryRow 内联回唯一调用点：父链补行（parentDirs 行取件）
             // + 自身行补齐 + 目录类型断言；失败写成回调的 failed 分支触发整体回滚。
@@ -168,17 +170,17 @@ export class VfsZipIoManager {
                     continue;
                 }
                 const parents = await CoreContainer.get("parentDirs").ensureInTransaction(tx, `${logical}/__vfs_zip_placeholder`);
-                if (!parents.ok) return { kind: "failed", error: parents.error };
+                if (!parents.ok) return new Failed(parents.error);
                 const existing = await repoTx.findByPath(logical);
-                if (!existing.ok) return { kind: "failed", error: existing.error };
+                if (!existing.ok) return new Failed(existing.error);
                 if (existing.value == null) {
                     const inserted = await repoTx.insertDirectory(logical);
-                    if (!inserted.ok) return { kind: "failed", error: inserted.error };
+                    if (!inserted.ok) return new Failed(inserted.error);
                 } else if (existing.value.entryKind !== "directory") {
-                    return { kind: "failed", error: new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` }) };
+                    return new Failed(new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` }));
                 }
             }
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         });
         if (outcome.kind !== "completed") {
             const failure = outcome.kind === "failed" ? outcome.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unexpected transaction outcome: ${outcome.kind}` });
@@ -210,9 +212,9 @@ export class VfsZipIoManager {
             //（throwOnInsertLogical 挂在逐条循环里，含注入路径的片必须落到那里）。
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
             let shardViaFastPath = false;
-            const outcome = await this.repos.execute(async (tx) => {
+            const outcome = await Transactional.execute(async (tx) => {
                 if (!slowShard) {
-                    const fast = await CoreContainer.get("liveHeadRevisionSeeder").insertFreshFilesBatchInTransaction(tx, {
+                    const fast = await CoreContainer.get("liveHeadRevisionSeedManager").insertFreshFilesBatchInTransaction(tx, {
                         targetDir: directoryPath,
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                         source: "import",
@@ -220,11 +222,11 @@ export class VfsZipIoManager {
                     if (fast.ok && fast.value === "seeded") {
                         this.testHook?.onFastPath?.();
                         shardViaFastPath = true;
-                        return { kind: "completed", value: undefined };
+                        return new Completed(undefined);
                     }
                     if (!fast.ok) {
                         // 事务回调只写 Outcome 分支（事务写法定稿④）：快路径写失败按 failed 分支返回，入口回滚整片。
-                        return { kind: "failed", error: fast.error };
+                        return new Failed(fast.error);
                     }
                     // fallback：片内出现已存在 entry → 落到下面的逐条路径
                 }
@@ -232,21 +234,21 @@ export class VfsZipIoManager {
                     if (this.testHook?.throwOnInsertLogical === logical) {
                         // 测试钩子：注入未知失败让本片整体回滚（message 经 AppError detail 原样保留，测试按 instanceof Error 断言回滚）；这是注入点而非业务错误，不纳入 AppError 口径。
                         // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
-                        return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
+                        return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }));
                     }
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
                     const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, logical);
-                    if (!ensured.ok) return { kind: "failed", error: ensured.error };
-                    await CoreContainer.get("liveHeadRevisionSeeder").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
+                    if (!ensured.ok) return new Failed(ensured.error);
+                    await CoreContainer.get("liveHeadRevisionSeedManager").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
                 }
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             if (outcome.kind !== "completed") {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
                 // 整体吞错只记 warn——补偿失败不掩盖主错误；半途版本行的回收交 version-cleanup。
-                const compensated = await this.repos.execute(async (tx) => {
-                    await CoreContainer.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
-                    return { kind: "completed", value: undefined };
+                const compensated = await Transactional.execute(async (tx) => {
+                    await CoreContainer.get("vfsTreeCopyManager").deletePrefixInTransaction(tx, directoryPath);
+                    return new Completed(undefined);
                 });
                 if (compensated.kind === "failed") {
                     log.warn("import compensation failed", { error: compensated.error });
@@ -270,12 +272,12 @@ export class VfsZipIoManager {
         // 目录全集不是 plan 阶段算出来的，而是 `ensureImportDirRules` 内部在
         // 调用时从库里现扫（`listDirectoryPathsUnderPrefix`）；独立事务看不到
         // 未提交行 ⇒ 放进某一片会漏补后续片造出的目录。
-        const dirRules = await this.repos.execute(async (tx) => {
+        const dirRules = await Transactional.execute(async (tx) => {
             // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会
             // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。仓储在
             // importDirRuleEnsurer 行的体内经取件口取。
             await CoreContainer.get("importDirRuleEnsurer").ensureInTransaction(tx, { directoryPath });
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         });
         if (dirRules.kind === "failed") {
             // helper 自吞错、不阻断导入的既有语义保持不变；这里只是兜住
@@ -287,7 +289,7 @@ export class VfsZipIoManager {
         // checkpoint 的 message 补 baseline 快照。移出导入事务是为了不把
         // 「消息数 × 文件数」的行插塞进同一条写事务。
         if ((this.backfillBaselineOption ?? true) && session != null) {
-            const backfilled = await this.repos.execute(async (tx) => {
+            const backfilled = await Transactional.execute(async (tx) => {
                 // ops 取内部行 backfillBaselineOps（构造参数整改：构造函数清空），段 C 这条
                 // 事务的通道全部按回调 tx 取件组装进 deps 逐方法上传；
                 // sessionKkv 在 backfill 路径不被读取，带上即可、零行为差异。
@@ -299,13 +301,13 @@ export class VfsZipIoManager {
                     projectId: session.projectId,
                     sessionId: session.sessionId,
                 });
-                return { kind: "completed", value: undefined };
+                return new Completed(undefined);
             });
             if (backfilled.kind === "failed") {
                 // best-effort：与紧邻的 clearSessionPromptCaches 同一口径，且不得
                 // 被包进 IMPORT_FAILED。语义等价：原实现在同一事务内读到的是
                 // 「自己刚插入、尚未提交的 head」，与现在的「导入已提交的 live
-                // head」内容相同（LiveHeadRevisionSeeder.insertFileSeeding 已把 head 与 revision
+                // head」内容相同（LiveHeadRevisionSeedManager.insertFileSeeding 已把 head 与 revision
                 // 同步落库）。
                 log.warn("baseline checkpoint backfill failed", { error: backfilled.error });
             }

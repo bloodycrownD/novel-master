@@ -21,6 +21,7 @@ import { maintenanceBusy } from "../../services/db-maintenance-busy.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { RunScope } from "../run-scope.js";
+import { Completed, Failed } from "@novel-master/core/common";
 
 /** 可选请求体：runId 只在会展示取消按钮的调用方生成。 */
 export type BackupRunRequest = { readonly runId?: string };
@@ -41,7 +42,7 @@ export const Backup = {
         // 核心编排 cancelled/replaced 原样透传，completed 收成 "saved"（IPC 终态字面量）。
         return RunScope.abortable(async (): Promise<Outcome<BackupExportResult>> => {
             const exported = await DbBackupService.exportToPath(rt, destPath, { runId: req?.runId, cancel: { timeoutMs: 300_000 } });
-            return exported.kind === "completed" ? { kind: "completed", value: "saved" } : exported;
+            return exported.kind === "completed" ? new Completed("saved") : exported;
         });
     },
 
@@ -57,12 +58,12 @@ export const Backup = {
             // cancel 现值逐字（spec §二取消定案）：备份导入 {}（覆盖式登记、无 deadline）。
             return await RunScope.abortable(async (): Promise<Outcome<BackupImportResult>> => {
                 const result = await DbBackupService.importWithDialog(BrowserWindow.getFocusedWindow(), { runId: req?.runId, cancel: {} });
-                if (!result.ok) return { kind: "failed", error: result.error };
+                if (!result.ok) return new Failed(result.error);
                 if (result.value === "imported") {
                     const rebuilt = await DesktopRuntimeSingleton.rebootstrap();
-                    if (!rebuilt.ok) return { kind: "failed", error: rebuilt.error };
+                    if (!rebuilt.ok) return new Failed(rebuilt.error);
                 }
-                return { kind: "completed", value: result.value };
+                return new Completed(result.value);
             });
         } finally {
             maintenanceBusy.release();

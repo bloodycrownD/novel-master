@@ -51,7 +51,7 @@ function minimalDefinition(): AgentDefinition {
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
  * CoreContainer 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
- * 经 repos 行按类取——登记只拦 SavedModelRepository 的 noop 启用实体（run 前奏对悬空/已关闭
+ * 经 repos 行按类取——登记只拦 SavedModelPort 的 noop 启用实体（run 前奏对悬空/已关闭
  * 引用 fail-fast，查不到会在发请求前被拦，见 helpers/noop-saved-model-repo.ts）、其余转投真 repos。 */
 function runnerDeps(
     deps: {
@@ -74,7 +74,6 @@ function runnerDeps(
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
                 : realRepos.get(ctor, ...rest),
-        execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点

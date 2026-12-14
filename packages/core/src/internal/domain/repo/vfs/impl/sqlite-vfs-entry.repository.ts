@@ -1,5 +1,5 @@
 /**
- * SQLite implementation of {@link VfsEntryRepository} via SqlTemplateParser.
+ * SQLite implementation of {@link VfsEntryPort} via SqlTemplateParser.
  *
  * 统一路径形态：全库一棵树、path 全局唯一；点查 / parent 等值列目录 /
  * 含根自身等值分支的范围子树三类语句；parent_path 不作调用方参数，insert / revive /
@@ -24,7 +24,7 @@ import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { VfsDeleteOptions, VfsListOptions } from "../../../model/vfs/vfs-options.js";
-import type { VfsEntryRepository } from "../port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../port/vfs-entry.port.js";
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import { VfsContentStoreSql } from "@/internal/generated/sql/vfs/vfs_content_store.mapper.generated.js";
 
@@ -34,7 +34,7 @@ const subtreeRangeEnd = Path.subtreeRangeEnd;
 /**
  * TDBC-backed vfs_entry repository（正文经 ContentStore）。
  */
-export class SqliteVfsEntryRepository implements VfsEntryRepository {
+export class SqliteVfsEntryRepository implements VfsEntryPort {
     private readonly parser = new SqlTemplateParser();
     private readonly contentStore: VfsContentStore;
 
@@ -84,7 +84,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(entries);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.findByPath 端口方法；内联会把点查 SQL 与 ContentStore 解正文搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.findByPath 端口方法；内联会把点查 SQL 与 ContentStore 解正文搬进调用层。 */
     async findByPath(path: string): Promise<Result<VfsEntry | null, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -126,7 +126,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(Coerce.nullableText(row.content_hash));
     }
 
-    /** nm-style: keep-public — VfsEntryRepository 端口方法（vfs-entry.port.ts:49）；rollback-flow.manager 经端口调用，内联会把分块查询搬进调用层。 */
+    /** nm-style: keep-public — VfsEntryPort 端口方法（vfs-entry.port.ts:49）；rollback-flow.manager 经端口调用，内联会把分块查询搬进调用层。 */
     async findContentHashesByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, string | null>, AppError>> {
         const result = new Map<string, string | null>();
         if (paths.length === 0) {
@@ -160,7 +160,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(result);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.findContentSizeByPath 端口方法；内联会把大小探测 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.findContentSizeByPath 端口方法；内联会把大小探测 SQL 搬进调用层。 */
     async findContentSizeByPath(path: string): Promise<Result<VfsContentSize | null, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -196,7 +196,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return this.insertAtVersion(path, content, 1);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.insertWithContentHash 端口方法；内联会把 INSERT SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.insertWithContentHash 端口方法；内联会把 INSERT SQL 搬进调用层。 */
     async insertWithContentHash(path: string, contentHash: string): Promise<Result<{ version: number }, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -228,7 +228,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
 
     /** 按路径复活 entry 行：entry_id 由 AUTOINCREMENT 新分配（恢复一律按路径进行，
      * 新模型下 entry_id 不再被检查点/历史引用）。
-     * nm-style: keep-public — VfsEntryRepository 端口方法（vfs-entry.port.ts:78）；revive-deleted-entry.manager 经端口调用，内联会把 SQL 搬进调用层。 */
+     * nm-style: keep-public — VfsEntryPort 端口方法（vfs-entry.port.ts:78）；revive-deleted-entry.manager 经端口调用，内联会把 SQL 搬进调用层。 */
     async reviveEntryAtVersion(input: { path: string; contentHash: string; headVersion: number; mtimeMs: number }): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -262,7 +262,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok({ version: Number(rows[0]!.head_version) });
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.setHeadContentHash 端口方法；内联会把头指针更新 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.setHeadContentHash 端口方法；内联会把头指针更新 SQL 搬进调用层。 */
     async setHeadContentHash(path: string, input: { version: number; contentHash: string; mtimeMs: number }): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
@@ -314,7 +314,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(result.changes);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.deleteRecursiveIfAny 端口方法；内联会把探测 + 批量删除 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.deleteRecursiveIfAny 端口方法；内联会把探测 + 批量删除 SQL 搬进调用层。 */
     async deleteRecursiveIfAny(prefix: string): Promise<Result<number, AppError>> {
         // 先探测：prefix 下无任何 entry 时静默返回 0，避免 recursive:true 分支的 vfsNotFound。
         const base = Path.stripTrailingSlash(prefix);
@@ -334,7 +334,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(deleted.value);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.listAllPaths 端口方法；内联会把查询 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.listAllPaths 端口方法；内联会把查询 SQL 搬进调用层。 */
     async listAllPaths(): Promise<string[]> {
         const rows = await TdbcTemplate.query<{ path: string; entry_kind: string }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: "/", rangeEnd: subtreeRangeEnd("/") });
         return rows.filter((row) => row.entry_kind === "file").map((row) => String(row.path));
@@ -346,7 +346,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return rows.map((row) => String(row.path));
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.listDirectoryMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.listDirectoryMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
     async listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>> {
         const base = Path.stripTrailingSlash(pathPrefix);
         const rows = await TdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
@@ -370,7 +370,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         });
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.listFileMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.listFileMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
     async listFileMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>> {
         const base = Path.stripTrailingSlash(pathPrefix);
         const rows = await TdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
@@ -380,7 +380,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         }));
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.computeEntrySignature 端口方法；内联会把聚合签名 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.computeEntrySignature 端口方法；内联会把聚合签名 SQL 搬进调用层。 */
     async computeEntrySignature(): Promise<string> {
         const rows = await TdbcTemplate.query<{ path: string; head_version: number; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: "/", rangeEnd: subtreeRangeEnd("/") });
         // 全树有序聚合签名（原 SQL 的 count + group_concat 形态的应用层等价）：
@@ -448,7 +448,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(result);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.batchInsertFileEntriesWithHash 端口方法；内联会把批量 INSERT 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.batchInsertFileEntriesWithHash 端口方法；内联会把批量 INSERT 搬进调用层。 */
     async batchInsertFileEntriesWithHash(entries: ReadonlyArray<{ path: string; contentHash: string; headVersion: number; mtimeMs: number }>): Promise<Result<void, AppError>> {
         if (entries.length === 0) return Result.ok(undefined);
         const paramsList: unknown[][] = [];
@@ -463,7 +463,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(undefined);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.batchInsertDirectoryEntries 端口方法；内联会把批量 INSERT 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.batchInsertDirectoryEntries 端口方法；内联会把批量 INSERT 搬进调用层。 */
     async batchInsertDirectoryEntries(paths: ReadonlyArray<string>): Promise<Result<void, AppError>> {
         if (paths.length === 0) return Result.ok(undefined);
         const now = Date.now();
@@ -519,7 +519,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(out);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.renamePathInScope 端口方法；内联会把事务内改名 SQL 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.renamePathInScope 端口方法；内联会把事务内改名 SQL 搬进调用层。 */
     async renamePathInScope(oldPath: string, newPath: string): Promise<Result<void, AppError>> {
         const oldResolved = Path.normalize(oldPath);
         if (!oldResolved.ok) return Result.err(oldResolved.error);
@@ -535,7 +535,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(undefined);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryRepository.renamePrefixInScope 端口方法；内联会把前缀重命名 UPDATE 搬进调用层。 */
+    /** nm-style: keep-public — 实现 VfsEntryPort.renamePrefixInScope 端口方法；内联会把前缀重命名 UPDATE 搬进调用层。 */
     async renamePrefixInScope(oldPrefix: string, newPrefix: string): Promise<void> {
         const oldBase = Path.stripTrailingSlash(oldPrefix);
         const newBase = Path.stripTrailingSlash(newPrefix);

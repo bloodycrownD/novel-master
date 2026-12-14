@@ -13,6 +13,8 @@ import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 
 /**
  * Default template pull: replace session subtree from project template.
@@ -28,11 +30,11 @@ export class DefaultTemplatePullService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const pulled = await this.repos.execute(async (tx) => {
+        const pulled = await Transactional.execute(async (tx) => {
             await CoreContainer.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
                 clearCheckpoints: true,
             });
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         });
         if (pulled.kind === "failed") return Result.err(pulled.error);
         // 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的旧 blob
@@ -58,9 +60,9 @@ export class DefaultTemplatePullService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const pushed = await this.repos.execute(async (tx) => {
+        const pushed = await Transactional.execute(async (tx) => {
             await CoreContainer.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
-            return { kind: "completed", value: undefined };
+            return new Completed(undefined);
         });
         if (pushed.kind === "failed") return Result.err(pushed.error);
         // 提交后安排清理（安排点①：push 的 replaceSubtree 同款）。

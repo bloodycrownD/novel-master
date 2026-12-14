@@ -12,10 +12,11 @@ import {  RestorePathOps  } from "../../src/internal/domain/manager/message-chec
 import type {  RestorePathPrefetch  } from "../../src/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import type { VfsRevisionRepository } from "../../src/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsRevisionPort } from "../../src/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 novelMasterTestFixture();
 
@@ -57,7 +58,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
     it("MissingRevisions.findPointers：用批量 findMetasByPathVersions 而非逐条点查", async () => {
         let findCalls = 0;
         let batchCalls = 0;
-        const revisionRepo: VfsRevisionRepository = {
+        const revisionRepo: VfsRevisionPort = {
             selectMaxVersion: async () => 0,
             append: async () => undefined,
             findByPathAndVersion: async () => {
@@ -94,7 +95,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         let findMetaCalls = 0;
         let findFullCalls = 0;
         let findHashCalls = 0;
-        const revisionRepo: VfsRevisionRepository = {
+        const revisionRepo: VfsRevisionPort = {
             selectMaxVersion: async () => 0,
             append: async () => undefined,
             findByPathAndVersion: async () => {
@@ -153,7 +154,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
     it("RestorePath.restoreToRevision：head version 相等时跳过 meta 与正文", async () => {
         let findCalls = 0;
         let resetCalls = 0;
-        const revisionRepo: VfsRevisionRepository = {
+        const revisionRepo: VfsRevisionPort = {
             selectMaxVersion: async () => 0,
             append: async () => undefined,
             findByPathAndVersion: async () => {
@@ -200,7 +201,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         let findFullCalls = 0;
         let findMetaCalls = 0;
         let resetCalls = 0;
-        const revisionRepo: VfsRevisionRepository = {
+        const revisionRepo: VfsRevisionPort = {
             selectMaxVersion: async () => 0,
             append: async () => undefined,
             findByPathAndVersion: async () => {
@@ -266,7 +267,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
 
         // 事务写法定稿：restore 链在事务回调内跑，仓储在其方法体里经回调取件口 tx.get
         // 现造（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
-        const outcome = await CoreContainer.get("repos").execute(async (tx) => {
+        const outcome = await Transactional.execute(async (tx) => {
             const txVfs = new RevisionAwareVfsManager(new VfsManager(tx.get(SqliteVfsEntryRepository)));
             const r = await new RestorePathOps().restoreToRevision(tx, txVfs, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };

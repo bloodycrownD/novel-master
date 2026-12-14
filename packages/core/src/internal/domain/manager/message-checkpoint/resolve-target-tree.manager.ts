@@ -11,7 +11,7 @@
 import { SessionFiles } from "./list-session-files.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "../../repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageCheckpointRepository } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { MessageCheckpointPort } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
 
 /**
  * 回滚 target 树解析结果：`Map<树内绝对路径, version>`（reconcile / UI 友好形态）。
@@ -32,7 +32,7 @@ export class RollbackTargetTree {
    */
     async resolve(projectId: string, sessionId: string, anchorMessageId: string, anchorSeq: number): Promise<RollbackTargetTreeResolution> {
         // plan 段只读读口：checkpoint 仓储经 repos 行按类取（事务入口迁移定稿写法）。
-        const checkpoints: MessageCheckpointRepository = this.repos.get(SqliteMessageCheckpointRepository);
+        const checkpoints: MessageCheckpointPort = this.repos.get(SqliteMessageCheckpointRepository);
         const direct = await checkpoints.loadRecordTree(sessionId, anchorMessageId);
         if (direct != null) {
             return { tree: this.absoluteTree(projectId, sessionId, direct) };

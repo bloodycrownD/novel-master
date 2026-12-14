@@ -75,7 +75,7 @@ const chatTokenEstimateMemo = new ChatTokenEstimateMemo();
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 登记
  * beforeEach 备好的文件级内存假件（原 runnerDeps 传同名变量同款），savedModels 经 repos 行按类取
- * ——登记只拦 SavedModelRepository 的 noop 假件、其余转投真 repos；promptTokenUsage /
+ * ——登记只拦 SavedModelPort 的 noop 假件、其余转投真 repos；promptTokenUsage /
  * lastPromptUsage / workplace / messageCheckpoint 走登记表真件（与原缺省填充一致）；
  * compactionConditions / messages 是可选假件（原 deps 同为可选，未传即无压缩评估）。
  */

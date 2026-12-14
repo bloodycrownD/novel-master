@@ -10,7 +10,6 @@ import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
 import { Path } from "@/api/common/path.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /**
  * 父目录链重建失败载荷：入口路径非法、父目录被同名文件占用，以及上游
@@ -36,7 +35,6 @@ export class DirectoryChain {
    * （构造零参的共享实例），mkdir / read 一律事务内形态（回调取件口取仓储，
    * 事务外取法死锁）。
    */
-    @Transactional
     async ensure(repos: TxRepositories, logicalPath: string): Promise<Result<void, EnsureDirectoryChainError>> {
         const normalized = Path.normalize(logicalPath);
         if (!normalized.ok) return Result.err(normalized.error);

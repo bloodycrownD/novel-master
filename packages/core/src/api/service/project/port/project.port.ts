@@ -9,7 +9,7 @@
  */
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { ChatProject } from "@/api/model/chat/project.js";
+import type { Project } from "@/api/model/project/project.js";
 
 /**
  * Project application service port.
@@ -17,13 +17,13 @@ import type { ChatProject } from "@/api/model/chat/project.js";
 
 /** Project CRUD and copy operations. */
 export interface ProjectService {
-    list(): Promise<ChatProject[]>;
+    list(): Promise<Project[]>;
 
-    getById(id: string): Promise<Result<ChatProject, AppError>>;
+    getById(id: string): Promise<Result<Project, AppError>>;
 
-    create(name: string): Promise<Result<ChatProject, AppError>>;
+    create(name: string): Promise<Result<Project, AppError>>;
 
-    rename(id: string, name: string): Promise<Result<ChatProject, AppError>>;
+    rename(id: string, name: string): Promise<Result<Project, AppError>>;
 
     /**
      * 标记删除（不清理数据）：任一 id 不存在或已标记 → `CHAT_NOT_FOUND`；
@@ -33,5 +33,5 @@ export interface ProjectService {
     deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>>;
 
     /** Copies project metadata and project-domain template VFS only. */
-    copy(id: string): Promise<Result<ChatProject, AppError>>;
+    copy(id: string): Promise<Result<Project, AppError>>;
 }

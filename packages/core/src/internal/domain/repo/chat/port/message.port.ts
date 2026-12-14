@@ -19,7 +19,7 @@ import type { MessageContent } from "@/api/model/chat/content-block.js";
  * 中断语义：分片边界先 `hooks.checkpoint()` 同步判停，命中返回 `Outcome` 的
  * `cancelled` / `replaced` 分支、**不返回半份结果**；`failed` 只装业务失败。
  */
-export interface MessageRepository {
+export interface MessagePort {
     /**
    * 按 seq 升序列出会话消息。`includeHidden: false` 在 SQL 层滤掉 hidden
    * 行（默认含 hidden——回滚锚定等既有口径依赖「含隐藏全量」）。

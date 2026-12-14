@@ -12,9 +12,9 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  BackfillBaselineOps, type BackfillShortCircuitDecision  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
-import type { MessageRepository } from "../../src/internal/domain/repo/chat/port/message.port.js";
-import type { MessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
-import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { MessagePort } from "../../src/internal/domain/repo/chat/port/message.port.js";
+import type { MessageCheckpointPort } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { VfsEntryPort } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { SessionKkvRepository } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SessionKkvEntry } from "../../src/internal/domain/model/session-kkv/session-kkv-entry.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
@@ -31,8 +31,8 @@ novelMasterTestFixture();
 
 interface DecideHarness {
     readonly sessionKkv: SessionKkvRepository;
-    readonly messageRepo: MessageRepository;
-    readonly checkpointRepo: MessageCheckpointRepository;
+    readonly messageRepo: MessagePort;
+    readonly checkpointRepo: MessageCheckpointPort;
 }
 
 /** 内存 mock：count / 圈段结果 / 段内计数 / hasAny / 游标值均可注入。 */
@@ -76,7 +76,7 @@ function makeDecideHarness(options: {
         listBySession,
         countBySession,
         listBySessionOffset,
-    } as unknown as MessageRepository;
+    } as unknown as MessagePort;
 
     const hasAnyCheckpointForSession = mock.fn(
         async (): Promise<boolean> => options.hasAny ?? true
@@ -87,14 +87,14 @@ function makeDecideHarness(options: {
     const checkpointRepo = {
         hasAnyCheckpointForSession,
         countCheckpointsForMessages,
-    } as unknown as MessageCheckpointRepository;
+    } as unknown as MessageCheckpointPort;
 
     return { sessionKkv, messageRepo, checkpointRepo };
 }
 
 async function decide(h: DecideHarness): Promise<BackfillShortCircuitDecision> {
     // decide 不消费 entryRepo，给个空壳满足 deps 形状即可。
-    return new BackfillBaselineOps().decideShortCircuit({ entryRepo: {} as VfsEntryRepository, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }, );
+    return new BackfillBaselineOps().decideShortCircuit({ entryRepo: {} as VfsEntryPort, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }, );
 }
 
 describe("createBackfillBaselineOps.decideShortCircuit（决策矩阵）", () => {

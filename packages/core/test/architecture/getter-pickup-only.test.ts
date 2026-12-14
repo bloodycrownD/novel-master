@@ -4,6 +4,7 @@
  *
  * 依赖在类内部、用的时候才取：每个依赖是一个取值属性，方法体必须正好是一行取件——
  *   return CoreContainer.get("行名");
+ * 或（仅 ManagerBase 子类）return this.container.get("行名");
  * 里面不许 new、不许调别的函数、不许拼参数、不许多语句。本守卫扫核心包两棵生产代码树：
  * api/service 与 internal/domain/manager（对象字面量上的 get 同口径——取值属性就是取值属性）；
  * 手机端 lib 三层的同款规则归手机端守卫管，不在本文件。
@@ -51,10 +52,29 @@ function relPosix(rootDir: string, file: string): string {
  * ① `CoreContainer.get("行名")`（原形态）；② 驱动登记表零参直取 `Registry.get()` / `Registry.resolve()`
  * （A.1/A.6：驱动登记表是导出常量，不进服务登记表，取件经登记表常量）；③ 网络传输未登记时的
  * 全局 fetch 兜底定式 `Registry.get()?.fetch ?? globalThis.fetch`（A.1 拍板：没登记用运行环境
- * 自带的全局 fetch，兜底写在取件里、不做任何计算）。 */
+ * 自带的全局 fetch，兜底写在取件里、不做任何计算）；④ `this.container.get("行名")`，只许出现在
+ * 继承 ManagerBase 的类里（事务范围容器一轮：基类的 container 默认是核心容器，事务内实例换成
+ * 事务范围容器——同样是取件，取件口跟着实例走）。 */
 const DRIVER_REGISTRY_NAMES = new Set(["TransportRegistry", "ObjectStorageRegistry", "TokenizerRegistry", "TdbcRegistry", "SkspRegistry"]);
 
-function pickupWhy(expr: ts.Expression): string | null {
+/** 管理器基类名：它的子类可以用 this.container 取件（见形态④）。 */
+const MANAGER_BASE_NAME = "ManagerBase";
+
+/** 取件口是不是 `this.container`（形态④的接收者；是否出自 ManagerBase 子类由调用方另判）。 */
+function isThisContainer(recv: ts.Expression): boolean {
+    return ts.isPropertyAccessExpression(recv) && recv.expression.kind === ts.SyntaxKind.ThisKeyword && recv.name.text === "container";
+}
+
+/** 所在类是否继承 ManagerBase（沿父节点找到最近的类声明，看 extends / implements 列表里有没有它）。 */
+function inManagerBaseSubclass(node: ts.Node): boolean {
+    for (let cur: ts.Node | undefined = node.parent; cur != null; cur = cur.parent) {
+        if (!ts.isClassDeclaration(cur)) continue;
+        return (cur.heritageClauses ?? []).some((clause) => clause.types.some((type) => ts.isIdentifier(type.expression) && type.expression.text === MANAGER_BASE_NAME));
+    }
+    return false;
+}
+
+function pickupWhy(expr: ts.Expression, inSubclass: boolean): string | null {
     if (ts.isCallExpression(expr)) {
         if (!ts.isPropertyAccessExpression(expr.expression)) return "方法体在调别的函数";
         const recv = expr.expression.expression;
@@ -65,7 +85,9 @@ function pickupWhy(expr: ts.Expression): string | null {
             return null;
         }
         if (method !== "get") return "方法体在调别的函数";
-        if (!ts.isIdentifier(recv) || recv.text !== "CoreContainer") return "接收者不是 CoreContainer";
+        if (isThisContainer(recv)) {
+            if (!inSubclass) return "this.container 取件只许出现在继承 ManagerBase 的类里";
+        } else if (!ts.isIdentifier(recv) || recv.text !== "CoreContainer") return "接收者不是 CoreContainer";
         if (expr.arguments.length !== 1) return "取件参数不是单个行名";
         if (!ts.isStringLiteralLike(expr.arguments[0])) return "行名不是字符串字面量";
         return null;
@@ -95,7 +117,7 @@ function isPickupBody(getter: ts.GetAccessorDeclaration): boolean {
     if (getter.body.statements.length !== 1) return false;
     const only = getter.body.statements[0];
     if (!ts.isReturnStatement(only) || only.expression == null) return false;
-    return pickupWhy(only.expression) == null;
+    return pickupWhy(only.expression, inManagerBaseSubclass(getter)) == null;
 }
 
 /** 收集器：两棵树逐文件解析，每个不是取件形态的 get 访问器记一条违规（带原因）。 */
@@ -120,7 +142,7 @@ function collectGetterViolations(rootDir: string): { violations: Violation[] } {
                         else if (!ts.isReturnStatement(statements[0]) || (statements[0] as ts.ReturnStatement).expression == null) why = "方法体不是 return 语句";
                         else {
                             const expr = (statements[0] as ts.ReturnStatement).expression!;
-                            why = ts.isNewExpression(expr) ? "方法体在 new" : (pickupWhy(expr) ?? "方法体不是一行取件");
+                            why = ts.isNewExpression(expr) ? "方法体在 new" : (pickupWhy(expr, inManagerBaseSubclass(getter)) ?? "方法体不是一行取件");
                         }
                         const name = getter.name.getText(sf);
                         violations.push({ rel, line: sf.getLineAndCharacterOfPosition(getter.getStart(sf)).line + 1, name, why });
@@ -156,7 +178,7 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
         );
     });
 
-    it("守卫有牙（夹具）：取件形态（CoreContainer 与驱动登记表两种）放行，计算体、new 体、调函数体、多语句体、非字面量行名、非取件接收者、拼参数的登记表取件、空体被抓", () => {
+    it("守卫有牙（夹具）：取件形态（CoreContainer、驱动登记表、ManagerBase 子类的 this.container 三种）放行，计算体、new 体、调函数体、多语句体、非字面量行名、非取件接收者、拼参数的登记表取件、空体被抓", () => {
         const root = fixtureRoot({
             "api/service/alpha/impl/a.service.ts": [
                 "const CoreContainer = { get(name: string): unknown { return undefined; } };",
@@ -187,6 +209,14 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
                 "    get repos() { return CoreContainer.get(\"repos\"); },",
                 "    get broken() { return CoreContainer.get(\"repos\") != null; },",
                 "};",
+                "export class DeltaManager extends ManagerBase {",
+                "    private rowName(): string { return \"kkv\"; }",
+                "    private get repos() { return this.container.get(\"repos\"); },",
+                "    private get dyn() { return this.container.get(this.rowName()); },",
+                "}",
+                "export class EpsilonManager {",
+                "    private get repos() { return this.container.get(\"repos\"); },",
+                "}",
             ].join("\n"),
         });
         try {
@@ -204,8 +234,10 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
                     "api/service/alpha/impl/a.service.ts get storageArg（登记表取件不许拼参数）",
                     "api/service/alpha/impl/a.service.ts get two（方法体 2 条语句）",
                     "internal/domain/manager/gamma/gamma.manager.ts get broken（方法体不是一行 return CoreContainer.get(\"行名\")）",
+                    "internal/domain/manager/gamma/gamma.manager.ts get dyn（行名不是字符串字面量）",
+                    "internal/domain/manager/gamma/gamma.manager.ts get repos（this.container 取件只许出现在继承 ManagerBase 的类里）",
                 ],
-                "取件形态（conn、repos、transportFetch、storage）放行；非取件形态各能被抓出，对象字面量的 get 同口径",
+                "取件形态（conn、repos 两处、transportFetch、storage、DeltaManager.repos）放行；非取件形态各能被抓出，对象字面量的 get 同口径，this.container 只认 ManagerBase 子类",
             );
         } finally {
             rmSync(root, { recursive: true, force: true });
