@@ -8,7 +8,8 @@ import {  SerializationDecode  } from "../../src/api/common/serialization/decode
 import { type AgentRegistryService } from "@novel-master/core/service/agent";
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import { type ProjectService, type SessionService } from "@novel-master/core/service/chat";
+import { type SessionService } from "@novel-master/core/service/chat";
+import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message-checkpoint";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";

@@ -1,5 +1,5 @@
 /**
- * 项目事务与复制链、单次读写收口（api/service/chat/impl/project.service.ts 的事务体与
+ * 项目事务与复制链、单次读写收口（api/service/project/impl/project.service.ts 的事务体与
  * list / get / rename 逐字搬入；原 ProjectLifecycle 静态对象补成类，登记内部行
  * projectManager）。
  *
@@ -14,7 +14,7 @@
  * 数据留待手动清理）；复制防重用类内 copyingIds 集合，同一项目在途时返回
  * PROJECT_BUSY_COPYING，事务结束（成败都算）后解除。
  *
- * @module domain/manager/chat/project-manager
+ * @module domain/manager/project/project.manager
  */
 
 import { Random } from "@/api/common/random.js";
@@ -168,12 +168,12 @@ export class ProjectManager {
         }
     }
 
-    /** §5.3 编排收口：项目清单读口（api/service/chat/impl/project.service.ts 的 list 逐字搬入）：单次读，不开事务。 */
+    /** §5.3 编排收口：项目清单读口（api/service/project/impl/project.service.ts 的 list 逐字搬入）：单次读，不开事务。 */
     async list(): Promise<ChatProject[]> {
         return this.repos.get(SqliteProjectRepository).list();
     }
 
-    /** §5.3 编排收口：项目单读 + 已删守卫（api/service/chat/impl/project.service.ts 的 get 逐字搬入）：两次单读，不开事务。 */
+    /** §5.3 编排收口：项目单读 + 已删守卫（api/service/project/impl/project.service.ts 的 get 逐字搬入）：两次单读，不开事务。 */
     async getById(id: string): Promise<Result<ChatProject, AppError>> {
         const projects = this.repos.get(SqliteProjectRepository);
         const project = await projects.findById(id);
@@ -183,7 +183,7 @@ export class ProjectManager {
         return Result.ok(project);
     }
 
-    /** §5.3 编排收口：项目改名（api/service/chat/impl/project.service.ts 的 rename 逐字搬入；
+    /** §5.3 编排收口：项目改名（api/service/project/impl/project.service.ts 的 rename 逐字搬入；
      * 改名是事务外单语句写，不开事务，读实体与写改名两步在本类，trim/非空校验与错误载荷纯规则在 ChatEntity）。 */
     async rename(id: string, name: string): Promise<Result<ChatProject, AppError>> {
         const trimmed = ChatEntity.trim(name, "project name must not be empty");

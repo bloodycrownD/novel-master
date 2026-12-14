@@ -17,6 +17,7 @@ const coreDistSmokeFiles = [
   // di 登记表轮起核心装配面住 registry/index.js（@novel-master/core/registry，
   // 原 api/factory 随工厂目录退役——同 apps/desktop/test/smoke.test.js 口径）。
   'api/service/chat/index.js',
+  'api/service/project/index.js',
   'api/registry/index.js',
   'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
   'api/model/workplace/default-dir-rule.js',

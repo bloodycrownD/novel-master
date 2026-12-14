@@ -87,7 +87,7 @@ import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manage
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
-import { ProjectManager } from "@/internal/domain/manager/chat/project.manager.js";
+import { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
@@ -141,7 +141,7 @@ import { DefaultSmartSortPartsService } from "@/api/service/smart-sort-rule/impl
 import { DefaultPromptAssembleService } from "@/api/service/prompt/impl/prompt-assemble.service.js";
 import { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
-import { DefaultProjectService } from "@/api/service/chat/impl/project.service.js";
+import { DefaultProjectService } from "@/api/service/project/impl/project.service.js";
 import { DefaultSessionRuntimeService } from "@/api/service/chat/impl/session-runtime.service.js";
 import { DefaultMessageRuntimeService } from "@/api/service/chat/impl/message-runtime.service.js";
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";

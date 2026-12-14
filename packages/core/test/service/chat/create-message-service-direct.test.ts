@@ -17,7 +17,7 @@ import {  describe, it, mock  } from "node:test";
 let projectCtorCalls = 0;
 let sessionCtorCalls = 0;
 
-mock.module("../../../src/api/service/chat/impl/project.service.js", {
+mock.module("../../../src/api/service/project/impl/project.service.js", {
     namedExports: {
         DefaultProjectService: class {
             constructor() {

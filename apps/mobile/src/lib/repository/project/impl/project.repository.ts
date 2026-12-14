@@ -1,5 +1,5 @@
 import type {ChatProject} from '@novel-master/core/model/chat';
-import type {ProjectService} from '@novel-master/core/service/chat';
+import type {ProjectService} from '@novel-master/core/service/project';
 import type {AppError, Result} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import type {ProjectPort} from '../port/project.port';

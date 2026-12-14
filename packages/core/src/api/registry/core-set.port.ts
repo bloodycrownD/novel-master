@@ -18,14 +18,14 @@ import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent
 import type { MessageTranscriptEffectsService } from "@/api/service/chat/port/message-transcript-effects.port.js";
 import type { UserVfsTurnService } from "@/api/service/chat/port/user-vfs-turn.port.js";
 import type { MessageRuntimeService, SessionRuntimeService } from "@/api/service/chat/port/runtime-slice.port.js";
-import type { ProjectService } from "@/api/service/chat/port/project.port.js";
+import type { ProjectService } from "@/api/service/project/port/project.port.js";
 import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
 import type { AnnotateDraftService } from "@/api/service/chat/port/annotate-draft.port.js";
 import type { ChatAttachmentScanService } from "@/api/service/chat/port/composer-scan.port.js";
 import type { ChatPresentationService } from "@/api/service/chat/port/presentation.port.js";
 import type { ChatPartsService } from "@/api/service/chat/port/chat-parts.port.js";
 import type { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
-import type { ProjectManager } from "@/internal/domain/manager/chat/project.manager.js";
+import type { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import type { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import type { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";

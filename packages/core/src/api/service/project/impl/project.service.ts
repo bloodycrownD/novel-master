@@ -1,11 +1,11 @@
 /**
  * Default project service（门面）：六个成员全部收进
- * `internal/domain/manager/chat/project-manager.manager`（§5.3）——create / copy / deleteByIds
+ * `internal/domain/manager/project/project.manager`（§5.3）——create / copy / deleteByIds
  * 的事务编排与 list / getById / rename 的单次读写体（含 ChatEntity.rename 骨架）都已逐字搬入
  * 管理器，本服务逐方法一行转调。依赖不走构造参数：编排经登记表取值属性现取（内部行
  * projectManager），服务不碰连接、不造仓储。
  *
- * @module service/chat/impl/project.service
+ * @module api/service/project/impl/project.service
  */
 
 import type { ChatProject } from "@/api/model/chat/project.js";

@@ -21,11 +21,11 @@ import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
 import type {
     MessageRuntimeService,
     MessageTranscriptEffectsService,
-    ProjectService,
     SessionRuntimeService,
     UsageStatsService,
     UserVfsTurnService,
 } from '@novel-master/core/service/chat';
+import type {ProjectService} from '@novel-master/core/service/project';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
 import type {SimpleEventBus} from '@novel-master/core/common';
 import type {ModelRequestService, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
