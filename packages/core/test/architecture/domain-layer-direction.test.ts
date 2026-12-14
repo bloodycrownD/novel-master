@@ -53,6 +53,9 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // Step 7（变更点 4 chat 组）：session 异步复制状态机搬 manager/chat 后，
     // 占位清理链复用 maintenance 的公共五步清（SessionDataPurge）。
     "manager:chat -> manager:maintenance",
+    // 项目管理器从 manager/chat 迁到 manager/project（随建项目/复制建三级目录行、整树拷贝、
+    // live head revision 播种）：原经 manager:chat -> manager:vfs 放行，迁出后按同口径登记。
+    "manager:project -> manager:vfs",
     "manager:tool -> manager:agent",
     "manager:tool -> manager:chat",
     "manager:tool -> manager:skills",

@@ -17,7 +17,7 @@ import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 
 const NOW_MS = 1_700_000_000_000;
 
-/** 装一代登记表（providerTableBackupManager / repos 行经 CoreInternal 取件的基础），连接只是条目占位。 */
+/** 装一代登记表（providerTableBackupManager / repos 行经 CoreContainer 取件的基础），连接只是条目占位。 */
 let genConn: TdbcConnection;
 
 before(async () => {

@@ -33,7 +33,7 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
@@ -68,7 +68,7 @@ export class SessionDataPurge {
 /** 软删数据清理体（原 PurgeDeletedTask 退役：自动触发点全删、不再登记进调度器，改登记内部行 purgeDeletedSoft 供手动清理链与测试显式调）。 */
 export class PurgeDeletedSoft {
     /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
      * 清一遍全部已软删项目与会话，返回删掉的项目数。
@@ -103,7 +103,7 @@ export class PurgeDeletedSoft {
             for (const session of sessions) {
                 handledSessions.add(session.id);
                 const cleared = Outcome.toResult(await this.repos.execute(async (tx) => {
-                    await CoreInternal.get("sessionDataPurge").clear(tx, session.projectId, session.id);
+                    await CoreContainer.get("sessionDataPurge").clear(tx, session.projectId, session.id);
                     // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
                     await tx.get(SqliteSessionRepository).delete(session.id);
                     return { kind: "completed", value: undefined };
@@ -133,7 +133,7 @@ export class PurgeDeletedSoft {
         while (pending.length > 0) {
             for (const session of pending) {
                 const cleared = Outcome.toResult(await this.repos.execute(async (tx) => {
-                    await CoreInternal.get("sessionDataPurge").clear(tx, projectId, session.id);
+                    await CoreContainer.get("sessionDataPurge").clear(tx, projectId, session.id);
                     return { kind: "completed", value: undefined };
                 }));
                 if (!cleared.ok) return Result.err(cleared.error);

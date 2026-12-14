@@ -8,7 +8,7 @@
  * @module domain/manager/maintenance/file-cache-gc
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
@@ -21,7 +21,7 @@ import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-
 export class FileCacheGcTask implements MaintenanceTask {
     readonly id = "file-cache-gc" as const;
 
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     async run(): Promise<{ done: boolean }> {
         await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();

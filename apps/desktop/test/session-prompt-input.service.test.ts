@@ -25,7 +25,7 @@ import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-sin
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 // 组装链单源在核心 SessionPromptInputManager（R7）：desktop 壳 buildAdapter 是
 // 一行转调——本套件直测管理器。对象装配拍板②后管理器零参构造、依赖在类内经
-// 取值属性按代取（CoreInternal），替身改挂同一登记表（见 makeManager 注）。
+// 取值属性按代取（CoreContainer），替身改挂同一登记表（见 makeManager 注）。
 import { SessionPromptInputManager } from "../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js";
 // session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：对象装配后工厂
 // 退役（方案行表「sessionKkv 行改 new SqliteSessionKkv」），按「测试一律直调
@@ -60,7 +60,7 @@ function bodyText(content: unknown): string {
 
 /**
  * 直构核心组装管理器（R7 后壳是一行转调）：对象装配拍板②后管理器零参构造，
- * 依赖在类内经取值属性按代取（CoreInternal）——替身改挂同一登记表（register
+ * 依赖在类内经取值属性按代取（CoreContainer）——替身改挂同一登记表（register
  * 只盖同名、不清行缓存，条目优先于行缓存，引擎 LazyRegistry 语义；真实栈
  * 切片仍取 rt，行为零变化）。`counts` 数各段的调用足迹（语义与旧 runtime
  * 探针一致：listBySession → list，workplace 段第一个句柄 vfs() → workplace，

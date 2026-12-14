@@ -12,7 +12,7 @@
 import { assert } from "@/api/common/assert.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
@@ -29,7 +29,7 @@ import type { SessionFileHead } from "../../model/message-checkpoint/message-che
  */
 export class SessionFiles {
     /** 事务外形态的取件口（内部行 repos 的环境连接，与调用方原直传 entry repo 同一取法）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * 会话 workplace 子树根（capture 扫描谓词与相对路径的绝对化基准）。

@@ -12,7 +12,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { DesktopUiPreferences, PersistentPreferences } from "../port/persistent-preferences.port.js";
 
 export class DefaultPersistentPreferences implements PersistentPreferences {
@@ -23,7 +23,7 @@ export class DefaultPersistentPreferences implements PersistentPreferences {
     };
 
     /** 持久偏好编排管理器（内部行 persistentPreferencesManager；管理器无状态，行间取与原每次现造一致）。 */
-    private get manager() { return CoreInternal.get("persistentPreferencesManager"); }
+    private get manager() { return CoreContainer.get("persistentPreferencesManager"); }
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.manager.getLlmStreamEnabled();

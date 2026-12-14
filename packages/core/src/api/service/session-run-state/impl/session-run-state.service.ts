@@ -17,11 +17,11 @@
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStateService } from "../port/session-run-state.port.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 export class SessionRunStateServiceImpl implements SessionRunStateService {
     /** 持久访问收进管理器内部行 `sessionRunStateManager`（服务层不碰存储守卫：api/service 零仓储触碰），本类按端口面逐方法转调。 */
-    private get manager() { return CoreInternal.get("sessionRunStateManager"); }
+    private get manager() { return CoreContainer.get("sessionRunStateManager"); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
     async upsert(state: SessionRunState): Promise<void> {

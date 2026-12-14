@@ -97,7 +97,7 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
         messages,
         sessionFs: core.get("sessionFs"),
         messageCheckpoint: core.get("messageCheckpoint"),
-        // 内部行（CoreInternalRows）不在 CoreServices 对外取件口的键集里，经夹具内部入口取（与生产 CoreInternal 同一实例同一通道）。
+        // 内部行（CoreContainerRows）不在 CoreServices 对外取件口的键集里，经夹具内部入口取（与生产 CoreContainer 同一实例同一通道）。
         sessionKkv: getInternalRow("sessionKkv"),
         // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，
         // 五个入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系

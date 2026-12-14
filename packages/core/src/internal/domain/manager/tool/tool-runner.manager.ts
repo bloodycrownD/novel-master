@@ -11,7 +11,7 @@ import { Result } from "@/api/common/errors/either.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolPathPolicy } from "../../component/tool/tool-path-policy.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 /** A single tool invocation for parallel dispatch. */
 export interface ToolCall {
@@ -68,7 +68,7 @@ function failedOutcome(error: unknown): ParallelToolOutcome {
  */
 export class ToolRunner<Ctx = unknown> {
     /** 工具登记表管理器（内部行 toolRegistry；按名字从那张唯一的表查实体）。 */
-    private get toolRegistry() { return CoreInternal.get("toolRegistry"); }
+    private get toolRegistry() { return CoreContainer.get("toolRegistry"); }
 
     /**
    * Calls a tool by name with input and context.

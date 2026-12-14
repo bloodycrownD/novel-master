@@ -13,7 +13,7 @@
  * @module api/service/agent/impl/agent-parts.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -23,15 +23,15 @@ import type { AgentRulesService } from "../port/agent-parts.port.js";
 /** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取；本体经内部行 agentRunShared / agentProjectResolver 取，依赖束随拍板②退役）。 */
 export class DefaultAgentRulesService implements AgentRulesService {
     resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
-        return CoreInternal.get("agentRunShared").resolveCurrentId(projectId);
+        return CoreContainer.get("agentRunShared").resolveCurrentId(projectId);
     }
     resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        return CoreInternal.get("agentRunShared").resolveCurrentDefinition(projectId);
+        return CoreContainer.get("agentRunShared").resolveCurrentDefinition(projectId);
     }
     resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
-        return CoreInternal.get("agentRunShared").resolveApplicationModelIdForRun(definition, sessionId);
+        return CoreContainer.get("agentRunShared").resolveApplicationModelIdForRun(definition, sessionId);
     }
     resolveForProject(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
-        return CoreInternal.get("agentProjectResolver").resolve(projectId, sessionId);
+        return CoreContainer.get("agentProjectResolver").resolve(projectId, sessionId);
     }
 }

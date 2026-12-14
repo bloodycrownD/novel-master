@@ -55,7 +55,7 @@ function expandMcpNames(toolNames: Set<string>, snapshot: readonly McpToolSnapsh
 /** BuiltinTools.ensure（内置 12 件，含 mcp 占位）+ registerMcpTools 的公共装配：返回全局表与本回合名单。 */
 const makeTurn = (snapshot: readonly McpToolSnapshot[], manager: McpConnectionManager = stubManager()): { registry: ToolRegistry; turnNames: Set<string> } => {
     // di 测试改道（对象装配方案「测试」节）：registerMcpTools 的 manager 参数退役（生产经
-    // CoreInternal 取 mcp 行的 connectionManager，且通道在调用时现取）——连接管理器假件登记进 mcp 行条目。
+    // CoreContainer 取 mcp 行的 connectionManager，且通道在调用时现取）——连接管理器假件登记进 mcp 行条目。
     CoreServices.register("mcp", { connectionManager: manager } as never);
     const registry = mountToolRegistry();
     BuiltinTools.ensure();

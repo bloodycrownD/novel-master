@@ -17,19 +17,19 @@
  * @module service/prompt/impl/prompt-orchestration
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 
 export class PromptOrchestration {
-    // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
+    // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreContainer 取 ——
 
-    private get sessions() { return CoreInternal.get("sessions"); }
-    private get messages() { return CoreInternal.get("messages"); }
+    private get sessions() { return CoreContainer.get("sessions"); }
+    private get messages() { return CoreContainer.get("messages"); }
     // nm-style: keep-local — 跨域读口改打管理器行（服务层边界守卫④清偿：providerModels 行是服务形态，providerModelManager 行是管理器形态，读口签名一致）。
-    private get providerModelManager(): ProviderModelManager { return CoreInternal.get("providerModelManager"); }
+    private get providerModelManager(): ProviderModelManager { return CoreContainer.get("providerModelManager"); }
     // nm-style: keep-local — 工作区模型指针改打仓储行（同上清偿：state 行是服务形态，persistentState 行是仓储读口，getCurrentModelId 签名一致）。不写显式类型标注：类型经行表推断为仓储读口 PersistentState——service-no-storage ① 禁 api/service 引 internal/domain/repo 类型（type-only 同算），服务层边界守卫①禁跨域互引，仓储读口两侧都放行。
-    private get persistentState() { return CoreInternal.get("persistentState"); }
-    private get promptTokenUsage() { return CoreInternal.get("promptTokenUsage"); }
+    private get persistentState() { return CoreContainer.get("persistentState"); }
+    private get promptTokenUsage() { return CoreContainer.get("promptTokenUsage"); }
 
     /** 行值对外形状与原行体返回值一致（桌面组装根取行只触挂载，不读成员）。 */
     readonly mounted = true as const;
@@ -39,7 +39,7 @@ export class PromptOrchestration {
         // 同代一份）；装配（agentRun 组装、SkillsManager 本体读口、workplaceManager 内部行、
         // 偏好 / repo 窄切片）已收进各类内取值属性（对象装配拍板②）。prompt 行的 R6/R7
         // 编排成员改类内取值属性直取这两行，不再经 mountOrchestration 挂载。
-        const sessionPromptInput = CoreInternal.get("sessionPromptInputManager");
+        const sessionPromptInput = CoreContainer.get("sessionPromptInputManager");
         this.promptTokenUsage.mountSessionDeps({
             // build 闭包到 manager 本体（而非服务壳）：shouldBail 判据要
             // 透传进 build 分段弃权检查点，壳签名只收 scope 装不下。

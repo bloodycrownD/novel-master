@@ -72,7 +72,7 @@ describe("WAL 文件库上的备份导出", () => {
             ]);
 
             // 对象装配拍板②：DatabaseBackupExport 对象字面量补成类登记内部行
-            // databaseBackupExport，conn 经 CoreInternal 取当代条目（freshCore 装入），
+            // databaseBackupExport，conn 经 CoreContainer 取当代条目（freshCore 装入），
             // toPath 实例方法不再吃 conn。
             freshCore(conn);
             const outcome = await getInternalRow("databaseBackupExport").toPath(destPath, { getConnection: async () => conn, checkpointDatabase: checkpointTruncate, resolveDbPath: () => dbPath, copyFile });

@@ -27,7 +27,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { assert } from "@/api/common/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
@@ -75,7 +75,7 @@ export class ManualCompactionManager {
     readonly registry = new AbortRegistry();
 
     /** `getHideStartDepth` 经 compactionConditions 行进核心（R21）。 */
-    private get conditions(): ManualCompactionDepthReader { return CoreInternal.get("compactionConditions"); }
+    private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditions"); }
 
     /** 取消在途的手动压缩（kind `compaction`）：对未登记 sessionId 静默 no-op。 */
     cancelManualCompaction(sessionId: string): void {
@@ -122,7 +122,7 @@ export class ManualCompactionManager {
             // 大读之后的 hide 前检查点共用同一 scope（desktop compaction.ts:93）。
             const hooks: LongTaskHooks = {checkpoint: () => abortScope.checkpoint()};
             // ops 取内部行 compactionOps（构造参数整改：CompactionOps 登记成行，零参托管）。
-            const ops = CoreInternal.get("compactionOps");
+            const ops = CoreContainer.get("compactionOps");
             const result = await ops.run({sessionId, hideStartDepth: hiddenDepth.value, trigger: "manual", hooks});
             // hooks 命中时本体返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
             assert(result.cancelled !== true || abortScope.reason != null, "压缩本体报 cancelled 时 scope 必有 reason");

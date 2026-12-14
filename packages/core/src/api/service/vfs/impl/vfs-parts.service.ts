@@ -20,12 +20,12 @@ import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-ent
 import type { VfsEntryNameValidation } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import { VfsErrorForUser } from "@/internal/domain/component/vfs/format-vfs-error-for-user.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsPartsService } from "../port/vfs-parts.port.js";
 
 export class DefaultVfsPartsService implements VfsPartsService {
     /** 单树 VFS 现造函数（登记表 `vfs` 行；行值即两端原 `rt.vfs()` 的同源）。 */
-    private get vfs() { return CoreInternal.get("vfs"); }
+    private get vfs() { return CoreContainer.get("vfs"); }
 
     // nm-style: keep-public — R4 跨层唯一入口：UserVfsSaveBaseline 住 core internal，生产调用方在 desktop IPC 与 mobile user-vfs-turn 仓储经出口单例消费，薄门面保留。
     async readUserVfsSaveBaseline(path: string) {

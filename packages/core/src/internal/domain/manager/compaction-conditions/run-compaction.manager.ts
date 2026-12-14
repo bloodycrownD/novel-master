@@ -33,7 +33,7 @@
 import { DepthSlice } from "@/internal/domain/component/depth/depth-slice.js";
 import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
@@ -111,10 +111,10 @@ function cancelledResult(hooks?: LongTaskHooks): RunCompactionResult | null {
  * 与手动压缩编排各自现造本类（无状态，行为不变）。
  */
 export class CompactionOps {
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 压缩消费的消息读删窄切片：messages 行的运行时段读口（MessageRuntimeService 结构满足本切片）。 */
-    private get messages(): RunCompactionMessages { return CoreInternal.get("messages"); }
+    private get messages(): RunCompactionMessages { return CoreContainer.get("messages"); }
 
     /**
    * 执行一次压缩：hide-message → 失效 prompt token cache →（仅 `trigger:"manual"`）

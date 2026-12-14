@@ -26,7 +26,7 @@ import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { LogFactory } from "@/api/common/log/index.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { ProviderBackupTableName, ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import { SqliteBackupHeader } from "@/internal/infra/db-backup/sqlite-backup-header.js";
@@ -131,7 +131,7 @@ export class ImportDatabaseBackup {
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
         const liveConn = await deps.getLiveConnection();
-        const providerSnapshot = await CoreInternal.get("providerTableBackupManager").dump(liveConn);
+        const providerSnapshot = await CoreContainer.get("providerTableBackupManager").dump(liveConn);
 
         const dbExists = await deps.exists(dbPath);
         let bakCreated = false;
@@ -160,7 +160,7 @@ export class ImportDatabaseBackup {
                     // （DB_BACKUP_REPLACE_INCOMPLETE 链路），本层为事务前置的校验门（error-matrix-final W4 定性）。
                     throw validation.error;
                 }
-                await CoreInternal.get("providerTableBackupManager").restore(restoreConn, providerSnapshot);
+                await CoreContainer.get("providerTableBackupManager").restore(restoreConn, providerSnapshot);
             } finally {
                 await restoreConn.close();
             }

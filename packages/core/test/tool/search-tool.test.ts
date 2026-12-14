@@ -18,7 +18,7 @@ import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.j
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { KkvService } from "../../src/api/common/kkv.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
-import { bindCoreInternal } from "../../src/api/registry/core-internal.js";
+import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
@@ -50,10 +50,10 @@ function fakeStores(): { secretStore: SecretStore } {
     // manager 经取值属性取 kkv / toolRegistry 登记行（对象装配拍板②）。本文件消费 kkv 行
     // （假件）与 toolRegistry 行（makeRunner 经 mountToolRegistry 挂进 CoreServices 的一代，
     // ensure 补注册与 ToolRunner 整表准入都读它）：toolRegistry 行经 getInternalRow 直读
-    // CoreServices 转发（不绕回本守卫），其余行误取即抛。经 bindCoreInternal 挂最小取件
+    // CoreServices 转发（不绕回本守卫），其余行误取即抛。经 bindCoreContainer 挂最小取件
     // 引擎（CoreServices 全表装配走打包别名解析，本环境 node:test 直连不可达——
     // package-exports-t0 / rename-mcp-server 同款环境性失败）。
-    bindCoreInternal({
+    bindCoreContainer({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
             if (name === "kkv") return kkv as CoreSet["kkv"];
             if (name === "toolRegistry") return getInternalRow("toolRegistry");

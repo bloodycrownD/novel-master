@@ -8,7 +8,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-saved-model.repository.js";
 
 /**
@@ -18,7 +18,7 @@ import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-save
  * 单例语义一致。
  */
 export class SavedModelUuid {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
 
     /**

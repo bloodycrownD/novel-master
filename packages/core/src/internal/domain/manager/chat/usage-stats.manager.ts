@@ -18,7 +18,7 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteUsageStatsRepository } from "@/internal/domain/repo/usage-stats/impl/sqlite-usage-stats.repository.js";
 import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repo/usage-stats/port/usage-stats.port.js";
 import type {
@@ -65,7 +65,7 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 
 /** Usage stats 聚合器：8 类统计读口的聚合与缓存编排。 */
 export class UsageStatsAggregator {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
     private readonly registry = new AbortRegistry();

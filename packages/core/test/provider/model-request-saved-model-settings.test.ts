@@ -32,7 +32,7 @@ novelMasterTestFixture();
 
 // modelRequests 行体在 dist 模块图里消费 Registry（模块级单例不进登记表），经
 // core.get 取行会拿不到本文件注册进 src Registry 的 mock adapter（跨模块实例）。
-// 服务改为 src 世界直接构造：依赖经 CoreInternal 行间取与行体同语义，mock 生效。
+// 服务改为 src 世界直接构造：依赖经 CoreContainer 行间取与行体同语义，mock 生效。
 const makeModelRequests = () => new DefaultModelRequestService();
 
 describe("ModelRequestService saved model sampling", () => {

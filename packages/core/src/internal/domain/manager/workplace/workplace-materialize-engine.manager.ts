@@ -6,7 +6,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { WorkplaceDisplay } from "../../component/workplace/workplace-display.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
@@ -20,7 +20,7 @@ export const WorkplaceMaterializeEngine = {
     async materializeBlockFromView(view: WorkplaceRuleView, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
         // 对象装配拍板②：读取用仓储经事务入口 repos 行取件（无状态 helper 对象，取值收在
         // 方法体内；调用点在事务外——物化读的是提交后的当前 VFS 正文）。
-        const vfs = CoreInternal.get("repos").get(SqliteVfsEntryRepository);
+        const vfs = CoreContainer.get("repos").get(SqliteVfsEntryRepository);
         const blocks: string[] = [];
         for (const row of view.rows) {
             if (row.kind !== "file") {

@@ -14,14 +14,14 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MessageRuntimeService } from "../port/runtime-slice.port.js";
 
 /**
  * run 时段消息读口门面：MessageService 端口面 ∪ 管理器独有读法。
  */
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
-    private get manager() { return CoreInternal.get("messageManager"); }
+    private get manager() { return CoreContainer.get("messageManager"); }
 
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
         return this.manager.listBySession(sessionId, options, hooks);

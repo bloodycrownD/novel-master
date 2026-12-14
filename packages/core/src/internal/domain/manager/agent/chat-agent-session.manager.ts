@@ -13,7 +13,7 @@ import { assert } from "@/api/common/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/in-memory-agent-session.js";
 
@@ -70,7 +70,7 @@ interface ChatAgentSessionAppendOptions {
  */
 export class ChatAgentSession {
     /** 本类消费的消息服务窄切片（messages 行，当代实例一代一套）。 */
-    private get messages(): ChatAgentSessionMessages { return CoreInternal.get("messages"); }
+    private get messages(): ChatAgentSessionMessages { return CoreContainer.get("messages"); }
 
     constructor(readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 

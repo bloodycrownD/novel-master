@@ -7,7 +7,7 @@
  * @module domain/manager/provider/provider.manager
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { Random } from "@/api/common/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -34,10 +34,10 @@ function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<st
  *（均无内存状态，与原 providerBundle 行的每代装配一致），secretStore 行在用的时候才取。
  */
 export class ProviderManager {
-    private get repos() { return CoreInternal.get("repos"); }
-    private get secretStore() { return CoreInternal.get("secretStore"); }
+    private get repos() { return CoreContainer.get("repos"); }
+    private get secretStore() { return CoreContainer.get("secretStore"); }
     /** kkv 建议仓储——原 suggestions() 现造收进内部行 kkvModelSuggestionRepository（拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；仓储无内存状态，行缓存一代一份与原每次现造语义一致。 */
-    private get kkvModelSuggestionRepository() { return CoreInternal.get("kkvModelSuggestionRepository"); }
+    private get kkvModelSuggestionRepository() { return CoreContainer.get("kkvModelSuggestionRepository"); }
 
     async list(): Promise<Result<ProviderListItem[], AppError>> {
         // 已知失败走返回值（六期门⑦）：storage 失败收 Result.err，决定权交给上层。
@@ -84,7 +84,7 @@ export class ProviderManager {
 
         // S-1：secretStore.set → providers.insert 这条跨资源写链走 CoordinatedWrite。
         // 中间步骤失败时逆序补偿：先删 provider 行，再删 secret，避免留半套凭据。
-        const write = CoreInternal.get("coordinatedWrite")();
+        const write = CoreContainer.get("coordinatedWrite")();
         if (input.apiKey) {
             const ref = secretRef!;
             write.register({
@@ -160,7 +160,7 @@ export class ProviderManager {
 
         // S-1：secretStore 写 → providers.update 走 CoordinatedWrite。
         // secret 回滚靠上面捕获的原始明文；providers 回滚靠 update 回原始行。
-        const write = CoreInternal.get("coordinatedWrite")();
+        const write = CoreContainer.get("coordinatedWrite")();
         if (secretOp !== "noop") {
             write.register({
                 name: "write-secret",
@@ -235,7 +235,7 @@ export class ProviderManager {
         // ⚠️⚠️ 改动任一调用方（新增第三个端、或调整上述顺序）**必须**同步复核另外
         // 两端，否则软指针悬空会静默复发。
 
-        const write = CoreInternal.get("coordinatedWrite")();
+        const write = CoreContainer.get("coordinatedWrite")();
         write.register({
             name: "delete-suggestions",
             execute: async () => {

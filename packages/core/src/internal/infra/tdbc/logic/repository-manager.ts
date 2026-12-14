@@ -1,7 +1,7 @@
 /**
  * 事务入口（项目删除方案 §1「事务入口：RepositoryManager」，按对象装配拍板②改成类无依赖
  * 构造参数：连接经取值属性在用的时候才取）。全应用一个实例（登记表内部行 `repos`），连接
- * 只有它认识：管理器经 `CoreInternal.get("repos")` 拿到它，开事务用 execute，事务外取仓储
+ * 只有它认识：管理器经 `CoreContainer.get("repos")` 拿到它，开事务用 execute，事务外取仓储
  * 用 get。事务回调里只许用回调给的 tx 取件（`tx.get`）——用外面的 get 会拿绑外连接的仓储
  * 再开一层事务，死锁；`TxRepositories` 只有 get，回调里再写 execute 在类型上写不出来。
  *
@@ -9,7 +9,7 @@
  */
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { ConnectionRepositories, RepositoryConstructor, RepositoryManagerPort, RepositoryRestArgs, TxRepositories } from "../ports/repository-manager.port.js";
@@ -25,7 +25,7 @@ class TxRollbackSignal<T> extends Error {
 export class RepositoryManager implements RepositoryManagerPort {
     /** 连接只在用的时候才取（对象装配拍板②）：install 换代换了 conn 条目，下一次取值拿到的就是新连接。 */
     private get conn(): TdbcConnection {
-        return CoreInternal.get("conn");
+        return CoreContainer.get("conn");
     }
 
     /** 事务外那套取件口，连同造它时用的连接：get 发现当前连接不是它就整批重造（换代后旧仓储作废）。 */

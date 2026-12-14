@@ -9,7 +9,7 @@
  * ② `new 某某仓储(` ——仓储类（internal/domain/repo 树里全部 `export class` 类名）不许在管理器里
  *    现造：事务内用回调给的 `tx.get(某仓储类)`，事务外用 `this.repos.get(某仓储类)`
  *    （事务回调里用 this.repos.get 会死锁，只许用回调给的 tx）；
- * ③ `CoreInternal.get("conn")` ——连接是条目行，管理器一律不取。
+ * ③ `CoreContainer.get("conn")` ——连接是条目行，管理器一律不取。
  * 仓储类自己内部开事务、启动装配件、infra 不在此列（都不在本守卫的扫描树内）。
  *
  * 无账本：命中即红。事务入口迁移六片与守卫并行改造中，存量违规由收口修复者清偿
@@ -95,7 +95,7 @@ function collectConnectionViolations(rootDir: string): { violations: Violation[]
             if (line.includes(".transaction(")) violations.push({ rel, line: no, pattern: ".transaction(" });
             const newRepo = repoNewRe?.exec(line);
             if (newRepo != null) violations.push({ rel, line: no, pattern: `new ${newRepo[1]}(` });
-            if (/CoreInternal\.get\(\s*["']conn["']\s*\)/.test(line)) violations.push({ rel, line: no, pattern: "CoreInternal.get(\"conn\")" });
+            if (/CoreContainer\.get\(\s*["']conn["']\s*\)/.test(line)) violations.push({ rel, line: no, pattern: "CoreContainer.get(\"conn\")" });
         }
     }
     return { violations };
@@ -112,7 +112,7 @@ function fixtureRoot(files: Record<string, string>): string {
 }
 
 describe("管理器不碰连接守卫（事务入口统一经内部行 repos）", () => {
-    it("manager 树零直连（.transaction( / new 仓储( / CoreInternal.get(\"conn\") 命中即红）", () => {
+    it("manager 树零直连（.transaction( / new 仓储( / CoreContainer.get(\"conn\") 命中即红）", () => {
         const { violations } = collectConnectionViolations(SRC_ROOT);
         const report = violations.map((v) => `${v.rel}:${v.line} ${v.pattern}`).join("\n");
         assert.equal(
@@ -131,7 +131,7 @@ describe("管理器不碰连接守卫（事务入口统一经内部行 repos）"
                 "/* 迁移注释：这里曾经 .transaction( 直连，不许再出现 */",
                 "export class GManager {",
                 "    open(): void {",
-                "        const c = CoreInternal.get(\"conn\");",
+                "        const c = CoreContainer.get(\"conn\");",
                 "        this.conn.transaction(tx => { void tx; });",
                 "        const repo = new ThingRepository(c);",
                 "    }",
@@ -141,7 +141,7 @@ describe("管理器不碰连接守卫（事务入口统一经内部行 repos）"
             "internal/domain/manager/h/h.manager.ts": [
                 "import type { ThingRepository } from \"../../repo/x/impl/thing.repository.js\";",
                 "export class HManager {",
-                "    private get repos() { return CoreInternal.get(\"repos\"); }",
+                "    private get repos() { return CoreContainer.get(\"repos\"); }",
                 "    run(): void {",
                 "        this.repos.execute(async tx => { const repo = tx.get(ThingRepository); void repo; });",
                 "        const store = new Set<string>();",
@@ -155,7 +155,7 @@ describe("管理器不碰连接守卫（事务入口统一经内部行 repos）"
             assert.deepEqual(
                 violations.map((v) => `${v.rel}:${v.line} ${v.pattern}`).sort(),
                 [
-                    "internal/domain/manager/g/g.manager.ts:4 CoreInternal.get(\"conn\")",
+                    "internal/domain/manager/g/g.manager.ts:4 CoreContainer.get(\"conn\")",
                     "internal/domain/manager/g/g.manager.ts:5 .transaction(",
                     "internal/domain/manager/g/g.manager.ts:6 new ThingRepository(",
                 ],

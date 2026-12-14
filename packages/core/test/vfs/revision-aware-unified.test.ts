@@ -35,7 +35,7 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: RevisionAwareVfsM
     }
     const entryRepo = new SqliteVfsEntryRepository(conn);
     const revisionRepo = new SqliteVfsRevisionRepository(conn);
-    // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreInternal 取件——装一代把 conn 绑进登记表。
+    // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreContainer 取件——装一代把 conn 绑进登记表。
     freshCore(conn);
     // 构造零参（inner 经取值属性取内部行 vfsManager）；版本行 source 是 write / delete
     // 的方法参数（缺省 user），不再随实例装配定。

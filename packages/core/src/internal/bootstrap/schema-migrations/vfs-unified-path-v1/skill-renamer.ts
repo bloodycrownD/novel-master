@@ -29,7 +29,7 @@ import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import type { MigrationStats } from "./migration-stats.js";
@@ -129,7 +129,7 @@ export const SkillRenamer = {
             // content_hash（统一写入口自洽，head 有 revision 行）。
             const doc = rewrittenDocs.get(dir.oldPath);
             if (doc == null) continue;
-            const written = await CoreInternal.get("writeWithRevision").writeInTransaction(txRepos, { path: `${newRoot}/SKILL.md`, content: doc, source: "system" });
+            const written = await CoreContainer.get("writeWithRevision").writeInTransaction(txRepos, { path: `${newRoot}/SKILL.md`, content: doc, source: "system" });
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；写入口失败解包成 throw 是回滚契约。
             if (!written.ok) throw written.error;
             stats.skillVersionsAdded += 1;

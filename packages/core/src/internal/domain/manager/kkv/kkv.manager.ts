@@ -7,14 +7,14 @@
  * @module domain/manager/kkv/kkv.manager
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
 
 /** KKV 存储访问（事务外取仓储统一经内部行 repos）。 */
 export class KkvManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     listKeys(module: string): Promise<string[]> {
         return this.repos.get(SqliteKkvRepository).listKeys(module);

@@ -3,7 +3,7 @@
  * 只许取件」（负责人中途追加）、§守卫，2026-12-12）。
  *
  * 依赖在类内部、用的时候才取：每个依赖是一个取值属性，方法体必须正好是一行取件——
- *   return CoreInternal.get("行名");
+ *   return CoreContainer.get("行名");
  * 里面不许 new、不许调别的函数、不许拼参数、不许多语句。本守卫扫核心包两棵生产代码树：
  * api/service 与 internal/domain/manager（对象字面量上的 get 同口径——取值属性就是取值属性）；
  * 手机端 lib 三层的同款规则归手机端守卫管，不在本文件。
@@ -11,7 +11,7 @@
  * 无账本：命中即红。「取值属性只许取件」四片与守卫并行改造中，存量违规由收口修复者清偿
  * （计算逻辑搬私有方法，取值属性只留取件）。
  * 夹具用例往临时目录写源码跑同一套收集器，证明取件形态放行，计算体、new 体、多语句体、
- * 非字面量行名、非 CoreInternal 接收者、空体各被抓到。
+ * 非字面量行名、非 CoreContainer 接收者、空体各被抓到。
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -48,7 +48,7 @@ function relPosix(rootDir: string, file: string): string {
 }
 
 /** 取件形态判定：返回 null 即取件，否则给违规原因。合法形态（driver-system 一轮扩两种）：
- * ① `CoreInternal.get("行名")`（原形态）；② 驱动登记表零参直取 `Registry.get()` / `Registry.resolve()`
+ * ① `CoreContainer.get("行名")`（原形态）；② 驱动登记表零参直取 `Registry.get()` / `Registry.resolve()`
  * （A.1/A.6：驱动登记表是导出常量，不进服务登记表，取件经登记表常量）；③ 网络传输未登记时的
  * 全局 fetch 兜底定式 `Registry.get()?.fetch ?? globalThis.fetch`（A.1 拍板：没登记用运行环境
  * 自带的全局 fetch，兜底写在取件里、不做任何计算）。 */
@@ -65,7 +65,7 @@ function pickupWhy(expr: ts.Expression): string | null {
             return null;
         }
         if (method !== "get") return "方法体在调别的函数";
-        if (!ts.isIdentifier(recv) || recv.text !== "CoreInternal") return "接收者不是 CoreInternal";
+        if (!ts.isIdentifier(recv) || recv.text !== "CoreContainer") return "接收者不是 CoreContainer";
         if (expr.arguments.length !== 1) return "取件参数不是单个行名";
         if (!ts.isStringLiteralLike(expr.arguments[0])) return "行名不是字符串字面量";
         return null;
@@ -87,7 +87,7 @@ function pickupWhy(expr: ts.Expression): string | null {
         if (leftOk && rightOk) return null;
         return "方法体不是登记表取件加全局 fetch 兜底的定式";
     }
-    return "方法体不是一行 return CoreInternal.get(\"行名\")";
+    return "方法体不是一行 return CoreContainer.get(\"行名\")";
 }
 
 function isPickupBody(getter: ts.GetAccessorDeclaration): boolean {
@@ -152,14 +152,14 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
             violations.length,
             0,
             `取值属性方法体不是一行取件：\n${report}\n` +
-                "——拍板「取值属性只许取件」：方法体必须正好是一行取件（return CoreInternal.get(\"行名\")，或驱动登记表零参直取 Registry.get()/resolve()，或网络传输的全局 fetch 兜底定式），不许 new、不许调别的函数、不许拼参数；计算逻辑搬私有方法，取值属性只留取件",
+                "——拍板「取值属性只许取件」：方法体必须正好是一行取件（return CoreContainer.get(\"行名\")，或驱动登记表零参直取 Registry.get()/resolve()，或网络传输的全局 fetch 兜底定式），不许 new、不许调别的函数、不许拼参数；计算逻辑搬私有方法，取值属性只留取件",
         );
     });
 
-    it("守卫有牙（夹具）：取件形态（CoreInternal 与驱动登记表两种）放行，计算体、new 体、调函数体、多语句体、非字面量行名、非取件接收者、拼参数的登记表取件、空体被抓", () => {
+    it("守卫有牙（夹具）：取件形态（CoreContainer 与驱动登记表两种）放行，计算体、new 体、调函数体、多语句体、非字面量行名、非取件接收者、拼参数的登记表取件、空体被抓", () => {
         const root = fixtureRoot({
             "api/service/alpha/impl/a.service.ts": [
-                "const CoreInternal = { get(name: string): unknown { return undefined; } };",
+                "const CoreContainer = { get(name: string): unknown { return undefined; } };",
                 "const Services = { get(name: string): unknown { return undefined; } };",
                 "const TransportRegistry = { get: () => undefined };",
                 "const ObjectStorageRegistry = { resolve: () => undefined };",
@@ -167,14 +167,14 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
                 "export class AService {",
                 "    private rowName(): string { return \"kkv\"; }",
                 "    private make(): number { return 1; }",
-                "    private get conn() { return CoreInternal.get(\"conn\"); }",
+                "    private get conn() { return CoreContainer.get(\"conn\"); }",
                 "    private get transportFetch() { return TransportRegistry.get()?.fetch ?? globalThis.fetch; }",
                 "    private get storage() { return ObjectStorageRegistry.resolve(); }",
                 "    private get computed() { return this.conn == null ? 0 : 1; }",
                 "    private get made() { return new Set<string>(); }",
                 "    private get delegated() { return this.make(); }",
-                "    private get two() { const v = CoreInternal.get(\"kkv\"); return v; }",
-                "    private get dynamic() { return CoreInternal.get(this.rowName()); }",
+                "    private get two() { const v = CoreContainer.get(\"kkv\"); return v; }",
+                "    private get dynamic() { return CoreContainer.get(this.rowName()); }",
                 "    private get otherPort() { return Services.get(\"kkv\"); }",
                 "    private get storageArg() { return ObjectStorageRegistry.resolve(this.make()); }",
                 "    private get listed() { return TdbcRegistry.list(); }",
@@ -182,10 +182,10 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
                 "}",
             ].join("\n"),
             "internal/domain/manager/gamma/gamma.manager.ts": [
-                "const CoreInternal = { get(name: string): unknown { return undefined; } };",
+                "const CoreContainer = { get(name: string): unknown { return undefined; } };",
                 "export const GammaManager = {",
-                "    get repos() { return CoreInternal.get(\"repos\"); },",
-                "    get broken() { return CoreInternal.get(\"repos\") != null; },",
+                "    get repos() { return CoreContainer.get(\"repos\"); },",
+                "    get broken() { return CoreContainer.get(\"repos\") != null; },",
                 "};",
             ].join("\n"),
         });
@@ -194,16 +194,16 @@ describe("取值属性只许取件守卫（核心包 api/service 与 internal/do
             assert.deepEqual(
                 violations.map((v) => `${v.rel} get ${v.name}（${v.why}）`).sort(),
                 [
-                    "api/service/alpha/impl/a.service.ts get computed（方法体不是一行 return CoreInternal.get(\"行名\")）",
+                    "api/service/alpha/impl/a.service.ts get computed（方法体不是一行 return CoreContainer.get(\"行名\")）",
                     "api/service/alpha/impl/a.service.ts get delegated（方法体在调别的函数）",
                     "api/service/alpha/impl/a.service.ts get dynamic（行名不是字符串字面量）",
                     "api/service/alpha/impl/a.service.ts get empty（方法体 0 条语句）",
                     "api/service/alpha/impl/a.service.ts get listed（方法体在调别的函数）",
                     "api/service/alpha/impl/a.service.ts get made（方法体在 new）",
-                    "api/service/alpha/impl/a.service.ts get otherPort（接收者不是 CoreInternal）",
+                    "api/service/alpha/impl/a.service.ts get otherPort（接收者不是 CoreContainer）",
                     "api/service/alpha/impl/a.service.ts get storageArg（登记表取件不许拼参数）",
                     "api/service/alpha/impl/a.service.ts get two（方法体 2 条语句）",
-                    "internal/domain/manager/gamma/gamma.manager.ts get broken（方法体不是一行 return CoreInternal.get(\"行名\")）",
+                    "internal/domain/manager/gamma/gamma.manager.ts get broken（方法体不是一行 return CoreContainer.get(\"行名\")）",
                 ],
                 "取件形态（conn、repos、transportFetch、storage）放行；非取件形态各能被抓出，对象字面量的 get 同口径",
             );

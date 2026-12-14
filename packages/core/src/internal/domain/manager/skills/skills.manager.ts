@@ -15,7 +15,7 @@
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
@@ -108,10 +108,10 @@ type WriteSkillResult = Promise<Result<{ version: number }, AppError>>;
  */
 export class SkillsManager {
     /** 事务入口（红线「管理器不碰连接」）：开事务经 execute（回调返回 Outcome、不许 throw），事务外取仓储经 get；单树 VFS 经 vfs 函数行现造（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 单树 VFS（vfs 行缓存的是造实例的函数，本类取函数、调用点现造——行语义同 vfsIo）。 */
-    private get vfs() { return CoreInternal.get("vfs"); }
+    private get vfs() { return CoreContainer.get("vfs"); }
 
     /** 技能注册表仓储（经 repos 行按类取，事务外取件；同 SmartSortRuleManager.rules 先例收私有方法）。 */
     private register(): SkillRegisterRepository {
@@ -389,7 +389,7 @@ export class SkillsManager {
         const removed = Outcome.toResult(await this.repos.execute(async (tx) => {
             // 整目录删 entry（内部行 vfsTreeCopy 的事务内形态，仓储在体内经取件口取）；
             // 旧版本行是技能文件的文件历史，回收统一交 version-cleanup。
-            await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, prefix);
+            await CoreContainer.get("vfsTreeCopy").deletePrefixInTransaction(tx, prefix);
 
             // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
             // 否则会留下指向不存在技能的孤儿行。
@@ -599,7 +599,7 @@ export class SkillsManager {
             // 每层都是真实目录行，搬移前把目标父链落成目录行（ensure 只补父链、
             // 不含技能目录自身——目录行由 renamePrefix 改写源目录行而来，先建
             // 会在下一步撞 vfs_entry.path UNIQUE）
-            const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, toPrefix);
+            const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, toPrefix);
             if (!ensured.ok) return { kind: "failed", error: ensured.error };
             // 事务内单树 vfs：经 vfs 函数行现造零参实例（构造不再收仓储——事务回调里
             // 只许用回调给的 tx）；目录迁移走事务内形态 renamePrefixInTransaction
@@ -710,7 +710,7 @@ export class SkillsManager {
         if (!root.ok) return Result.err(root.error);
         const dirPath = Path.join(root.value, p.name);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const imported = await CoreInternal.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
+        const imported = await CoreContainer.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
         if (!imported.ok) return Result.err(imported.error);
         const rewriteValues = {
             ...(preview.name !== p.name ? {name: p.name} : {}),

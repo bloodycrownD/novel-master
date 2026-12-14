@@ -13,7 +13,7 @@ import { Random } from "@/api/common/random.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
@@ -38,18 +38,18 @@ function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Resu
  * Session manager; `create` copies project template into session VFS.
  */
 export class DefaultSessionManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
-    private get state() { return CoreInternal.get("state"); }
+    private get state() { return CoreContainer.get("state"); }
 
     /** agentId 缺失时回落 registry 第一个 agent（general 首位，按项目合并两层；缺省仅全局层）。 */
-    private get agentRegistry() { return CoreInternal.get("agentRegistry"); }
+    private get agentRegistry() { return CoreContainer.get("agentRegistry"); }
 
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 异步复制状态机（内部行 sessionCopyOps：单飞槽一代一套）。 */
-    private get sessionCopyOps(): SessionCopyOps { return CoreInternal.get("sessionCopyOps"); }
+    private get sessionCopyOps(): SessionCopyOps { return CoreContainer.get("sessionCopyOps"); }
 
     async listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
         return Result.ok(await this.repos.get(SqliteSessionRepository).listByProject(projectId));
@@ -118,7 +118,7 @@ export class DefaultSessionManager {
                 copySourceSeq: null,
             };
             await sessions.insert(session);
-            await CoreInternal.get("sessionWorkspaceInit").initialize(tx, projectId, session.id, {
+            await CoreContainer.get("sessionWorkspaceInit").initialize(tx, projectId, session.id, {
                 clearCheckpoints: false,
             });
             await sessions.setSessionAgentConfig(session.id, configJson, now);
@@ -237,12 +237,12 @@ export class DefaultSessionManager {
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return CoreInternal.get("templatePullService").pullSessionTemplate(sessionId);
+        return CoreContainer.get("templatePullService").pullSessionTemplate(sessionId);
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return CoreInternal.get("templatePullService").pushSessionTemplate(sessionId);
+        return CoreContainer.get("templatePullService").pushSessionTemplate(sessionId);
     }
 
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
@@ -330,7 +330,7 @@ export class DefaultSessionManager {
         // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（nextSeq - 1，空会话为 0）。
         // 事务外读：仓储经 repos 绑根连接（不是 tx）——在事务回调里用外层 conn
         // 会撞驱动层 AsyncMutex 不可重入，那是死锁不是报错。
-        const boundarySeq = (await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).nextSeq(src.id)) - 1;
+        const boundarySeq = (await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).nextSeq(src.id)) - 1;
         const copyTitle = src.title == null ? null : NumberedTitle.next((await this.repos.get(SqliteSessionRepository).listByProject(src.projectId)).map((session) => session.title), src.title);
         const now = Date.now();
         const placeholder: ChatSession = {

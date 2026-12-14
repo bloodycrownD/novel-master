@@ -27,7 +27,7 @@ import { GlobMatch } from "@/internal/domain/component/vfs/glob-match.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsListPortOptions } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import { VfsGrep } from "@/internal/domain/component/vfs/vfs-grep.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
@@ -125,7 +125,7 @@ export interface VfsPort {
  */
 export class VfsManager implements VfsPort {
     /** 事务外取件口（红线「管理器不碰连接」）：仓储一律经内部行 repos 取，不存字段、不自开事务。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     async list(dir: string, options?: VfsListPortOptions): Promise<Result<VfsListEntry[], AppError>> {
         const repo = this.repos.get(SqliteVfsEntryRepository);
@@ -247,7 +247,7 @@ export class VfsManager implements VfsPort {
             // 只拦「创建」：存量条目（含 zip 导入的历史名）内容更新不重新审判名字
             const nameCheck = EntryNameValidator.assertValid(normalized);
             if (!nameCheck.ok) return Result.err(nameCheck.error);
-            const parentCheck = await CoreInternal.get("parentDirs").ensure(normalized);
+            const parentCheck = await CoreContainer.get("parentDirs").ensure(normalized);
             if (!parentCheck.ok) return Result.err(parentCheck.error);
             return repo.insert(normalized, content);
         }

@@ -14,7 +14,7 @@ import type { ProviderRepository } from "../../src/internal/domain/repo/provider
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** di 测试改道（对象装配方案「测试」节）：ProviderApiKey / ProviderManager 的依赖改类内取值属性经
- * CoreInternal 取——本用例无库，conn 用空壳占位（本测试路径不消费连接条目）；secretStore 假件
+ * CoreContainer 取——本用例无库，conn 用空壳占位（本测试路径不消费连接条目）；secretStore 假件
  * 经 register 进条目，provider 仓储假件经假 repos 行拦截 SqliteProviderRepository、其余转投真 repos。 */
 function wireCore(secrets: SecretStore, providers: ProviderRepository): void {
     freshCore({} as TdbcConnection);

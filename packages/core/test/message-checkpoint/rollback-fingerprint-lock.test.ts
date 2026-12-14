@@ -61,7 +61,7 @@ function gapInjectingConn(
     onGap: (attempt: number) => Promise<void>
 ): { readonly conn: TdbcConnection; readonly attempts: () => number } {
     let attempts = 0;
-    // 对象装配后夹具服务（db.writeWorkplaceFile / messages 等）经 CoreInternal 取
+    // 对象装配后夹具服务（db.writeWorkplaceFile / messages 等）经 CoreContainer 取
     // **当代连接**——本文件把当代连接换成这个包装层后，onGap 里的副作用会重新
     // 进到包装层 transaction。间隙副作用是「并发写者自己的事务」，必须直达真实
     // 连接（inner），不计数、不再触发 onGap，否则 R3 这类每次都写的注入会自递归爆栈。

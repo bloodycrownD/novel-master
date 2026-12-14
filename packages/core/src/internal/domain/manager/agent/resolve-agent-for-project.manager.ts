@@ -11,7 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { type AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 
 /**
@@ -30,10 +30,10 @@ export type ResolvedAgentForProject = {
  */
 export class AgentProjectResolver {
     /** 会话级智能体配置读口切片（sessions 行）。 */
-    private get sessions(): Pick<AgentRunDeps, "sessions">["sessions"] { return CoreInternal.get("sessions"); }
+    private get sessions(): Pick<AgentRunDeps, "sessions">["sessions"] { return CoreContainer.get("sessions"); }
 
     /** 两层清单窄切片（agentRegistry 行：get 按项目层优先回落全局）。 */
-    private get agentRegistry(): Pick<AgentRunDeps, "agentRegistry">["agentRegistry"] { return CoreInternal.get("agentRegistry"); }
+    private get agentRegistry(): Pick<AgentRunDeps, "agentRegistry">["agentRegistry"] { return CoreContainer.get("agentRegistry"); }
 
     /**
    * 读取会话智能体配置并解析为运行时 Agent 定义。

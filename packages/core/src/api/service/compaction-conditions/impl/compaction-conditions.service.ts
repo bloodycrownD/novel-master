@@ -21,7 +21,7 @@ import type { CompactionConditions } from "@/api/model/compaction-conditions/com
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { CompactionConditionsService } from "../port/conditions.service.port.js";
 
@@ -34,7 +34,7 @@ import type { CompactionConditionsService } from "../port/conditions.service.por
  */
 export class DefaultCompactionConditionsService implements CompactionConditionsService {
     /** 条件存储收进内部行 `compactionConditionsStore`（服务层不碰存储守卫：api/service 零仓储触碰；行体装配语义不变）。 */
-    private get store() { return CoreInternal.get("compactionConditionsStore"); }
+    private get store() { return CoreContainer.get("compactionConditionsStore"); }
 
     getConditions(): Promise<Result<CompactionConditions | null, AppError>> {
         return this.store.getConditions();

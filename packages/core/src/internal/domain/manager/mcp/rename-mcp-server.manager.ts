@@ -8,7 +8,7 @@
  * @module domain/manager/mcp/rename-mcp-server
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
@@ -25,7 +25,7 @@ export const McpServerRename = {
      */
     // nm-style: keep-public — 双端（desktop handlers/mcp.ts、mobile mcp-config.store.ts）共用的换 ID 编排入口，spec 变更点清单指定本符号进 public。
     withAfterStep: async (oldId: string, config: McpServerConfig, afterRename?: () => Promise<void>): Promise<Result<McpRenameOutcome, AppError>> => {
-        const configStore = McpConfigStoreFactory.create({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
+        const configStore = McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkv"), secretStore: CoreContainer.get("secretStore") });
         if (oldId === config.id) {
             const saved = await configStore.save(config);
             return saved.ok ? Result.ok({oauthMigrated: true}) : Result.err(saved.error);

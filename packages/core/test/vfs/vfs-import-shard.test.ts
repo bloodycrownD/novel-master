@@ -67,7 +67,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const probed = probeTransactions(ctx.conn);
         conn = probed.conn;
         probe = probed.probe;
-        // di 测试改道：VfsZipIoManager 等经 CoreInternal 取当代 conn 条目——把探针装饰连接装进登记表，
+        // di 测试改道：VfsZipIoManager 等经 CoreContainer 取当代 conn 条目——把探针装饰连接装进登记表，
         // 事务计数才落在生产链上。
         freshCore(conn);
     });

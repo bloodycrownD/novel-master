@@ -1,5 +1,5 @@
 /**
- * 核心包登记表的装配集合类型（`CoreSet = CoreEntries ∪ CoreInternalRows ∪ CoreRows`）：条目由两端
+ * 核心包登记表的装配集合类型（`CoreSet = CoreEntries ∪ CoreContainerRows ∪ CoreRows`）：条目由两端
  * 组装根 `install` 时给，行由 core-rows.ts 的行体在 `get` 时才造。行名与类型照
  * di 方案行表逐字一致（core-services.ts / index.ts 只认这里的名字）。本文件只有
  * 类型，不含运行时逻辑。
@@ -257,7 +257,7 @@ export interface CoreRows {
  * 内部行：只给核心包行表里的其他行用，应用取不到（CoreServices 的取件口不认这些名字，
  * 见 core-services.ts）。
  */
-export interface CoreInternalRows {
+export interface CoreContainerRows {
     /** 内部会话键值服务（类 SqliteSessionKkv，端口适配器；应用取不到）。 */
     readonly sessionKkv: SessionKkvPort;
     /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。类型写实现类 ChatAnnotateDraftStoreImpl（类名带 Impl 后缀避开存储名单守卫）。 */
@@ -490,9 +490,9 @@ export interface CoreInternalRows {
     // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 fileAgentDefinitionRepository
     // 函数行口径）；provider create/edit/delete、消息楼层补偿、agent turn append+capture 三处
     // 补偿回滚链经本行取，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3）——
-    /** 跨资源写协调器（manager/common/coordinated-write.manager 的 CoordinatedWrite；调用点 `CoreInternal.get("coordinatedWrite")()` 按操作现造实例，随后 register / run）。 */
+    /** 跨资源写协调器（manager/common/coordinated-write.manager 的 CoordinatedWrite；调用点 `CoreContainer.get("coordinatedWrite")()` 按操作现造实例，随后 register / run）。 */
     readonly coordinatedWrite: () => CoordinatedWrite;
 }
 
 /** 装配集合：条目 ∪ 内部行 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */
-export type CoreSet = CoreEntries & CoreInternalRows & CoreRows;
+export type CoreSet = CoreEntries & CoreContainerRows & CoreRows;

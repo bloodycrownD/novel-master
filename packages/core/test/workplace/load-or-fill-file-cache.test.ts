@@ -57,7 +57,7 @@ const BASE = {
 describe("loadOrFillFileCache 读取侧降级", () => {
     it("内联行字符数超限：返回占位、不 read 全文、不写 file_cache", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({
             contentSize: {
                 kind: "inlineChars",
@@ -83,7 +83,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
 
     it("压缩 blob 字节超限（按 4× 折算闸门）：返回占位、不 read、不写 cache", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({
             contentSize: {
                 kind: "blobCompressedBytes",
@@ -106,7 +106,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
 
     it("blob 未超压缩闸门：走原 read 路径并写 cache", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({
             contentSize: { kind: "blobCompressedBytes", size: 1024 },
             content: "正常正文",
@@ -125,7 +125,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
 
     it("探测抛错：保守回退原 read 路径（不阻断组装）", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({ contentSize: "throw", content: "回退正文" });
 
         registerInternalRow("sessionKkv", sessionKkv);
@@ -137,7 +137,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
 
     it("探测返回 null（路径不存在/目录行）：走原 read 路径", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({ contentSize: null, content: "兜底正文" });
 
         registerInternalRow("sessionKkv", sessionKkv);
@@ -149,7 +149,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
 
     it("cache 命中：不探测不读，直接返回缓存", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         await sessionKkv.set(
             "s1",
             SESSION_KKV_DOMAIN_FILE_CACHE,
@@ -172,7 +172,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         // 原用例锁的是「filename 档完全不探测、mtimeMs 恒 0」，那正是本条要改的行为：
         // 组装侧会把它渲染成 createdAt="1970-01-01 …" 送进常驻提示词。
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({
             contentSize: { kind: "inlineChars", size: 1024, mtimeMs: 1751718000000 },
         });
@@ -231,7 +231,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         // file_cache 命中无条件返回、无 mtime 校验 ⇒ 把 `(missing)` 粘进缓存会让该 path
         // 在本会话余下所有轮次都渲染成 missing 且永不自愈。
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({ contentSize: { kind: "inlineChars", size: 10, mtimeMs: 5 } });
         (vfs as unknown as { read: () => Promise<unknown> }).read = async () =>
             Result.err(new Error("EIO"));
@@ -253,7 +253,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
 
     it("降级判据是显式标记而非正文匹配：正文真含 (missing) 仍照常落 cache", async () => {
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         const vfs = fakeVfs({
             contentSize: { kind: "inlineChars", size: 10, mtimeMs: 5 },
             content: "上一轮提示词里写着 (missing) 占位符",
@@ -277,7 +277,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
     it("T-WP1③: 统一路径键形——绝对路径 file_cache 以 full:{绝对路径} 命中，miss 回填落同键", async () => {
         const absPath = "/projects/p1/sessions/s1/workplace/大纲.md";
         const sessionKkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreInternal 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
+        // di 测试改道（对象装配方案「测试」节）：loadOrFill 的 deps.sessionKkv 改生产内部经 CoreContainer 取内部行，内存假件登记进登记表（deps 字段保留为数据形态）。
         // 预写新键形缓存行（规则快照条目 path 即绝对路径，file_cache 键随之）
         await sessionKkv.set(
             "s1",

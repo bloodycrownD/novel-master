@@ -147,7 +147,7 @@ novelMasterTestFixture();
 
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
- * CoreInternal 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
+ * CoreContainer 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
  * 经 repos 行按类取——run 前奏对悬空/已关闭引用 fail-fast（PROVIDER_MODEL_UNAVAILABLE，无回落），
  * findById 查不到会在发请求前被拦，所以登记只拦 SavedModelRepository 的 noop 启用假件、其余转投真 repos。 */
 function runnerDeps(
@@ -166,7 +166,7 @@ function runnerDeps(
     if (deps.messages != null) core.register("messages", deps.messages as unknown as CoreSet["messages"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     // di 测试改道：runner 的压缩 ops 已从「构造体绑死」改为压缩分支每 step 经内部行
-    // compactionOps 现取（CoreInternal.get("compactionOps")）——上面的 mock.module 只拦
+    // compactionOps 现取（CoreContainer.get("compactionOps")）——上面的 mock.module 只拦
     // 「模块新加载时的类」，拦不住行工厂装载期攥住的真类实例；计数桩改走行位登记
     // （entries 优先于行缓存，run 内现取当代必命中本桩），runCompactionCalls 记录口径不变。
     registerInternalRow("compactionOps", { run: runCompactionMock } as unknown as CoreSet["compactionOps"]);

@@ -197,7 +197,7 @@ export interface AgentTurnDeps {
     readonly secretStore?: SecretStore;
     /**
      * 搜索配置存储（search 工具的引擎/密钥读口）：实现类在装了 agentTurnExtras
-     * 条目的代（桌面）经 `CoreInternal.get("searchConfig")` 行间取，手机代不装
+     * 条目的代（桌面）经 `CoreContainer.get("searchConfig")` 行间取，手机代不装
      * extras 则为 undefined（search 工具不可用，与现状一致）。
      * 可选照 preferences 先例——不强制旧测试 mock 补字段。
      */

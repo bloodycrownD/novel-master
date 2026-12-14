@@ -21,7 +21,7 @@ import { Result } from "@/api/common/errors/either.js";
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { InclusionMode, SetDirRuleInput } from "@/api/model/workplace/workplace-types.js";
 import { VfsInclusionCycle } from "@/internal/domain/component/workplace/vfs-inclusion-cycle.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
@@ -118,7 +118,7 @@ export const WorkplaceRuleOps = {
             // 处理，不迁移规则。
             const parentDir = Path.dirname(p.oldPath);
             if (!parentDir.ok) return Result.err(parentDir.error);
-            const siblings = await CoreInternal.get("vfs")().list(parentDir.value);
+            const siblings = await CoreContainer.get("vfs")().list(parentDir.value);
             if (!siblings.ok) return Result.err(siblings.error);
             // e 显式标注：vfs 行的类型登记在 core-set（行表），行表归位前 get 推断断链。
             isDir = siblings.value.find((e: VfsListEntry) => e.path === p.oldPath)?.kind === "directory";
@@ -128,7 +128,7 @@ export const WorkplaceRuleOps = {
         if (sessionCtx != null && p.session != null) {
             renamed = await p.session({sessionId: sessionCtx.sessionId, oldPath: p.oldPath, newPath: p.newPath});
         } else {
-            renamed = await CoreInternal.get("vfsMove").movePath(CoreInternal.get("vfs")(), p.oldPath, p.newPath);
+            renamed = await CoreContainer.get("vfsMove").movePath(CoreContainer.get("vfs")(), p.oldPath, p.newPath);
         }
         if (!renamed.ok) return Result.err(renamed.error);
         if (isDir && p.workplace != null) {

@@ -114,11 +114,11 @@ describe('db-backup.service', () => {
     // 与 documents/picker mock 兜住）。
     Container.register('conn', liveConn as never);
     // 核心 conn 条目同源登记：maintenanceRepository 经核心 maintenance 行的备份长任务
-    // （DatabaseBackupExport）在核心侧经 CoreInternal 取 conn——两端登记表都要有这一代连接。
+    // （DatabaseBackupExport）在核心侧经 CoreContainer 取 conn——两端登记表都要有这一代连接。
     CoreServices.register('conn', liveConn as never);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentActivityTracker', {isActive: () => mockAgentActive()});
     // 服务商三表备份读写口已随驱动整改归位 manager/db-backup（ProviderTableBackupManager，
-    // 零参托管单例行）。核心侧 manager 每次调用经 CoreInternal.get('providerTableBackupManager')
+    // 零参托管单例行）。核心侧 manager 每次调用经 CoreContainer.get('providerTableBackupManager')
     // 取行（条目先于行缓存，登记假件即拦住全链路）：连接是调用时才知道的值、各方法首参收——
     // dump(conn) / restore(conn, 快照) / scrubInDatabase(conn, 路径, 'export_db')
     // 三段断言期望值原样保住。

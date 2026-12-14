@@ -11,7 +11,7 @@
  * @module api/service/smart-sort-rule/impl/smart-sort-rule.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
 import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
@@ -23,7 +23,7 @@ import type { MatchSmartSortPatternResult, SmartSortPatternMatchParams } from "@
 /** Smart sort rule service：编排全部在管理器，本类是逐方法转调面。 */
 export class DefaultSmartSortRuleService implements SmartSortRuleService {
     /** 智能排序规则管理器（内部行 smartSortRuleManager）：conn / 内置种子 / 按连接造仓储已在管理器类内取值属性自取；行缓存保证 service 生命周期内同一管理器（rootRules 记忆化依赖），与原行体的每代装配一致。 */
-    private get manager() { return CoreInternal.get("smartSortRuleManager"); }
+    private get manager() { return CoreContainer.get("smartSortRuleManager"); }
 
     async listRules() {
         return this.manager.listRules();

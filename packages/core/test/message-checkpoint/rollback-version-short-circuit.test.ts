@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MissingRevisions  } from "../../src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
-import { CoreInternal } from "../../src/api/registry/core-internal.js";
+import { CoreContainer } from "../../src/api/registry/core-container.js";
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -266,7 +266,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
 
         // 事务写法定稿：restore 链在事务回调内跑，仓储在其方法体里经回调取件口 tx.get
         // 现造（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
-        const outcome = await CoreInternal.get("repos").execute(async (tx) => {
+        const outcome = await CoreContainer.get("repos").execute(async (tx) => {
             const txVfs = new RevisionAwareVfsManager(new VfsManager(tx.get(SqliteVfsEntryRepository)));
             const r = await new RestorePathOps().restoreToRevision(tx, txVfs, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };

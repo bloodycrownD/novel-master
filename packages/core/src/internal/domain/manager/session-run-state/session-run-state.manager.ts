@@ -8,12 +8,12 @@
  */
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 
 /** Session run state 持久访问（事务外取仓储统一经内部行 repos）。 */
 export class SessionRunStateManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
     async upsert(state: SessionRunState): Promise<void> {

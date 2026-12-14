@@ -15,7 +15,7 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -23,9 +23,9 @@ import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.j
 
 /** fork 状态机（repos 行 + 事务外仓储：校验与上界读在事务外，依赖经取值属性取）。 */
 export class MessageForkOps {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
-    private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
+    private get forkCopySeeder() { return CoreContainer.get("forkCopySeeder"); }
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -36,7 +36,7 @@ export class MessageForkOps {
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<ChatSession>> {
         const { sessionId, upToMessageId, hooks } = params;
         const sessions = this.repos.get(SqliteSessionRepository);
-        const messages = this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn"));
+        const messages = this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn"));
         const source = await sessions.findById(sessionId);
         if (source == null) {
             return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
@@ -98,7 +98,7 @@ export class MessageForkOps {
             // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
             // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeCopy，仓储在方法体内经取件口取。
             const copyOptions = { hooks };
-            const vfsCopied = await CoreInternal.get("vfsTreeCopy").copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
+            const vfsCopied = await CoreContainer.get("vfsTreeCopy").copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
             if (vfsCopied.kind === "failed") return { kind: "failed", error: vfsCopied.error };
             if (vfsCopied.kind !== "completed") return vfsCopied;
 

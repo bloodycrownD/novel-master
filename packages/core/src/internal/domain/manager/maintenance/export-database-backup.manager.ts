@@ -11,7 +11,7 @@
  */
 
 import {AppError} from "@/api/common/errors/app-error.js";
-import {CoreInternal} from "@/api/registry/core-internal.js";
+import {CoreContainer} from "@/api/registry/core-container.js";
 import type {Result} from "@/api/common/errors/either.js";
 import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/api/driver/tdbc.js";
@@ -53,7 +53,7 @@ export class DatabaseBackupExport {
      * 独立 IO 注入点），测试以注入 deps 走整链。
      */
     async toPath(destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
-        // 活动连接由平台 deps 注入（拍板⑨「管理器不碰连接」：CoreInternal.get("conn")
+        // 活动连接由平台 deps 注入（拍板⑨「管理器不碰连接」：CoreContainer.get("conn")
         // 不许出现在管理器里；import 链 getLiveConnection 同款注入口径）。
         const conn = await deps.getConnection();
         const checkpointed = await deps.checkpointDatabase(conn);
@@ -66,7 +66,7 @@ export class DatabaseBackupExport {
             return hit;
         }
         await deps.copyFile(dbPath, destPath);
-        await CoreInternal.get("providerTableBackupManager").scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
+        await CoreContainer.get("providerTableBackupManager").scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
         return { kind: "completed", value: undefined };
     }
 }

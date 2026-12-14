@@ -28,7 +28,7 @@ import { outcomeValue } from "../helpers/outcome-value.js";
 /**
  * di 测试改道（对象装配方案「测试」节）：version-cleanup 工厂 createVersionCleanupTask 已随
  * 对象装配红线补成类，保留上限改在类内 run 时现读（经内部行 repos 读 nm-preferences KKV，
- * 与生产同口径）；测试装一代把 db.conn 绑进 CoreInternal 后直构任务。
+ * 与生产同口径）；测试装一代把 db.conn 绑进 CoreContainer 后直构任务。
  */
 const versionCleanupTask = (): VersionCleanupTask => {
     freshCore(db.conn);

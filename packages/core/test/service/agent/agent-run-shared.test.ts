@@ -7,13 +7,13 @@ import type { SessionAgentConfig } from "../../../src/api/model/chat/session-age
 import {  AgentRunShared  } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
 // di 测试改道（拍板⑪）：state / agentRegistry / sessions 假件逐行登记进最小取件口假登记表
 //（本文件无 DB、不装完整登记表——不引 core-rows，避免把服务桶导出链拖进装配）。
-import {  bindCoreInternal  } from "../../../src/api/registry/core-internal.js";
+import {  bindCoreContainer  } from "../../../src/api/registry/core-container.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 import {  rejectsErr, unwrap  } from "../../helpers/result-unwrap.js";
 
 /** 本文件的假登记表：makeRuntime 逐用例覆盖同名行，其余名字误取即断言红。 */
 const fakeRows = new Map<string, unknown>();
-bindCoreInternal({
+bindCoreContainer({
     get: (name: string) => {
         assert.ok(fakeRows.has(name), `本文件登记表只供 ${[...fakeRows.keys()].join("/")}，误取行：${name}`);
         return fakeRows.get(name);

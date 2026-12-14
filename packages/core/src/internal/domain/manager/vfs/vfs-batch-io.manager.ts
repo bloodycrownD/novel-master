@@ -8,7 +8,7 @@ import { Concurrency } from "@/api/common/concurrency.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsBatchPath } from "@/internal/domain/component/vfs/vfs-batch-path.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
@@ -50,15 +50,15 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
 /** 内部协作对象：批量协议四成员签名随 {@link VfsIoPort} 的迁入成员锁定。 */
 export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
-    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
+    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreContainer 取
     // 内部行（不存和某一代绑定的实例）。构造参数整改：构造函数清空，登记内部行
     // vfsBatchIoManager——测试缝 testHook 经可选条目 vfsIoTestHook 取值属性取
     //（生产不装 = undefined，测试经登记表 register 注入）。
-    private get repos() { return CoreInternal.get("repos"); }
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get repos() { return CoreContainer.get("repos"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 回滚单测注入缝（可选条目 vfsIoTestHook；生产未装 = undefined）。 */
-    private get testHook(): VfsBatchImportTestHook | undefined { return CoreInternal.get("vfsIoTestHook"); }
+    private get testHook(): VfsBatchImportTestHook | undefined { return CoreContainer.get("vfsIoTestHook"); }
 
     async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
         const resolvedTarget = Path.normalize(targetDir);
@@ -184,7 +184,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
                 const repoTx = tx.get(SqliteVfsEntryRepository);
                 for (const dirLogical of plan.mkdirPaths) {
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, `${dirLogical}/__vfs_batch_placeholder`);
+                    const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, `${dirLogical}/__vfs_batch_placeholder`);
                     if (!ensured.ok) return { kind: "failed", error: ensured.error };
                     const found = await repoTx.findByPath(dirLogical);
                     if (!found.ok) return { kind: "failed", error: found.error };
@@ -227,13 +227,13 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
                         }
                         // WHY 外面保底父链：writeWithRevision 行的写只在**新建**分支补父链，
                         // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
-                        const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, logical);
+                        const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, logical);
                         if (!ensured.ok) return { kind: "failed", error: ensured.error };
                         // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
                         // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
                         // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
                         // 变成「导入失败」，改变既有导入语义。
-                        const written = await CoreInternal.get("writeWithRevision").writeInTransaction(tx, { path: logical, content: write.content, skipNameValidation: true, source: "import" });
+                        const written = await CoreContainer.get("writeWithRevision").writeInTransaction(tx, { path: logical, content: write.content, skipNameValidation: true, source: "import" });
                         if (!written.ok) return { kind: "failed", error: written.error };
                         shardWritten.push(logical);
                     }

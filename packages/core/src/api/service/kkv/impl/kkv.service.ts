@@ -4,7 +4,7 @@
  * @module service/kkv/impl/kkv.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { KkvService } from "@/api/common/kkv.js";
@@ -14,7 +14,7 @@ import type { KkvService } from "@/api/common/kkv.js";
  * （服务层不碰存储守卫：api/service 零仓储触碰），本类按端口面逐方法转调。
  */
 export class DefaultKkvService implements KkvService {
-    private get manager() { return CoreInternal.get("kkvManager"); }
+    private get manager() { return CoreContainer.get("kkvManager"); }
 
     listKeys(module: string): Promise<string[]> {
         return this.manager.listKeys(module);

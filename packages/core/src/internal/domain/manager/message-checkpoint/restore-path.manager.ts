@@ -22,7 +22,7 @@
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -52,7 +52,7 @@ async function deleteIfLive(vfs: VfsRestorePort, tx: TxRepositories, logicalPath
 export class RestorePathOps {
 
     /** 父目录链重建（内部行 directoryChain，原 DirectoryChain 对象字面量补成类）。 */
-    private get directoryChain() { return CoreInternal.get("directoryChain"); }
+    private get directoryChain() { return CoreContainer.get("directoryChain"); }
 
     /**
    * Restores one logical path to the content/status of a stored revision.
@@ -118,7 +118,7 @@ export class RestorePathOps {
         if (!entry.ok) return Result.err(entry.error);
         if (entry.value == null) {
             // 复活已删 entry（内部行 reviveDeletedEntryOps；事务通道与 VFS 通道逐方法上传）。
-            return CoreInternal.get("reviveDeletedEntryOps").revive(tx, vfs, { logicalPath, version });
+            return CoreContainer.get("reviveDeletedEntryOps").revive(tx, vfs, { logicalPath, version });
         }
 
         const ensured = await this.directoryChain.ensure(tx, logicalPath);

@@ -74,7 +74,7 @@ import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js
 import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
-import {CoreInternal} from "@/api/registry/core-internal.js";
+import {CoreContainer} from "@/api/registry/core-container.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
@@ -390,7 +390,7 @@ function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): vo
 /**
  * 聊天发送编排服务实现（service-rules §5.4 闭包体转类；登记表 agentTurn 行体
  * `() => new AgentTurnServiceImpl()`，装配工厂随对象装配红线退役——依赖构造参数随
- * 对象装配拍板②改类内取值属性，条目与行在用的时候才经 `CoreInternal` 取；
+ * 对象装配拍板②改类内取值属性，条目与行在用的时候才经 `CoreContainer` 取；
  * `run`/`runChildAgent` 方法体逐字保留，行为零改动，core test 高密度覆盖兜底）。
  * 依赖一律经取值属性行间取（拍板③）：abort registry 是本类自己的内存状态
  * （in-flight controller，闭包装配存字段），run 单元 / 注册表管理器住内部行
@@ -399,44 +399,44 @@ function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): vo
  * 受理 / 状态机 / 写通 / 水合 / 收尾）逐方法转调 run 单元管理器。
  */
 export class AgentTurnServiceImpl implements AgentTurnService {
-    // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
+    // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreContainer 取 ——
 
-    private get sessions() { return CoreInternal.get("sessions"); }
+    private get sessions() { return CoreContainer.get("sessions"); }
 
-    private get messages() { return CoreInternal.get("messages"); }
+    private get messages() { return CoreContainer.get("messages"); }
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
-    private get messageCheckpoint(): { backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>; capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreInternal.get("messageCheckpoint"); }
-    private get eventBus() { return CoreInternal.get("eventBus"); }
+    private get messageCheckpoint(): { backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>; capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreContainer.get("messageCheckpoint"); }
+    private get eventBus() { return CoreContainer.get("eventBus"); }
     /** 单树 VFS：vfs 是函数行，行值本身即桌面现状 sessionVfs 的造树函数。 */
-    private get vfs() { return CoreInternal.get("vfs"); }
+    private get vfs() { return CoreContainer.get("vfs"); }
     /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
-    private get skills() { return CoreInternal.get("skills"); }
+    private get skills() { return CoreContainer.get("skills"); }
     // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
-    private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreInternal.get("persistentPreferencesManager"); }
+    private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
     /** MCP 运行时接缝（完整 McpRuntimeSeams 结构满足 {connectionManager} 窄切片）。 */
-    private get mcp() { return CoreInternal.get("mcp"); }
+    private get mcp() { return CoreContainer.get("mcp"); }
     /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
-    private get extras() { return CoreInternal.get("agentTurnExtras"); }
+    private get extras() { return CoreContainer.get("agentTurnExtras"); }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     // —— 类内内存状态与行间取（拍板③：自己的内存状态可存字段；管理器一律经行取，
     //    行缓存保证同代一份，与原「每个服务实例一份」的装配语义一致）——
 
-    /** 按 sessionId 索引 in-flight run controller 的中断入口（本类自己的内存状态，闭包装配不经 CoreInternal；共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
+    /** 按 sessionId 索引 in-flight run controller 的中断入口（本类自己的内存状态，闭包装配不经 CoreContainer；共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
     private readonly agentAbortRegistry: AgentAbortRegistry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
 
     /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
-    private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreInternal.get("agentRegistry"); }
+    private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreContainer.get("agentRegistry"); }
 
     // —— workplace 管理器（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
     // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
     // （对象装配拍板②，smart 规则统一走 smartSortRule 行间取）；管理器经内部行
     // workplaceManager 取，rootPath 是每个用到它的方法的首个参数，装配点随 ctx 上传 ——
-    private get workplaceManager(): WorkplacePort { return CoreInternal.get("workplaceManager"); }
+    private get workplaceManager(): WorkplacePort { return CoreContainer.get("workplaceManager"); }
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
-    private get runUnitManager() { return CoreInternal.get("sessionRunUnitManager"); }
+    private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
 
     // —— R14：run 生命周期与 run 态持久化（编排住 run 单元管理器，服务逐方法转调）——
 
@@ -656,7 +656,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             name: d.name,
             description: d.description
         }));
-        const toolNames = CoreInternal.get("agentTools").resolveNames(def, {
+        const toolNames = CoreContainer.get("agentTools").resolveNames(def, {
             depth: childDepth,
         });
         // 占位展开在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
@@ -711,7 +711,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             if (!appended.ok) return Result.err(appended.error);
         }
         // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
-        const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreInternal.get("searchConfig")) : undefined;
+        const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfig")) : undefined;
         applySearchToolAvailability(toolNames, childSearchCtx);
         searchLog.info("search 装配点结果", {
             point: "child",
@@ -793,7 +793,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
         // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
         //（子 agent run 不走压缩编排 → false）。
-        const runner = CoreInternal.get("agentRunner");
+        const runner = CoreContainer.get("agentRunner");
 
         // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
         // 切开关不影响当次子 run；递归各层闭包捕获同一 runtime，读的是同一偏好。
@@ -1023,7 +1023,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             await this.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
             stage = "resolve-agent";
-            const definition = (await mapResolveError(() => CoreInternal.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId))).definition;
+            const definition = (await mapResolveError(() => CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId))).definition;
 
             const hasInput = trimmed !== "" || composerAttachOnly.length > 0 || hasAnnotateDrafts;
 
@@ -1060,7 +1060,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const {
                 savedModelId,
                 workspaceModelId
-            } = await mapResolveError(() => CoreInternal.get("agentRunShared").resolveApplicationModelIdForRun(definition, scope.sessionId));
+            } = await mapResolveError(() => CoreContainer.get("agentRunShared").resolveApplicationModelIdForRun(definition, scope.sessionId));
             // 镜像到 try 之外的变量：catch 块要把它当 onRunFailed 的入参，而它声明在
             // try 内、与 catch 不同作用域。catch 只在 runnerEntered 为真时才读它，
             // 那时该值必然已赋值（`` ?? "" `` 是纯类型兜底，不可达）。
@@ -1170,7 +1170,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
             // S-1：append + capture 这条跨资源写链走 CoordinatedWrite，任一步失败按逆序补偿。
             // append 的补偿是删掉刚写入的消息；capture 的补偿是 release 刚写的 checkpoint。
-            const coordinatedWrite = CoreInternal.get("coordinatedWrite")();
+            const coordinatedWrite = CoreContainer.get("coordinatedWrite")();
             if (shouldAppendNewUser) {
                 stage = "append-user-message";
                 coordinatedWrite.register({
@@ -1293,7 +1293,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
             const vfs = restrictVfs(this.vfs(), allowedPaths);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
-            const toolNames = CoreInternal.get("agentTools").resolveNames(definition, {
+            const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
                 depth: 0,
             });
             // 占位展开在筛选之后：名单含 mcp → 注册 mcp__ 工具并并进名单（读同步缓存）；
@@ -1325,7 +1325,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // search 装配前置（排障插桩版）：先算出 ctx 再展开进 toolCtx，装配结果自身
             // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
             // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
-            const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreInternal.get("searchConfig")) : undefined;
+            const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfig")) : undefined;
             applySearchToolAvailability(toolNames, mainSearchCtx);
             searchLog.info("search 装配点结果", {
                 point: "main",
@@ -1408,7 +1408,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
             // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
             //（主 agent run 走压缩编排 → true）。
-            const runner = CoreInternal.get("agentRunner");
+            const runner = CoreContainer.get("agentRunner");
 
             // 检查点②：runner 起步前的最后一道——校验 / 名单 / 技能装配这段尾部也有
             // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。

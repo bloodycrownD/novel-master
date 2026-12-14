@@ -9,7 +9,7 @@
  * @module domain/manager/mcp/save-mcp-server
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
@@ -57,8 +57,8 @@ export const McpServerWriter = {
      * 回调经 mcp 行的 connectionManager（与服务的 invalidate 同一实例）。
      */
     upsert: async (input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> => {
-        const secretStore = CoreInternal.get("secretStore");
-        const configStore = McpConfigStoreFactory.create({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
+        const secretStore = CoreContainer.get("secretStore");
+        const configStore = McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkv"), secretStore: CoreContainer.get("secretStore") });
         const id = input.id.trim();
         if (!McpServerConfigOps.isValidId(id)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" }));
         const url = input.url?.trim() ?? "";
@@ -82,7 +82,7 @@ export const McpServerWriter = {
             const renamed = await McpServerRename.withAfterStep(previousId, config, writeBearer);
             if (!renamed.ok) return Result.err(renamed.error);
             oauthMigrated = renamed.value.oauthMigrated;
-            CoreInternal.get("mcp").connectionManager.invalidate(previousId);
+            CoreContainer.get("mcp").connectionManager.invalidate(previousId);
         } else {
             await writeBearer();
             const saved = await configStore.save(config);
@@ -90,7 +90,7 @@ export const McpServerWriter = {
         }
         // 配置变了，旧连接与缓存作废；作废是保存的一致性动作。连接是另一个原子操作
         // （connectionManager.connect），存完要不要连由界面按场景决定——这里不连。
-        CoreInternal.get("mcp").connectionManager.invalidate(id);
+        CoreContainer.get("mcp").connectionManager.invalidate(id);
         return Result.ok({ serverId: id, ...(oauthMigrated === undefined ? {} : { oauthMigrated }) });
     },
 } as const;

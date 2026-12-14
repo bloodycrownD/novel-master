@@ -39,7 +39,7 @@ describe("checkpoint-backfill 任务体（T-MT4）", () => {
             // m2 之后的空窗由任务补点。
             await db.appendMessage(sid, "assistant", "gap");
         }
-        // 对象装配拍板②：任务类不在登记表（bootstrap 装配点现造），conn 经 CoreInternal
+        // 对象装配拍板②：任务类不在登记表（bootstrap 装配点现造），conn 经 CoreContainer
         // 取当代条目（openCheckpointDb 已 freshCore 装入），实例方法 run 不再吃 conn。
         const result = await new CheckpointBackfillTask().run({ conn: db.conn, batchBudget: 10 });
         assert.deepEqual(result, { done: true });

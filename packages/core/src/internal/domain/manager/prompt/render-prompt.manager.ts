@@ -15,7 +15,7 @@ import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import { MessageBodyText, flushTextCard } from "@/internal/domain/component/chat/message-body-text.js";
 import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
 import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import { ToolResultBlock } from "../tool/build-tool-result-block.manager.js";
@@ -182,7 +182,7 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
 
     if (layout.dynamicEnabled === true && agentStepIndex === 0) {
         for (const block of layout.dynamic) {
-            const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
+            const expanded = await CoreContainer.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
             if (!expanded.ok) {
                 return Result.err(expanded.error);
             }
@@ -513,7 +513,7 @@ export class PromptBuilder {
 
     if (layout.dynamicEnabled === true && agentStepIndex === 0) {
       for (const block of layout.dynamic) {
-        const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
+        const expanded = await CoreContainer.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
         if (!expanded.ok) {
           return Result.err(expanded.error);
         }

@@ -15,7 +15,7 @@
  */
 
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
@@ -42,19 +42,19 @@ export type SessionPromptInputResult = Promise<Result<SessionPromptInputBundle |
 /** 会话提示词输入组装管理器（编排体；分段弃权判据 shouldBail 逐段挂拦）。 */
 export class SessionPromptInputManager {
     /** 可见消息读口（SQL 层滤 hidden；分片判停经 hooks）。 */
-    private get messages() { return CoreInternal.get("messages"); }
+    private get messages() { return CoreContainer.get("messages"); }
 
     /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 单树 VFS 读口（vfs 行：行体造的函数，每次现造）。 */
-    private get vfs(): () => VfsPort { return CoreInternal.get("vfs"); }
+    private get vfs(): () => VfsPort { return CoreContainer.get("vfs"); }
 
     /** workplace 管理器（内部行 workplaceManager：组装链依赖完整端口面直用管理器，门面没有 listDirRules；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
-    private get workplaceManager(): WorkplacePort { return CoreInternal.get("workplaceManager"); }
+    private get workplaceManager(): WorkplacePort { return CoreContainer.get("workplaceManager"); }
 
     /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
-    private get skills(): HydratorSkillServiceSlice { return CoreInternal.get("skills"); }
+    private get skills(): HydratorSkillServiceSlice { return CoreContainer.get("skills"); }
 
     /**
    * 组装当前 Agent + 会话的 LLM 输入。已知失败沿 `Result.err`；分段弃权
@@ -72,7 +72,7 @@ export class SessionPromptInputManager {
         if (definition != null) {
             resolved = definition;
         } else {
-            const resolvedAgent = await CoreInternal.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
+            const resolvedAgent = await CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
             if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
             resolved = resolvedAgent.value.definition;
         }
@@ -126,7 +126,7 @@ export class SessionPromptInputManager {
             skills: this.skills,
             projectId: scope.projectId,
         };
-        const prepared = await CoreInternal.get("promptAssembler").prepare(visibleMessages, prepareRuntime);
+        const prepared = await CoreContainer.get("promptAssembler").prepare(visibleMessages, prepareRuntime);
         if (!prepared.ok) return Result.err(prepared.error);
         const messages = prepared.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
@@ -139,7 +139,7 @@ export class SessionPromptInputManager {
             workplaceFingerprint: fingerprint,
         };
         // 预览与 token 计数默认 agentStepIndex 为 0，含 once dynamic 块。
-        const built = await CoreInternal.get("promptBuilder").llmInput(resolved.prompts, ctx);
+        const built = await CoreContainer.get("promptBuilder").llmInput(resolved.prompts, ctx);
         if (!built.ok) return Result.err(built.error);
         return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
     }

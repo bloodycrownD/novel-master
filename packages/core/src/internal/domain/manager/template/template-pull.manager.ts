@@ -10,7 +10,7 @@
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 
@@ -19,7 +19,7 @@ import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session
  */
 export class DefaultTemplatePullService {
     /** 依赖构造参数改取值属性（对象装配拍板②）：开事务与取仓储经内部行 repos（红线「管理器不碰连接」）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
@@ -29,7 +29,7 @@ export class DefaultTemplatePullService {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
         const pulled = await this.repos.execute(async (tx) => {
-            await CoreInternal.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
+            await CoreContainer.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
                 clearCheckpoints: true,
             });
             return { kind: "completed", value: undefined };
@@ -59,7 +59,7 @@ export class DefaultTemplatePullService {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
         const pushed = await this.repos.execute(async (tx) => {
-            await CoreInternal.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
+            await CoreContainer.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
             return { kind: "completed", value: undefined };
         });
         if (pushed.kind === "failed") return Result.err(pushed.error);

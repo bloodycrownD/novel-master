@@ -11,7 +11,7 @@
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 const log = LogFactory.create("vfs.clear-session-prompt-caches");
 
@@ -29,8 +29,8 @@ export const SessionPromptCaches = {
    */
     async clear(sessionId: string): Promise<void> {
         // 对象装配拍板②：会话 KKV 是登记表内部行，方法签名里的依赖参数改类内经
-        // CoreInternal 取值（无状态 helper 对象，取值收在方法体内）。
-        const sessionKkv = CoreInternal.get("sessionKkv");
+        // CoreContainer 取值（无状态 helper 对象，取值收在方法体内）。
+        const sessionKkv = CoreContainer.get("sessionKkv");
         try {
             await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
             await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);

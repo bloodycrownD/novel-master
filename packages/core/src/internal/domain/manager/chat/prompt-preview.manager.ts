@@ -16,7 +16,7 @@
  */
 
 import { AssertionError } from "@/api/common/assert.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
@@ -59,10 +59,10 @@ export interface ResolvedPreviewThinkingContext {
 /** 预览思考上下文解析集合（原 PreviewThinkingContext 静态对象补成类，登记内部行 previewThinkingContext）。 */
 export class PreviewThinkingContext {
     /** 偏好读口（内部行 preferences）：「思考内容进入上下文」开关经它现取。 */
-    private get preferences() { return CoreInternal.get("preferences"); }
+    private get preferences() { return CoreContainer.get("preferences"); }
 
     /** 事务外仓储取件口（内部行 repos）：savedModel 档位读数经它按当代连接现取。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。 */
     async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
@@ -79,7 +79,7 @@ export class PreviewThinkingContext {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
             }
         }
-        const protocol = savedModelId != null && savedModelId !== "" ? await CoreInternal.get("llmProtocol").fromSavedModelId(savedModelId) : "anthropic";
+        const protocol = savedModelId != null && savedModelId !== "" ? await CoreContainer.get("llmProtocol").fromSavedModelId(savedModelId) : "anthropic";
         return Result.ok({ enabled, requestThinkingEnabled, protocol });
     }
 }
@@ -87,16 +87,16 @@ export class PreviewThinkingContext {
 /** 真实提示词预览编排管理器（预览固定不传 shouldBail，弃权分支不可达）。 */
 export class PromptPreviewManager {
     /** 会话提示词输入组装管理器（R7；内部行 sessionPromptInputManager，无状态）。 */
-    private get sessionPromptInput() { return CoreInternal.get("sessionPromptInputManager"); }
+    private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
 
     /** 技能读口（effectiveSkills 生效清单预算用；skills 行，返回类型经 CoreSet 行类型推断——api/service 的端口类型不经 manager 域直接 import，方向守卫 R4）。 */
-    private get skills() { return CoreInternal.get("skills"); }
+    private get skills() { return CoreContainer.get("skills"); }
 
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(scope: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① resolveForProject（Err 并进本编排通道）。
-        const resolvedAgent = await CoreInternal.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
+        const resolvedAgent = await CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
         if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
         const definition = resolvedAgent.value.definition;
         // ② 会话提示词输入组装（预览不传 shouldBail）。
@@ -113,7 +113,7 @@ export class PromptPreviewManager {
         // ③ 技能预算（与 agent-runner 同源：effectiveSkills 生效清单）。D4 联动：
         // resolve 后名单不含 skill（policy 禁用）时保持 undefined，预览不出现
         // 技能索引段——工具与索引同进退；清单读取失败沿 Result.err 接力不静默降级。
-        const previewToolNames = CoreInternal.get("agentTools").resolveNames(definition);
+        const previewToolNames = CoreContainer.get("agentTools").resolveNames(definition);
         let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
         if (previewToolNames.has(SKILL_TOOL_NAME)) {
             const effective = await this.skills.effectiveSkills(scope.projectId);
@@ -128,10 +128,10 @@ export class PromptPreviewManager {
                 }));
         }
         // ④ 会话智能体配置（思考档位会话覆盖读数）。
-        const sessionConfig = await CoreInternal.get("sessions").getSessionAgentConfig(scope.sessionId);
+        const sessionConfig = await CoreContainer.get("sessions").getSessionAgentConfig(scope.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
-        const thinkingResult = await CoreInternal.get("previewThinkingContext").resolve({
+        const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve({
             agentModelId: definition.model,
             sessionModelId: sessionConfig.value.modelId,
         });
@@ -147,7 +147,7 @@ export class PromptPreviewManager {
         });
         const previewCtx: PromptRenderContext = skillsIndex != null ? { ...ctx, skillsIndex, messages: filteredMessages } : { ...ctx, messages: filteredMessages };
         // ⑦ structured turns。
-        const turns = await CoreInternal.get("promptBuilder").previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
+        const turns = await CoreContainer.get("promptBuilder").previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
         if (!turns.ok) return Result.err(turns.error);
         return Result.ok(turns.value);
     }

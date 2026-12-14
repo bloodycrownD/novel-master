@@ -26,7 +26,7 @@ import {  registerInternalRow  } from "../helpers/fresh-core.js";
 
 // di 改道（对象装配拍板②）：CloudSyncFlowManager 零参构造，config manager 经内部行
 // cloudSyncConfigManager 取值属性取。登记表绑定随 fresh-core 的 import 完成（core-services
-// 模块求值时 bindCoreInternal），用例只需 registerInternalRow 盖当代 stub；不调 freshCore——
+// 模块求值时 bindCoreContainer），用例只需 registerInternalRow 盖当代 stub；不调 freshCore——
 // install 换代会让 mock.module 的模块桩失效（实测探针，TLA 下 mock 与 install 互斥）。
 
 /** 协调器请求形状：管理器把 deps+options+checkpoint 摊平成单参对象，fake 只消费 checkpoint。 */

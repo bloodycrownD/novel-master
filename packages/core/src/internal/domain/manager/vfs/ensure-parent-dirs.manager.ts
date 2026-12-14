@@ -14,7 +14,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
@@ -36,7 +36,7 @@ const ancestorChain = (path: string): Result<string[], AppError> => {
 
 export class ParentDirs {
     /** 事务外形态的取件口（内部行 repos 的环境连接，与调用方原直传 repo 同一取法）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * Creates missing directory rows from root down to the file's parent.

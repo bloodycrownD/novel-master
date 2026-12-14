@@ -9,7 +9,7 @@
  */
 
 import type { ChatProject } from "@/api/model/chat/project.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { ProjectService } from "../port/project.port.js";
@@ -18,7 +18,7 @@ import type { ProjectService } from "../port/project.port.js";
  * Project service with VFS template copy on `copy`（门面）。
  */
 export class DefaultProjectService implements ProjectService {
-    private get projectManager() { return CoreInternal.get("projectManager"); }
+    private get projectManager() { return CoreContainer.get("projectManager"); }
 
     list(): Promise<ChatProject[]> {
         return this.projectManager.list();

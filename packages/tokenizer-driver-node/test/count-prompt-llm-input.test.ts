@@ -20,7 +20,7 @@ import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
 import "../../core/dist/api/registry/core-services.js";
-import { CoreInternal } from "../../core/dist/api/registry/core-internal.js";
+import { CoreContainer } from "../../core/dist/api/registry/core-container.js";
 
 // di 整改随迁（只改引用路径/构造方式，期望值不变）：PromptLlmInputCount 对象字面量
 // 补成类，本地绑无参实例；serializePromptLlmInput 并进 PromptBuilder.cliText
@@ -28,8 +28,8 @@ import { CoreInternal } from "../../core/dist/api/registry/core-internal.js";
 const promptLlmInputCount = new PromptLlmInputCount();
 // 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行：经内部取件口取行实例，
 // 与 manager count 里取值属性取到的是同一份（预灌/清缓存的用例才与生产同源）。
-const promptWholeCache = CoreInternal.get("promptWholeCache");
-const tokenChunkCache = CoreInternal.get("tokenChunkCache");
+const promptWholeCache = CoreContainer.get("promptWholeCache");
+const tokenChunkCache = CoreContainer.get("tokenChunkCache");
 const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => new PromptBuilder().cliText(...args);
 
 /**

@@ -10,7 +10,7 @@
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 
 /** 检查点 capture 事务操作（原 CheckpointCapture 对象字面量补成类，登记内部行 checkpointCapture——对象装配拍板②）。 */
@@ -24,7 +24,7 @@ export class CheckpointCapture {
         // 驱动层 AsyncMutex 不可重入（tdbc 驱动 mutex 语义），那是死锁不是报错。
         const checkpointRepo = tx.get(SqliteMessageCheckpointRepository);
         const { sessionId, projectId, messageId } = params;
-        const record = await CoreInternal.get("sessionFiles").encodeRecordInTransaction(tx, projectId, sessionId);
+        const record = await CoreContainer.get("sessionFiles").encodeRecordInTransaction(tx, projectId, sessionId);
         if (record == null) {
             return;
         }

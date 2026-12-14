@@ -6,7 +6,7 @@
 
 import { Concurrency } from "@/api/common/concurrency.js";
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
@@ -46,18 +46,18 @@ type ZipIoImportOptions = {
 /** 内部协作对象：不再直接对外（VfsIoPort 统一入口），旧方法签名保持。 */
 export class VfsZipIoManager {
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
-    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
+    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreContainer 取
     // 内部行（不存和某一代绑定的实例）。构造参数整改：构造函数清空，登记内部行
     // vfsZipIoManager——测试缝 testHook 与 baseline 回填开关经可选条目取值属性取
     //（生产不装：hook undefined、开关缺省开启，与原构造 options 缺省口径一致）。
-    private get repos() { return CoreInternal.get("repos"); }
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get repos() { return CoreContainer.get("repos"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 导入测试缝（可选条目 vfsIoTestHook；生产未装 = undefined，测试经登记表 register 注入）。 */
-    private get testHook(): VfsZipImportTestHook | undefined { return CoreInternal.get("vfsIoTestHook"); }
+    private get testHook(): VfsZipImportTestHook | undefined { return CoreContainer.get("vfsIoTestHook"); }
 
     /** baseline 回填开关（可选条目 vfsIoBackfillBaseline；未装按缺省开启——原构造 options 缺省口径）。 */
-    private get backfillBaselineOption(): boolean | undefined { return CoreInternal.get("vfsIoBackfillBaseline"); }
+    private get backfillBaselineOption(): boolean | undefined { return CoreContainer.get("vfsIoBackfillBaseline"); }
 
     async export(options?: {readonly directoryPath?: string}): Promise<Result<Uint8Array, AppError>> {
         const directoryPath = options?.directoryPath ?? "/";
@@ -158,7 +158,7 @@ export class VfsZipIoManager {
         const outcome = await this.repos.execute(async (tx) => {
             const repoTx = tx.get(SqliteVfsEntryRepository);
             this.testHook?.onBeforeDeletePrefix?.();
-            await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
+            await CoreContainer.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
             // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在。
             // 原 ensureEmptyDirectoryRow 内联回唯一调用点：父链补行（parentDirs 行取件）
             // + 自身行补齐 + 目录类型断言；失败写成回调的 failed 分支触发整体回滚。
@@ -167,7 +167,7 @@ export class VfsZipIoManager {
                 if (logical === "/") {
                     continue;
                 }
-                const parents = await CoreInternal.get("parentDirs").ensureInTransaction(tx, `${logical}/__vfs_zip_placeholder`);
+                const parents = await CoreContainer.get("parentDirs").ensureInTransaction(tx, `${logical}/__vfs_zip_placeholder`);
                 if (!parents.ok) return { kind: "failed", error: parents.error };
                 const existing = await repoTx.findByPath(logical);
                 if (!existing.ok) return { kind: "failed", error: existing.error };
@@ -212,7 +212,7 @@ export class VfsZipIoManager {
             let shardViaFastPath = false;
             const outcome = await this.repos.execute(async (tx) => {
                 if (!slowShard) {
-                    const fast = await CoreInternal.get("liveHeadRevisionSeeder").insertFreshFilesBatchInTransaction(tx, {
+                    const fast = await CoreContainer.get("liveHeadRevisionSeeder").insertFreshFilesBatchInTransaction(tx, {
                         targetDir: directoryPath,
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                         source: "import",
@@ -235,9 +235,9 @@ export class VfsZipIoManager {
                         return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
                     }
                     // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await CoreInternal.get("parentDirs").ensureInTransaction(tx, logical);
+                    const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, logical);
                     if (!ensured.ok) return { kind: "failed", error: ensured.error };
-                    await CoreInternal.get("liveHeadRevisionSeeder").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
+                    await CoreContainer.get("liveHeadRevisionSeeder").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
                 }
                 return { kind: "completed", value: undefined };
             });
@@ -245,7 +245,7 @@ export class VfsZipIoManager {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
                 // 整体吞错只记 warn——补偿失败不掩盖主错误；半途版本行的回收交 version-cleanup。
                 const compensated = await this.repos.execute(async (tx) => {
-                    await CoreInternal.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
+                    await CoreContainer.get("vfsTreeCopy").deletePrefixInTransaction(tx, directoryPath);
                     return { kind: "completed", value: undefined };
                 });
                 if (compensated.kind === "failed") {
@@ -274,7 +274,7 @@ export class VfsZipIoManager {
             // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会
             // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。仓储在
             // importDirRuleEnsurer 行的体内经取件口取。
-            await CoreInternal.get("importDirRuleEnsurer").ensureInTransaction(tx, { directoryPath });
+            await CoreContainer.get("importDirRuleEnsurer").ensureInTransaction(tx, { directoryPath });
             return { kind: "completed", value: undefined };
         });
         if (dirRules.kind === "failed") {
@@ -291,7 +291,7 @@ export class VfsZipIoManager {
                 // ops 取内部行 backfillBaselineOps（构造参数整改：构造函数清空），段 C 这条
                 // 事务的通道全部按回调 tx 取件组装进 deps 逐方法上传；
                 // sessionKkv 在 backfill 路径不被读取，带上即可、零行为差异。
-                await CoreInternal.get("backfillBaselineOps").backfill({
+                await CoreContainer.get("backfillBaselineOps").backfill({
                     entryRepo: tx.get(SqliteVfsEntryRepository),
                     messageRepo: tx.get(SqliteMessageRepository),
                     checkpointRepo: tx.get(SqliteMessageCheckpointRepository),

@@ -7,7 +7,7 @@ import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：DefaultSavedModelSettings 补成类登记内部行
-// defaultSavedModelSettings，静态调用改取行后调实例方法（无依赖，freshCore 只为绑定 CoreInternal）。
+// defaultSavedModelSettings，静态调用改取行后调实例方法（无依赖，freshCore 只为绑定 CoreContainer）。
 freshCore({} as TdbcConnection);
 const defaultSavedModelSettings: DefaultSavedModelSettings = getInternalRow("defaultSavedModelSettings");
 

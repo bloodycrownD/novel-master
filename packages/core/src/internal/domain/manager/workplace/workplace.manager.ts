@@ -11,7 +11,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
@@ -113,10 +113,10 @@ export class WorkplaceManager implements WorkplacePort {
     // （this.repos.get 按类现造）；smart 规则两 provider 改取 smartSortRule
     // 行（类内不存和某一代绑定的实例）。本类登记内部行 workplaceManager（零参构造，
     // 负责人追加定稿「不做按参数现造的行」），rootPath 是每个用到它的方法的首个数据参数。
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
-    private get workplaceViewCache() { return CoreInternal.get("workplaceViewCache"); }
+    private get workplaceViewCache() { return CoreContainer.get("workplaceViewCache"); }
 
     async setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.dirPath);
@@ -392,7 +392,7 @@ export class WorkplaceManager implements WorkplacePort {
         // sortField、不看 ruleEnabled：disabled 目录规则的排序配置仍生效（与
         // created/updated 的 disabled-仍生效基线对齐），单条规则是否启用由编译
         // 结果决定（disabled 规则不参与编译），不在加载侧预过滤。
-        const smartRules = [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await CoreInternal.get("smartSortRule").listCompiledRules() : undefined;
+        const smartRules = [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await CoreContainer.get("smartSortRule").listCompiledRules() : undefined;
         if (smartRules != null && !smartRules.ok) return Result.err(smartRules.error);
         const ctx: WorkplaceRuleContext = {
             dirRuleMap,

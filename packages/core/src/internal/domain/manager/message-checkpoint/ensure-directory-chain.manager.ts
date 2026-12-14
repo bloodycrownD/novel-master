@@ -8,7 +8,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
@@ -25,7 +25,7 @@ type EnsureDirectoryChainError = AppError;
 /** 回滚 restore 前父目录链重建（原 DirectoryChain 对象字面量补成类，登记内部行 directoryChain——对象装配拍板②）。 */
 export class DirectoryChain {
     /** restore 链的 revision-aware VFS（内部行 rollbackVfs；message-checkpoint 域不直接 import manager/vfs 类——方向守卫 R3，经本行取）。 */
-    private get rollbackVfs() { return CoreInternal.get("rollbackVfs"); }
+    private get rollbackVfs() { return CoreContainer.get("rollbackVfs"); }
 
     /**
    * Creates parent directories from root down (idempotent mkdir).

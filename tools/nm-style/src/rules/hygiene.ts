@@ -224,8 +224,8 @@ function isPassThroughShape(fnNode: ts.Node): boolean {
 // 变成逐方法转调…的薄类」「带数据参数、每次调用现造的对象不算依赖，照旧在方法里 new」）。
 // 这四种形态在规则层豁免薄包装/内联裁决；形参派生判据复用 isParamDerived，换一种写法仍会被抓到。
 
-/** 取件口名字集（spec「取件口」表）：CoreInternal / CoreServices / Container。 */
-const PICKER_NAMES = new Set(["CoreInternal", "CoreServices", "Container"]);
+/** 取件口名字集（spec「取件口」表）：CoreContainer / CoreServices / Container。 */
+const PICKER_NAMES = new Set(["CoreContainer", "CoreServices", "Container"]);
 
 /** 函数体的单表达式视图：表达式体原样；块体恰一条 return / 表达式语句时返回其表达式。 */
 function singleBodyExpression(node: ts.Node): ts.Expression | null {
@@ -947,7 +947,7 @@ function judgeExported(symbol: SymbolInfo, index: SymbolIndex, directive: KeepDi
     const keepRescue = directive === "keep-public" || directive === "keep-local";
     if (prod === 0) {
         if (keepRescue) return null;
-        // api 面装配接缝（对象装配 spec「core-services 造出登记表实例后调用一次 bindCoreInternal」）：
+        // api 面装配接缝（对象装配 spec「core-services 造出登记表实例后调用一次 bindCoreContainer」）：
         // 引用面按口径把 api 树排除在生产消费之外，但装配调用真实存在——call 形态的 api 树消费
         // 单列 seamCalls 救援（new 注册不算，类与常量不受影响，FAKE_PUBLIC 的 allowlist 判定不变）。
         if (refs.seamCalls > 0 && (symbol.form === "bare-fn" || symbol.form === "var-fn")) {

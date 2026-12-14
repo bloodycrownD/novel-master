@@ -22,7 +22,7 @@ import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/val
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
@@ -43,7 +43,7 @@ export const AgentMaterializer = {
         };
         const versionBefore = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
         const write = async (path: string, content: string): Promise<void> => {
-            const written = await CoreInternal.get("writeWithRevision").writeInTransaction(txRepos, { path, content, source: "system" });
+            const written = await CoreContainer.get("writeWithRevision").writeInTransaction(txRepos, { path, content, source: "system" });
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；解包成 throw 是回滚契约，返 Result 只是把解包挪到事务回调顶层。
             if (!written.ok) throw written.error;
         };

@@ -6,7 +6,7 @@
  * @module domain/manager/provider/model-retry-policy.manager
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
@@ -20,7 +20,7 @@ const KEY = "policy";
  * 依赖构造参数改取值属性（对象装配拍板②），kkv 行在用的时候才取。
  */
 export class DefaultModelRetryPolicyService {
-    private get kkv() { return CoreInternal.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkv"); }
 
     /** nm-style: keep-public — DefaultModelRetryPolicyService 读口；DefaultModelRequestService 单点消费。 */
     async getPolicy(): Promise<Result<ModelRetryPolicy | null, AppError>> {

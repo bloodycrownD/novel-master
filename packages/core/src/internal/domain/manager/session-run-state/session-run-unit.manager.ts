@@ -23,7 +23,7 @@ import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } fr
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import { SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough.js";
 
@@ -59,10 +59,10 @@ const STARTING_ROW_ZERO_METRICS: Readonly<{ textChars: number; thinkingChars: nu
 
 export class SessionRunUnitManager {
     /** `session_run_state` 持久层窄口：sessionRunState 行的 upsert / listByStatuses 面（服务实现是仓储的逐字转发，行为与原构造注入的仓储一致）。 */
-    private get store(): SessionRunStateStore { return CoreInternal.get("sessionRunState"); }
+    private get store(): SessionRunStateStore { return CoreContainer.get("sessionRunState"); }
 
     /** 速率读回（水合 settled 行）用：内部行 sessionKkv。 */
-    private get sessionKkv(): SessionKkvService { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv(): SessionKkvService { return CoreContainer.get("sessionKkv"); }
 
     /** per-session run 状态登记（内存状态机：受理 starting → running → settled；替换吸收=覆盖 set）。 */
     private readonly statuses = new Map<string, SessionRunStatus>();
@@ -82,7 +82,7 @@ export class SessionRunUnitManager {
         if (status === "starting" || status === "running") {
             return false;
         }
-        return !CoreInternal.get("agentTurn").isRunActive(sessionId);
+        return !CoreContainer.get("agentTurn").isRunActive(sessionId);
     }
 
     /** 该会话当前登记是否 starting|running（端上 isActiveUnit / hasActiveRun 的核心对应）。 */

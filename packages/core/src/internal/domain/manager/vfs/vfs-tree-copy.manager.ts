@@ -18,7 +18,7 @@ import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsContentStore } from "../../repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
@@ -288,7 +288,7 @@ export class VfsTreeCopy {
         if (copied.kind !== "completed") return copied;
         // 播种取内部行 liveHeadRevisionSeeder；replaceSubtree 链原调用方都传 contentStore
         //（blob 缺失时逐个 ensureBlob），ensureMissingBlobs: true 保持同行为。
-        const seeded = await CoreInternal.get("liveHeadRevisionSeeder").seedUnderPrefixInTransaction(repos, { pathPrefix: to.pathPrefix, excludePrefixes, ensureMissingBlobs: true, source: "system" });
+        const seeded = await CoreContainer.get("liveHeadRevisionSeeder").seedUnderPrefixInTransaction(repos, { pathPrefix: to.pathPrefix, excludePrefixes, ensureMissingBlobs: true, source: "system" });
         if (!seeded.ok) return { kind: "failed", error: seeded.error };
         return { kind: "completed", value: undefined };
     }

@@ -20,7 +20,7 @@ import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } from "@/api/model/persistent-pre
 
 // di 测试改道（对象装配方案「测试」节）：createVersionCleanupTask 工厂已随对象装配红线
 // 补成类，保留上限 run 时现读（经内部行 repos 读 nm-preferences KKV，与生产同口径，
-// setPreference 写的就是同一模块同一键）；测试装一代把 db.conn 绑进 CoreInternal 后直构任务。
+// setPreference 写的就是同一模块同一键）；测试装一代把 db.conn 绑进 CoreContainer 后直构任务。
 const versionCleanupTask = (): VersionCleanupTask => {
     freshCore(db.conn);
     return new VersionCleanupTask();

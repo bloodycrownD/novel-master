@@ -8,7 +8,7 @@
  */
 
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
@@ -24,18 +24,18 @@ import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-uni
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
 export class UserVfsTurnManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 会话级 KKV（resetSessionCache 清场用）。 */
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** workplace 管理器（workplaceManager 内部行：R4 补偿编排消费 deleteRules，工具上下文装配消费 setDirRule / getDirRule / listDirRules）。 */
-    private get workplaceManager(): Pick<WorkplacePort, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreInternal.get("workplaceManager"); }
+    private get workplaceManager(): Pick<WorkplacePort, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreContainer.get("workplaceManager"); }
 
     /** §一表 31 旗标快照的偏好读口（编排只消费 getUserVfsUnifiedToolTurn）。 */
-    private get preferences() { return CoreInternal.get("preferences"); }
+    private get preferences() { return CoreContainer.get("preferences"); }
 
-    private get userVfsTurnOps() { return CoreInternal.get("userVfsTurnOps"); }
+    private get userVfsTurnOps() { return CoreContainer.get("userVfsTurnOps"); }
 
     async executeOp(sessionId: string, op: UserVfsTurnOp): Promise<UserVfsTurnExecuteResult> {
         if (op.tools.length === 0) {
@@ -53,7 +53,7 @@ export class UserVfsTurnManager {
         // 工具上下文装配（原装配面 resolveToolCtx 闭包内联）：核心内部链按 create-workplace-service 同一装配式内部直构管理器。
         const toolCtx: BuiltinToolContext = {
             // 统一路径模型：单树服务 + 全部绝对路径（经 vfs 行现造，红线「管理器不碰连接」——连接在行体内消化，行缓存的是造实例的函数，每次调用现造）。
-            vfs: CoreInternal.get("vfs")(),
+            vfs: CoreContainer.get("vfs")(),
             projectId: session.projectId,
             sessionId,
             sessionKkv: this.sessionKkv,
@@ -78,7 +78,7 @@ export class UserVfsTurnManager {
         // 工具执行器取内部行 toolRunner，上下文调用时上传——本通道 ctx 不带 toolNames，
         // 按整表准入（改前探针表同口径）。
         BuiltinTools.ensure();
-        const outcomes = await CoreInternal.get("toolRunner").runParallel(calls, toolCtx);
+        const outcomes = await CoreContainer.get("toolRunner").runParallel(calls, toolCtx);
 
         const failed = outcomes.find((o) => !o.ok);
         if (failed != null) {

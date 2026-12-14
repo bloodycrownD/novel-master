@@ -45,7 +45,7 @@ import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/imp
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
@@ -184,25 +184,25 @@ export class PromptUsageManager {
     private sessionDeps: PromptTokenUsageSessionDeps | undefined;
 
     /** prompt token 计数编排（内部行 promptLlmInputCount）。 */
-    private get promptLlmInputCount(): PromptLlmInputCount { return CoreInternal.get("promptLlmInputCount"); }
+    private get promptLlmInputCount(): PromptLlmInputCount { return CoreContainer.get("promptLlmInputCount"); }
 
     /** chip token 读数进程内记忆（内部行 chatTokenEstimateMemo）。 */
-    private get memo(): ChatTokenEstimateMemo { return CoreInternal.get("chatTokenEstimateMemo"); }
+    private get memo(): ChatTokenEstimateMemo { return CoreContainer.get("chatTokenEstimateMemo"); }
 
     /** token 读口近似链（内部行 promptUsageApprox）。 */
-    private get approx(): PromptUsageApprox { return CoreInternal.get("promptUsageApprox"); }
+    private get approx(): PromptUsageApprox { return CoreContainer.get("promptUsageApprox"); }
 
     /** 提示词组装绑定面（内部行 promptBuilder）。 */
-    private get promptBuilder(): PromptBuilder { return CoreInternal.get("promptBuilder"); }
+    private get promptBuilder(): PromptBuilder { return CoreContainer.get("promptBuilder"); }
 
     /** 会话 KKV（内部行 sessionKkv）：API 占用跨重启恢复的读写口。 */
-    private get sessionKkv(): SessionKkvService { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv(): SessionKkvService { return CoreContainer.get("sessionKkv"); }
 
     /** L1 整串 prompt 计数缓存（常驻内部行 promptWholeCache）。 */
-    private get promptWholeCache(): PromptWholeCache { return CoreInternal.get("promptWholeCache"); }
+    private get promptWholeCache(): PromptWholeCache { return CoreContainer.get("promptWholeCache"); }
 
     /** L2 块 token 平面缓存（常驻内部行 tokenChunkCache；键/scope/载荷契约经 TokenChunkCache 静态成员）。 */
-    private get tokenChunkCache(): TokenChunkCache { return CoreInternal.get("tokenChunkCache"); }
+    private get tokenChunkCache(): TokenChunkCache { return CoreContainer.get("tokenChunkCache"); }
 
     /** 装配期挂载 R15 会话读口依赖（estimateSession 调用前必须完成；重复挂载覆盖）。 */
     // nm-style: keep-public — 装配接缝：唯一调用点在 api/factory/tokenizer 的 mountPromptOrchestration（装配期注入会话读口依赖），本方法独占私有字段 sessionDeps 的写入，承载 estimateSession/estimateSessionFallback 的装配不变量；检测器生产口径不含 api 层引用。

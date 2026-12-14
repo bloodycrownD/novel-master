@@ -8,12 +8,12 @@
  * @module api/service/prompt/impl/prompt-assemble.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { PromptAssembleService } from "../port/prompt-assemble.port.js";
 
 export class DefaultPromptAssembleService implements PromptAssembleService {
     async assemble(messages: Parameters<PromptAssembleService["assemble"]>[0], runtime: Parameters<PromptAssembleService["assemble"]>[1]) {
-        return CoreInternal.get("promptAssembler").prepare(messages, runtime);
+        return CoreContainer.get("promptAssembler").prepare(messages, runtime);
     }
 }
 

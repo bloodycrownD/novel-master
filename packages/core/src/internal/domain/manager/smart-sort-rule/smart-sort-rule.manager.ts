@@ -10,7 +10,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Errors } from "@/api/common/errors.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
 import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
@@ -36,7 +36,7 @@ export interface SmartSortImportOutcome {
 /** Smart sort rule manager backed by the smart_sort_rule table. */
 export class SmartSortRuleManager {
     /** 事务入口（红线「管理器不碰连接」）：开事务经 execute，取仓储经 get。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * 取「当前连接上的」仓储。**全类唯一的仓储取得口**。

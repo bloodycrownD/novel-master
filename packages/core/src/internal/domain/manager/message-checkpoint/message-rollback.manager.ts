@@ -8,7 +8,7 @@
  */
 
 import type { RollbackOptions, RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
@@ -44,7 +44,7 @@ export class DefaultMessageRollbackService {
    *
    * nm-style: keep-local — 对象装配拍板②点名的依赖取值属性形态（方案核心代码示例逐字形态）；probe 经它派生，不内联成调用点直取。
    */
-    private get sessionFsOptions() { return CoreInternal.get("sessionFsOptions"); }
+    private get sessionFsOptions() { return CoreContainer.get("sessionFsOptions"); }
 
     /**
    * {@link MessageRollbackService} 端口方法。
@@ -59,18 +59,18 @@ export class DefaultMessageRollbackService {
         // 重试循环 + 事务体在内部行 rollbackFlow（RollbackFlow）；事务内 VFS 用
         // revision-aware 包装装配（source='rollback'：墓碑删除的版本行来源标记），
         // 事务回调内以 tx 现造。
-        const rolled = await CoreInternal.get("rollbackFlow").toMessage({ sessionId, projectId, anchorMessageId, options });
+        const rolled = await CoreContainer.get("rollbackFlow").toMessage({ sessionId, projectId, anchorMessageId, options });
         if (!rolled.ok) return Result.err(rolled.error);
 
         // 回滚成功后可见 prompt 变了：API 占用双删（进程内热层 + session KKV
         // 行）。经登记表内部行取无状态的 SessionKkvService（删除在
         // `conn.transaction` 块外，已 await，失败只吞 warn）。
-        await SessionApiPromptTokenEntry.invalidate(CoreInternal.get("sessionKkv"), sessionId);
+        await SessionApiPromptTokenEntry.invalidate(CoreContainer.get("sessionKkv"), sessionId);
         // 回滚物理删尾：工具调用数缓存一并失效（含 hidden 口径下被删的 assistant
         // 行不再计入）。写哨兵空串而非 delete（与读口
         // 「现算回填前复核原值」配合防陈旧回写），best-effort 同上。
         try {
-            await CoreInternal.get("sessionKkv").set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            await CoreContainer.get("sessionKkv").set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }

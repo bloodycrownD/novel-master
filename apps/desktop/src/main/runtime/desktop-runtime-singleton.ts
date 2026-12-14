@@ -184,7 +184,7 @@ export const DesktopDb = {
         await mkdir(dirname(dbPath), { recursive: true });
         const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
         // 先灌一代条目（本段只需要 conn）：bootstrap 事务外段的内置技能/general.yaml
-        // seed 经 CoreInternal 取当代 conn，装一代必须先于 init（core 侧
+        // seed 经 CoreContainer 取当代 conn，装一代必须先于 init（core 侧
         // seed-builtin-skills.test 同款顺序）；随后的正式装配在
         // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
         // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。

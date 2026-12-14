@@ -696,7 +696,7 @@ function globalRefsOf(index: IndexCtx, symbol: SymbolInfo): GlobalRefs {
             const isDefining = u === def.unit;
             if (!isDefining && !u.isProd && !u.isTest) {
                 // api/装配面 src 单元：按生产口径排除引用，但 call 形态的消费在装配期真实发生
-                // （对象装配 spec：core-services 造出登记表实例后调用一次 bindCoreInternal）——
+                // （对象装配 spec：core-services 造出登记表实例后调用一次 bindCoreContainer）——
                 // 单列 seamCalls；new 注册位（行体 new 类）是登记不是消费，不计。
                 if (!u.isTest && /^packages\/[^/]+\/src\//.test(u.file) && u.importedNames.has(name)) {
                     for (const occ of u.occurrences) {

@@ -7,7 +7,7 @@
  * @module service/chat/impl/user-vfs-turn.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "../port/user-vfs-turn.port.js";
 import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import type { Result } from "@/api/common/errors/either.js";
@@ -18,7 +18,7 @@ import type { UserVfsTurnService } from "../port/user-vfs-turn.port.js";
  * 编排 execute（写盘 + 失败回滚 restore）——门面，编排权威在 UserVfsTurnManager。
  */
 export class DefaultUserVfsTurnService implements UserVfsTurnService {
-    private get manager() { return CoreInternal.get("userVfsTurnManager"); }
+    private get manager() { return CoreContainer.get("userVfsTurnManager"); }
 
     async executeOp(sessionId: string, op: UserVfsTurnOp): Promise<UserVfsTurnExecuteResult> {
         return this.manager.executeOp(sessionId, op);

@@ -22,7 +22,7 @@
  */
 
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -85,7 +85,7 @@ export class ForkCopySeeder {
         // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
         // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
         // copyRules 之前，目录行是目标树的落址基础。
-        const ensured = await CoreInternal.get("parentDirs").ensureDirInTransaction(tx, targetRoot);
+        const ensured = await CoreContainer.get("parentDirs").ensureDirInTransaction(tx, targetRoot);
         if (!ensured.ok) return Result.err(ensured.error);
 
         // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
@@ -104,7 +104,7 @@ export class ForkCopySeeder {
         // 全局发号播种：为每个目标文件新建 revision 行（path = 目标会话新路径、
         // content_hash 复用源 blob）并把 entry head 重指向全局号。播种取内部行
         // liveHeadRevisionSeeder（blob 存在性已在上面自验过，不重复 ensure）。
-        const seeded = await CoreInternal.get("liveHeadRevisionSeeder").seedUnderPrefixInTransaction(tx, { pathPrefix: targetRoot, source: "system" });
+        const seeded = await CoreContainer.get("liveHeadRevisionSeeder").seedUnderPrefixInTransaction(tx, { pathPrefix: targetRoot, source: "system" });
         if (!seeded.ok) {
             return Result.err(seeded.error);
         }
@@ -141,7 +141,7 @@ export class ForkCopySeeder {
         const inserted = await messages.batchInsert(toInsert, hooks);
         if (inserted.kind !== "completed") return inserted;
 
-        const record = await CoreInternal.get("sessionFiles").encodeRecordInTransaction(tx, projectId, targetSessionId);
+        const record = await CoreContainer.get("sessionFiles").encodeRecordInTransaction(tx, projectId, targetSessionId);
         if (record == null) {
             return { kind: "completed", value: undefined };
         }

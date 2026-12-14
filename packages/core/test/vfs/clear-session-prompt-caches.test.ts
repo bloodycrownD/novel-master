@@ -24,7 +24,7 @@ afterEach(() => {
 describe("clearSessionPromptCaches", () => {
     it("清空 rule_snapshot/file_cache 并 invalidate token cache，保留 user_vfs_pending", async () => {
         const kkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreInternal 取内部行 sessionKkv），内存假件登记进登记表。
+        // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreContainer 取内部行 sessionKkv），内存假件登记进登记表。
         const sessionId = "s-clear-ok";
         await kkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
         await kkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
@@ -60,7 +60,7 @@ describe("clearSessionPromptCaches", () => {
 
     it("第四件：工具调用数缓存失效写哨兵空串（cr-fix-spec-r2 s3/C-3）", async () => {
         const kkv = createMemorySessionKkv();
-        // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreInternal 取内部行 sessionKkv），内存假件登记进登记表。
+        // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreContainer 取内部行 sessionKkv），内存假件登记进登记表。
         const sessionId = "s-clear-tool-use";
         await kkv.set(
             sessionId,

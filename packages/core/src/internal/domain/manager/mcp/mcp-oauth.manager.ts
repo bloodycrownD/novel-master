@@ -10,7 +10,7 @@
  */
 
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
@@ -34,7 +34,7 @@ export interface McpOAuthDeps {
 export const McpOAuthFactory = {
     /** 密钥库出口（secretStore 行）：OAuth 全部会话状态的单键存储，调用时现取。 */
     get secretStore(): SecretStore {
-        return CoreInternal.get("secretStore");
+        return CoreContainer.get("secretStore");
     },
 
     /** 构造 {@link McpOAuth} 双端回调接缝：start 发起授权腿、handleCallback 接住回调完成交换。 */

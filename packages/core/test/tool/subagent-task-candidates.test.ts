@@ -226,7 +226,7 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
 
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 createTurnService(runtime) 的假件逐行登记进
  * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
- * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件只在测试给了假件时登记——与「未注入」旧口径同形。 */
+ * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
     core.register("state", runtime.state as unknown as CoreSet["state"]);

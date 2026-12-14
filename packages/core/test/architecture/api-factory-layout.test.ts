@@ -3,9 +3,9 @@
  *
  * di 登记表落地（api/factory 整目录退役）后，装配面收进 api/registry，既定形态
  * 是根下六个 .ts：core-services.ts、core-rows.ts、core-set.port.ts、
- * sksp-startup.ts、index.ts、core-internal.ts（引擎另住 api/common/registry）。
- * 第六个 core-internal.ts 是对象装配方案的内部取件口（拍板⑤：持有者形态住
- * api/registry/core-internal.ts，不进 index.ts 出口）。根下再出现名单外的
+ * sksp-startup.ts、index.ts、core-container.ts（引擎另住 api/common/registry）。
+ * 第六个 core-container.ts 是对象装配方案的内部取件口（拍板⑤：持有者形态住
+ * api/registry/core-container.ts，不进 index.ts 出口）。根下再出现名单外的
  * .ts 即红。
  *
  * 夹具用例往临时目录写同一形态的树跑同一套收集器，证明守卫有牙
@@ -20,7 +20,7 @@ import { describe, it } from "node:test";
 const REGISTRY_ROOT = join(import.meta.dirname, "../../src/api/registry");
 
 /** 登记表出口根下允许的六个文件（di 方案 §最终项目结构 + 对象装配拍板⑤的内部取件口）。 */
-const REGISTRY_ROOT_FILES: readonly string[] = ["core-services.ts", "core-rows.ts", "core-set.port.ts", "sksp-startup.ts", "index.ts", "core-internal.ts"];
+const REGISTRY_ROOT_FILES: readonly string[] = ["core-services.ts", "core-rows.ts", "core-set.port.ts", "sksp-startup.ts", "index.ts", "core-container.ts"];
 
 /** 名单外 .ts 收集器：registry 目录一级（不递归）不在允许名单内的 .ts 文件名。 */
 function flatRootTsFiles(registryDir: string): string[] {

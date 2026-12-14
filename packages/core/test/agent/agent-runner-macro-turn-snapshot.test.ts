@@ -48,13 +48,13 @@ novelMasterTestFixture();
 
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
- * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
  * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
  * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / messageCheckpoint
  * 走登记表真件（与原缺省填充一致）。workplace 经内部行 workplaceManager 换装
- *（装配改造后 runner 经 CoreInternal.get("workplaceManager") 取件、不再按 run 现造），
+ *（装配改造后 runner 经 CoreContainer.get("workplaceManager") 取件、不再按 run 现造），
  * 传 workplace 即把用例假件登记进该行。
  */
 function registerRunnerDeps(options: {

@@ -36,7 +36,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         // di 测试改道（对象装配拍板②）：AgentRunShared 补成类后依赖改类内取值属性经
-        // CoreInternal 取——state / sessions 假件登记进当代登记表（register 进条目，
+        // CoreContainer 取——state / sessions 假件登记进当代登记表（register 进条目，
         // 读取时条目优先于行缓存），agentRegistry 走当代真行（回落链要看清单首位 general）。
         core.register("state", { getCurrentAgentId: async () => ({ ok: true, value: undefined } as never), getCurrentModelId: async () => ({ ok: true, value: undefined } as never) } as never);
         core.register("sessions", { getSessionAgentConfig: async () => ({ ok: false, error: {} } as never) } as never);

@@ -20,7 +20,7 @@
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -37,7 +37,7 @@ type ReviveDeletedEntryParams = Pick<RestorePathParams, "logicalPath" | "version
 export class ReviveDeletedEntryOps {
 
     /** 父目录链重建（内部行 directoryChain，原 DirectoryChain 对象字面量补成类）。 */
-    private get directoryChain() { return CoreInternal.get("directoryChain"); }
+    private get directoryChain() { return CoreContainer.get("directoryChain"); }
 
     /**
    * 按路径复活已删 entry 并把 live head 拨回目标 version。

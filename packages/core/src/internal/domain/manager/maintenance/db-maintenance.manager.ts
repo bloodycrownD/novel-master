@@ -11,7 +11,7 @@
  */
 
 import { Concurrency } from "@/api/common/concurrency.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
@@ -23,7 +23,7 @@ import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } fr
  */
 export class DbMaintenance implements DbMaintenanceService {
     /** 事务入口（红线「管理器不碰连接」）：维护语句与统计读取经内部行 repos 取仓储。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 只读 PRAGMA，随时可调（统计采样与取值逻辑在 SqliteDbMaintenanceRepository.readStorageStats）。 */
     async getStorageStats(): Promise<StorageStats> {
@@ -41,7 +41,7 @@ export class DbMaintenance implements DbMaintenanceService {
     async runStartupChain(): Promise<DatabaseMaintenanceResult> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
-        await CoreInternal.get("skillRegisterGc").purgeOrphanRows();
+        await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
 
         // 2. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
         //    （语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，手动链直调
@@ -79,11 +79,11 @@ export class DbMaintenance implements DbMaintenanceService {
     async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
-        await CoreInternal.get("skillRegisterGc").purgeOrphanRows();
+        await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
 
         // 2. 清理已软删数据：软删标记过的项目与会话真删（PurgeDeletedSoft.runAll，
         //    返回删掉的项目数——本链不消费返回值，失败项保留软删标记下次再清）。
-        await CoreInternal.get("purgeDeletedSoft").runAll();
+        await CoreContainer.get("purgeDeletedSoft").runAll();
 
         // 3. before 采样：在「清理已软删数据」之后、其余清理步之前——软删数据
         //    真删释放的页此时已挂 freelist，reclaimedBytes 才能把这笔产出计入
@@ -99,9 +99,9 @@ export class DbMaintenance implements DbMaintenanceService {
         //    checkpointRecordGc，项目删除/复制整改 §4 改直调行实例）：跑完再往
         //    下走，删出来的页才赶得上同一次 VACUUM 归还文件系统。batchBudget
         //    与调度器默认预算同值（只影响分批大小，不影响完成边界）。
-        await CoreInternal.get("blobGc").run();
-        await CoreInternal.get("versionCleanup").run({ batchBudget: 100 });
-        await CoreInternal.get("checkpointRecordGc").run();
+        await CoreContainer.get("blobGc").run();
+        await CoreContainer.get("versionCleanup").run({ batchBudget: 100 });
+        await CoreContainer.get("checkpointRecordGc").run();
 
         // 6. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
         //    VACUUM；双端默认 DELETE journal 下为 no-op（照双端

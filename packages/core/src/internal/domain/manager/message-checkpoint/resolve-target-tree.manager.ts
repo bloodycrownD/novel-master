@@ -9,7 +9,7 @@
  */
 
 import { SessionFiles } from "./list-session-files.manager.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "../../repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointRepository } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
 
@@ -22,7 +22,7 @@ type RollbackTargetTreeResolution = {
 
 /** 回滚 target 树解析（原 RollbackTargetTree 对象字面量补成类，登记内部行 rollbackTargetTree——对象装配拍板②）。 */
 export class RollbackTargetTree {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * Loads the target file tree for rollback.

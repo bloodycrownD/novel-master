@@ -11,7 +11,7 @@
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
@@ -26,7 +26,7 @@ export class SessionWorkspacePush {
         const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         const toRoot = VfsRoots.projectWorkplace(projectId);
         // 统一路径模型：同树前缀替换，规则表同树前缀复制。树拷贝取内部行 vfsTreeCopy，仓储在方法体内经取件口取。
-        await CoreInternal.get("vfsTreeCopy").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
+        await CoreContainer.get("vfsTreeCopy").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
         await worktree.copyRules(fromRoot, toRoot);
     }
 }

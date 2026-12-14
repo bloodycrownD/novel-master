@@ -9,7 +9,7 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 /**
  * run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND /
@@ -62,13 +62,13 @@ export interface AgentRunDeps {
  */
 export class AgentRunShared {
     /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
-    private get state(): AgentRunDeps["state"] { return CoreInternal.get("state"); }
+    private get state(): AgentRunDeps["state"] { return CoreContainer.get("state"); }
 
     /** 两层清单窄切片（agentRegistry 行：项目层覆盖全局）。 */
-    private get agentRegistry(): AgentRunDeps["agentRegistry"] { return CoreInternal.get("agentRegistry"); }
+    private get agentRegistry(): AgentRunDeps["agentRegistry"] { return CoreContainer.get("agentRegistry"); }
 
     /** 会话级智能体配置读口切片（sessions 行）。 */
-    private get sessions(): AgentRunDeps["sessions"] { return CoreInternal.get("sessions"); }
+    private get sessions(): AgentRunDeps["sessions"] { return CoreContainer.get("sessions"); }
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {

@@ -20,7 +20,7 @@ import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/compo
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 export const FsCommandOps = {
     /**
@@ -104,7 +104,7 @@ export const FsCommandOps = {
                 return Result.ok({ ok: true as const });
             }
             case "mv": {
-                const moved = await CoreInternal.get("vfsMove").movePath(vfs, parsed.from, parsed.to);
+                const moved = await CoreContainer.get("vfsMove").movePath(vfs, parsed.from, parsed.to);
                 if (!moved.ok) return Result.err(moved.error);
                 return Result.ok({ ok: true as const });
             }

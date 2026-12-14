@@ -16,7 +16,7 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 /**
  * 清一轮孤儿行（db-maintenance 手动链调用；原对象字面量补成类，对象装配
@@ -25,7 +25,7 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
  */
 export class SkillRegisterGc {
     /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     // nm-style: keep-public — 孤儿行清理是技能注册表域的维护逻辑（scope 换算、目录探测都跟
     // skill_register 数据模型走），按域归属住独立 manager；db-maintenance 是清理链编排层

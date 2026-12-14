@@ -10,7 +10,7 @@
  * @module domain/manager/provider/provider-model.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
@@ -29,10 +29,10 @@ import type { ProviderModelFetchCancel, ProviderModelService } from "../port/pro
  */
 export class DefaultProviderModelService implements ProviderModelService {
     /** R19/§5.3 编排与存储管理器（内部行 providerModelManager，无参行体）。 */
-    private get providerModelManager() { return CoreInternal.get("providerModelManager"); }
+    private get providerModelManager() { return CoreContainer.get("providerModelManager"); }
 
     /** 取消登记表（裁决②收进核心；内部行 providerModelsAbortRegistry）：cancelPull 命中与 fetch 登记的同一份。 */
-    private get abortRegistry() { return CoreInternal.get("providerModelsAbortRegistry"); }
+    private get abortRegistry() { return CoreContainer.get("providerModelsAbortRegistry"); }
 
     async suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
         return this.providerModelManager.suggestList(providerId);
@@ -93,7 +93,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return CoreInternal.get("savedModelUuid").assert(savedModelId);
+        return CoreContainer.get("savedModelUuid").assert(savedModelId);
     }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {

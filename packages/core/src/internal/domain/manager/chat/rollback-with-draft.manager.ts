@@ -16,7 +16,7 @@
  * @module domain/manager/chat/rollback-with-draft
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
@@ -34,13 +34,13 @@ export interface RollbackWithDraftParams {
 
 /** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** 回滚事务通道（messageRollback 行，rollbackToMessage 就地窄切片）。 */
-    private get rollback() { return CoreInternal.get("messageRollback"); }
+    private get rollback() { return CoreContainer.get("messageRollback"); }
 
     /** 批注草稿进程内 store（常驻内部行）。 */
-    private get chatAnnotateDraftStore() { return CoreInternal.get("chatAnnotateDraftStore"); }
+    private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }
 
     /**
    * 执行回滚并在成功后处理批注草稿存储；回滚失败时草稿一律不动。

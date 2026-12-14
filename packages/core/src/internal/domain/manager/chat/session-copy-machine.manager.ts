@@ -18,7 +18,7 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
@@ -47,12 +47,12 @@ export class SessionCopyOps {
     /** resumeCopies 的单飞守卫槽：同一实例内并发调用共用同一轮续做（跨代/跨实例不互拦，§1.3.5）。 */
     private readonly resumeSlot = { inFlight: undefined as Promise<Result<void, AppError>> | undefined };
 
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
-    private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
+    private get forkCopySeeder() { return CoreContainer.get("forkCopySeeder"); }
 
     /** 树拷贝（内部行 vfsTreeCopy，取件口参数化）。 */
-    private get vfsTreeCopy(): VfsTreeCopy { return CoreInternal.get("vfsTreeCopy"); }
+    private get vfsTreeCopy(): VfsTreeCopy { return CoreContainer.get("vfsTreeCopy"); }
 
     /**
      * 清单个会话的数据（**不含** chat_session 行）：messages / session-fs / kkv /
@@ -64,7 +64,7 @@ export class SessionCopyOps {
     @Transactional
     private async purgeSessionData(tx: TxRepositories, session: ChatSession): Promise<void> {
         // 公共五步清收口在内部行 sessionDataPurge（项目 purge 连带清会话用同一份）。
-        await CoreInternal.get("sessionDataPurge").clear(tx, session.projectId, session.id);
+        await CoreContainer.get("sessionDataPurge").clear(tx, session.projectId, session.id);
         // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
         // 放在五步之后：五步所触仓储均不读 session_run_state，同事务内调换等价。
         await tx.get(SqliteSessionRunStateRepository).deleteBySession(session.id);

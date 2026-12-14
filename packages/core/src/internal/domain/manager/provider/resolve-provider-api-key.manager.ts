@@ -7,7 +7,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ProviderModel, type LlmProvider } from "@/api/model/provider/provider.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import { BuiltinProviders } from "../../model/provider/builtin-providers.js";
 
@@ -20,7 +20,7 @@ type ProviderApiKeyError = AppError<"PROVIDER_API_KEY_NOT_SET">;
  */
 export class ProviderApiKey {
     /** 密钥库（secretStore 行）。 */
-    private get secretStore(): SecretStore { return CoreInternal.get("secretStore"); }
+    private get secretStore(): SecretStore { return CoreContainer.get("secretStore"); }
 
     /**
    * 返回 SKSP 存储的密钥，否则按 builtin_key 取内置默认。

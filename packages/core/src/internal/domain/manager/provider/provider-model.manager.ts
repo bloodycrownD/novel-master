@@ -12,7 +12,7 @@
  * @module domain/manager/provider/provider-model.manager
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
@@ -77,14 +77,14 @@ interface ProviderModelFetchCancelParams {
  *（行体带 sessionKkv——setCurrentModelId 的 invalidatesPromptTokens 副作用依赖会话 KKV）。
  */
 export class ProviderModelManager {
-    private get repos() { return CoreInternal.get("repos"); }
-    private get providers(): ProviderManager { return CoreInternal.get("providerManager"); }
+    private get repos() { return CoreContainer.get("repos"); }
+    private get providers(): ProviderManager { return CoreContainer.get("providerManager"); }
     /** 默认模型指针状态——原 state() 现造收进内部行 persistentState（spec §56 点名行名；拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；行缓存一代一份与原每次现造语义一致。 */
-    private get persistentState() { return CoreInternal.get("persistentState"); }
+    private get persistentState() { return CoreContainer.get("persistentState"); }
     /** 模型建议仓储（内部行 kkvModelSuggestionRepository，原 provider.manager 的 suggestions() 现造收进行；仓储无内存状态，行缓存一代一份与原每次现造语义一致）。 */
-    private get suggestions() { return CoreInternal.get("kkvModelSuggestionRepository"); }
+    private get suggestions() { return CoreContainer.get("kkvModelSuggestionRepository"); }
     /** 取消登记表（裁决②收进核心；内部行 providerModelsAbortRegistry）：在途 fetch 登记 / cancelPull 命中同一份，非常驻行与原实例内 memo 的每代语义一致。 */
-    private get abortRegistry() { return CoreInternal.get("providerModelsAbortRegistry"); }
+    private get abortRegistry() { return CoreContainer.get("providerModelsAbortRegistry"); }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
         const listed = await this.providers.list();
@@ -139,7 +139,7 @@ export class ProviderModelManager {
     }
 
     async setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>> {
-        const saved = await CoreInternal.get("savedModelUuid").assert(params.savedModelId);
+        const saved = await CoreContainer.get("savedModelUuid").assert(params.savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         // 接口层兜底（模型开关 spec §5.3）：已关闭的模型不允许被设为默认——正常 UI 到不了这里。
         // 裁决⑦：校验统一进核心，两端都生效（mobile 设默认路径原缺此校验，有意对齐 desktop）。
@@ -150,7 +150,7 @@ export class ProviderModelManager {
     }
 
     async updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
-        const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
+        const asserted = await CoreContainer.get("savedModelUuid").assert(savedModelId);
         if (!asserted.ok) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: asserted.error.message, modelId: savedModelId }));
         }
@@ -186,7 +186,7 @@ export class ProviderModelManager {
 
     /** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。UUID 校验经内部行 savedModelUuid（仓储已收进该类取值属性）。 */
     private async requireSavedModel(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
+        const asserted = await CoreContainer.get("savedModelUuid").assert(savedModelId);
         if (!asserted.ok) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: asserted.error.message, modelId: savedModelId }));
         }
@@ -228,12 +228,12 @@ export class ProviderModelManager {
             const got = await this.providers.get(providerId);
             if (!got.ok) return Result.err(got.error);
             const provider = got.value;
-            const apiKeyResult = await CoreInternal.get("providerApiKey").resolve(provider);
+            const apiKeyResult = await CoreContainer.get("providerApiKey").resolve(provider);
             if (!apiKeyResult.ok) {
                 return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId }));
             }
             const apiKey = apiKeyResult.value;
-            const adapter = CoreInternal.get("llmProtocolService").forKind(provider.protocol);
+            const adapter = CoreContainer.get("llmProtocolService").forKind(provider.protocol);
             // 缺省 scope = 不可取消（CLI / 旧调用点）；desktop handler 会传入带 deadline 的 scope。
             const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey, extraHeaders: provider.headers, scope: effective });
 
@@ -275,7 +275,7 @@ export class ProviderModelManager {
             providerId,
             vendorModelId: normalizedVendorModelId,
             modelName: persistedModelName,
-            settings: CoreInternal.get("defaultSavedModelSettings").of(normalizedVendorModelId),
+            settings: CoreContainer.get("defaultSavedModelSettings").of(normalizedVendorModelId),
             enabled: true,
             createdAtMs: now,
             updatedAtMs: now,
@@ -369,7 +369,7 @@ export class ProviderModelManager {
         const found = await this.requireSavedModel(savedModelId);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
-        const defaults = CoreInternal.get("defaultSavedModelSettings").of(existing.vendorModelId);
+        const defaults = CoreContainer.get("defaultSavedModelSettings").of(existing.vendorModelId);
         return this.updateSettings(savedModelId, {
             contextWindowTokens: defaults.internal.contextWindowTokens,
         });

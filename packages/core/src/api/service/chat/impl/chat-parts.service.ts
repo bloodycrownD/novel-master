@@ -7,7 +7,7 @@
  */
 
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import {CoreInternal} from "@/api/registry/core-internal.js";
+import {CoreContainer} from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path.js";
 import { composerChips } from "@/internal/domain/component/chat/composer-chips.js";
@@ -81,7 +81,7 @@ export class DefaultChatPartsService implements ChatPartsService {
     /** R9 链接点击意图三步：逐方法转调 ChatLinkRouter（根推导与探测都在管理器内部；探测通道由管理器经 vfs 行取值属性自取，装配期挂载已取消）。 */
     // nm-style: keep-public — R4 跨层唯一入口：唯一生产调用方在 desktop IPC（messages.ts 经端口消费），ChatLinkRouter 住 core internal，物理上无法内联。
     chatLinkRoute(params: ChatLinkRouteParams): Promise<Result<ChatLinkRoute, AppError>> {
-        return CoreInternal.get("chatLinkRouter").route(params);
+        return CoreContainer.get("chatLinkRouter").route(params);
     }
 
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string) {

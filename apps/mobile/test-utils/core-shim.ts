@@ -66,11 +66,11 @@ export {Release} from '../../../packages/core/dist/api/common/release.js';
 // （core-rows.ts），经内部取件口取行实例（行缓存同代同一实例；对齐
 // apps/desktop/test/core-shim.ts 同名条目）。返回类型显式注解：推断类型需引
 // dist 深文件里的类名，从深文件 import 类名标注（与本文件其它行的直连形态一致）。
-import {CoreInternal} from '../../../packages/core/dist/api/registry/core-internal.js';
+import {CoreContainer} from '../../../packages/core/dist/api/registry/core-container.js';
 import type {PromptWholeCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js';
 import type {TokenChunkCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js';
-export const promptWholeCache = (): PromptWholeCache => CoreInternal.get('promptWholeCache');
-export const tokenChunkCache = (): TokenChunkCache => CoreInternal.get('tokenChunkCache');
+export const promptWholeCache = (): PromptWholeCache => CoreContainer.get('promptWholeCache');
+export const tokenChunkCache = (): TokenChunkCache => CoreContainer.get('tokenChunkCache');
 export {TokenChunkCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js';
 // ChunkSplitter 已按 service-rules §1.4 平移 api/common/tokenizer（留任 tokenizer 四件的同批）。
 export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/chunk-splitter.js';

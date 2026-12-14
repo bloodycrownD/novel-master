@@ -18,7 +18,7 @@ import {Result} from '@novel-master/core/common';
 import {TextBlocks} from '@novel-master/core/model/chat';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import {DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
-import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {bindCoreContainer} from '@/api/registry/core-container.js';
 import {AttachmentHydrator} from '@/internal/domain/manager/chat/attachment-hydrator.manager.js';
 import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
 import {PromptBuilder} from '@/internal/domain/manager/prompt/render-prompt.manager.js';
@@ -37,11 +37,11 @@ jest.mock('../../../packages/core/dist/internal/domain/manager/workplace/assembl
     };
 });
 
-// 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：对象装配后 SessionPromptInputManager
-// 的依赖改类内取值属性（CoreInternal.get），测试把字面量假件登记进假表——条目先于一切，
+// 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：对象装配后 SessionPromptInputManager
+// 的依赖改类内取值属性（CoreContainer.get），测试把字面量假件登记进假表——条目先于一切，
 // 按需覆盖（每用例经 makeStubDeps 重灌）。
 const coreEntries = new Map<string, unknown>();
-bindCoreInternal({get: (name: string) => {
+bindCoreContainer({get: (name: string) => {
     const value = coreEntries.get(name);
     if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
     return value;

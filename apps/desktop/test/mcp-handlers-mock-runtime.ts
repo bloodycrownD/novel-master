@@ -4,7 +4,7 @@
  * 各用例经 `runtimeHolder.current` 装配后调 handler。
  *
  * 对象装配后的取件口径（对象装配方案「测试」节）：saveServer / 换 ID 的编排
- * 管理器经 `CoreInternal` 取 `kkv` / `secretStore` / `mcp` 行——本夹具把三件
+ * 管理器经 `CoreContainer` 取 `kkv` / `secretStore` / `mcp` 行——本夹具把三件
  * 假件登记进登记表（register 进条目，读取时条目优先于行缓存；同名覆盖，每次
  * makeRuntime 换一代假件）。配置存储用核心真实现 `McpConfigStoreFactory.create`
  * 套这对假件（撞名拒绝 / SKSP 三 ref 先写新后清旧与生产同源同语义），
@@ -195,15 +195,15 @@ export function makeRuntime(options: { readonly secretStore?: MockSecretStore; r
     const kkv = makeKkv(options.servers ?? []);
     const connectionManager = options.connectionManager ?? makeConnectionManager();
     // 配置存储与生产同源（McpConfigStoreFactory 套登记表里的 kkv / secretStore 假件）：
-    // saveServer / 换 ID 的编排管理器经 CoreInternal 取到的就是这对假件。
+    // saveServer / 换 ID 的编排管理器经 CoreContainer 取到的就是这对假件。
     const configStore = McpConfigStoreFactory.create({ kkv, secretStore });
     const mcpOAuth = options.mcpOAuth ?? makeMcpOAuth({ invalidate: (serverId) => connectionManager.invalidate(serverId) });
     // 核心真服务（R13）：bearer 写入时机、换 ID 回滚、写成功刷镜像在测试里走真实编排。
     // 构造已清空（方案「测试」节：原来 new X(假件) 的改成登记假件后取 X）——四件
-    // 依赖类内经 CoreInternal 惰性取行，方法调用时取到的就是本夹具 register 进条目的
+    // 依赖类内经 CoreContainer 惰性取行，方法调用时取到的就是本夹具 register 进条目的
     // 三件假件（kkv / secretStore / mcp 行的 connectionManager 即本夹具的内存管理器）。
     const mcpConfig = new DefaultMcpConfigService();
-    // 登记表三件假件（register 进条目，读取时条目优先于行缓存）：编排管理器经 CoreInternal
+    // 登记表三件假件（register 进条目，读取时条目优先于行缓存）：编排管理器经 CoreContainer
     // 取 `kkv` / `secretStore` / `mcp`——`mcp` 接缝的 connectionManager 就是内存管理器，
     // 编排里的连接作废（invalidate）可断言（calls.invalidated）。
     CoreServices.register("kkv", kkv);

@@ -36,7 +36,7 @@ function defaultSavedModelSettings(): DefaultSavedModelSettings {
 }
 
 // di 测试改道（对象装配方案「测试」节）：DefaultModelRequestService 的依赖改类内取值属性经
-// CoreInternal 取——providers / savedModels 假件经假 repos 行按仓储类拦截（其余转投真 repos），
+// CoreContainer 取——providers / savedModels 假件经假 repos 行按仓储类拦截（其余转投真 repos），
 // retryPolicies 走公开行条目、savedModel 断言与 apiKey 解析走内部行假件。
 function wireRepos(providers: ProviderRepository, savedModels: SavedModelRepository): void {
     freshCore({} as TdbcConnection);

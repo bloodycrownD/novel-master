@@ -53,7 +53,7 @@ function wrapConnWithRaceWrite(
 
 /**
  * di 测试改道：注入写入走「真 conn 代」的完整 vfs 写链——对象装配后 vfs 写链的
- * 连接改经登记表现取（CoreInternal.get("repos") → conn），用例里 freshCore(wrapped)
+ * 连接改经登记表现取（CoreContainer.get("repos") → conn），用例里 freshCore(wrapped)
  * 之后 svfs.write 会掉进自己劫持的事务里级联注入。注入回调先 freshCore(ctx.conn)
  * 切回真 conn 代完成真实文件写入（entry + revision 都落库，与「agent 并发写文件」
  * 等价），finally 再切回 wrapped 代让 rollback 链的下一个事务继续被劫持；此刻

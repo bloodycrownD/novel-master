@@ -36,7 +36,7 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: VfsManager }> {
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    // di 测试改道（对象装配方案「测试」节）：RevisionAwareVfsManager / 维护调度器经 CoreInternal
+    // di 测试改道（对象装配方案「测试」节）：RevisionAwareVfsManager / 维护调度器经 CoreContainer
     // 取件（gc / maintenance 任务行），装一代把本 conn 绑进登记表。
     freshCore(conn);
     // 默认装配（SqliteVfsContentStore(conn) 纯 blob）与生产同构：service 与 repo 直构共享同一张 blob 表。

@@ -13,7 +13,7 @@ import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplac
 import { type RuleSnapshotEntry } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { Path } from "@/api/common/path.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { VfsReadSlice } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 
@@ -132,9 +132,9 @@ export const WorkplaceDisplayAssembler = {
     }
 
     const kkvSessionId = options?.kkvSessionId ?? sessionId;
-    // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreInternal
+    // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreContainer
     // 取值属性取当代实例；workplace / vfs 是调用方按根/按轮现造的实例，仍是数据参数。
-    const sessionKkv = CoreInternal.get("sessionKkv");
+    const sessionKkv = CoreContainer.get("sessionKkv");
     // 快照读 rule_snapshot/canon；空或损坏 → 规则引擎重算并写回。
     const rawSnapshot = await sessionKkv.get(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
     const parsedSnapshot = rawSnapshot != null && rawSnapshot !== "" ? RuleSnapshotCodec.parseJson(rawSnapshot) : null;

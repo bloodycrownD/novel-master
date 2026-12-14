@@ -455,7 +455,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
                 throw new Error("kkv-boom");
             },
         });
-        // di 测试改道：sessionKkv 改经 CoreInternal 取当代内部行——抛错假件登记进登记表才被生产消费。
+        // di 测试改道：sessionKkv 改经 CoreContainer 取当代内部行——抛错假件登记进登记表才被生产消费。
         registerInternalRow("sessionKkv", throwingKkv);
         const batch = new VfsBatchIoManager();
 
@@ -784,7 +784,7 @@ describe("VfsBatchIoService 分片事务计数", () => {
         const probed = probeTransactions(ctx.conn);
         conn = probed.conn;
         probe = probed.probe;
-        // di 测试改道：VfsBatchIoManager 经 CoreInternal 取当代 conn 条目——把探针装饰连接装进登记表，
+        // di 测试改道：VfsBatchIoManager 经 CoreContainer 取当代 conn 条目——把探针装饰连接装进登记表，
         // 事务计数才落在生产链上。
         freshCore(conn);
     });

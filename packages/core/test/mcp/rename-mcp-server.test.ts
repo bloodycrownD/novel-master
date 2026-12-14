@@ -54,7 +54,7 @@ function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
 
 /**
  * di 测试改道（对象装配方案「测试」节）：withAfterStep 的 configStore 注入参数随管理器取值
- * 属性化退役（生产经 CoreInternal 取 kkv / secretStore 行现造 store）——假件登记进登记表
+ * 属性化退役（生产经 CoreContainer 取 kkv / secretStore 行现造 store）——假件登记进登记表
  * （register 进条目，读取时条目优先于行缓存），断言用 store 由同一对假件现造。
  */
 function makeStore(): ReturnType<typeof McpConfigStoreFactory.create> {

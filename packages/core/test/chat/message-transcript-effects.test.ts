@@ -17,7 +17,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 
 novelMasterTestFixture();
 
-/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
 function testSessionKkv(conn: TdbcConnection) {
     freshCore(conn);
     return getInternalRow("sessionKkv");
@@ -269,7 +269,7 @@ describe('MessageTranscriptEffectsService', () => {
             },
         };
         // di 测试改道（拍板②）：服务依赖改类内取值属性（conn / messages / sessionKkv 经
-        // CoreInternal 取），构造零参——把抛错假件登记进当代内部行 sessionKkv 供其取用。
+        // CoreContainer 取），构造零参——把抛错假件登记进当代内部行 sessionKkv 供其取用。
         registerInternalRow("sessionKkv", failingKkv);
         const effects = new DefaultMessageTranscriptEffectsService();
 

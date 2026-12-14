@@ -13,7 +13,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
 import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
 import type {
     BatchApplyOptions,
@@ -37,9 +37,9 @@ export class DefaultVfsIoService implements VfsIoPort {
     // 三个协作管理器改经内部行取（vfsZipIoManager / characterCardImportManager /
     // vfsBatchIoManager，各类构造零参自取依赖）；测试缝 testHook 与 baseline 回填开关
     // 随管理器经可选条目 vfsIoTestHook / vfsIoBackfillBaseline 自取，本类不再中转。
-    private get zip(): VfsZipIoManager { return CoreInternal.get("vfsZipIoManager"); }
-    private get card(): CharacterCardImportManager { return CoreInternal.get("characterCardImportManager"); }
-    private get batch(): VfsBatchIoManager { return CoreInternal.get("vfsBatchIoManager"); }
+    private get zip(): VfsZipIoManager { return CoreContainer.get("vfsZipIoManager"); }
+    private get card(): CharacterCardImportManager { return CoreContainer.get("characterCardImportManager"); }
+    private get batch(): VfsBatchIoManager { return CoreContainer.get("vfsBatchIoManager"); }
 
     async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {
         const dirResult = VfsZipPath.resolveDirectoryPath(req.targetDir);

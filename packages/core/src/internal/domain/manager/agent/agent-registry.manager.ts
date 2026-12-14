@@ -18,7 +18,7 @@
  * @module domain/manager/agent/agent-registry
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
@@ -71,13 +71,13 @@ interface AgentRegistryModelInfo {
  * 每次现取与原行体装配一致。
  */
 export class AgentRegistryManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）——原 repository() 每次现造收进内部行 fileAgentDefinitionRepository（拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；函数行（同 vfs 口径），每次调用现造与原语义一致。 */
-    private get fileAgentDefinitionRepository() { return CoreInternal.get("fileAgentDefinitionRepository"); }
+    private get fileAgentDefinitionRepository() { return CoreContainer.get("fileAgentDefinitionRepository"); }
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
-    private get state(): PersistentState { return CoreInternal.get("state"); }
+    private get state(): PersistentState { return CoreContainer.get("state"); }
 
     /** 内置工具名单（写入门禁 policy 校验的 registeredToolNames 入参；名单与顺序同注册表）。 */
     private builtinToolNames(): Set<string> { return new Set(BuiltinTools.names()); }
@@ -336,7 +336,7 @@ export class AgentRegistryManager {
    * （存在 / 已关闭 / 不存在 + `modelDisabled` 旗标）→ modelSource 优先级链。
    */
     async resolveSessionAgentMeta(params: { projectId: string; sessionId: string }): Promise<Result<SessionAgentMeta, AppError>> {
-        const resolved = await CoreInternal.get("agentProjectResolver").resolve(params.projectId, params.sessionId);
+        const resolved = await CoreContainer.get("agentProjectResolver").resolve(params.projectId, params.sessionId);
         // resolve 已知失败沿 Result 到达，就地归一（错误通道迁移七期）：resolve keys →
         // source:'none'（T-C2 口径不变），其余沿 Result 上行交宿主转码。
         if (!resolved.ok) {
@@ -356,7 +356,7 @@ export class AgentRegistryManager {
         // workspace 层已移除：模型解析链收窄为 agent pin → session.modelId。
         // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
         // R16 会话配置读取口：会话管理器每次现造（无内存状态，依赖自己的取值属性取行），与项目域 resolve 链共用同一语义源。
-        const sessionConfig = await CoreInternal.get("sessionManager").getSessionAgentConfig(params.sessionId);
+        const sessionConfig = await CoreContainer.get("sessionManager").getSessionAgentConfig(params.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
         // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——

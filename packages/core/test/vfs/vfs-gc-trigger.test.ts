@@ -76,7 +76,7 @@ function subtreeRangeEnd(base: string): string {
 async function openGcTestConnection(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
-    // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreInternal 取件——装一代把 conn 绑进登记表。
+    // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreContainer 取件——装一代把 conn 绑进登记表。
     freshCore(conn);
     await NovelMasterBootstrap.init(conn);
     await conn.execute(G9_PACK_MEMBER_DDL);

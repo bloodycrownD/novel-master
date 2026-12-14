@@ -169,7 +169,7 @@ import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/ge
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import type { RegistryRow } from "@/api/common/registry/registry.port.js";
-import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "./core-set.port.js";
+import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
 /** 可选条目名：这些条目类型里标 ?，没装是正常状态（引擎按此名单读作 undefined，其余名字没装才抛）。 */
@@ -179,7 +179,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
 export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
-export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]: RegistryRow<CoreSet, K> } = {
+export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）；仓储按 conn 现造收进 DefaultKkvService 类内取值属性（对象装配拍板②），行体只剩 new
     kkv: () => new DefaultKkvService(),
 
@@ -260,7 +260,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
 
     // 来自 AgentServiceFactory.createTurnService（api/factory/agent/agent-service-factory.ts，
     // 装配工厂随「不许工厂函数造对象」红线退役）：行体只剩 new；依赖构造参数（AgentTurnDeps）
-    // 改 AgentTurnServiceImpl 类内取值属性——条目与行在用的时候才经 CoreInternal 取
+    // 改 AgentTurnServiceImpl 类内取值属性——条目与行在用的时候才经 CoreContainer 取
     // （compactionConditionEvaluator ← compactionConditions 行、mcp ← mcp 行、skills 懒提供者
     // ← skills 行）；secretStore / streamRegistry / searchConfig 三个可选成员只在装了
     // agentTurnExtras 条目的代生效（桌面装、手机不装，两端各自不变，同原行注入口径）。
@@ -377,7 +377,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 来自 MessageCheckpointFactory.createRollback（api/factory/message-checkpoint/message-checkpoint-factory.ts）；
     // 装配（conn / sessionFsOptions 条目的 probe·yieldFn / 事务内 VFS 装配）收进
     // DefaultMessageRollbackService 与 RollbackFlow 的类内取值属性（对象装配拍板②），行体只剩 new。
-    // sessionFsOptions 条目（生产里唯一调用方 session-fs 行透传的同源装配项）在类内经 CoreInternal 容缺读取
+    // sessionFsOptions 条目（生产里唯一调用方 session-fs 行透传的同源装配项）在类内经 CoreContainer 容缺读取
     // nm-style: keep-public — 行间取经字符串键：sessionFs 行体 get('messageRollback') 注入 DefaultSessionFsService（本文件），测试经 freshCore 取行；按名计数链不上字符串键。
     messageRollback: () => new DefaultMessageRollbackService(),
 
@@ -464,7 +464,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 负责人追加定稿「不做按参数现造的行」：原「缓存按根现造函数」的函数行改无参真行
     // （行名改 workplace），rootPath 是 DefaultWorkplaceService / WorkplaceManager 每个
     // 用到它的方法的首个参数，由调用方逐方法上传；conn / 两个仓储 / smart 规则两 provider 收进
-    // WorkplaceManager 类内取值属性（对象装配拍板②：conn 经 CoreInternal 取当代条目、
+    // WorkplaceManager 类内取值属性（对象装配拍板②：conn 经 CoreContainer 取当代条目、
     // smart 规则统一走 SmartSortRuleService.listCompiledRules 行间取，与管理页/CLI 同源）。
     workplace: () => new DefaultWorkplaceService(),
     // 内部行：WorkplaceManager（核心内部链 run-agent-turn / session-prompt-input /
@@ -588,7 +588,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
 
     // 内部行（「管理器不碰连接守卫」拍板⑨清偿线）：manager 树内现造仓储 / 取连接的依赖
     // 收进登记表行（行体在 registry 树，不属守卫扫描面）。行名 = 类名小驼峰；带依赖的
-    // 行体经 CoreInternal 行间取当代条目（与 vfs 行先例同款）。
+    // 行体经 CoreContainer 行间取当代条目（与 vfs 行先例同款）。
     // agent 定义文件仓储链：revision-aware VFS（user source）+ 文件仓储——agentRegistry
     // 行的读写下层（原 agent-registry.manager 的 repository() 每次现造收进行）。函数行
     //（行缓存造实例的函数，每次调用现造，与原语义一致；行体只造闭包，conn 没装的
@@ -630,7 +630,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 操作一个实例」的行——steps 集合是实例态，注册的一套步骤随 run 一次消费，不能像普通行
     // 那样一代缓存一份，行体写「返回造实例的函数」（函数行，同上方 fileAgentDefinitionRepository
     // 行口径：行缓存造实例的函数，每次调用现造，与原语义一致）。provider create/edit/delete、
-    // 消息楼层补偿、agent turn append+capture 三处补偿回滚链经 CoreInternal.get 取此函数按
+    // 消息楼层补偿、agent turn append+capture 三处补偿回滚链经 CoreContainer.get 取此函数按
     // 操作现造，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3，同 rollbackVfs
     // 行注先例）。
     coordinatedWrite: () => () => new CoordinatedWrite(),

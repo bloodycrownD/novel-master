@@ -8,7 +8,7 @@
  * ① 行表里的类构造函数不收参数——行表行体 new 出的类，声明处 constructor 参数表必须为空；
  *    依赖经取值属性取（用的时候才取件），调用那一刻才知道的值（rootPath、tx、会话号）是方法参数。
  * ② 行体只许纯 new 形态——不许嵌套 new（一个 new 的实参里又有 new，闭包体里的 new 不算，
- *    那是调用期才造）；不许把取件调用（.get(…)：CoreInternal.get / CoreServices.get /
+ *    那是调用期才造）；不许把取件调用（.get(…)：CoreContainer.get / CoreServices.get /
  *    Services.get / tx.get / this.repos.get）的返回值直接作为 new 的实参；不许「按参数现造」
  *    （带参数的箭头体里 new 对象，workplaceAt: (rootPath) => new DefaultWorkplaceService(
  *    new WorkplaceManager(rootPath)) 这种「行缓存一个函数、调用时按参数现造」不合规）。
@@ -422,7 +422,7 @@ export function scanRowBodies(config: EndConfig): RowBodyScanResult {
                         result.violations.push({ rule: "②行体嵌套new", rel, line: lineOf(sf, arg), what: `${rowName}：new ${target}(… new …)`, why: "行体里把现造的依赖塞进另一个类的构造函数（new 甲(new 乙(…))）——被传的那个依赖改成在被造的类里用取值属性自己取" });
                     }
                     if (hasPickupInValue(arg)) {
-                        result.violations.push({ rule: "②行体取件进构造", rel, line: lineOf(sf, arg), what: `${rowName}：new ${target}(${clip(arg.getText(sf))})`, why: "行体里把取件调用（CoreInternal.get / CoreServices.get / Services.get / tx.get / this.repos.get）的返回值传进构造函数——被取的依赖改成在被造的类里用取值属性自己取" });
+                        result.violations.push({ rule: "②行体取件进构造", rel, line: lineOf(sf, arg), what: `${rowName}：new ${target}(${clip(arg.getText(sf))})`, why: "行体里把取件调用（CoreContainer.get / CoreServices.get / Services.get / tx.get / this.repos.get）的返回值传进构造函数——被取的依赖改成在被造的类里用取值属性自己取" });
                     }
                 }
                 if (target !== "?") result.newRowClasses.push({ name: target, rel, line: lineOf(sf, ne) });

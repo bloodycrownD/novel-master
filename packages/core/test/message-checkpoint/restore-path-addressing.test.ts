@@ -13,7 +13,7 @@ import {  ReviveDeletedEntryOps  } from "../../src/internal/domain/manager/messa
 import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
-import { CoreInternal } from "../../src/api/registry/core-internal.js";
+import { CoreContainer } from "../../src/api/registry/core-container.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import type { Result } from "../../src/api/common/errors/either.js";
 import type { Outcome } from "../../src/api/common/errors/outcome.js";
@@ -29,9 +29,9 @@ import {
 // di 测试改道（拍板⑪）：write 链的提交后安排点（Maintenance.schedule）改从登记表取 conn 条目、
 // version-cleanup / blob-gc 任务经内部行 repos 取仓储——本文件自建内存库、不装完整登记表
 // （不引 core-rows：那会把整条服务桶导出链拖进装配），只把本链消费的四行（conn / repos /
-// directoryChain / vfsManager）经 bindCoreInternal 绑进最小取件口假登记表，并补 kkv 表
+// directoryChain / vfsManager）经 bindCoreContainer 绑进最小取件口假登记表，并补 kkv 表
 // （清理任务的保留上限读它）。
-import {  bindCoreInternal  } from "../../src/api/registry/core-internal.js";
+import {  bindCoreContainer  } from "../../src/api/registry/core-container.js";
 import {  RepositoryManager  } from "../../src/internal/infra/tdbc/logic/repository-manager.js";
 import {  DirectoryChain  } from "../../src/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 
@@ -65,7 +65,7 @@ async function openRestoreCtx(): Promise<{
     // writeWithRevision 取共享写路径、parentDirs 取父目录链，DirectoryChain.ensure 经
     // rollbackVfs（工厂函数行）取 restore 侧 vfs，restore 的 deleted 分支经
     // reviveDeletedEntryOps 取复活 ops。本链不消费其余行，误取即断言红。
-    bindCoreInternal({
+    bindCoreContainer({
         get: (name: string) => {
             assert.equal(["conn", "repos", "directoryChain", "vfsManager", "writeWithRevision", "parentDirs", "rollbackVfs", "reviveDeletedEntryOps"].includes(name), true, `本用例登记表只供 conn / repos / directoryChain / vfsManager / writeWithRevision / parentDirs / rollbackVfs / reviveDeletedEntryOps，误取行：${name}`);
             if (name === "conn") return conn;
@@ -99,7 +99,7 @@ async function openRestoreCtx(): Promise<{
  * 整体回滚、原样交还）。
  */
 function inTx<T>(run: (tx: TxRepositories, txVfs: RevisionAwareVfsManager) => Promise<Result<T, AppError>>): Promise<Outcome<T>> {
-    return CoreInternal.get("repos").execute(async (tx) => {
+    return CoreContainer.get("repos").execute(async (tx) => {
         const txVfs = new RevisionAwareVfsManager();
         const r = await run(tx, txVfs);
         return r.ok ? { kind: "completed", value: r.value } : { kind: "failed", error: r.error };

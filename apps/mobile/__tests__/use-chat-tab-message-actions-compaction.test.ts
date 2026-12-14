@@ -25,14 +25,14 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {fakeServices} from '../test-utils/fake-services';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {ManualCompactionManager, type AbortRegistry} from '../test-utils/core-shim';
-import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {bindCoreContainer} from '@/api/registry/core-container.js';
 import {ManualCompactionManager as MobileManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
-// 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：核心编排的 conditions 依赖
-// （CoreInternal.get("compactionConditions")）经假表按需覆盖。
+// 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：核心编排的 conditions 依赖
+// （CoreContainer.get("compactionConditions")）经假表按需覆盖。
 const coreEntries = new Map<string, unknown>();
-bindCoreInternal({get: (name: string) => {
+bindCoreContainer({get: (name: string) => {
     const value = coreEntries.get(name);
     if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
     return value;
@@ -113,7 +113,7 @@ function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: Messag
     const coreManual = new ManualCompactionManager();
     coreEntries.clear();
     coreEntries.set('compactionConditions', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
-    // 编排取压缩本体走 CoreInternal.get("compactionOps")（构造参数整改：CompactionOps
+    // 编排取压缩本体走 CoreContainer.get("compactionOps")（构造参数整改：CompactionOps
     // 登记成行，manual-compaction.manager 类内取行）：假表登记 mock 过的类实例，
     // run 仍转接 mockRunCompaction。
     coreEntries.set('compactionOps', new MockedCompactionOps());

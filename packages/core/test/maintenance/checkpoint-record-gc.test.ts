@@ -22,7 +22,7 @@ import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } from "@/api/model/persistent-pre
 
 // di 测试改道（对象装配方案「测试」节）：createVersionCleanupTask 工厂已随对象装配红线
 // 补成类，保留上限 run 时现读（经内部行 repos 读 nm-preferences KKV，与生产同口径，
-// setPreference 写的就是同一模块同一键）；测试装一代把 db.conn 绑进 CoreInternal 后直构任务。
+// setPreference 写的就是同一模块同一键）；测试装一代把 db.conn 绑进 CoreContainer 后直构任务。
 const versionCleanupTask = (): VersionCleanupTask => {
     freshCore(db.conn);
     return new VersionCleanupTask();
@@ -102,7 +102,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
 
     it("purgeDeletedSoft 队列清空后同批安排 version-cleanup 与 checkpoint-record-gc（G-2）", async () => {
         const scheduled: string[] = [];
-        // di 测试改道：Maintenance.schedule 已去掉 conn 形参（连接改经 CoreInternal 在调用时刻取），mock 签名同步。
+        // di 测试改道：Maintenance.schedule 已去掉 conn 形参（连接改经 CoreContainer 在调用时刻取），mock 签名同步。
         const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
             scheduled.push(...ids);
         });

@@ -11,7 +11,7 @@ import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-mast
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";
 
@@ -35,9 +35,9 @@ before(async () => {
         driver: BETTER_SQLITE3_DRIVER_NAME,
         filename: dbPath,
     });
-    // di 测试改道（对象装配方案「测试」节）：先装一代把 conn 绑进 CoreInternal——
+    // di 测试改道（对象装配方案「测试」节）：先装一代把 conn 绑进 CoreContainer——
     // bootstrap 启动链路（技能种入 / 种子 agent / 启动维护）与 DbMaintenance 的
-    // repos 行都经 CoreInternal.get("conn") 取当前连接，与生产「组装根先装 conn
+    // repos 行都经 CoreContainer.get("conn") 取当前连接，与生产「组装根先装 conn
     // 再 init」同序。
     freshCore(conn);
     await NovelMasterBootstrap.init(conn);
@@ -84,7 +84,7 @@ function pseudoRandomBody(seed: number, chars: number): string {
     return out;
 }
 
-/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
 function testSessionKkv(conn: TdbcConnection) {
     freshCore(conn);
     return getInternalRow("sessionKkv");
@@ -201,7 +201,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         // 一起消失；新形态下维护链的 VACUUM 语句经事务视图（repos.execute 回调
         // 发的 tx 取件口）进事务即撞 SQLite 原生拒绝，事务入口把错误收口成
         // failed——断言「事务中调维护的 VACUUM 得到错误而非静默 completed」。
-        const outcome = await CoreInternal.get("repos").execute(async (tx) => {
+        const outcome = await CoreContainer.get("repos").execute(async (tx) => {
             await tx.get(SqliteDbMaintenanceRepository).vacuum();
             return { kind: "completed", value: null };
         });

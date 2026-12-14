@@ -14,7 +14,7 @@
  * ③ create 开头的导出函数按**引用面**判定，不按名字判定（守卫要抓的是「用工厂函数
  *    装配带依赖的对象」，不是 create 这个前缀）：函数体（含它调到的同文件私有辅助）
  *    里出现下列任一引用才算工厂造对象——new 了非纯数据类、调取件口
- *    （CoreInternal.get / CoreServices.get）、引用 internal 下的运行时值、引用登记表
+ *    （CoreContainer.get / CoreServices.get）、引用 internal 下的运行时值、引用登记表
  *    行表；只收数据参数并返回闭包的纯函数（createTranslator 形状）不是对象构造，放行。
  *
  * 无账本：三种写法没有存量豁免，命中即红，由收口修复者按方案清偿。
@@ -126,7 +126,7 @@ function buildFactoryScanScope(sf: ts.SourceFile, fileDir: string, srcRoot: stri
 
 /**
  * create 工厂③的引用面判定：函数体与其可达的同文件私有辅助里出现「装配对象」引用即红——
- * ① new 非纯数据类（PURE_DATA_NEW 内置纯数据容器放行）；② 调取件口 CoreInternal.get /
+ * ① new 非纯数据类（PURE_DATA_NEW 内置纯数据容器放行）；② 调取件口 CoreContainer.get /
  * CoreServices.get；③ 引用 internal 下的运行时值绑定；④ 引用登记表行表绑定。
  * 返回判红引用的描述（null = 纯函数放行：只收数据参数、返回闭包，createTranslator 形状）。
  */
@@ -137,7 +137,7 @@ function scanCreateFactoryBody(fn: ts.FunctionDeclaration, sf: ts.SourceFile, sc
     const walk = (node: ts.Node): void => {
         if (finding != null) return;
         // ② 调取件口
-        if (ts.isCallExpression(node) && /^(CoreInternal|CoreServices)\.get$/.test(node.expression.getText(sf))) {
+        if (ts.isCallExpression(node) && /^(CoreContainer|CoreServices)\.get$/.test(node.expression.getText(sf))) {
             finding = `取件口调用 ${node.expression.getText(sf)}`;
             return;
         }
@@ -273,13 +273,13 @@ describe("对象构造守卫（登记表是唯一出口）", () => {
             // ③ create 工厂按引用面判定：牙 a（new 带依赖类）与牙 b（取件口调用）被抓；
             //    牙 c（只收数据参数返回闭包）与非 create 函数、类导出放行。
             "internal/domain/manager/gamma/gamma.manager.ts": [
-                "import { CoreInternal } from \"@/api/registry/core-internal.js\";",
+                "import { CoreContainer } from \"@/api/registry/core-container.js\";",
                 "export interface Widget { tick(): void }",
                 "class WidgetImpl implements Widget { constructor(private readonly svc: GammaService) {} tick(): void {} }",
                 // 牙 a：体里 new 带依赖参数的类——工厂造对象，红。
                 "export function createWidget(svc: GammaService): Widget { return new WidgetImpl(svc); }",
                 // 牙 b：体里调取件口——装配从登记表取件，红。
-                "export function createGammaRepo() { return CoreInternal.get(\"gammaRepo\"); }",
+                "export function createGammaRepo() { return CoreContainer.get(\"gammaRepo\"); }",
                 // 牙 c：只收数据参数并返回闭包（createTranslator 形状）——纯函数，绿。
                 "export function createGreeter(prefix: string) { return (name: string) => prefix + \" \" + name; }",
                 // 纯数据 new 豁免：create* 体里只 new 内置纯数据容器也放行。
@@ -296,7 +296,7 @@ describe("对象构造守卫（登记表是唯一出口）", () => {
                     "api/common/alpha/reexport.ts 换名转发:svc as reexported",
                     "api/common/alpha/rename-forward.ts 换名转发:svc as svcAlias",
                     "api/service/beta/impl/legacy.service.ts 模块级实例导出:legacyThing = new Thing",
-                    "internal/domain/manager/gamma/gamma.manager.ts create 工厂:createGammaRepo：取件口调用 CoreInternal.get",
+                    "internal/domain/manager/gamma/gamma.manager.ts create 工厂:createGammaRepo：取件口调用 CoreContainer.get",
                     "internal/domain/manager/gamma/gamma.manager.ts create 工厂:createWidget：new WidgetImpl",
                 ],
                 "三种构造写法各能被抓到（create 工厂按引用面：new 带依赖类与取件口都红），合法形态（纯闭包工厂、纯数据 new、命名空间对象、类型转发、非 create 函数、类导出）一个不误报",

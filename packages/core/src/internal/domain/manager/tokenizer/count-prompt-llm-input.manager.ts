@@ -15,7 +15,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { TokenCountCancelledError, TokenizerRegistry, type TokenCountReading } from "@/api/driver/nmtp.js";
 import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
@@ -40,12 +40,12 @@ import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prom
  */
 export class PromptLlmInputCount {
     // 两层 token 缓存（常驻内部行，对象装配拍板②）：依赖经取值属性取，缓存键/scope/载荷契约经 TokenChunkCache 静态成员。
-    private get promptWholeCache(): PromptWholeCache { return CoreInternal.get("promptWholeCache"); }
-    private get tokenChunkCache(): TokenChunkCache { return CoreInternal.get("tokenChunkCache"); }
-    private get promptUsageApprox(): PromptUsageApprox { return CoreInternal.get("promptUsageApprox"); }
+    private get promptWholeCache(): PromptWholeCache { return CoreContainer.get("promptWholeCache"); }
+    private get tokenChunkCache(): TokenChunkCache { return CoreContainer.get("tokenChunkCache"); }
+    private get promptUsageApprox(): PromptUsageApprox { return CoreContainer.get("promptUsageApprox"); }
 
     /** 事务外仓储取件口（内部行 repos）：vendor model 解析的 savedModel findById 段经它按当代连接现取。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * 唯一计数入口：savedModel → vendorModel、override 解析、家族解析、提示词拼串
@@ -63,7 +63,7 @@ export class PromptLlmInputCount {
         // 3. 家族解析（core 单源，不动）。
         const family = TokenizerFamilyResolver.resolve(vendorModelId, override);
         // 4. 拼串：提示词 + tools 段同串（空 tools 拼接恒等；压缩评估必须传 tools 的约定见 port 注释）。
-        const serializedResolved = await CoreInternal.get("promptBuilder").cliText(layout, ctx);
+        const serializedResolved = await CoreContainer.get("promptBuilder").cliText(layout, ctx);
         if (!serializedResolved.ok) return Result.err(serializedResolved.error);
         const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
         // 5. L1 整串缓存（从两驱动的 count() 上移）：scope 四段身份 + 整串指纹；驱动
@@ -125,7 +125,7 @@ export class PromptLlmInputCount {
         const { savedModelId, layout, ctx } = params;
         const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.resolveVendorModelId);
         const family = TokenizerFamilyResolver.resolve(vendorModelId, "auto");
-        const serializedResolved = await CoreInternal.get("promptBuilder").cliText(layout, ctx);
+        const serializedResolved = await CoreContainer.get("promptBuilder").cliText(layout, ctx);
         if (!serializedResolved.ok) return Result.err(serializedResolved.error);
         const reading = await this.promptUsageApprox.approximationCounter().countText(serializedResolved.value + TokenCountTools.serialize(params.tools));
         return Result.ok(pack(savedModelId, vendorModelId, family, reading.tokenCount, "heuristic", true));

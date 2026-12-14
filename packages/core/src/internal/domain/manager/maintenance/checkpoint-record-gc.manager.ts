@@ -11,7 +11,7 @@
  */
 
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
 /** checkpoint-record-gc 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。 */
@@ -19,7 +19,7 @@ export class CheckpointRecordGcTask implements MaintenanceTask {
     readonly id = "checkpoint-record-gc" as const;
 
     /** 事务入口（红线「管理器不碰连接」）：取仓储经内部行 repos。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     async run(): Promise<{ done: boolean }> {
         await this.repos.get(SqliteMessageCheckpointRepository).deleteRecordsNotReferenced();

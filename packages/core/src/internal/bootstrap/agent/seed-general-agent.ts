@@ -13,7 +13,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
@@ -38,7 +38,7 @@ export const BuiltinGeneralAgent = {
         // 补种走 revision-aware 写路径（「管理器全部托管」：构造零参实例经 vfs 函数行现造，
         // 短事务经内部行 repos）；版本行 source 是 write 的方法参数（不再随实例装配定），
         // 补种通道传 "system"。
-        const vfs = CoreInternal.get("vfs")();
+        const vfs = CoreContainer.get("vfs")();
         const yaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
         if (!yaml.ok) return Result.err(yaml.error);
         const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value, "system");

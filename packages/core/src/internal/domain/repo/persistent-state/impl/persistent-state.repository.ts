@@ -10,7 +10,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
 import { KEY_CURRENT_AGENT_ID, KEY_CURRENT_MODEL_ID, KEY_CURRENT_PROJECT_ID, KEY_CURRENT_PROVIDER_ID, KEY_CURRENT_SESSION_ID, WORKSPACE_STATE_MODULE } from "@/internal/domain/model/kkv/workspace-state-keys.js";
@@ -34,8 +34,8 @@ export class DefaultPersistentState implements PersistentState {
     // 构造参数整改：构造清空，kkv / sessionKkv 经取值属性取登记行（行体 () => new 类()）。
     // sessionKkv 行未装配的测试代按引擎容缺读作 undefined，失效退化只清进程内热层——与原
     // 可选形参缺省口径一致。
-    private get kkv() { return CoreInternal.get("kkv"); }
-    private get sessionKkv(): SessionKkvService | undefined { return CoreInternal.get("sessionKkv"); }
+    private get kkv() { return CoreContainer.get("kkv"); }
+    private get sessionKkv(): SessionKkvService | undefined { return CoreContainer.get("sessionKkv"); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {
         return this.getPointer("currentProjectId");
@@ -120,7 +120,7 @@ export class DefaultPersistentState implements PersistentState {
             // repo:tokenizer 的读口，进程内热层经 manager 行 sessionApiPromptTokenCache 取，
             // 类型经常驻行推断）：热层同步清；KKV 行删除失败吞错记 warn（失效是
             // best-effort，残留行靠下一次 completed run 覆盖或会话删除整表清兜底）。
-            CoreInternal.get("sessionApiPromptTokenCache").invalidate(sessionId.value);
+            CoreContainer.get("sessionApiPromptTokenCache").invalidate(sessionId.value);
             if (this.sessionKkv != null) {
                 try {
                     await this.sessionKkv.delete(sessionId.value, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);

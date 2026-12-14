@@ -71,7 +71,7 @@ const chatTokenEstimateMemo = new ChatTokenEstimateMemo();
 /** 读 KKV 里落库的 prompt 占用原始值（null = 行不存在 / 已删）。 */
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
- * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 登记
  * beforeEach 备好的文件级内存假件（原 runnerDeps 传同名变量同款），savedModels 经 repos 行按类取

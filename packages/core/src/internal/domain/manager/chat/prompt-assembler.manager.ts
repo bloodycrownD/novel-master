@@ -19,7 +19,7 @@
  * @module domain/manager/chat/prompt-assembler
  */
 
-import {CoreInternal} from "@/api/registry/core-internal.js";
+import {CoreContainer} from "@/api/registry/core-container.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen.js";
 import {ChatMessage} from "../../component/chat/message/chat-message.js";
@@ -85,7 +85,7 @@ export class PromptAssembler {
         const extraInfoRaw = runtime.extraInfo;
         const hasExtraInfo = typeof extraInfoRaw === "string" && extraInfoRaw.trim().length > 0;
         const macroContext = {now: runtime.now, workplaceRootPath: runtime.workplaceRootPath, filetree: runtime.filetree};
-        const extraInfoResolved = hasExtraInfo ? await CoreInternal.get("dynamicMacrosExpansion").expand(extraInfoRaw, macroContext) : undefined;
+        const extraInfoResolved = hasExtraInfo ? await CoreContainer.get("dynamicMacrosExpansion").expand(extraInfoRaw, macroContext) : undefined;
         if (extraInfoResolved !== undefined && !extraInfoResolved.ok) {
             return Result.err(extraInfoResolved.error);
         }
@@ -102,7 +102,7 @@ export class PromptAssembler {
         // hydrator 取内部行 attachmentHydrator（构造参数整改：构造函数清空）；一轮 prepare
         // 独占的状态（runtime / seen / workplaceSeen / budget / skillSnapshot）收进 round
         // 方法参数对象，逐消息上传。
-        const hydrator = CoreInternal.get("attachmentHydrator");
+        const hydrator = CoreContainer.get("attachmentHydrator");
         const round: AttachmentHydratorRound = {runtime: resolvedRuntime, seen, workplaceSeen, budget: attachBudget, skillSnapshot: null};
 
         const out: ChatMessageData[] = [];

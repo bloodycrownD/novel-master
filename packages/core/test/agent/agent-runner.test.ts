@@ -46,7 +46,7 @@ const MOCK_SESSION_ID = "test-session";
 
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
- * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx / includeCompactionOrchestrator）。
  * 与原 runnerDeps 逐键对应：modelRequests / eventBus / skills / preferences 是测试可替换的假件，
  * sessionKkv 默认登记内存假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦

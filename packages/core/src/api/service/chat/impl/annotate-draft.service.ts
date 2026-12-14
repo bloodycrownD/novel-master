@@ -8,7 +8,7 @@
  * @module api/service/chat/impl/annotate-draft.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AnnotateDraftService } from "../port/annotate-draft.port.js";
 
 /**
@@ -16,7 +16,7 @@ import type { AnnotateDraftService } from "../port/annotate-draft.port.js";
  * 取常驻内部行 chatAnnotateDraftStore，方法面逐字转调。
  */
 export class AnnotateDraftServiceImpl implements AnnotateDraftService {
-    private get store() { return CoreInternal.get("chatAnnotateDraftStore"); }
+    private get store() { return CoreContainer.get("chatAnnotateDraftStore"); }
 
     subscribe(listener: Parameters<AnnotateDraftService["subscribe"]>[0]): () => void {
         return this.store.subscribe(listener);

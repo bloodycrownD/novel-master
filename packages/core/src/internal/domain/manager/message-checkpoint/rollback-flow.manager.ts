@@ -17,7 +17,7 @@
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
 import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
 import type { RestorePathError, RestorePathOutcome, RestorePathPrefetch } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
@@ -112,33 +112,33 @@ function workplaceRange(projectId: string, sessionId: string): readonly [string,
 
 /**
  * 回滚族操作对象（规格 §8.2 B10：运行时元组收成类，对象字面量补成类——对象装配
- * 拍板②）：事务入口与回滚装配项（探针 / 片间让步）用的时候才经 CoreInternal 取，
+ * 拍板②）：事务入口与回滚装配项（探针 / 片间让步）用的时候才经 CoreContainer 取，
  * 类不存连接、仓储与装配字段；plan 段只读仓储经 repos 行按类取。
  */
 export class RollbackFlow {
     /** 事务入口（plan 段只读通道与段 2 事务入口，内部行 repos）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** session-fs 回滚链装配项（登记表 sessionFsOptions 条目；未装 = 现状行为）。 */
-    private get sessionFsOptions() { return CoreInternal.get("sessionFsOptions"); }
+    private get sessionFsOptions() { return CoreContainer.get("sessionFsOptions"); }
 
     /** plan 拉取列表行解析的片间让步（登记表 yieldFn 条目，与 messages 行同一让步源；未装 = undefined → 直通同步 map）。 */
-    private get yieldFn() { return CoreInternal.get("yieldFn"); }
+    private get yieldFn() { return CoreContainer.get("yieldFn"); }
 
     /** 回滚前缺失 revision 检测（内部行 missingRevisions）。 */
-    private get missingRevisions() { return CoreInternal.get("missingRevisions"); }
+    private get missingRevisions() { return CoreContainer.get("missingRevisions"); }
 
     /** 回滚 target 树解析（内部行 rollbackTargetTree）。 */
-    private get rollbackTargetTree() { return CoreInternal.get("rollbackTargetTree"); }
+    private get rollbackTargetTree() { return CoreContainer.get("rollbackTargetTree"); }
 
     /** 共享 tail 截断事务体（内部行 truncateTail）。 */
-    private get truncateTail() { return CoreInternal.get("truncateTail"); }
+    private get truncateTail() { return CoreContainer.get("truncateTail"); }
 
     /** checkpoint 缺失 revision 回补（内部行 backfillMissingRevision）。 */
-    private get backfillMissingRevision() { return CoreInternal.get("backfillMissingRevision"); }
+    private get backfillMissingRevision() { return CoreContainer.get("backfillMissingRevision"); }
 
     /** 事务内 VFS（内部行 rollbackVfs，函数行现造零参实例；RevisionAwareVfsManager / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
-    private get rollbackVfs() { return CoreInternal.get("rollbackVfs"); }
+    private get rollbackVfs() { return CoreContainer.get("rollbackVfs"); }
 
     /**
      * 回滚链分段打点探针（从 sessionFsOptions 条目派生；未注入（默认）时所有探针点零开销）。
@@ -297,7 +297,7 @@ export class RollbackFlow {
         // 事务内单次 live 扫描（workplace 子树）。删集合与恢复短路共用
         // 这一份快照——不复用 plan 段读数（两个时刻的树，短路的依据可能在事务里早已
         // 不成立），也不做第二次扫描（回滚过程对工作区的扫描保持一遍）。
-        const liveHeadRows = await CoreInternal.get("sessionFiles").listHeadsInTransaction(tx, projectId, sessionId);
+        const liveHeadRows = await CoreContainer.get("sessionFiles").listHeadsInTransaction(tx, projectId, sessionId);
         // 「需删除路径」在事务内用上面这份 live 快照重算——不新增第二次 live 扫描。
         // 与 toMessage 的空树护栏（S-13）同口径：rewind 分支在 targetTree 为空
         // 时拿不到任何删除（这一路是漏删而非误删，误删由空树护栏兜住）——**两处门口径
@@ -338,7 +338,7 @@ export class RollbackFlow {
         const prefetchForRestore = useRevisionHeadBackfill ? restorePrefetch : prefetch;
         // restore 操作对象取内部行 restorePathOps（构造参数整改：构造函数清空）；仓储与
         // content store 在其方法体里经本回调的 tx 取件口按类取，循环内只传取件口、VFS 通道与定位参数。
-        const restoreOps = CoreInternal.get("restorePathOps");
+        const restoreOps = CoreContainer.get("restorePathOps");
 
         let skippedSameVersion = 0;
         let skippedSameContentHash = 0;
@@ -438,7 +438,7 @@ export class RollbackFlow {
             // 仅 live 树非空时才有破坏力：会话本身无文件时删无可删，正常放行，
             // 回滚表现为纯截断。skipVfsReconcile 只截断消息、不碰文件，放行。
             if (!options?.skipVfsReconcile && plan.targetTree.size === 0) {
-                const liveHeads = await CoreInternal.get("sessionFiles").listHeads(projectId, sessionId);
+                const liveHeads = await CoreContainer.get("sessionFiles").listHeads(projectId, sessionId);
                 if (liveHeads.length > 0) {
                     // undo_send 无 baseline：双 messageKey（rewind / undo_send）走 descriptor 通道（translator 无 select）。
                     let descriptor: { key: "error.session_fs.rollback_undo_send_empty_target.rewind" | "error.session_fs.rollback_undo_send_empty_target.undo_send" };

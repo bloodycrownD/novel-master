@@ -5,7 +5,7 @@
  */
 
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUID_PROTOCOLS } from "../../model/provider/builtin-providers.js";
 import { SqliteProviderRepository } from "../../repo/provider/impl/sqlite-provider.repository.js";
 import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-saved-model.repository.js";
@@ -17,7 +17,7 @@ import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-save
  * providerRepo，恒现造与原行为一致。无内存状态，与原单例语义一致。
  */
 export class LlmProtocol {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * 查 saved model → provider：内置经固定 UUID→protocol（或 builtin_key）；

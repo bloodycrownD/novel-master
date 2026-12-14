@@ -21,7 +21,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Concurrency } from "@/api/common/index.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
@@ -46,7 +46,7 @@ export class CloudSyncFlowManager {
     private readonly abortRegistry = new AbortRegistry();
 
     /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 经内部行取（无状态，依赖在类内行间取）、平台存储经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）、status 解析函数直调零件层纯规则本体（静态零件不经登记表）。 */
-    private get config() { return CoreInternal.get("cloudSyncConfigManager"); }
+    private get config() { return CoreContainer.get("cloudSyncConfigManager"); }
 
     /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；createStorage / probeStorage 形状与调用不变）。 */
     private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }

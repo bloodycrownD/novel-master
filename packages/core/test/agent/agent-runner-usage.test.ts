@@ -58,7 +58,7 @@ novelMasterTestFixture();
 
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
- * CoreInternal 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。
+ * CoreContainer 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。
  * savedModels 的 stub repo 改真仓储落库：先清同 id 旧行（DB 按文件共享，前序用例种过同 id 行），
  * 再按 savedModelRow 种行——缺省种旧 noop stub 的「任意 id 启用实体」等价行，null = 悬空（findById 查不到）。 */
 async function runnerDeps(

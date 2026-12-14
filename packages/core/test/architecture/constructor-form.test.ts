@@ -5,7 +5,7 @@
  * 两端口径一致，不另立第二套说法：
  * ① 行表（api/registry/core-rows.ts 的 coreRows）行体 new 出的类，constructor 必须零参——
  *    依赖改取值属性（用的时候才取件），调用那一刻才知道的值（rootPath、tx、会话号）是方法参数；
- * ② 行体只许纯 new 形态：不许嵌套 new（new 的实参里又有 new）、不许把取件调用（CoreInternal.get /
+ * ② 行体只许纯 new 形态：不许嵌套 new（new 的实参里又有 new）、不许把取件调用（CoreContainer.get /
  *    CoreServices.get / Services.get / 一切 .get(）的返回值直接作为 new 的实参、不许按参数现造
  *    （带参数的箭头体里 new——workplaceAt: (rootPath) => new DefaultWorkplaceService(
  *    new WorkplaceManager(rootPath)) 这种「行缓存一个函数、调用时按参数现造」不合规）；
@@ -48,7 +48,7 @@ const CORE_RESTRICTED: RestrictedSource[] = [
     { kind: "管理器类", family: "object", matchesRel: (rel) => rel.startsWith("internal/domain/manager/") },
     { kind: "服务类", family: "object", matchesRel: (rel) => rel.startsWith("api/service/") },
     { kind: "连接、事务取件口", family: "storage", matchesRel: (rel) => rel.startsWith("internal/infra/tdbc/") },
-    { kind: "取件口", family: "storage", matchesRel: (rel) => rel === "api/registry/core-internal.ts" || rel === "api/registry/core-services.ts" || rel.startsWith("api/common/registry/") },
+    { kind: "取件口", family: "storage", matchesRel: (rel) => rel === "api/registry/core-container.ts" || rel === "api/registry/core-services.ts" || rel.startsWith("api/common/registry/") },
 ];
 
 /**
@@ -111,7 +111,7 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
         const root = fixtureRoot({
             // 行表：正例 okRow（无参构造的行类）放行；三个反例行各踩一条
             "api/registry/core-rows.ts": [
-                'import { CoreInternal } from "@/api/registry/core-internal.js";',
+                'import { CoreContainer } from "@/api/registry/core-container.js";',
                 'import { GoodRow } from "@/api/service/good/impl/good-row.service.js";',
                 'import { Made } from "@/api/service/bad/impl/made.service.js";',
                 'import { Outer } from "@/internal/domain/manager/m/m.manager.js";',
@@ -120,11 +120,11 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
                 "export const coreRows = {",
                 "    okRow: () => new GoodRow(),",
                 "    nestedRow: () => new Outer(new Inner()),",
-                '    pickupRow: () => new Pickuped(CoreInternal.get("conn")),',
+                '    pickupRow: () => new Pickuped(CoreContainer.get("conn")),',
                 "    paramMadeRow: (rootPath: string) => new Made(rootPath),",
                 "};",
             ].join("\n"),
-            "api/registry/core-internal.ts": 'export const CoreInternal = { get(name: string): unknown { return undefined; } };\n',
+            "api/registry/core-container.ts": 'export const CoreContainer = { get(name: string): unknown { return undefined; } };\n',
             // ① 正例：无参构造的行类放行
             "api/service/good/impl/good-row.service.ts": "export class GoodRow {}\n",
             // ① 反例：行表 new 出的类带构造参数
@@ -142,12 +142,12 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
             ].join("\n"),
             // ③ 反例：仓储类参数、事务取件口参数、参数默认值现取
             "internal/domain/manager/d/dirty.manager.ts": [
-                'import { CoreInternal } from "@/api/registry/core-internal.js";',
+                'import { CoreContainer } from "@/api/registry/core-container.js";',
                 'import { ThingRepository } from "@/internal/domain/repo/x/impl/thing.repository.js";',
                 'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
                 "export class RepoParamManager { constructor(repo: ThingRepository) {} }",
                 "export class TxParamManager { constructor(tx: TxRepositories) {} }",
-                'export class DefaultValueManager { constructor(private conn = CoreInternal.get("conn")) {} }',
+                'export class DefaultValueManager { constructor(private conn = CoreContainer.get("conn")) {} }',
             ].join("\n"),
             "internal/domain/repo/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
             "internal/infra/tdbc/ports/repository-manager.port.ts": "export interface TxRepositories { get(): unknown; }\n",
@@ -194,12 +194,12 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
                 reportOf(violations),
                 [
                     "②行体嵌套new api/registry/core-rows.ts:9 nestedRow：new Outer(… new …)",
-                    "②行体取件进构造 api/registry/core-rows.ts:10 pickupRow：new Pickuped(CoreInternal.get(\"conn\"))",
+                    "②行体取件进构造 api/registry/core-rows.ts:10 pickupRow：new Pickuped(CoreContainer.get(\"conn\"))",
                     "②行体按参数现造 api/registry/core-rows.ts:11 paramMadeRow",
                     "①行表类构造参数 api/service/bad/impl/made.service.ts:1 Made：constructor(rootPath: string)",
                     "③构造参数类型·仓储类 internal/domain/manager/d/dirty.manager.ts:4 RepoParamManager：constructor(… repo: ThingRepository)",
                     "③构造参数类型·连接、事务取件口 internal/domain/manager/d/dirty.manager.ts:5 TxParamManager：constructor(… tx: TxRepositories)",
-                    "③构造参数默认值现取 internal/domain/manager/d/dirty.manager.ts:6 DefaultValueManager：constructor(… private conn = CoreInternal.get(\"conn\"))",
+                    "③构造参数默认值现取 internal/domain/manager/d/dirty.manager.ts:6 DefaultValueManager：constructor(… private conn = CoreContainer.get(\"conn\"))",
                     "③构造参数类型·仓储类 internal/domain/manager/m/m.manager.ts:5 OptionsManager：constructor(… opts: MadeDeps)",
                     "④生产代码new管理器类 api/service/agent/impl/uses-runner.service.ts:2 new AgentRunnerManager(…)",
                 ].sort().join("\n"),

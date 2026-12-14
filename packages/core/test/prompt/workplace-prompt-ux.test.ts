@@ -155,7 +155,7 @@ describe("workplace assemble / render（T-WP4–T-WP5）", () => {
         const emptyOut = await assembleDisplay(
             { kind: "session", projectId: "p", sessionId: "s" },
             {
-                // 对象装配拍板②：会话 KKV 改经 CoreInternal 取内部行当代实例，deps 不再收——
+                // 对象装配拍板②：会话 KKV 改经 CoreContainer 取内部行当代实例，deps 不再收——
                 // 用例先登记内存假件（freshCore 同一代内 register 盖条目）。
                 // evaluateRuleView port 已改返回 Result<WorkplaceRuleView, AppError>，内联 mock 同形
                 workplace: {

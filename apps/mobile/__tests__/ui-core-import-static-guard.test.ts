@@ -6,7 +6,7 @@
  * 本守卫扫五个界面层目录（src/components、src/screens、src/ui、lib/hooks、lib/logic）
  * 的生产代码，两条禁令：
  *
- * 1. 不许引 `@novel-master/core/registry`——登记表取件口（CoreServices/CoreInternal）
+ * 1. 不许引 `@novel-master/core/registry`——登记表取件口（CoreServices/CoreContainer）
  *    是装配与非界面层的通道，界面层连 type 引都没有合理场景（类型经手机端
  *    service-set.port 取）；值引与 type 引都红。
  * 2. 从核心包服务出口（`@novel-master/core/service` 及其子路径）只许 `import type`——

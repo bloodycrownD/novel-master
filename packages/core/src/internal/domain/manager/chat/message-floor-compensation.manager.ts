@@ -14,7 +14,7 @@
 import { assert } from "@/api/common/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 
@@ -27,9 +27,9 @@ export interface SetMessageFloorResult {
 /** 置位 ops（消息端口 + session KKV 跨资源写通道；消息读口与 transcript 管理器同款注入管理器实例）。 */
 export class MessageFloorOps {
     /** 消息读口窄切片（get/hideRange/showRange/listBySessionTail；经内部行 messageManager 取）。 */
-    private get messages() { return CoreInternal.get("messageManager"); }
+    private get messages() { return CoreContainer.get("messageManager"); }
 
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 置位楼层：锚点之前 hide、锚点起 show，随同清 rule_snapshot / file_cache，成功后失效 API prompt 占用。 */
     async apply(params: { readonly sessionId: string; readonly messageId: string }): Promise<Result<SetMessageFloorResult, AppError>> {
@@ -66,7 +66,7 @@ export class MessageFloorOps {
         let hiddenCount = 0;
         let shownCount = 0;
 
-        const write = CoreInternal.get("coordinatedWrite")();
+        const write = CoreContainer.get("coordinatedWrite")();
         if (hidePrefix != null) {
             write.register({
                 name: "hide-prefix",

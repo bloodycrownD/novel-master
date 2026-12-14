@@ -18,7 +18,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
 import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
 
@@ -92,7 +92,7 @@ type FileMetaProbe = {
 };
 
 /** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 RuleSnapshotCodec 序列化写入（会话 KKV 经登记表内部行现取）。 */
-const writeFileCache = (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => CoreInternal.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
+const writeFileCache = (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => CoreContainer.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
 
 export const FileCache = {
     /**
@@ -111,9 +111,9 @@ export const FileCache = {
    */
     // nm-style: keep-public — 「cache 命中即返回、miss 回填」是 file_cache 域的读策略契约：生产入口在 chat 域 attachment-hydrator（跨域唯一读入口，assemble 路径走 fillFromVfs 是另一条「已自行查过 cache」的管线）；内联会把本域读策略搬进 chat 域调用点，14 处测试也以它为入口验证命中/回填/降级语义。
     async loadOrFill(deps: LoadOrFillFileCacheDeps): Promise<FileCachePayload> {
-        // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreInternal
+        // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreContainer
         // 取值属性取当代实例；sessionId / vfs / path / status 仍是数据参数。
-        const sessionKkv = CoreInternal.get("sessionKkv");
+        const sessionKkv = CoreContainer.get("sessionKkv");
         const key = RuleSnapshotCodec.fileCacheKey(deps.status, deps.path);
         const raw = await sessionKkv.get(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
         if (raw != null) {

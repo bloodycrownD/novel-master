@@ -395,7 +395,7 @@ function recordingEventBus(): RunEvents {
 
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
  * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
- * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件（preferences / mcp /
+ * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
@@ -1559,7 +1559,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         // 子会话刚创建、runChildAgent 尚未进入时，停**父**会话。
         // 顺序硬要求（对齐 T-CHILD-CP2）：proxy 必须先替换 runtime.sessions 再调
         // turnService——turnService 把 runtime.sessions register 进登记表后，服务经
-        // CoreInternal 取到的是 register 时刻的对象，事后替换 runtime 字段不再生效。
+        // CoreContainer 取到的是 register 时刻的对象，事后替换 runtime 字段不再生效。
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
         runtime.sessions = new Proxy(sessionsManager, {

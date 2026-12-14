@@ -9,7 +9,7 @@
  *    api/registry 组织内互引与 domain 四层、infra 无例外（绝对禁止）——阶段一的绝对规则（缺口 D 处置）保持不变
  *    （di 方案：工厂层 api/factory 换登记表 api/registry，扫描树与账本同批换，api/factory 声明面在目录删除前保留）；
  *    对象装配方案（docs/Iterations/object-wiring/spec.md §守卫）补一条结构放行：internal 全树与
- *    api/registry 组织内引内部取件口 api/registry/core-internal.ts 放行——只放这一个文件，
+ *    api/registry 组织内引内部取件口 api/registry/core-container.ts 放行——只放这一个文件，
  *    core-services、index 与其他 api/registry 声明面、api/service 对内部来源照旧判红；
  * ③ 仓储（internal/domain/repo/**）禁引管理器/服务；
  * ④ 服务实现不得调用另一服务——「另一服务」按服务形态声明判定（api/service/<域>/port/ 下 *.port.ts 的
@@ -207,10 +207,10 @@ function collectApiFaceEdges(rootDir: string, allowed: Set<string> = ASSEMBLY_FA
             }
             const targetRel = relPosix(rootDir, target);
             if (!isApiFaceTarget(targetRel)) continue;
-            // 内部取件口（对象装配拍板⑤）：core-internal.ts 是核心包内部经深路径引用的取件口，
+            // 内部取件口（对象装配拍板⑤）：core-container.ts 是核心包内部经深路径引用的取件口，
             // internal 全树与 api/registry 组织内引它放行——只放这一个文件，core-services、index、
             // 其他 api/registry 声明面与 api/service 对内部来源照旧判红（守卫有牙 describe 有对应用例）。
-            if (targetRel === "api/registry/core-internal.ts") continue;
+            if (targetRel === "api/registry/core-container.ts") continue;
             const key = `${rel} -> ${spec}`;
             if (rel.startsWith("api/registry/") && targetRel.startsWith("api/registry/")) continue;
             if ((rel.startsWith("api/registry/") || rel.startsWith("internal/bootstrap/")) && allowed.has(key)) {
@@ -549,18 +549,18 @@ describe("守卫有牙（夹具）", () => {
         );
     });
 
-    it("②附则（对象装配拍板⑤）：管理器引内部取件口 core-internal 放行，引 api/registry/index 仍红", () => {
+    it("②附则（对象装配拍板⑤）：管理器引内部取件口 core-container 放行，引 api/registry/index 仍红", () => {
         const { violations, whitelisted } = collectApiFaceEdges(
             fixtureRoot({
-                "api/registry/core-internal.ts": "export const CoreInternal = { get(name: string): unknown { return undefined; } };",
+                "api/registry/core-container.ts": "export const CoreContainer = { get(name: string): unknown { return undefined; } };",
                 "api/registry/index.ts": "export const F = 1;",
-                "internal/domain/manager/tm/m.manager.ts": `import { CoreInternal } from "@/api/registry/core-internal.js";\nimport { F } from "@/api/registry/index.js";`,
+                "internal/domain/manager/tm/m.manager.ts": `import { CoreContainer } from "@/api/registry/core-container.js";\nimport { F } from "@/api/registry/index.js";`,
             }),
         );
         assert.deepEqual(
             violations.map((v) => v.key),
             ["internal/domain/manager/tm/m.manager.ts -> @/api/registry/index.js"],
-            "管理器引 core-internal.ts（内部取件口）放行——不进违规也不进账本；引 index.ts（登记表出口）照旧判红",
+            "管理器引 core-container.ts（内部取件口）放行——不进违规也不进账本；引 index.ts（登记表出口）照旧判红",
         );
         assert.deepEqual(whitelisted, [], "core-internal 的放行是结构放行，不走装配账本");
     });

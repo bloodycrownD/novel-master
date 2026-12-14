@@ -84,12 +84,12 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B1: 450 文件 session 导入 → backfill 独立成一条事务且事务内零 vfs_entry 写", async () => {
         const seeded = await seedSession(ctx, conn, "b1", 2);
-        // di 测试改道：zip 导入链经 CoreInternal 取件，先装一代登记表（conn 绑进取件口）。
+        // di 测试改道：zip 导入链经 CoreContainer 取件，先装一代登记表（conn 绑进取件口）。
         freshCore(conn);
 
         probe.reset();
         // 钉住每片 200：耗时自适应的片边界会漂移，「文件片 ×3」才确定。
-        // di 测试改道（拍板②）：依赖改类内取值属性（conn / 仓储 / sessionKkv 经 CoreInternal
+        // di 测试改道（拍板②）：依赖改类内取值属性（conn / 仓储 / sessionKkv 经 CoreContainer
         // 取），构造只留选项实参；会话 KKV 行由 freshCore 当代供给（同一 fixture conn）。
         // 构造参数整改：测试缝经可选条目 vfsIoTestHook 注入（freshCore 当代 register）。
         freshCore(conn).register("vfsIoTestHook", { fixedShardSize: CHUNK });
@@ -149,7 +149,7 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B2: 段 R 补规则行故障（upsertDirRule 第二条抛）不阻断导入，新内容完整、规则表无脏行", async () => {
         const seeded = await seedSession(ctx, conn, "b2r", 2);
-        // di 测试改道：zip 导入链经 CoreInternal 取件，先装一代登记表。
+        // di 测试改道：zip 导入链经 CoreContainer 取件，先装一代登记表。
         freshCore(conn);
         // 夹具必须带**子目录**：ensure-import-dir-rules 的内核跳过根自身
         // （不补规则行），全根目录的夹具会让 upsertDirRule 零调用、注入的抛错
@@ -244,7 +244,7 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B2: backfill 段自身抛错也不阻断导入（best-effort + warn）", async () => {
         const seeded = await seedSession(ctx, conn, "b2b", 2);
-        // di 测试改道：zip 导入链经 CoreInternal 取件，先装一代登记表。
+        // di 测试改道：zip 导入链经 CoreContainer 取件，先装一代登记表。
         freshCore(conn);
         const expected = filesMap(20);
 

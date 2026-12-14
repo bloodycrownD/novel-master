@@ -29,7 +29,7 @@ import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registr
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
 import { assert } from "@/api/common/assert.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -59,10 +59,10 @@ function outcomeOf<T>(result: Result<T, AppError>): Outcome<T> {
  */
 export class RevisionAwareVfsManager implements VfsPort {
     /** inner 单树管理器（内部行 vfsManager）：类不存协作对象实例，每次经取值属性取。 */
-    private get inner(): VfsManager { return CoreInternal.get("vfsManager"); }
+    private get inner(): VfsManager { return CoreContainer.get("vfsManager"); }
 
     /** 事务入口（红线「管理器不碰连接」）：开事务经内部行 repos，仓储一律回调取件口取。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * 写入原语的提交后安排点（§3.5 安排点①）：写 / 删 / rename / 拨回成功后安排
@@ -116,7 +116,7 @@ export class RevisionAwareVfsManager implements VfsPort {
     /** nm-style: keep-public — 事务内形态（共享写路径）是 rollback-flow / skills / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），调用点在收口中的消息检查点域与技能域，不内联。写路径取内部行 writeWithRevision（仓储在体内经取件口取），版本行 source 走方法参数（缺省 "user"）。 */
     @Transactional
     async writeInTransaction(repos: TxRepositories, path: string, content: string, source: VfsRevisionSource = "user"): Promise<Result<{ version: number }, AppError>> {
-        const written = await CoreInternal.get("writeWithRevision").writeInTransaction(repos, { path, content, source });
+        const written = await CoreContainer.get("writeWithRevision").writeInTransaction(repos, { path, content, source });
         if (written.ok) {
             this.scheduleMaintenance();
         }

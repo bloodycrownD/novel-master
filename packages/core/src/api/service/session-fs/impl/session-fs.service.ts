@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MessageRollbackService } from "../port/session-fs.port.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import type { RollbackWithDraftParams } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
@@ -23,7 +23,7 @@ import type { SessionFsService } from "../port/session-fs.port.js";
  */
 export class DefaultSessionFsService implements SessionFsService {
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿，2026-12-12）。
-    private get messageRollback(): Pick<MessageRollbackService, "rollbackToMessage"> { return CoreInternal.get("messageRollback"); }
+    private get messageRollback(): Pick<MessageRollbackService, "rollbackToMessage"> { return CoreContainer.get("messageRollback"); }
 
     /** nm-style: keep-public — SessionFsService 端口方法；DefaultMessageRollbackService 是唯一实现，这里只做分层门面。 */
     async rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
@@ -32,6 +32,6 @@ export class DefaultSessionFsService implements SessionFsService {
 
     /** nm-style: keep-public — R20 回滚与批注草稿处理合并成员；编排权威在 RollbackWithDraftManager。 */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
-        return CoreInternal.get("rollbackWithDraftManager").rollbackWithDraft(params);
+        return CoreContainer.get("rollbackWithDraftManager").rollbackWithDraft(params);
     }
 }

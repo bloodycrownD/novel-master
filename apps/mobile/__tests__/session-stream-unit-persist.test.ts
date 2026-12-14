@@ -189,7 +189,7 @@ function createHarness(options?: {
     }
     const sharedAbortRegistry = new CoreAbortRegistry();
     const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
-    // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreInternal 内部行现取
+    // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreContainer 内部行现取
     // （sessionRunState / agentTurn.isRunActive / sessionKkv）：按 core 测试 fresh-core
     // registerInternalRow 先例（同一引擎实例、register 只盖同名）登记假件——
     // sessionRunState 给本用例的内存 store；agentTurn 只露 isRunActive，读同一份共享

@@ -18,7 +18,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import { Path } from "@/api/common/path.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -81,7 +81,7 @@ export class WriteWithRevision {
                 const nameCheck = EntryNameValidator.assertValid(normalized);
                 if (!nameCheck.ok) return Result.err(nameCheck.error);
             }
-            const parentCheck = await CoreInternal.get("parentDirs").ensureInTransaction(repos, normalized);
+            const parentCheck = await CoreContainer.get("parentDirs").ensureInTransaction(repos, normalized);
             if (!parentCheck.ok) return Result.err(parentCheck.error);
             const version = (await revisionRepo.selectMaxVersion()) + 1;
             const inserted = await entryRepo.insertAtVersion(normalized, p.content, version);

@@ -9,7 +9,7 @@
  * @module domain/manager/sksp/sksp-factory.manager
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { type EnvSecretStoreLike, type SecretStore } from "@/api/driver/sksp.js";
 import { SkspRefToEnv } from "../../component/sksp/ref-to-env.js";
 import { SkspEnvOverride } from "../../component/sksp/env-override.js";
@@ -48,9 +48,9 @@ export class EnvSecretStore {
  * 选用」的行体等价）。方法体与原闭包逐字一致。
  */
 export class CompositeSecretStore implements SecretStore {
-    private get db() { return CoreInternal.get("skspDb"); }
+    private get db() { return CoreContainer.get("skspDb"); }
 
-    private get env() { return CoreInternal.get("skspEnv"); }
+    private get env() { return CoreContainer.get("skspEnv"); }
 
     async get(ref: string): Promise<string | null> {
         if (this.env) {

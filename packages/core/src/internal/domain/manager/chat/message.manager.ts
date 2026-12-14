@@ -22,7 +22,7 @@ import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registr
 import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
@@ -53,12 +53,12 @@ export type MessageAppendOptions = {
  * Message manager with monotonic `seq` and fork support.
  */
 export class DefaultMessageManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** fork 状态机（内部行 messageForkOps，无状态）。 */
-    private get messageForkOps() { return CoreInternal.get("messageForkOps"); }
+    private get messageForkOps() { return CoreContainer.get("messageForkOps"); }
 
     /**
    * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
@@ -93,31 +93,31 @@ export class DefaultMessageManager {
     }
 
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).listBySession(sessionId, options, hooks);
+        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySession(sessionId, options, hooks);
     }
 
     listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]> {
-        return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).listMessageHeadersBySession(sessionId);
+        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listMessageHeadersBySession(sessionId);
     }
 
     listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).listBySessionFromSeq(sessionId, fromSeq, hooks);
+        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionFromSeq(sessionId, fromSeq, hooks);
     }
 
     listBySessionTail(sessionId: string, options: { limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).listBySessionTail(sessionId, options.limit, hooks);
+        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionTail(sessionId, options.limit, hooks);
     }
 
     listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
+        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
     }
 
     listBySessionPage(sessionId: string, options: { limit: number; beforeSeq?: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
+        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
     }
 
     async get(id: string): Promise<Result<ChatMessageData, AppError>> {
-        const message = await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).findById(id);
+        const message = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).findById(id);
         if (message == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
@@ -139,7 +139,7 @@ export class DefaultMessageManager {
         }
         const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
-        const seq = await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).nextSeq(sessionId);
+        const seq = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).nextSeq(sessionId);
         const createdAtMs = Date.now();
         // New messages are visible by default
         const message: ChatMessageData = {
@@ -199,7 +199,7 @@ export class DefaultMessageManager {
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {
-        const message = await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).findById(id);
+        const message = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).findById(id);
         if (message == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
@@ -210,7 +210,7 @@ export class DefaultMessageManager {
         }
 
         const deleted = Outcome.toResult(await this.repos.execute(async (tx) => {
-            await CoreInternal.get("messageDeletionChain").deleteInTransaction(tx, { sessionId: message.sessionId, messageId: id });
+            await CoreContainer.get("messageDeletionChain").deleteInTransaction(tx, { sessionId: message.sessionId, messageId: id });
             return { kind: "completed", value: undefined };
         }));
         if (!deleted.ok) return deleted;
@@ -261,7 +261,7 @@ export class DefaultMessageManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const count = await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
+        const count = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
         if (count > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
@@ -274,7 +274,7 @@ export class DefaultMessageManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const count = await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
+        const count = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
         if (count > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
@@ -313,7 +313,7 @@ export class DefaultMessageManager {
             return Result.ok(undefined);
         }
 
-        const anchor = await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).findById(afterMessageId);
+        const anchor = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).findById(afterMessageId);
         if (anchor == null || anchor.sessionId !== sessionId) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${afterMessageId}`, kind: "message", id: afterMessageId, sessionId, messageId: afterMessageId }));
         }
@@ -322,7 +322,7 @@ export class DefaultMessageManager {
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         const truncated = Outcome.toResult(await this.repos.execute(async (tx) => {
-            await CoreInternal.get("truncateTail").truncate(tx, { sessionId, afterSeq: anchor.seq });
+            await CoreContainer.get("truncateTail").truncate(tx, { sessionId, afterSeq: anchor.seq });
             return { kind: "completed", value: undefined };
         }));
         if (!truncated.ok) return truncated;

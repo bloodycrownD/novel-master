@@ -4,7 +4,7 @@
  * @module domain/manager/provider/model-request.manager
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
@@ -39,8 +39,8 @@ export interface ModelRequestOptions {
     readonly scope: AbortScope;
     /** 显式重试策略覆盖（tests / callers without storage；缺省读 retryPolicy 行，再缺省内置默认）。 */
     readonly retryPolicy?: ModelRetryPolicy;
-    /** 协议适配器读口覆盖（tests；缺省 llmProtocolService 行的 forKind）。类型经取件口 CoreInternal 表达（R1②：manager 不引 api/registry 声明面深路径）。 */
-    readonly resolveAdapter?: (kind: LlmProtocolKind) => ReturnType<ReturnType<typeof CoreInternal.get<"llmProtocolService">>["forKind"]>;
+    /** 协议适配器读口覆盖（tests；缺省 llmProtocolService 行的 forKind）。类型经取件口 CoreContainer 表达（R1②：manager 不引 api/registry 声明面深路径）。 */
+    readonly resolveAdapter?: (kind: LlmProtocolKind) => ReturnType<ReturnType<typeof CoreContainer.get<"llmProtocolService">>["forKind"]>;
 }
 
 const DEFAULT_RETRY_POLICY = {
@@ -137,11 +137,11 @@ async function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> 
  * 与原 providerBundle 行的每代装配一致），secretStore / retryPolicy 行在用的时候才取。
  */
 export class DefaultModelRequestService {
-    private get repos() { return CoreInternal.get("repos"); }
-    private get retryPolicies() { return CoreInternal.get("retryPolicy"); }
+    private get repos() { return CoreContainer.get("repos"); }
+    private get retryPolicies() { return CoreContainer.get("retryPolicy"); }
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> {
-        const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
+        const asserted = await CoreContainer.get("savedModelUuid").assert(savedModelId);
         if (!asserted.ok) {
             return Result.err(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
         }
@@ -158,7 +158,7 @@ export class DefaultModelRequestService {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
         }
         const row = provider.value;
-        const apiKeyResult = await CoreInternal.get("providerApiKey").resolve(row);
+        const apiKeyResult = await CoreContainer.get("providerApiKey").resolve(row);
         if (!apiKeyResult.ok) {
             return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId: row.id }));
         }
@@ -179,7 +179,7 @@ export class DefaultModelRequestService {
             }
         }
 
-        const resolveAdapter = options?.resolveAdapter ?? ((kind: LlmProtocolKind) => CoreInternal.get("llmProtocolService").forKind(kind));
+        const resolveAdapter = options?.resolveAdapter ?? ((kind: LlmProtocolKind) => CoreContainer.get("llmProtocolService").forKind(kind));
         const adapter = resolveAdapter(row.protocol);
         // 无 options 的调用方显式表达「不可取消」：建一个无定时器、无父的 scope。
         const scope = options?.scope ?? AbortScopeFactory.create();

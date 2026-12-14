@@ -23,7 +23,7 @@ import { EVENT_PROJECT_DELETED } from "@/api/model/events/event-types.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
@@ -38,18 +38,18 @@ import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-mana
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 
 export class ProjectManager {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
-    private get eventBus() { return CoreInternal.get("eventBus"); }
+    private get eventBus() { return CoreContainer.get("eventBus"); }
 
     /** 目录行建树（内部行 parentDirs，取件口参数化）。 */
-    private get parentDirs(): ParentDirs { return CoreInternal.get("parentDirs"); }
+    private get parentDirs(): ParentDirs { return CoreContainer.get("parentDirs"); }
 
     /** 树拷贝（内部行 vfsTreeCopy，取件口参数化）。 */
-    private get vfsTreeCopy(): VfsTreeCopy { return CoreInternal.get("vfsTreeCopy"); }
+    private get vfsTreeCopy(): VfsTreeCopy { return CoreContainer.get("vfsTreeCopy"); }
 
     /** live head revision 播种（内部行 liveHeadRevisionSeeder，取件口参数化）。 */
-    private get liveHeadRevisionSeeder(): LiveHeadRevisionSeeder { return CoreInternal.get("liveHeadRevisionSeeder"); }
+    private get liveHeadRevisionSeeder(): LiveHeadRevisionSeeder { return CoreContainer.get("liveHeadRevisionSeeder"); }
 
     /** 复制中的项目 id（进程内防重锁槽）：同一项目在途再复制返回 PROJECT_BUSY_COPYING，事务结束（成败都算）移出。 */
     private readonly copyingIds = new Set<string>();

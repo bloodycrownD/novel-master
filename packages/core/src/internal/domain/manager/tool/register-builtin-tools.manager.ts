@@ -11,7 +11,7 @@
 
 import {McpToolSlug} from "@/internal/domain/component/mcp/slugify-mcp-tool-name.js";
 import {McpToolAdapter} from "@/internal/domain/manager/mcp/to-nm-tool.manager.js";
-import {CoreInternal} from "@/api/registry/core-internal.js";
+import {CoreContainer} from "@/api/registry/core-container.js";
 import type {McpToolSnapshot} from "@/api/model/mcp/mcp-tool-snapshot.js";
 import {LogFactory} from "@/api/common/log/logger.js";
 import type {RegisteredTool} from "@/internal/domain/manager/tool/tool.manager.js";
@@ -29,7 +29,7 @@ const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [...FileTools.c
 
 export const BuiltinTools = {
     /** 工具登记表管理器（内部行 toolRegistry）：全局唯一那张表住它的取值属性。 */
-    get toolRegistry() { return CoreInternal.get("toolRegistry"); },
+    get toolRegistry() { return CoreContainer.get("toolRegistry"); },
 
     /**
    * 内置名单（注册序）：名单筛选（FilterToolNames 的输入）与 agent 定义保存
@@ -98,7 +98,7 @@ export const BuiltinTools = {
             }
             seen.add(name);
             registry.unregister(name);
-            registry.register(McpToolAdapter.toNmTool(entry, {call: (toolName, args, signal) => CoreInternal.get("mcp").connectionManager.callTool(entry.serverId, toolName, args, signal)}));
+            registry.register(McpToolAdapter.toNmTool(entry, {call: (toolName, args, signal) => CoreContainer.get("mcp").connectionManager.callTool(entry.serverId, toolName, args, signal)}));
             registered.push(name);
         }
         if (duplicates.length > 0) log.warn("重复的工具名只注册了第一个", {duplicates: duplicates.sort()});

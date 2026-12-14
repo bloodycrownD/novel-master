@@ -4,7 +4,7 @@
  * @module domain/manager/message-checkpoint/message-checkpoint
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
@@ -16,10 +16,10 @@ import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpo
  * 才取，类不存连接 / 仓储字段；事务回调内用回调传入的 tx 取件（内部行 checkpointCapture）。
  */
 export class DefaultMessageCheckpointService {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /** capture 事务操作（内部行 checkpointCapture，原 CheckpointCapture 对象字面量补成类）。 */
-    private get checkpointCapture() { return CoreInternal.get("checkpointCapture"); }
+    private get checkpointCapture() { return CoreContainer.get("checkpointCapture"); }
 
     /**
    * capture 事务（扫描持锁 + 建点）在 {@link CheckpointCapture.captureInTransaction}。
@@ -42,7 +42,7 @@ export class DefaultMessageCheckpointService {
    * nm-style: keep-public — MessageCheckpointService 端口方法；run-agent-turn 发送编排单点消费。
    */
     async backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void> {
-        await CoreInternal.get("backfillRunner").run({ sessionId, projectId, scope });
+        await CoreContainer.get("backfillRunner").run({ sessionId, projectId, scope });
     }
 
     /**

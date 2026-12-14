@@ -15,7 +15,7 @@
  * @module api/service/prompt/impl/prompt
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { PromptPreviewTurns } from "@/internal/domain/component/prompt/prompt-preview-turns.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
@@ -27,10 +27,10 @@ import type { PromptService as PromptServicePort } from "../port/prompt.port.js"
 
 export class DefaultPromptService implements PromptServicePort {
     /** R6 预览九步链管理器（内部行 promptPreviewManager，行缓存同代一份）。 */
-    private get previewManager(): PromptPreviewManager { return CoreInternal.get("promptPreviewManager"); }
+    private get previewManager(): PromptPreviewManager { return CoreContainer.get("promptPreviewManager"); }
 
     /** R7 会话提示词输入组装管理器（内部行 sessionPromptInputManager）。 */
-    private get sessionPromptInputManager() { return CoreInternal.get("sessionPromptInputManager"); }
+    private get sessionPromptInputManager() { return CoreContainer.get("sessionPromptInputManager"); }
 
     formatToolUsePreviewJson(inputJson: string): string {
         return PromptPreviewTurns.formatToolUsePreviewJson(inputJson);

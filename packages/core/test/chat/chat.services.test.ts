@@ -817,7 +817,7 @@ async function distSessions(conn: TdbcConnection): Promise<Result<void, AppError
     core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
     core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
     const service = core.get("sessions");
-    // 桩只服务本次 resumeCopies：manager 已改为 CoreInternal 动态取件，桩留在登记表
+    // 桩只服务本次 resumeCopies：manager 已改为 CoreContainer 动态取件，桩留在登记表
     // 会泄漏进同文件后续用例（create 拿不到 agentId）。install 清条目与行缓存，把
     // state / agentRegistry 换回真件；收尾在调用完成之后，不影响注入连接的时序。
     try {

@@ -8,12 +8,12 @@
  * @module api/service/agent/impl/agent-activity.service
  */
 
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentActivityService as AgentActivityServicePort } from "../port/agent-parts.port.js";
 
 /** Agent 运行活动计数服务：备份 / 云同步等操作须在 Agent 空闲时执行（端口契约见 agent-parts.port）。 */
 export class AgentActivityService implements AgentActivityServicePort {
-    private get tracker() { return CoreInternal.get("agentActivityTracker"); }
+    private get tracker() { return CoreContainer.get("agentActivityTracker"); }
 
     /** 订阅运行状态变化；返回取消订阅函数。 */
     subscribe(listener: (active: boolean) => void): () => void {

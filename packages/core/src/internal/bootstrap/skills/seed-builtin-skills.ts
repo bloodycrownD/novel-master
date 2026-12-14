@@ -27,7 +27,7 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
@@ -180,7 +180,7 @@ export const BuiltinSkills = {
         // 内部行取，构造无参（§5.4：SkillsServiceFactory.createManager 撤公开成员，
         // core 内部装配不受公开面约束）；「管理器全部托管」——生产代码不 new 管理器类，
         // 这里经内部行 skillsManager 取（与 skills 服务行同一实例，行为与原现造一致）。
-        const manager = CoreInternal.get("skillsManager");
+        const manager = CoreContainer.get("skillsManager");
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
         const existing = await manager.readSkillFile("global", "agent-config");

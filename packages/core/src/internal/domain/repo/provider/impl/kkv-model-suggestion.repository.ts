@@ -7,7 +7,7 @@
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 import { ModelSuggestionCache } from "../../../model/provider/model-suggestion-cache.js";
 import { modelSuggestionCacheSchema } from "../../../model/provider/model-suggestion-cache.schema.js";
@@ -18,7 +18,7 @@ const MODULE = "nm-model-suggestions";
 
 /** KKV-backed model suggestion repository（构造参数整改：构造清空，kkv 经取值属性取登记行）。 */
 export class KkvModelSuggestionRepository implements ModelSuggestionRepository {
-    private get kkv() { return CoreInternal.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkv"); }
 
     async listByProvider(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
         const cache = await this.readCache(providerId);

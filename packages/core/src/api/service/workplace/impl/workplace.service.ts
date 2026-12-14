@@ -15,7 +15,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workplace/workplace-views.js";
@@ -26,7 +26,7 @@ import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workp
 export class DefaultWorkplaceService {
     // 对象装配拍板②：管理器依赖经取值属性取内部行 workplaceManager（类内不存
     // 和某一代绑定的实例），rootPath 由调用方逐方法上传。
-    private get manager() { return CoreInternal.get("workplaceManager"); }
+    private get manager() { return CoreContainer.get("workplaceManager"); }
 
     async setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>> {
         return this.manager.setDirRule(rootPath, input);

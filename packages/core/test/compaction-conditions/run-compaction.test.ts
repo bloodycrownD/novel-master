@@ -25,7 +25,7 @@ import {  CoreServices  } from "../../src/api/registry/core-services.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 // 行一代一实例（install 换代清行缓存）：这里必须用时现取、不许模块级抓实例——
 // 夹具 before() 里 freshCore(conn) 重装一代后，store / compaction 运行时经
-// CoreInternal 现取的是新一代实例，模块级抓死的旧实例不再被失效路径触达。
+// CoreContainer 现取的是新一代实例，模块级抓死的旧实例不再被失效路径触达。
 const sessionApiPromptTokenCache = () => getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";

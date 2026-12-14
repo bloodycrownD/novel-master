@@ -28,7 +28,7 @@ import { Kkv } from "@/api/common/kkv.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { CurlImport } from "@/internal/domain/component/tool/search/curl-import.js";
 import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";
 import { SearchEngine, type ResolvedEngineConfig } from "../../../component/tool/search/types.js";
@@ -163,11 +163,11 @@ const resolveOneEngine = async (state: SearchEngineState, deps: SearchConfigDeps
 };
 
 /** KKV 写入句柄（模块名固定 `nm-search`，值 JSON 序列化；行经取值属性取）。 */
-const writeSearchKkv = (key: string, value: object): Promise<void> => Kkv.setJson(CoreInternal.get("kkv"), SEARCH_KKV_MODULE, key, value);
+const writeSearchKkv = (key: string, value: object): Promise<void> => Kkv.setJson(CoreContainer.get("kkv"), SEARCH_KKV_MODULE, key, value);
 
 /** 实例地址表写入：空 Map 走 deleteIfPresent 清键，否则整体覆盖。 */
 const writeEngineBaseUrls = async (baseUrls: Readonly<Record<string, string>>): Promise<Result<void, AppError>> => {
-    const kkv = CoreInternal.get("kkv");
+    const kkv = CoreContainer.get("kkv");
     if (Object.keys(baseUrls).length === 0) return Kkv.deleteIfPresent(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS);
     await writeSearchKkv(KEY_ENGINE_BASE_URLS, baseUrls);
     return Result.ok(undefined);
@@ -208,7 +208,7 @@ export const SearchConfig = {
 
     /** 读取并归一全部存储状态（5 次 KKV 并行读；容错归一集中于此，读模型与链解析共用）。失败沿 `Result.err` 接力（四期门⑦）。依赖通道统一收 deps 对象（§8.2 B12）。 */
     async readEngineState(): Promise<Result<SearchEngineState, AppError>> {
-        const kkv = CoreInternal.get("kkv");
+        const kkv = CoreContainer.get("kkv");
         const [orderRaw, enabledRaw] = await Promise.all([Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENABLED_ENGINES)]);
         const [customRaw, overridesRaw, baseUrlsRaw] = await Promise.all([Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_CUSTOM_ENGINES), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_PRESET_OVERRIDES), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS)]);
         for (const raw of [orderRaw, enabledRaw, customRaw, overridesRaw, baseUrlsRaw]) {
@@ -613,7 +613,7 @@ export const SearchConfig = {
                 const overrides = { ...state.value.presetOverrides };
                 delete overrides[engineId];
                 if (Object.keys(overrides).length === 0) {
-                    const deleted = await Kkv.deleteIfPresent(CoreInternal.get("kkv"), SEARCH_KKV_MODULE, KEY_PRESET_OVERRIDES);
+                    const deleted = await Kkv.deleteIfPresent(CoreContainer.get("kkv"), SEARCH_KKV_MODULE, KEY_PRESET_OVERRIDES);
                     if (!deleted.ok) return Result.err(deleted.error);
                 } else {
                     await writeSearchKkv(KEY_PRESET_OVERRIDES, overrides);

@@ -15,7 +15,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Coerce, Kkv, Path } from "@/api/common/index.js";
 import { Random } from "@/api/common/random.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 
@@ -64,9 +64,9 @@ type CloudSyncRawConfig = {
  */
 export class CloudSyncConfigManager {
     /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretStore 行间取，探针端口经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）。 */
-    private get kkv() { return CoreInternal.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkv"); }
 
-    private get secretStore() { return CoreInternal.get("secretStore"); }
+    private get secretStore() { return CoreContainer.get("secretStore"); }
 
     /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；probeStorage / createStorage 形状与调用不变）。 */
     private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }

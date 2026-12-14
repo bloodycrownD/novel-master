@@ -22,7 +22,7 @@ import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/res
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
@@ -53,7 +53,7 @@ interface ProviderModelCompactionReads {
 /** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
 export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
     /** 依赖构造参数改取值属性（对象装配拍板②）：provider 读口经 providerModels 行间取（窄切片投影）。 */
-    private get providerModels(): ProviderModelCompactionReads { return CoreInternal.get("providerModels"); }
+    private get providerModels(): ProviderModelCompactionReads { return CoreContainer.get("providerModels"); }
 
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
@@ -70,7 +70,7 @@ export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
         // sessionKkv 自取（跨重启的 API 值恢复，仓储不当参数传）。
         // preferEstimate：无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run；估算档自动乘保守系数，方向安全。
         const override = await this.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
-        const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreInternal.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { preferEstimate: true }) : { kind: "failed", error: override.error };
+        const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreContainer.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { preferEstimate: true }) : { kind: "failed", error: override.error };
         if (tokenRead.kind !== "completed") {
             // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，
             // 恒不到）：不触发压缩，绝不为阈值判定阻塞 run。

@@ -9,7 +9,7 @@
  */
 
 export { Release } from "../../../packages/core/dist/api/common/release.js";
-import { CoreInternal } from "../../../packages/core/dist/api/registry/core-internal.js";
+import { CoreContainer } from "../../../packages/core/dist/api/registry/core-container.js";
 // 返回类型显式注解（TS2883）：推断类型需引 dist 深文件里的类名，经 node_modules
 // 的引用不可移植，故从深文件 import 类名标注（与本文件其它行的直连形态一致）。
 import type { PromptWholeCache } from "../../../packages/core/dist/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
@@ -17,8 +17,8 @@ import type { SessionApiPromptTokenCache } from "../../../packages/core/dist/int
 // promptWholeCache / sessionApiPromptTokenCache 已随分词器缓存对象化补成类并登记
 // 常驻内部行（core-rows.ts），经内部取件口取行实例（行缓存同代同一实例；桌面测试
 // 经本 shim 直连 dist 深文件）。
-export const promptWholeCache = (): PromptWholeCache => CoreInternal.get("promptWholeCache");
-export const sessionApiPromptTokenCache = (): SessionApiPromptTokenCache => CoreInternal.get("sessionApiPromptTokenCache");
+export const promptWholeCache = (): PromptWholeCache => CoreContainer.get("promptWholeCache");
+export const sessionApiPromptTokenCache = (): SessionApiPromptTokenCache => CoreContainer.get("sessionApiPromptTokenCache");
 export { ATTACH_PROMPT_CHAR_BUDGET } from "../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js";
 // AttachmentXmlCodec 随对象装配搬 Component 本体（方案「带业务的零件」表：服务端口与
 // 实现文件删除），仅测试仍需，经本 shim 直连 dist 深文件。

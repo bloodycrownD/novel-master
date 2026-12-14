@@ -28,7 +28,7 @@
  */
 
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -37,7 +37,7 @@ import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CUR
 
 /** backfill 三段式（原 createBackfillRunnerOps 闭包，对象字面量补成类——对象装配拍板②）：事务入口经内部行 repos 取，类不存连接字段。 */
 export class BackfillRunner {
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
      * 三段式补基线：段 0 短路判定 → 段 1 定位空窗 → 段 2 短事务补写。
@@ -46,7 +46,7 @@ export class BackfillRunner {
     async run({ sessionId, projectId, scope }: { readonly sessionId: string; readonly projectId: string; readonly scope?: AbortScope }): Promise<void> {
         // 段 0（事务外，只读）：两段式短路判定。baseline 取内部行 backfillBaselineOps
         //（构造参数整改：构造函数清空，通道与会话定位逐方法上传同一份 deps）。
-        const baseline = CoreInternal.get("backfillBaselineOps");
+        const baseline = CoreContainer.get("backfillBaselineOps");
         const baselineDeps = { entryRepo: this.repos.get(SqliteVfsEntryRepository), messageRepo: this.repos.get(SqliteMessageRepository), checkpointRepo: this.repos.get(SqliteMessageCheckpointRepository), sessionKkv: this.repos.get(SqliteSessionKkvRepository), projectId, sessionId };
         const decision = await baseline.decideShortCircuit(baselineDeps);
 

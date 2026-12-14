@@ -11,7 +11,7 @@
  *    管理器合法，取管理器树里的仓储类不行）；
  * ④ 名字以 Repository 结尾的类的 new（import 别名解析后按原名字判，本地声明的同名类也算）；
  * ⑤ 标识符 TdbcConnection、TxRepositories 出现（类型位置与 import 子句里都算）；
- * ⑥ 取连接条目 CoreInternal.get("conn")（行名字面量判；CoreInternal 取服务行/管理器行合法）；
+ * ⑥ 取连接条目 CoreContainer.get("conn")（行名字面量判；CoreContainer 取服务行/管理器行合法）；
  * ⑦ .transaction( 调用；⑧ .execute( 调用（服务里出现这两种成员调用即碰存储）。
  *
  * 与既有守卫的口径关系（三份守卫扫的树与判的形态互不重叠，不重复计同一件事）：
@@ -72,7 +72,7 @@ interface ImportBindings {
     named: Map<string, { imported: string; module: string }>;
 }
 
-/** 具名 import 的本地名 →（原名字，模块说明符），new 与 CoreInternal 按它解析别名。 */
+/** 具名 import 的本地名 →（原名字，模块说明符），new 与 CoreContainer 按它解析别名。 */
 function collectImportBindings(sf: ts.SourceFile): ImportBindings {
     const named = new Map<string, { imported: string; module: string }>();
     const visit = (node: ts.Node): void => {
@@ -135,7 +135,7 @@ function importBoundNames(node: ts.Node): string[] {
     return (clause as ts.NamedImports | ts.NamedExports).elements.map((el) => (el.propertyName ?? el.name).text);
 }
 
-/** 标识符与调用面的五条：Repository 结尾的 new（④）、TdbcConnection / TxRepositories（⑤）、CoreInternal.get("conn")（⑥）、.transaction(（⑦）、.execute(（⑧）。 */
+/** 标识符与调用面的五条：Repository 结尾的 new（④）、TdbcConnection / TxRepositories（⑤）、CoreContainer.get("conn")（⑥）、.transaction(（⑦）、.execute(（⑧）。 */
 function collectUsageFaceViolations(rel: string, sf: ts.SourceFile, lineAt: (node: ts.Node) => number, bindings: ImportBindings): Violation[] {
     const violations: Violation[] = [];
     const visit = (node: ts.Node): void => {
@@ -155,7 +155,7 @@ function collectUsageFaceViolations(rel: string, sf: ts.SourceFile, lineAt: (nod
             const call = node.expression;
             if (call.name.text === "get" && ts.isIdentifier(call.expression) && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) {
                 const receiver = call.expression.text;
-                if ((receiver === "CoreInternal" || bindings.named.get(receiver)?.imported === "CoreInternal") && node.arguments[0].text === "conn") {
+                if ((receiver === "CoreContainer" || bindings.named.get(receiver)?.imported === "CoreContainer") && node.arguments[0].text === "conn") {
                     violations.push({ rel, line: lineAt(node), rule: "⑥ 取连接条目", detail: node.getText(sf) });
                 }
             }
@@ -219,7 +219,7 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
                 "export class SomeManager {}",
                 "export class ManagerThingRepository {}",
             ].join("\n"),
-            "api/registry/core-internal.ts": "export const CoreInternal = { get(name: string): unknown { return undefined; } };\n",
+            "api/registry/core-container.ts": "export const CoreContainer = { get(name: string): unknown { return undefined; } };\n",
             "api/service/alpha/impl/dirty.service.ts": [
                 'import { ThingRepository } from "@/internal/domain/repo/x/impl/thing.repository.js";',
                 'import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";',
@@ -237,17 +237,17 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
                 "}",
             ].join("\n"),
             "api/service/beta/impl/conn-pickup.service.ts": [
-                'import { CoreInternal } from "@/api/registry/core-internal.js";',
+                'import { CoreContainer } from "@/api/registry/core-container.js";',
                 "export class ConnPickupService {",
-                '    private get conn() { return CoreInternal.get("conn"); }',
+                '    private get conn() { return CoreContainer.get("conn"); }',
                 "}",
             ].join("\n"),
             "api/service/beta/impl/clean.service.ts": [
-                'import { CoreInternal } from "@/api/registry/core-internal.js";',
+                'import { CoreContainer } from "@/api/registry/core-container.js";',
                 'import type { SomeManager } from "@/internal/domain/manager/m/m.manager.js";',
                 'import type { ChatProject } from "../port/beta.port.js";',
                 "export class CleanService {",
-                '    private get sessions() { return CoreInternal.get("sessions"); }',
+                '    private get sessions() { return CoreContainer.get("sessions"); }',
                 "    make(m: SomeManager, p: ChatProject): string { void this.sessions; void m; return p.id; }",
                 "}",
             ].join("\n"),
@@ -272,7 +272,7 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
                     "api/service/alpha/impl/dirty.service.ts:8 ④ new Repository 结尾类",
                     "api/service/beta/impl/conn-pickup.service.ts:3 ⑥ 取连接条目",
                 ],
-                "八类形态各能被抓出：repo/tdbc import（type-only 同抓）、manager 树仓储类 import、Repository 结尾的 new、TdbcConnection/TxRepositories 标识符（import 子句与类型位置都算，与 import 规则同点各记一条）、取连接条目、.transaction(、.execute(；取服务行的合法 CoreInternal.get 与 manager 数据类 import 放行",
+                "八类形态各能被抓出：repo/tdbc import（type-only 同抓）、manager 树仓储类 import、Repository 结尾的 new、TdbcConnection/TxRepositories 标识符（import 子句与类型位置都算，与 import 规则同点各记一条）、取连接条目、.transaction(、.execute(；取服务行的合法 CoreContainer.get 与 manager 数据类 import 放行",
             );
         } finally {
             rmSync(root, { recursive: true, force: true });

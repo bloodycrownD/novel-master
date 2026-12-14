@@ -23,7 +23,7 @@
  */
 
 import { Path } from "@/api/common/path.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { ImportDirRules } from "@/internal/domain/component/vfs/import-dir-rules.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
@@ -37,7 +37,7 @@ const log = LogFactory.create("vfs.import-dir-rules");
 /** 导入事务内目录规则补行编排。 */
 export class ImportDirRuleEnsurer {
     /** 导入测试缝（可选条目 vfsIoTestHook；生产未装 = undefined，测试经登记表 register 注入）。 */
-    private get testHook(): VfsIoTestHook | undefined { return CoreInternal.get("vfsIoTestHook"); }
+    private get testHook(): VfsIoTestHook | undefined { return CoreContainer.get("vfsIoTestHook"); }
 
     /**
    * 导入事务内补目录规则默认行。

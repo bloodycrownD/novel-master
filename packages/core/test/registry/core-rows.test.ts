@@ -25,7 +25,7 @@ import { CORE_OPTIONAL_KEYS, coreRows } from "../../src/api/registry/core-rows.j
 import { CoreServices } from "../../src/api/registry/core-services.js";
 import { ObjectStorageRegistry } from "../../src/api/driver/cloud-sync.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
+import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
 import { AgentStreamRegistryImpl } from "../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { EnvSecretStoreLike } from "../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
@@ -112,15 +112,15 @@ const installMobile = (registry: LazyRegistry<CoreSet>): void => {
 };
 
 describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
-    it("T-R5：rowNames() 与行表（CoreRows ∪ CoreInternalRows）的键集合完全一致，不多不少", () => {
+    it("T-R5：rowNames() 与行表（CoreRows ∪ CoreContainerRows）的键集合完全一致，不多不少", () => {
         const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
-        // 类型侧证物：Record<keyof CoreRows | keyof CoreInternalRows, true> 漏登/多登都在 tsc 红。
+        // 类型侧证物：Record<keyof CoreRows | keyof CoreContainerRows, true> 漏登/多登都在 tsc 红。
         // 名单按对象装配方案「核心包行（改完后的完整名单）」：providerBundle / chatBundle 转取行
-        // 删除、行表扩成 CoreRows ∪ CoreInternalRows 并集（coreRows 的键类型同口径）——内部行
+        // 删除、行表扩成 CoreRows ∪ CoreContainerRows 并集（coreRows 的键类型同口径）——内部行
         // （sessionKkv / repos / promptTokenUsage 等）与公开行（含复核整改由内部行升公开的
         // runLifecycle）同住一张 coreRows 表，都在 rowNames() 里；「取值属性只许取件」整改线
         // 新增的 68 个管理器行在此逐一登记。
-        const planRows: Record<keyof CoreRows | keyof CoreInternalRows, true> = {
+        const planRows: Record<keyof CoreRows | keyof CoreContainerRows, true> = {
             kkv: true,
             preferences: true,
             state: true,
@@ -338,7 +338,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
     });
 
     it("T-R7：同一代内两次 get 同一行返回同一对象；vfs / vfsIo 两次调用返回不同实例", () => {
-        // 行体改经全局 CoreInternal 取件（对象装配拍板②）后，函数行的调用产物要吃到
+        // 行体改经全局 CoreContainer 取件（对象装配拍板②）后，函数行的调用产物要吃到
         // 当代 conn 条目——本用例改走 CoreServices 全局引擎装代（freshCore 与生产同一
         // 实例、缓存语义逐条相同），局部 registry 的行构造期不再消费条目，锁不到函数行
         // 的现造语义。
@@ -361,7 +361,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
     });
 
     it("T-R11：内部行应用取不到——CoreServices 的取件口不认 sessionKkv", () => {
-        // @ts-expect-error sessionKkv 是内部行（CoreInternalRows），不在应用可取的名字范围内
+        // @ts-expect-error sessionKkv 是内部行（CoreContainerRows），不在应用可取的名字范围内
         const leak = (): unknown => CoreServices.get("sessionKkv");
         assert.equal(typeof leak, "function");
     });

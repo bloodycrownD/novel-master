@@ -11,7 +11,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -27,7 +27,7 @@ export type BackfillRevisionParams = {
 /** checkpoint 缺失 revision 回补（原 BackfillMissingRevision 对象字面量补成类，登记内部行 backfillMissingRevision——对象装配拍板②）。 */
 export class BackfillMissingRevision {
     /** 事务外取件通道（公开形态经内部行 repos 按根连接取仓储）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    private get repos() { return CoreContainer.get("repos"); }
 
     /**
    * checkpoint 目标 revision 缺失时，用 live head 追加 placeholder 行，使 restore 可继续。

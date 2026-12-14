@@ -10,7 +10,7 @@
  */
 
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { CloudSyncPullRequest, CloudSyncPushRequest, CloudSyncService } from "../port/cloud-sync.port.js";
@@ -23,10 +23,10 @@ export class DefaultCloudSyncService implements CloudSyncService {
     readonly remotePaths = CloudSyncPaths;
 
     /** 云同步配置读写（内部行 cloudSyncConfigManager：kkv / secretStore 经登记表行间取、平台存储经 ObjectStorageRegistry 驱动登记表取——cloudSyncStorage 条目随驱动整改退役，都在管理器类内经取值属性取）。 */
-    private get config() { return CoreInternal.get("cloudSyncConfigManager"); }
+    private get config() { return CoreContainer.get("cloudSyncConfigManager"); }
 
     /** 流程管理器（内部行 cloudSyncFlowManager：syncBusy 忙标志与取消登记表住行实例，行非常驻、随行换代重建，与原服务实例内 memo 的每代语义一致）。 */
-    private get flow() { return CoreInternal.get("cloudSyncFlowManager"); }
+    private get flow() { return CoreContainer.get("cloudSyncFlowManager"); }
 
     async syncNow(request: CloudSyncPullRequest): Promise<Result<PullResult, AppError>>;
     async syncNow(request: CloudSyncPushRequest): Promise<Result<PushResult, AppError>>;

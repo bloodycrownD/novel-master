@@ -21,7 +21,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { Path } from "@/api/common/path.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { VfsRevisionHistoryEntry } from "../../model/vfs/vfs-revision.js";
@@ -40,11 +40,11 @@ export const FileHistory = {
         // 体内——事务外取仓储经内部行 repos（RepositoryManager）。
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
-        const found = await CoreInternal.get("repos").get(SqliteVfsEntryRepository).findByPath(resolved.value);
+        const found = await CoreContainer.get("repos").get(SqliteVfsEntryRepository).findByPath(resolved.value);
         if (!found.ok) return Result.err(found.error);
         // 目录行 head_version 恒 0、已删文件无 entry 行 → 全序列无当前条目。
         const headVersion = found.value?.entryKind === "file" ? found.value.version : 0;
-        const rows = await CoreInternal.get("repos").get(SqliteVfsRevisionRepository).listByPath(resolved.value);
+        const rows = await CoreContainer.get("repos").get(SqliteVfsRevisionRepository).listByPath(resolved.value);
         // 相邻同内容合并（PRD `prd.md:169`）：active 且 content_hash 相同的相邻条目
         // 并成一组，组代表保留**最新**版本——version-cleanup 从最旧收无引用版本，
         // 条目指向组内最新才不会落在已清理的行上（T-FH3 回归锁）；墓碑不参与合并
@@ -73,7 +73,7 @@ export const FileHistory = {
         const normalized = resolved.value;
         // 回调内唯一写点是链尾的 writeWithRevision.writeInTransaction，其域失败走返回值、无
         // 「检查后写他人」链条——失败直接传 failed 分支，不需要抛错回滚通道。
-        const restored = Outcome.toResult(await CoreInternal.get("repos").execute(async (tx): Promise<Outcome<number>> => {
+        const restored = Outcome.toResult(await CoreContainer.get("repos").execute(async (tx): Promise<Outcome<number>> => {
             const revisionRepo = tx.get(SqliteVfsRevisionRepository);
             const selected = await revisionRepo.findByPathAndVersion(normalized, version);
             if (!selected.ok) return { kind: "failed", error: selected.error };
@@ -95,7 +95,7 @@ export const FileHistory = {
             if (content == null) {
                 return { kind: "failed", error: new AppError("VFS_NOT_FOUND", { path: normalized, detail: `revision content unavailable: ${normalized}@${version}` }) };
             }
-            const written = await CoreInternal.get("writeWithRevision").writeInTransaction(tx, { path: normalized, content, source: "restore", skipSameContentShortcircuit: true });
+            const written = await CoreContainer.get("writeWithRevision").writeInTransaction(tx, { path: normalized, content, source: "restore", skipSameContentShortcircuit: true });
             if (!written.ok) return { kind: "failed", error: written.error };
             return { kind: "completed", value: written.value.version };
         }));

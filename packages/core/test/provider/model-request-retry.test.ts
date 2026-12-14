@@ -20,7 +20,7 @@ import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/p
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：本模块无库，conn 用空壳占位；freshCore 装
-// 一代并把登记表绑给 CoreInternal（模块顶层 savedModels 常量就要经内部行取
+// 一代并把登记表绑给 CoreContainer（模块顶层 savedModels 常量就要经内部行取
 // DefaultSavedModelSettings），后续 installStubs 各行假件 register 盖条目。
 freshCore({} as TdbcConnection);
 const defaultSavedModelSettings: DefaultSavedModelSettings = getInternalRow("defaultSavedModelSettings");
@@ -79,7 +79,7 @@ const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
 
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultModelRequestService 依赖改类内取值属性经
- * CoreInternal 取——providers 经 repos 行按类取、savedModelUuid / providerApiKey 是内部行、
+ * CoreContainer 取——providers 经 repos 行按类取、savedModelUuid / providerApiKey 是内部行、
  * retryPolicy 是公开行；resolveAdapter / retryPolicy 数值仍走 request 的 options 数据参数
  * （签名未变），经本模块级槽位透传。
  */

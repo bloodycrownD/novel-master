@@ -16,7 +16,7 @@ import { assert } from "@/api/common/assert.js";
 import { Path } from "@/api/common/path.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { CoreInternal } from "@/api/registry/core-internal.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "../port/agent-definition.port.js";
@@ -39,7 +39,7 @@ export const projectAgentsDir = (projectId: string): string => agentsDirOf(VfsRo
 
 export class FileAgentDefinitionRepository implements AgentDefinitionRepository {
     /** VFS 依赖（内部行 vfs）：类不存协作对象实例，经取值属性取造实例的函数、调用点现造（行语义同 vfsIo）。 */
-    private get vfs() { return CoreInternal.get("vfs"); }
+    private get vfs() { return CoreContainer.get("vfs"); }
 
     async listEntries(layer: AgentDefinitionLayer, projectId?: string): Promise<readonly AgentDefinitionEntry[]> {
         const listed = await this.vfs().list(this.dirFor(layer, projectId));

@@ -31,17 +31,17 @@ import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
-import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {bindCoreContainer} from '@/api/registry/core-container.js';
 import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
 import {AttachmentHydrator} from '@/internal/domain/manager/chat/attachment-hydrator.manager.js';
 import {PromptBuilder} from '@/internal/domain/manager/prompt/render-prompt.manager.js';
 import {DynamicMacrosExpansion} from '@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js';
 
-// 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：对象装配后 SessionPromptInputManager
-// 的依赖改类内取值属性（CoreInternal.get），测试把字面量假件登记进假表——条目先于一切，
+// 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：对象装配后 SessionPromptInputManager
+// 的依赖改类内取值属性（CoreContainer.get），测试把字面量假件登记进假表——条目先于一切，
 // 每用例经 makeStubDeps 重灌。
 const coreEntries = new Map<string, unknown>();
-bindCoreInternal({get: (name: string) => {
+bindCoreContainer({get: (name: string) => {
     const value = coreEntries.get(name);
     if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
     return value;
@@ -89,7 +89,7 @@ type StubDeps = {
 
 /**
  * 假登记条目 stub（只搭最底层 IO，段内逻辑全真跑）。对象装配后 manager 依赖改类内
- * 取值属性（CoreInternal.get），原构造参数形状拆成条目：messages / vfs / sessionKkv /
+ * 取值属性（CoreContainer.get），原构造参数形状拆成条目：messages / vfs / sessionKkv /
  * promptAssembler / promptBuilder / dynamicMacrosExpansion / workplaceManager /
  * attachmentHydrator / skills 诸槽；workplaceManager 行值的 evaluateRuleView 转 mock
  * holder 承接原观察点，skills 给读切片（本文件无 skillAttach 附件，成员被调即红）。

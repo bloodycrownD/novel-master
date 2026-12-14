@@ -10,7 +10,7 @@
 import { LazyRegistry, SimpleEventBus } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { CoreServices } from "@novel-master/core/registry";
-import { bindCoreInternal } from "../../src/api/registry/core-internal.js";
+import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
@@ -27,10 +27,10 @@ const memSecretStore = (): SecretStore => {
     };
 };
 
-/** 测试登记/读取行假件用的引擎形态（键 = keyof CoreSet 全名域）：CoreSet 是三表交叉，泛型 K 上 `CoreInternalRows[K]` 对 `CoreSet[K]` 不可证赋值，按全名域断言（实例是同一个引擎，运行时同名同缓存）。管理器取件行如 vfs 在 CoreRows 名域，测试换装同属「登记假件」一节口径，名域收窄成 CoreInternalRows 会让这类假件登记不进。 */
+/** 测试登记/读取行假件用的引擎形态（键 = keyof CoreSet 全名域）：CoreSet 是三表交叉，泛型 K 上 `CoreContainerRows[K]` 对 `CoreSet[K]` 不可证赋值，按全名域断言（实例是同一个引擎，运行时同名同缓存）。管理器取件行如 vfs 在 CoreRows 名域，测试换装同属「登记假件」一节口径，名域收窄成 CoreContainerRows 会让这类假件登记不进。 */
 const asInternalRowRegistry = (): LazyRegistry<CoreSet> => CoreServices as unknown as LazyRegistry<CoreSet>;
 
-/** 装一代测试默认条目（conn 真值，八个条目键全部显式写，di 方案 Step 4）并返回 CoreServices，调用方用 `.get(行名)` 取行。新建一代同时把登记表实例绑给内部取件口 CoreInternal（di 方案「核心代码」；幂等——core-services.ts 装载时已绑过同一实例，换代不换实例）。 */
+/** 装一代测试默认条目（conn 真值，八个条目键全部显式写，di 方案 Step 4）并返回 CoreServices，调用方用 `.get(行名)` 取行。新建一代同时把登记表实例绑给内部取件口 CoreContainer（di 方案「核心代码」；幂等——core-services.ts 装载时已绑过同一实例，换代不换实例）。 */
 export function freshCore(conn: TdbcConnection): typeof CoreServices {
     CoreServices.install({
         conn,
@@ -48,13 +48,13 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
         skspEnv: undefined,
         agentTurnExtras: undefined,
     });
-    // bindCoreInternal 的形参要引擎全名域形态（键 = keyof CoreSet，含内部行），CoreServices
+    // bindCoreContainer 的形参要引擎全名域形态（键 = keyof CoreSet，含内部行），CoreServices
     // 的对外窄口在类型上不认内部行名——单点直呼处断言拿到全名域。
-    bindCoreInternal(CoreServices as unknown as LazyRegistry<CoreSet>);
+    bindCoreContainer(CoreServices as unknown as LazyRegistry<CoreSet>);
     return CoreServices;
 }
 
-/** 测试登记行假件的入口：对外取件口（CoreServices.get/register）不认内部行名，测试经此登记假件（register 只盖同名，不清别的行的缓存；要换掉别的行已用过的依赖时用 freshCore 新建一代）。名域 = keyof CoreSet 全名域（CoreInternalRows ∪ CoreRows ∪ CoreEntries），管理器取件行的换装（如 vfs）同走此口。 */
+/** 测试登记行假件的入口：对外取件口（CoreServices.get/register）不认内部行名，测试经此登记假件（register 只盖同名，不清别的行的缓存；要换掉别的行已用过的依赖时用 freshCore 新建一代）。名域 = keyof CoreSet 全名域（CoreContainerRows ∪ CoreRows ∪ CoreEntries），管理器取件行的换装（如 vfs）同走此口。 */
 export function registerInternalRow<K extends keyof CoreSet>(name: K, value: CoreSet[K]): void {
     asInternalRowRegistry().register(name, value);
 }
