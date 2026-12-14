@@ -285,7 +285,7 @@ export const AgentEditorState = {
     },
 
     // nm-style: keep-public — 表单→AgentDefinition 的整条校验状态机（W9 空文案门 / 布局校验 / UUID 格式 / 工具策略），单点调用但承载全部落库不变量。
-    // 布局校验器随 §一表 18 收核心（AgentRegistryService.validatePromptLayout），经首参注入（logic 层不调服务，调用方传 Services.get('agents').validatePromptLayout）。
+    // 布局校验器随 §一表 18 收核心（AgentRegistryService.validatePromptLayout），经首参注入（logic 层不调服务，调用方传 Container.get('agents').validatePromptLayout）。
     buildAgentDefinitionFromForm: (validatePromptLayout: AgentRegistryService['validatePromptLayout'], input: AgentEditorFormInput): { ok: true; definition: AgentDefinition } | { ok: false; message: string } => {
         if (!input.name.trim()) {
             return { ok: false, message: coreT({ key: "ui.agent.name_required" }) };

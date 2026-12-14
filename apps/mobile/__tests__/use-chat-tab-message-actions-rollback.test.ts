@@ -32,9 +32,9 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// 回滚链已切登记表取件（spec §10.1）：Services.get 接 fake-services 槽，读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 回滚链已切登记表取件（spec §10.1）：Container.get 接 fake-services 槽，读未填槽即抛。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 // 草稿落库句柄（旧 runtime.sessions 同缝搬进槽 deps，Result 端口形状）：落库
@@ -52,17 +52,17 @@ const mockSessions = {
 // chatSessionsApi 槽用真类 + 字面量假 deps（writeComposerState 走真 ChatComposerDraft
 // 链，缓存与落库断言不弱化）；projectComposerStatus 槽放真服务（零依赖纯函数：状态条
 // replace 与 forSession 的 chip 投影直接吃 annotate store）。
-// 批注草稿经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），槽给真类
-// 实例（annotateDraftRepo = 核心静态单例，registry 行同款装配）（spec §10.1）。
-// annotateDraftRepo 槽 = 核心 annotateDraft 常驻行实例（对象装配后薄类无构造参数，类内取值属性现取）。
-fakeServices('annotateDraftRepo', annotateDraftService);
+// 批注草稿经登记表取件（Container.get('annotateDraft')）：impl 改类（§五 5.5），槽给真类
+// 实例（annotateDraftRepository = 核心静态单例，registry 行同款装配）（spec §10.1）。
+// annotateDraftRepository 槽 = 核心 annotateDraft 常驻行实例（对象装配后薄类无构造参数，类内取值属性现取）。
+fakeServices('annotateDraftRepository', annotateDraftService);
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 fakeServices('messageRollback', {isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
 fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
-// 依赖拆槽（对象装配后服务/仓储无构造参数）：chatRepo / sessions / state 等按取值属性清单登记，
+// 依赖拆槽（对象装配后服务/仓储无构造参数）：chatRepository / sessions / state 等按取值属性清单登记，
 // agentRegistry 最小假件保住 SessionsApi.loadAgentMeta 参数求值取件链；projectComposerStatus
 // 薄壳转调 manager 行（真管理器无参构造）。
-fakeServices('chatRepo', new ChatRepository());
+fakeServices('chatRepository', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
 // 草稿落库句柄（writeComposerState 经 SessionsApi 的 sessions 取值属性现取）：落库
 // payload 断言落 mockSessions.setComposerDraftJson。

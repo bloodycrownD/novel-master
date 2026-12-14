@@ -12,7 +12,7 @@ import type {CloudSyncService as CloudSyncCoreService} from '@novel-master/core/
 import type {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 // SKSP ref 键面锚定（红线 R1）：与核心 config manager / 平台 IO 闭包逐字同值。
 const SECRET_REF = 'cloud-sync/s3-secret-key';
@@ -63,7 +63,7 @@ function makeDeps() {
     };
     // 对象装配改道（原 CloudSyncServiceFactory.create + 字面量 deps 直构）：核心侧经
     // kkv / secretStore 两行 + ObjectStorageRegistry 驱动登记后取核心 cloudSync 行；
-    // 手机端壳经 cloudSyncRepo 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
+    // 手机端壳经 cloudSyncRepository 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
     // 留作核心条目里的拒网存储（「不触网」口径不变）。
     CoreServices.register('kkv', kkv as never);
     CoreServices.register('secretStore', secretStore as never);
@@ -71,11 +71,11 @@ function makeDeps() {
     const coreService = CoreServices.get('cloudSync') as CloudSyncCoreService;
     // 平台 IO 走真实现（SK 经 secretStore 闭包解析）：pull 入口在触网前就被
     // 「SK 缺失 → CLOUD_SYNC_NOT_CONFIGURED」拦下。
-    Services.register('cloudSyncRepo', coreService as never);
-    Services.register('cloudSyncSeams', {createStorage: CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore: secretStore as never}).createStorage} as never);
-    Services.register('dbBackupManager', {exportToPath: jest.fn(), importFromBytes: jest.fn(), importFromPath: jest.fn()} as never);
-    Services.register('agentActivityRepo' as never, {isActive: () => false} as never);
-    const service = Services.get('cloudSync');
+    Container.register('cloudSyncRepository', coreService as never);
+    Container.register('cloudSyncSeams', {createStorage: CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore: secretStore as never}).createStorage} as never);
+    Container.register('dbBackupManager', {exportToPath: jest.fn(), importFromBytes: jest.fn(), importFromPath: jest.fn()} as never);
+    Container.register('agentActivityRepository' as never, {isActive: () => false} as never);
+    const service = Container.get('cloudSync');
     return {service, secretStore};
 }
 

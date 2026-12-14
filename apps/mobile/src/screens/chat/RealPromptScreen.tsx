@@ -18,7 +18,7 @@ import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {realPromptStyles as styles} from '@/styles/screens/chat/RealPromptScreen.styles';
@@ -105,7 +105,7 @@ export function RealPromptScreen() {
             }
             try {
                 const previewScope = {projectId, sessionId};
-                const built = await Services.get('promptPreview').buildRealTurns(previewScope);
+                const built = await Container.get('promptPreview').buildRealTurns(previewScope);
                 if (requestId !== requestIdRef.current) {
                     return; // 过期响应：新一轮取数已在途，丢弃本轮结果。
                 }

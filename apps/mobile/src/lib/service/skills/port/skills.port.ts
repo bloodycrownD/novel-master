@@ -1,6 +1,6 @@
 /**
  * 技能域服务端口：供技能页面 / 组件做技能读写与技能包（ZIP）导入导出的方法面。
- * 页面只经 `Services.get('skills')` 取用（@/lib/service/registry），不直接碰 runtime，
+ * 页面只经 `Container.get('skills')` 取用（@/lib/container），不直接碰 runtime，
  * 也拿不到核心包的
  * 服务对象——成员全是手机端窄句柄，方法面 = 界面实际调用过的核心方法并集；
  * `service()/vfs()` 保持惰性工厂形状（每次调用新建一个核心服务实例再包成句柄，

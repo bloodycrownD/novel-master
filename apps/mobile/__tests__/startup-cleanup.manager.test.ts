@@ -5,7 +5,7 @@
  * purge-deleted 任务（变更点 34），启动时全跑一遍承接。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const mockWarnings: unknown[][] = [];
 // 只换 LogFactory 收警告；Result 用真实现——manager 的 resumeCopies 兜底走 Result.err，
@@ -19,12 +19,12 @@ const {
     StartupCleanupManager,
 } = require('@/lib/manager/startup-cleanup.manager');
 
-type SessionRepo = {resumeCopies: jest.Mock};
+type SessionRepository = {resumeCopies: jest.Mock};
 type AppUi = {listKeys: jest.Mock; set: jest.Mock};
 
 const ICON_DIR = '/doc/files/images/project-icon';
 
-function makeSessionRepo(): SessionRepo {
+function makeSessionRepository(): SessionRepository {
     return {
         resumeCopies: jest.fn(async () => ({ok: true, value: 1})),
     };
@@ -43,10 +43,10 @@ function makeFileIo(files: string[] = [], opts: {dirExists?: boolean} = {}) {
 }
 
 /** 依赖经登记表现取（构造注入退役）：sessions / appUi / fileIo 三假件登记进行表再跑 run()。 */
-function stubRows(sessionRepo: SessionRepo, appUi: AppUi, fileIo: unknown): void {
-    Services.register('sessionRepo', sessionRepo as never);
-    Services.register('uiPrefRepo', appUi as never);
-    Services.register('fileIoRepo', fileIo as never);
+function stubRows(sessionRepository: SessionRepository, appUi: AppUi, fileIo: unknown): void {
+    Container.register('sessionRepository', sessionRepository as never);
+    Container.register('uiPrefRepository', appUi as never);
+    Container.register('fileIoRepository', fileIo as never);
 }
 
 beforeEach(() => {
@@ -56,7 +56,7 @@ beforeEach(() => {
 
 describe('runStartupCleanup（T-D2 / T-M2）', () => {
     it('（T-M2）resumeCopies 失败或抛错都不阻断、不冒泡', async () => {
-        const sessions = makeSessionRepo();
+        const sessions = makeSessionRepository();
         sessions.resumeCopies.mockImplementation(async () => ({
             ok: false,
             error: new Error('copy resume failed'),
@@ -64,7 +64,7 @@ describe('runStartupCleanup（T-D2 / T-M2）', () => {
         stubRows(sessions, makeAppUi(), makeFileIo().fileIo);
         await expect(new StartupCleanupManager().run()).resolves.toBeUndefined();
 
-        const throwing = makeSessionRepo();
+        const throwing = makeSessionRepository();
         throwing.resumeCopies.mockImplementation(async () => {
             throw new Error('boom');
         });
@@ -77,7 +77,7 @@ describe('图标扫尾（功能已删的存量清理）', () => {
     it('存量 emoji 键逐个写空、图标文件逐个删除，其它键不动', async () => {
         const appUi = makeAppUi(['theme', 'projectIconEmoji.p1', 'projectIconEmoji.p2']);
         const {fileIo, unlink} = makeFileIo(['p1.jpg', 'p2.jpg']);
-        stubRows(makeSessionRepo(), appUi, fileIo);
+        stubRows(makeSessionRepository(), appUi, fileIo);
         await new StartupCleanupManager().run();
 
         expect(appUi.set).toHaveBeenCalledTimes(2);
@@ -91,7 +91,7 @@ describe('图标扫尾（功能已删的存量清理）', () => {
     });
 
     it('图标目录不存在或扫尾失败都不阻断 resumeCopies，也不冒泡', async () => {
-        const sessions = makeSessionRepo();
+        const sessions = makeSessionRepository();
         const appUi = makeAppUi();
         appUi.listKeys.mockImplementation(async () => {
             throw new Error('kkv busy');

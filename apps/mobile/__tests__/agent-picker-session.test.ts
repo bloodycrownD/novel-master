@@ -1,5 +1,5 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 // 选择器行编排已收核心（R1 pickerRows）；壳用例按 T8 口径只验 currentId 拼装与转调。
 const mockPickerRows = jest.fn(async () => ({
@@ -18,13 +18,13 @@ function service(sessionAgentConfig: {agentId: string; modelId?: string}) {
     };
     const state = {getCurrentAgentId: jest.fn(async () => 'workspace-agent'), setCurrentAgentId: jest.fn(), getCurrentModelId: jest.fn()};
     // 对象装配改道（原 new AgentsServiceImpl(deps)）：假件逐名登记进登记表后取 agents 行（类内取值属性调用时现取）。
-    Services.register('agentsRepo', {pickerRows: mockPickerRows} as never);
-    Services.register('state', state as never);
-    Services.register('sessions', sessions as never);
-    Services.register('coreProviders', {list: jest.fn()} as never);
-    Services.register('providerModels', {selectableList: jest.fn()} as never);
-    Services.register('yamlDocumentManager', {exportWithDialog: jest.fn(), importWithDialog: jest.fn()} as never);
-    const svc = Services.get('agents');
+    Container.register('agentsRepository', {pickerRows: mockPickerRows} as never);
+    Container.register('state', state as never);
+    Container.register('sessions', sessions as never);
+    Container.register('coreProviders', {list: jest.fn()} as never);
+    Container.register('providerModels', {selectableList: jest.fn()} as never);
+    Container.register('yamlDocumentManager', {exportWithDialog: jest.fn(), importWithDialog: jest.fn()} as never);
+    const svc = Container.get('agents');
     return {svc, sessions, state};
 }
 

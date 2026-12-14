@@ -18,7 +18,7 @@ import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useNovelMaster} from '@/components/app/novel-master-context';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
 import {AppErrorOps} from '@novel-master/core/common';
 
@@ -36,7 +36,7 @@ export function CloudSyncProgressScreen() {
     const {op, forceOverwriteRemote = false} = route.params;
     const title = op === 'pull' ? coreT({key: "ui.cloud_sync.pull_title"}) : coreT({key: "ui.cloud_sync.push_title"});
 
-    const [progress, setProgress] = useState<CloudSyncProgressUiState>(() => Services.get('cloudSync').progressUi.initial(op));
+    const [progress, setProgress] = useState<CloudSyncProgressUiState>(() => Container.get('cloudSync').progressUi.initial(op));
     const [running, setRunning] = useState(true);
     const [cancelling, setCancelling] = useState(false);
     const runningRef = useRef(true);
@@ -50,7 +50,7 @@ export function CloudSyncProgressScreen() {
             return;
         }
         setCancelling(true);
-        Services.get('cloudSync').cancel();
+        Container.get('cloudSync').cancel();
     }, [running, cancelling]);
 
     const handleNeedPullFirst = useCallback(() => {
@@ -99,7 +99,7 @@ export function CloudSyncProgressScreen() {
         runningRef.current = true;
         setRunning(true);
         setCancelling(false);
-        setProgress(Services.get('cloudSync').progressUi.initial(op));
+        setProgress(Container.get('cloudSync').progressUi.initial(op));
 
         const run = async (): Promise<void> => {
             // 已知失败沿 Result.err 回来（错误通道迁移四期），与剩余异常共用同一
@@ -115,7 +115,7 @@ export function CloudSyncProgressScreen() {
                     runningRef.current = false;
                     setRunning(false);
                     setCancelling(false);
-                    setProgress(Services.get('cloudSync').progressUi.mapEvent(op, `${op}_cancelled`) ?? Services.get('cloudSync').progressUi.initial(op));
+                    setProgress(Container.get('cloudSync').progressUi.mapEvent(op, `${op}_cancelled`) ?? Container.get('cloudSync').progressUi.initial(op));
                     return;
                 }
                 if (op === 'push' && AppErrorOps.is(error, 'CLOUD_SYNC_NEED_PULL_FIRST') && !forceOverwriteRemote) {
@@ -139,7 +139,7 @@ export function CloudSyncProgressScreen() {
                             }
                         },
                     };
-                    const result = await Services.get('cloudSync').pull(retryAndWait, pullOptions);
+                    const result = await Container.get('cloudSync').pull(retryAndWait, pullOptions);
                     if (!result.ok) {
                         handleFailure(result.error);
                         return;
@@ -161,7 +161,7 @@ export function CloudSyncProgressScreen() {
                             }
                         },
                     };
-                    const pushed = await Services.get('cloudSync').push(pushOptions);
+                    const pushed = await Container.get('cloudSync').push(pushOptions);
                     if (!pushed.ok) {
                         handleFailure(pushed.error);
                         return;

@@ -189,9 +189,9 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         expect(src).toMatch(/openFileEditor\(intent\.path, intent\.scope\)/);
         // 路径型链接双域未命中：弹提示（用户拍板，不再静默无动作）。
         // notFoundMessage 返回 descriptor，经 coreT 解析成中文再弹；零件收回核心后
-        // 走 chat 服务行（Services.get('chat')，R9/G-B——不再直引 core/common 零件）。
+        // 走 chat 服务行（Container.get('chat')，R9/G-B——不再直引 core/common 零件）。
         expect(src).toMatch(
-            /AppToast\.show\(coreT\(Services\.get\('chat'\)\.notFoundMessage\(intent\.path\)\)\)/,
+            /AppToast\.show\(coreT\(Container\.get\('chat'\)\.notFoundMessage\(intent\.path\)\)\)/,
         );
         // 外跳失败静默兜底（与原导航守卫语义一致）
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)\.catch\(\(\) => undefined\)/);
@@ -202,7 +202,7 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         // 链接探测的 sessionRoot / projectRoot 走 VfsRoots.sessionWorkplace /
         // projectWorkplace（不许自拼模板）。
         expect(src).toMatch(
-            /Services\.get\('files'\)\.openWorkplace\(VfsRoots\.sessionWorkplace\(projectId, sessionId\)\)/,
+            /Container\.get\('files'\)\.openWorkplace\(VfsRoots\.sessionWorkplace\(projectId, sessionId\)\)/,
         );
         expect(src).toMatch(/VfsRoots\.sessionWorkplace\(projectId, sessionId\)/);
         expect(src).toMatch(/VfsRoots\.projectWorkplace\(projectId\)/);
@@ -227,7 +227,7 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         );
         // 未命中提示与主会话同源（AppToast + coreT 解析 descriptor；零件收回核心后走 chat 服务行，R9/G-B）
         expect(src).toMatch(
-            /AppToast\.show\(coreT\(Services\.get\('chat'\)\.notFoundMessage\(intent\.path\)\)\)/,
+            /AppToast\.show\(coreT\(Container\.get\('chat'\)\.notFoundMessage\(intent\.path\)\)\)/,
         );
         // 打开口径：session 域 FileEditor 也用 parentSessionId（sessionId 路由参数）
         expect(src).toMatch(

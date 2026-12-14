@@ -3,7 +3,7 @@
  * spec「取值属性只许取件」拍板）。
  *
  * 对象装配后，服务、管理器、仓储三层的类没有依赖构造参数，每个依赖是一个取值属性，
- * 方法体必须正好是一行取件：`return Services.get('行名');`（手机端形态；核心行直取
+ * 方法体必须正好是一行取件：`return Container.get('行名');`（手机端形态；核心行直取
  * 用 `CoreServices.get('行名')`，spec「带业务的零件」节明文允许手机端仓储、服务层经
  * CoreServices.get 取核心零件行，同为取件放行）。里面不许 new、不许调函数、不许拼
  * 参数、不许取成员、不许对象字面量组装——藏了逻辑的 getter 命中即红。
@@ -23,7 +23,7 @@ import {describe, expect, it} from '@jest/globals';
 
 const MOBILE_ROOT = join(__dirname, '..');
 const LIB = join(MOBILE_ROOT, 'src/lib');
-const LAYER_DIRS = ['service', 'manager', 'repository'];
+const LAYER_DIRS = ['container', 'service', 'manager', 'repository'];
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -80,8 +80,8 @@ function withoutComments(source: string): string {
  *  三层现状注解只有简单类型与函数类型）。 */
 const GETTER_DECL = /^\s+(?:(?:private|public|protected|readonly|static)\s+)*get\s+([A-Za-z][A-Za-z0-9]*)\s*\([^)]*\)\s*(:\s*[^{]+)?\{/;
 
-/** 合规取件体的唯一形态：一行 `return Services.get('行名');` 或 `return CoreServices.get('行名');`。 */
-const FETCH_ONLY_BODY = /^return\s+(Services|CoreServices)\.get\((['"])([A-Za-z][A-Za-z0-9]*)\2\);$/;
+/** 合规取件体的唯一形态：一行 `return Container.get('行名');` 或 `return CoreServices.get('行名');`。 */
+const FETCH_ONLY_BODY = /^return\s+(Container|CoreServices)\.get\((['"])([A-Za-z][A-Za-z0-9]*)\2\);$/;
 
 /** 一个源文件的违规取值属性清单（空 = 合规）。 */
 function getterViolations(content: string): string[] {
@@ -105,7 +105,7 @@ describe('取值属性只许取件静态守卫（对象装配方案 spec 守卫�
     it('守卫有牙：扫描范围覆盖三层且含代表文件（目录被改名/清空时报警，不静默空扫）', () => {
         const files = LAYER_DIRS.flatMap(dir => collectFiles(join(LIB, dir))).map(toMobileRel);
         expect(files.length).toBeGreaterThan(0);
-        expect(files).toContain('src/lib/service/registry.ts');
+        expect(files).toContain('src/lib/container/index.ts');
         expect(files).toContain('src/lib/manager/agent-run.manager.ts');
         expect(files).toContain('src/lib/repository/vfs/impl/vfs.repository.ts');
     });
@@ -124,22 +124,22 @@ describe('取值属性只许取件静态守卫（对象装配方案 spec 守卫�
     it('守卫有牙（反例）：取件后取成员、new、调函数、对象字面量、拼参数全红，单行/跨行/带注解取件绿', () => {
         const probe = (cls: string): string[] => getterViolations(cls);
         // 合规形态：单行、跨行、CoreServices 直取、带返回类型注解、修饰符组合。
-        expect(probe("class A {\n    private get x() { return Services.get('x'); }\n}\n")).toEqual([]);
-        expect(probe("class A {\n    private get x() {\n        return Services.get('x');\n    }\n}\n")).toEqual([]);
+        expect(probe("class A {\n    private get x() { return Container.get('x'); }\n}\n")).toEqual([]);
+        expect(probe("class A {\n    private get x() {\n        return Container.get('x');\n    }\n}\n")).toEqual([]);
         expect(probe("class A {\n    private get x() { return CoreServices.get('coreRow'); }\n}\n")).toEqual([]);
-        expect(probe("class A {\n    private get x(): SomeType { return Services.get('x'); }\n}\n")).toEqual([]);
-        expect(probe("class A {\n    public static get x() { return Services.get('x'); }\n}\n")).toEqual([]);
+        expect(probe("class A {\n    private get x(): SomeType { return Container.get('x'); }\n}\n")).toEqual([]);
+        expect(probe("class A {\n    public static get x() { return Container.get('x'); }\n}\n")).toEqual([]);
         // 违规形态：取件后取成员 / new / 调函数 / 对象字面量 / 拼参数 / as 断言 / 空体。
-        expect(probe("class A {\n    private get x() { return Services.get('x').run; }\n}\n").length).toBe(1);
+        expect(probe("class A {\n    private get x() { return Container.get('x').run; }\n}\n").length).toBe(1);
         expect(probe("class A {\n    private get x() { return CoreServices.get('row').member; }\n}\n").length).toBe(1);
         expect(probe("class A {\n    private get x() { return new LogExport(); }\n}\n").length).toBe(1);
         expect(probe("class A {\n    private get x() { return buildX(); }\n}\n").length).toBe(1);
         expect(probe("class A {\n    private get x() { return {list: () => this.core.list()}; }\n}\n").length).toBe(1);
         expect(probe("class A {\n    private get x() { return id => CoreServices.get('row').resolve(this.dep, id); }\n}\n").length).toBe(1);
-        expect(probe("class A {\n    private get x() { return Services.get('x') as SomeType; }\n}\n").length).toBe(1);
-        expect(probe("class A {\n    private get x() { this.lazy(); return Services.get('x'); }\n}\n").length).toBe(1);
+        expect(probe("class A {\n    private get x() { return Container.get('x') as SomeType; }\n}\n").length).toBe(1);
+        expect(probe("class A {\n    private get x() { this.lazy(); return Container.get('x'); }\n}\n").length).toBe(1);
         // 体剥注释后判定：注释里的形态字面量不误伤；字符串参数内容参与匹配。
-        expect(probe("class A {\n    // return Services.get('x');\n    private get x() { return new X(); }\n}\n").length).toBe(1);
-        expect(probe("class A {\n    private get x() { return Services.get('x'); /* 一行取件 */ }\n}\n")).toEqual([]);
+        expect(probe("class A {\n    // return Container.get('x');\n    private get x() { return new X(); }\n}\n").length).toBe(1);
+        expect(probe("class A {\n    private get x() { return Container.get('x'); /* 一行取件 */ }\n}\n")).toEqual([]);
     });
 });

@@ -116,10 +116,10 @@ function makeFakeRuntime() {
 
 let mockFake = makeFakeRuntime();
 
-// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
+// 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
 // 旧 services holder mock 已随迁移删除（ProvidersScreen 全树只经登记表取件，不再读旧持有者）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';

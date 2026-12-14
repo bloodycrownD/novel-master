@@ -1,7 +1,7 @@
 import {USER_VFS_TURN_ACK_TEXT} from '@novel-master/core';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {type BuildChatListItemsOptions, type ChatListItem, MessageBlocks} from '@/lib/logic/chat/message-blocks';
-// message-blocks 收敛纯展示后（T-U1：logic 层不经 Services）：成败判定 / 工具卡
+// message-blocks 收敛纯展示后（T-U1：logic 层不经 Container）：成败判定 / 工具卡
 // 路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts / chatPresentation
 // 常驻行——与仓储包装逐字同一真源），注入点随 options 传入，断言与期望值零改动。
 import {CoreServices} from '@novel-master/core/registry';

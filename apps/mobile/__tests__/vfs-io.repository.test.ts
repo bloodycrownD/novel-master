@@ -27,10 +27,10 @@ const mockIoImport = jest.fn();
 const mockIoExport = jest.fn();
 const mockIoExportZipArchive = jest.fn();
 
-// 树内实现已切登记表取件：Services.get 接 fake-services 槽（documentIoRepo / fileIoRepo
+// 树内实现已切登记表取件：Container.get 接 fake-services 槽（documentIoRepository / fileIoRepository
 // 两个槽装真实例——它们各自直接吃下方 jest.mock 的 RN 模块，行为与旧模块级依赖一致）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices} from '../test-utils/fake-services';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
@@ -51,8 +51,8 @@ function stubExportZipArchiveDefault(): void {
 const io = {import: mockIoImport, export: mockIoExport, exportZipArchive: mockIoExportZipArchive} as never as VfsIoPort;
 /** 被测仓储：假 vfsIo 服务实例直接登记为核心条目（构造参数整改后核心行缓存的就是实例）后 new。
  *  vfsApi 槽装真实例：FormatError.format 的 VFS 分支经它现取核心 vfsParts 行（无状态纯格式化），文案断言照钉真实格式化结果。 */
-fakeServices('documentIoRepo', new DocumentIo());
-fakeServices('fileIoRepo', new RnFileIo());
+fakeServices('documentIoRepository', new DocumentIo());
+fakeServices('fileIoRepository', new RnFileIo());
 fakeServices('vfsApi', new VfsRepositoryApi());
 CoreServices.install({vfsIo: io});
 const repo = new VfsIoRepository();

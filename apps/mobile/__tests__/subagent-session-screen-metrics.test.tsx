@@ -56,11 +56,11 @@ jest.mock('../src/lib/service/chat/impl/messages.service', () => ({
     MessagesService: {streamUnits: () => mockManager},
 }));
 
-/** 屏幕与 MetricDetailSheet 已切 registry 取件（spec §10.4）：Services.get 接
+/** 屏幕与 MetricDetailSheet 已切 registry 取件（spec §10.4）：Container.get 接
  *  fake-services 槽。富文本偏好替身同语义返回 false（richText 关，旧 holder mock
  *  口径不变）；usageStats 槽承接 metric-detail-sheet 用例的自取 stub。 */
-jest.mock('../src/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('../src/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
@@ -162,9 +162,9 @@ function buildHarness(): {
     eventBus: SimpleEventBus;
 } {
     const eventBus = new SimpleEventBus();
-    // runRepo 假件（R14 run 单元服务收核心）：写通/中止成员记录器——缺失会让
+    // runRepository 假件（R14 run 单元服务收核心）：写通/中止成员记录器——缺失会让
     // child-created 处理器的 appendWritethroughSnapshot 抛错打断 notifyChanged，屏不刷新。
-    const runRepo = {
+    const runRepository = {
         canAcceptRun: jest.fn(() => true),
         acceptRun: jest.fn(),
         isRunActive: jest.fn(() => false),
@@ -182,7 +182,7 @@ function buildHarness(): {
     // 构造函数清空，宽限销毁时长（本套件钉住 30s，与生产缺省同值）与估算器工厂
     // 一并收进登记槽。
     fakeServices('eventBus', eventBus);
-    fakeServices('runRepo', runRepo);
+    fakeServices('runRepository', runRepository);
     fakeServices('sessions', {get: async () => ({id: CHILD_SESSION_ID, title: '子会话'})});
     fakeServices('projects', {get: async () => ({id: 'p1', name: '项目'})});
     fakeServices('messages', {

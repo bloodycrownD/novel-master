@@ -42,7 +42,7 @@ import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
 import type {AgentRunScope} from '@/lib/service/agents';
 
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
@@ -71,7 +71,7 @@ function filterValidTokenRanges(plain: string, ranges: readonly TokenRange[]): r
  */
 async function hydrateComposerDraft(sessionId: string, syncFromDraft: () => void, isCancelled: () => boolean): Promise<void> {
     // 草稿水化失败：沿用内存缓存里的初值，不阻断 dock 渲染
-    const hydrated = await Services.get('chatSessionsApi').hydrateComposerDraftFromDb(sessionId);
+    const hydrated = await Container.get('chatSessionsApi').hydrateComposerDraftFromDb(sessionId);
     if (!hydrated.ok) {
         return;
     }
@@ -79,11 +79,11 @@ async function hydrateComposerDraft(sessionId: string, syncFromDraft: () => void
         return;
     }
     try {
-        const status = await Services.get('projectComposerStatus').forSession(sessionId);
+        const status = await Container.get('projectComposerStatus').forSession(sessionId);
         if (isCancelled()) {
             return;
         }
-        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status, annotateDraft: Services.get('annotateDraft')});
+        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status, annotateDraft: Container.get('annotateDraft')});
     } catch {
         // 投影失败时仍用已水化的 attach+text
     }
@@ -286,7 +286,7 @@ export function useChatComposerController({
     const setComposerTextRef = useRef(setComposerText);
     setComposerTextRef.current = setComposerText;
 
-    const hasAnnotateDrafts = Services.get('annotateDraft').has(sessionId);
+    const hasAnnotateDrafts = Container.get('annotateDraft').has(sessionId);
     void annotateEpoch;
 
     /* ------------------------------------------------------------------ *
@@ -315,7 +315,7 @@ export function useChatComposerController({
             // D1 落库咽喉点：带上当前确认区间（含 `[]` = 确认无胶囊）。状态条不在此
             // 落库——attach 恒空，缓存侧 chips 由 writeComposerDraft（服务内注入
             // sessions 句柄）保留现状，与 state 经 syncFromDraft 同步的不变量一致。
-            Services.get('chatSessionsApi').writeComposerDraft(sessionId, nextText, tokenRangesRef.current);
+            Container.get('chatSessionsApi').writeComposerDraft(sessionId, nextText, tokenRangesRef.current);
         },
         [sessionId],
     );
@@ -436,11 +436,11 @@ export function useChatComposerController({
     }, [sessionId, syncFromDraft]);
 
     useEffect(() => {
-        return Services.get('annotateDraft').subscribe(changedSessionId => {
+        return Container.get('annotateDraft').subscribe(changedSessionId => {
             if (changedSessionId !== sessionId) {
                 return;
             }
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
+            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
             setAnnotateEpoch(n => n + 1);
         });
     }, [sessionId]);
@@ -491,7 +491,7 @@ export function useChatComposerController({
             // **未 trim** 的草稿原文，区间扫描 ∪ 掩码全量 → mergeByPath 三段链在核心
             // 编排内完成（发送正文沿用历史口径 `content = text.trim()`）；区间为空
             // （旧草稿 / 手输无胶囊）时编排直返空结果，走下方的全量扫描直出（不掩码）。
-            const chatService = Services.get('chat');
+            const chatService = Container.get('chat');
             const sendScan = await chatService.scanForSend({sessionId, text: textRef.current, confirmedRanges: tokenRangesRef.current});
             if (!sendScan.ok) {
                 setError(FormatError.format(sendScan.error));
@@ -514,7 +514,7 @@ export function useChatComposerController({
                     return;
                 }
                 composerCleared = true;
-                Services.get('chatSessionsApi').clearComposerDraft(sessionId);
+                Container.get('chatSessionsApi').clearComposerDraft(sessionId);
                 setText('');
                 textRef.current = '';
                 tokenRangesRef.current = [];
@@ -526,7 +526,7 @@ export function useChatComposerController({
             };
 
             try {
-                const streamPref = await Services.get('chatConfig').preferences.getLlmStreamEnabled();
+                const streamPref = await Container.get('chatConfig').preferences.getLlmStreamEnabled();
                 if (!streamPref.ok) {
                     // 偏好读取失败（错误通道迁移四期）：run 未受理，与本地异常同终端——
                     // 反馈错误、不影响单元投影。
@@ -535,10 +535,10 @@ export function useChatComposerController({
                 }
                 const stream = streamPref.value;
                 timingLog('pref-read done');
-                const annotateDrafts = Services.get('annotateDraft').list(sessionId);
+                const annotateDrafts = Container.get('annotateDraft').list(sessionId);
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
-                const manager = Services.get('chatMessages').streamUnits();
+                const manager = Container.get('chatMessages').streamUnits();
                 // invariant：Provider 仅在 manager 装配完成后才置 status='ready'（类型亦非可空），此分支不可达
                 assert(manager != null, '运行时尚未就绪，请稍后重试');
                 const started = manager.startRun(sessionId, scope.projectId, content, {
@@ -553,7 +553,7 @@ export function useChatComposerController({
                     annotateDrafts: annotateDrafts.length > 0 ? annotateDrafts : undefined,
                     onUserMessageAppended: () => {
                         // append 成功后再清输入 + 批注，避免失败时丢草稿
-                        Services.get('annotateDraft').clear(sessionId);
+                        Container.get('annotateDraft').clear(sessionId);
                         clearComposerNow();
                         void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
                     },
@@ -563,12 +563,12 @@ export function useChatComposerController({
                             clearComposerNow();
                         }
                         // 以投影为准刷新 chip（仅 annotate）
-                        void Services.get('projectComposerStatus').forSession(sessionId)
+                        void Container.get('projectComposerStatus').forSession(sessionId)
                             .then(status => {
                                 ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                                     sessionId,
                                     attachments: status,
-                                    annotateDraft: Services.get('annotateDraft'),
+                                    annotateDraft: Container.get('annotateDraft'),
                                 });
                             })
                             .catch(() => undefined);
@@ -602,7 +602,7 @@ export function useChatComposerController({
 
     const sendIntent = useMemo(
         () =>
-            Services.get('chat').evaluateSendIntent({
+            Container.get('chat').evaluateSendIntent({
                 text,
                 canResumeWithoutInput,
                 hasAnnotateDrafts,
@@ -614,7 +614,7 @@ export function useChatComposerController({
 
     const terminate = useCallback(() => {
         // 经 manager 的 abort 语义（R14 中止收口核心：retain/freeze 时序由 core 负责；收尾照常走事件路径）。
-        Services.get('chatMessages').streamUnits().stop(sessionId);
+        Container.get('chatMessages').streamUnits().stop(sessionId);
     }, [sessionId]);
 
     /** 发送三分支（现网 `ChatComposer.tsx:500-538` 逐字保留）。 */
@@ -709,7 +709,7 @@ export function useChatComposerController({
             // 不能自带终止符）：尾 `@` 统一在这里补，与 `insertSkillToken` 的 `$…$` 对称。
             const tokens = pathTokens.map(token => `${token}@`);
             const current = textRef.current;
-            const activeAt = Services.get('chat').detectQuery(current, cursor);
+            const activeAt = Container.get('chat').detectQuery(current, cursor);
             const replaceStart = activeAt != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeAt.start, cursor) ? activeAt.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, tokens);
             commitComposerText(next.text, next.cursor, next.tokenRanges);
@@ -722,7 +722,7 @@ export function useChatComposerController({
             const current = textRef.current;
             // 明文带终止符：`$技能名$`，与 composer 高亮/发送扫描的 bounded 口径一致
             const token = `$${skillName}$`;
-            const activeSkill = Services.get('chat').detectQuery(current, cursor, '$');
+            const activeSkill = Container.get('chat').detectQuery(current, cursor, '$');
             const replaceStart = activeSkill != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeSkill.start, cursor) ? activeSkill.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, token);
             commitComposerText(next.text, next.cursor, next.tokenRanges);

@@ -12,7 +12,7 @@ import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native'
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Path} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
@@ -36,7 +36,7 @@ export function VfsMoveTargetScreen() {
     const onConfirmRef = useRef(vfsMoveTargetSlot.take());
     const fileRef = useRef<VfsFileManagerHandle>(null);
     // 单树 VFS 经登记表出口渲染现取（统一路径模型全库只有一棵树，与技能详情页同一出口，不经 runtime；不缓存进 useMemo——换代后自然读新代，spec §3.3 hook 纪律）。
-    const vfs = Services.get('skills').vfs();
+    const vfs = Container.get('skills').vfs();
     const fm = useVfsFileManager({
         vfs,
         rootPath,

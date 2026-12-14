@@ -8,7 +8,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 /** {@link useVfsTemplateSync} 的参数：宿主注入的回调随配置对象透传。 */
 export type UseVfsTemplateSyncParams = {
@@ -53,7 +53,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         }
         setPullBusy(true);
         try {
-            const pulled = await Services.get('files').sessionTemplatePull(pullFromParent.sessionId);
+            const pulled = await Container.get('files').sessionTemplatePull(pullFromParent.sessionId);
             if (!pulled.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), pulled.error), {kind: 'error'});
                 return;
@@ -90,7 +90,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         }
         setPushBusy(true);
         try {
-            const pushed = await Services.get('files').sessionTemplatePush(pushToParent.sessionId);
+            const pushed = await Container.get('files').sessionTemplatePush(pushToParent.sessionId);
             if (!pushed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), pushed.error), {kind: 'error'});
                 return;

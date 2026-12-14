@@ -21,7 +21,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SimpleEventBus} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {HeuristicTokenCounter} from '../test-utils/core-shim';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
@@ -74,8 +74,8 @@ function createHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
-    // runRepo（R14 收口）替身：受理门禁恒放行、在途判定恒 false、持久层触达收桩。
-    const runRepo = {
+    // runRepository（R14 收口）替身：受理门禁恒放行、在途判定恒 false、持久层触达收桩。
+    const runRepository = {
         canAcceptRun: jest.fn(() => true),
         isRunActive: jest.fn(() => false),
         acceptRun: jest.fn(),
@@ -93,18 +93,18 @@ function createHarness(options?: {
     };
     // 七个服务依赖已改登记表现取（对象装配拍板②）：逐槽给替身（条目优先于行），
     // 构造期即读 eventBus（订阅），其余调用时现取。
-    Services.register('eventBus', eventBus as never);
-    Services.register('runRepo', runRepo as never);
-    Services.register('sessions', sessions as never);
-    Services.register('projects', projects as never);
-    Services.register('agentRunManager', {run: runAgentTurn} as never);
-    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    Container.register('eventBus', eventBus as never);
+    Container.register('runRepository', runRepository as never);
+    Container.register('sessions', sessions as never);
+    Container.register('projects', projects as never);
+    Container.register('agentRunManager', {run: runAgentTurn} as never);
+    Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
-    Services.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
+    Container.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
     // 构造参数整改：旋钮与估算器工厂收进登记行（原构造参数 tokenEstimatorFactory 仍由
     // options 供给——本文件专测估算口径，经行数据注入；settledGraceMs 同）。
-    Services.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
-    Services.register('tokenEstimatorFactory', {createForSession: (sessionId: string) => (options?.tokenEstimatorFactory ?? (() => null))(sessionId)});
+    Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
+    Container.register('tokenEstimatorFactory', {createForSession: (sessionId: string) => (options?.tokenEstimatorFactory ?? (() => null))(sessionId)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, abortRegistry, sessions, projects, runAgentTurn, manager};

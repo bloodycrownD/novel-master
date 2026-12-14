@@ -5,7 +5,7 @@
  */
 import {Result} from '@novel-master/core/common';
 import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {AppLog} from '@/lib/utils/app-log';
 import {Scheme} from '@/ui/theme/scheme';
 import type {ThemeMode} from '@/ui/theme/tokens';
@@ -15,9 +15,9 @@ const log = AppLog.create('appearance');
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：外观偏好经登记行 appearance 触达的唯一通道
 export class AppearanceService implements AppearanceServicePort {
-    // 外观偏好仓储（登记行 appearancePrefRepo）：取值属性，调用时才查登记表（runtime 重建后读到的是新代 store，不在构造期攥）。
+    // 外观偏好仓储（登记行 appearancePrefRepository）：取值属性，调用时才查登记表（runtime 重建后读到的是新代 store，不在构造期攥）。
     private get appearancePref() {
-        return Services.get('appearancePrefRepo');
+        return Container.get('appearancePrefRepository');
     }
 
     // fire-and-forget 场景（如 void setMode(...)）下不冒泡成 unhandled rejection；

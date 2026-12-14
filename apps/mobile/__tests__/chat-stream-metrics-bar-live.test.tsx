@@ -31,7 +31,7 @@ const mockRunAgentTurn = jest.fn(
 );
 
 let mockManager: SessionStreamUnitManager | undefined;
-/** MetricDetailSheet 经 Services.get('usageStats').service 自取（弹窗用例注入 stub）。 */
+/** MetricDetailSheet 经 Container.get('usageStats').service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
 // 片5：组件改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
@@ -40,12 +40,12 @@ jest.mock('../src/lib/service/chat/impl/messages.service', () => ({
     MessagesService: {streamUnits: () => mockManager},
 }));
 
-// 组件树已切 registry 取件（Services.get('usageStats')）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('../src/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 组件树已切 registry 取件（Container.get('usageStats')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('../src/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('usageStats', {service: {getSessionUsageDetail: mockGetSessionUsageDetail}});
-// 组件取 manager 改经登记表（Services.get('chatMessages').streamUnits()）：chatMessages 槽
+// 组件取 manager 改经登记表（Container.get('chatMessages').streamUnits()）：chatMessages 槽
 // 延迟解引用用例经 mockManager 注入的 harness manager（旧 messages.service mock 随组件切换退役）。
 fakeServices('chatMessages', {streamUnits: () => mockManager});
 
@@ -89,9 +89,9 @@ function buildHarness(): {
     eventBus: SimpleEventBus;
 } {
     const eventBus = new SimpleEventBus();
-    // runRepo（R14 core run 生命周期通道）：本套件无持久层与在途 run 断言，
+    // runRepository（R14 core run 生命周期通道）：本套件无持久层与在途 run 断言，
     // 给空转桩——受理门禁常开、run 态读写/水合/收尾 no-op。
-    const runRepo = {
+    const runRepository = {
         canAcceptRun: () => true,
         isRunActive: () => false,
         markRunStarted: () => undefined,
@@ -106,7 +106,7 @@ function buildHarness(): {
         writeSessionFinalRate: () => undefined,
     };
     // 对象装配改道（原构造注入 deps；本文件 registry 被/mock，假件经 fake-services 槽登记，
-    // manager 类内取值属性调用时经 fakeGet 现取）：abortRegistry 随结构退役（门禁走 runRepo）。
+    // manager 类内取值属性调用时经 fakeGet 现取）：abortRegistry 随结构退役（门禁走 runRepository）。
     fakeServices('eventBus', eventBus);
     fakeServices('sessions', {get: async () => ({id: 's1', title: '会话'})});
     fakeServices('projects', {get: async () => ({id: 'p1', name: '项目'})});
@@ -116,7 +116,7 @@ function buildHarness(): {
     });
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
     fakeServices('agentRunManager', {run: mockRunAgentTurn});
-    fakeServices('runRepo', runRepo);
+    fakeServices('runRepository', runRepository);
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
     fakeServices('tokenEstimatorFactory', {createForSession: () => null});
     const manager = new SessionStreamUnitManager();

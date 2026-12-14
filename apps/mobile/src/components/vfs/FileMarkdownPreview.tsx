@@ -17,7 +17,7 @@ import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-ri
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
 import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-document-html';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 import {AnnotatePickModal} from '@/ui/vfs-file-manager/AnnotatePickModal';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
@@ -79,7 +79,7 @@ function PreviewScrollWrap({previewFill, children}: {previewFill: boolean; child
 }
 
 export function FileMarkdownPreview({path, content, tokens, previewFill = false, renderKind = 'markdown', annotateEnabled = false, sessionId}: FileMarkdownPreviewProps) {
-    const [previewEngine, setPreviewEngine] = useState(Services.get('vfsMarkdownPreview').default());
+    const [previewEngine, setPreviewEngine] = useState(Container.get('vfsMarkdownPreview').default());
     /** store 变更时递增，驱动 pathDrafts 同步重算（禁止仅靠滞后 useEffect 派生）。 */
     const [draftTick, setDraftTick] = useState(0);
     const [clearAnnotateSelectionSignal, setClearAnnotateSelectionSignal] = useState(0);
@@ -93,7 +93,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
     const [pickDrafts, setPickDrafts] = useState<AnnotateDraft[] | null>(null);
 
     const refreshPreviewEngine = useCallback(async () => {
-        setPreviewEngine(await Services.get('vfsMarkdownPreview').read());
+        setPreviewEngine(await Container.get('vfsMarkdownPreview').read());
     }, []);
 
     useEffect(() => {
@@ -113,7 +113,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         if (!annotateEnabled || sessionId == null || sessionId === '') {
             return [];
         }
-        return Services.get('annotateDraft').list(sessionId).filter(d => d.path === path);
+        return Container.get('annotateDraft').list(sessionId).filter(d => d.path === path);
     }, [annotateEnabled, sessionId, path, draftTick]);
 
     // 仅成对 renderStart/renderEnd 的草稿可投影（R8）。
@@ -137,7 +137,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         if (!annotateEnabled || sessionId == null || sessionId === '') {
             return;
         }
-        return Services.get('annotateDraft').subscribe(changed => {
+        return Container.get('annotateDraft').subscribe(changed => {
             if (changed === sessionId) {
                 setDraftTick(t => t + 1);
             }
@@ -164,7 +164,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                 return;
             }
             const range = pendingRenderRange;
-            Services.get('annotateDraft').add(sessionId, {
+            Container.get('annotateDraft').add(sessionId, {
                 id: newAnnotateId(),
                 path,
                 originalText: pendingOriginalText,
@@ -176,7 +176,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                         }
                     : {}),
             });
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
+            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
             setPendingRenderRange(null);
         },
         [annotateEnabled, sessionId, path, pendingOriginalText, pendingRenderRange],
@@ -202,8 +202,8 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         if (!sessionId || !detailDraft) {
             return;
         }
-        Services.get('annotateDraft').remove(sessionId, detailDraft.id);
-        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
+        Container.get('annotateDraft').remove(sessionId, detailDraft.id);
+        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
         setDetailVisible(false);
         setDetailDraft(null);
     }, [sessionId, detailDraft]);
@@ -222,8 +222,8 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
             if (!sessionId || !editingDraft) {
                 return;
             }
-            Services.get('annotateDraft').update(sessionId, editingDraft.id, {userAnnotation});
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
+            Container.get('annotateDraft').update(sessionId, editingDraft.id, {userAnnotation});
+            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
             setEditingDraft(null);
         },
         [sessionId, editingDraft],

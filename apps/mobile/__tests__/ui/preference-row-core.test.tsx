@@ -376,7 +376,7 @@ describe('preference-row 源码约束', () => {
         expect(source).not.toMatch(HEX_LITERAL);
         expect(source).not.toMatch(FUNC_LITERAL);
         expect(source).not.toMatch(/@\/lib\/(screens|components|hooks|service|manager|repository)\//);
-        expect(source).not.toMatch(/Services\.get/);
+        expect(source).not.toMatch(/Container\.get/);
         expect(source).not.toMatch(/@\/i18n\/settings/);
     });
 });

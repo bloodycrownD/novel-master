@@ -15,7 +15,7 @@ import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {CoreServices} from '@novel-master/core/registry';
 import type {VfsIoPort as CoreVfsIoPort} from '@novel-master/core/service/vfs';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {DocumentIoPort, PickAndReadOptions} from '../../document-io/port/document-io.port';
 import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort} from '../port/vfs-io.port';
 import type {FileIoPort} from '../../file-io/port/file-io.port';
@@ -96,21 +96,21 @@ export function assertCharacterCardFileName(name: string | null | undefined): Re
     return Result.ok(undefined);
 }
 
-/** vfsIoRepo 行的仓储类：依赖经取值属性现取（核心行 vfsIo 与登记行 documentIoRepo / fileIoRepo），仓储不自己取 runtime。 */
+/** vfsIoRepository 行的仓储类：依赖经取值属性现取（核心行 vfsIo 与登记行 documentIoRepository / fileIoRepository），仓储不自己取 runtime。 */
 export class VfsIoRepository implements VfsIoPort {
     /** core VFS IO 服务（核心行 vfsIo；构造参数整改后行体拍平成缓存实例，服务无内存状态，与原每次现造同语义）。 */
-    private get vfsIo(): CoreVfsIoPort {
+    private get VfsIoCoreService(): CoreVfsIoPort {
         return CoreServices.get('vfsIo');
     }
 
-    /** 文档选择器收口（登记行 documentIoRepo）：调用时才查登记表，不攥本代实例。 */
+    /** 文档选择器收口（登记行 documentIoRepository）：调用时才查登记表，不攥本代实例。 */
     private get documentIo(): DocumentIoPort {
-        return Services.get('documentIoRepo');
+        return Container.get('documentIoRepository');
     }
 
-    /** 文件机制（登记行 fileIoRepo）：调用时才查登记表，不攥本代实例。 */
+    /** 文件机制（登记行 fileIoRepository）：调用时才查登记表，不攥本代实例。 */
     private get fileIo(): FileIoPort {
-        return Services.get('fileIoRepo');
+        return Container.get('fileIoRepository');
     }
 
     /**
@@ -182,13 +182,13 @@ export class VfsIoRepository implements VfsIoPort {
      */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async importBytes(p: ImportBytesParams): Promise<Result<VfsImportOutcome, AppError>> {
-        return this.vfsIo.import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
+        return this.VfsIoCoreService.import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
     }
 
     /** 统一导出入口：zip 单目录走核心 exportZipArchive 一行转调（R3：归一路径→导出→归档断言→命名链，`assertDepth: 'complete'` 是 mobile 既定深度）、MEXP 多选走核心 exportZipOfPaths；字节落盘（系统另存框）留仓储。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
-        const io = this.vfsIo;
+        const io = this.VfsIoCoreService;
         // 多选导出（MEXP）：paths 非空时走 core 的多路径入口（路径归一在核心内部），
         // 包内相对路径按当前目录去前缀；名字链（覆盖名 > 子目录末段 > 备用名）留在端上。
         const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;

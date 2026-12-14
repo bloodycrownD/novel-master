@@ -155,13 +155,13 @@ export const MobileRuntimeFactory = {
             modelRequests: CoreServices.get('modelRequests'),
             smartSortRule: CoreServices.get('smartSortRule'),
             userVfsTurn,
-            // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepo/
-            // compactionRepo/compactionConditionsRepo 行触点。
+            // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepository/
+            // compactionRepository/compactionConditionsRepository 行触点。
             cloudSyncSeams,
             compactionRun: CoreServices.get('compactionRun'),
             compactionConditions: CoreServices.get('compactionConditions'),
             // 核心行表新增公开行透传（字段名 = 行名，对象装配）：界面层经手机端登记表
-            // Services.get 同名条目取（见 runtime.port 字段注释；三行都是常驻行）。
+            // Container.get 同名条目取（见 runtime.port 字段注释；三行都是常驻行）。
             chatParts: CoreServices.get('chatParts'),
             vfsParts: CoreServices.get('vfsParts'),
             workplaceOps: CoreServices.get('workplaceOps'),

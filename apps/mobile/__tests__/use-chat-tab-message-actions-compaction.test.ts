@@ -69,12 +69,12 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// useChatTabMessageActions 已切 registry 取件（Services.get('chatMessages') 取压缩/分叉/回滚出口，
-// Services.get('projectComposerStatus') 取刷新尾巴）：测试按槽供替身（spec §10.1）。
+// useChatTabMessageActions 已切 registry 取件（Container.get('chatMessages') 取压缩/分叉/回滚出口，
+// Container.get('projectComposerStatus') 取刷新尾巴）：测试按槽供替身（spec §10.1）。
 const mockRefreshAfterFloorOrCompaction = jest.fn(async () => undefined);
 const mockRefreshAfterSessionKkvCleared = jest.fn(async () => undefined);
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: mockRefreshAfterFloorOrCompaction, refreshAfterSessionKkvCleared: mockRefreshAfterSessionKkvCleared});
 
@@ -118,12 +118,12 @@ function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: Messag
     // run 仍转接 mockRunCompaction。
     coreEntries.set('compactionOps', new MockedCompactionOps());
     fakeServices('messages', {listBySession: jest.fn()});
-    fakeServices('compactionRepo', {
+    fakeServices('compactionRepository', {
         runManualCompaction: (scope: {projectId: string; sessionId: string}) => coreManual.runManualCompaction(scope),
         cancelManualCompaction: (sessionId: string) => coreManual.cancelManualCompaction(sessionId),
     });
     fakeServices('manualCompactionManager', new MobileManualCompactionManager());
-    fakeServices('mcpConfigRepo', {});
+    fakeServices('mcpConfigRepository', {});
     fakeServices('sessionStreamUnitManager', {});
     const chatMessages = new MessagesServiceImpl();
     return {abortRegistry: coreManual.registry, chatMessages};

@@ -48,12 +48,12 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 // promptPreview 槽按真实形态组装：buildRealTurns 接本文件 mock（被测数据面），
 // 格子预览（formatToolUsePreviewJson，轮卡展开区挂载即取）委托核心 PromptService
-// 单例——判定真源在核心零件，与生产 promptRepo 行同源成员直传。
+// 单例——判定真源在核心零件，与生产 promptRepository 行同源成员直传。
 fakeServices('promptPreview', {
     buildRealTurns: (...args: unknown[]) => mockBuildTurns(...(args as [])),
     formatToolUsePreviewJson: (inputJson: string) => PromptPreviewTurns.formatToolUsePreviewJson(inputJson),

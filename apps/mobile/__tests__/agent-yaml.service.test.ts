@@ -30,13 +30,13 @@ import {AppError} from '@novel-master/core/common';
 import {ErrorMessage} from '@novel-master/core/common';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import {FormatError} from '@/lib/errors/format-error';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {AgentsService} from '@/lib/service/agents/port/agents.port';
 
-/** 壳用例按 T8 口径只验「转调与映射」：对象装配改道（原 new AgentsServiceImpl(deps)）——agentsRepo 假件登记进登记表后取 agents 行；yamlDocumentManager 用登记行真实例（内部走本文件 mock 的 blob-util 与 document picker）。 */
+/** 壳用例按 T8 口径只验「转调与映射」：对象装配改道（原 new AgentsServiceImpl(deps)）——agentsRepository 假件登记进登记表后取 agents 行；yamlDocumentManager 用登记行真实例（内部走本文件 mock 的 blob-util 与 document picker）。 */
 function yamlService(repo: Partial<AgentRegistryService>): AgentsService {
-    Services.register('agentsRepo', repo as never);
-    return Services.get('agents');
+    Container.register('agentsRepository', repo as never);
+    return Container.get('agents');
 }
 
 describe('agent-yaml.service（端上壳：平台对话框与错误映射）', () => {

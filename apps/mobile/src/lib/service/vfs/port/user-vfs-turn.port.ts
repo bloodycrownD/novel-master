@@ -1,5 +1,5 @@
 /**
- * 会话 scope 用户 VFS 操作服务端口：经 userVfsTurnRepo（core 会话通道）执行（写盘
+ * 会话 scope 用户 VFS 操作服务端口：经 userVfsTurnRepository（core 会话通道）执行（写盘
  * 即时）的会话域编排面（新建/改名/保存，锚点 diff；失败沿 Result.err 接力）。
  * 纯 VFS 部分在 vfs.repository。实现住 `impl/user-vfs-turn.service.ts`。
  */
@@ -35,7 +35,7 @@ export type SessionRenameFileParams = {
 
 export interface UserVfsTurnService {
     /**
-   * 经 userVfsTurnRepo 执行 core 合一操作（build op + executeSessionOp 已在 core 内
+   * 经 userVfsTurnRepository 执行 core 合一操作（build op + executeSessionOp 已在 core 内
    * 合一，`run` 闭包调仓储的会话操作方法）；失败沿 `Result.err`
    * 接力（错误通道迁移四期），调用方 UI 事件收口 formatError → toast。默认成功后
    * 轻量投影状态条。`run` 返回 `null`（save 的 no-op：内容无变化）时与原
@@ -44,12 +44,12 @@ export interface UserVfsTurnService {
     executeSessionOp(sessionId: string, run: () => Promise<UserVfsTurnExecuteResult | null>, options?: ExecuteSessionUserVfsOpOptions): Promise<Result<void, unknown>>;
     /** 批次结束后补一次状态条投影（仅 annotate，无净 diff）。 */
     refreshComposerStatus(sessionId: string): Promise<void>;
-    /** 会话 scope：新建文件经 userVfsTurnRepo（core 合一 createFile）。 */
+    /** 会话 scope：新建文件经 userVfsTurnRepository（core 合一 createFile）。 */
     sessionCreateFile(sessionId: string, path: string, content?: string): Promise<Result<void, unknown>>;
-    /** 会话 scope：新建目录经 userVfsTurnRepo（core 合一 mkdir）。 */
+    /** 会话 scope：新建目录经 userVfsTurnRepository（core 合一 mkdir）。 */
     sessionCreateDirectory(sessionId: string, dirPath: string): Promise<Result<void, unknown>>;
-    /** 会话 scope：重命名文件经 userVfsTurnRepo（core 合一 rename）。 */
+    /** 会话 scope：重命名文件经 userVfsTurnRepository（core 合一 rename）。 */
     sessionRenameFile(p: SessionRenameFileParams): Promise<Result<void, unknown>>;
-    /** 会话 scope：保存文件经 userVfsTurnRepo（含锚点 diff；core 合一 save，no-op 返回 null）。 */
+    /** 会话 scope：保存文件经 userVfsTurnRepository（含锚点 diff；core 合一 save，no-op 返回 null）。 */
     sessionSaveFile(p: SessionSaveFileParams): Promise<Result<void, unknown>>;
 }

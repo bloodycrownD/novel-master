@@ -1,7 +1,7 @@
 /**
  * tests/G-5：vfs-list.manager / vfs-entry.manager / vfs.repository 真实单测（自
  * vfs-file.manager 拆分）。纯 VFS 的 move/rename/create 断言走 core workplaceOps
- * 行与 vfsRepo 仓储行，删除编排断言走 vfsEntries 行的 deleteEntry；会话域的
+ * 行与 vfsRepository 仓储行，删除编排断言走 vfsEntries 行的 deleteEntry；会话域的
  * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。三个 manager 均经「登记假件
  * 后取行」装配（spec §测试；原工厂直调随「不许工厂函数造对象」退役）。
  */
@@ -9,33 +9,33 @@ import {AppError} from '@novel-master/core/common';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {type WorkplacePort} from '@novel-master/core/service/workplace';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, makeWorkplace, seededVfs} from './helpers/vfs-file-manager-fakes';
 
-/** workplace 假件形态：对象装配后消费方经 Services.get('workplace') 拿服务实例（rootPath 是每个方法的首参）；makeWorkplace 工厂形态仅剩 deleteRules 补偿回调这一处自用。 */
+/** workplace 假件形态：对象装配后消费方经 Container.get('workplace') 拿服务实例（rootPath 是每个方法的首参）；makeWorkplace 工厂形态仅剩 deleteRules 补偿回调这一处自用。 */
 type WorkplaceFake = WorkplacePort | ((rootPath: string) => WorkplacePort);
 
 /** 组装被测 entry manager：假件逐名登记（核心行 vfs / workplaceAt / userVfsTurn + 手机端条目 workplace 与假件行），实例经 vfsEntries 行取（spec §测试）。 */
 function makeEntryManager(vfs: FakeVfs, workplace: WorkplaceFake, rulesCleanup?: {fail?: boolean; rootPath?: string}) {
     const {userVfsTurn, portCalls} = makeUserVfsTurnPort(rulesCleanup ? {rulesCleanupFails: rulesCleanup.fail, onRulesCleanup: path => void ((typeof workplace === 'function' ? workplace(rulesCleanup.rootPath ?? '/') : workplace) as unknown as {deleteRules: (p: string) => unknown}).deleteRules(path)} : undefined);
-    // 真仓储/manager 行的类内取值属性在调用时现取：假核心行喂给 vfsRepo / userVfsTurnRepo，
-    // 假手机端行喂给 vfsEntries / userVfsTurnManager；annotateDraftRepo 最小 union 透传
+    // 真仓储/manager 行的类内取值属性在调用时现取：假核心行喂给 vfsRepository / userVfsTurnRepository，
+    // 假手机端行喂给 vfsEntries / userVfsTurnManager；annotateDraftRepository 最小 union 透传
     // （状态条投影只做 chip 合并，本套件不断言批注草稿）。
     CoreServices.register('vfs', (() => asVfs(vfs)) as never);
     CoreServices.register('workplaceAt', workplace as never);
     CoreServices.register('userVfsTurn', userVfsTurn as never);
-    Services.register('workplace', workplace as never);
-    Services.register('projectComposerStatusManager', {forSession: async () => []} as never);
-    Services.register('annotateDraftRepo', {union: (attachments: readonly unknown[]) => attachments} as never);
-    const manager = Services.get('vfsEntries');
+    Container.register('workplace', workplace as never);
+    Container.register('projectComposerStatusManager', {forSession: async () => []} as never);
+    Container.register('annotateDraftRepository', {union: (attachments: readonly unknown[]) => attachments} as never);
+    const manager = Container.get('vfsEntries');
     return {manager, portCalls};
 }
 
 /** 组装被测 list manager：vfs / workplace 条目假件登记后取 vfsList 行（workplaceOps 走核心真行）。 */
 function makeListManager(vfs: unknown, workplace: WorkplaceFake) {
-    Services.register('vfs', (() => vfs) as never);
-    Services.register('workplace', workplace as never);
-    return Services.get('vfsList');
+    Container.register('vfs', (() => vfs) as never);
+    Container.register('workplace', workplace as never);
+    return Container.get('vfsList');
 }
 
 describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRename 直呼）', () => {
@@ -105,9 +105,9 @@ describe('vfs 改名成功路径与路径边界', () => {
 
     it('createDirectory 去掉尾斜杠后再 mkdir', async () => {
         const vfs = new FakeVfs();
-        // 真 vfsRepo 行 + 假核心 vfs 行（vfsParts / workplaceOps 走核心真行）。
+        // 真 vfsRepository 行 + 假核心 vfs 行（vfsParts / workplaceOps 走核心真行）。
         CoreServices.register('vfs', (() => asVfs(vfs)) as never);
-        await Services.get('vfsRepo').createDirectory('dir/');
+        await Container.get('vfsRepository').createDirectory('dir/');
         expect(vfs.mkdirCalls).toEqual(['dir']);
     });
 });

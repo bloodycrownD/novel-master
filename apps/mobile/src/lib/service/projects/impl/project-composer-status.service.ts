@@ -5,14 +5,14 @@
  * 逐字不变。端口面见 `../port/project-composer-status.port.ts`。
  */
 import {type MessageAttachment} from '@novel-master/core/model/chat';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ProjectComposerStatusService as ProjectComposerStatusPort} from '../port/project-composer-status.port';
 
 /** Composer 状态条投影服务：session 真源 → 状态条 attachments（仅 annotate chip；逻辑本体住 projectComposerStatusManager）。 */
 export class ProjectComposerStatusService implements ProjectComposerStatusPort {
     // Composer 状态条投影管理器（登记行 projectComposerStatusManager，投影编排单源）：取值属性，调用时才查登记表。
     private get projectComposerStatusManager() {
-        return Services.get('projectComposerStatusManager');
+        return Container.get('projectComposerStatusManager');
     }
 
     /** session 真源 → 状态条 attachments（仅 annotate chip）。 */

@@ -90,11 +90,11 @@ jest.mock('../src/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-// hook 子树的列表加载经登记表现取（Services.get('vfsList')）：测试 mock 登记表按槽
+// hook 子树的列表加载经登记表现取（Container.get('vfsList')）：测试 mock 登记表按槽
 // 给替身（spec §10.1），读未填槽即抛；vfsList 槽装真实列表装配服务（下方填槽），
 // vfs 槽指向同一 list fake，断言面不变。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';

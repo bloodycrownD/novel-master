@@ -95,7 +95,7 @@ const mockRuntime = {
         getPreference: mockGetPreference,
         setPreference: mockSetPreference,
     },
-    compactionConditionsRepo: {
+    compactionConditionsRepository: {
         getConditions: mockGetConditions,
         setConditions: mockSetConditions,
         shouldRequestCompaction: jest.fn(),
@@ -114,13 +114,13 @@ const mockGetCurrentModelId = jest.fn();
 const mockModelLabel = jest.fn();
 const mockCurrentDisplayLabel = jest.fn();
 
-// 页面已切 registry 取件（Services.get('chatConfig')/get('notifications')/…）：测试按槽给替身
+// 页面已切 registry 取件（Container.get('chatConfig')/get('notifications')/…）：测试按槽给替身
 // （spec §10.1），读未填槽即抛。chatConfig 行用上面同一套 mock 装配真实服务：core 偏好 /
 // 压缩条件用 mock，富文本 / 消息通知走真实服务 + mockAppUi 上的偏好读写。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
 fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
-fakeServices('chatConfig', new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)({preferences: mockRuntime.preferences, compactionConditionsRepo: mockRuntime.compactionConditionsRepo, uiPref: mockAppUi}));
+fakeServices('chatConfig', new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)({preferences: mockRuntime.preferences, compactionConditionsRepository: mockRuntime.compactionConditionsRepository, uiPref: mockAppUi}));
 fakeServices('notifications', {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')});
 
 jest.mock('@/components/app/novel-master-context', () => ({

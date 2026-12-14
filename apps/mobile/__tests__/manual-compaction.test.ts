@@ -5,26 +5,26 @@
  * R21 编排下沉核心（ManualCompactionManager）后本套件分两层钉：
  * - hooks 映射编排（同层依赖整改后逻辑本体住 manualCompactionManager 行的
  *   run）：核心 `Outcome<{ok}>` 四态 → hooks 映射、尾巴自身抛错的兜底收口——
- *   压缩本体缝 = compactionRepo 行的字面量假件（对象装配改道：register 后经
+ *   压缩本体缝 = compactionRepository 行的字面量假件（对象装配改道：register 后经
  *   manualCompaction 行驱动，取件链壳 → manager → 假件）。
  * - 核心编排（断言对象搬核心，T8）：trigger:'manual' 清两域、取消四态、
  *   深度失败透传、registry 反注册——dist 直构零参 ManualCompactionManager
  *   （db-backup.service.test 先例），conditions / sessionKkv / messages 经
  *   CoreServices 登记假件（registry 用 manager 自有的 AbortRegistry）；壳驱动
- *   时核心 manager 实例登记进 compactionRepo 行。
+ *   时核心 manager 实例登记进 compactionRepository 行。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const mockRunManualCompaction = jest.fn();
 const mockCancelManualCompaction = jest.fn();
 
-/** 压缩执行仓储假件（对象装配改道：hooks→Outcome 映射住 manualCompactionManager 行，压缩本体缝 = compactionRepo 行；壳经 manualCompaction 行驱动，取件链壳 → manager → 本假件）。 */
+/** 压缩执行仓储假件（对象装配改道：hooks→Outcome 映射住 manualCompactionManager 行，压缩本体缝 = compactionRepository 行；壳经 manualCompaction 行驱动，取件链壳 → manager → 本假件）。 */
 function stubDeps(): void {
-    Services.register('compactionRepo', {
+    Container.register('compactionRepository', {
         runManualCompaction: (...args: unknown[]) => mockRunManualCompaction(...args),
         cancelManualCompaction: (...args: unknown[]) => mockCancelManualCompaction(...args),
     } as never);
@@ -67,7 +67,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         mockRunManualCompaction.mockResolvedValue({kind: 'completed', value: {ok: true}});
         const order: string[] = [];
         stubDeps();
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-ok'}, {
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-ok'}, {
             onSucceeded: () => {
                 order.push('succeeded');
             },
@@ -85,7 +85,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         const onFailed = jest.fn();
         const onFinally = jest.fn();
         stubDeps();
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-fail'}, {
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-fail'}, {
             onSucceeded,
             onFailed,
             onFinally,
@@ -102,7 +102,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         const onFailed = jest.fn();
         const onFinally = jest.fn();
         stubDeps();
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-throw'}, {
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-throw'}, {
             onFailed,
             onFinally,
         });
@@ -116,7 +116,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         const onFailed = jest.fn();
         const onFinally = jest.fn();
         stubDeps();
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-tail'}, {
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-tail'}, {
             onSucceeded: () => {
                 throw boom;
             },
@@ -135,7 +135,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         });
         const onFinally = jest.fn();
         stubDeps();
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-tailfail'}, {
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-tailfail'}, {
             onFailed,
             onFinally,
         });
@@ -152,7 +152,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         });
         const onFinally = jest.fn();
         stubDeps();
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-tailboom'}, {
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-tailboom'}, {
             onSucceeded: () => {
                 throw tailBoom;
             },
@@ -190,8 +190,8 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
         mockGetHideStartDepth.mockRejectedValue(boom);
         const onFailed = jest.fn();
         const {manager} = stubCoreManager();
-        Services.register('compactionRepo', manager as never);
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-depth'}, {
+        Container.register('compactionRepository', manager as never);
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-depth'}, {
             onFailed,
         });
         expect(mockHideRange).not.toHaveBeenCalled();
@@ -217,8 +217,8 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
         const onFailed = jest.fn();
         const onFinally = jest.fn();
 
-        Services.register('compactionRepo', manager as never);
-        const outcome = await Services.get('manualCompaction').run({projectId: 'p', sessionId}, {onSucceeded, onFailed, onFinally});
+        Container.register('compactionRepository', manager as never);
+        const outcome = await Container.get('manualCompaction').run({projectId: 'p', sessionId}, {onSucceeded, onFailed, onFinally});
 
         expect(outcome).toEqual({kind: 'cancelled', reason: 'user-stop'});
         expect(mockHideRange).not.toHaveBeenCalled();
@@ -238,8 +238,8 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
             registry.abort(ABORT_KEY.compaction(sessionId));
             return {ok: true, value: 3};
         });
-        Services.register('compactionRepo', manager as never);
-        const outcome = await Services.get('manualCompaction').run({projectId: 'p', sessionId}, {});
+        Container.register('compactionRepository', manager as never);
+        const outcome = await Container.get('manualCompaction').run({projectId: 'p', sessionId}, {});
         expect(outcome.kind).toBe('cancelled');
         expect(() => registry.abort(ABORT_KEY.compaction(sessionId))).not.toThrow();
     });
@@ -250,8 +250,8 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
         const onFailed = jest.fn();
         const onFinally = jest.fn();
         const {manager} = stubCoreManager();
-        Services.register('compactionRepo', manager as never);
-        await Services.get('manualCompaction').run({projectId: 'p', sessionId: 's-depth-result'}, {onFailed, onFinally});
+        Container.register('compactionRepository', manager as never);
+        await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-depth-result'}, {onFailed, onFinally});
         expect(onFailed).toHaveBeenCalledWith(depthError);
         expect(onFinally).toHaveBeenCalledWith({ok: false, error: depthError});
         expect(mockHideRange).not.toHaveBeenCalled();

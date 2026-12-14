@@ -13,7 +13,7 @@ import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/lib/utils/i18n/core';
 import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-picker.styles';
 import {FormatError} from '@/lib/errors/format-error';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
 
 type Props = {
@@ -63,7 +63,7 @@ export function FileReferencePicker(props: Props) {
         setLoading(true);
         setError(undefined);
         try {
-            const wt = Services.get('files').openWorkplace(workplaceRoot);
+            const wt = Container.get('files').openWorkplace(workplaceRoot);
             const built = await wt.buildListRows();
             // 已知失败走 Result 收口（错误通道迁移四期）；未知异常仍走异常通道。
             if (built.ok) {
@@ -110,7 +110,7 @@ export function FileReferencePicker(props: Props) {
 
     const handleConfirm = () => {
         // token 列表拼装收进核心 ChatParts，经 chat 服务行触达（界面不直引 core/common 零件）。
-        const tokens = Services.get('chat').tokensFromPickerSelection(selectedDirs, selectedFiles);
+        const tokens = Container.get('chat').tokensFromPickerSelection(selectedDirs, selectedFiles);
         if (!tokens.ok) {
             setError(FormatError.format(tokens.error));
             return;

@@ -17,22 +17,22 @@ import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {SessionStreamTokenEstimatorFactory, SessionStreamUnitTuning} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
-import type {AgentActivityRepo} from '@/lib/repository/agents/port/agent-activity.port';
-import type {AnnotateDraftRepo} from '@/lib/repository/annotate-draft/port/annotate-draft.port';
+import type {AgentActivityRepositoryPort} from '@/lib/repository/agents/port/agent-activity.port';
+import type {AnnotateDraftRepositoryPort} from '@/lib/repository/annotate-draft/port/annotate-draft.port';
 import type {AppearancePrefPort} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
-import type {ChatRepo} from '@/lib/repository/chat/port/chat.port';
-import type {CloudSyncRepo} from '@/lib/repository/cloud-sync/port/cloud-sync.port';
+import type {ChatRepositoryPort} from '@/lib/repository/chat/port/chat.port';
+import type {CloudSyncRepositoryPort} from '@/lib/repository/cloud-sync/port/cloud-sync.port';
 import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
-import type {FileHistoryRepo} from '@/lib/repository/file-history/port/file-history.port';
+import type {FileHistoryRepositoryPort} from '@/lib/repository/file-history/port/file-history.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
-import type {MaintenanceRepo} from '@/lib/repository/maintenance/port/maintenance.port';
-import type {McpConfigRepo} from '@/lib/repository/mcp-config/port/mcp-config.port';
+import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/maintenance.port';
+import type {McpConfigRepositoryPort} from '@/lib/repository/mcp-config/port/mcp-config.port';
 import type {ProjectPort} from '@/lib/repository/project/port/project.port';
-import type {PromptRepo} from '@/lib/repository/prompt/port/prompt.port';
+import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.port';
 import type {SessionPort} from '@/lib/repository/session/port/session.port';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
-import type {UserVfsTurnRepo} from '@/lib/repository/vfs/port/user-vfs-turn.port';
+import type {UserVfsTurnRepositoryPort} from '@/lib/repository/vfs/port/user-vfs-turn.port';
 import type {VfsPort} from '@/lib/repository/vfs/port/vfs.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from './agents/port/agents.port';
@@ -166,7 +166,7 @@ export interface ServiceRows {
     /** 启动收尾管理器（类 StartupCleanupManager 的实例；sessions / appUi / fileIo 三依赖经类内取值属性现取，run() 无参）。 */
     readonly startupCleanupManager: StartupCleanupManager;
     // chat 域行（W2 批，spec §3.2/§5.2）：chatMessages / chatSessionsApi 工厂行 + annotateDraft 常量行（字面量保留，§2.4）
-    /** chat 发送链/零件出口：R8 发送链扫描与门闩、无区间全量扫描、`@`/`$` 检测、发送状态判定、R16 agent meta（成员名逐字照抄核心对应成员，经 chatRepo 转调；「chat 服务行」裁决行）。 */
+    /** chat 发送链/零件出口：R8 发送链扫描与门闩、无区间全量扫描、`@`/`$` 检测、发送状态判定、R16 agent meta（成员名逐字照抄核心对应成员，经 chatRepository 转调；「chat 服务行」裁决行）。 */
     readonly chat: ChatService;
     /** 消息/运行侧服务：runtime.messages 五口 + 压缩取消 + 手动压缩编排 + 流式单元管理器出口 + MCP 后台补连。 */
     readonly chatMessages: MessagesService;
@@ -221,10 +221,10 @@ export interface ServiceRows {
     readonly files: FilesService;
     /** 文件历史唯一出口：列版本序列与单文件还原（conn 绑定在核心包 fileHistory 行）。 */
     readonly fileHistory: FileHistoryService;
-    /** markdown 预览引擎开关读口：read() 去掉 appUi 形参，uiPrefRepo 行经取值属性现取。 */
+    /** markdown 预览引擎开关读口：read() 去掉 appUi 形参，uiPrefRepository 行经取值属性现取。 */
     readonly vfsMarkdownPreview: VfsMarkdownPreviewEngineService;
     // vfs 域行（W4 批，spec §3.2/§5.2 最终态）
-    /** VFS 字节导入导出与规则快照的仓储盲口：四口转调 vfsRepo / vfsIoRepo 行（hooks 层不引 lib/repository）。 */
+    /** VFS 字节导入导出与规则快照的仓储盲口：四口转调 vfsRepository / vfsIoRepository 行（hooks 层不引 lib/repository）。 */
     readonly vfsApi: VfsRepositoryService;
     /** 文件条目写操作编排：删除 / 改名 / 新建 / 批量移动与 workplace 规则切换（workplace 归属用可空根路径 workplaceRootPath，§5.2）。 */
     readonly vfsEntries: VfsEntryService;
@@ -232,52 +232,52 @@ export interface ServiceRows {
     readonly vfsList: VfsListService;
     /** 会话 scope 用户 VFS 操作编排：经 core userVfsTurn 执行的新建/改名/保存（写盘即时）。 */
     readonly userVfsTurnManager: UserVfsTurnService;
-    // C1 首批仓储行：uiPrefRepo / appearancePrefRepo / projectRepo / sessionRepo / documentIoRepo / fileIoRepo 全为类行（行体 new，对象装配拍板①）
+    // C1 首批仓储行：uiPrefRepository / appearancePrefRepository / projectRepository / sessionRepository / documentIoRepository / fileIoRepository 全为类行（行体 new，对象装配拍板①）
     /** 每代新 store（UiPrefRepository 类实例，kkv 经类内取值属性取核心行 kkv）；行体 new（原构造期绑定随 deps 退役）。 */
-    readonly uiPrefRepo: UiPrefStore;
+    readonly uiPrefRepository: UiPrefStore;
     /** 项目端口适配器（core projects/sessions 行 → ProjectPort；依赖经类内取值属性现取）。 */
-    readonly projectRepo: ProjectPort;
+    readonly projectRepository: ProjectPort;
     /** 会话端口适配器（core sessions 行 → SessionPort；依赖经类内取值属性现取）。 */
-    readonly sessionRepo: SessionPort;
+    readonly sessionRepository: SessionPort;
     /** VFS 仓储类（core vfs / conn / workplace / workplaceOps / vfsParts 经类内取值属性现取）。 */
-    readonly vfsRepo: VfsPort;
-    /** VFS 导入导出仓储类（core vfsIo 行 + documentIoRepo / fileIoRepo 两行经类内取值属性现取）。 */
-    readonly vfsIoRepo: VfsIoPort;
-    /** 文档选择器/另存为收口类（fileIoRepo 行经类内取值属性现取）。 */
-    readonly documentIoRepo: DocumentIoPort;
+    readonly vfsRepository: VfsPort;
+    /** VFS 导入导出仓储类（core vfsIo 行 + documentIoRepository / fileIoRepository 两行经类内取值属性现取）。 */
+    readonly vfsIoRepository: VfsIoPort;
+    /** 文档选择器/另存为收口类（fileIoRepository 行经类内取值属性现取）。 */
+    readonly documentIoRepository: DocumentIoPort;
     /** RN 文件 URI / 字节转换类（零依赖）。 */
-    readonly fileIoRepo: FileIoPort;
-    /** 维护端口适配器（core maintenance 行 → MaintenanceRepo：备份导出/导入事务、存储统计、数据清理、备份取消；R10/R11 改道通道，maintenance-storage-backup 线落地；fileIoRepo 行经类内取值属性现取）。 */
-    readonly maintenanceRepo: MaintenanceRepo;
-    /** chat 仓储（core chatAttachmentScan / chatParts / chatPresentation / agentRegistry 四行 → ChatRepo：发送链扫描与门闩、零件成员、R16 agent meta；chat 服务行的核心触点通道）。 */
-    readonly chatRepo: ChatRepo;
-    /** 外观偏好仓储类（uiPrefRepo 行经类内取值属性现取）。 */
-    readonly appearancePrefRepo: AppearancePrefPort;
-    // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepo 等合计 11 行，行名与 spec §3.2 逐一对照）——
+    readonly fileIoRepository: FileIoPort;
+    /** 维护端口适配器（core maintenance 行 → MaintenanceRepositoryPort：备份导出/导入事务、存储统计、数据清理、备份取消；R10/R11 改道通道，maintenance-storage-backup 线落地；fileIoRepository 行经类内取值属性现取）。 */
+    readonly maintenanceRepository: MaintenanceRepositoryPort;
+    /** chat 仓储（core chatAttachmentScan / chatParts / chatPresentation / agentRegistry 四行 → ChatRepositoryPort：发送链扫描与门闩、零件成员、R16 agent meta；chat 服务行的核心触点通道）。 */
+    readonly chatRepository: ChatRepositoryPort;
+    /** 外观偏好仓储类（uiPrefRepository 行经类内取值属性现取）。 */
+    readonly appearancePrefRepository: AppearancePrefPort;
+    // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepository 等合计 11 行，行名与 spec §3.2 逐一对照）——
     /** annotateDraft 仓储（core 常驻行逐成员转调，红线 R7 单例语义住核心行缓存；annotateDraft/projectComposerStatus 两行的核心触点通道）。 */
-    readonly annotateDraftRepo: AnnotateDraftRepo;
+    readonly annotateDraftRepository: AnnotateDraftRepositoryPort;
     /** prompt 仓储（core prompt 常驻行逐成员转调；promptPreview/sessionPromptInput 的 R6/R7 核心读口通道）。 */
-    readonly promptRepo: PromptRepo;
+    readonly promptRepository: PromptRepositoryPort;
     /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens/promptUpgrade 的计数读口）。 */
-    readonly promptUsageRepo: PromptUsageService;
+    readonly promptUsageRepository: PromptUsageService;
     /** core AgentRegistryService 直通（runtime agentRegistry 条目，行体 pick；agents 行的核心编排通道）。 */
-    readonly agentsRepo: AgentRegistryService;
+    readonly agentsRepository: AgentRegistryService;
     /** Agent 运行计数仓储（core agentActivity 常驻行逐成员转调；云同步流程的 Agent 空闲判定通道，同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）。 */
-    readonly agentActivityRepo: AgentActivityRepo;
+    readonly agentActivityRepository: AgentActivityRepositoryPort;
     /** 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调；cloudSync 行的 R12 下沉通道，同层依赖整改【仓储名不副实】补真仓储类）。 */
-    readonly cloudSyncRepo: CloudSyncRepo;
+    readonly cloudSyncRepository: CloudSyncRepositoryPort;
     /** MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调；mcp 行的核心触点通道）。 */
-    readonly mcpConfigRepo: McpConfigRepo;
+    readonly mcpConfigRepository: McpConfigRepositoryPort;
     /** 文件历史仓储（core fileHistory 绑定面逐成员转调；fileHistory 行通道，spec §3.2 #15）。 */
-    readonly fileHistoryRepo: FileHistoryRepo;
+    readonly fileHistoryRepository: FileHistoryRepositoryPort;
     /** userVfsTurn 仓储（core 会话通道 + vfsParts 残余，core userVfsTurn / vfs / vfsParts 经类内取值属性现取；vfsEntries/files/userVfsTurnManager/workplaceBlock 的会话通道口）。 */
-    readonly userVfsTurnRepo: UserVfsTurnRepo;
+    readonly userVfsTurnRepository: UserVfsTurnRepositoryPort;
     /** core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；session-stream-unit-manager/messages 的核心 run 通道）。 */
-    readonly runRepo: AgentTurnService;
+    readonly runRepository: AgentTurnService;
     /** core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；chatMessages/manualCompaction 行通道，实例经 runtime.compactionRun 条目）。 */
-    readonly compactionRepo: CompactionRunService;
+    readonly compactionRepository: CompactionRunService;
     /** core 压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；chatConfig 行通道，实例经 runtime.compactionConditions 条目）。 */
-    readonly compactionConditionsRepo: CompactionConditionsService;
+    readonly compactionConditionsRepository: CompactionConditionsService;
 }
 
 /** 全表：底层条目 ∪ 登记行。 */

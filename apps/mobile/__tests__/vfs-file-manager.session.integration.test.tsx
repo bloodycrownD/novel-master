@@ -206,8 +206,8 @@ jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
 const mockPickImportBytes = jest.fn();
 const mockImportBytes = jest.fn();
 const mockExportBytes = jest.fn();
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
 fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name), formatErrorForUser: (error: unknown) => CoreServices.get('vfsParts').formatErrorForUser(error)});
@@ -218,12 +218,12 @@ fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, va
 // 常驻行，真行零装配直用。
 CoreServices.register('vfs', (() => FAKE_VFS) as never);
 CoreServices.register('userVfsTurn', {} as never);
-// vfsList / vfsEntries 两行真类零参构造，依赖槽（vfs / workplace / vfsRepo /
-// userVfsTurnManager / userVfsTurnRepo）逐名给 FAKE 桥接或真类实例。
+// vfsList / vfsEntries 两行真类零参构造，依赖槽（vfs / workplace / vfsRepository /
+// userVfsTurnManager / userVfsTurnRepository）逐名给 FAKE 桥接或真类实例。
 fakeServices('vfs', (() => FAKE_VFS) as never);
 fakeServices('vfsList', new VfsListManager());
-fakeServices('vfsRepo', new VfsRepository());
-fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+fakeServices('vfsRepository', new VfsRepository());
+fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());
 fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
 fakeServices('userVfsTurnManager', new UserVfsTurnManager());
 fakeServices('vfsEntries', new VfsEntryManager());
@@ -329,7 +329,7 @@ const FAKE_WORKPLACE = {rootPath: '/', listDir, getDirRule, setDirRule, setFileR
 const FAKE_VFS = {list, relativePath: (path: string, base: string) => Path.relative(base, path)};
 // workplace 行随构造参数整改改实例行（原 workplaceAt 造实例行退役，rootPath 逐方法
 // 上传，listDir(rootPath, path)）：mobile 行（VfsListManager / VfsEntryManager 经
-// Services.get('workplace') 直调方法）与核心行（VfsRepository 经 CoreServices.get
+// Container.get('workplace') 直调方法）与核心行（VfsRepository 经 CoreServices.get
 // ('workplace') 现取）都盖 FAKE_WORKPLACE 本体。登记必须在 FAKE_WORKPLACE 初始化
 // 之后（fakeGet 直存直取，不再走造实例闭包）。
 fakeServices('workplace', FAKE_WORKPLACE as never);

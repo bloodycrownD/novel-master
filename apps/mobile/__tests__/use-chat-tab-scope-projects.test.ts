@@ -36,21 +36,21 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
 // chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-// 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：projectRepo 一槽桥到
+// 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：projectRepository 一槽桥到
 // mockRuntime.projects 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变；
 // 成员名用改名后的 getById / deleteByIds（清内存编排已收进核心包，无会话展开读口）。
 // 转发箭头延迟解引用 mockRuntime（槽装配在模块顶层，早于 mockRuntime 声明）。
-fakeServices('projectRepo', {
+fakeServices('projectRepository', {
     list: (...args: Parameters<typeof mockRuntime.projects.list>) => mockRuntime.projects.list(...args),
     getById: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
     create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),

@@ -1,9 +1,9 @@
 /**
  * vfs 域出口（spec service-composition §2.1）：只 re-export 该域端口类型，
  * 不转出任何实现值（裁决 7）。消费方引类型走这里；取服务一律
- * `Services.get('vfsApi')` / `Services.get('vfsEntries')` / `Services.get('vfsList')` /
- * `Services.get('userVfsTurnManager')` / `Services.get('workplaceBlock')`
- * （@/lib/service/registry）。
+ * `Container.get('vfsApi')` / `Container.get('vfsEntries')` / `Container.get('vfsList')` /
+ * `Container.get('userVfsTurnManager')` / `Container.get('workplaceBlock')`
+ * （@/lib/container）。
  *
  * @module lib/service/vfs
  */

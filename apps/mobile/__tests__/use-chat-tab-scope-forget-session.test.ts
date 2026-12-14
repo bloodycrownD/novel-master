@@ -51,10 +51,10 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
 // chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
@@ -70,11 +70,11 @@ fakeServices('chatProjects', {
     deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
 // chatSessions 槽：真服务类 + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
-// （chatSessions 行改造后 list/remove 走 sessionRepo，删除守卫走 manager 判活口）——
+// （chatSessions 行改造后 list/remove 走 sessionRepository，删除守卫走 manager 判活口）——
 // 断言面保持打在原 jest.fn 上，语义不变。转发箭头延迟解引用（本装配早于 mockRuntime 声明）。
 // 依赖拆四槽（对象装配后服务无构造参数，类内取值属性查槽）：repo / 判活订阅 / 草稿口 /
 // 保活四面仍桥到 mockRuntime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
-fakeServices('sessionRepo', {
+fakeServices('sessionRepository', {
     listByProject: (...args: any[]) => mockRuntime.sessions.listByProject(...args),
     create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
     rename: async () => ({ok: true as const, value: undefined}),

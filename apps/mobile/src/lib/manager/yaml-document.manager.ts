@@ -7,12 +7,12 @@
  * 调用方直接从 `@novel-master/core/common` 取。
  *
  * spec service-composition §5.2 + 对象装配拍板②：工厂改类，依赖改类内取值
- * 属性（登记行 documentIoRepo / fileIoRepo，调用时才查登记表），登记行
- * yamlDocumentManager 行体只剩 new（lib/service/registry.ts）。
+ * 属性（登记行 documentIoRepository / fileIoRepository，调用时才查登记表），登记行
+ * yamlDocumentManager 行体只剩 new（lib/container/index.ts）。
  */
 import {types} from '@react-native-documents/picker';
 import {Result, AppError} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {DocumentIoPort, PickLocalFileOptions} from '@/lib/repository/document-io/port/document-io.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
@@ -24,14 +24,14 @@ const YAML_NAME_RE = /\.ya?ml$/i;
  * 文档选择器保存（exportWithDialog）、挑选 YAML 文件交给 consume 回调（importWithDialog）。
  */
 export class YamlDocumentManager {
-    /** 文档选择器收口（登记行 documentIoRepo）：调用时才查登记表，不攥本代实例。 */
-    private get documentIoRepo(): DocumentIoPort {
-        return Services.get('documentIoRepo');
+    /** 文档选择器收口（登记行 documentIoRepository）：调用时才查登记表，不攥本代实例。 */
+    private get documentIoRepository(): DocumentIoPort {
+        return Container.get('documentIoRepository');
     }
 
-    /** 文件机制（登记行 fileIoRepo）：调用时才查登记表，不攥本代实例。 */
-    private get fileIoRepo(): FileIoPort {
-        return Services.get('fileIoRepo');
+    /** 文件机制（登记行 fileIoRepository）：调用时才查登记表，不攥本代实例。 */
+    private get fileIoRepository(): FileIoPort {
+        return Container.get('fileIoRepository');
     }
 
     /**
@@ -44,10 +44,10 @@ export class YamlDocumentManager {
      * （Electron dialog vs 文档选择器），但都是「弹系统 UI + 回调注入」的编排层。
      */
     async exportWithDialog(yaml: string, fileName: string): Promise<'saved' | 'cancelled'> {
-        return this.documentIoRepo.exportBytes({
+        return this.documentIoRepository.exportBytes({
             fileName,
             mimeType: 'application/yaml',
-            write: tmpPath => this.fileIoRepo.blobFs().writeFile(tmpPath, yaml, 'utf8'),
+            write: tmpPath => this.fileIoRepository.blobFs().writeFile(tmpPath, yaml, 'utf8'),
         });
     }
 
@@ -67,7 +67,7 @@ export class YamlDocumentManager {
     async importWithDialog(consume: (yamlText: string) => Promise<Result<void, Error>>): Promise<Result<void, Error>> {
         const pickOptions: PickLocalFileOptions = {
             // Downloads / file managers often tag .yaml as octet-stream, not a YAML MIME.
-            mimeTypes: [types.plainText, 'text/yaml', 'text/x-yaml', 'application/yaml', 'application/x-yaml', ...['yaml', 'yml'].flatMap(ext => this.documentIoRepo.knownTypesForExtension(ext)), 'application/octet-stream'],
+            mimeTypes: [types.plainText, 'text/yaml', 'text/x-yaml', 'application/yaml', 'application/x-yaml', ...['yaml', 'yml'].flatMap(ext => this.documentIoRepository.knownTypesForExtension(ext)), 'application/octet-stream'],
             fallbackLocalFileName: 'yaml-import.yaml',
             // nm-style: keep-public — document-io 端口 PickLocalFileOptions 的槽位成员，消费方是端口实现；`=> void` 的 throw-only 槽位表达不了 Result 位
             assertFileName: name => {
@@ -83,7 +83,7 @@ export class YamlDocumentManager {
             // nm-style: keep-public — 同 assertFileName：document-io 端口槽位成员，消费方是端口实现
             buildCopyError: copyError => new Error(copyError ?? coreT({key: 'ui.vfs.yaml_read_failed'})),
         };
-        const yaml = await this.documentIoRepo.pickAndReadText(pickOptions);
+        const yaml = await this.documentIoRepository.pickAndReadText(pickOptions);
         if (yaml == null) {
             return Result.ok(undefined);
         }

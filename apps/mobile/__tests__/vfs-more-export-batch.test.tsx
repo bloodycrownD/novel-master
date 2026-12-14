@@ -29,8 +29,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
 // 上传——对象装配整改后的形态；登记见下方 fakeWorkplace 声明之后），listDir
 // 断言不变。
 const mockExportBytes = jest.fn();
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
 fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: mockExportBytes});

@@ -1,6 +1,6 @@
 /**
  * MetricDetailSheet（mobile，metric-detail-sheet Step 4，T-MD5）：
- * - 打开自取：visible 翻真调 Services.get().usageStats.service.getSessionUsageDetail(sessionId)，
+ * - 打开自取：visible 翻真调 Container.get().usageStats.service.getSessionUsageDetail(sessionId)，
  *   加载态「加载中…」→ 数据落地渲染两段（最近请求 / 会话累计）+ 口径脚注；
  * - cache_creation 缺失（协议无此概念）显示「—」；命中率复用统计页公式；
  * - 空态：last 为 null 出占位行（会话累计输入/输出已随 totals 移除，
@@ -9,7 +9,7 @@
  * - visible=false 不触取数。
  *
  * mock 范式照 directory-rule-sheet.test.tsx（AppModal 换透传 View）；
- * 组件已切 registry 取件（Services.get('usageStats')），测试按槽给替身（spec §10.1）。
+ * 组件已切 registry 取件（Container.get('usageStats')），测试按槽给替身（spec §10.1）。
  *
  * @module test/metric-detail-sheet
  */
@@ -22,8 +22,8 @@ import {fakeServices} from '../test-utils/fake-services';
 
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 fakeServices('usageStats', {service: {getSessionUsageDetail: mockGetSessionUsageDetail}});

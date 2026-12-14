@@ -30,7 +30,7 @@ const mockGetConfig = jest.fn();
 const mockSaveConfig = jest.fn();
 const mockTestConnection = jest.fn();
 
-// 页面以 Services.get('cloudSync') 的具名取用为稳定依赖；mock 必须回同一个对象，否则每次渲染都重新加载。
+// 页面以 Container.get('cloudSync') 的具名取用为稳定依赖；mock 必须回同一个对象，否则每次渲染都重新加载。
 const mockCloudSync = {
     defaultPathPrefix: 'novel-master',
     getConfig: () => mockGetConfig(),
@@ -39,8 +39,8 @@ const mockCloudSync = {
 };
 
 // 屏幕已切 registry 具名取件：jest.mock registry + fake-services 槽（spec §10.1/§10.4）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';

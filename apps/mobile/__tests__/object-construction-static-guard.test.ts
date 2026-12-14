@@ -2,7 +2,7 @@
  * 对象构造静态守卫（对象装配方案 docs/Iterations/object-wiring/spec.md 守卫节）。
  *
  * 对象装配后，服务、管理器、仓储三层的对象只经登记表生产：手机端行表
- * lib/service/registry.ts 的行体是 `() => new 类()`，依赖在类内部经取值属性现取。
+ * lib/container/index.ts 的行体是 `() => new 类()`，依赖在类内部经取值属性现取。
  * 模块级单例、工厂函数、换名转发是旧行态，全量退役——本守卫扫 lib/service、
  * lib/manager、lib/repository 的生产代码，三种写法命中即红：
  * 1. 模块级 `export const X (: 类型)? = new …`——模块级导出实例；
@@ -28,7 +28,7 @@ import {describe, expect, it} from '@jest/globals';
 const MOBILE_ROOT = join(__dirname, '..');
 const LIB = join(MOBILE_ROOT, 'src/lib');
 /** 扫描三层（相对 src/lib）：对象装配方案的范围 = 服务、管理器、仓储。 */
-const LAYER_DIRS = ['service', 'manager', 'repository'];
+const LAYER_DIRS = ['container', 'service', 'manager', 'repository'];
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -105,7 +105,7 @@ describe('对象构造静态守卫（对象装配方案 spec 守卫节）', () =
     it('守卫有牙：扫描范围覆盖三层且含代表文件（目录被改名/清空时报警，不静默空扫）', () => {
         const rels = layerSources().map(({rel}) => rel);
         expect(rels.length).toBeGreaterThan(0);
-        expect(rels).toContain('src/lib/service/registry.ts');
+        expect(rels).toContain('src/lib/container/index.ts');
         expect(rels).toContain('src/lib/manager/agent-run.manager.ts');
         expect(rels).toContain('src/lib/repository/vfs/impl/vfs.repository.ts');
     });

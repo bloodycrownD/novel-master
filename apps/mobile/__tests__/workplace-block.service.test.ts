@@ -6,7 +6,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 const mockRefresh = jest.fn(async () => undefined);
 
-import {Services} from '@/lib/service/registry'
+import {Container} from '@/lib/container'
 
 describe('workplace-block.service', () => {
     beforeEach(() => {
@@ -16,9 +16,9 @@ describe('workplace-block.service', () => {
     it('clearSessionWorkplaceKkv 经 resetSessionCache 清会话缓存并刷新状态条', async () => {
         const resetSessionCache = jest.fn(async () => undefined);
         // 对象装配改道（原字面量假 deps 直构）：假件逐名登记进登记表，实例经 workplaceBlock 行取（类内取值属性调用时现取）。
-        Services.register('userVfsTurnRepo', {resetSessionCache} as never);
-        Services.register('projectComposerStatusManager', {refreshAfterSessionKkvCleared: mockRefresh} as never);
-        const service = Services.get('workplaceBlock');
+        Container.register('userVfsTurnRepository', {resetSessionCache} as never);
+        Container.register('projectComposerStatusManager', {refreshAfterSessionKkvCleared: mockRefresh} as never);
+        const service = Container.get('workplaceBlock');
 
         const block = await service.clearSessionKkv({
             projectId: 'p',

@@ -85,8 +85,8 @@ const mockMcp = {
     setToolDisabled: jest.fn(async () => undefined),
     disabledTools: jest.fn(() => []),
 };
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {McpServersScreen} from '@/screens/mcp/McpServersScreen';

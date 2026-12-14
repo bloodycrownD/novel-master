@@ -49,10 +49,10 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
 // chatPromptTokens / promptUpgrade 两槽在 mountScopeHarness 里填桩。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const loadChatAgentMetaMock = ChatAgentMeta.load as jest.Mock;

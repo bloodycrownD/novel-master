@@ -43,7 +43,7 @@ export interface BuildChatListItemsOptions {
     readonly pendingSubagentSessions?: ReadonlyMap<string, string>;
     /**
    * tool_result 成败判定注入（chat 服务行 resolveOk 成员的直传）：message-blocks
-   * 收敛纯展示（T-U1：logic 层不经 Services），备行方经 chat 服务行解析后传入。
+   * 收敛纯展示（T-U1：logic 层不经 Container），备行方经 chat 服务行解析后传入。
    */
     readonly resolveOk?: (block: ToolResultBlock) => boolean;
 }

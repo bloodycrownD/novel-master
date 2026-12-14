@@ -216,7 +216,7 @@ describe('静态约束', () => {
 
     it('不依赖业务层、shell、navigation、services 与服务注册表', () => {
         for (const source of sources) {
-            expect(source).not.toMatch(/Services\.get/);
+            expect(source).not.toMatch(/Container\.get/);
             expect(source).not.toMatch(/@\/lib\/(screens|components|hooks|service|manager|repository)\//);
             expect(source).not.toMatch(/@\/shell\//);
             expect(source).not.toMatch(/@\/navigation\//);

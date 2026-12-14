@@ -61,7 +61,7 @@ export type TokenLabelOptions = {
 
 /**
  * 会话首帧/两阶段的 token 占用标签读口（load 家族：单发 / resilient / fallback）。
- * loadWithFlag / loadFallback / format 是 impl 的模块级装配（promptUsageRepo 参数化，无
+ * loadWithFlag / loadFallback / format 是 impl 的模块级装配（promptUsageRepository 参数化，无
  * hook / 测试的外部消费），不在端口窄口上——窄口成员 = hook 与测试实际调用过的
  * 方法并集。
  */

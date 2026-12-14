@@ -14,7 +14,7 @@
  */
 import notifee, {AndroidImportance, AuthorizationStatus, EventType} from '@notifee/react-native';
 import {AppState, Platform} from 'react-native';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {navigationContainerRef as NavigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {timingLog} from '@/lib/utils/run-timing';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -506,6 +506,6 @@ AppState.addEventListener('change', state => {
     if (state === 'active' && tapSlot.pendingNavigation) {
         tapSlot.pendingNavigation = false;
         // 构造参数整改：生产代码不再现造管理器——导航是纯行为入口，经登记行 notifications 取（调用时才查登记表）。
-        Services.get('notifications').navigateToChatTab();
+        Container.get('notifications').navigateToChatTab();
     }
 });

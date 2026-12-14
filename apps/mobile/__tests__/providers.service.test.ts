@@ -1,12 +1,12 @@
 import {ProvidersService} from '@/lib/service/providers/impl/providers.service';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const deps = () => {
     const d = {
         // 成员名 = 登记表条目名（spec §2.2）：撞名的 core 条目 coreProviders；core 接口全量形状在测试里以
-        // 字面量假件 + 调用点断言对齐（savedModelRepo 仓储已收回核心不再出厂，spec §253）。
+        // 字面量假件 + 调用点断言对齐（savedModelRepository 仓储已收回核心不再出厂，spec §253）。
         coreProviders: {
             list: jest.fn(async () => Result.ok([{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'set'}])),
             get: jest.fn(async (id: string) => (id === 'p1' ? Result.ok({id, displayName: 'OpenAI'}) : Result.err(new Error('missing')))),
@@ -24,10 +24,10 @@ const deps = () => {
         sessions: {getSessionAgentConfig: jest.fn()},
     };
     // 服务零参构造后依赖全经登记表现取：四个核心条目槽给替身（条目优先于行，deps 注入随对象装配退役）。
-    Services.register('coreProviders', d.coreProviders as never);
-    Services.register('providerModels', d.providerModels as never);
-    Services.register('state', d.state as never);
-    Services.register('sessions', d.sessions as never);
+    Container.register('coreProviders', d.coreProviders as never);
+    Container.register('providerModels', d.providerModels as never);
+    Container.register('state', d.state as never);
+    Container.register('sessions', d.sessions as never);
     return d;
 };
 
@@ -48,10 +48,10 @@ describe('providers service', () => {
         expect(d.coreProviders.list).toHaveBeenCalledTimes(1);
     });
 
-    it('savedModelRepo 窄口实现体改走 providerModels.savedList（仓储收回核心，spec §253）；用量统计页调用面零改动', async () => {
+    it('savedModelRepository 窄口实现体改走 providerModels.savedList（仓储收回核心，spec §253）；用量统计页调用面零改动', async () => {
         const d = deps();
         const service = new ProvidersService();
-        const saved = await service.savedModelRepo.listByProvider('p1');
+        const saved = await service.savedModelRepository.listByProvider('p1');
         expect(d.providerModels.savedList).toHaveBeenCalledWith('p1');
         expect(saved).toEqual(Result.ok([{id: 'm1', providerId: 'p1', modelName: 'gpt-4', vendorModelId: 'gpt-4', enabled: true}]));
     });

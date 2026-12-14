@@ -7,8 +7,8 @@
  * 登记为核心条目（每次组装即一代，install 清行缓存），再 new。
  */
 import {CoreServices} from '@novel-master/core/registry';
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices} from '../test-utils/fake-services';
 import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
@@ -16,16 +16,16 @@ import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, seededVfs} from './helpers/vfs-file-manager-fakes';
 
-/** 组装被测 manager：假件填槽（userVfsTurnRepo 真仓储 + 空 projectComposerStatus 假件 + 恒等 annotate store 假件），指定单树 VFS。 */
+/** 组装被测 manager：假件填槽（userVfsTurnRepository 真仓储 + 空 projectComposerStatus 假件 + 恒等 annotate store 假件），指定单树 VFS。 */
 function makeManager(vfs: FakeVfs) {
     const {userVfsTurn, portCalls} = makeUserVfsTurnPort();
     const projectComposerStatus = {forSession: async () => []} as unknown as ProjectComposerStatusService;
-    // annotateDraftRepo 假件：union 恒等回传投影（空投影 ∪ 空 store = 空，本套用例只盯端口透传）
-    const annotateDraftRepo = {union: (projected: readonly unknown[]) => [...projected]};
+    // annotateDraftRepository 假件：union 恒等回传投影（空投影 ∪ 空 store = 空，本套用例只盯端口透传）
+    const annotateDraftRepository = {union: (projected: readonly unknown[]) => [...projected]};
     CoreServices.install({userVfsTurn, vfs: () => asVfs(vfs)});
-    fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+    fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());
     fakeServices('projectComposerStatusManager', projectComposerStatus);
-    fakeServices('annotateDraftRepo', annotateDraftRepo);
+    fakeServices('annotateDraftRepository', annotateDraftRepository);
     const manager = new UserVfsTurnManager();
     return {manager, portCalls};
 }

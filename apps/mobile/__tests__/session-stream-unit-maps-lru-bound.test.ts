@@ -14,7 +14,7 @@
  */
 import {describe, expect, it, jest, afterEach} from '@jest/globals';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 
@@ -49,34 +49,34 @@ function settledRow(sessionId: string) {
 
 /**
  * 新建 manager。
- * - `runRepo.hydrateRunStates()`（R14 水合归核心的回填源）返回灌好的 settled 行，
+ * - `runRepository.hydrateRunStates()`（R14 水合归核心的回填源）返回灌好的 settled 行，
  *   走 hydrate 的回填分支写 settledProjections；
  * - `yieldQuantum` 注同步 mock：hydrate 是**逐行 await** 的，
  *   用真实量子会让 CAP+1 次让步把用例拖到超时。
  *
  * 对象装配改道（原字面量 runtime 直构）：七个服务依赖改「假件逐名登记 + 数据参数
- * 留构造参数」——构造期只读 eventBus / notifications 两行，hydrate 经 runRepo 行。
+ * 留构造参数」——构造期只读 eventBus / notifications 两行，hydrate 经 runRepository 行。
  */
 function createManager(opts: {
     readonly settledSessions: readonly string[];
     readonly skipHydrate?: boolean;
 }): SessionStreamUnitManager {
-    Services.register('eventBus', new SimpleEventBus() as never);
-    // runRepo 假件：hydrateRunStates 一次回灌 settled 行（settled 速率段缺省 = 省略，不造数）；
+    Container.register('eventBus', new SimpleEventBus() as never);
+    // runRepository 假件：hydrateRunStates 一次回灌 settled 行（settled 速率段缺省 = 省略，不造数）；
     // isRunActive 供收尾校准探针轮询（本套件无在途 run）。
-    Services.register('runRepo', {
+    Container.register('runRepository', {
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: opts.settledSessions.map(sid => ({row: settledRow(sid), finalRateTokensPerSecond: null}))})),
         isRunActive: jest.fn(() => false),
     } as never);
-    Services.register('sessions', {get: jest.fn(async (id: string) => ({id, title: id}))} as never);
-    Services.register('projects', {get: jest.fn(async (id: string) => ({id, name: id}))} as never);
-    Services.register('messages', {} as never);
-    Services.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
-    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    Container.register('sessions', {get: jest.fn(async (id: string) => ({id, title: id}))} as never);
+    Container.register('projects', {get: jest.fn(async (id: string) => ({id, name: id}))} as never);
+    Container.register('messages', {} as never);
+    Container.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
+    Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
-    // 触达一律经 runRepo 假件）。
-    Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    // 触达一律经 runRepository 假件）。
+    Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+    Container.register('tokenEstimatorFactory', {createForSession: () => null});
     const manager = new SessionStreamUnitManager();
     liveManagers.push(manager);
     if (opts.skipHydrate !== true) {

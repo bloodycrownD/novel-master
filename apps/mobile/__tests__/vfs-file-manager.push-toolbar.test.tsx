@@ -78,10 +78,10 @@ jest.mock('@/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-// 树内 hook 已切 registry 取件（spec §10.1）：Services.get 接 fake-services 槽，读未填槽即抛；
+// 树内 hook 已切 registry 取件（spec §10.1）：Container.get 接 fake-services 槽，读未填槽即抛；
 // 旧 runtime-holder mock 已随迁移删除（vfs/workplace 现经宿主 props 传入，不再经 holder）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {VfsParts} from '@novel-master/core/service/vfs';
@@ -98,7 +98,7 @@ import {WorkplaceOpsService, type WorkplacePort} from '@novel-master/core/servic
 // 用例不触（Host 不传）；fakeVfs 与 Host 的 vfs prop 共用同一 fake（对齐 breadcrumb 套件打法）。
 const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []})), relativePath: (path: string, base: string) => Path.relative(base, path)};
 fakeServices('files', {unifiedToolTurnEnabled: () => true});
-fakeServices('vfsApi', new VfsRepositoryApi({vfsRepo: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepo: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
+fakeServices('vfsApi', new VfsRepositoryApi({vfsRepository: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepository: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
 fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplacePort, workplaceOps: WorkplaceOpsService}));
 
 function flushPromises(): Promise<void> {

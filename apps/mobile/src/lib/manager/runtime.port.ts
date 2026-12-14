@@ -89,15 +89,15 @@ export interface MobileNovelMasterRuntime {
     readonly userVfsTurn: UserVfsTurnService;
     /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
-    /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepo 行通道）。 */
+    /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */
     readonly compactionRun: CompactionRunService;
-    /** 核心压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；registry compactionConditionsRepo 行通道）。 */
+    /** 核心压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；registry compactionConditionsRepository 行通道）。 */
     readonly compactionConditions: CompactionConditionsService;
     /**
    * 核心行表新增公开行（对象装配）里界面层要用的三个零件服务：字段名 = 核心行名
    * （类型取 CoreRows 同名键防漂移），值即核心常驻行实例（跨 install 换代保留，与
    * 原模块级单例语义一致）。界面层禁引 @novel-master/core/registry、不从核心包出口
-   * 引值——消费通道是手机端登记表：install 后 Services.get(同名) 直达本字段。
+   * 引值——消费通道是手机端登记表：install 后 Container.get(同名) 直达本字段。
    */
     readonly chatParts: CoreRows['chatParts'];
     readonly vfsParts: CoreRows['vfsParts'];
@@ -109,7 +109,7 @@ export interface MobileNovelMasterRuntime {
    *
    * 工厂阶段不实例化（避免纯工厂带副作用）；由 src/bootstrap/app-entry 的
    * startMobileApp 在 runtime 创建完成后装配（构造注入 core 的
-   * session_run_state 服务，自动 kick 重启水合）并经 Services.register 补登进
+   * session_run_state 服务，自动 kick 重启水合）并经 Container.register 补登进
    * 登记表，生命周期跟随 runtime；上一份 runtime 由 bootstrap 模块级自管
    * （裁决 2，界面壳不持有），retry 重建时由 bootstrap 先 dispose 再
    * closeMobileConnection。
@@ -119,8 +119,8 @@ export interface MobileNovelMasterRuntime {
 
 /**
  * 工厂产出的 runtime 核心（缺 sessionStreamUnitManager，由 bootstrap/app-entry
- * 装配后补齐；也是登记表 Services.install 的入参形状）。runtime 只进组装根：
- * lib 层服务取用走登记表 Services，不再经 runtime。
+ * 装配后补齐；也是登记表 Container.install 的入参形状）。runtime 只进组装根：
+ * lib 层服务取用走登记表 Container，不再经 runtime。
  */
 export type MobileRuntimeCore = Omit<
     MobileNovelMasterRuntime,

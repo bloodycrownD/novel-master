@@ -9,8 +9,8 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 

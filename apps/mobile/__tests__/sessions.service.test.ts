@@ -9,7 +9,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {AppError} from '@novel-master/core/common';
 import type {ChatSession} from '@novel-master/core/model/chat';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const {SessionViewCache} = require('@/lib/logic/chat/chat-session-view-cache');
 const {ChatComposerDraft} = require('@/lib/logic/chat/composer-draft');
@@ -31,10 +31,10 @@ function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
 }
 
 // 对象装配改道（原字面量假 deps 直构）：假件逐名登记进登记表，实例经 chatSessions 行取
-// （类内取值属性调用时现取）。假 sessionRepo 即删除/复制流的缝；流单元管理走条目行
+// （类内取值属性调用时现取）。假 sessionRepository 即删除/复制流的缝；流单元管理走条目行
 // sessionStreamUnitManager；草稿持久层与保活分别走 sessions / notifications 行。
 function makeFakes() {
-    const sessionRepo = {
+    const sessionRepository = {
         listByProject: jest.fn(async () => ({ok: true as const, value: [] as ChatSession[]})),
         create: jest.fn(async (_projectId: string, _options?: {title?: string | null; autoTitlePrefix?: string}) => ({ok: true as const, value: makeSession()})),
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
@@ -57,11 +57,11 @@ function makeFakes() {
     const notifications = {
         stopKeepAliveService: jest.fn(async () => undefined),
     };
-    Services.register('sessionRepo', sessionRepo as never);
-    Services.register('sessionStreamUnitManager', streamUnits as never);
-    Services.register('sessions', sessions as never);
-    Services.register('notifications', notifications as never);
-    return {sessionRepo, streamUnits, sessions, notifications};
+    Container.register('sessionRepository', sessionRepository as never);
+    Container.register('sessionStreamUnitManager', streamUnits as never);
+    Container.register('sessions', sessions as never);
+    Container.register('notifications', notifications as never);
+    return {sessionRepository, streamUnits, sessions, notifications};
 }
 
 beforeEach(() => {
@@ -70,16 +70,16 @@ beforeEach(() => {
 
 describe('sessions.service.copy 重复点击拦截（T-M5）', () => {
     it('await 窗口内第二次同 id 调用返回 SESSION_COPYING，core 只收到一个请求', async () => {
-        const {sessionRepo} = makeFakes();
+        const {sessionRepository} = makeFakes();
         // 让第一次 copy 挂在一个未决 promise 上，制造可重入的 await 窗口。
         let release!: () => void;
-        sessionRepo.copy.mockImplementationOnce(
+        sessionRepository.copy.mockImplementationOnce(
             () =>
                 new Promise(resolve => {
                     release = () => resolve({ok: true as const, value: makeSession({id: 'copy-1', copyStatus: 'copying' as const})});
                 }),
         );
-        const service = Services.get('chatSessions');
+        const service = Container.get('chatSessions');
 
         const first = service.copy('s1');
         const second = await service.copy('s1');
@@ -92,23 +92,23 @@ describe('sessions.service.copy 重复点击拦截（T-M5）', () => {
         const firstResult = await first;
         expect(firstResult.ok).toBe(true);
         // 第二次点击没有穿透到 core：不产生第二个占位。
-        expect(sessionRepo.copy).toHaveBeenCalledTimes(1);
-        expect(sessionRepo.resumeCopies).toHaveBeenCalledTimes(1);
+        expect(sessionRepository.copy).toHaveBeenCalledTimes(1);
+        expect(sessionRepository.resumeCopies).toHaveBeenCalledTimes(1);
     });
 
     it('窗口结束后再次复制不受残留标记影响，core 正常受理', async () => {
-        const {sessionRepo} = makeFakes();
-        const service = Services.get('chatSessions');
+        const {sessionRepository} = makeFakes();
+        const service = Container.get('chatSessions');
 
         await service.copy('s1');
         await service.copy('s1');
-        expect(sessionRepo.copy).toHaveBeenCalledTimes(2);
+        expect(sessionRepository.copy).toHaveBeenCalledTimes(2);
     });
 
     it('core 返回 SESSION_COPYING（来源已是占位）时原样透传', async () => {
-        const {sessionRepo} = makeFakes();
-        sessionRepo.copy.mockImplementation(async () => ({ok: false as const, error: Object.assign(new Error('busy'), {key: 'SESSION_COPYING'})}));
-        const service = Services.get('chatSessions');
+        const {sessionRepository} = makeFakes();
+        sessionRepository.copy.mockImplementation(async () => ({ok: false as const, error: Object.assign(new Error('busy'), {key: 'SESSION_COPYING'})}));
+        const service = Container.get('chatSessions');
 
         const result = await service.copy('s1');
         expect(result.ok).toBe(false);
@@ -120,22 +120,22 @@ describe('sessions.service.copy 重复点击拦截（T-M5）', () => {
 
 describe('sessions.service 装配', () => {
     it('create 转发译文好的起名前缀 autoTitlePrefix，默认名起名由核心承接（R17）', async () => {
-        const {sessionRepo} = makeFakes();
-        const service = Services.get('chatSessions');
+        const {sessionRepository} = makeFakes();
+        const service = Container.get('chatSessions');
 
         const created = await service.create('p1');
         expect(created.ok).toBe(true);
         // 起名去重编号收进核心（DefaultSessionManager）；「项目内现有标题取下一个
         // 默认名」的行为断言由核心侧测试承接，端上只验转发形态（测试里 coreT 被替成原样回显 key）。
-        expect(sessionRepo.create).toHaveBeenCalledWith('p1', {autoTitlePrefix: 'label.chat.new_session'});
+        expect(sessionRepository.create).toHaveBeenCalledWith('p1', {autoTitlePrefix: 'label.chat.new_session'});
     });
 
     // T-C② 迁入（原 session-lifecycle.manager.test.ts）：忙碌预检随裁决 H 删除
     // （与 core session.manager 删除事务守卫重复），core 拒绝的 SESSION_BUSY 原样透传。
     it('markDeleted 返回忙碌（core 守卫拒绝）时原样透传，清内存链不跑', async () => {
-        const {sessionRepo, streamUnits} = makeFakes();
-        sessionRepo.markDeleted.mockImplementation(async () => ({ok: false as const, error: new AppError('SESSION_BUSY')}));
-        const service = Services.get('chatSessions');
+        const {sessionRepository, streamUnits} = makeFakes();
+        sessionRepository.markDeleted.mockImplementation(async () => ({ok: false as const, error: new AppError('SESSION_BUSY')}));
+        const service = Container.get('chatSessions');
         const result = await service.remove(['s1', 's2'], 'p1');
 
         expect(result.ok).toBe(false);
@@ -145,14 +145,14 @@ describe('sessions.service 装配', () => {
 
     // T-C③ 迁入：markDeleted×1 + 每会话清理各一次，断言逐字保留。
     it('成功时 markDeleted 之后同步阶段即结束：清内存每个 id 被执行', async () => {
-        const {sessionRepo, streamUnits} = makeFakes();
-        const service = Services.get('chatSessions');
+        const {sessionRepository, streamUnits} = makeFakes();
+        const service = Container.get('chatSessions');
         const ids = ['s1', 's2'];
 
         const removed = await service.remove(ids, 'p1');
         expect(removed).toEqual({ok: true, value: undefined});
-        expect(sessionRepo.markDeleted).toHaveBeenCalledTimes(1);
-        expect(sessionRepo.markDeleted.mock.calls[0]).toEqual([ids]);
+        expect(sessionRepository.markDeleted).toHaveBeenCalledTimes(1);
+        expect(sessionRepository.markDeleted.mock.calls[0]).toEqual([ids]);
         expect(streamUnits.forgetSession).toHaveBeenCalledTimes(2);
         expect(streamUnits.forgetSession).toHaveBeenNthCalledWith(1, 's1');
         expect(streamUnits.forgetSession).toHaveBeenNthCalledWith(2, 's2');
@@ -164,7 +164,7 @@ describe('sessions.service 装配', () => {
         (streamUnits.forgetSession as jest.Mock).mockImplementation(() => {
             throw new Error('boom');
         });
-        const service = Services.get('chatSessions');
+        const service = Container.get('chatSessions');
         const result = await service.remove(['s1', 's2'], 'p1');
         expect(result.ok).toBe(true);
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -177,7 +177,7 @@ describe('sessions.service 装配', () => {
         const sessionId = 's1';
         SessionViewCache.set(SessionViewCache.key(projectId, sessionId), {messages: [], hasMoreMessages: false});
         ChatComposerDraft.writeState(sessionId, ChatComposerDraft.buildDraft('草稿', [], undefined));
-        const service = Services.get('chatSessions');
+        const service = Container.get('chatSessions');
 
         const removed = await service.remove([sessionId], projectId);
         expect(removed.ok).toBe(true);
@@ -195,7 +195,7 @@ describe('sessions.service 装配', () => {
         SessionViewCache.set(SessionViewCache.key(projectId, 's1'), {messages: [], hasMoreMessages: false});
         SessionViewCache.set(SessionViewCache.key(projectId, 's2'), {messages: [], hasMoreMessages: false});
         makeFakes();
-        const service = Services.get('chatSessions');
+        const service = Container.get('chatSessions');
 
         const removed = await service.remove(['s1'], projectId);
         expect(removed.ok).toBe(true);
@@ -205,7 +205,7 @@ describe('sessions.service 装配', () => {
 
     it('stop 直收 sessionId 交给注入口（R14 键拼装收核心）', () => {
         const {streamUnits} = makeFakes();
-        const service = Services.get('chatSessions');
+        const service = Container.get('chatSessions');
 
         const stopped = service.stop('s1');
         expect(stopped.ok).toBe(true);
@@ -219,7 +219,7 @@ describe('sessions.service 装配', () => {
         const {streamUnits} = makeFakes();
         (streamUnits.activeSessionIds as jest.Mock).mockReturnValue(['s1']);
         (streamUnits.interruptedSessionIds as jest.Mock).mockReturnValue(new Set(['s2']));
-        const service = Services.get('chatSessions');
+        const service = Container.get('chatSessions');
 
         const activity = service.activity();
         expect([...activity.activeIds]).toEqual(['s1']);

@@ -36,7 +36,7 @@ export type ComposerSendScanOutcome = {
     readonly excludedScanRanges: readonly ComposerDraftTokenRange[];
 };
 
-export interface ChatRepo {
+export interface ChatRepositoryPort {
     /** 全量扫描正文里的 `@path` 与 `$技能` token（atPaths 在前、skills 在后，与核心拼接顺序逐位一致）。 */
     scanAttachments(text: string): MessageAttachment[];
     /** 发送门闩判定（核心 ComposerSendPolicy.evaluate 逐字转调；hasSendable 三通道 + resume 放行 + sendDisabled 组合）。 */

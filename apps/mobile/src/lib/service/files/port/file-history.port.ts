@@ -1,7 +1,7 @@
 /**
  * 文件历史服务端口（变更点 38）：按绝对路径列版本序列与单文件还原，供
  * 文件历史屏（界面归 Step 15）经 service 互引消费。合并展示与墓碑还原语义都在
- * core 的 FileHistory，本层只经 fileHistoryRepo 仓储行转调（界面层不触碰连接
+ * core 的 FileHistory，本层只经 fileHistoryRepository 仓储行转调（界面层不触碰连接
  * 对象——conn 绑定在核心包 fileHistory 行，spec §3.2 #15）。实现住
  * `impl/file-history.service.ts`。
  */

@@ -26,7 +26,7 @@ import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {TextPromptModal} from '@/ui/dialog/TextPromptModal';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -67,7 +67,7 @@ function agentMeta(d: AgentDefinition, label: string, ws: boolean, labels: Store
 /** 逐个删除勾选的智能体，删完退批选并刷新列表；失败 toast。 */
 async function deleteAgentsByIds(ids: readonly string[], batch: {exit: () => void}, reload: () => Promise<Result<void, AppError>>, showToast: ToastContextValue['showToast']): Promise<void> {
     for (const agentId of ids) {
-        await Services.get('agents').registry.delete(agentId);
+        await Container.get('agents').registry.delete(agentId);
     }
     batch.exit();
     const lr = await reload();
@@ -78,7 +78,7 @@ async function deleteAgentsByIds(ids: readonly string[], batch: {exit: () => voi
 
 /** 复制智能体：按新 id 落一份 `-copy` 后进编辑页；失败交 .catch 收口。 */
 async function duplicateAgentAndOpen(agentId: string, reload: () => Promise<Result<void, AppError>>, navigation: Nav): Promise<void> {
-    const {registry} = Services.get('agents');
+    const {registry} = Container.get('agents');
     const def = await registry.get(undefined, agentId);
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
     if (!def.ok) throw def.error;
@@ -93,7 +93,7 @@ async function duplicateAgentAndOpen(agentId: string, reload: () => Promise<Resu
 
 /** 确认后删除单个智能体并刷新列表；失败 toast。 */
 async function deleteAgentAndReload(agentId: string, reload: () => Promise<Result<void, AppError>>, showToast: ToastContextValue['showToast']): Promise<void> {
-    await Services.get('agents').registry.delete(agentId);
+    await Container.get('agents').registry.delete(agentId);
     const lr = await reload();
     if (!lr.ok) {
         showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
@@ -128,9 +128,9 @@ export function AgentList({onCreate}: Props) {
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
         setLoading(true);
         try {
-            const {registry, state} = Services.get('agents');
+            const {registry, state} = Container.get('agents');
             // 健康判定与失效文案 descriptor 都经服务成员（§一表 2/4，红线 R8 descriptor 宿主自译）。
-            const labels = Services.get('agents').storedConfigLabels();
+            const labels = Container.get('agents').storedConfigLabels();
             const ids = await registry.listAgentIds();
             const workspaceModel = await state.getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
@@ -140,7 +140,7 @@ export function AgentList({onCreate}: Props) {
             let wsLabel = '—';
             if (workspaceModelId) {
                 // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、缺失态用占位，不回退裸 UUID。
-                wsLabel = await Services.get('providers').modelLabelText(workspaceModelId);
+                wsLabel = await Container.get('providers').modelLabelText(workspaceModelId);
             }
             const enriched: AgentRow[] = [];
             for (const id of ids) {
@@ -151,12 +151,12 @@ export function AgentList({onCreate}: Props) {
                 if (raw == null) {
                     continue;
                 }
-                const health = Services.get('agents').assessStoredConfig(raw);
+                const health = Container.get('agents').assessStoredConfig(raw);
                 if (health.status === 'valid') {
                     const def = health.value;
                     let meta: string;
                     if (def.model) {
-                        meta = agentMeta(def, await Services.get('providers').modelLabelText(def.model), false, labels);
+                        meta = agentMeta(def, await Container.get('providers').modelLabelText(def.model), false, labels);
                     } else {
                         meta = agentMeta(def, wsLabel, true, labels);
                     }
@@ -258,7 +258,7 @@ export function AgentList({onCreate}: Props) {
         listState = <ListStateView kind="empty" message={EMPTY_TEXTS[tab]} testID="agents-state" />;
     }
     // 失效徽标文案 descriptor 经服务成员原样包（红线 R8），渲染时宿主自译。
-    const labels = Services.get('agents').storedConfigLabels();
+    const labels = Container.get('agents').storedConfigLabels();
     return (
         <>
         <SettingsPage
@@ -348,7 +348,7 @@ export function AgentList({onCreate}: Props) {
                     if (prompt) {
                         const trimmed = values[0].trim();
                         if (trimmed !== '') {
-                            const {registry} = Services.get('agents');
+                            const {registry} = Container.get('agents');
                             const def = await registry.get(undefined, prompt.agentId);
                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交上层 catch（React 回调，调用方改不动）
                             if (!def.ok) throw def.error;

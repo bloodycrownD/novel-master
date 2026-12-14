@@ -3,7 +3,7 @@
  * 逻辑逐字来自 lib/service/chat/impl/manual-compaction.service.ts 的
  * ManualCompactionService（同层依赖整改②：该服务被 chatMessages 行取用且自身
  * 有 hooks→Outcome 映射逻辑，编排体搬进管理器；原 manualCompaction 服务行保留
- * 并改成逐方法转调本类）。依赖经取值属性现取（登记行 compactionRepo），构造期
+ * 并改成逐方法转调本类）。依赖经取值属性现取（登记行 compactionRepository），构造期
  * 不攥任何实例。
  *
  * abort 登记/分检查点/读深度/`runCompaction(trigger:'manual')` 编排（R21）已
@@ -15,17 +15,17 @@
  * @module lib/manager/manual-compaction.manager
  */
 import type {Outcome} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
 
 export class ManualCompactionManager {
-    // core 压缩执行服务（登记行 compactionRepo，R21 手动压缩编排单源）：取值属性，run 调用时才查登记表。
-    private get compactionRepo() {
-        return Services.get('compactionRepo');
+    // core 压缩执行服务（登记行 compactionRepository，R21 手动压缩编排单源）：取值属性，run 调用时才查登记表。
+    private get compactionRepository() {
+        return Container.get('compactionRepository');
     }
 
     async run(scope: {readonly projectId: string; readonly sessionId: string}, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {
-        const outcome = await this.compactionRepo.runManualCompaction({projectId: scope.projectId, sessionId: scope.sessionId});
+        const outcome = await this.compactionRepository.runManualCompaction({projectId: scope.projectId, sessionId: scope.sessionId});
         if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') {
             try {
                 await hooks.onFinally?.({ok: false, error: undefined});

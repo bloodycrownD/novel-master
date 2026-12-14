@@ -118,9 +118,9 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta, isLocked: legacy.isAgentLocked, isModelLocked: legacy.isModelLocked, isDeleted: legacy.isAgentDeleted}};
 });
 
-// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
@@ -136,16 +136,16 @@ fakeServices('chatSessions', {hasActiveRun: mockHasActiveRun});
 fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRename, loadAgentMeta: mockLoadChatAgentMeta});
 // chatMessages 槽：对象装配后服务/管理器无构造参数，依赖拆槽——真 MessagesService +
 // 手机端 ManualCompactionManager（Outcome 映射壳），core 压缩执行服务收一组模块级桩
-// （compactionRepo 槽）——取消/成功断言面仍打在 cancelManualCompaction 派发与
+// （compactionRepository 槽）——取消/成功断言面仍打在 cancelManualCompaction 派发与
 // cancelled Outcome 收场上。
 fakeServices('messages', mockRuntime.messages);
-fakeServices('compactionRepo', {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction});
+fakeServices('compactionRepository', {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction});
 fakeServices('manualCompactionManager', new MobileManualCompactionManager());
-fakeServices('mcpConfigRepo', {connectionManager: {connectUnconnected: async () => undefined}});
+fakeServices('mcpConfigRepository', {connectionManager: {connectUnconnected: async () => undefined}});
 fakeServices('sessionStreamUnitManager', {});
 fakeServices('chatMessages', new MessagesService());
 
-// 树内已切 registry 取件（Services.get('projectComposerStatus')）：按槽供静默桩（spec §10.4）。
+// 树内已切 registry 取件（Container.get('projectComposerStatus')）：按槽供静默桩（spec §10.4）。
 fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: jest.fn(async () => undefined)});
 
 jest.mock('@/components/agents/AgentPickerModal', () => {

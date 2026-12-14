@@ -1,7 +1,7 @@
 /**
  * 消息/运行侧服务的手机端端口：界面与 hooks 只调这里的方法，不直接持有
  * runtime（mobile-boundary 片5：runtime 上游总切断）。成员 = 界面与 hooks
- * 实际调用过的 runtime.messages / 压缩取消（compactionRepo，R21）/
+ * 实际调用过的 runtime.messages / 压缩取消（compactionRepository，R21）/
  * sessionStreamUnitManager / MCP 后台补连并集，逐调用点镜像。
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
@@ -18,7 +18,7 @@ export interface MessagesService {
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<ChatSession>>;
     /** 替换消息正文（用户编辑）。 */
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
-    /** 取消在途手动压缩：经 compactionRepo 调核心 cancelManualCompaction（R21 取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */
+    /** 取消在途手动压缩：经 compactionRepository 调核心 cancelManualCompaction（R21 取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */
     abortCompaction(sessionId: string): void;
     /** 手动压缩编排（runCompaction → UI 尾巴钩子）：runtime 由服务内经 holder 自取。 */
     runManualCompaction(scope: {readonly projectId: string; readonly sessionId: string}, hooks?: ManualCompactionHooks): Promise<Outcome<void>>;

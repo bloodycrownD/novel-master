@@ -16,7 +16,7 @@ import {LogFactory} from '@novel-master/core/common';
 import type {DocumentIoPort, DocumentPickPort, ExportViaPickerOptions, PickedFileWithMeta, PickedLocalFile, PickAndReadOptions, PickLocalFileOptions} from '../port/document-io.port';
 import {AppToast} from '@/lib/app-toast';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {FileIoPort} from '../../file-io/port/file-io.port';
 
 /** 读字节段耗时打点（spec Step 0 三段之一）：与 core 解析/分片共用同一 scope。 */
@@ -67,9 +67,9 @@ export const DocumentPick: DocumentPickPort = {
 }
 
 export class DocumentIo implements DocumentIoPort {
-    /** 文件机制（登记行 fileIoRepo）：方法体调用时才查登记表，不攥本代实例。 */
+    /** 文件机制（登记行 fileIoRepository）：方法体调用时才查登记表，不攥本代实例。 */
     private get fileIo(): FileIoPort {
-        return Services.get('fileIoRepo');
+        return Container.get('fileIoRepository');
     }
 
     /** 已知扩展名 → MIME 列表（无法识别时返回空数组；services/C-4 收编）。 */

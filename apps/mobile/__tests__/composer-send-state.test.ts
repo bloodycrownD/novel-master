@@ -23,13 +23,13 @@ import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state'
 
 // derive 经 chat 服务行取 isPlainUserText（spec §3.3 改道）：测试槽按真实形态给
-// 核心零件单例（成员逐字同参），jest.mock 把 Services.get 接到 fakeGet。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 核心零件单例（成员逐字同参），jest.mock 把 Container.get 接到 fakeGet。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {beforeEach} from '@jest/globals';
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 /** 与生产 ChatTabProvider 同参形态：isPlainUserText 经 chat 服务行直传（T-U1 注入面）。 */
-const derive = (lastMessage: ChatMessageData | undefined) => ComposerSendState.derive(lastMessage, Services.get('chat').isPlainUserText);
+const derive = (lastMessage: ChatMessageData | undefined) => ComposerSendState.derive(lastMessage, Container.get('chat').isPlainUserText);
 
 function message(
     id: string,

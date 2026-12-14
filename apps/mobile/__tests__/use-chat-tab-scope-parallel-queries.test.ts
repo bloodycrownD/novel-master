@@ -34,11 +34,11 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽。
+// hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽。
 // loadResilient 桩返回真标签而非 ''：空串是「中途弃权（保留旧标签）」哨兵
 // （2026-09-30 回滚竞态修复），写不进 meta——本套件要观测的是防抖后写入落位。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
@@ -146,7 +146,7 @@ async function mountScopeHarness(
     // deleteByIds 不在本套件观测面。
     // 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：repo/判活订阅
     // 各面仍桥到本轮 runtime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
-    fakeServices('projectRepo', {
+    fakeServices('projectRepository', {
         list: () => runtime.projects.list(),
         getById: (id: string) => runtime.projects.get(id),
         create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
@@ -164,7 +164,7 @@ async function mountScopeHarness(
     });
     fakeServices('chatProjects', new ProjectsService());
     // chatSessions：真服务类无参构造，四面依赖拆槽桥接本轮 runtime（断言面不变）。
-    fakeServices('sessionRepo', {
+    fakeServices('sessionRepository', {
         listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
         create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
         rename: async () => ({ok: true as const, value: undefined}),

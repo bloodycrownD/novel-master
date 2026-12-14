@@ -1,5 +1,5 @@
 /**
- * 云同步服务实现：配置读写与取消经 `cloudSyncRepo` 仓储行一行转调核心服务；
+ * 云同步服务实现：配置读写与取消经 `cloudSyncRepository` 仓储行一行转调核心服务；
  * pull / push 转调 {@link CloudSyncFlowManager}（平台 IO 端口组装 + 一行转调核心
  * syncNow）。方法面见 `../port/cloud-sync.port.ts`。
  *
@@ -10,7 +10,7 @@ import type {CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome} from '
 import {CloudSyncRecordedResult} from '@novel-master/core/model/cloud-sync';
 import {coreT} from '@/lib/utils/i18n/core';
 import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {CloudSyncFlowManager} from './cloud-sync-coordinator';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
 import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
@@ -22,15 +22,15 @@ export class CloudSyncService {
     /** 默认路径前缀（「未配置时展示值」，与核心 DEFAULT_CLOUD_SYNC_PATH_PREFIX 同一字面量）。 */
     readonly defaultPathPrefix = 'novel-master/sync/';
 
-    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行每代现取，不存字段（pull/push 的端口组装在 CloudSyncFlowManager，dbBackup/createStorage 由 flow 自取）。
-    private get cloudSyncRepo() { return Services.get('cloudSyncRepo'); }
+    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepository 仓储行每代现取，不存字段（pull/push 的端口组装在 CloudSyncFlowManager，dbBackup/createStorage 由 flow 自取）。
+    private get cloudSyncRepository() { return Container.get('cloudSyncRepository'); }
 
     // 流程壳经登记行现取（登记表唯一出口：不字段自造协作类；行名以 Manager 结尾，服务实现取件守卫放行）。
-    private get flow() { return Services.get('cloudSyncFlowManager'); }
+    private get flow() { return Container.get('cloudSyncFlowManager'); }
 
     /** 配置全量读写面（核心 config manager）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>> {
-        return this.cloudSyncRepo.getConfig();
+        return this.cloudSyncRepository.getConfig();
     }
 
     /** 保存配置：端上本地化非空预检（用户可见文案不变）后转调核心 saveConfig（UUID 设备号 / 前缀归一 / SKSP 落库；SK 留空且已存 = 沿用已存密钥）。 */
@@ -38,17 +38,17 @@ export class CloudSyncService {
         if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.endpoint_required'})}));
         if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.bucket_required'})}));
         if (!input.accessKeyId.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.access_key_required'})}));
-        return this.cloudSyncRepo.saveConfig(input);
+        return this.cloudSyncRepository.saveConfig(input);
     }
 
     /** 测试 S3 连接（核心探针端口：HeadBucket 或 ListObjectsV2 兜底）。 */
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>> {
-        return this.cloudSyncRepo.testConnection();
+        return this.cloudSyncRepository.testConnection();
     }
 
     /** 读取本机状态与云端 rev，供 Profile 展示。已知失败沿 `Result.err` 上行；云端 rev 读不到按缺省 0 收（旧 catch 同路径）。 */
     async getStatusView(): Promise<Result<CloudSyncStatusView, AppError>> {
-        const config = await this.cloudSyncRepo.getConfig();
+        const config = await this.cloudSyncRepository.getConfig();
         if (!config.ok) return Result.err(config.error);
         const value = config.value;
         const local = {
@@ -67,7 +67,7 @@ export class CloudSyncService {
             return Result.ok({...local, remoteRev: 0, suggestPull: false});
         }
         try {
-            const remote = await this.cloudSyncRepo.readRemoteRev();
+            const remote = await this.cloudSyncRepository.readRemoteRev();
             const remoteRev = remote.ok ? remote.value : 0;
             return Result.ok({...local, remoteRev, suggestPull: remoteRev > local.lastSyncedRev});
         } catch {
@@ -77,7 +77,7 @@ export class CloudSyncService {
 
     /** 取消在途同步任务（核心 cancelSync 中止 `ABORT_KEY.cloudSync('local')` 登记的作用域，键空间不变）。 */
     cancel(): void {
-        this.cloudSyncRepo.cancelSync('local');
+        this.cloudSyncRepository.cancelSync('local');
     }
 
     pull(onRebootstrap: Rebootstrap, options?: CloudSyncPullOptions): Promise<Result<CloudSyncPullOutcome, AppError>> {

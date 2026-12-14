@@ -237,11 +237,11 @@ describe('PreferenceLongTextBoxRow · 立即生效', () => {
 
 describe('源码约束', () => {
     const file = join(__dirname, '../../src/ui/preference-row/PreferenceLongTextBoxRow.tsx');
-    it('不写颜色字面量，不碰 Services / lib 业务层', () => {
+    it('不写颜色字面量，不碰 Container / lib 业务层', () => {
         const source = readFileSync(file, 'utf8');
         expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
         expect(source).not.toMatch(/\brgba?\s*\(/);
-        expect(source).not.toMatch(/Services\.get/);
+        expect(source).not.toMatch(/Container\.get/);
         expect(source).not.toMatch(/@\/lib\/(screens|components|hooks|service|manager|repository)\//);
     });
 });

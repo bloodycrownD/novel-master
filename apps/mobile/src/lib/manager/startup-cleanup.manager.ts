@@ -7,7 +7,7 @@
  */
 import {Result} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {AppImagePaths} from '@/lib/utils/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {SessionPort} from '@/lib/repository/session/port/session.port';
@@ -21,22 +21,22 @@ const PROJECT_ICON_EMOJI_KEY_PREFIX = 'projectIconEmoji.';
 /**
  * 启动收尾管理器（登记行 startupCleanupManager，行体 = new 本类；原模块级静态对象
  * 随对象装配拍板②补成类）：sessions / appUi / fileIo 三个依赖改类内取值属性
- * （登记行 sessionRepo / uiPref / fileIoRepo，调用时才查登记表），run() 只收无参调用。
+ * （登记行 sessionRepository / uiPref / fileIoRepository，调用时才查登记表），run() 只收无参调用。
  */
 export class StartupCleanupManager {
-    /** 会话仓储（登记行 sessionRepo）：中断复制续做读口。 */
+    /** 会话仓储（登记行 sessionRepository）：中断复制续做读口。 */
     private get sessions(): Pick<SessionPort, 'resumeCopies'> {
-        return Services.get('sessionRepo');
+        return Container.get('sessionRepository');
     }
 
-    /** UI 偏好仓储（登记行 uiPrefRepo）：项目图标 emoji 键扫尾。 */
+    /** UI 偏好仓储（登记行 uiPrefRepository）：项目图标 emoji 键扫尾。 */
     private get appUi(): UiPrefStore {
-        return Services.get('uiPrefRepo');
+        return Container.get('uiPrefRepository');
     }
 
-    /** 文件机制（登记行 fileIoRepo）：项目图标目录清空。 */
+    /** 文件机制（登记行 fileIoRepository）：项目图标目录清空。 */
     private get fileIo(): FileIoPort {
-        return Services.get('fileIoRepo');
+        return Container.get('fileIoRepository');
     }
 
     async run(): Promise<void> {

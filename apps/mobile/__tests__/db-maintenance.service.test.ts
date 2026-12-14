@@ -18,7 +18,7 @@
  * 真机 RN 环境难入 Jest，照 db-backup.service.test.ts 的全模块 mock 版式。
  */
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const mockGetPath = jest.fn();
 const mockStat = jest.fn();
@@ -59,15 +59,15 @@ describe('db-maintenance.service', () => {
     //（core MaintenanceService 行登记假件——对象装配改道后 MaintenanceRepository 经
     // CoreServices.get('maintenance') 现取，条目优先命中本套件假件，断言面不变）。
     // 对象装配改道（原 new DefaultStorageService(deps).maintenance 直构）：conn /
-    // fileIoRepo 登记进手机端登记表后取 storage 行。库文件体积采样走字面量假 fileIoRepo。
-    const fileIoRepo = {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})};
-    Services.register('conn', liveConn as never);
-    Services.register('fileIoRepo', fileIoRepo as never);
+    // fileIoRepository 登记进手机端登记表后取 storage 行。库文件体积采样走字面量假 fileIoRepository。
+    const fileIoRepository = {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})};
+    Container.register('conn', liveConn as never);
+    Container.register('fileIoRepository', fileIoRepository as never);
     CoreServices.register('maintenance', {
         storageStats: (...args: unknown[]) => mockGetStorageStats(...args),
         runMaintenance: (...args: unknown[]) => mockRunMaintenance(...args),
     } as never);
-    const maintenance = Services.get('storage').maintenance;
+    const maintenance = Container.get('storage').maintenance;
 
     beforeEach(() => {
         mockGetPath.mockReset().mockResolvedValue('/db/novel_master_vfs');
@@ -80,7 +80,7 @@ describe('db-maintenance.service', () => {
         const stats = await maintenance.getStats();
         expect(stats.ok).toBe(true);
         // 对象装配拍板②：conn 不再过核心维护服务形参（核心侧经登记表 conn 条目自取），
-        // 手机端→核心边界的新形态是无参直读；活连接的登记仍由上面 Services.register 兜住。
+        // 手机端→核心边界的新形态是无参直读；活连接的登记仍由上面 Container.register 兜住。
         expect(mockGetStorageStats).toHaveBeenCalledWith();
     });
 

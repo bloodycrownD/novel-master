@@ -16,14 +16,14 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：槽给真服务实例
-// （服务改类后零参构造，依赖经类内取值属性现取）；annotateDraftRepo 槽给核心
+// 树内批注草稿改经登记表取件（Container.get('annotateDraft')）：槽给真服务实例
+// （服务改类后零参构造，依赖经类内取值属性现取）；annotateDraftRepository 槽给核心
 // 常驻行实例（端口 = core AnnotateDraftService 全镜像，与测试数据准备共享同一份
 // 状态真源，红线 R7 单例语义不变，spec §10.1）。
-fakeServices('annotateDraftRepo', CoreServices.get('annotateDraft'));
+fakeServices('annotateDraftRepository', CoreServices.get('annotateDraft'));
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 

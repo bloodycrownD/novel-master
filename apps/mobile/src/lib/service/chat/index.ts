@@ -1,8 +1,8 @@
 /**
  * 聊天域出口（spec service-composition §2.1）：只 re-export 域端口类型，
  * 不转出任何实现值（裁决 7）。界面 / hooks 引域内类型从这里取；服务实例
- * 一律经登记表取用：`Services.get('chatMessages')` / `Services.get('chatSessionsApi')`
- * （@/lib/service/registry）。
+ * 一律经登记表取用：`Container.get('chatMessages')` / `Container.get('chatSessionsApi')`
+ * （@/lib/container）。
  */
 export type {MessagesService} from './port/messages.port';
 export type {SessionsApi} from './port/sessions-api.port';

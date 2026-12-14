@@ -1,6 +1,6 @@
 /**
  * 存储维护服务端口：数据库备份导出 / 导入、数据清理统计与执行、诊断日志导出、
- * 备份任务取消的方法面。页面只经 `Services.get('storage')` 调用。实现住
+ * 备份任务取消的方法面。页面只经 `Container.get('storage')` 调用。实现住
  * `impl/storage.service.ts`（DefaultStorageService；数据清理的事务链与 Agent
  * 守卫在核心维护服务入口，本服务只补体积采样与 busy 计数；备份域子件
  * `impl/db-backup.service.ts`，端口见 `db-backup.port.ts`；

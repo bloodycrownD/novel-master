@@ -394,7 +394,7 @@ export interface SessionStreamUnitManager {
     hydrateSessionMessages(sessionId: string, projectId: string): void;
     /** 发起 run：per-session 门禁 + fire-and-forget；同步返回受理/拒绝结果。 */
     startRun(sessionId: string, projectId: string, content: string, options?: SessionStreamStartOptions): SessionStreamStartResult;
-    /** 停止该会话的当前 run（「停止生成」入口；经 runRepo 中止，未注册返回 false）。 */
+    /** 停止该会话的当前 run（「停止生成」入口；经 runRepository 中止，未注册返回 false）。 */
     stop(sessionId: string): boolean;
     /** Provider retry 重建 runtime 前的销毁：退订事件、销毁单元、递减 refcount、停前台服务。 */
     dispose(): void;

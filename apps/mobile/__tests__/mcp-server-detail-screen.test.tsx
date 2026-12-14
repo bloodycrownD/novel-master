@@ -53,7 +53,7 @@ const mockOauthAuthorized = jest.fn();
 const mockOauthStart = jest.fn();
 const mockRemove = jest.fn();
 
-// 页面把 Services.get('mcp').mcp 当稳定依赖（生产里服务对象只建一次）；槽值必须回同一个对象，否则每次渲染都重新加载。
+// 页面把 Container.get('mcp').mcp 当稳定依赖（生产里服务对象只建一次）；槽值必须回同一个对象，否则每次渲染都重新加载。
 const mockMcp = {
     servers: () => (mockConfig == null ? [] : [mockConfig]),
     connectionManager: {serverTools: () => TOOLS, serverStatuses: () => []},
@@ -66,9 +66,9 @@ const mockMcp = {
     remove: (...args: unknown[]) => mockRemove(...args),
 };
 
-// 屏幕已切 registry 取件（Services.get('mcp')）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 屏幕已切 registry 取件（Container.get('mcp')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {McpServerDetailScreen} from '@/screens/mcp/McpServerDetailScreen';
@@ -125,7 +125,7 @@ beforeEach(() => {
     resetFakeServices();
     fakeServices('mcp', {
         mcp: mockMcp,
-        // 配置操作窄口用 core 真服务实例（归一/校验与生产同源，timeoutMs 断言才有意义；三成员是不碰存储的纯函数，存储依赖给空壳；生产 impl 经 mcpConfigRepo 逐字转调）。
+        // 配置操作窄口用 core 真服务实例（归一/校验与生产同源，timeoutMs 断言才有意义；三成员是不碰存储的纯函数，存储依赖给空壳；生产 impl 经 mcpConfigRepository 逐字转调）。
         config: new DefaultMcpConfigService({configStore: {}, secretStore: {}, invalidate: () => undefined} as unknown as ConstructorParameters<typeof DefaultMcpConfigService>[0]),
         hasBearerKey: (...args: unknown[]) => mockHasBearerKey(...args),
         setBearerKey: (...args: unknown[]) => mockSetBearerKey(...args),

@@ -1216,7 +1216,7 @@
       "symbol": "DefaultPromptUsageService.estimateSessionFallback",
       "category": "port-impl",
       "reason": "PromptUsageService port 的 R15 合并单源三件之一，逐字转调 PromptTokenUsage.estimateSessionFallback 是端口协议边界；生产消费确凿存在——mobile chat-prompt-tokens.service.ts:170 经 promptUsageRepo（registry.ts:246 createPromptUsage() 工厂直通本类实例）调用，检测器隔着仓储行/工厂间接层计数不到，报「0 call / 0 ref」为假阳性。",
-      "basis": "port 声明 api/service/tokenizer/port/prompt-usage.port.ts:45；mobile 消费 apps/mobile/src/lib/service/chat/impl/chat-prompt-tokens.service.ts:170；实例源 apps/mobile/src/lib/service/registry.ts:246（promptUsageRepo: () => createPromptUsage()）。keep-public 指令救不了 PASS_THROUGH（judgeSymbol 形态判定先于指令裁决），故入 KFP。"
+      "basis": "port 声明 api/service/tokenizer/port/prompt-usage.port.ts:45；mobile 消费 apps/mobile/src/lib/service/chat/impl/chat-prompt-tokens.service.ts:170；实例源 apps/mobile/src/lib/container/index.ts:246（promptUsageRepo: () => createPromptUsage()）。keep-public 指令救不了 PASS_THROUGH（judgeSymbol 形态判定先于指令裁决），故入 KFP。"
     }
   ],
   "suppressPrefixes": [],

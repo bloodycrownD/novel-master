@@ -10,7 +10,7 @@ import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
 import type {ModelPickerRow} from '@novel-master/core/service/provider';
 import {Result, AppError} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
 import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-modal.styles';
@@ -37,18 +37,18 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         if (sessionId != null) {
             // 会话级：只用 session 自己绑定的 modelId 高亮。即便为空，
             // 也不再回退 workspace 当前模型——否则用户会以为会话已经绑定了模型。
-            const sessionConfig = await Services.get('providers').sessions.getSessionAgentConfig(sessionId);
+            const sessionConfig = await Container.get('providers').sessions.getSessionAgentConfig(sessionId);
             if (!sessionConfig.ok) return Result.err(sessionConfig.error);
             selectedId = sessionConfig.value.modelId && sessionConfig.value.modelId.length > 0 ? sessionConfig.value.modelId : undefined;
         } else {
             // workspace 全局：用 workspace 当前模型高亮。
-            const workspaceModel = await Services.get('providers').state.getCurrentModelId();
+            const workspaceModel = await Container.get('providers').state.getCurrentModelId();
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
             selectedId = workspaceModel.value ?? undefined;
         }
         // 行拼装（可选列表 + 同名查重 subtitle + label 格式化 + 排序 + 关闭态选中插回，裁定 I）
         // 在核心 modelPickerRows 单点做（spec §二 R19，两端共用）；弹层只读 selectedId 高亮。
-        const picker = await Services.get('providers').providerModels.modelPickerRows({selectedId});
+        const picker = await Container.get('providers').providerModels.modelPickerRows({selectedId});
         if (!picker.ok) return Result.err(picker.error);
         // 核心 rows 是 readonly（ModelPickerRows），弹窗骨架 rows 是可变 T[]：展开拷贝（OptionPickerDialog 同款口径）。
         return Result.ok({rows: [...picker.value.rows], selectedId});
@@ -60,12 +60,12 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
             try {
                 if (sessionId != null) {
-                    const current = await Services.get('providers').sessions.getSessionAgentConfig(sessionId);
+                    const current = await Container.get('providers').sessions.getSessionAgentConfig(sessionId);
                     if (!current.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error), {kind: 'error'});
                         return;
                     }
-                    const updated = await Services.get('providers').sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
+                    const updated = await Container.get('providers').sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;
@@ -73,7 +73,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
                 } else {
                     // workspace 全局 = 设默认：经核心 setDefaultModel（裁决⑦统一），
                     // 「已关闭的模型不允许设为默认」校验两端同款生效（PROVIDER_MODEL_UNAVAILABLE）。
-                    const updated = await Services.get('providers').providerModels.setDefaultModel({savedModelId});
+                    const updated = await Container.get('providers').providerModels.setDefaultModel({savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;

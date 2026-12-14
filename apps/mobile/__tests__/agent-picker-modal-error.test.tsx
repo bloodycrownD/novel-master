@@ -69,9 +69,9 @@ const mockPicker = {
     isRowSelected: (agentId: string, _index: number, currentId: string | undefined) => agentId === currentId,
 };
 
-// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，用例里 fakeServices('agents', …) 填替身。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，用例里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';

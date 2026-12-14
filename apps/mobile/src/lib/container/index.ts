@@ -1,5 +1,5 @@
 /**
- * 静态登记表（spec service-composition §3）：行表 rows + Services（install / register
+ * 静态登记表（spec service-composition §3）：行表 rows + Container（install / register
  * / get）。条目表、行缓存、防重入与取件器四段已上收为核心包引擎 LazyRegistry
  * （@novel-master/core/common，di 方案），本文件只装行表并转写三个成员。组装根
  * （bootstrap/app-entry）启动与重建时 install(runtime) 整体替换条目并清行缓存，
@@ -42,45 +42,45 @@ import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository
 import {VfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
 import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {AgentRunService} from './agents/impl/agent-run.service';
-import {AgentsServiceImpl} from './agents/impl/agents.service';
-import {AppearanceService} from './appearance/impl/appearance.service';
-import {AnnotateDraftService} from './chat/impl/annotate-draft.service';
-import {DefaultChatService} from './chat/impl/chat.service';
-import {ChatPromptTokensService, PreciseUpgrade} from './chat/impl/chat-prompt-tokens.service';
-import {ChatTranscriptEngine} from './chat/impl/chat-transcript-engine.service';
-import {ManualCompactionService} from './chat/impl/manual-compaction.service';
-import {MessageRollbackService} from './chat/impl/message-rollback.service';
-import {MessagesService} from './chat/impl/messages.service';
-import {PromptPreviewService} from './chat/impl/prompt-preview.service';
-import {SessionPromptInputService} from './chat/impl/session-prompt-input.service';
-import {SessionsApi} from './chat/impl/sessions-api.service';
-import {SessionsService} from './chat/impl/sessions.service';
-import {ChatConfigService} from './chat-config/impl/chat-config.service';
-import {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinator';
-import {CloudSyncService} from './cloud-sync/impl/cloud-sync.service';
-import {FileHistoryService} from './files/impl/file-history.service';
-import {FilesService} from './files/impl/files.service';
-import {VfsMarkdownPreviewEngine} from './files/impl/vfs-markdown-preview-engine.service';
-import {McpServiceImpl} from './mcp/impl/mcp.service';
-import {ProjectComposerStatusService} from './projects/impl/project-composer-status.service';
-import {ProjectsService} from './projects/impl/projects.service';
-import {ProvidersService} from './providers/impl/providers.service';
-import {ScopeService} from './scope/impl/scope.service';
-import {SearchService} from './search/impl/search.service';
-import type {ServiceRows, ServiceSet} from './service-set.port';
-import {SkillsService} from './skills/impl/skills.service';
-import {SmartSortRuleService} from './smart-sort-rule/impl/smart-sort-rule.service';
-import {DefaultDbBackupService} from './storage/impl/db-backup.service';
+import {AgentRunService} from '../service/agents/impl/agent-run.service';
+import {AgentsServiceImpl} from '../service/agents/impl/agents.service';
+import {AppearanceService} from '../service/appearance/impl/appearance.service';
+import {AnnotateDraftService} from '../service/chat/impl/annotate-draft.service';
+import {DefaultChatService} from '../service/chat/impl/chat.service';
+import {ChatPromptTokensService, PreciseUpgrade} from '../service/chat/impl/chat-prompt-tokens.service';
+import {ChatTranscriptEngine} from '../service/chat/impl/chat-transcript-engine.service';
+import {ManualCompactionService} from '../service/chat/impl/manual-compaction.service';
+import {MessageRollbackService} from '../service/chat/impl/message-rollback.service';
+import {MessagesService} from '../service/chat/impl/messages.service';
+import {PromptPreviewService} from '../service/chat/impl/prompt-preview.service';
+import {SessionPromptInputService} from '../service/chat/impl/session-prompt-input.service';
+import {SessionsApi} from '../service/chat/impl/sessions-api.service';
+import {SessionsService} from '../service/chat/impl/sessions.service';
+import {ChatConfigService} from '../service/chat-config/impl/chat-config.service';
+import {CloudSyncFlowManager} from '../service/cloud-sync/impl/cloud-sync-coordinator';
+import {CloudSyncService} from '../service/cloud-sync/impl/cloud-sync.service';
+import {FileHistoryService} from '../service/files/impl/file-history.service';
+import {FilesService} from '../service/files/impl/files.service';
+import {VfsMarkdownPreviewEngine} from '../service/files/impl/vfs-markdown-preview-engine.service';
+import {McpServiceImpl} from '../service/mcp/impl/mcp.service';
+import {ProjectComposerStatusService} from '../service/projects/impl/project-composer-status.service';
+import {ProjectsService} from '../service/projects/impl/projects.service';
+import {ProvidersService} from '../service/providers/impl/providers.service';
+import {ScopeService} from '../service/scope/impl/scope.service';
+import {SearchService} from '../service/search/impl/search.service';
+import type {ServiceRows, ServiceSet} from '../service/service-set.port';
+import {SkillsService} from '../service/skills/impl/skills.service';
+import {SmartSortRuleService} from '../service/smart-sort-rule/impl/smart-sort-rule.service';
+import {DefaultDbBackupService} from '../service/storage/impl/db-backup.service';
 import {LogExportManager} from '@/lib/manager/log-export.manager';
-import {DefaultStorageService} from './storage/impl/storage.service';
-import {UpdatesService} from './updates/impl/updates.service';
-import {DefaultUsageStatsService} from './usage-stats/impl/usage-stats.service';
-import {UserVfsTurnManager} from './vfs/impl/user-vfs-turn.service';
-import {VfsEntryManager} from './vfs/impl/vfs-entry.service';
-import {VfsListManager} from './vfs/impl/vfs-list.service';
-import {VfsRepositoryApi} from './vfs/impl/vfs-repository.service';
-import {WorkplaceBlockManager} from './vfs/impl/workplace-block.service';
+import {DefaultStorageService} from '../service/storage/impl/storage.service';
+import {UpdatesService} from '../service/updates/impl/updates.service';
+import {DefaultUsageStatsService} from '../service/usage-stats/impl/usage-stats.service';
+import {UserVfsTurnManager} from '../service/vfs/impl/user-vfs-turn.service';
+import {VfsEntryManager} from '../service/vfs/impl/vfs-entry.service';
+import {VfsListManager} from '../service/vfs/impl/vfs-list.service';
+import {VfsRepositoryApi} from '../service/vfs/impl/vfs-repository.service';
+import {WorkplaceBlockManager} from '../service/vfs/impl/workplace-block.service';
 
 /** 行体内取件器（引擎形态 RegistryAccessor<ServiceSet> 的本端别名）：get('name') 直调现取条目（组装侧专用，构造期绑定；允许范围逐行登记进 spec §3.2 构造期绑定清单）；get.pick(...) 返回 getter 对象，impl 方法体读 deps.X 的那一刻才查表拿当前那套（懒解析主通道）。 */
 export type ServiceAccessor = RegistryAccessor<ServiceSet>;
@@ -88,9 +88,9 @@ export type ServiceAccessor = RegistryAccessor<ServiceSet>;
 /** 5 个与服务行撞名的核心条目：install 时显式改名——服务行沿用现 ServiceSet 成员名（usageStats/skills/mcp/providers/smartSortRule），UI 调用点零改动（§3.2）。 */
 const RENAMED = {skills: 'coreSkills', mcp: 'coreMcp', providers: 'coreProviders', usageStats: 'coreUsageStats', smartSortRule: 'coreSmartSortRule'} as const;
 
-export const Services = {
+export const Container = {
 /** 组装根启动与重建时调用：条目整体替换（撞名 5 个经 RENAMED 改名）+ 清行缓存（spec §4.1）。 */
-// nm-style: keep-public — 登记表唯一写入口（spec §3.3 的 Services 四方法契约；写侧单点是设计目标，同 services.ts provide 先例）
+// nm-style: keep-public — 登记表唯一写入口（spec §3.3 的 Container 四方法契约；写侧单点是设计目标，同 services.ts provide 先例）
     install(runtime: MobileRuntimeCore): void {
         const renamed: Record<string, unknown> = {};
         for (const [name, value] of Object.entries(runtime)) renamed[RENAMED[name as keyof typeof RENAMED] ?? name] = value;
@@ -110,9 +110,9 @@ export const Services = {
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
 /** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（70 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
- *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPrefRepo、projectRepo、sessionRepo、chatSessions、
- *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
- *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPrefRepo/chatSessions/chatProjects
+ *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPrefRepository、projectRepository、sessionRepository、chatSessions、
+ *  chatProjects——其中 projectRepository/sessionRepository 随 W5 换 pick 懒载体（getter 对象整传，
+ *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPrefRepository/chatSessions/chatProjects
  *  四行（sessionLifecycle 行随 B10 合并删除）；换代通道 = install 清行缓存（spec §4.1）。 */
 const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} = {
     // —— C1 首批服务行 ——
@@ -126,12 +126,12 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     storage: () => new DefaultStorageService(),
     // 日志导出域子件行（取值属性只许取件整改；同层依赖整改【服务依赖零件跨目录】搬 lib/manager）：LogExportManager 无内存状态，storage 行的 logExport 出口经本行现取，行体只剩 new
     logExportManager: () => new LogExportManager(),
-    // nm-style: keep-public — 行表按字符串键动态取用（Services.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
+    // nm-style: keep-public — 行表按字符串键动态取用（Container.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
     // 类内取值属性自取全部依赖（服务三片改造；resolveCurrentId 经核心行 agentRules），行体只剩 new
     agents: () => new AgentsServiceImpl(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     cloudSync: () => new CloudSyncService(),
-    // 云同步流程壳行（登记表唯一出口：原 cloudSync 行字段自造 CloudSyncFlow 整改改名 CloudSyncFlowManager）：类内取值属性自取 cloudSyncRepo / cloudSyncSeams / dbBackupManager / agentActivityRepo，行体只剩 new；无内存状态，换代清缓存行为不变
+    // 云同步流程壳行（登记表唯一出口：原 cloudSync 行字段自造 CloudSyncFlow 整改改名 CloudSyncFlowManager）：类内取值属性自取 cloudSyncRepository / cloudSyncSeams / dbBackupManager / agentActivityRepository，行体只剩 new；无内存状态，换代清缓存行为不变
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     usageStats: () => new DefaultUsageStatsService(),
@@ -152,19 +152,19 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     dbBackup: () => new DefaultDbBackupService(),
     // 备份管理器行（同层依赖整改②）：busy 计数/分块落盘/选择器编排逻辑本体（dbBackup 服务行被 storage/cloud-sync 消费，降级为管理器，dbBackup 行改薄壳转调）
     dbBackupManager: () => new DbBackupManager(),
-    // 维护仓储（core maintenance 行触点：备份导出/导入事务、存储统计、数据清理、备份取消）——R10/R11 改道通道，storage/dbBackup 两行消费（maintenance-storage-backup 线落地）；fileIoRepo 改类内取值属性现取，行体只剩 new
-    maintenanceRepo: () => new MaintenanceRepository(),
-    // 类内取值属性自取 documentIoRepo / fileIoRepo 两行（对象装配拍板②），行体只剩 new
+    // 维护仓储（core maintenance 行触点：备份导出/导入事务、存储统计、数据清理、备份取消）——R10/R11 改道通道，storage/dbBackup 两行消费（maintenance-storage-backup 线落地）；fileIoRepository 改类内取值属性现取，行体只剩 new
+    maintenanceRepository: () => new MaintenanceRepository(),
+    // 类内取值属性自取 documentIoRepository / fileIoRepository 两行（对象装配拍板②），行体只剩 new
     yamlDocumentManager: () => new YamlDocumentManager(),
     // yamlDocumentManager 行下方原 projectLifecycleManager 行随「项目删除/复制整改」删除：删除编排收进核心包，手机端服务一行转调项目仓储
-    // lib/manager 静态对象补类：sessions / appUi / fileIo 三依赖改类内取值属性（登记行 sessionRepo / uiPrefRepo / fileIoRepo），run() 无参
+    // lib/manager 静态对象补类：sessions / appUi / fileIo 三依赖改类内取值属性（登记行 sessionRepository / uiPrefRepository / fileIoRepository），run() 无参
     startupCleanupManager: () => new StartupCleanupManager(),
     // —— chat 域行（W2 批，spec §3.2/§5.2 最终态）——
-    // chat 服务行（「chat 服务行」裁决新增行）：成员经 chatRepo 逐字转调核心（发送链扫描/门闩、零件、R16 agent meta）；composer/transcript 两线消费。
+    // chat 服务行（「chat 服务行」裁决新增行）：成员经 chatRepository 逐字转调核心（发送链扫描/门闩、零件、R16 agent meta）；composer/transcript 两线消费。
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chat: () => new DefaultChatService(),
     // chat 仓储行：核心 chatAttachmentScan / chatParts / chatPresentation 三常驻行与 agentRegistry 行经类内取值属性现取（对象装配拍板②，原出口单例直引随「两端不再 import 核心包实例」退役）。
-    chatRepo: () => new ChatRepository(),
+    chatRepository: () => new ChatRepository(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatMessages: () => new MessagesService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
@@ -192,7 +192,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     sessionPromptInput: () => new SessionPromptInputService(),
     // —— chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）——
     // 构造期绑定行（spec §3.2 ◆ 清单）注释随 deps 退役：原 spread pick + manager 五闭包改类内取值属性（sessionLifecycle 行随 B10 合并删除，evict 清场进 SessionsService.remove）
-    // nm-style: keep-public — 行表按字符串键动态取用（Services.get('chatSessions')：useChatTabScope / SessionDetailScreen 等），按名计数链不上字符串键。
+    // nm-style: keep-public — 行表按字符串键动态取用（Container.get('chatSessions')：useChatTabScope / SessionDetailScreen 等），按名计数链不上字符串键。
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatSessions: () => new SessionsService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
@@ -221,7 +221,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 行体工厂补成类，类名 = 去掉 make 前缀）。
     tokenEstimatorFactory: () => new TokenEstimatorFactory(),
     // 流式单元编排器的调优旋钮（原构造旋钮参数收进本配置行；行体给生产缺省值，
-    // 测试经 Services.register('streamUnitTuning', …) 换数据，不往构造函数里塞）。
+    // 测试经 Container.register('streamUnitTuning', …) 换数据，不往构造函数里塞）。
     streamUnitTuning: () => ({settledGraceMs: undefined, maxSettledUnits: SESSION_STREAM_MAX_SETTLED_UNITS, yieldQuantum: YieldQuantum.create()}),
     // agentRun 行：逻辑住 agentRunManager（同层依赖整改②），本行改薄壳转调
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
@@ -244,41 +244,41 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     userVfsTurnManager: () => new UserVfsTurnManager(),
     // —— C1 首批仓储行 ——
     // kkv 改 UiPrefRepository 类内取值属性现取（核心行 kkv，条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
-    uiPrefRepo: () => new UiPrefRepository(),
+    uiPrefRepository: () => new UiPrefRepository(),
     // projects / sessions 改类内取值属性现取（核心行），行体只剩 new（原 ◆ 构造期绑定与 W5 pick 懒载体随 deps 退役）
-    projectRepo: () => new ProjectRepository(),
-    sessionRepo: () => new SessionRepository(),
+    projectRepository: () => new ProjectRepository(),
+    sessionRepository: () => new SessionRepository(),
     // vfs / conn / workplace 改 VfsRepository 类内取值属性现取（核心行 vfs / 条目 conn / 核心行 workplace），行体只剩 new（原工厂行随 deps 退役；sessionKkv 随 R4 删）
-    vfsRepo: () => new VfsRepository(),
-    vfsIoRepo: () => new VfsIoRepository(),
-    documentIoRepo: () => new DocumentIo(),
-    fileIoRepo: () => new RnFileIo(),
-    appearancePrefRepo: () => new AppearancePrefRepository(),
-    // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepo 合计 11 行，行名与 spec §3.2 逐一对照）——
+    vfsRepository: () => new VfsRepository(),
+    vfsIoRepository: () => new VfsIoRepository(),
+    documentIoRepository: () => new DocumentIo(),
+    fileIoRepository: () => new RnFileIo(),
+    appearancePrefRepository: () => new AppearancePrefRepository(),
+    // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepository 合计 11 行，行名与 spec §3.2 逐一对照）——
     // annotateDraft 仓储（core annotateDraft 常驻行逐成员转调：批注草稿跨 install 换代保留，单例语义住核心行缓存，故不进 runtime 条目）
-    annotateDraftRepo: () => new AnnotateDraftRepository(),
+    annotateDraftRepository: () => new AnnotateDraftRepository(),
     // prompt 仓储（core prompt 常驻行逐成员转调：R6/R7 编排管理器由装配面 mountOrchestration 后可用；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
-    promptRepo: () => new PromptRepository(),
+    promptRepository: () => new PromptRepository(),
     // promptUsage 仓储（core promptUsage 行逐成员转调：token 用量计数实例，同代单份语义由核心行缓存承载——chatPromptTokens/promptUpgrade 两行共享同代实例；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
-    promptUsageRepo: () => new PromptUsageRepository(),
+    promptUsageRepository: () => new PromptUsageRepository(),
     // agents 仓储（core agentRegistry 行逐成员转调；同层依赖整改【仓储名不副实】：原 runtime agentRegistry 条目直通补真仓储类，行名不变——条目即核心行实例，取件链同源）
-    agentsRepo: () => new AgentsRepository(),
+    agentsRepository: () => new AgentsRepository(),
     // Agent 运行计数仓储（core agentActivity 常驻行逐成员转调：isActive 读口；同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）
-    agentActivityRepo: () => new AgentActivityRepository(),
+    agentActivityRepository: () => new AgentActivityRepository(),
     // 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调，R12 下沉通道；同层依赖整改【仓储名不副实】：原条目投影直通补真仓储类，行名不变）
-    cloudSyncRepo: () => new CloudSyncRepository(),
+    cloudSyncRepository: () => new CloudSyncRepository(),
     // MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调，spec §3.2 #9）
-    mcpConfigRepo: () => new McpConfigRepository(),
+    mcpConfigRepository: () => new McpConfigRepository(),
     // 文件历史仓储（core fileHistory 行绑定面逐成员转调：conn 由核心行体绑定，spec §3.2 #15）
-    fileHistoryRepo: () => new FileHistoryRepository(),
+    fileHistoryRepository: () => new FileHistoryRepository(),
     // userVfsTurn 仓储（core 会话通道 + vfsParts 残余组合；userVfsTurn / vfs / vfsParts 改类内取值属性现取，行体只剩 new）
-    userVfsTurnRepo: () => new UserVfsTurnRepository(),
+    userVfsTurnRepository: () => new UserVfsTurnRepository(),
     // run 仓储（core agentTurn 行的 R14 成员面逐成员转调：受理/写通/水合/收尾 + isRunActive/abortRun + run 本体，spec §3.2 #18；同层依赖整改【仓储名不副实】：原经手机端 agentTurn 行转手补真仓储类，行名不变）
-    runRepo: () => new RunRepository(),
+    runRepository: () => new RunRepository(),
     // compaction 仓储（core compactionRun 行逐成员转调：runCompaction/runManualCompaction/cancelManualCompaction，R15 后分词器家族收核心；同层依赖整改【仓储名不副实】：原 runtime compactionRun 条目直通补真仓储类，行名不变）
-    compactionRepo: () => new CompactionRepository(),
+    compactionRepository: () => new CompactionRepository(),
     // compactionConditions 仓储（core compactionConditions 行逐成员转调：getConditions/setConditions/shouldRequestCompaction/getHideStartDepth，chatConfig 行消费；同层依赖整改【仓储名不副实】：原 runtime compactionConditions 条目直通补真仓储类，行名不变）
-    compactionConditionsRepo: () => new CompactionConditionsRepository(),
+    compactionConditionsRepository: () => new CompactionConditionsRepository(),
 };
 
 /** 引擎实例：取件链（条目 → 行缓存 → 行工厂）与构造防重入都在引擎里（di 方案：四段上收 @novel-master/core/common；行缓存仍只在 install 时清）。 */

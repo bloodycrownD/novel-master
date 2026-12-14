@@ -8,7 +8,7 @@
 import {TdbcError} from '@novel-master/core/driver/tdbc';
 import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {Errors} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 
 function read(error: Error): unknown {
@@ -18,7 +18,7 @@ function read(error: Error): unknown {
 export const FormatError = {
     /** VFS 错误码 → 展示 descriptor → 中文 string；descriptor 经手机端 vfsApi 服务行现取（该行转调 core vfsParts 行，壳形态不变）。 */
     formatVfsForUser(error: unknown): string {
-        return coreT(Services.get('vfsApi').formatErrorForUser(error));
+        return coreT(Container.get('vfsApi').formatErrorForUser(error));
     },
 
     /** Formats an error for on-screen display; unwraps known Core error types. */

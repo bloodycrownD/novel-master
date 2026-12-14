@@ -1,21 +1,21 @@
 /**
- * mcpConfigRepo 仓储实现（同层依赖整改：原「条目 mcpConfig 的 configService 面
+ * mcpConfigRepository 仓储实现（同层依赖整改：原「条目 mcpConfig 的 configService 面
  * 直通」落成真仓储类，行名不变）：core MCP 配置接缝条目经取值属性现取（条目行
  * mcpConfig，与原行体取件链同源），逐成员一行转调（configService 面在调用点现取）。
  *
  * @module lib/repository/mcp-config/impl/mcp-config.repository
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {McpConfigService, McpOAuthState, McpSecretRefKind} from '@novel-master/core/service/mcp';
 import type {McpSaveServerInput, McpServerConfig, McpServerConfigInput, McpServerStatus, McpToolSnapshot, McpUpsertOutcome} from '@novel-master/core/model/mcp';
-import type {McpConfigRepo} from '../port/mcp-config.port';
+import type {McpConfigRepositoryPort} from '../port/mcp-config.port';
 
-/** mcpConfigRepo 行的仓储类：依赖经取值属性现取（条目行 mcpConfig，configService 面在调用点现取）。 */
-export class McpConfigRepository implements McpConfigRepo {
+/** mcpConfigRepository 行的仓储类：依赖经取值属性现取（条目行 mcpConfig，configService 面在调用点现取）。 */
+export class McpConfigRepository implements McpConfigRepository {
     /** core MCP 配置接缝条目（configService 面逐成员转调）。 */
     private get core() {
-        return Services.get('mcpConfig');
+        return Container.get('mcpConfig');
     }
 
     /** 表单值 → 归一 {@link McpServerConfig}（transport 联合 / auth 联合 / timeout 钳制）。 */

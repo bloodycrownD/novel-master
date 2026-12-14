@@ -52,7 +52,7 @@ const mockRuntime = {
         getThinkingContextEnabled: mockGetThinkingContextEnabled,
         setThinkingContextEnabled: mockSetThinkingContextEnabled,
     },
-    compactionConditionsRepo: {
+    compactionConditionsRepository: {
         getConditions: mockGetConditions,
         setConditions: mockSetConditions,
         shouldRequestCompaction: jest.fn(),
@@ -64,19 +64,19 @@ const mockAppUi = {get: jest.fn(), set: jest.fn()};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-// ChatConfigScreen 已切 registry 取件（Services.get('chatConfig')）：测试按槽给替身
+// ChatConfigScreen 已切 registry 取件（Container.get('chatConfig')）：测试按槽给替身
 // （spec §10.1），读未填槽即抛；槽里装真实服务，core 偏好 / 压缩条件用上面的 mock。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 /** 用当前 mock 装配真实 chatConfig 服务（每次 beforeEach 重装槽，吃到最新 mock 值）。
- *  对象装配拍板②：ChatConfigService 零参构造，preferences / compactionConditionsRepo /
+ *  对象装配拍板②：ChatConfigService 零参构造，preferences / compactionConditionsRepository /
  *  uiPref 三依赖改类内取值属性经登记表现取，槽逐名给 mockRuntime / mockAppUi 替身。 */
 function buildChatConfig() {
     fakeServices('preferences', mockRuntime.preferences);
-    fakeServices('compactionConditionsRepo', mockRuntime.compactionConditionsRepo);
-    fakeServices('uiPrefRepo', mockAppUi);
+    fakeServices('compactionConditionsRepository', mockRuntime.compactionConditionsRepository);
+    fakeServices('uiPrefRepository', mockAppUi);
     return new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)();
 }
 

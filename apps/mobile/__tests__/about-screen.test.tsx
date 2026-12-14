@@ -15,9 +15,9 @@ const mockUpdates = {
     dismiss: jest.fn(async () => undefined),
 };
 
-// AboutScreen 已切 registry 取件（Services.get('updates')）：测试按槽给替身（spec §10.1）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// AboutScreen 已切 registry 取件（Container.get('updates')）：测试按槽给替身（spec §10.1）。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('updates', mockUpdates);
 

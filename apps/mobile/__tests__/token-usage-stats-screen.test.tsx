@@ -60,7 +60,7 @@ const mockRuntime = {
         // 错误通道迁移后 providers.list 也走 Result（screen 侧 !ok 回退空选项）。
         list: (...args: unknown[]) => wireOk(mockProvidersList, ...args),
     },
-    savedModelRepo: {
+    savedModelRepository: {
         // 错误通道迁移四期：listByProvider 走 Result（screen 侧 !ok 回退空选项）。
         listByProvider: (...args: unknown[]) => wireOk(mockListByProvider, ...args),
     },
@@ -70,15 +70,15 @@ const mockRuntime = {
     },
 };
 
-// 固定引用：Services.get 同名行每次回同一对象，reload 的 useCallback 才不会重建、
+// 固定引用：Container.get 同名行每次回同一对象，reload 的 useCallback 才不会重建、
 // effect 无限重跑（session-detail-screen 范式）——槽值全部模块级初始化一次。
 // 入口页用例要渲染 ProfileTabScreen（T-S7）：它读 chatConfig（富文本 / 通知两个开关读
 // boolean，版本保留上限读 number）与 notifications / agents / providers 行，这里给稳定的最小桩。
 
-// 统计屏与入口页都已切 registry 取件（Services.get('usageStats')/get('providers')/…）：测试按槽给替身
+// 统计屏与入口页都已切 registry 取件（Container.get('usageStats')/get('providers')/…）：测试按槽给替身
 // （spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 fakeServices('usageStats', {service: mockRuntime.usageStats});

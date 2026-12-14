@@ -2,7 +2,7 @@
  * CloudSyncProgressScreen 取消入口（signal-abort-scope Step 14）。
  *
  * 断言三件事：进度中「取消」行存在、点击经
- * `Services.get().cloudSync.cancel()` 派发、取消后进度进
+ * `Container.get().cloudSync.cancel()` 派发、取消后进度进
  * `*_cancelled` 终态且行消失、不弹错误 toast、不自动返回。
  *
  * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：service 换
@@ -100,8 +100,8 @@ const mockCloudSync = {
 };
 
 // 屏幕已切 registry 具名取件：jest.mock registry + fake-services 槽（spec §10.1/§10.4）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
@@ -135,7 +135,7 @@ function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRen
 const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(node => node.props && node.props.testID === testID).length > 0;
 
 describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
-    it('进度中显示取消行，点击经 Services.get().cloudSync.cancel() 派发', () => {
+    it('进度中显示取消行，点击经 Container.get().cloudSync.cancel() 派发', () => {
         const renderer = renderScreen();
         const cancelRow = tappable(renderer.root, CANCEL_ROW);
         expect(cancelRow.props.title).toBe('取消');

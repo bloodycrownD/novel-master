@@ -12,7 +12,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {VfsServiceHandle} from '@/lib/service/files';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {FileMarkdownPreview, MarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
@@ -110,7 +110,7 @@ export function FileEditorScreen() {
     // 服务出口每次调用返回新实例，memo 一次避免 read/save effect 的 vfs 依赖随
     // 渲染轮换引用而无限重跑；rebuild 时 boot 会先置 loading 卸载整棵导航树，
     // memo 随卸载作废，不会握住旧代的句柄（浏览器宿主走 ref 模式无此问题）。
-    const vfs = useMemo(() => Services.get('files').sessionVfs(), []);
+    const vfs = useMemo(() => Container.get('files').sessionVfs(), []);
 
     useEffect(() => {
         let cancelled = false;
@@ -134,8 +134,8 @@ export function FileEditorScreen() {
         codeEditorRef.current?.blur();
         setSaving(true);
         try {
-            if (sessionId != null && Services.get('files').unifiedToolTurnEnabled()) {
-                const saved = await Services.get('files').sessionSaveFile({sessionId, path, content, lastKnownContent: savedContent});
+            if (sessionId != null && Container.get('files').unifiedToolTurnEnabled()) {
+                const saved = await Container.get('files').sessionSaveFile({sessionId, path, content, lastKnownContent: savedContent});
                 if (!saved.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                     return;

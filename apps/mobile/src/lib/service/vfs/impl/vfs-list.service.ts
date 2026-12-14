@@ -9,16 +9,16 @@
 import {Result} from '@novel-master/core/common';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper';
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {VfsDirectChildrenOrder} from '@/lib/logic/vfs/vfs-direct-children-order';
 import type {ReloadRowsParams, VfsListService} from '@/lib/service/vfs';
 
 export class VfsListManager implements VfsListService {
-    private get vfs() { return Services.get('vfs'); }
-    private get workplace() { return Services.get('workplace'); }
-    private get workplaceOps() { return CoreServices.get('workplaceOps'); }
+    private get vfs() { return Container.get('vfs'); }
+    private get workplace() { return Container.get('workplace'); }
+    private get WorkplaceOpsCoreService() { return CoreServices.get('workplaceOps'); }
 
     /**
    * reload 数据流：有 workplace 走一次 listDir（顺序即 core 排序结果，徽标/副
@@ -43,14 +43,14 @@ export class VfsListManager implements VfsListService {
                     }
                 }
                 const mapped = listed.value.map(VfsRowMapper.mapVfsListEntry);
-                const ordered = VfsDirectChildrenOrder.sortOrphanEntries(mapped, null, this.workplaceOps);
+                const ordered = VfsDirectChildrenOrder.sortOrphanEntries(mapped, null, this.WorkplaceOpsCoreService);
                 return Result.ok(ordered.map(row => ({...row, subtitle: '', badge: null})));
             }
             const listed = await workplace.listDir(workplaceRootPath, path);
             if (!listed.ok) {
                 return Result.err(listed.error);
             }
-            return Result.ok(listed.value.map((entry: WorkplaceDirEntry) => VfsRowMapper.mapDirEntry(entry, this.workplaceOps)));
+            return Result.ok(listed.value.map((entry: WorkplaceDirEntry) => VfsRowMapper.mapDirEntry(entry, this.WorkplaceOpsCoreService)));
         } catch (error) {
             return Result.err(error);
         }

@@ -50,9 +50,9 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-// 屏幕已切 registry 取件（Services.get('smartSortRule')）：测试按槽给替身（spec §10.1）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 屏幕已切 registry 取件（Container.get('smartSortRule')）：测试按槽给替身（spec §10.1）。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 // validateDraft / matchPattern 用核心真源替身（R5 后是服务行成员，界面直引已改道）：

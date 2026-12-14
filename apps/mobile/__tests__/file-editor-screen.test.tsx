@@ -80,15 +80,15 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-// 屏幕改经登记表 files 行（Services.get('files')，渲染期现取）：
+// 屏幕改经登记表 files 行（Container.get('files')，渲染期现取）：
 // sessionVfs 镜像 core vfs 工厂，读写与 vfs.write 分支共用同一组 mock；
 // sessionSaveFile / unifiedToolTurnEnabled 是 session 域保存那一支的替身，
 // 顶层 const 让用例直接改实现（槽对象引用同一批 jest.fn）。
 const mockSessionSaveFile = jest.fn();
 const mockUnifiedToolTurnEnabled = jest.fn((): boolean => false);
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {sessionSaveFile: mockSessionSaveFile, sessionVfs: () => ({read: mockRead, write: mockWrite}), unifiedToolTurnEnabled: mockUnifiedToolTurnEnabled});
 

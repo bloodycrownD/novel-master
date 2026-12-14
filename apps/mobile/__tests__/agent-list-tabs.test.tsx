@@ -46,9 +46,9 @@ jest.mock('@/components/context/HeaderContext', () => ({
 }));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 
-// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices 逐槽填替身。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，beforeEach 里 fakeServices 逐槽填替身。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 // 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
@@ -254,10 +254,10 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
 describe('createBlankAgent mode 落库（T-M2）', () => {
     it('mode 传入经核心 createBlank 编排落库；不传维持现行为（缺省 all，双侧可见）', async () => {
         // 身份/起名/模板编排已收核心（R1）：壳断言转调形状与 agentId 透传（对象装配改道：
-        // 构造零参，agentsRepo 假件填进被 mock 的 registry 槽，类内取值属性调用时现取）。
+        // 构造零参，agentsRepository 假件填进被 mock 的 registry 槽，类内取值属性调用时现取）。
         const createBlank = jest.fn(async (params: {mode?: string}) => ({ok: true as const, value: {agentId: 'agent-core-id', definition: {name: 'agent1', prompts: {persist: [], dynamic: []}, ...(params.mode != null ? {mode: params.mode} : {})}}}));
         const agents = new AgentsServiceImpl();
-        fakeServices('agentsRepo', {createBlank});
+        fakeServices('agentsRepository', {createBlank});
         const created = await agents.createBlank('subagent');
         expect(created).toEqual({ok: true, value: 'agent-core-id'});
         expect(createBlank).toHaveBeenCalledWith({mode: 'subagent'});

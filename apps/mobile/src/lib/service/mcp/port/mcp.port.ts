@@ -23,12 +23,12 @@ export interface McpConnectionHandle {
 
 /** MCP 切片的手机端窄口：切片自有成员保留（连接面经服务薄壳转调核心
  * McpConfigService 同名成员），connectionManager 窄口是界面三口（数据源经
- * mcpConfigRepo）；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
+ * mcpConfigRepository）；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
 export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'oauth'> & {readonly connectionManager: McpConnectionHandle};
 
 export interface McpService {
     readonly mcp: McpRuntimeHandle;
-    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（经 mcpConfigRepo 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
+    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（经 mcpConfigRepository 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
     readonly config: {
         /** ID 规则（`mcp__<ID>__<tool>` 的服务器段）。 */
         isValidId(id: string): boolean;

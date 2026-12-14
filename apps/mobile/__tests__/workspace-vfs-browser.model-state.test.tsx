@@ -57,8 +57,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
 // vfs/workplace 句柄仍按组件 props 传入（WorkspaceVfsBrowser 签名如此），挂载期只读
 // 句柄上的 relativePath（面包屑）；列表走 vfsList 槽，增删改走 vfsEntries / vfsApi 槽
 // （本文件不触发，fakeGet 读未填槽即红，缺哪个名字看消息）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';

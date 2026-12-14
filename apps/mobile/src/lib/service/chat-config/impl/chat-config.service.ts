@@ -2,13 +2,13 @@
  * 聊天配置服务实现（ChatConfigService 类，登记行 chatConfig）：core 的偏好 / 压缩条件以
  * 手机端窄句柄露出（成员名原样保留）。版本保留上限读 core 的 raw 偏好口（键常量与解析
  * 口径走 @novel-master/core/model/persistent-preferences，三端同一份）。压缩条件读写改经
- * 登记行 compactionConditionsRepo 的 core CompactionConditionsService（spec service-rules
+ * 登记行 compactionConditionsRepository 的 core CompactionConditionsService（spec service-rules
  * §3.2 #17），runtime compactionConditions 的直消费随之归零。方法面与随迁类型见
  * `../port/chat-config.port.ts`。
  */
 import {Result} from '@novel-master/core/common';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention} from '@novel-master/core/model/persistent-preferences';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/lib/repository/ui-pref/app-ui-keys';
 import type {ChatConfigService as ChatConfigServicePort, ChatPreferencesHandle, CompactionConditionsHandle} from '../port/chat-config.port';
 
@@ -16,13 +16,13 @@ import type {ChatConfigService as ChatConfigServicePort, ChatPreferencesHandle, 
 export class ChatConfigService implements ChatConfigServicePort {
     // 三个依赖都是取值属性（成员 preferences 与条目名 preferences 撞名，内部名用 preferencesStore）：调用时才查登记表，runtime 重建后读到的是新代条目。
     private get preferencesStore() {
-        return Services.get('preferences');
+        return Container.get('preferences');
     }
-    private get compactionConditionsRepo() {
-        return Services.get('compactionConditionsRepo');
+    private get compactionConditionsRepository() {
+        return Container.get('compactionConditionsRepository');
     }
     private get uiPref() {
-        return Services.get('uiPrefRepo');
+        return Container.get('uiPrefRepository');
     }
 
     readonly preferences: ChatPreferencesHandle = {
@@ -33,10 +33,10 @@ export class ChatConfigService implements ChatConfigServicePort {
         getThinkingContextEnabled: () => this.preferencesStore.getThinkingContextEnabled(),
         setThinkingContextEnabled: enabled => this.preferencesStore.setThinkingContextEnabled(enabled),
     };
-    /** 压缩条件读写：薄转调改经 compactionConditionsRepo（§3.2 #17），成员名原样保留。 */
+    /** 压缩条件读写：薄转调改经 compactionConditionsRepository（§3.2 #17），成员名原样保留。 */
     readonly compaction: CompactionConditionsHandle = {
-        getConditions: () => this.compactionConditionsRepo.getConditions(),
-        setConditions: conditions => this.compactionConditionsRepo.setConditions(conditions),
+        getConditions: () => this.compactionConditionsRepository.getConditions(),
+        setConditions: conditions => this.compactionConditionsRepository.setConditions(conditions),
     };
     // 方法体现取取值属性 uiPref：runtime 重建后读到的是新代 store，不在构造期攥连接类条目。
     readonly richText: ChatConfigServicePort['richText'] = {

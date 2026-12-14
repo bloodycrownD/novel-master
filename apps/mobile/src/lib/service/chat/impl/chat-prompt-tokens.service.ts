@@ -19,7 +19,7 @@
  * 补跑槽 / 延迟计时 / 刷新代数）跨代存活（spec §4.3）。label 经登记行 promptUpgrade
  * 现取同装配对的 upgrade 实例保留原闭包互引语义（label 的 loadResilient 驱动 upgrade
  * 起跑、upgrade 的 run 回调 loadWithFlag）；loadWithFlag/loadFallback/format 是
- * promptUsageRepo 参数化的模块级装配（无实例状态，多对并存经同一批模块槽共享状态）。
+ * promptUsageRepository 参数化的模块级装配（无实例状态，多对并存经同一批模块槽共享状态）。
  */
 
 import {type SessionTokenStats} from '@novel-master/core/model/tokenizer';
@@ -30,7 +30,7 @@ import {Result, AppError} from '@novel-master/core/common';
 // jest 会整体 mock `@novel-master/core/service/provider`，经 common 直取可让 T-TL4
 // 对拍 core 真实现而非 mock 行为）。
 import {TokenFormat} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {AppLog} from '@/lib/utils/app-log';
 import {StreamTokenEstimator} from '../../../logic/chat/stream-token-estimator';
 import type {SessionPromptScope} from '../port/session-prompt-input.port';
@@ -112,17 +112,17 @@ function format(r: TokenLabelResult): string {
 }
 
 /**
- * 首帧/升级轮共用的读口装配（原闭包 loadWithFlag，promptUsageRepo 参数化）：计算段全部
+ * 首帧/升级轮共用的读口装配（原闭包 loadWithFlag，promptUsageRepository 参数化）：计算段全部
  * 改调核心 `estimateSession`（R15 合并单源），本装配只剩弃权哨兵映射与标签
  * 加工——core 弃权沿 `null` 到达（裁决 A），收成空串哨兵（保留旧标签）。
  * 取消哨兵 catch 在端上：core 读口不吞 TokenCountCancelledError（驱动桥抛
  * core 同型），端上 catch 收空串哨兵的口径逐字保留。
  */
-const loadWithFlag = async (promptUsageRepo: PromptUsageService, scope: SessionPromptScope, preferEstimate: boolean, shouldBail?: BailCheck): Promise<Result<TokenLabelFrame, AppError>> => {
+const loadWithFlag = async (promptUsageRepository: PromptUsageService, scope: SessionPromptScope, preferEstimate: boolean, shouldBail?: BailCheck): Promise<Result<TokenLabelFrame, AppError>> => {
     let stats: SessionTokenStats | null;
     try {
         const opt = shouldBail != null ? {shouldBail} : undefined;
-        const read = await promptUsageRepo.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate, ...(opt ?? {})});
+        const read = await promptUsageRepository.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate, ...(opt ?? {})});
         if (!read.ok) {
             // core 读口的已知失败（build 链/模型解析/contextWindow）：沿 Result
             // 通道上抛，调用方 resilient 按 !ok 回落 fallback（与旧异常通道同终端）。
@@ -166,8 +166,8 @@ const loadWithFlag = async (promptUsageRepo: PromptUsageService, scope: SessionP
  * （R15，主代理裁决），本装配只剩读口转调与标签加工——核心弃权沿 null
  * 到达（裁决 A），收成空串哨兵（hook 对空串不写 meta，保留旧标签）。
  */
-const loadFallback = async (promptUsageRepo: PromptUsageService, scope: SessionPromptScope): Promise<Result<string, AppError>> => {
-    const fallback = await promptUsageRepo.estimateSessionFallback({projectId: scope.projectId, sessionId: scope.sessionId});
+const loadFallback = async (promptUsageRepository: PromptUsageService, scope: SessionPromptScope): Promise<Result<string, AppError>> => {
+    const fallback = await promptUsageRepository.estimateSessionFallback({projectId: scope.projectId, sessionId: scope.sessionId});
     if (!fallback.ok) return Result.err(fallback.error);
     if (fallback.value == null) return Result.ok('');
     return Result.ok(format({...fallback.value}));
@@ -178,9 +178,9 @@ const loadFallback = async (promptUsageRepo: PromptUsageService, scope: SessionP
  * 状态，全部共享模块级槽族（跨代存活）；run 经 loadWithFlag 装配跑升级轮。
  */
 export class PreciseUpgrade {
-    // token 读口仓储行（promptUsageRepo，R15 合并单源）：取值属性，调用时才查登记表。
-    private get promptUsageRepo() {
-        return Services.get('promptUsageRepo');
+    // token 读口仓储行（promptUsageRepository，R15 合并单源）：取值属性，调用时才查登记表。
+    private get promptUsageRepository() {
+        return Container.get('promptUsageRepository');
     }
 
     /**
@@ -247,7 +247,7 @@ export class PreciseUpgrade {
         if (sessionId == null) {
             return;
         }
-        this.promptUsageRepo.cancelSessionCounts(sessionId);
+        this.promptUsageRepository.cancelSessionCounts(sessionId);
     }
 
     /**
@@ -317,7 +317,7 @@ export class PreciseUpgrade {
             if (upgradeBailCheck(request, sessionId, gen)) {
                 return;
             }
-            const precise = await loadWithFlag(this.promptUsageRepo, request.scope, false, () => upgradeBailCheck(request, sessionId, gen));
+            const precise = await loadWithFlag(this.promptUsageRepository, request.scope, false, () => upgradeBailCheck(request, sessionId, gen));
             if (!precise.ok) {
                 // 升级失败保持首帧估算标签（错误通道迁移四期：与旧 catch 同款留痕，
                 // cr-fix-spec-r2 full/I-1——静默失败会让 chip 永停估算档且无从排查）。
@@ -370,24 +370,24 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     // promptUpgrade 取（条目行：PreciseUpgrade 无实例状态、可变状态在模块级槽族，
     // 行缓存换代清空与字段自造行为一致；原「登记行 + 字段自造」双装配路径收成登记行单路径）。
     private get upgrade() {
-        return Services.get('promptUpgrade');
+        return Container.get('promptUpgrade');
     }
 
-    // 依赖全部取值属性：promptUsageRepo/runRepo 走登记行，sessions/providerModels/agentRegistry 走条目，调用时才查登记表。
-    private get promptUsageRepo() {
-        return Services.get('promptUsageRepo');
+    // 依赖全部取值属性：promptUsageRepository/runRepository 走登记行，sessions/providerModels/agentRegistry 走条目，调用时才查登记表。
+    private get promptUsageRepository() {
+        return Container.get('promptUsageRepository');
     }
-    private get runRepo() {
-        return Services.get('runRepo');
+    private get runRepository() {
+        return Container.get('runRepository');
     }
     private get sessions() {
-        return Services.get('sessions');
+        return Container.get('sessions');
     }
     private get providerModels() {
-        return Services.get('providerModels');
+        return Container.get('providerModels');
     }
     private get agentRegistry() {
-        return Services.get('agentRegistry');
+        return Container.get('agentRegistry');
     }
 
     /**
@@ -401,25 +401,25 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
      * {@link ChatPromptTokensService.loadResilient}；本函数留给单测与一次性取数场景。
      */
     async load(scope: SessionPromptScope): Promise<Result<string, AppError>> {
-        return (await loadWithFlag(this.promptUsageRepo, scope, false)).map(frame => frame.label);
+        return (await loadWithFlag(this.promptUsageRepository, scope, false)).map(frame => frame.label);
     }
 
     async loadResilient(scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>> {
         let first: Result<TokenLabelFrame, AppError>;
         const bail = options?.shouldBail;
         try {
-            first = await loadWithFlag(this.promptUsageRepo, scope, true, bail);
+            first = await loadWithFlag(this.promptUsageRepository, scope, true, bail);
             if (!first.ok) {
                 // 首帧已知失败（错误通道迁移四期）：与未知异常同款回落 fallback。
                 upgradeLog.warn('prompt count failed, message fallback', {
                     sessionId: scope.sessionId,
                     error: first.error,
                 });
-                return loadFallback(this.promptUsageRepo, scope);
+                return loadFallback(this.promptUsageRepository, scope);
             }
         } catch (error) {
             upgradeLog.warn('prompt count failed, message fallback', {sessionId: scope.sessionId, error});
-            return loadFallback(this.promptUsageRepo, scope);
+            return loadFallback(this.promptUsageRepository, scope);
         }
         const frame = first.value;
         // 中途弃权（run 已起步）：返回空串哨兵——hook 侧对空串不写 meta（保留
@@ -435,7 +435,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
         // 触发的升级轮曾把 40 条消息会话的前奏从亚秒拖到 11s（期间停止信号无观察点
         // 可兑现，用户连点 15 次无效）。run 在途时跳过升级（chip 保持估算档），run
         // 结束后的刷新（onSettled → transcript 变化）会补上——彼时无竞争。
-        const runInFlight = this.runRepo.isRunActive(sessionId);
+        const runInFlight = this.runRepository.isRunActive(sessionId);
         const onPreciseUpgrade = options?.onPreciseUpgrade;
         if (frame.upgradeWorthy && onPreciseUpgrade != null && !runInFlight) {
             const request: UpgradeRequest = {
@@ -445,7 +445,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
                 // 升级轮中途弃权判 run 在途（不判 hasLabel——那是 hook 的展示层判据，
                 // 升级无论有没有旧标签都不该与发送链竞争），叠加调用方的追加判据
                 // （视图切走：升级不该与退出竞争，见 options.shouldBailPrecise 注释）。
-                shouldBail: () => this.runRepo.isRunActive(scope.sessionId) || options?.shouldBailPrecise?.() === true,
+                shouldBail: () => this.runRepository.isRunActive(scope.sessionId) || options?.shouldBailPrecise?.() === true,
                 round: ++preciseUpgradeRoundCounter.seq,
                 savedModelId: frame.savedModelId ?? '',
             };
@@ -475,7 +475,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     }
 
     // run 在途判定的薄委托（§7.2）：hook 的防抖冻结/弃权判据经这里读核心 run 服务。
-    readonly isAgentRunInFlight: ChatPromptTokenLabel['isAgentRunInFlight'] = sessionId => this.runRepo.isRunActive(sessionId);
+    readonly isAgentRunInFlight: ChatPromptTokenLabel['isAgentRunInFlight'] = sessionId => this.runRepository.isRunActive(sessionId);
 
     // 实时 token 估算的编码提示预热薄委托（§7.3）：转发 StreamTokenEstimator，
     // hint runtime 三成员方法体现取（取值属性懒解析，重建后读到新代条目）。

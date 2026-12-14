@@ -70,10 +70,10 @@ let mockRouteParams: {projectId: string; sessionId: string} = {
     sessionId: 's1',
 };
 
-// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽；
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽；
 // 屏幕读的 chatSessionsApi 槽在 mockLoadChatAgentMeta 声明后填替身。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

@@ -22,8 +22,8 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('fileHistory', {
     list: (...args: unknown[]) => mockList(...args),

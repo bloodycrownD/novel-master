@@ -1,7 +1,7 @@
 /**
  * 文件条目写操作编排服务端口：删除 / 改名 / 新建 / 批量移动（保护路径校验、自交
  * 与祖先拦截、规则迁移、批次末 composer 状态刷新）与 workplace 规则切换。R4 规则
- * 族经 vfsRepo 仓储行（core WorkplaceRuleOps 编排），会话通道经 userVfsTurnManager
+ * 族经 vfsRepository 仓储行（core WorkplaceRuleOps 编排），会话通道经 userVfsTurnManager
  * 行。调用方只传业务参数（workplace 归属用可空根路径），实现不持 runtime（住
  * `impl/vfs-entry.service.ts`）。
  */

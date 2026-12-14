@@ -23,7 +23,7 @@ import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {MobileDb} from '@/lib/infra/db/connection';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import mobilePackage from '../../package.json';
 import {MobileRuntimeFactory} from './create-mobile-runtime';
 
@@ -90,33 +90,33 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         return Result.err(rtResult.error);
     }
     const rt = rtResult.value;
-    // 登记表条目装配（§4.2 步骤 3）：在会话装载之前——此后任何 Services.get(...) / 行体
+    // 登记表条目装配（§4.2 步骤 3）：在会话装载之前——此后任何 Container.get(...) / 行体
     // 的 deps.X 读到的都是本代条目；install 同时清行缓存，上一代构造期绑定的行实例不再复用。
-    Services.install(rt);
+    Container.install(rt);
     // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后实例化 Manager 并挂到
     // runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
-    // 服务依赖（eventBus / runRepo / sessions / projects / messages / runAgentTurn /
+    // 服务依赖（eventBus / runRepository / sessions / projects / messages / runAgentTurn /
     // notifications）与原构造 params 五件（runStateService / tokenEstimatorFactory /
     // yieldQuantum / settledGraceMs / maxSettledUnits）随对象装配拍板②与构造参数整改
-    // 全部改类内取值属性（Services.get 登记行 runStateService / tokenEstimatorFactory /
+    // 全部改类内取值属性（Container.get 登记行 runStateService / tokenEstimatorFactory /
     // streamUnitTuning + CoreServices.get 核心行 agentActivity），构造零参、组装根零注入。
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
         // 构造参数整改：SessionStreamUnitManager 构造函数清空——run 状态持久层 /
         // tokenEstimatorFactory / 三个调优旋钮改经登记行 runStateService /
-        // tokenEstimatorFactory / streamUnitTuning 自取（登记表见 lib/service/registry.ts）。
+        // tokenEstimatorFactory / streamUnitTuning 自取（登记表见 lib/container/index.ts）。
         sessionStreamUnitManager: new SessionStreamUnitManager(),
     });
     // manager 条目补登（§4.2 步骤 5）：install 只灌底层条目，manager 由组装根 register。
-    Services.register('sessionStreamUnitManager', runtime.sessionStreamUnitManager);
+    Container.register('sessionStreamUnitManager', runtime.sessionStreamUnitManager);
     runtimeSlot.current = runtime;
     // scope 取件走登记表（§4.2 步骤 6：install/register 已完成，行 deps 懒解析当前代条目）。
-    const loaded = await Services.get('scope').load();
+    const loaded = await Container.get('scope').load();
     if (!loaded.ok) {
         return Result.err(loaded.error);
     }
     // UI 偏好走登记表行（§4.2 步骤 7）：每代新 store（行缓存被 install 清空，kkv 为
     // 本代连接）；版本纪元比对在 store 方法上单参完成（uiPref fold 后的目标形态）。
-    const ui = Services.get('uiPrefRepo');
+    const ui = Container.get('uiPrefRepository');
     const epoch = await ui.syncAppVersionForRichRender(mobilePackage.version);
     if (!epoch.ok) {
         return Result.err(epoch.error);
@@ -129,8 +129,8 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         await MobileDb.closeMobileConnection();
         return Result.err(new Error('重建 runtime 已取消，请重试'));
     }
-    // 启动清理链走登记行（§4.2 步骤 9）：行实例在类内自取 sessionRepo / uiPref / fileIoRepo，这里只触发。
-    Services.get('startupCleanupManager').run().catch(() => undefined);
+    // 启动清理链走登记行（§4.2 步骤 9）：行实例在类内自取 sessionRepository / uiPref / fileIoRepository，这里只触发。
+    Container.get('startupCleanupManager').run().catch(() => undefined);
     // 代次推进（§4.2 步骤 10）：装配成功才算新一代；订阅表逐个通知（界面本期不订阅，
     // 界面壳重挂走 AppHandle.generation state 通道）。运行时不进句柄（裁决 2）——
     // 上一份 runtime 由本模块 runtimeSlot 自管，界面壳只拿代次与订阅。

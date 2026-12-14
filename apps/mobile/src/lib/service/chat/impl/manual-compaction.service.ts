@@ -8,7 +8,7 @@
  */
 
 import type {Outcome} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ManualCompactionHooks, ManualCompactionService as ManualCompactionServicePort} from '../port/manual-compaction.port';
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：聊天页/详情页两个压缩入口
@@ -16,7 +16,7 @@ import type {ManualCompactionHooks, ManualCompactionService as ManualCompactionS
 export class ManualCompactionService implements ManualCompactionServicePort {
     // 手动压缩编排管理器（登记行 manualCompactionManager，hooks→Outcome 映射单源）：取值属性，run 调用时才查登记表。
     private get manualCompactionManager() {
-        return Services.get('manualCompactionManager');
+        return Container.get('manualCompactionManager');
     }
 
     async run(scope: {readonly projectId: string; readonly sessionId: string}, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {

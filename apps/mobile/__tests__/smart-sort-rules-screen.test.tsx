@@ -25,10 +25,10 @@ const mockSetEnabledBatch = jest.fn();
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
-// 屏幕已切 registry 取件（Services.get('smartSortRule')）：测试按槽给替身（spec §10.1），
+// 屏幕已切 registry 取件（Container.get('smartSortRule')）：测试按槽给替身（spec §10.1），
 // 槽在 beforeEach 里 resetFakeServices 清场后重填，用例之间不串槽。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};

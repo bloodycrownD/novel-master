@@ -1,7 +1,7 @@
 import {TokenFormat} from '@novel-master/core/common';
 import {PRECISE_UPGRADE_START_DELAY_MS} from '@/lib/service/chat/impl/chat-prompt-tokens.service';
 import type {ChatPromptTokenLabel, TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-tokens.port';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {SessionTokenStats} from '@novel-master/core/model/tokenizer';
 // 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
 // instanceof 判定才成立（本套件不再 mock 该类型所在的模块，真身直取）。
@@ -17,9 +17,9 @@ import {TokenCountCancelledError} from '@novel-master/core/driver/nmtp';
 const mockEstimateSession = jest.fn();
 const mockEstimateSessionFallback = jest.fn();
 // 取消指令下发桩（tokenizer-convergence → R15）：服务经核心读口能力槽
-// `promptUsageRepo.cancelSessionCounts` 下发，不再直引驱动桥子路径。
+// `promptUsageRepository.cancelSessionCounts` 下发，不再直引驱动桥子路径。
 const mockCancelSessionNativeCounts = jest.fn();
-// run 在途判据桩（R14 isRunActive）：run 在途抑制经 deps.runRepo 读核心 run 服务。
+// run 在途判据桩（R14 isRunActive）：run 在途抑制经 deps.runRepository 读核心 run 服务。
 const mockIsRunActive = jest.fn();
 
 /** core 读口 Result 形状快捷包装：stats/null 沿 ok.value 到达（null = 弃权，裁决 A）。 */
@@ -69,35 +69,35 @@ async function loadResilientOrThrow(
 }
 
 function stubDeps(overrides?: {
-    /** runRepo.isRunActive 的返回值（run 在途抑制测试用）。 */
+    /** runRepository.isRunActive 的返回值（run 在途抑制测试用）。 */
     runInFlight?: boolean;
 }): void {
     mockIsRunActive.mockReset().mockReturnValue(overrides?.runInFlight ?? false);
     // 对象装配改道（原字面量假 deps 直构两类）：假件逐名登记进登记表，服务实例经 chatPromptTokens / promptUpgrade 行取（类内取值属性调用时现取）。
     // token 读口仓储行（R15 合并单源）：estimateSession / estimateSessionFallback /
     // cancelSessionCounts 三成员即本套件的全部读数驱动缝。
-    Services.register('promptUsageRepo', {
+    Container.register('promptUsageRepository', {
         estimateSession: mockEstimateSession,
         estimateSessionFallback: mockEstimateSessionFallback,
         cancelSessionCounts: mockCancelSessionNativeCounts,
     } as never);
     // core run 服务仓储行（R14）：isRunActive 即 run 在途抑制的判据缝。
-    Services.register('runRepo', {isRunActive: mockIsRunActive} as never);
+    Container.register('runRepository', {isRunActive: mockIsRunActive} as never);
     // primeModelHint 薄委托的三件注入（本套件无预热用例，空壳即可）。
-    Services.register('sessions', {} as never);
-    Services.register('providerModels', {} as never);
-    Services.register('agentRegistry', {} as never);
+    Container.register('sessions', {} as never);
+    Container.register('providerModels', {} as never);
+    Container.register('agentRegistry', {} as never);
 }
 
 /** 用例装配：一对服务实例（断言要摸桩时直接用模块级 mock，登记表里的假件与桩同源）。 */
 function stubServices(overrides?: Parameters<typeof stubDeps>[0]) {
     stubDeps(overrides);
-    return {label: Services.get('chatPromptTokens'), upgrade: Services.get('promptUpgrade')};
+    return {label: Container.get('chatPromptTokens'), upgrade: Container.get('promptUpgrade')};
 }
 
 // 延迟槽与轮次号是模块级单例（spec §4.3）：生命周期钩子经套件级实例读写同一份槽。
 stubDeps();
-const suiteUpgrade = Services.get('promptUpgrade');
+const suiteUpgrade = Container.get('promptUpgrade');
 
 describe('chat-prompt-tokens.service', () => {
     beforeEach(() => {
@@ -589,7 +589,7 @@ describe('chat-prompt-tokens.service', () => {
         }
     });
 
-    it('run 在途抑制：runRepo.isRunActive 为真时跳过精确升级，run 结束后的刷新补上（2026-09-30 停止失灵病灶）', async () => {
+    it('run 在途抑制：runRepository.isRunActive 为真时跳过精确升级，run 结束后的刷新补上（2026-09-30 停止失灵病灶）', async () => {
         mockEstimateSession.mockImplementation(
             (input: {preferEstimate?: boolean}) => {
                 if (input.preferEstimate === true) {

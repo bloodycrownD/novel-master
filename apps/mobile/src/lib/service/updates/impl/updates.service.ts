@@ -11,7 +11,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/ui-pref/app-ui-keys';
 import {AppMeta} from '@/lib/model/updates/app-meta';
 import {CheckForUpdates} from '@/lib/logic/updates/check-for-updates';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {UpdatesService as UpdatesServicePort, UpdateCheckSideEffects, UpdatesAboutState} from '../port/updates.port';
 
 /** 24h snooze window after user taps「今日不再提醒」. */
@@ -20,7 +20,7 @@ const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：更新检查编排经登记行 updates 触达的唯一通道
 export class UpdatesService implements UpdatesServicePort {
     // 依赖构造参数改取值属性：偏好仓储每代经登记表现取，不存字段。
-    private get uiPref() { return Services.get('uiPrefRepo'); }
+    private get uiPref() { return Container.get('uiPrefRepository'); }
 
     /** 本地应用元数据（版本号、GitHub 外链），「关于」页直露取用。 */
     readonly app: typeof AppMeta = AppMeta;

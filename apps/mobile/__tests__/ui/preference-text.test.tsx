@@ -266,12 +266,12 @@ describe('PreferenceTextRow · 立即生效', () => {
 describe('源码约束', () => {
     const dir = join(__dirname, '../../src/ui');
     const files = ['preference-row/PreferenceTextRow.tsx', 'dialog/TextInputDialog.tsx'];
-    it('不写颜色字面量，不碰 Services / lib 业务层', () => {
+    it('不写颜色字面量，不碰 Container / lib 业务层', () => {
         for (const file of files) {
             const source = readFileSync(join(dir, file), 'utf8');
             expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
             expect(source).not.toMatch(/\brgba?\s*\(/);
-            expect(source).not.toMatch(/Services\.get/);
+            expect(source).not.toMatch(/Container\.get/);
             expect(source).not.toMatch(/@\/lib\/(screens|components|hooks|service|manager|repository)\//);
         }
     });

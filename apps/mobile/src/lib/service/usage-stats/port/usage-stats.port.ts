@@ -3,7 +3,7 @@
  * 的手机端窄接口 UsageStatsServiceHandle——界面实际调用过的六口方法并集（实现里逐方法薄
  * 委托，同参转发，返回值与错误通道不变）。界面经注册表拿不到核心服务对象，也调不到窄
  * 接口之外的核心方法（core 的 `listModels` 界面零调用，不进窄接口）。筛选选项要用的
- * providers / savedModelRepo 属于 providers 域，页面经 `Services.get('providers')` 取。
+ * providers / savedModelRepository 属于 providers 域，页面经 `Container.get('providers')` 取。
  * 实现住 `impl/usage-stats.service.ts`（DefaultUsageStatsService）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
@@ -30,7 +30,7 @@ export interface UsageStatsServiceHandle {
     getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>>;
 }
 
-/** 类依赖已随对象装配改为类内取值属性（Services.get('coreUsageStats')，撞名条目 core 前缀）——端口不再声明依赖形状。 */
+/** 类依赖已随对象装配改为类内取值属性（Container.get('coreUsageStats')，撞名条目 core 前缀）——端口不再声明依赖形状。 */
 export interface UsageStatsDomainService {
     readonly service: UsageStatsServiceHandle;
 }

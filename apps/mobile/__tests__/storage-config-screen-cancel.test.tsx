@@ -1,9 +1,9 @@
 /**
  * StorageConfigScreen 长任务取消入口（signal-abort-scope Step 14；R10/R11 后取消
- * 派发随核心维护服务走 maintenanceRepo.cancelBackup 通道）。
+ * 派发随核心维护服务走 maintenanceRepository.cancelBackup 通道）。
  *
  * 断言：备份导出/导入在途出现「取消」行、点击调 `storage.cancelBackup()` 并沿
- * `maintenanceRepo.cancelBackup(BACKUP_RUN_ID)` 派发 backup("local") 的核心取消、
+ * `maintenanceRepository.cancelBackup(BACKUP_RUN_ID)` 派发 backup("local") 的核心取消、
  * 取消终态静默复位且不弹错误 toast；数据清理（VACUUM 不可中断）全程不提供取消入口。
  *
  * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：行组件不
@@ -19,7 +19,7 @@ import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {BACKUP_RUN_ID} from '@/lib/manager/db-backup.manager';
 import {DefaultStorageService} from '@/lib/service/storage/impl/storage.service';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {StorageConfigScreen} from '@/screens/storage/StorageConfigScreen';
@@ -55,14 +55,14 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 // 屏幕已切登记表具名取件：registry mock 接 fake-services 槽（spec §10.1），用例内逐槽填替身。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-// 库文件体积采样与 core 维护链的触点都在 deps 假件上（维护事务链经 maintenanceRepo 仓储行，
+// 库文件体积采样与 core 维护链的触点都在 deps 假件上（维护事务链经 maintenanceRepository 仓储行，
 // 取消派发 cancelBackup 同通道；备份成员 = deps 注入的 dbBackup 行假实例）。
 const fakeBackup = {exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()};
-const maintenanceRepo = {storageStats: async () => ({reclaimableBytes: 1024}), runMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args), cancelBackup: (...args: unknown[]) => mockCancelBackup(...args)};
+const maintenanceRepository = {storageStats: async () => ({reclaimableBytes: 1024}), runMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args), cancelBackup: (...args: unknown[]) => mockCancelBackup(...args)};
 
 jest.mock('@/lib/infra/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
 
@@ -93,12 +93,12 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockAppConfirm.mockResolvedValue(null);
     // 屏幕消费的槽按名填替身（对象装配后服务无构造参数，依赖拆槽）：storage 装真实
-    // 存储服务（备份成员 = dbBackupManager 行假实例，取消沿 maintenanceRepo 通道派发），
-    // conn / fileIoRepo / documentIoRepo 给字面量假件保住取值属性取件链。
+    // 存储服务（备份成员 = dbBackupManager 行假实例，取消沿 maintenanceRepository 通道派发），
+    // conn / fileIoRepository / documentIoRepository 给字面量假件保住取值属性取件链。
     fakeServices('conn', {});
-    fakeServices('maintenanceRepo', maintenanceRepo);
-    fakeServices('fileIoRepo', {blobFs: () => ({stat: async () => ({size: '2048'})})});
-    fakeServices('documentIoRepo', {});
+    fakeServices('maintenanceRepository', maintenanceRepository);
+    fakeServices('fileIoRepository', {blobFs: () => ({stat: async () => ({size: '2048'})})});
+    fakeServices('documentIoRepository', {});
     fakeServices('dbBackupManager', fakeBackup);
     fakeServices('storage', new DefaultStorageService());
     // agentActivity 窄口（service-set.port 的 isActive/subscribe）：agent 不活跃替身，
@@ -141,7 +141,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
                     rejectExport = reject;
                 }),
         );
-        const spyCancelBackup = jest.spyOn(Services.get('storage'), 'cancelBackup');
+        const spyCancelBackup = jest.spyOn(Container.get('storage'), 'cancelBackup');
 
         const renderer = renderScreen();
         // 备份未在途：没有取消行。

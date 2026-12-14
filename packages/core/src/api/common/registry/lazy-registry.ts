@@ -1,7 +1,7 @@
 /**
- * 懒登记表引擎（spec di §总体方案「引擎」）：从手机端登记表（apps/mobile/src/lib/service/registry.ts
+ * 懒登记表引擎（spec di §总体方案「引擎」）：从手机端登记表（apps/mobile/src/lib/container/index.ts
  * 的条目表、行缓存、构造防重入、取件器、测试钩子段）抽出的通用件，不含任何端业务；
- * 核心包 CoreServices 与手机端 Services 各持一个实例、各持一张行表（行表不合并），
+ * 核心包 CoreServices 与手机端 Container 各持一个实例、各持一张行表（行表不合并），
  * 准入条件即本文件不知道任何具体业务。语义与手机端现状逐条相同：一行一个对象，
  * get 时才造、造过缓存；条目先于行缓存（值为 undefined 的条目读法视同未装）；
  * 行缓存只在 install 时清（构造期绑定行攥本代快照的换代通道）——例外是常驻行（构造
@@ -55,7 +55,7 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
         this.stickyKeys = new Set<PropertyKey>(stickyKeys);
     }
 
-    // nm-style: keep-public — 方案 §总体方案「引擎」点名的类签名：组装根唯一写入口（两端消费，手机端 Services.install 委托于此；并行改造中生产引用尚未接线）
+    // nm-style: keep-public — 方案 §总体方案「引擎」点名的类签名：组装根唯一写入口（两端消费，手机端 Container.install 委托于此；并行改造中生产引用尚未接线）
     /** 组装根启动与重建时调用：条目整体替换 + 清非常驻行缓存（常驻行缓存保留；值为 undefined 的条目读法视同未装）。 */
     install(entries: Partial<TSet>): void {
         this.entries.clear();

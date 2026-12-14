@@ -38,13 +38,13 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-// 更新检查已切 registry 取件（Services.get('updates')）：测试按槽给替身（spec §10.1），
+// 更新检查已切 registry 取件（Container.get('updates')）：测试按槽给替身（spec §10.1），
 // 槽里装真实服务，偏好 store 与网络检查是上面的 mock。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 // 对象装配后 UpdatesService 无构造参数：uiPref 槽给 mock store（类内取值属性现取）。
-fakeServices('uiPrefRepo', mockStore);
+fakeServices('uiPrefRepository', mockStore);
 fakeServices('updates', new UpdatesService());
 
 // 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。

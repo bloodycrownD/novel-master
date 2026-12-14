@@ -1,5 +1,5 @@
 /**
- * 云同步服务端口：配置读写与连接测试经 `cloudSyncRepo` 仓储行转调核心服务；
+ * 云同步服务端口：配置读写与连接测试经 `cloudSyncRepository` 仓储行转调核心服务；
  * pull / push 由 `CloudSyncFlowManager`（登记行 cloudSyncFlowManager）组装平台 IO 端口后一行转调核心 syncNow；
  * progressUi 是纯函数映射对象（住 `@/lib/logic/cloud-sync/cloud-sync-progress-ui`）。
  * pull / push 的调用方契约住 `@/lib/model/cloud-sync/cloud-sync-transfer`。

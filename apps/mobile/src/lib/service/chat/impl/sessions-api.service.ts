@@ -1,9 +1,9 @@
 /**
  * 会话侧 namespace 直引面的实现（SessionsApi 类，登记行 chatSessionsApi）：
- * 屏幕经登记表取件 `Services.get('chatSessionsApi')`，不直接持有 runtime。
+ * 屏幕经登记表取件 `Container.get('chatSessionsApi')`，不直接持有 runtime。
  * 方法行为、返回值与错误通道逐字不变；端口见 `../port/sessions-api.port.ts`。
  */
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {ChatAgentMeta} from '../../../logic/chat/chat-agent-meta';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
@@ -13,19 +13,19 @@ import type {SessionsApi as SessionsApiPort} from '../port/sessions-api.port';
 export class SessionsApi implements SessionsApiPort {
     // 依赖全部取值属性（sessions/state/agentRegistry/coreProviders/providerModels 条目）：调用时才查登记表。
     private get sessions() {
-        return Services.get('sessions');
+        return Container.get('sessions');
     }
     private get state() {
-        return Services.get('state');
+        return Container.get('state');
     }
     private get agentRegistry() {
-        return Services.get('agentRegistry');
+        return Container.get('agentRegistry');
     }
     private get coreProviders() {
-        return Services.get('coreProviders');
+        return Container.get('coreProviders');
     }
     private get providerModels() {
-        return Services.get('providerModels');
+        return Container.get('providerModels');
     }
 
     readonly get: SessionsApiPort['get'] = id => this.sessions.get(id);

@@ -24,7 +24,7 @@ export const ComposerSendState = {
 
     /**
    * 由末条可见消息推导 Composer 发送规则。`isPlainUserText` 经形参注入
-   * （chat 服务行同名成员，调用方经 `Services.get('chat')` 直传）——
+   * （chat 服务行同名成员，调用方经 `Container.get('chat')` 直传）——
    * message-blocks 同款纪律：lib/logic 不 import service（T-U1）。
    */
     // nm-style: keep-public — 三分支发送态语义的推导单元（composer-send-state.test.ts 专测面锁定：末条 role / 纯文本判定 / 空列表三分支），内联进 ChatTabProvider 的 useMemo 会把域推导散进组件层、专测面失主。

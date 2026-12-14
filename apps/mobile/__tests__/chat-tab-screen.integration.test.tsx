@@ -196,8 +196,8 @@ function buildHarnessManager(): SessionStreamUnitManager {
     // 可选的持久层/估算器），harness 逐槽给替身；eventBus 等成员仍在 beforeEach
     // 每用例重建，槽值随重建取现值。
     fakeServices('eventBus', mockRuntime.eventBus);
-    // runRepo 假件（R14 run 单元服务收核心）：受理门禁放行、写通/中止成员记录器。
-    fakeServices('runRepo', {
+    // runRepository 假件（R14 run 单元服务收核心）：受理门禁放行、写通/中止成员记录器。
+    fakeServices('runRepository', {
         canAcceptRun: jest.fn(() => true),
         acceptRun: jest.fn(),
         isRunActive: jest.fn(() => false),
@@ -391,14 +391,14 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
 // 树内取用（ChatTabProvider / ChatTabScreen / chat hooks）按槽承接。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
+// 树内批注草稿改经登记表取件（Container.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
 fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
@@ -411,11 +411,11 @@ fakeServices('chatProjects', {
     deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
 // chatSessions 槽：真服务 class 零参构造（依赖改类内取值属性后经登记表现取），
-// sessionRepo 槽给 mockRuntime.sessions 同一批 jest 桩桥接的 repo 形态（chatSessions
-// 行改造后 list/remove 走 sessionRepo，删除守卫/判活/订阅/遗忘口走 manager 行，
+// sessionRepository 槽给 mockRuntime.sessions 同一批 jest 桩桥接的 repo 形态（chatSessions
+// 行改造后 list/remove 走 sessionRepository，删除守卫/判活/订阅/遗忘口走 manager 行，
 // 草稿清场走 sessions 窄口、保活清场走 notifications）——断言面保持打在原
 // mockRuntime.sessions jest 桩上，语义不变；转发箭头延迟解引用。
-fakeServices('sessionRepo', {
+fakeServices('sessionRepository', {
     listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
     create: (projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}) => mockRuntime.sessions.create(projectId, options),
     rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
@@ -426,14 +426,14 @@ fakeServices('sessionRepo', {
 fakeServices('sessions', mockRuntime.sessions);
 fakeServices('notifications', {stopKeepAliveService: jest.fn(async () => undefined)});
 fakeServices('chatSessions', new SessionsService());
-// chat 槽：真链路替身（chat 服务行 → chatRepo → core ChatParts 纯包装）——partition /
+// chat 槽：真链路替身（chat 服务行 → chatRepository → core ChatParts 纯包装）——partition /
 // isPlainUserText / toolCardPath / detectQuery 等纯逻辑成员按真实现走（依赖改类内
-// 取值属性后两行体零参构造，chatRepo 槽给真仓储）。
-fakeServices('chatRepo', new ChatRepository());
+// 取值属性后两行体零参构造，chatRepository 槽给真仓储）。
+fakeServices('chatRepository', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
-// annotateDraft 槽：真链路实例（壳 class 零参构造，annotateDraftRepo 槽给核心常驻行，
+// annotateDraft 槽：真链路实例（壳 class 零参构造，annotateDraftRepository 槽给核心常驻行，
 // 状态真源 annotateDraft 行不变）。
-fakeServices('annotateDraftRepo', CoreServices.get('annotateDraft'));
+fakeServices('annotateDraftRepository', CoreServices.get('annotateDraft'));
 fakeServices('annotateDraft', new AnnotateDraftService());
 // chatMessages 槽：streamUnits 延迟解引用 harness manager（beforeEach 每用例重建），
 // Provider 挂载期的连接口与压缩/分叉三口给薄假件（本套件不驱动这些路径）。

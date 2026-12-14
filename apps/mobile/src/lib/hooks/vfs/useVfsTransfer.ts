@@ -16,7 +16,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {VfsImportCopy} from '@/lib/logic/vfs/vfs-import-copy';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ExportBytesParams} from '@/lib/service/vfs';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
 
@@ -106,7 +106,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     /** 确认后的写入主体：同一份字节 confirmed:true 写入 → 刷新 + toast；失败 toast、end() 收尾。 */
     const applyConfirmedImport = useCallback(async (format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string) => {
         try {
-            const applied = await Services.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
+            const applied = await Container.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
             if (!applied.ok) {
                 showImportFailed(applied.error);
                 return;
@@ -142,7 +142,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {
         try {
-            const picked = await Services.get('vfsApi').pickImportBytes(format);
+            const picked = await Container.get('vfsApi').pickImportBytes(format);
             if (!picked.ok) {
                 showImportFailed(picked.error);
                 end();
@@ -154,7 +154,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 return;
             }
             const {bytes, fileName} = picked.value;
-            const first = await Services.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});
+            const first = await Container.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});
             if (!first.ok) {
                 showImportFailed(first.error);
                 end();
@@ -194,7 +194,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             return;
         }
         const params: ExportBytesParams = batchPaths != null && batchPaths.length > 0 ? {format: kind, path: targetPath, paths: batchPaths} : {format: kind, path: targetPath};
-        Services.get('vfsApi').exportBytes(params)
+        Container.get('vfsApi').exportBytes(params)
             .then(result => {
                 if (!result.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error), {kind: 'error'});

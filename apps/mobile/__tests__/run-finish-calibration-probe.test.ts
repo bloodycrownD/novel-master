@@ -18,7 +18,7 @@ import {
     SessionStreamUnitManager,
 } from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 // R14：受理门禁/在途判定的真源收核心——dist 直构真 SessionRunUnitManager + 真 agent
 // abort registry（与生产装配同源，session-stream-unit-persist.test 同款 harness）。
@@ -182,7 +182,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         const sharedAbortRegistry = new CoreAbortRegistry();
         const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
         const coreRunUnit = new SessionRunUnitManager({store: {async upsert() {return;}, async listByStatuses() {return [];}}, agentAbortRegistry});
-        const runRepo = {
+        const runRepository = {
             isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
             abortRun: async (sessionId: string) => {
                 agentAbortRegistry.abort(sessionId);
@@ -216,18 +216,18 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
             () => new Promise<void>(() => undefined), // 挂起：终态只由校准兜底驱动
         );
         // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
-        // 逐名 Services.register 盖同名（构造 params 无必填项）。
-        Services.register('eventBus', eventBus);
-        Services.register('runRepo', runRepo);
-        Services.register('sessions', sessions);
-        Services.register('projects', projects);
-        Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+        // 逐名 Container.register 盖同名（构造 params 无必填项）。
+        Container.register('eventBus', eventBus);
+        Container.register('runRepository', runRepository);
+        Container.register('sessions', sessions);
+        Container.register('projects', projects);
+        Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
         // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，
         // 挂起实现保持「终态只由校准兜底驱动」的现场。
-        Services.register('agentRunManager', {run: runAgentTurn} as never);
-        Services.register('messages', {listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
-        Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-        Services.register('tokenEstimatorFactory', {createForSession: () => null});
+        Container.register('agentRunManager', {run: runAgentTurn} as never);
+        Container.register('messages', {listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
+        Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+        Container.register('tokenEstimatorFactory', {createForSession: () => null});
         const manager = new SessionStreamUnitManager();
         manager.markHydrated();
         liveManagers.push(manager);

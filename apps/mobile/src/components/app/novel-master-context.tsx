@@ -4,13 +4,13 @@
  * bootstrap 文件），本组件只留 React 状态机——boot 状态、重建等待者、失败终屏、
  * ready 后的桥注入与 scope 指针操作。界面壳不持有运行时（service-composition §7.3，
  * 裁决 2）：重挂与 effect 重跑由 AppHandle.generation 代次驱动，服务取件一律走
- * 登记表 `Services.get`。
+ * 登记表 `Container.get`。
  *
  * @module components/app/novel-master-context
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {RebootWaiter, type RebootWaiterSlot} from '@/lib/logic/app/reboot-waiter';
 import {AppLog} from '@/lib/utils/app-log';
 import {AppToast} from '@/lib/app-toast';
@@ -198,7 +198,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         if (generation === 0) {
             return;
         }
-        const loaded = await Services.get('scope').load();
+        const loaded = await Container.get('scope').load();
         // 失败保持现有 scope（错误通道迁移四期：旧通道为无 catch 的 rejection，
         // 同为静默不更新）。
         if (!loaded.ok) {
@@ -216,10 +216,10 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         }
         // 守卫挡在取件之前：装配完成前取 manager 会在成员解析时抛——get() 构造
         // 懒行不抛，抛点在 streamUnits() 读 deps.sessionStreamUnitManager 那刻。
-        const manager = Services.get('chatMessages').streamUnits();
+        const manager = Container.get('chatMessages').streamUnits();
         manager.setUiBridge({onError: message => AppToast.show(message, 'error')});
         // 消息通知总开关：完成通知与常驻保活一体启停。
-        manager.setPrefBridge({isNotificationEnabled: Services.get('chatConfig').notifications.read});
+        manager.setPrefBridge({isNotificationEnabled: Container.get('chatConfig').notifications.read});
         manager.setScopeBridge({
             getCurrentSessionId: () => scopeRef.current.sessionId ?? null,
             setCurrentSession: async sessionId => {
@@ -232,31 +232,31 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
                 // 静默保持原 scope，用户落到对话页的原当前会话，可接受的退化）。
                 // 会话读走登记表 chatSessionsApi 行（deps 懒解析当前代条目），
                 // 组件不直触核心包 SessionService（mobile-boundary 红线 2）。
-                const alive = await Services.get('chatSessionsApi').listByProject(projectId);
+                const alive = await Container.get('chatSessionsApi').listByProject(projectId);
                 if (!alive.ok) {
                     await refreshScope();
                     return;
                 }
-                const target = Services.get('scope').resolveTapTarget(sessionId, new Set(alive.value.map(session => session.id)));
+                const target = Container.get('scope').resolveTapTarget(sessionId, new Set(alive.value.map(session => session.id)));
                 if (target == null) {
                     await refreshScope();
                     return;
                 }
                 // 目标有效：持久化 + 直接 setScope 更新 React state
                 // （不在 React 外裸调模块级 scope 服务——它只写持久层不更新 React scope）。
-                const next = await Services.get('scope').setMobileSession(projectId, target);
+                const next = await Container.get('scope').setMobileSession(projectId, target);
                 setScope(next);
             },
         });
         // 常驻保活启动挂点：桥装配完成后按开关拉起常驻前台服务通知
         // （fire-and-forget；retry 重建后本 effect 重跑，dispose 全停
         // → 重新拉起的秒级闪断 PRD 已接受）。
-        void Services.get('chatConfig').notifications.read().then(async enabled => {
+        void Container.get('chatConfig').notifications.read().then(async enabled => {
             if (!enabled) {
                 return;
             }
             try {
-                await Services.get('notifications').setResidentEnabled(true);
+                await Container.get('notifications').setResidentEnabled(true);
             } catch (err) {
                 keepaliveLog.error('resident boot failed', {error: err});
             }
@@ -272,7 +272,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         }
         // 登记表在 boot effect 里先于 setStatus('ready') install/register，本 effect
         // 随代次落定的那次提交才跑（mcp 行 deps.coreMcp 懒取当前代连接）。
-        return Services.get('mcp').oauth.listen();
+        return Container.get('mcp').oauth.listen();
     }, [generation]);
 
     // 实时 token 估算的编码提示预热（stream-metrics-native ②）：会话切换时经
@@ -283,7 +283,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         if (generation === 0 || scope.sessionId == null) {
             return;
         }
-        Services.get('chatPromptTokens').primeModelHint(scope.sessionId);
+        Container.get('chatPromptTokens').primeModelHint(scope.sessionId);
     }, [generation, scope.sessionId]);
 
     const setCurrentProject = useCallback(
@@ -291,7 +291,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             if (generation === 0) {
                 return;
             }
-            const next = await Services.get('scope').setMobileProject(projectId);
+            const next = await Container.get('scope').setMobileProject(projectId);
             // 失败保持现有 scope（错误通道迁移四期：旧通道为无 catch 的 rejection，
             // 同为静默不更新）。
             if (!next.ok) {
@@ -308,7 +308,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             if (generation === 0 || scope.projectId == null) {
                 return;
             }
-            const next = await Services.get('scope').setMobileSession(scope.projectId, sessionId);
+            const next = await Container.get('scope').setMobileSession(scope.projectId, sessionId);
             setScope(next);
         },
         [generation, scope.projectId],
@@ -316,7 +316,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
 
     // 运行时不进 context value（service-composition §7.3，裁决 2）：界面壳不持有
     // runtime，重挂与 effect 重跑由 generation 代次驱动；装配期服务取件走登记表
-    // Services.get，上一份 runtime 由 bootstrap 模块级自管。
+    // Container.get，上一份 runtime 由 bootstrap 模块级自管。
     const value = useMemo<NovelMasterContextValue>(
         () => ({
             status,

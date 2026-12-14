@@ -4,16 +4,16 @@
  * 方法面与随迁类型见 `../port/providers.port.ts`。
  */
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ProvidersService as ProvidersServicePort} from '../port/providers.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+类形态）；内联会把窄口装配搬进宿主 hook。
 export class ProvidersService implements ProvidersServicePort {
     // 依赖构造参数改取值属性：撞公开窄口成员名的三个按 core 前缀消歧（skills.service 同款），get() 参数仍为登记表条目名。
-    private get coreProviders() { return Services.get('coreProviders'); }
-    private get coreProviderModels() { return Services.get('providerModels'); }
-    private get coreState() { return Services.get('state'); }
-    private get coreSessions() { return Services.get('sessions'); }
+    private get coreProviders() { return Container.get('coreProviders'); }
+    private get coreProviderModels() { return Container.get('providerModels'); }
+    private get coreState() { return Container.get('state'); }
+    private get coreSessions() { return Container.get('sessions'); }
 
     readonly providers: ProvidersServicePort['providers'] = {
         list: () => this.coreProviders.list(),
@@ -60,7 +60,7 @@ export class ProvidersService implements ProvidersServicePort {
         resetCurrentModelId: () => this.coreState.resetCurrentModelId(),
     };
 
-    readonly savedModelRepo: ProvidersServicePort['savedModelRepo'] = {
+    readonly savedModelRepository: ProvidersServicePort['savedModelRepository'] = {
         // 仓储已收回核心（spec §253）：按服务商列全量行改走 providerModels.savedList（底账 3.13 比对同语义）。
         // nm-style: keep-public — 窄口薄委托 + 语义改名转接（listByProvider → savedList，底账 3.13 比对同语义），不是可删包装。
         listByProvider: providerId => this.coreProviderModels.savedList(providerId),

@@ -2,7 +2,7 @@
  * 批注草稿服务的手机端实现：core 进程内有状态单例（红线 R7：进程级单例语义
  * 不变，跨 runtime 换代保留、bySession/listeners 唯一）的薄委托壳。状态真源
  * 全在 core 单例，本类实例无状态——单例语义由 core 单例承载；核心能力经
- * annotateDraftRepo 仓储行取件（spec §3.2 #1），不再直引 core 单例值。界面与
+ * annotateDraftRepository 仓储行取件（spec §3.2 #1），不再直引 core 单例值。界面与
  * hooks 只调这里的方法，不直接 import 核心包的有状态单例（mobile-boundary
  * §3.4 #2）；方法面 = 现有消费点的实际调用并集
  * （FileMarkdownPreview：list/subscribe/add/remove/update，
@@ -11,24 +11,24 @@
  * 行为、返回值与通知时机逐字不变。
  * 端口见 `../port/annotate-draft.port.ts`。
  */
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {AnnotateDraftService as AnnotateDraftServicePort} from '../port/annotate-draft.port';
 
 // 各成员都是单行同参委托（nm-style PASS_THROUGH 形态）：它们是 core 有状态单例对
 // 界面/hooks 封口后的唯一通道（跨层唯一入口，nm-code-style §4.1 允许保留）。
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1），不按单行转手删除
 export class AnnotateDraftService implements AnnotateDraftServicePort {
-    // core 有状态单例的仓储通道（登记行 annotateDraftRepo，状态真源；本类实例无状态，红线 R7 单例语义不变）：取值属性，调用时才查登记表。
-    private get annotateDraftRepo() {
-        return Services.get('annotateDraftRepo');
+    // core 有状态单例的仓储通道（登记行 annotateDraftRepository，状态真源；本类实例无状态，红线 R7 单例语义不变）：取值属性，调用时才查登记表。
+    private get annotateDraftRepository() {
+        return Container.get('annotateDraftRepository');
     }
 
-    readonly list: AnnotateDraftServicePort['list'] = sessionId => this.annotateDraftRepo.list(sessionId);
-    readonly subscribe: AnnotateDraftServicePort['subscribe'] = listener => this.annotateDraftRepo.subscribe(listener);
-    readonly has: AnnotateDraftServicePort['has'] = sessionId => this.annotateDraftRepo.has(sessionId);
-    readonly union: AnnotateDraftServicePort['union'] = (projected, sessionId) => this.annotateDraftRepo.union(projected, sessionId);
-    readonly add: AnnotateDraftServicePort['add'] = (sessionId, draft) => this.annotateDraftRepo.add(sessionId, draft);
-    readonly update: AnnotateDraftServicePort['update'] = (sessionId, id, patch) => this.annotateDraftRepo.update(sessionId, id, patch);
-    readonly remove: AnnotateDraftServicePort['remove'] = (sessionId, id) => this.annotateDraftRepo.remove(sessionId, id);
-    readonly clear: AnnotateDraftServicePort['clear'] = sessionId => this.annotateDraftRepo.clear(sessionId);
+    readonly list: AnnotateDraftServicePort['list'] = sessionId => this.annotateDraftRepository.list(sessionId);
+    readonly subscribe: AnnotateDraftServicePort['subscribe'] = listener => this.annotateDraftRepository.subscribe(listener);
+    readonly has: AnnotateDraftServicePort['has'] = sessionId => this.annotateDraftRepository.has(sessionId);
+    readonly union: AnnotateDraftServicePort['union'] = (projected, sessionId) => this.annotateDraftRepository.union(projected, sessionId);
+    readonly add: AnnotateDraftServicePort['add'] = (sessionId, draft) => this.annotateDraftRepository.add(sessionId, draft);
+    readonly update: AnnotateDraftServicePort['update'] = (sessionId, id, patch) => this.annotateDraftRepository.update(sessionId, id, patch);
+    readonly remove: AnnotateDraftServicePort['remove'] = (sessionId, id) => this.annotateDraftRepository.remove(sessionId, id);
+    readonly clear: AnnotateDraftServicePort['clear'] = sessionId => this.annotateDraftRepository.clear(sessionId);
 }

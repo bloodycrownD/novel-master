@@ -21,13 +21,13 @@ const log = AppLog.create('agents.run');
 
 export class AgentRunManager {
     // core turn 服务（核心行 agentTurn）：取值属性，run 调用时才查登记表。
-    private get agentTurn(): AgentTurnService {
+    private get AgentTurnCoreService(): AgentTurnService {
         return CoreServices.get('agentTurn');
     }
 
     /** Appends a user message and runs the agent loop (streaming via event bus). */
     async run(scope: AgentRunScope, userContent: string, options?: AgentRunOptions) {
-        return this.agentTurn.run(scope, userContent, {
+        return this.AgentTurnCoreService.run(scope, userContent, {
             ...options,
             // nm-style: keep-public — run 失败日志增强策略（__DEV__ 门 + 错误形状归一）是本管理器唯一的存在意义，定义点即唯一接线点（core agentTurn 按回调契约触发），内联无处可去。
             onRunFailed: ctx => {

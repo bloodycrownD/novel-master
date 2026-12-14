@@ -71,9 +71,9 @@ const mockRuntime = {
     providerModels: {modelPickerRows: mockModelPickerRows, setDefaultModel: mockSetDefaultModel},
 };
 
-// 弹层已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+// 弹层已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 // 槽值固定引用（模块级一次），避免 reload 的 useCallback 重建导致 effect 无限重跑。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', mockRuntime);
 
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';

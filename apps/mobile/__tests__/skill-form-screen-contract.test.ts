@@ -32,7 +32,7 @@ describe('SkillFormScreen ZIP 导入源码契约（CR D-1，R2 后形态）', ()
     it('D-1：导入提交经 skills 服务行 importSkillZip（保留名门随编排住核心），不得绕过直打落盘 / 保留名门', () => {
         // 顺序保证（查重 → 预检 → 保留名门 → 落盘）住核心 importSkillZip 编排内
         // （核心 port 契约），屏幕侧锁唯一提交入口与无绕过。
-        expect(src).toContain("Services.get('skills').service().importSkillZip(");
+        expect(src).toContain("Container.get('skills').service().importSkillZip(");
         expect(src).not.toContain('vfsIo.import(');
         expect(src).not.toContain('assertSkillNameNotReservedForCreate(');
     });
@@ -48,15 +48,15 @@ describe('SkillFormScreen ZIP 导入源码契约（CR D-1，R2 后形态）', ()
         // readSkillFile / expectedVersion 残留。
         expect(src).not.toContain('readSkillFile(');
         expect(src).not.toContain('expectedVersion');
-        // 页面不直接碰 runtime：技能调用一律经 Services.get().skills
+        // 页面不直接碰 runtime：技能调用一律经 Container.get().skills
         expect(src).not.toMatch(/\bruntime\./);
     });
 });
 
 describe('SkillFormScreen 经服务行消费 core 单源与名称生成', () => {
     it('提交经 skills 服务行调 importSkillZip / createSkillDoc（R2），无私有实现', () => {
-        expect(src).toContain("Services.get('skills').service().importSkillZip(");
-        expect(src).toContain("Services.get('skills').service().createSkillDoc(");
+        expect(src).toContain("Container.get('skills').service().importSkillZip(");
+        expect(src).toContain("Container.get('skills').service().createSkillDoc(");
         // 私有实现不存在：不得出现旧签名的函数定义
         expect(src).not.toMatch(/function withFrontMatterValues\(/);
     });
@@ -77,7 +77,7 @@ describe('SkillFormScreen 经服务行消费 core 单源与名称生成', () => 
     it('edit 改名就地提交：updateSkillInfo 的 newName（核心层目录迁移单源），提交前解包 Result', () => {
         expect(src).toMatch(/\{newName: next\}/);
         // 登记表时代：空参 get 改具名取件（守卫规则十一②），字面量同步。
-        const commitIdx = src.indexOf("const r = await Services.get('skills').service().updateSkillInfo(");
+        const commitIdx = src.indexOf("const r = await Container.get('skills').service().updateSkillInfo(");
         const okIdx = src.indexOf('if (!r.ok)');
         expect(commitIdx).toBeGreaterThanOrEqual(0);
         expect(okIdx).toBeGreaterThan(commitIdx);

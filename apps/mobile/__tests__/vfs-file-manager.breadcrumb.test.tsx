@@ -6,9 +6,9 @@ import {fakeServices} from '../test-utils/fake-services';
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 
-// 树内 hook 已切 registry 取件（spec §10.1）：Services.get 接 fake-services 槽，读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内 hook 已切 registry 取件（spec §10.1）：Container.get 接 fake-services 槽，读未填槽即抛。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const mockShowToast = jest.fn();
@@ -103,10 +103,10 @@ const fakeVfs = {
 // vfsApi / vfsList 槽用零参真实例（对象装配拍板②：依赖改类内取值属性现取），
 // 行 deps 改逐槽登记：vfs 槽给同一 fakeVfs（label 累积与行映射走真 vfsList 服务，
 // 断言仍落 fakeVfs.list 的调用记录上，Host 的 vfs prop 与槽引用同一假件）；
-// workplace 工厂本用例不触（Host 不传 workplace）；vfsApi 的 vfsRepo / vfsIoRepo
+// workplace 工厂本用例不触（Host 不传 workplace）；vfsApi 的 vfsRepository / vfsIoRepository
 // 槽给字面量假件（本用例只触 refreshRuleSnapshot）。
-fakeServices('vfsRepo', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
-fakeServices('vfsIoRepo', {} as never);
+fakeServices('vfsRepository', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
+fakeServices('vfsIoRepository', {} as never);
 // vfs / workplace 条目是工厂方法（runtime.vfs(): VfsPort）：vfs 槽给返回同一
 // fakeVfs 的工厂（Host 的 vfs prop 与槽产物同引用），workplace 工厂本用例不触
 // （Host 不传 workplace，workplaceRootPath 恒 undefined）。

@@ -31,10 +31,10 @@ import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/ap
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-// ThemeProvider 已切 registry 取件（Services.get('appearance')）：测试按槽给替身
+// ThemeProvider 已切 registry 取件（Container.get('appearance')）：测试按槽给替身
 // （spec §10.1），读未填槽即抛，装配顺序错了当场红。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 type SystemScheme = 'light' | 'dark' | null;
@@ -84,9 +84,9 @@ async function mountLoaded() {
 beforeEach(() => {
     resetFakeServices();
     // 依赖登记槽（对象装配后服务/仓储无构造参数）：uiPref 给 mock 槽、appearancePref 给真仓储
-    // （类内经 Services.get('uiPrefRepo') 读上面的 mock 槽）、appearance 给无参真服务——链路与生产一致。
-    fakeServices('uiPrefRepo', mockAppUi as unknown as UiPrefStore);
-    fakeServices('appearancePrefRepo', new AppearancePrefRepository());
+    // （类内经 Container.get('uiPrefRepository') 读上面的 mock 槽）、appearance 给无参真服务——链路与生产一致。
+    fakeServices('uiPrefRepository', mockAppUi as unknown as UiPrefStore);
+    fakeServices('appearancePrefRepository', new AppearancePrefRepository());
     fakeServices('appearance', new AppearanceService());
     jest.clearAllMocks();
     store.clear();

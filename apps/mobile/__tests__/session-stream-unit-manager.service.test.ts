@@ -28,9 +28,9 @@ import notifee, {onForegroundEventUnsubscribe} from '@notifee/react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import {fakeServices} from '../test-utils/fake-services';
 
-// 树内实现已切登记表取件：Services.get 接 fake-services 槽（spec §10.1），harness 逐用例重灌。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内实现已切登记表取件：Container.get 接 fake-services 槽（spec §10.1），harness 逐用例重灌。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 /** 与实现同值的默认宽限销毁时长（单元模块私有的 30s 默认值）。 */
@@ -49,8 +49,8 @@ const liveManagers: SessionStreamUnitManager[] = [];
 
 function createHarness(options?: {readonly skipHydrate?: boolean}) {
     const eventBus = new SimpleEventBus();
-    // R14：在途判定/受理/中止/写通/收尾收口核心——mock core run 单元服务（runRepo）。
-    const runRepo = {
+    // R14：在途判定/受理/中止/写通/收尾收口核心——mock core run 单元服务（runRepository）。
+    const runRepository = {
         isRunActive: jest.fn((_sessionId: string) => false),
         canAcceptRun: jest.fn((_sessionId: string) => true),
         abortRun: jest.fn(async (_sessionId: string) => ({ok: true as const, value: undefined})),
@@ -89,7 +89,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     // 服务依赖拆槽（对象装配拍板②）：yieldQuantum 是数据参数留构造；notifications 给真
     // 实例（状态住模块 holder，进程级语义与旧行为一致）。
     fakeServices('eventBus', eventBus);
-    fakeServices('runRepo', runRepo);
+    fakeServices('runRepository', runRepository);
     fakeServices('sessions', sessions);
     fakeServices('projects', projects);
     fakeServices('messages', messages);
@@ -104,7 +104,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     if (options?.skipHydrate !== true) {
         manager.markHydrated();
     }
-    return {eventBus, runRepo, sessions, projects, runAgentTurn, manager};
+    return {eventBus, runRepository, sessions, projects, runAgentTurn, manager};
 }
 
 function publishStarted(
@@ -268,7 +268,7 @@ describe('SessionStreamUnitManager', () => {
         // r3-run-1 起 core 在返回前还会补发一条 FINISHED(runId:'')；本用例钉的是
         // 「事件也没来」的更窄形态（.then 兜底必须真能收口）。
         //
-        // r3-test-1 ②：在途判定不再按恒 false 的假模型——runRepo.isRunActive 按
+        // r3-test-1 ②：在途判定不再按恒 false 的假模型——runRepository.isRunActive 按
         // startRun 调起的 run 生命周期翻真/假（core 的 register 落在 runAgentTurn
         // 函数入口，受理即在途；run 结束即反注册）。恒值模型下「在途/已收尾」
         // 两种读数观测不出差别，下面的 stop 前后两断与受理即真全都退化成恒假断言。
@@ -280,7 +280,7 @@ describe('SessionStreamUnitManager', () => {
                 releasePrelude = res;
             }),
         };
-        const runRepo = {
+        const runRepository = {
             isRunActive: jest.fn((_sessionId: string) => registryState.inFlight),
             canAcceptRun: jest.fn((_sessionId: string) => !registryState.inFlight),
             abortRun: jest.fn(async (_sessionId: string) => ({ok: true as const, value: undefined})),
@@ -313,7 +313,7 @@ describe('SessionStreamUnitManager', () => {
         });
         // 服务依赖拆槽（本用例自有 sessions/projects 桩）。
         fakeServices('eventBus', eventBus);
-        fakeServices('runRepo', runRepo);
+        fakeServices('runRepository', runRepository);
         fakeServices('messages', {
             listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
             listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
@@ -342,14 +342,14 @@ describe('SessionStreamUnitManager', () => {
         manager.markHydrated();
 
         expect(manager.startRun('a', 'p', '前奏期停止').ok).toBe(true);
-        // 受理即写 starting 行（既有语义；R14 起经 runRepo.acceptRun 收口核心）
-        expect(runRepo.acceptRun).toHaveBeenCalledWith({sessionId: 'a', projectId: 'p'});
+        // 受理即写 starting 行（既有语义；R14 起经 runRepository.acceptRun 收口核心）
+        expect(runRepository.acceptRun).toHaveBeenCalledWith({sessionId: 'a', projectId: 'p'});
         // 受理空窗内在途读数已是真（core register 在 runAgentTurn 入口执行）：
         // 这条正是 r3-doc-1 纠偏的那条时序，恒值模型下观测不到。
-        expect(runRepo.isRunActive('a')).toBe(true);
+        expect(runRepository.isRunActive('a')).toBe(true);
         // 空窗期 stop 转发得到（读口真按在途判活，非恒假）
         expect(manager.stop('a')).toBe(true);
-        expect(runRepo.abortRun).toHaveBeenCalledWith('a');
+        expect(runRepository.abortRun).toHaveBeenCalledWith('a');
 
         // 前奏检查点命中 abort：core 以合成 cancelled 返回
         releasePrelude();
@@ -357,9 +357,9 @@ describe('SessionStreamUnitManager', () => {
         await flushAsync();
 
         // 无任何事件发布，但 .then 补调 finishRun：settled 行落库覆盖 starting 行
-        //（R14 起收尾经 runRepo.settleRunState 收口核心）
-        expect(runRepo.settleRunState).toHaveBeenCalledTimes(1);
-        expect(runRepo.settleRunState).toHaveBeenCalledWith(
+        //（R14 起收尾经 runRepository.settleRunState 收口核心）
+        expect(runRepository.settleRunState).toHaveBeenCalledTimes(1);
+        expect(runRepository.settleRunState).toHaveBeenCalledWith(
             expect.objectContaining({sessionId: 'a'}),
         );
         // 单元收尾为 finished（宽限内保留终态投影），发送门禁放行
@@ -371,7 +371,7 @@ describe('SessionStreamUnitManager', () => {
         // 这条沿必须在无终态事件的受理空窗收尾里也出集（否则该 meta 永久残留）。
         expect(manager.activeSessionIds()).toEqual([]);
         // run 结束后反注册：在途读数翻假、stop 不再转发、门禁放行下一轮
-        expect(runRepo.isRunActive('a')).toBe(false);
+        expect(runRepository.isRunActive('a')).toBe(false);
         expect(manager.stop('a')).toBe(false);
         expect(manager.startRun('a', 'p', '再来一轮').ok).toBe(true);
         await flushAsync();
@@ -415,7 +415,7 @@ describe('SessionStreamUnitManager', () => {
 
     it('T-P2: 核心在途判据（canAcceptRun）为假时 startRun 被拒并返回明确错误', () => {
         const h = createHarness();
-        h.runRepo.canAcceptRun.mockImplementation(sessionId => sessionId !== 'a');
+        h.runRepository.canAcceptRun.mockImplementation(sessionId => sessionId !== 'a');
 
         const result = h.manager.startRun('a', 'p', 'hi');
         expect(result.ok).toBe(false);
@@ -432,7 +432,7 @@ describe('SessionStreamUnitManager', () => {
             () => new Promise<undefined>(() => undefined),
         );
         // 核心受理门禁尚未置拒（受理→register 的异步空窗）
-        h.runRepo.canAcceptRun.mockReturnValue(true);
+        h.runRepository.canAcceptRun.mockReturnValue(true);
 
         expect(h.manager.startRun('a', 'p', 'first').ok).toBe(true);
         // 空窗内第二个同会话 run 必须被 starting 态单元拦住
@@ -825,12 +825,12 @@ describe('SessionStreamUnitManager', () => {
         expect(onForegroundEventUnsubscribe).toHaveBeenCalledTimes(2);
     });
 
-    it('stop: 转发 runRepo.abortRun（未在途返回 false）', () => {
+    it('stop: 转发 runRepository.abortRun（未在途返回 false）', () => {
         const h = createHarness();
         expect(h.manager.stop('a')).toBe(false);
-        h.runRepo.isRunActive.mockReturnValue(true);
+        h.runRepository.isRunActive.mockReturnValue(true);
         expect(h.manager.stop('a')).toBe(true);
-        expect(h.runRepo.abortRun).toHaveBeenCalledWith('a');
+        expect(h.runRepository.abortRun).toHaveBeenCalledWith('a');
     });
 
     it('T-X1: interruptedSessionIds 数据源——interrupted 单元入集；替换/删除出集；迁移经 subscribe 通知', () => {

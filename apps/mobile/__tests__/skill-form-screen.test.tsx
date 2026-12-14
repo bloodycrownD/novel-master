@@ -45,9 +45,9 @@ const mockSessionSaveFile = jest.fn();
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
 
-// 屏幕与 zip 拾取都已切 registry 取件（Services.get('skills') / get('files')）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 屏幕与 zip 拾取都已切 registry 取件（Container.get('skills') / get('files')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 // 确认弹窗桥替身：编辑页顶栏删除走 AppConfirm（回填取消 / 确认两侧）。

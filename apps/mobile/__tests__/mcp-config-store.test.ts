@@ -17,7 +17,7 @@ import {CoreServices} from '@novel-master/core/registry';
 import {type McpConfigService, type McpRequestFn} from '@novel-master/core/service/mcp';
 import {type McpServerConfig} from '@novel-master/core/model/mcp';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {McpRuntimeHandle} from '@/lib/service/mcp/port/mcp.port';
 
 /** core McpConfigStoreFactory 的 KKV 键（internal 常量公开面无出口；值锚定 mcp-config-store.repository.ts:52-56，变了这里必须红）。 */
@@ -119,10 +119,10 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
     const invalidate = jest.spyOn(seams.connectionManager, 'invalidate');
     const connect = jest.spyOn(seams.connectionManager, 'connect');
     const connectUnconnected = jest.spyOn(seams.connectionManager, 'connectUnconnected');
-    // 对象装配改道（原 new McpServiceImpl({mcpConfigRepo, mcpConfig})）：两个依赖登记进手机端登记表后取 mcp 行。
-    Services.register('mcpConfigRepo', seams.configService as never);
-    Services.register('mcpConfig', seams as never);
-    const mcp = Services.get('mcp').mcp;
+    // 对象装配改道（原 new McpServiceImpl({mcpConfigRepository, mcpConfig})）：两个依赖登记进手机端登记表后取 mcp 行。
+    Container.register('mcpConfigRepository', seams.configService as never);
+    Container.register('mcpConfig', seams as never);
+    const mcp = Container.get('mcp').mcp;
     return {mcp, configService: seams.configService, kkv, secretStore, invalidate, connect, connectUnconnected};
 }
 

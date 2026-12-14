@@ -30,7 +30,7 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 // 同一口径），KKV 矩阵不桩化复刻。
 import {SessionRunUnitManager} from '@/internal/domain/manager/session-run-state/session-run-unit.manager';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
@@ -114,7 +114,7 @@ function buildHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
-    // runRepo：core SessionRunUnitManager 真桥（AgentTurnService 成员名适配）。
+    // runRepository：core SessionRunUnitManager 真桥（AgentTurnService 成员名适配）。
     // KKV 序列化、水合读回、runId 一致性判定全走 core 真实现。
     // store / sessionKkv / agentTurn 三依赖已上收核心内部行（构造参数随对象装配
     // 退役）：逐行登记替身（条目优先于行，register 只盖同名）；sessionKkv 缺省
@@ -128,7 +128,7 @@ function buildHarness(options?: {
     }) as never);
     CoreServices.register('sessionKkv', (options?.sessionKkv ?? null) as never);
     CoreServices.register('agentTurn', {isRunActive: () => false} as never);
-    const runRepo = {
+    const runRepository = {
         canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
         isRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
         markRunStarted: (sessionId: string) => runUnit.markRunStarted(sessionId),
@@ -144,18 +144,18 @@ function buildHarness(options?: {
     };
     // 七个服务依赖已改登记表现取（对象装配拍板②）：逐槽给替身（条目优先于行），
     // 构造期即读 eventBus（订阅），其余调用时现取。
-    Services.register('eventBus', eventBus as never);
-    Services.register('runRepo', runRepo as never);
-    Services.register('sessions', {get: async (sessionId: string) => ({id: sessionId, title: '会话'})} as never);
-    Services.register('projects', {get: async (projectId: string) => ({id: projectId, name: '项目'})} as never);
-    Services.register('messages', {
+    Container.register('eventBus', eventBus as never);
+    Container.register('runRepository', runRepository as never);
+    Container.register('sessions', {get: async (sessionId: string) => ({id: sessionId, title: '会话'})} as never);
+    Container.register('projects', {get: async (projectId: string) => ({id: projectId, name: '项目'})} as never);
+    Container.register('messages', {
         listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
     } as never);
-    Services.register('agentRunManager', {run: runAgentTurn} as never);
-    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    Services.register('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: async () => undefined} as never);
-    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('agentRunManager', {run: runAgentTurn} as never);
+    Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    Container.register('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: async () => undefined} as never);
+    Container.register('tokenEstimatorFactory', {createForSession: () => null});
     const manager = new SessionStreamUnitManager();
     // 无持久层：水合手动标记完成（settled 投影读口受 hydrated 门禁约束）；
     // 有持久层：交给构造 kick 的 hydrate（跨重启用例显式 await）。
@@ -347,7 +347,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
 
     it('settle 把末值速率写入 session KKV（stream_metrics/finalRate，值可解析）', async () => {
         const kkv = createFakeSessionKkv();
-        // R14 后 KKV 读写都收口核心 run 单元管理器（经 runRepo），写入门控是
+        // R14 后 KKV 读写都收口核心 run 单元管理器（经 runRepository），写入门控是
         // 「有持久层」——本用例同时给 store 与 kkv，与生产有持久层装配同形。
         const h = buildHarness({runStateStore: createFakeRunStateStore(), sessionKkv: kkv.service});
         // 有持久层时投影读口受水合门禁约束：先等首次水合完成再跑本轮 run。

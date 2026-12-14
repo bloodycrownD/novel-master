@@ -39,10 +39,10 @@ jest.mock('react-native-blob-util', () => ({
 }));
 
 import {LogFactory} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
-// 对象装配改道：DocumentIo 不再有静态入口，实例经登记表 documentIoRepo 行取（依赖 fileIoRepo 类内现取）。
-const documentIo = Services.get('documentIoRepo');
+// 对象装配改道：DocumentIo 不再有静态入口，实例经登记表 documentIoRepository 行取（依赖 fileIoRepository 类内现取）。
+const documentIo = Container.get('documentIoRepository');
 
 // pickAndReadBytes 已删（生产零引用）：裸字节形态经 pickAndReadFileWithMeta 取，链路完全相同。
 const pickAndReadBytes = async (options: Parameters<typeof documentIo.pickAndReadFileWithMeta>[0]): Promise<Uint8Array | null> => (await documentIo.pickAndReadFileWithMeta(options))?.bytes ?? null;

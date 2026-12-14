@@ -36,7 +36,7 @@ function makeSessions() {
 }
 
 /** di 取件口径装一代：假 sessions 登记为核心条目（install 顺带清行缓存）后 new 仓储。 */
-function makeRepo(sessions: ReturnType<typeof makeSessions>): SessionRepository {
+function makeRepository(sessions: ReturnType<typeof makeSessions>): SessionRepository {
     CoreServices.install({sessions: sessions as never});
     return new SessionRepository();
 }
@@ -48,7 +48,7 @@ beforeEach(() => {
 describe('session.repository', () => {
     it('get 不在导出面上（零消费已删）；其余成员仍转发 core 会话服务', async () => {
         const sessions = makeSessions();
-        const repo = makeRepo(sessions);
+        const repo = makeRepository(sessions);
 
         expect('get' in repo).toBe(false);
         const listed = await repo.listByProject('p1');

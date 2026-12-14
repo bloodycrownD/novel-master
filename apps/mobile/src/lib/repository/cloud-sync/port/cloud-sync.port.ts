@@ -1,5 +1,5 @@
 /**
- * 云同步仓储的契约（登记行 cloudSyncRepo）：core 云同步服务（条目 cloudSyncSeams
+ * 云同步仓储的契约（登记行 cloudSyncRepository）：core 云同步服务（条目 cloudSyncSeams
  * 的 service 面）的手机端触点——配置读写、连接测试、远端 rev、任务取消与
  * pull/push 同步执行（cloudSync / cloudSyncFlowManager 两行的核心转调通道）。依赖经
  * 仓储取值属性现取，方法只收业务参数（同层依赖整改【仓储名不副实】：原行体为
@@ -9,7 +9,7 @@ import type {AppError, Result} from '@novel-master/core/common';
 import type {CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
 import type {CloudSyncPullRequest, CloudSyncPushRequest} from '@novel-master/core/service/cloud-sync';
 
-export interface CloudSyncRepo {
+export interface CloudSyncRepositoryPort {
     /** 配置全量读写面（核心 config manager）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>>;
     /** 保存配置：UUID 设备号 / 前缀归一 / SKSP 落库；SK 留空且已存 = 沿用已存密钥。 */

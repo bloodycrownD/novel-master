@@ -9,13 +9,13 @@
  * 登记表后取 files 行（类内取值属性调用时现取）。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const mockPull = jest.fn();
 const mockPush = jest.fn();
 
-Services.register('sessions', {pullSessionTemplate: mockPull, pushSessionTemplate: mockPush} as never);
-const files = Services.get('files');
+Container.register('sessions', {pullSessionTemplate: mockPull, pushSessionTemplate: mockPush} as never);
+const files = Container.get('files');
 
 beforeEach(() => jest.clearAllMocks());
 

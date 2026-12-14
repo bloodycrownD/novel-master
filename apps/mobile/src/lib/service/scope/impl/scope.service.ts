@@ -8,7 +8,7 @@
 
 import {Result, AppError} from '@novel-master/core/common';
 import type {ChatSession} from '@novel-master/core/model/chat';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {ScopeService as ScopeServicePort} from '../port/scope.port';
 
@@ -28,11 +28,11 @@ function pickLatestSession(sessions: readonly ChatSession[]): ChatSession | unde
 
 // nm-style: keep-public — spec：service 是调和面唯一出口（接口+类形态）；内联会把
 // 指针调和编排搬进宿主 hook，破坏「页面 → service → repository」分层。
-/** 手机端 scope 调和面；依赖为取值属性经登记表现取（Services.get）。 */
+/** 手机端 scope 调和面；依赖为取值属性经登记表现取（Container.get）。 */
 export class ScopeService implements ScopeServicePort {
-    private get state() { return Services.get('state'); }
-    private get projects() { return Services.get('projects'); }
-    private get sessions() { return Services.get('sessions'); }
+    private get state() { return Container.get('state'); }
+    private get projects() { return Container.get('projects'); }
+    private get sessions() { return Container.get('sessions'); }
 
     /**
      * Loads persisted pointers and reconciles against project/session lists.

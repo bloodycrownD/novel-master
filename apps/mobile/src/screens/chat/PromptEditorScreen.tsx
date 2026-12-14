@@ -31,7 +31,7 @@ import {CodeEditorWebView, type CodeEditorWebViewHandle} from '@/ui/webview-host
 import {FileMarkdownPreview, type PreviewRenderKind} from '@/components/vfs/FileMarkdownPreview';
 import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
 import {promptEditorOnSavedSlot, type PromptEditorOnSaved} from '@/lib/hooks/prompt/prompt-editor-callback';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {ComposerTokenInsert, type ComposerTokenInsertion} from '@/lib/logic/chat/composer-token-insert';
 import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
@@ -107,8 +107,8 @@ export function PromptEditorScreen() {
    * 未就绪时静默降级，旧调用方缺参同理）。 */
     const canOpenPicker = isComposer && projectId != null && sessionId != null && status === 'ready';
     /** 活跃的 `@`/`$` 半截查询：Picker 确认时从查询起点替换到光标（不残留半截）。 */
-    const activeAt = canOpenPicker ? Services.get('chat').detectQuery(draft, cursor) : null;
-    const activeSkill = canOpenPicker ? Services.get('chat').detectQuery(draft, cursor, '$') : null;
+    const activeAt = canOpenPicker ? Container.get('chat').detectQuery(draft, cursor) : null;
+    const activeSkill = canOpenPicker ? Container.get('chat').detectQuery(draft, cursor, '$') : null;
 
     /**
    * 全屏侧的确认胶囊区间：进入全屏时路由带入的草稿 `tokenRanges`（ChatTabScreen

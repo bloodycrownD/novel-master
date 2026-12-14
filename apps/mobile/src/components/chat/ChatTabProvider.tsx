@@ -55,7 +55,7 @@ import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {
     useChatTabScope,
@@ -226,7 +226,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
     }, [scope.chatSubview, sessionId, refreshChatMeta]);
 
-    const manager = Services.get('chatMessages').streamUnits();
+    const manager = Container.get('chatMessages').streamUnits();
 
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [agentPickerOpen, setAgentPickerOpen] = useState(false);
@@ -341,7 +341,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     // 投影、无单元走 idle），推导随消息面即时更新。
     const composerSendState = useMemo(() => {
         const lastVisibleMessage = ComposerSendState.findLastVisibleMessage(chatMessages);
-        const derived = ComposerSendState.derive(lastVisibleMessage, Services.get('chat').isPlainUserText);
+        const derived = ComposerSendState.derive(lastVisibleMessage, Container.get('chat').isPlainUserText);
         // 中断现场解锁输入：被杀 run 的尾部 user 消息是「没回完」的历史现场，
         // 不是「等待回复中」。partial 非空的中断由流式行投影呈现（单元
         // `streamRows` → 宿主快照）；partial 为空的（首字前被杀）没有任何可呈现
@@ -369,8 +369,8 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         [manager, sessionId, projectId, refreshChatTokenLabel],
     );
 
-    const [agentActive, setAgentActive] = useState(() => Services.get('agentActivity').isActive());
-    useEffect(() => Services.get('agentActivity').subscribe(setAgentActive), []);
+    const [agentActive, setAgentActive] = useState(() => Container.get('agentActivity').isActive());
+    useEffect(() => Container.get('agentActivity').subscribe(setAgentActive), []);
 
     const {setProjectDrawerOpen, setSessionDrawerOpen, sessionActions} = scope;
 
@@ -400,7 +400,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
 
     const refreshChatRichTextPref = useCallback(async () => {
         // 富文本偏好走 chatConfig 服务（同键同默认， Repositories 盲口随片5 清零）。
-        setChatRichTextEnabled(await Services.get('chatConfig').richText.read());
+        setChatRichTextEnabled(await Container.get('chatConfig').richText.read());
     }, []);
 
     /**
@@ -409,7 +409,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
    * 消费点（口径见 `storage/chat-transcript-engine.ts` 文件头）。
    */
     const refreshChatTranscriptEngine = useCallback(async () => {
-        await Services.get('chatTranscriptEngine').read();
+        await Container.get('chatTranscriptEngine').read();
     }, []);
 
     const refreshOnFocus = useCallback(() => {
@@ -418,7 +418,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         refreshChatMeta().catch(() => undefined);
         // 进聊天页触发（spec MCP 连接模型）：pending / disconnected 的 MCP 服务器
         // 后台补一轮连接，其余状态不动；不等结果、不引入 state（永不 reject）。
-        void Services.get('chatMessages').backgroundConnectMcp();
+        void Container.get('chatMessages').backgroundConnectMcp();
     }, [refreshChatRichTextPref, refreshChatTranscriptEngine, refreshChatMeta]);
 
     useFocusEffect(refreshOnFocus);

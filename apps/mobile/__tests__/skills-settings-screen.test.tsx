@@ -32,8 +32,8 @@ jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
 
-// 屏幕已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，skills 槽承接树内取用。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 屏幕已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，skills 槽承接树内取用。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 import {fakeServices} from '../test-utils/fake-services';
 fakeServices('skills', {
     projects: {list: (...args: unknown[]) => mockListProjects(...args)},

@@ -64,8 +64,8 @@ const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.stat
     validatePromptLayout: (layout: unknown) => ({ok: true, value: layout}),
     storedConfigLabels: () => ({invalidReason: (code: unknown) => ({key: `agent.invalid.reason.${String(code)}`}), invalidTitle: {key: 'agent.invalid.title'}, agentBack: {key: 'common.back'}, agentOverwriteDefault: {key: 'agent.overwrite-default'}, agentDelete: {key: 'agent.delete'}})};
 
-// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
@@ -140,7 +140,7 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
-        // providers 服务行替身：模型下拉的行拼装与原绑定查表都经 Services.get('providers').providerModels
+        // providers 服务行替身：模型下拉的行拼装与原绑定查表都经 Container.get('providers').providerModels
         // （R19 单点拼装 + §一表 2 收口），真 mock 函数仍住 mockRuntime.providerModels 供断言。
         fakeServices('providers', {providerModels: mockRuntime.providerModels});
         mockRouteParams.agentId = 'agent-a';

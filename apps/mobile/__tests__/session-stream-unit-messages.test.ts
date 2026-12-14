@@ -42,14 +42,14 @@ import {
 } from '@/lib/logic/chat/chat-session-view-cache';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import * as finishedNotification from '@/lib/manager/agent-finished-notification.manager';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 
 // R14：受理门禁/状态机/写通/水合真源收核心（session-run-unit.manager）——dist 直构
 // 真管理器 + 真 agent abort registry（与生产装配同源，session-stream-unit-persist.test
-// 同款 harness），runRepo 按 AgentTurnService 成员名做同参适配。
+// 同款 harness），runRepository 按 AgentTurnService 成员名做同参适配。
 const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
 const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
 const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
@@ -155,7 +155,7 @@ function createHarness(options?: {
     const sharedAbortRegistry = new CoreAbortRegistry();
     const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
     const coreRunUnit = new SessionRunUnitManager({store: storeForCore, agentAbortRegistry});
-    const runRepo = {
+    const runRepository = {
         isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
         abortRun: async (sessionId: string) => {
             agentAbortRegistry.abort(sessionId);
@@ -191,21 +191,21 @@ function createHarness(options?: {
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
-    // 逐名 Services.register 盖同名（构造 params 只剩 settledGraceMs / runStateService /
+    // 逐名 Container.register 盖同名（构造 params 只剩 settledGraceMs / runStateService /
     // yieldQuantum）。
-    Services.register('eventBus', eventBus);
-    Services.register('runRepo', runRepo);
-    Services.register('sessions', sessions);
-    Services.register('projects', projects);
-    Services.register('messages', messages);
-    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    Container.register('eventBus', eventBus);
+    Container.register('runRepository', runRepository);
+    Container.register('sessions', sessions);
+    Container.register('projects', projects);
+    Container.register('messages', messages);
+    Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 runAgentTurn 上。
-    Services.register('agentRunManager', {run: runAgentTurn} as never);
+    Container.register('agentRunManager', {run: runAgentTurn} as never);
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
-    // 随行数据给；原 runStateService 持久层开关随纯内存死分支删除，触达一律经 runRepo 假件）。
-    Services.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
-    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    // 随行数据给；原 runStateService 持久层开关随纯内存死分支删除，触达一律经 runRepository 假件）。
+    Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
+    Container.register('tokenEstimatorFactory', {createForSession: () => null});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, manager, db, messages, runAgentTurn};
@@ -976,7 +976,7 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
         //（对象装配拍板②后通知经登记行 notifications 触达：spy 打在 harness 登记的
         // 同一替身实例上，断言面不变。）
         const notifySpy = jest
-            .spyOn(Services.get('notifications'), 'notifyRunFinished')
+            .spyOn(Container.get('notifications'), 'notifyRunFinished')
             .mockResolvedValue(undefined);
         try {
             publishFinished(h.eventBus, 'kid', 'r2');

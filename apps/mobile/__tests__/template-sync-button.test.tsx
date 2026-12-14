@@ -25,8 +25,8 @@ jest.mock('@react-navigation/native', () => ({
 
 // 推送入口已收进 files 服务（hooks 经登记表现取）：推送断言落在
 // mockPushTemplate 上（断言意图与原 sessions.pushSessionTemplate 一致）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {
     sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
@@ -42,11 +42,11 @@ CoreServices.register('workplaceAt', (() => ({})) as never);
 CoreServices.register('userVfsTurn', {} as never);
 fakeServices('vfs', (() => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)})) as never);
 fakeServices('workplace', (() => ({})) as never);
-fakeServices('vfsRepo', new VfsRepository());
-fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+fakeServices('vfsRepository', new VfsRepository());
+fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());
 fakeServices('userVfsTurnManager', new UserVfsTurnManager());
 fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
-fakeServices('annotateDraftRepo', {union: (attachments: readonly unknown[]) => attachments} as never);
+fakeServices('annotateDraftRepository', {union: (attachments: readonly unknown[]) => attachments} as never);
 fakeServices('vfsList', new VfsListManager());
 fakeServices('vfsEntries', new VfsEntryManager());
 fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn(), inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name)});

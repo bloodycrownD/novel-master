@@ -23,8 +23,8 @@ const mockListSkills = jest.fn();
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
 
-// 组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，用例里按名填替身。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，用例里按名填替身。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 /** skills 行替身：vfs 给空 handle、service 走 listSkills mock（对齐组件的 vfs()/service().listSkills 消费面）。 */
 const mockSkills = {vfs: () => ({}), service: () => ({listSkills: (...args: unknown[]) => mockListSkills(...args)})};

@@ -8,7 +8,7 @@ import {Path} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
 
@@ -57,7 +57,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
     // 服务经登记表现取（render body / 事件回调内不缓存，换代后自然读新代）；
     // workplace 的在场判定与根路径仍来自句柄 prop（无工作区宿主不传 workplaceRootPath）。
     const reloadRows = useCallback(async () => {
-        return Services.get('vfsList').reloadRows({workplaceRootPath: workplaceRef.current != null ? workplaceRef.current.rootPath : undefined, path: currentPath, labelByPath: labelByPathRef.current});
+        return Container.get('vfsList').reloadRows({workplaceRootPath: workplaceRef.current != null ? workplaceRef.current.rootPath : undefined, path: currentPath, labelByPath: labelByPathRef.current});
     }, [currentPath]);
 
     useEffect(() => {
@@ -136,7 +136,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
             return;
         }
         try {
-            await Services.get('vfsApi').refreshRuleSnapshot({sessionId, rootPath: current.rootPath});
+            await Container.get('vfsApi').refreshRuleSnapshot({sessionId, rootPath: current.rootPath});
         } catch {
             // ignore
         }

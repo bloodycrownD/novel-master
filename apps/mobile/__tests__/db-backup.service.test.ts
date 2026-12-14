@@ -1,6 +1,6 @@
 import {CoreServices} from '@novel-master/core/registry';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 const mockCheckpoint = jest.fn();
 const mockPauseReopen = jest.fn();
@@ -109,11 +109,11 @@ describe('db-backup.service', () => {
     //（守卫 tracker 经核心内部行 agentActivityTracker 登记假件——对象装配后守卫住
     // 常驻行管理器，内部行登记走引擎条目表），本壳只留 busy 计数与选择器编排。
     // 对象装配改道（原 new DefaultDbBackupService(deps) 直构）：conn 条目登记后取
-    // dbBackup 行；maintenanceRepo / fileIoRepo / documentIoRepo 用登记行真实例
+    // dbBackup 行；maintenanceRepository / fileIoRepository / documentIoRepository 用登记行真实例
     //（平台注入点：blobFs / MobileDb / 库路径，由本文件的 react-native-blob-util
     // 与 documents/picker mock 兜住）。
-    Services.register('conn', liveConn as never);
-    // 核心 conn 条目同源登记：maintenanceRepo 经核心 maintenance 行的备份长任务
+    Container.register('conn', liveConn as never);
+    // 核心 conn 条目同源登记：maintenanceRepository 经核心 maintenance 行的备份长任务
     // （DatabaseBackupExport）在核心侧经 CoreInternal 取 conn——两端登记表都要有这一代连接。
     CoreServices.register('conn', liveConn as never);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentActivityTracker', {isActive: () => mockAgentActive()});
@@ -131,7 +131,7 @@ describe('db-backup.service', () => {
                 mockScrubInDatabase(conn, attachPath, alias),
         },
     );
-    const backup = Services.get('dbBackup');
+    const backup = Container.get('dbBackup');
     const onRebootstrap = jest.fn();
     /** bytes 导入临时文件的内存镜像（writeStream 落盘的 ascii 串）。 */
     let bytesTmpContent = '';

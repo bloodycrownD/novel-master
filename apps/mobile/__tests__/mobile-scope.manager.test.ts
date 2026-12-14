@@ -4,7 +4,7 @@
  * T-M4（Step 9）：resolveTapTarget 的目标校验。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 /** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {
@@ -42,10 +42,10 @@ const sessions = {
 };
 
 /** scope 行真化后经登记表装配（对象装配改道：类零参构造，state/projects/sessions 三个条目假件登记后取 scope 行）。 */
-Services.register('state', state as never);
-Services.register('projects', projects as never);
-Services.register('sessions', sessions as never);
-const scope = Services.get('scope');
+Container.register('state', state as never);
+Container.register('projects', projects as never);
+Container.register('sessions', sessions as never);
+const scope = Container.get('scope');
 
 beforeEach(() => {
     jest.clearAllMocks();

@@ -22,8 +22,8 @@ import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 // 屏幕与浏览器 hook 已切登记表取件（spec §10.1/§10.4）：mock registry + fake-services
 // 槽（屏幕取 skills 行、useVfsDirNavigation 取 vfsList 行），读未填槽即抛；旧
 // services / runtime-holder mock 随 C4 退役。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const mockShowToast = jest.fn();
@@ -82,15 +82,15 @@ import {VfsMoveTargetScreen} from '@/screens/files/VfsMoveTargetScreen';
 import {fakeServices} from '../test-utils/fake-services';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 
-// skills 行：屏幕经 Services.get('skills').vfs() 现取单树 VFS（与技能详情页同一出口），
+// skills 行：屏幕经 Container.get('skills').vfs() 现取单树 VFS（与技能详情页同一出口），
 // 断言仍落 mockFakeVfs 的调用记录（面包屑与行渲染不变）。
 fakeServices('skills', {vfs: () => mockFakeVfs});
 // vfsList 行：真类零参构造（对象装配拍板②，依赖经类内取值属性现取）+ 槽给字面量
 // 假 deps（spec §10.2）——本页无 workplace，reloadRows 走 vfs.list 权威源分支，行映射
 // 与 orphan 排序走真实现；workplace 分支本页不可达，给空壳。workplaceOps / vfsParts
 // 随原核心包出口单例退役改走核心常驻行（真行零装配直用）。
-fakeServices('vfsRepo', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
-fakeServices('vfsIoRepo', {} as never);
+fakeServices('vfsRepository', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
+fakeServices('vfsIoRepository', {} as never);
 fakeServices('vfsApi', new VfsRepositoryApi());
 fakeServices('vfs', (() => mockFakeVfs) as never);
 fakeServices('workplace', (() => ({})) as never);

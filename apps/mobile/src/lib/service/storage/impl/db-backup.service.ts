@@ -9,7 +9,7 @@
  */
 import type {LongTaskRunParams} from '@novel-master/core/service/maintenance';
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {DbBackupManager} from '@/lib/manager/db-backup.manager';
 import type {DbBackupService, DbImportOutcome} from '../port/db-backup.port';
 
@@ -17,7 +17,7 @@ import type {DbBackupService, DbImportOutcome} from '../port/db-backup.port';
 /** 数据库备份服务：dbBackup 登记行的薄门面，方法面与 DbBackupManager 一致。 */
 export class DefaultDbBackupService implements DbBackupService {
     /** 备份管理器（登记行 dbBackupManager）：逻辑本体，每代经登记表现取。 */
-    private get manager() { return Services.get('dbBackupManager'); }
+    private get manager() { return Container.get('dbBackupManager'); }
 
     exportToPath(destPath: string): Promise<Outcome<void>> {
         return this.manager.exportToPath(destPath);

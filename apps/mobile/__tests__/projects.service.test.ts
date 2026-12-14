@@ -1,7 +1,7 @@
 /**
  * T-S2 复制与 T-D1 删除的拦截、清内存编排已收进核心包（复制防重 PROJECT_BUSY_COPYING、
  * 删除只做标记 + EVENT_PROJECT_DELETED 事件驱动清缓存），手机端服务退为项目仓储的
- * 直通面：这里断言各方法对 projectRepo / core 条目的转调形态与错误透传。core 项目
+ * 直通面：这里断言各方法对 projectRepository / core 条目的转调形态与错误透传。core 项目
  * 假件登记为核心条目（真仓储读条目），假件成员名用改名后的 getById / deleteByIds。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
@@ -36,7 +36,7 @@ function makeDeps(): Deps {
     // 真仓储读核心条目假件：成员名与改名后的 core 端口一致（getById / deleteByIds），
     // core 假件上的断言原样保留。
     CoreServices.install({projects: projects as never});
-    fakeServices('projectRepo', new ProjectRepository());
+    fakeServices('projectRepository', new ProjectRepository());
     return {projects} as unknown as Deps;
 }
 

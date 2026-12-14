@@ -5,7 +5,7 @@
  * 运行时两档：
  * (a) 惰性哨兵取件器档——get/pick 一律回惰性哨兵，经 __callRow 逐行直调工厂：断言
  *     「不抛」且「返回非空普通对象」（装配零副作用、构造期不读 deps 成员）。
- * (b) 真取件器 + 替身条目表档——install 一份哨兵条目表，经 Services.get 走真 getEntry
+ * (b) 真取件器 + 替身条目表档——install 一份哨兵条目表，经 Container.get 走真 getEntry
  *     链路逐行构造：构造期绑定的行（get/spread 现取）真走一遍取件链；构造期互读/
  *     自读的环在此红（creating 防重入抛 AssertionError，阴性对照钉住这一行为）。
  * 静态一档：
@@ -21,22 +21,22 @@ import {join, relative} from 'path';
 import {AssertionError, SimpleEventBus} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
-import {__callRow, __rowEntries, Services} from '@/lib/service/registry';
-import type {ServiceAccessor} from '@/lib/service/registry';
+import {__callRow, __rowEntries, Container} from '@/lib/container';
+import type {ServiceAccessor} from '@/lib/container';
 
 /** 环阴性对照总闸：armed 时 ui-pref 替身在构造期回读本行（模拟自读环）；默认 unarmed，透传真 create，其余档不受影响。 */
 const mockRingState = {armed: false};
 
 // ui-pref 替身：透传为默认（unarmed 即真类原样，行产物 = 真实例，原型方法面不掺假）；
 // 行体定稿「行体只剩 new」后替身改 Proxy construct 形，armed 时先回读
-// Services.get('uiPrefRepo') 再放行真构造——行体此刻正处在 getEntry 的 creating 窗口内，
+// Container.get('uiPrefRepository') 再放行真构造——行体此刻正处在 getEntry 的 creating 窗口内，
 // 回读即触发防重入 AssertionError（registry.ts getEntry 的 nm-throw 站点）。
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => {
     const real = jest.requireActual<typeof import('@/lib/repository/ui-pref/impl/ui-pref.repository')>('@/lib/repository/ui-pref/impl/ui-pref.repository');
     const UiPrefRepository = new Proxy(real.UiPrefRepository, {
         construct(target, args) {
             if (mockRingState.armed) {
-                (jest.requireActual('@/lib/service/registry') as typeof import('@/lib/service/registry')).Services.get('uiPrefRepo');
+                (jest.requireActual('@/lib/container') as typeof import('@/lib/container')).Container.get('uiPrefRepository');
             }
             return new target(...args);
         },
@@ -46,10 +46,10 @@ jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => {
 
 /** 惰性哨兵：非空普通对象——行体拿到的一切依赖、转发行取件链的终值都是它；未登记成员读得
  *  undefined（构造期没有任何行读 deps 成员，读了即装配违规）。曾为自返回函数（vfs/vfsIo
- *  工厂条目会被行体当场调一层，skills 行 get('vfsIo')()），该调用形态随 vfsIoRepo 行化退役，
+ *  工厂条目会被行体当场调一层，skills 行 get('vfsIo')()），该调用形态随 vfsIoRepository 行化退役，
  *  现行表已无 get('x')() 点；改对象形让 (a) 档「普通对象」断言对转发行取件链同样成立。
- *  service / configService 自引用：成员面转发行（cloudSyncRepo 行 get('cloudSyncSeams').service、
- *  mcpConfigRepo 行 get('mcpConfig').configService）取件链再走一层成员后终值仍是哨兵——
+ *  service / configService 自引用：成员面转发行（cloudSyncRepository 行 get('cloudSyncSeams').service、
+ *  mcpConfigRepository 行 get('mcpConfig').configService）取件链再走一层成员后终值仍是哨兵——
  *  行表新增成员面转发时本处随补，(a) 档 typeof 红即提示。 */
 const lazySentinel: Record<string, unknown> = {lazySentinel: true, service: undefined, configService: undefined};
 lazySentinel.service = lazySentinel;
@@ -95,8 +95,8 @@ const STUB_ENTRY_NAMES = [
     'secretStore',
     'coreProviders',
     'providerModels',
-    'savedModelRepo',
-    'providerRepo',
+    'savedModelRepository',
+    'providerRepository',
     'modelRequests',
     'coreSmartSortRule',
     'agentRegistry',
@@ -115,8 +115,8 @@ const STUB_ENTRY_NAMES = [
 const stubEntries = Object.fromEntries(STUB_ENTRY_NAMES.map(name => [name, lazySentinel]));
 
 // —— 核心行表的一代哨兵条目（di 方案 Step 4 的 freshCore 口径，skspDb 按申报给假件；(a)(b) 两档都需要）——
-// 行表五行直取核心行表（agentTurn、uiPrefRepo←kkv、promptUsageRepo←promptUsage、
-// fileHistoryRepo←fileHistory、runRepo←agentTurn 转手），CoreServices 条目不装即「未登记」
+// 行表五行直取核心行表（agentTurn、uiPrefRepository←kkv、promptUsageRepository←promptUsage、
+// fileHistoryRepository←fileHistory、runRepository←agentTurn 转手），CoreServices 条目不装即「未登记」
 // AssertionError，(a)(b) 两档五行与阴性对照全红。conn / skspDb 给惰性哨兵假件（行体纯装配，
 // 构造期不读成员；agentTurn→mcp→secretStore 构造链要读 skspDb，不装即红——fresh-core 不装
 // 是因为核心测试没有行消费它，手机端行表消费）；eventBus 给真总线（防哨兵缺方法误伤构造链）；
@@ -149,7 +149,7 @@ function productMemberCount(created: object): number {
 // 原来核心包工厂（createTurnService / createPromptUsage / VfsRuntimeFactory.createFileHistory）
 // 走手抄定位表；di 登记表后行体不再直调核心包工厂——直取核心行表的纯转发行由
 // FORWARD_ROW_PATTERN 放过，其余工厂源文件一律按 registry.ts 的 import 说明符解析。
-const REGISTRY_SOURCE_PATH = join(__dirname, '../src/lib/service/registry.ts');
+const REGISTRY_SOURCE_PATH = join(__dirname, '../src/lib/container/index.ts');
 /** 副作用符号表（spec §3.4）：throw 与订阅注册/事件监听/定时器双形态，构造体直接语句里一个都不许有。 */
 const FORBIDDEN_CONSTRUCTOR_TOKENS: Array<[RegExp, string]> = [
     [/\bthrow\b/, 'throw'],
@@ -192,7 +192,7 @@ function factoryIdent(expr: string): string | null {
 function resolveFactoryFile(factory: string, imports: Map<string, string>): string | null {
     const spec = imports.get(factory.split('.')[0]);
     if (spec == null) return null;
-    if (spec.startsWith('./')) return join(__dirname, '../src/lib/service', spec) + '.ts';
+    if (spec.startsWith('../service/')) return join(__dirname, '../src/lib/service', spec.slice('../service/'.length)) + '.ts';
     if (spec.startsWith('@/')) return join(__dirname, '../src', spec.slice(2)) + '.ts';
     return null;
 }
@@ -347,7 +347,7 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
 
     describe('(b) 真取件器 + 替身条目表档：构造期绑定行真走 getEntry 链', () => {
     beforeEach(() => {
-        Services.install(stubEntries as unknown as MobileRuntimeCore); // install 顺带清行缓存，用例之间不串代
+        Container.install(stubEntries as unknown as MobileRuntimeCore); // install 顺带清行缓存，用例之间不串代
         CoreServices.install(CORE_SENTINEL_ENTRIES); // 核心行缓存同步清零——直取核心行表的行在 (b) 档每次真走一遍核心构造链
     });
 
@@ -356,15 +356,15 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
         });
 
         it.each(rows)('%s 行', name => {
-            expect(() => Services.get(name)).not.toThrow();
+            expect(() => Container.get(name)).not.toThrow();
         });
 
         it('阴性对照：武装 ui-pref 替身构造期回读本行，creating 防重入必抛 AssertionError（环在此红）', () => {
             // 前提守住：回读目标必须是登记行——否则「未登记」AssertionError 会冒充防重入红（假绿）。
-            expect(rows.some(([rowName]) => rowName === 'uiPrefRepo')).toBe(true);
+            expect(rows.some(([rowName]) => rowName === 'uiPrefRepository')).toBe(true);
             mockRingState.armed = true;
-            expect(() => Services.get('uiPrefRepo')).toThrow(AssertionError);
-            expect(() => Services.get('uiPrefRepo')).toThrow(/构造期互读\/自读/); // 消息钉死防重入这一守卫，与其它 AssertionError 区分
+            expect(() => Container.get('uiPrefRepository')).toThrow(AssertionError);
+            expect(() => Container.get('uiPrefRepository')).toThrow(/构造期互读\/自读/); // 消息钉死防重入这一守卫，与其它 AssertionError 区分
             mockRingState.armed = false;
         });
     });

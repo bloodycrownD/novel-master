@@ -1,13 +1,13 @@
 /**
  * Composer 状态 chip（不可叉）：workplace + user_ops（含 annotate 预览）。
  * 文件引用不再使用 attach chip（认正文 `@路径`）；userAttach 不进状态条。
- * 判定 / partition 单点：核心 ChatParts，经 chat 服务行（Services.get('chat')）触达。
+ * 判定 / partition 单点：核心 ChatParts，经 chat 服务行（Container.get('chat')）触达。
  */
 import React from 'react';
 import {ScrollView, Text, View} from 'react-native';
 import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 import {attachmentDraftChipsStyles} from '@/styles/components/chat/attachment-draft-chips.styles';
 
@@ -64,7 +64,7 @@ function AttachmentDraftChips({attachments, disabled, accessibilityLabel, transp
 /** 状态 chip（无叉）：放在输入框内顶部。 */
 export function ComposerStatusChips({attachments, disabled}: {attachments: readonly MessageAttachment[]; disabled?: boolean}) {
     // partition 收进核心 ChatParts，经 chat 服务行触达（界面不直引 core/common 零件）。
-    const {status} = Services.get('chat').partition(attachments);
+    const {status} = Container.get('chat').partition(attachments);
     return <AttachmentDraftChips attachments={status} disabled={disabled} transparentRow accessibilityLabel={coreT({key: "ui.chat.attachment_status_aria"})} />;
 }
 

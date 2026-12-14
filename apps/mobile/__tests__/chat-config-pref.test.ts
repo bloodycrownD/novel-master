@@ -4,7 +4,7 @@ import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} fro
 import {CoreServices} from '@novel-master/core/registry';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {APP_UI_KKV_MODULE} from '@/lib/repository/ui-pref/app-ui-keys';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
 /** 注入点在 KKV（ui-pref fold 后 readBoolPref / writeBoolPref 闭包捕获 kkv 读写，同 ui-pref.repository.test 口径）：get 脚本 raw 值，set 传 spy 供持久化断言。 */
@@ -20,7 +20,7 @@ function storeWith(raw: Record<string, string | undefined>, set = jest.fn(async 
     } as unknown as KkvService;
     // 对象装配改道（原 UiPrefRepository.create(kkv) 工厂）：kkv 假件登记进核心登记表后取 uiPref 行。
     CoreServices.register('kkv', kkv);
-    return Services.get('uiPrefRepo');
+    return Container.get('uiPrefRepository');
 }
 
 /** core raw 偏好口的内存替身：versionRetentionLimit 的读写只经过 getPreference / setPreference。 */
@@ -35,30 +35,30 @@ function prefsWith(raw: Record<string, string | undefined>): PersistentPreferenc
 
 /** 只造聊天配置服务要的两个 core 服务口；本文件只测富文本 / 消息通知两组读写。对象装配改道（原 new ChatConfigService(deps)）：假件登记进登记表后取 chatConfig 行。 */
 function serviceWith(store: UiPrefStore) {
-    Services.register('preferences', {} as never);
-    Services.register('compactionConditionsRepo', {} as never);
-    Services.register('uiPrefRepo', store as never);
-    return Services.get('chatConfig');
+    Container.register('preferences', {} as never);
+    Container.register('compactionConditionsRepository', {} as never);
+    Container.register('uiPrefRepository', store as never);
+    return Container.get('chatConfig');
 }
 
 /** 版本保留上限用例专用：preferences 是真实数据源，store 恒空。 */
 function serviceWithPrefs(preferences: PersistentPreferences) {
-    Services.register('preferences', preferences as never);
-    Services.register('compactionConditionsRepo', {} as never);
-    Services.register('uiPrefRepo', storeWith({}) as never);
-    return Services.get('chatConfig');
+    Container.register('preferences', preferences as never);
+    Container.register('compactionConditionsRepository', {} as never);
+    Container.register('uiPrefRepository', storeWith({}) as never);
+    return Container.get('chatConfig');
 }
 
 describe('chat-rich-text-pref', () => {
     it('defaults to false when key is missing', async () => {
         CoreServices.register('kkv', createMemoryKkv());
-        const store = Services.get('uiPrefRepo');
+        const store = Container.get('uiPrefRepository');
         await expect(serviceWith(store).richText.read()).resolves.toBe(false);
     });
 
     it('round-trips true after write', async () => {
         CoreServices.register('kkv', createMemoryKkv());
-        const store = Services.get('uiPrefRepo');
+        const store = Container.get('uiPrefRepository');
         const service = serviceWith(store);
         await service.richText.write(true);
         await expect(service.richText.read()).resolves.toBe(true);
@@ -101,13 +101,13 @@ describe('message-notification-pref', () => {
             set: jest.fn(async () => undefined),
             listKeys: jest.fn(async () => []),
         } as unknown as KkvService);
-        const store = Services.get('uiPrefRepo');
+        const store = Container.get('uiPrefRepository');
         await expect(serviceWith(store).notifications.read()).resolves.toBe(false);
     });
 
     it('KKV 未写值：get 走 NOT_FOUND 回退 APP_UI_DEFAULTS，默认关', async () => {
         CoreServices.register('kkv', createMemoryKkv());
-        const store = Services.get('uiPrefRepo');
+        const store = Container.get('uiPrefRepository');
         // 锁 defaults 表翻转：若 APP_UI_DEFAULTS 仍为 'true'，get 回退命中
         // readBoolPref 的 raw === 'true' 分支直返 true，本断言即挂。
         await expect(serviceWith(store).notifications.read()).resolves.toBe(false);

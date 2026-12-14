@@ -36,9 +36,9 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 const mockEdit = jest.fn();
 const mockList = jest.fn(async () => Result.ok([{id: 'P1', displayName: '网关甲', protocol: 'openai', apiKeyStatus: 'set'}]));
 const mockSavedList = jest.fn(async () => Result.ok([]));
-// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
+// 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
 // 树内已无旧 services holder 读者，旧 mock 不再并存。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
 import {fakeServices} from '../test-utils/fake-services';

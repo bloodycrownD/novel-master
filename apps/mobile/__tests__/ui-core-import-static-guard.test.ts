@@ -2,7 +2,7 @@
  * 界面层禁引静态守卫（对象装配方案 docs/Iterations/object-wiring/spec.md 守卫节）。
  *
  * 对象装配后两端不再 import 核心包实例：手机端界面层只走手机端服务
- * （lib/service/registry.ts 的 Services），核心包登记表与核心包服务出口对界面层封死。
+ * （lib/container/index.ts 的 Container），核心包登记表与核心包服务出口对界面层封死。
  * 本守卫扫五个界面层目录（src/components、src/screens、src/ui、lib/hooks、lib/logic）
  * 的生产代码，两条禁令：
  *

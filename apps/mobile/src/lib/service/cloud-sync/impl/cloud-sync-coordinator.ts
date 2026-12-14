@@ -17,7 +17,7 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import {Buffer} from 'buffer';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {CloudSyncProgressLog, type CloudSyncProgress} from './cloud-sync-progress-log';
 import {CloudSyncPlatformIo} from './cloud-sync-platform-io';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
@@ -30,12 +30,12 @@ type CoordinatorBundle = {deps: CloudSyncCoordinatorDeps; exportTempPath: string
 
 /** 云同步流程（登记行 cloudSyncFlowManager，登记表唯一出口）：平台 IO 端口组装 + 一行转调核心 syncNow（pull/push 编排、记账、互斥、换代时序在核心 flow manager）。 */
 export class CloudSyncFlowManager {
-    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行、SK 闭包存储组装口经 cloudSyncSeams 条目、备份域经 dbBackupManager 管理器行，每代现取不存字段。
-    private get cloudSyncRepo() { return Services.get('cloudSyncRepo'); }
-    private get seams() { return Services.get('cloudSyncSeams'); }
-    private get dbBackup() { return Services.get('dbBackupManager'); }
-    // Agent 运行计数：经仓储行 agentActivityRepo 现取（同层依赖整改【服务直接拿核心包】：原取 agentActivity 直通行补仓储行，行与类由 agents 域线登记）。
-    private get agentActivity() { return Services.get('agentActivityRepo'); }
+    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepository 仓储行、SK 闭包存储组装口经 cloudSyncSeams 条目、备份域经 dbBackupManager 管理器行，每代现取不存字段。
+    private get cloudSyncRepository() { return Container.get('cloudSyncRepository'); }
+    private get seams() { return Container.get('cloudSyncSeams'); }
+    private get dbBackup() { return Container.get('dbBackupManager'); }
+    // Agent 运行计数：经仓储行 agentActivityRepository 现取（同层依赖整改【服务直接拿核心包】：原取 agentActivity 直通行补仓储行，行与类由 agents 域线登记）。
+    private get agentActivity() { return Container.get('agentActivityRepository'); }
 
     /** 组装协调器依赖：存储客户端（createStorage 端口 + 进度包装）、哈希/读块回调、dbSync 快照通道与临时路径。 */
     private async createCoordinator(config: CloudSyncConfig, progress: CloudSyncProgress, onDatabaseReplaced: Rebootstrap | undefined): Promise<Result<CoordinatorBundle, AppError>> {
@@ -148,7 +148,7 @@ export class CloudSyncFlowManager {
 
     /** 从云端拉取快照并导入（互斥/登记/记账/换代时序在核心 flow manager，本壳只组装端口并转调）。 */
     async pull(onRebootstrap: Rebootstrap, options?: CloudSyncPullOptions): Promise<Result<CloudSyncPullOutcome, AppError>> {
-        const config = await this.cloudSyncRepo.getConfig();
+        const config = await this.cloudSyncRepository.getConfig();
         if (!config.ok) return Result.err(config.error);
         const progress = CloudSyncProgressLog.create('pull', {onUiProgress: options?.onProgress});
         progress.step('start', {lastSyncedRev: config.value.lastSyncedRev});
@@ -161,7 +161,7 @@ export class CloudSyncFlowManager {
             importTempPath = created.value.importTempPath;
 
             progress.step('coordinator_pull_start', {});
-            const pulled = await this.cloudSyncRepo.syncNow({kind: 'pull', deps: created.value.deps, options: {lastSyncedRev: config.value.lastSyncedRev}});
+            const pulled = await this.cloudSyncRepository.syncNow({kind: 'pull', deps: created.value.deps, options: {lastSyncedRev: config.value.lastSyncedRev}});
             if (!pulled.ok) {
                 // 业务失败（快照缺失 / 校验和不符 / agent 在跑等）：记账与换代重建
                 // （重建优先于报错）已由核心 flow manager 收口，这里只推进度终态。
@@ -197,7 +197,7 @@ export class CloudSyncFlowManager {
 
     /** 推送本机快照到云端（不触发 rebootstrap；互斥/登记/记账在核心 flow manager）。 */
     async push(options?: CloudSyncPushOptions): Promise<Result<{rev: number}, AppError>> {
-        const config = await this.cloudSyncRepo.getConfig();
+        const config = await this.cloudSyncRepository.getConfig();
         if (!config.ok) return Result.err(config.error);
         const progress = CloudSyncProgressLog.create('push', {onUiProgress: options?.onProgress});
         progress.step('start', {
@@ -214,7 +214,7 @@ export class CloudSyncFlowManager {
             exportTempPath = created.value.exportTempPath;
 
             progress.step('coordinator_push_start', {});
-            const pushed = await this.cloudSyncRepo.syncNow({kind: 'push', deps: created.value.deps, options: {lastSyncedRev: config.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote}});
+            const pushed = await this.cloudSyncRepository.syncNow({kind: 'push', deps: created.value.deps, options: {lastSyncedRev: config.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote}});
             if (!pushed.ok) {
                 // 业务失败（需先拉取 / 锁被他人持有 / 互斥超时等）：沿 Result.err 上行，
                 // 屏幕按 NEED_PULL_FIRST 分流转。

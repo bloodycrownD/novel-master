@@ -37,7 +37,7 @@ import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversa
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
@@ -73,7 +73,7 @@ async function loadSubagentMessages(sessionId: string | undefined, manager: Sess
         }
     }
     try {
-        const read = await Services.get('chatMessages').listBySession(sessionId);
+        const read = await Container.get('chatMessages').listBySession(sessionId);
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast 空面收口（React 回调，调用方改不动）
         if (read.kind === 'failed') throw read.error;
         // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
@@ -90,7 +90,7 @@ export function SubagentSessionScreen() {
     const navigation = useNavigation();
     const route = useRoute<ScreenRoute>();
     const {sessionId, projectId, parentSessionId} = route.params;
-    const manager = Services.get('chatMessages').streamUnits();
+    const manager = Container.get('chatMessages').streamUnits();
 
     const [messages, setMessages] = useState<readonly ChatMessageData[]>([]);
     const [initialLoading, setInitialLoading] = useState(true);
@@ -132,7 +132,7 @@ export function SubagentSessionScreen() {
 
     // 继承主会话的富文本偏好（chatConfig 服务：同键同默认，Repositories 盲口随片5 清零）
     useEffect(() => {
-        Services.get('chatConfig').richText.read().then(setRichTextEnabled).catch(() => undefined);
+        Container.get('chatConfig').richText.read().then(setRichTextEnabled).catch(() => undefined);
     }, []);
 
     // ===== webview 句柄 attach（ready 后挂进单元——注入/流式推送的落点） =====
@@ -192,8 +192,8 @@ export function SubagentSessionScreen() {
     const onLinkClick = useCallback(
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
-                parts: Services.get('chat'),
-                vfs: Services.get('files').sessionVfs(),
+                parts: Container.get('chat'),
+                vfs: Container.get('files').sessionVfs(),
                 sessionRoot: VfsRoots.sessionWorkplace(projectId, parentSessionId),
                 projectRoot: VfsRoots.projectWorkplace(projectId),
             }).then(
@@ -204,7 +204,7 @@ export function SubagentSessionScreen() {
                     }
                     if (intent.kind === 'not-found') {
                         // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
-                        AppToast.show(coreT(Services.get('chat').notFoundMessage(intent.path)));
+                        AppToast.show(coreT(Container.get('chat').notFoundMessage(intent.path)));
                         return;
                     }
                     if (intent.kind === 'file') {

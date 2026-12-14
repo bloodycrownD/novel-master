@@ -3,7 +3,7 @@ import {join} from 'path';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
 // 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：进程级 Agent 运行标记经核心
@@ -129,9 +129,9 @@ describe('agent-activity', () => {
             const runAgentTurn = jest.fn(
                 async () => new Promise<void>(() => undefined), // 挂起，终态由测试驱动事件模拟
             );
-            // runRepo（R14 收口：受理门禁/在途判定/写通/水合的通道）替身：T-P7 只钉
+            // runRepository（R14 收口：受理门禁/在途判定/写通/水合的通道）替身：T-P7 只钉
             // refcount 生命周期，受理门禁恒放行、持久层触达全数收桩。
-            const runRepo = {
+            const runRepository = {
                 canAcceptRun: jest.fn(() => true),
                 isRunActive: jest.fn(() => false),
                 acceptRun: jest.fn(),
@@ -148,17 +148,17 @@ describe('agent-activity', () => {
                 abortRun: jest.fn(),
             };
             // 对象装配改道（原构造注入 deps）：服务假件逐名登记进登记表，构造只留数据参数（空 params）。
-            Services.register('eventBus', eventBus as never);
-            Services.register('sessions', sessions as never);
-            Services.register('projects', projects as never);
-            Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-            Services.register('agentRunManager', {run: runAgentTurn} as never);
-            Services.register('runRepo', runRepo as never);
+            Container.register('eventBus', eventBus as never);
+            Container.register('sessions', sessions as never);
+            Container.register('projects', projects as never);
+            Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+            Container.register('agentRunManager', {run: runAgentTurn} as never);
+            Container.register('runRepository', runRepository as never);
             // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
             // 给空尾读口让回源空转。
-            Services.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
-            Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-            Services.register('tokenEstimatorFactory', {createForSession: () => null});
+            Container.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
+            Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+            Container.register('tokenEstimatorFactory', {createForSession: () => null});
             const manager = new SessionStreamUnitManager();
             manager.markHydrated();
             return {eventBus, runAgentTurn, manager};

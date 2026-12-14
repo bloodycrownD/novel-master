@@ -49,7 +49,7 @@ jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
     },
 }));
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
-    // uiPrefRepo 行体 = new UiPrefRepository()（对象装配拍板①：kkv 经类内取值属性取核心行，
+    // uiPrefRepository 行体 = new UiPrefRepository()（对象装配拍板①：kkv 经类内取值属性取核心行，
     // 原 UiPrefRepository.create(kkv) 工厂随「不许工厂函数造对象」退役）。替身按类给：
     // 实例成员直转 store 级替身——app-entry 的 syncAppVersionForRichRender 与通知偏好桥的
     // readBoolPref 都在 store 级单参形态；store 替身提为模块级，T-K8/T-K9 的
@@ -62,7 +62,7 @@ jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
         syncAppVersionForRichRender = mockUiPrefStore.syncAppVersionForRichRender;
     },
 }));
-/** uiPrefRepo 行返回的 store 替身（factory 引用 mock 前缀变量，jest hoist 允许）。 */
+/** uiPrefRepository 行返回的 store 替身（factory 引用 mock 前缀变量，jest hoist 允许）。 */
 const mockUiPrefStore = {
     get: jest.fn(async () => ({ok: true as const, value: undefined})),
     set: jest.fn(async () => undefined),
@@ -128,19 +128,19 @@ const mockRuntime = {
     conn: {},
     kkv: {},
     // 条目 eventBus（MobileEntryRows）：登记表 install 后登记行/管理器的类内取值属性
-    // 经 Services.get('eventBus') 现取（对象装配拍板②）——缺条目即「未登记」红。
+    // 经 Container.get('eventBus') 现取（对象装配拍板②）——缺条目即「未登记」红。
     eventBus: new SimpleEventBus(),
     state,
-    // chatMessages 行（桥注入 effect 经 Services.get('chatMessages').streamUnits()）构造期
-    // pick 的 runtime 条目（R14/R21 后行 deps 清单）：compactionRepo→compactionRun、
-    // mcpConfigRepo→mcpConfig——本测试不读其行为，全给最小 stub。
+    // chatMessages 行（桥注入 effect 经 Container.get('chatMessages').streamUnits()）构造期
+    // pick 的 runtime 条目（R14/R21 后行 deps 清单）：compactionRepository→compactionRun、
+    // mcpConfigRepository→mcpConfig——本测试不读其行为，全给最小 stub。
     messages: {},
     compactionRun: {},
-    // chatConfig 行（桥注入的 isNotificationEnabled）pick preferences / compactionConditionsRepo
+    // chatConfig 行（桥注入的 isNotificationEnabled）pick preferences / compactionConditionsRepository
     // （→ compactionConditions 条目）：行为不读，最小 stub。
     preferences: {},
     compactionConditions: {},
-    // R13 装配缝（registry mcpConfigRepo 行读 configService；app-entry 清理链读
+    // R13 装配缝（registry mcpConfigRepository 行读 configService；app-entry 清理链读
     // configService.closeAll）：最小 stub，行为不读。
     mcpConfig: {configService: {closeAll: jest.fn(async () => undefined)}, connectionManager: {closeAll: jest.fn(async () => undefined)}},
     projects: {
@@ -157,7 +157,7 @@ const mockRuntime = {
     // 缺成员会在 bootstrap 里抛 TypeError → status 永远到不了 ready；本测试不读其行为，给最小 stub。
     vfs: () => ({}),
     vfsIo: () => ({}),
-    // token 预热改走 Services.get('chatPromptTokens').primeModelHint（界面壳 W3，不再直引
+    // token 预热改走 Container.get('chatPromptTokens').primeModelHint（界面壳 W3，不再直引
     // StreamTokenEstimator）：行 deps 懒读 agentRegistry / providerModels 两个条目——
     // 条目缺位会在预热 effect 读 deps 那一刻抛「未登记」，这里给最小 stub（转发到
     // stream-token-estimator mock，行为不读）。

@@ -14,7 +14,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
 import type {ManualCompactionHooks} from '@/lib/service/chat';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
@@ -92,7 +92,7 @@ export function useChatTabMessageActions({
             showToast(coreT({key: "ui.chat.compacting_toast"}), {
                 actionLabel: coreT({key: "ui.session.cancel_compact"}),
                 onAction: () => {
-                    Services.get('chatMessages').abortCompaction(sessionId);
+                    Container.get('chatMessages').abortCompaction(sessionId);
                 },
             });
         };
@@ -125,7 +125,7 @@ export function useChatTabMessageActions({
                 onSucceeded: async () => {
                     await reloadMessages(true);
                     void refreshChatTokenLabel();
-                    await Services.get('projectComposerStatus').refreshAfterFloorOrCompaction({
+                    await Container.get('projectComposerStatus').refreshAfterFloorOrCompaction({
                         projectId,
                         sessionId,
                     });
@@ -136,7 +136,7 @@ export function useChatTabMessageActions({
             // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
             // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
             // 就是 unhandled rejection。
-            void Services.get('chatMessages').runManualCompaction({projectId, sessionId}, compactionHooks)
+            void Container.get('chatMessages').runManualCompaction({projectId, sessionId}, compactionHooks)
                 .then(outcome => {
                     if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
                 })
@@ -159,7 +159,7 @@ export function useChatTabMessageActions({
                 return;
             }
             try {
-                const forked = await Services.get('chatMessages').fork(sessionId, messageId);
+                const forked = await Container.get('chatMessages').fork(sessionId, messageId);
                 // 中断沿返回值上行（Outcome 通道）：取消/替换静默（控制流不是失败，与桌面 IPC_ABORTED 同口径）。
                 if (forked.kind === 'cancelled' || forked.kind === 'replaced') return;
                 if (forked.kind === 'failed') {
@@ -207,8 +207,8 @@ export function useChatTabMessageActions({
             // - undo_send ↔ user 锚点：保留未发送草稿，正文反投影在下方 applyComposerRestore；
             //   锚点附件的批注恢复由核心 rollbackWithDraft 在事务链内完成（R20 两端一份）
             // - rewind ↔ assistant 锚点：tail 里没有 user 消息，核心清空全部批注草稿（含未发送）
-            const mode = Services.get('chat').isUndoSendEligible(target) ? 'undo_send' : 'rewind';
-            const restoreText = Services.get('chat').editableText(target);
+            const mode = Container.get('chat').isUndoSendEligible(target) ? 'undo_send' : 'rewind';
+            const restoreText = Container.get('chat').editableText(target);
 
             const applyComposerRestore = async () => {
                 // Bug3：批注消息（restoreText 为 null）也要走反投影——拿掉 restoreText == null，
@@ -222,13 +222,13 @@ export function useChatTabMessageActions({
                     // 非 `[]`），允许下一次水化兜底扫描一次。恢复的通常是完整历史明文，
                     // 扫描升格面与旧行为相同，记入已知限制。
                     const restoreDraft = {text: restoreText, attachments: []};
-                    Services.get('chatSessionsApi').writeComposerState(sessionId, restoreDraft);
+                    Container.get('chatSessionsApi').writeComposerState(sessionId, restoreDraft);
                 }
-                const status = await Services.get('projectComposerStatus').forSession(sessionId);
+                const status = await Container.get('projectComposerStatus').forSession(sessionId);
                 ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                     sessionId,
                     attachments: status,
-                    annotateDraft: Services.get('annotateDraft'),
+                    annotateDraft: Container.get('annotateDraft'),
                 });
                 setDraftRestoreToken(t => t + 1);
             };
@@ -238,9 +238,9 @@ export function useChatTabMessageActions({
                 // 到达，走同一套 backfill / 降级 / toast 分流；后段未知异常仍由下方
                 // catch 进同一入口，两条通道终端一致。
                 const onRollbackFailure = (error: unknown): void => {
-                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && Services.get('messageRollback').isRevisionBackfillRequired(error)) {
-                        const missingPaths = Services.get('messageRollback').readRevisionBackfillMissingPaths(error);
-                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(Services.get('chat').descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
+                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && Container.get('messageRollback').isRevisionBackfillRequired(error)) {
+                        const missingPaths = Container.get('messageRollback').readRevisionBackfillMissingPaths(error);
+                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(Container.get('chat').descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
                             }
@@ -252,9 +252,9 @@ export function useChatTabMessageActions({
                         });
                         return;
                     }
-                    if (!options?.skipVfsReconcile && Services.get('messageRollback').isVfsDegradable(error)) {
+                    if (!options?.skipVfsReconcile && Container.get('messageRollback').isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
-                        const confirmMessage = chatTranslator(Services.get('chat').descriptor(mode, 'degraded'));
+                        const confirmMessage = chatTranslator(Container.get('chat').descriptor(mode, 'degraded'));
                         void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
@@ -278,7 +278,7 @@ export function useChatTabMessageActions({
                     // R20 两端一份：回滚事务 + 按锚点角色处理批注草稿（rewind 清空 /
                     // undo_send 从锚点附件恢复）都在核心 rollbackWithDraft 内完成，失败时
                     // 草稿一律不动；端上只留投影恢复（applyComposerRestore）与状态条刷新。
-                    const rollbackResult = await Services.get('sessionFs').rollbackWithDraft({projectId, sessionId, messageId: targetMessageId, mode: mode === 'undo_send' ? 'undo-send' : 'rewind', options});
+                    const rollbackResult = await Container.get('sessionFs').rollbackWithDraft({projectId, sessionId, messageId: targetMessageId, mode: mode === 'undo_send' ? 'undo-send' : 'rewind', options});
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
@@ -289,7 +289,7 @@ export function useChatTabMessageActions({
                     // reload、composer 恢复、toast）不允许被 composer 状态刷新
                     // 失败阻断——失败只记日志，列表照常刷新。
                     try {
-                        await Services.get('projectComposerStatus').refreshAfterSessionKkvCleared({
+                        await Container.get('projectComposerStatus').refreshAfterSessionKkvCleared({
                             projectId,
                             sessionId,
                         });
@@ -321,7 +321,7 @@ export function useChatTabMessageActions({
                 }
             };
 
-            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(Services.get('chat').descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
+            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(Container.get('chat').descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
                 if (picked !== 'confirm') {
                     return;
                 }
@@ -346,7 +346,7 @@ export function useChatTabMessageActions({
             const runSetFloor = async () => {
                 try {
                     // clear rule_snapshot + file_cache 由 Core setMessageFloorAtMessage 完成
-                    const result = await Services.get('messageTranscriptEffects').setMessageFloorAtMessage(projectId, sessionId, messageId);
+                    const result = await Container.get('messageTranscriptEffects').setMessageFloorAtMessage(projectId, sessionId, messageId);
                     if (!result.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), result.error), {kind: 'error'});
                         return;
@@ -354,7 +354,7 @@ export function useChatTabMessageActions({
                     await reloadMessages(true);
                     bumpWorktreeUiToken();
                     void refreshChatTokenLabel();
-                    await Services.get('projectComposerStatus').refreshAfterFloorOrCompaction({
+                    await Container.get('projectComposerStatus').refreshAfterFloorOrCompaction({
                         projectId,
                         sessionId,
                     });
@@ -378,7 +378,7 @@ export function useChatTabMessageActions({
     const handleMessageMenuAction = useCallback(
         (target: ChatMessageData, action: string) => {
             if (action === 'edit') {
-                const initial = Services.get('chat').editableText(target);
+                const initial = Container.get('chat').editableText(target);
                 if (initial == null) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_edit"}), coreT({key: "ui.chat.message_no_editable_text"})));
                     return;
@@ -389,7 +389,7 @@ export function useChatTabMessageActions({
                     initialText: initial,
                 });
             } else if (action === 'copy') {
-                const text = Services.get('chat').editableText(target);
+                const text = Container.get('chat').editableText(target);
                 if (text == null) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_copy"}), coreT({key: "ui.chat.message_no_copyable_text"})));
                     return;
@@ -422,12 +422,12 @@ export function useChatTabMessageActions({
             try {
                 // R18：合并规则（替换进首个 text 块、非文本块保序）收核心 ChatParts.applyTextEdit，
                 // Result 通道就地拆包（已知失败与旧 catch 终端一致：save_failed toast）。
-                const edited = Services.get('chat').applyTextEdit(original, trimmed);
+                const edited = Container.get('chat').applyTextEdit(original, trimmed);
                 if (!edited.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), edited.error), {kind: 'error'});
                     return;
                 }
-                await Services.get('chatMessages').updateContent(messageId, edited.value.content);
+                await Container.get('chatMessages').updateContent(messageId, edited.value.content);
                 await reloadMessages(true);
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});

@@ -41,7 +41,7 @@ import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -145,7 +145,7 @@ export function SmartSortRuleEditorScreen() {
         setLoading(true);
         try {
             // service 只提供 listRules；单条按 id 查找（列表量级小）。
-            const rules = await Services.get('smartSortRule').rule.listRules();
+            const rules = await Container.get('smartSortRule').rule.listRules();
             const rule = rules.find(r => r.ruleId === ruleId);
             if (!rule) {
                 showToast(coreT({key: "ui.smart_sort.missing_toast"}));
@@ -179,7 +179,7 @@ export function SmartSortRuleEditorScreen() {
 
     /** 与测试同口径的编译校验（非法正则/flags/捕获组——smart 档才强制捕获组），返回文案或 undefined。 */
     const checkFields = (fields: DraftFields): string | undefined => {
-        const draftCheck = Services.get('smartSortRule').validateDraft({name: fields.name, pattern: fields.pattern, flags: fields.flags, captureKind: fields.captureKind});
+        const draftCheck = Container.get('smartSortRule').validateDraft({name: fields.name, pattern: fields.pattern, flags: fields.flags, captureKind: fields.captureKind});
         return draftCheck.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: draftCheck.error.message}});
     };
 
@@ -210,7 +210,7 @@ export function SmartSortRuleEditorScreen() {
             return Result.err(new Error(invalid));
         }
         try {
-            await Services.get('smartSortRule').rule.updateRule(ruleId, rulePayload(normalized.fields));
+            await Container.get('smartSortRule').rule.updateRule(ruleId, rulePayload(normalized.fields));
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -239,7 +239,7 @@ export function SmartSortRuleEditorScreen() {
         const parsed = PatternInput.parse(draft.patternInput.trim());
         setTestOutcome({
             kind: 'ok',
-            result: Services.get('smartSortRule').matchPattern({pattern: parsed.pattern, flags: parsed.flags, text: testText, captureKind: draft.captureKind}),
+            result: Container.get('smartSortRule').matchPattern({pattern: parsed.pattern, flags: parsed.flags, text: testText, captureKind: draft.captureKind}),
         });
     }, [draft.patternInput, draft.captureKind, testText]);
 
@@ -258,7 +258,7 @@ export function SmartSortRuleEditorScreen() {
         }
         setSaving(true);
         try {
-            await Services.get('smartSortRule').rule.createRule(rulePayload(normalized.fields));
+            await Container.get('smartSortRule').rule.createRule(rulePayload(normalized.fields));
             showToast(coreT({key: "ui.smart_sort.saved_done"}), {kind: 'success'});
             navigation.goBack();
         } catch (error) {
@@ -343,7 +343,7 @@ export function SmartSortRuleEditorScreen() {
                             }
                             // 与提交、测试同一口径（可编译、flags 合法、smart 档要有捕获组）；名称另有必填校验，这里给占位名。
                             const parsed = PatternInput.parse(text.trim());
-                            const check = Services.get('smartSortRule').validateDraft({name: 'rule', pattern: parsed.pattern, flags: parsed.flags, captureKind: draft.captureKind});
+                            const check = Container.get('smartSortRule').validateDraft({name: 'rule', pattern: parsed.pattern, flags: parsed.flags, captureKind: draft.captureKind});
                             return check.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: check.error.message}});
                         }}
                         preference={ruleId != null ? {mode: 'commit', value: draft.patternInput, onCommit: next => commitField('patternInput', next)} : {mode: 'draft', value: draft.patternInput, onChange: text => {

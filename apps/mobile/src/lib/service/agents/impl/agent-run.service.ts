@@ -5,7 +5,7 @@
  * 现取（core 方法体读 deps.X 那一刻才查登记表拿当前代条目，不攥本代快照），
  * 行为与返回值逐字不变。端口面见 `../port/agent-run.port.ts`。
  */
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {AgentRunOptions, AgentRunScope} from '../port/agent-run.port';
 import type {AgentRunService as AgentRunServicePort} from '../port/agent-run.port';
 
@@ -13,7 +13,7 @@ import type {AgentRunService as AgentRunServicePort} from '../port/agent-run.por
 export class AgentRunService implements AgentRunServicePort {
     // 智能体 run 管理器（登记行 agentRunManager，run 本体单源）：取值属性，run 调用时才查登记表。
     private get agentRunManager() {
-        return Services.get('agentRunManager');
+        return Container.get('agentRunManager');
     }
 
     /** Appends a user message and runs the agent loop (streaming via event bus). */

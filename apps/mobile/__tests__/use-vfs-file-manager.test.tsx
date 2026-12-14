@@ -169,8 +169,8 @@ const mockNavigate = jest.fn();
 const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
 const mockPushTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
 const mockUnifiedToolTurn = jest.fn((): boolean => false);
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {
     sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
@@ -191,18 +191,18 @@ const mockExportBytes = jest.fn();
 fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name)});
 // 对象装配改道（原工厂直构）：假件登记后取真行——核心行 vfs / userVfsTurn
 // 登进 CoreServices，手机端条目（vfs；workplace 假件见 fakeProjectWorkplace 处）与
-// 假件行（projectComposerStatusManager / annotateDraftRepo）填进 fake-services 槽；
-// vfsList / vfsEntries / vfsRepo / userVfsTurnRepo / userVfsTurnManager 五个真类实例
+// 假件行（projectComposerStatusManager / annotateDraftRepository）填进 fake-services 槽；
+// vfsList / vfsEntries / vfsRepository / userVfsTurnRepository / userVfsTurnManager 五个真类实例
 // 的类内取值属性调用时现取（reload / 删除断言仍落 fakeVfs 与 fakeProjectWorkplace
 // 的调用记录上）。
 CoreServices.register('vfs', (() => fakeVfs) as never);
 CoreServices.register('userVfsTurn', {} as never);
 fakeServices('vfs', (() => fakeVfs) as never);
-fakeServices('vfsRepo', new VfsRepository());
-fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+fakeServices('vfsRepository', new VfsRepository());
+fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());
 fakeServices('userVfsTurnManager', new UserVfsTurnManager());
 fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
-fakeServices('annotateDraftRepo', {union: (attachments: readonly unknown[]) => attachments} as never);
+fakeServices('annotateDraftRepository', {union: (attachments: readonly unknown[]) => attachments} as never);
 fakeServices('vfsList', new VfsListManager());
 fakeServices('vfsEntries', new VfsEntryManager());
 
@@ -276,7 +276,7 @@ const fakeProjectWorkplace = {
     relativePath: (path: string) => Path.relative('/', path),
 };
 // 手机端 workplace 条目假件（核心行实例形态，rootPath 逐方法上传）：reload / 删除
-// 编排经 Services.get('workplace') 直调本假件，listDir 与上方 prop 同一批 jest.fn
+// 编排经 Container.get('workplace') 直调本假件，listDir 与上方 prop 同一批 jest.fn
 // （断言落同一处）；deleteRules 清理口与原工厂返回体一致。
 fakeServices('workplace', {...fakeProjectWorkplace, deleteRules: async () => ({ok: true as const, value: undefined})} as never);
 

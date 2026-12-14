@@ -100,8 +100,8 @@ const mockEnsurePermission = jest.fn();
 const mockGetPermissionStatus = jest.fn();
 const mockRequestPermissionManually = jest.fn();
 
-// 页面已切 registry 取件（Services.get('chatConfig')/get('notifications')/…）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 页面已切 registry 取件（Container.get('chatConfig')/get('notifications')/…）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
 fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
 fakeServices('chatConfig', {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}});

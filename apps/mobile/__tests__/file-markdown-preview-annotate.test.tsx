@@ -16,14 +16,14 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：对象装配改道后两行都
-// 零参直造——annotateDraftRepo 槽给仓储行实例（类内现取核心 annotateDraft 行），壳槽给
-// 服务行实例（类内现取 annotateDraftRepo 槽）；状态真源是核心 annotateDraft 常驻行
+// 树内批注草稿改经登记表取件（Container.get('annotateDraft')）：对象装配改道后两行都
+// 零参直造——annotateDraftRepository 槽给仓储行实例（类内现取核心 annotateDraft 行），壳槽给
+// 服务行实例（类内现取 annotateDraftRepository 槽）；状态真源是核心 annotateDraft 常驻行
 //（跨 runtime 换代保留，resetForTests 直达）。
-fakeServices('annotateDraftRepo', new AnnotateDraftRepository());
+fakeServices('annotateDraftRepository', new AnnotateDraftRepository());
 fakeServices('annotateDraft', new AnnotateDraftService());
 // 测试直接触达的状态真源：核心 annotateDraft 行实例（原核心包出口单例随对象装配退役）。
 const annotateDraftService = CoreServices.get('annotateDraft');

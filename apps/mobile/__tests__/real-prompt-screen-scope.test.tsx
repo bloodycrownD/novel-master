@@ -52,8 +52,8 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 // 槽每例重填（root beforeEach 先于各 describe 的 beforeEach 跑），用例之间不串槽。
 beforeEach(() => {

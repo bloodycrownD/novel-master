@@ -13,20 +13,20 @@ jest.mock('@/lib/logic/chat/composer-draft', () => ({
     },
 }));
 
-// 树内组件已切 registry 取件：Services.get 接 fake-services 槽（spec §10.1）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内组件已切 registry 取件：Container.get 接 fake-services 槽（spec §10.1）。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
 import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager'
 
-// 对象装配后服务/管理器均无构造参数：核心 annotateDraft 常驻行实例放 annotateDraftRepo 槽
+// 对象装配后服务/管理器均无构造参数：核心 annotateDraft 常驻行实例放 annotateDraftRepository 槽
 // （resetForTests/add 断言面直达草稿真源），manager 槽给无参真类，薄壳无参构造——
 // 装配与生产登记行同源。
 const annotateDraftService = CoreServices.get('annotateDraft');
-fakeServices('annotateDraftRepo', annotateDraftService);
+fakeServices('annotateDraftRepository', annotateDraftService);
 fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager());
 const service = new ProjectComposerStatusService();
 

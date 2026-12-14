@@ -1,8 +1,8 @@
 /**
  * 维护仓储实现：core 维护服务的唯一触点（备份导出 / 导入整段事务 / 存储统计 /
- * 数据清理 / 备份取消的逐字转调，spec §3.2 仓储行 maintenanceRepo）。核心服务经
+ * 数据清理 / 备份取消的逐字转调，spec §3.2 仓储行 maintenanceRepository）。核心服务经
  * 取值属性现取（核心行 maintenance，原出口单例已退役）；平台注入点在本层固定：
- * 文件机制走 blobFs（登记行 fileIoRepo），连接生命周期（暂停重开 / 关闭 / 驱动注册）
+ * 文件机制走 blobFs（登记行 fileIoRepository），连接生命周期（暂停重开 / 关闭 / 驱动注册）
  * 走 MobileDb 单点，库路径走 MobileDatabaseFilePath。
  */
 import {CoreServices} from '@novel-master/core/registry';
@@ -14,37 +14,37 @@ import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {MOBILE_TDBC_URL} from '@/lib/infra/db/constants';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {FileIoPort} from '../../file-io/port/file-io.port';
-import type {MaintenanceRepo} from '../port/maintenance.port';
+import type {MaintenanceRepositoryPort} from '../port/maintenance.port';
 
 /** header 校验模式读头字节数（SQLite 魔数长度，核心 SqliteBackupHeader 同款）。 */
 const READ_HEAD_BYTES = 16;
 
 // nm-style: keep-public — 仓储是服务层调核心的唯一通道，registry 是唯一调用方
 /** core 维护服务的手机端端口适配器：依赖经取值属性现取，方法只收业务参数。 */
-export class MaintenanceRepository implements MaintenanceRepo {
+export class MaintenanceRepository implements MaintenanceRepository {
     /** core 维护服务（核心行 maintenance）：备份导出/导入、存储统计、数据清理、备份取消。 */
-    private get maintenance(): CoreRows['maintenance'] {
+    private get MaintenanceCoreService(): CoreRows['maintenance'] {
         return CoreServices.get('maintenance');
     }
 
-    /** 文件机制（登记行 fileIoRepo）：调用时才查登记表，不攥本代实例。 */
-    private get fileIoRepo(): FileIoPort {
-        return Services.get('fileIoRepo');
+    /** 文件机制（登记行 fileIoRepository）：调用时才查登记表，不攥本代实例。 */
+    private get fileIoRepository(): FileIoPort {
+        return Container.get('fileIoRepository');
     }
 
     async exportBackup(conn: TdbcConnection, destPath: string, opts?: LongTaskRunParams): Promise<Outcome<void>> {
-        const fs = this.fileIoRepo.blobFs();
+        const fs = this.fileIoRepository.blobFs();
         // 平台 deps 注入活动连接（调用方持有的当代 conn，与 import 链 getLiveConnection 同口径）：
         // 核心管理器不取 conn 条目（拍板⑨「管理器不碰连接」）。
-        return this.maintenance.exportBackup(destPath, {getConnection: async () => conn, checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
+        return this.MaintenanceCoreService.exportBackup(destPath, {getConnection: async () => conn, checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
     }
 
     async importBackupToPath(params: {srcPath: string; validate?: ImportSourceValidation} & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
         const {srcPath, validate, ...runParams} = params;
-        const fs = this.fileIoRepo.blobFs();
-        return this.maintenance.importBackupToPath({srcPath, validate, ...runParams, deps: {
+        const fs = this.fileIoRepository.blobFs();
+        return this.MaintenanceCoreService.importBackupToPath({srcPath, validate, ...runParams, deps: {
             resolveDbPath: MobileDatabaseFilePath.resolve,
             getLiveConnection: () => MobileDb.getMobileConnection(),
             exists: (path: string) => fs.exists(path),
@@ -88,14 +88,14 @@ export class MaintenanceRepository implements MaintenanceRepo {
     }
 
     storageStats(conn: TdbcConnection): Promise<StorageStats> {
-        return this.maintenance.storageStats();
+        return this.MaintenanceCoreService.storageStats();
     }
 
     runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
-        return this.maintenance.runMaintenance(opts);
+        return this.MaintenanceCoreService.runMaintenance(opts);
     }
 
     cancelBackup(runId: string): void {
-        this.maintenance.cancelBackup(runId);
+        this.MaintenanceCoreService.cancelBackup(runId);
     }
 }

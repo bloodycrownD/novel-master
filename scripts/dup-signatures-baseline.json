@@ -206,7 +206,7 @@
       "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:392"
     ],
     "toCallable": [
-      "apps/mobile/src/lib/service/registry.ts:223",
+      "apps/mobile/src/lib/container/index.ts:223",
       "packages/core/src/api/common/registry/lazy-registry.ts:22"
     ],
     "DefaultCloudSyncService.syncNow": [
@@ -426,7 +426,7 @@
       "apps/mobile/src/lib/service/files/impl/vfs-markdown-preview-engine.service.ts:19",
       "apps/mobile/src/lib/service/projects/impl/projects.service.ts:31",
       "apps/mobile/src/lib/service/projects/impl/projects.service.ts:58",
-      "apps/mobile/src/lib/service/registry.ts:294",
+      "apps/mobile/src/lib/container/index.ts:294",
       "apps/mobile/src/lib/service/scope/impl/scope.service.ts:39",
       "apps/mobile/src/lib/service/search/impl/search.service.ts:18",
       "apps/mobile/src/lib/service/skills/impl/skills.service.ts:16",
@@ -858,7 +858,7 @@
       "apps/mobile/src/lib/service/projects/impl/projects.service.ts:33",
       "apps/mobile/src/lib/service/projects/impl/projects.service.ts:42",
       "apps/mobile/src/lib/service/providers/impl/providers.service.ts:56",
-      "apps/mobile/src/lib/service/registry.ts:268",
+      "apps/mobile/src/lib/container/index.ts:268",
       "apps/mobile/src/lib/service/scope/impl/scope.service.ts:88",
       "apps/mobile/src/lib/service/search/impl/search.service.ts:35",
       "apps/mobile/src/lib/service/search/impl/search.service.ts:55",

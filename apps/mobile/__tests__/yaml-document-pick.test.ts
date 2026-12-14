@@ -4,7 +4,7 @@
  * - importWithDialog：用户取消返回 ok、文件名校验失败沿 assertFileName 槽位 throw 中止、
  *   成功时把文本交给 consume 并接力其 Result。
  *
- * 对象装配拍板后管理器改类、依赖改类内取值属性（登记行 documentIoRepo / fileIoRepo，
+ * 对象装配拍板后管理器改类、依赖改类内取值属性（登记行 documentIoRepository / fileIoRepository，
  * 调用时才查登记表）：测试把字面量假件填进 fake-services 槽位，再 new 管理器。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -18,9 +18,9 @@ const mockExportBytes = jest.fn();
 const mockPickAndReadText = jest.fn();
 const mockWriteFile = jest.fn();
 
-// 树内实现已切登记表取件：Services.get 接 fake-services 槽（读未填槽即抛，缺哪个一秒定位）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+// 树内实现已切登记表取件：Container.get 接 fake-services 槽（读未填槽即抛，缺哪个一秒定位）。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices} from '../test-utils/fake-services';
 import {Result} from '@novel-master/core/common';
@@ -28,8 +28,8 @@ import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
-fakeServices('documentIoRepo', {knownTypesForExtension: mockKnownTypesForExtension, exportBytes: mockExportBytes, pickAndReadText: mockPickAndReadText} as unknown as DocumentIoPort);
-fakeServices('fileIoRepo', {blobFs: () => ({writeFile: mockWriteFile})} as unknown as FileIoPort);
+fakeServices('documentIoRepository', {knownTypesForExtension: mockKnownTypesForExtension, exportBytes: mockExportBytes, pickAndReadText: mockPickAndReadText} as unknown as DocumentIoPort);
+fakeServices('fileIoRepository', {blobFs: () => ({writeFile: mockWriteFile})} as unknown as FileIoPort);
 
 const manager = new YamlDocumentManager();
 

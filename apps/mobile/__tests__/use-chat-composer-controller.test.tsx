@@ -35,12 +35,12 @@ jest.mock('../src/lib/utils/run-timing', () => ({
 }));
 
 const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
-// useChatComposerController 已切 registry 取件（Services.get('chatSessionsApi' / 'chatConfig' /
+// useChatComposerController 已切 registry 取件（Container.get('chatSessionsApi' / 'chatConfig' /
 // 'chatMessages' / 'projectComposerStatus')）：测试按槽供替身（spec §10.1）——
 // chatSessionsApi 槽走真实草稿链（ChatComposerDraft.hydrateFromDb / write / clear 是真实现），
 // 持久化窄口打在 mockDraftPersistence；chatMessages / chatConfig / projectComposerStatus 三槽给薄假件。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 // token-ranges 探针：D1 水化优先的验收点是「持久化 ranges 生效时**不**扫描」，
@@ -98,28 +98,28 @@ import {CoreServices} from '@novel-master/core/registry';
 
 // 四槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
 // jest.fn 的实现与计数，槽不用重填。
-// 批注草稿经登记表取件（Services.get('annotateDraft')）：核心 annotateDraft 常驻行实例
-// 放 annotateDraftRepo 槽（手机端薄类经它转调，resetForTests 直达草稿真源），annotateDraft
+// 批注草稿经登记表取件（Container.get('annotateDraft')）：核心 annotateDraft 常驻行实例
+// 放 annotateDraftRepository 槽（手机端薄类经它转调，resetForTests 直达草稿真源），annotateDraft
 // 槽给手机端无参薄类实例——对象装配后服务/仓储都无构造参数，union 即类内转调（spec §10.1）。
 const coreAnnotateDraft = CoreServices.get('annotateDraft');
-const chatRepo = new ChatRepository();
-fakeServices('annotateDraftRepo', coreAnnotateDraft);
+const chatRepository = new ChatRepository();
+fakeServices('annotateDraftRepository', coreAnnotateDraft);
 const mobileAnnotateDraft = new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)();
 fakeServices('annotateDraft', mobileAnnotateDraft);
 fakeServices('chatMessages', mockChatMessages);
 fakeServices('chatSessionsApi', mockChatSessionsApi);
 fakeServices('chatConfig', mockChatConfig);
 fakeServices('projectComposerStatus', {forSession: mockProjectComposerStatus});
-// chat 服务行槽（spec §3.3 改道）：hook 经 Services.get('chat') 调发送链扫描/门闩与
-// `@`/`$` 检测。核心出口单例退役后改经手机端 ChatRepository（chatRepo 行同类，类内
+// chat 服务行槽（spec §3.3 改道）：hook 经 Container.get('chat') 调发送链扫描/门闩与
+// `@`/`$` 检测。核心出口单例退役后改经手机端 ChatRepository（chatRepository 行同类，类内
 // 取值属性现取核心 chatAttachmentScan / chatParts 行），成员逐字同参，行为与真链一致。
 fakeServices('chat', {
-    scanAttachments: (text: string) => chatRepo.scanAttachments(text),
-    evaluateSendIntent: (input: Parameters<typeof chatRepo.evaluateSendIntent>[0]) => chatRepo.evaluateSendIntent(input),
-    scanForSend: (params: Parameters<typeof chatRepo.scanForSend>[0]) => chatRepo.scanForSend(params),
-    detectQuery: (text: string, cursor: number, trigger?: '@' | '$') => chatRepo.detectQuery(text, cursor, trigger),
-    isPlainUserText: (message: Parameters<typeof chatRepo.isPlainUserText>[0]) => chatRepo.isPlainUserText(message),
-    isUndoSendEligible: (message: Parameters<typeof chatRepo.isUndoSendEligible>[0]) => chatRepo.isUndoSendEligible(message),
+    scanAttachments: (text: string) => chatRepository.scanAttachments(text),
+    evaluateSendIntent: (input: Parameters<typeof chatRepository.evaluateSendIntent>[0]) => chatRepository.evaluateSendIntent(input),
+    scanForSend: (params: Parameters<typeof chatRepository.scanForSend>[0]) => chatRepository.scanForSend(params),
+    detectQuery: (text: string, cursor: number, trigger?: '@' | '$') => chatRepository.detectQuery(text, cursor, trigger),
+    isPlainUserText: (message: Parameters<typeof chatRepository.isPlainUserText>[0]) => chatRepository.isPlainUserText(message),
+    isUndoSendEligible: (message: Parameters<typeof chatRepository.isUndoSendEligible>[0]) => chatRepository.isUndoSendEligible(message),
 });
 
 /** 探针（模块被 jest.mock 包了一层计数，实现仍是 actual）。 */

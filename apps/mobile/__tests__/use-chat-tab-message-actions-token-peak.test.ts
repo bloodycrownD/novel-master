@@ -29,13 +29,13 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// 回滚链经登记表现取（R20 后 Services.get('sessions').rollbackWithDraft + 'chat' 行 +
+// 回滚链经登记表现取（R20 后 Container.get('sessions').rollbackWithDraft + 'chat' 行 +
 // 'messageRollback'/'projectComposerStatus'/'chatSessionsApi'）：测试 mock 登记表按槽给
 // 替身（spec §10.1），读未填槽即抛；sessions 槽直连上面的 mockRollbackWithDraft，
 // 断言不变；chat 槽给真装配（判定/文案/编辑规则逐字转调核心单例）；失败分流三查询
 // 给「非 backfill / 非降级」假件，失败沿 toast 出口（与既有用例场景一致）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 fakeServices('messageRollback', {
@@ -43,12 +43,12 @@ fakeServices('messageRollback', {
     readRevisionBackfillMissingPaths: () => [],
     isVfsDegradable: () => false,
 });
-// 回滚事务通道（R20 两端一份后收 sessionFs 行）：hook 经 Services.get('sessionFs')
+// 回滚事务通道（R20 两端一份后收 sessionFs 行）：hook 经 Container.get('sessionFs')
 // .rollbackWithDraft 触达核心回滚——断言面保持打在 mockRollbackWithDraft 上。
 fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
 // 对象装配改道（服务/仓储改类内取值属性后零参构造，依赖调用时经登记表现取）：
-// chat 槽给真服务、chatRepo 槽给真仓储（核心四常驻行经 CoreServices 现取，零装配）。
-fakeServices('chatRepo', new (require('@/lib/repository/chat/impl/chat.repository').ChatRepository)());
+// chat 槽给真服务、chatRepository 槽给真仓储（核心四常驻行经 CoreServices 现取，零装配）。
+fakeServices('chatRepository', new (require('@/lib/repository/chat/impl/chat.repository').ChatRepository)());
 fakeServices('chat', new (require('@/lib/service/chat/impl/chat.service').DefaultChatService)());
 fakeServices('projectComposerStatus', {
     forSession: async () => [],
@@ -56,7 +56,7 @@ fakeServices('projectComposerStatus', {
 });
 fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
 // applyComposerRestore 的状态条合并（Bug3：批注消息也走反投影）经 annotateDraft 槽，
-// 给核心登记表 annotateDraft 常驻行实例（生产 annotateDraftRepo 行同源，union 形状
+// 给核心登记表 annotateDraft 常驻行实例（生产 annotateDraftRepository 行同源，union 形状
 // 兼容 chip store 口径；原核心包出口单例随「两端不引核心包实例」退役）。
 fakeServices('annotateDraft', require('@novel-master/core/registry').CoreServices.get('annotateDraft'));
 

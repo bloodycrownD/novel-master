@@ -3,7 +3,7 @@
  * 本类）：逻辑逐字来自 lib/service/projects/impl/project-composer-status.service.ts
  * 的 ProjectComposerStatusService（同层依赖整改②：该服务被 vfs/scope 域服务取用
  * 且自身有投影编排逻辑，逻辑本体搬进管理器；原 projectComposerStatus 服务行保留
- * 并改成逐方法转调本类）。依赖经取值属性现取（登记行 annotateDraftRepo），构造期
+ * 并改成逐方法转调本类）。依赖经取值属性现取（登记行 annotateDraftRepository），构造期
  * 不攥任何实例。
  *
  * Composer 状态条投影：仅 annotate（user ops 拆除后收窄保留，D7）。投影真源在
@@ -12,18 +12,18 @@
  * @module lib/manager/project-composer-status.manager
  */
 import {type MessageAttachment} from '@novel-master/core/model/chat';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 
 export class ProjectComposerStatusManager {
-    // core 批注草稿单例的仓储通道（登记行 annotateDraftRepo）：取值属性，调用时才查登记表。
-    private get annotateDraftRepo() {
-        return Services.get('annotateDraftRepo');
+    // core 批注草稿单例的仓储通道（登记行 annotateDraftRepository）：取值属性，调用时才查登记表。
+    private get annotateDraftRepository() {
+        return Container.get('annotateDraftRepository');
     }
 
     /** session 真源 → 状态条 attachments（仅 annotate chip）。 */
     async forSession(sessionId: string): Promise<MessageAttachment[]> {
-        return this.annotateDraftRepo.chips(sessionId);
+        return this.annotateDraftRepository.chips(sessionId);
     }
 
     /**
@@ -35,7 +35,7 @@ export class ProjectComposerStatusManager {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: scope.sessionId,
             attachments: [],
-            annotateDraft: this.annotateDraftRepo,
+            annotateDraft: this.annotateDraftRepository,
         });
     }
 
@@ -48,7 +48,7 @@ export class ProjectComposerStatusManager {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: scope.sessionId,
             attachments,
-            annotateDraft: this.annotateDraftRepo,
+            annotateDraft: this.annotateDraftRepository,
         });
     }
 }

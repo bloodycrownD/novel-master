@@ -1,5 +1,5 @@
 /**
- * promptRepo 仓储实现（同层依赖整改：原「core prompt 常驻行直通」落成真仓储类，
+ * promptRepository 仓储实现（同层依赖整改：原「core prompt 常驻行直通」落成真仓储类，
  * 行名不变）：core PromptService 实例经取值属性现取（核心常驻行 prompt），逐成员
  * 一行转调，仓储不持单例。
  *
@@ -7,27 +7,27 @@
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {PromptService} from '@novel-master/core/service/prompt';
-import type {PromptRepo} from '../port/prompt.port';
+import type {PromptRepositoryPort} from '../port/prompt.port';
 
-/** promptRepo 行的仓储类：依赖经取值属性现取（核心常驻行 prompt）。 */
-export class PromptRepository implements PromptRepo {
+/** promptRepository 行的仓储类：依赖经取值属性现取（核心常驻行 prompt）。 */
+export class PromptRepository implements PromptRepository {
     /** core 提示词服务（核心常驻行 prompt）。 */
-    private get core(): CoreRows['prompt'] {
+    private get PromptCoreService(): CoreRows['prompt'] {
         return CoreServices.get('prompt');
     }
 
     /** 工具入参 JSON 的格子预览（core PromptService.formatToolUsePreviewJson 一行转调）。 */
     formatToolUsePreviewJson(inputJson: string): string {
-        return this.core.formatToolUsePreviewJson(inputJson);
+        return this.PromptCoreService.formatToolUsePreviewJson(inputJson);
     }
 
     /** 真实提示词预览九步链（R6 编排住核心管理器；AssertionError 弃权通道住管理器）。（入参/返回的契约类型不进公开出口，签名经索引透传。） */
     previewRealTurns(...args: Parameters<PromptService['previewRealTurns']>): ReturnType<PromptService['previewRealTurns']> {
-        return this.core.previewRealTurns(...args);
+        return this.PromptCoreService.previewRealTurns(...args);
     }
 
     /** 会话提示词输入组装（R7 编排住核心管理器；弃权是空值不是异常——裁决 A）。（契约类型经索引透传。） */
     buildSessionPromptInput(...args: Parameters<PromptService['buildSessionPromptInput']>): ReturnType<PromptService['buildSessionPromptInput']> {
-        return this.core.buildSessionPromptInput(...args);
+        return this.PromptCoreService.buildSessionPromptInput(...args);
     }
 }

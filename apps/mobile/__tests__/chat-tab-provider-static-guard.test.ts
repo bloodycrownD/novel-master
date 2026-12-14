@@ -63,7 +63,7 @@ describe('中断现场解锁输入（静态守卫）', () => {
 // repository → core，spec service-composition §7.1/§7.2 着落原则①：经归属服务行
 // 取件，不得直取条目）；列表组件不得再取 runtime（运行态来自 useSessionList 经
 // activity 订阅）。登记表时代 RuntimeHolder 退役：hook 的会话口经
-// Services.get('chatSessions') / Services.get('chatProjects') 现取，`runtime.sessions`
+// Container.get('chatSessions') / Container.get('chatProjects') 现取，`runtime.sessions`
 // 连装配实参形态也零残留。读源码字符串匹配，含注释。
 describe('T-M8: 会话管理分层静态守卫', () => {
     const SCOPE_PATH = join(__dirname, '../src/lib/hooks/chat/useChatTabScope.ts');
@@ -73,8 +73,8 @@ describe('T-M8: 会话管理分层静态守卫', () => {
         const source = readFileSync(SCOPE_PATH, 'utf8');
         expect(source.length).toBeGreaterThan(0);
         // 会话口经归属服务行取件的锚点（两行缺失 = 路径漂移回直取条目，立即红灯）。
-        expect(source).toContain("Services.get('chatSessions')");
-        expect(source).toContain("Services.get('chatProjects')");
+        expect(source).toContain("Container.get('chatSessions')");
+        expect(source).toContain("Container.get('chatProjects')");
         // RuntimeHolder 退役后 hook 不再拿 runtime：`runtime.sessions` 任何形态
         // （装配实参/直调）都不允许，直调核心会话方法在此一并红灯。
         expect(source).not.toMatch(/\bruntime\.sessions\b/);

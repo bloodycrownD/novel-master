@@ -23,7 +23,7 @@
  * 消费方仅剩 `ChatTabProvider`（读一次、值丢弃）。
  * 端口与随迁类型见 `../port/chat-transcript-engine.port.ts`。
  */
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from '@/lib/repository/ui-pref/app-ui-keys';
 import type {ChatTranscriptEngine as ChatTranscriptEnginePort, ChatTranscriptEngineValue} from '../port/chat-transcript-engine.port';
 
@@ -32,9 +32,9 @@ const ALLOWED_ENGINES: readonly ChatTranscriptEngineValue[] = ['legacy-rn', 'web
 
 // nm-style: keep-public — 登记行 chatTranscriptEngine 的服务类（registry.ts 唯一消费，spec §3.2）
 export class ChatTranscriptEngine implements ChatTranscriptEnginePort {
-    // UI 偏好 store（登记行 uiPrefRepo）：取值属性，read 调用时才查登记表（每代新 store）。
+    // UI 偏好 store（登记行 uiPrefRepository）：取值属性，read 调用时才查登记表（每代新 store）。
     private get uiPref() {
-        return Services.get('uiPrefRepo');
+        return Container.get('uiPrefRepository');
     }
 
     /** 恒为 `webview`（引擎开关已退役，见文件头）。 */

@@ -1,13 +1,13 @@
 /**
- * 技能域服务单测：exportZip 按树内绝对路径经 vfsIoRepo 行的 exportBytes 发出，
+ * 技能域服务单测：exportZip 按树内绝对路径经 vfsIoRepository 行的 exportBytes 发出，
  * R2 三成员（previewSkillZip / importSkillZip / createSkillDoc）与 projects 经
  * 窄句柄薄委托透传（统一路径模型：域归属由路径编码）。
  * 对象装配拍板后服务改类、依赖改取值属性现取：假件填 fake-services 槽位再 new。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices} from '../test-utils/fake-services';
 import {SkillsService} from '@/lib/service/skills/impl/skills.service';
@@ -30,7 +30,7 @@ describe('skills.service', () => {
         const coreSkills = jest.fn().mockReturnValue(core);
         fakeServices('coreSkills', coreSkills);
         fakeServices('vfs', jest.fn());
-        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('vfsIoRepository', {exportBytes: mockExportBytes});
         fakeServices('projects', {list});
 
         const service = new SkillsService();
@@ -59,12 +59,12 @@ describe('skills.service', () => {
         mockExportBytes.mockResolvedValueOnce(Result.ok('saved')).mockResolvedValueOnce(Result.ok('cancelled'));
         fakeServices('coreSkills', jest.fn());
         fakeServices('vfs', jest.fn());
-        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('vfsIoRepository', {exportBytes: mockExportBytes});
         fakeServices('projects', {list: jest.fn()});
         const service = new SkillsService();
 
         expect((await service.exportZip('/meta/skills/a')).value).toBe('saved');
-        // W4 vfsIoRepo 真化收拢：exportBytes 的 io 形参退役，
+        // W4 vfsIoRepository 真化收拢：exportBytes 的 io 形参退役，
         // 断言同步去掉 io 字段（断言语义「按传入绝对路径发出」不变）。
         expect(mockExportBytes).toHaveBeenCalledWith({format: 'zip', path: '/meta/skills/a'});
         expect((await service.exportZip('/projects/p1/meta/skills/b', {fileName: 'b.zip'})).value).toBe('cancelled');
@@ -77,7 +77,7 @@ describe('skills.service', () => {
         mockExportBytes.mockResolvedValue(Result.ok('saved'));
         fakeServices('coreSkills', jest.fn());
         fakeServices('vfs', jest.fn());
-        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('vfsIoRepository', {exportBytes: mockExportBytes});
         fakeServices('projects', {list: jest.fn()});
         const service = new SkillsService();
 
@@ -92,7 +92,7 @@ describe('skills.service', () => {
         mockExportBytes.mockResolvedValue(Result.err(failure));
         fakeServices('coreSkills', jest.fn());
         fakeServices('vfs', jest.fn());
-        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('vfsIoRepository', {exportBytes: mockExportBytes});
         fakeServices('projects', {list: jest.fn()});
         const service = new SkillsService();
 

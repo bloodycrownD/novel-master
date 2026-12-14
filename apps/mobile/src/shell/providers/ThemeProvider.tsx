@@ -7,7 +7,7 @@ import {useColorScheme} from 'react-native';
 import {UnistylesRuntime} from 'react-native-unistyles';
 import {Result} from '@novel-master/core/common';
 import {useNovelMaster} from '@/components/app/novel-master-context';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {Scheme} from '@/ui/theme/scheme';
 import '@/ui/theme/unistyles';
 import {ThemeContext, type PersistResult, type ThemeContextValue} from '@/ui/theme/ThemeContext';
@@ -28,7 +28,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
             return;
         }
         let cancelled = false;
-        Services.get('appearance').read().then(pref => {
+        Container.get('appearance').read().then(pref => {
             if (cancelled) {
                 return;
             }
@@ -64,18 +64,18 @@ export function ThemeProvider({children}: {children: ReactNode}) {
             setSavedSeed(next);
             setPreviewSeed(undefined);
         }
-        return persistWhenReady(() => Services.get('appearance').persistSeedColor(seedColor));
+        return persistWhenReady(() => Container.get('appearance').persistSeedColor(seedColor));
     }, [persistWhenReady]);
 
     const clearSeedColor = useCallback(async (): Promise<PersistResult> => {
         setSavedSeed(undefined);
         setPreviewSeed(undefined);
-        return persistWhenReady(() => Services.get('appearance').clearSeedColor());
+        return persistWhenReady(() => Container.get('appearance').clearSeedColor());
     }, [persistWhenReady]);
 
     const setFollowSystem = useCallback(async (next: boolean): Promise<PersistResult> => {
         setFollowSystemState(next);
-        return persistWhenReady(() => Services.get('appearance').setFollowSystem(next));
+        return persistWhenReady(() => Container.get('appearance').setFollowSystem(next));
     }, [persistWhenReady]);
 
     // 明暗仲裁不依赖服务注册表：本 provider 在 runtime 装配完成前（加载 / 失败屏）就会渲染。
@@ -86,7 +86,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
         if (followSystem) {
             setFollowSystemState(false);
         }
-        return persistWhenReady(() => Services.get('appearance').setMode(next, followSystem));
+        return persistWhenReady(() => Container.get('appearance').setMode(next, followSystem));
     }, [followSystem, persistWhenReady]);
 
     const seedColor = previewSeed ?? savedSeed ?? Scheme.DEFAULT_SEED_COLOR;

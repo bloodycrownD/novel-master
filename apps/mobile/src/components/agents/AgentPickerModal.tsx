@@ -19,7 +19,7 @@ import {
 } from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {AgentPickerRow} from '@/lib/service/agents';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 type Props = {
     visible: boolean;
@@ -44,7 +44,7 @@ export function AgentPickerModal({
         Result<PickerListLoadResult<AgentPickerRow>, AppError>
     > => {
         // 有 sessionId 走会话级（绑定优先、缺失回退 workspace）；否则读 workspace 全局。
-        const {picker} = Services.get('agents');
+        const {picker} = Container.get('agents');
         return sessionId != null
             ? picker.loadSessionRows(sessionId)
             : picker.loadRows();
@@ -54,7 +54,7 @@ export function AgentPickerModal({
         async (agentId: string) => {
             // 分流：session 绑定只影响单个会话；workspace 入口继续写全局指针。
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
-            const {picker} = Services.get('agents');
+            const {picker} = Container.get('agents');
             try {
                 if (sessionId != null) {
                     await picker.selectSession(sessionId, agentId);
@@ -78,7 +78,7 @@ export function AgentPickerModal({
             load={load}
             keyExtractor={item => item.agentId}
             isSelected={(item, index, selectedId) =>
-                Services.get('agents').picker.isRowSelected(item.agentId, index, selectedId)
+                Container.get('agents').picker.isRowSelected(item.agentId, index, selectedId)
             }
             renderRow={(item, selected) => (
                 <>

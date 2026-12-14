@@ -59,12 +59,12 @@ jest.mock('@/ui/dialog/AppModal', () => {
     return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
 });
 
-// 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）；组件已切 registry 取件（spec §10.4），Services.get 接 fake-services 槽。
+// 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）；组件已切 registry 取件（spec §10.4），Container.get 接 fake-services 槽。
 // 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
 const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
 const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';

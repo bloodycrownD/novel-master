@@ -43,8 +43,8 @@ const mockSavedList = jest.fn();
 const mockSave = jest.fn();
 const mockRuntime = {providers: {providerModels: {fetch: mockFetch, suggestList: mockSuggestList, save: mockSave, savedList: mockSavedList}}};
 
-// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', mockRuntime.providers);
 
 import {ProviderFetchModelsScreen} from '@/screens/providers/ProviderFetchModelsScreen';

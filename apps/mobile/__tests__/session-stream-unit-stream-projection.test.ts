@@ -20,7 +20,7 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 
 const CLOCK_START_MS = 2_000_000;
@@ -73,9 +73,9 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     const eventBus = new SimpleEventBus();
     const db = new Map<string, ChatMessageData[]>();
     const messages = makeMessageStore(db);
-    // runRepo（R14 core run 生命周期通道）：本套件无持久层与在途 run 断言，
+    // runRepository（R14 core run 生命周期通道）：本套件无持久层与在途 run 断言，
     // 给空转桩——受理门禁常开、run 态读写/水合/收尾 no-op。
-    const runRepo = {
+    const runRepository = {
         canAcceptRun: () => true,
         isRunActive: () => false,
         markRunStarted: () => undefined,
@@ -90,19 +90,19 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
         writeSessionFinalRate: () => undefined,
     };
     // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
-    // 逐名 Services.register 盖同名（构造 params 只剩 settledGraceMs / yieldQuantum）。
-    Services.register('eventBus', eventBus);
-    Services.register('runRepo', runRepo);
-    Services.register('sessions', {get: async (sessionId: string) => ({id: sessionId})});
-    Services.register('projects', {get: async (projectId: string) => ({id: projectId})});
-    Services.register('messages', messages);
-    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    // 逐名 Container.register 盖同名（构造 params 只剩 settledGraceMs / yieldQuantum）。
+    Container.register('eventBus', eventBus);
+    Container.register('runRepository', runRepository);
+    Container.register('sessions', {get: async (sessionId: string) => ({id: sessionId})});
+    Container.register('projects', {get: async (projectId: string) => ({id: projectId})});
+    Container.register('messages', messages);
+    Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
-    Services.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);
+    Container.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
     // 随行数据给），估算器工厂恒 null 保持启发式口径。
-    Services.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
-    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
+    Container.register('tokenEstimatorFactory', {createForSession: () => null});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, db, messages, manager};

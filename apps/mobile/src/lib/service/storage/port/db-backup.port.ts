@@ -1,7 +1,7 @@
 /**
  * 数据库备份服务端口：全量 SQLite 数据库导出 / 导入（文件级拷贝 + 服务商表隔离）
- * 的方法面。页面经 `Services.get('storage').backup` 取用；云同步经取值属性现取
- * 管理器行 dbBackupManager（`Services.get('dbBackupManager')`，同层依赖整改②：
+ * 的方法面。页面经 `Container.get('storage').backup` 取用；云同步经取值属性现取
+ * 管理器行 dbBackupManager（`Container.get('dbBackupManager')`，同层依赖整改②：
  * dbBackup 行改薄壳转调管理器，不再跨域引 impl）。薄壳住
  * `impl/db-backup.service.ts`（DefaultDbBackupService），逻辑本体住
  * lib/manager/db-backup.manager.ts（DbBackupManager）。

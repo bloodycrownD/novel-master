@@ -10,7 +10,7 @@
  *
  * R10/R11 缩壳：校验 → 快照 → 关连接 → 替换 → 恢复 → 失败分流的整段事务、
  * AGENT_BUSY 守卫与取消 scope 登记都住核心 `MaintenanceService`（经
- * maintenanceRepo 仓储转调），平台注入点在仓储构造时固定；本壳只保留 mobile
+ * maintenanceRepository 仓储转调），平台注入点在仓储构造时固定；本壳只保留 mobile
  * 的 busy 计数、内存字节落盘与选择器编排。
  *
  * @module lib/manager/db-backup.manager
@@ -24,7 +24,7 @@ import {AppError} from '@novel-master/core/common';
 import {Result} from '@novel-master/core/common';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import type {ExportViaPickerOptions} from '@/lib/repository/document-io/port/document-io.port';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {DbImportOutcome} from '@/lib/service/storage/port/db-backup.port';
 
 const BACKUP_EXT = '.nmbackup';
@@ -42,13 +42,13 @@ function outcomeToImportResult(outcome: Outcome<DbImportOutcome>): Result<DbImpo
 }
 
 // 逻辑逐字来自 lib/service/storage/impl/db-backup.service.ts 的 DefaultDbBackupService（同层依赖整改②：dbBackup 服务行被 storage / cloud-sync 两服务消费，自身有 busy 计数与选择器编排逻辑，降级为管理器；依赖改类内取值属性，登记行 dbBackupManager）。
-/** 数据库备份管理器（R10 缩壳）：busy 计数 + 选择器编排，事务/守卫/取消经 maintenanceRepo 仓储走核心。 */
+/** 数据库备份管理器（R10 缩壳）：busy 计数 + 选择器编排，事务/守卫/取消经 maintenanceRepository 仓储走核心。 */
 export class DbBackupManager {
     // 依赖构造参数改取值属性：连接与三仓储每代经登记表现取，不存字段。
-    private get conn() { return Services.get('conn'); }
-    private get maintenanceRepo() { return Services.get('maintenanceRepo'); }
-    private get fileIoRepo() { return Services.get('fileIoRepo'); }
-    private get documentIoRepo() { return Services.get('documentIoRepo'); }
+    private get conn() { return Container.get('conn'); }
+    private get maintenanceRepository() { return Container.get('maintenanceRepository'); }
+    private get fileIoRepository() { return Container.get('fileIoRepository'); }
+    private get documentIoRepository() { return Container.get('documentIoRepository'); }
 
     /**
      * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商表），无分享对话框。
@@ -62,7 +62,7 @@ export class DbBackupManager {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            return await this.maintenanceRepo.exportBackup(this.conn, destPath);
+            return await this.maintenanceRepository.exportBackup(this.conn, destPath);
         } finally {
             maintenanceBusy.release();
         }
@@ -79,7 +79,7 @@ export class DbBackupManager {
     async importFromPath(srcPath: string, runParams?: LongTaskRunParams): Promise<Result<DbImportOutcome, AppError>> {
         maintenanceBusy.acquire();
         try {
-            return outcomeToImportResult(await this.maintenanceRepo.importBackupToPath({srcPath, validate: 'existence', ...runParams}));
+            return outcomeToImportResult(await this.maintenanceRepository.importBackupToPath({srcPath, validate: 'existence', ...runParams}));
         } finally {
             maintenanceBusy.release();
         }
@@ -103,7 +103,7 @@ export class DbBackupManager {
      * 进核心（header 模式读落盘 tmp 的头 16 字节，SqliteBackupHeader 撤桶后端上不再直引）。
      */
     async importFromBytes(bytes: Uint8Array): Promise<Result<DbImportOutcome, AppError>> {
-        const fs = this.fileIoRepo.blobFs();
+        const fs = this.fileIoRepository.blobFs();
         const tmpPath = `${fs.dirs.CacheDir}/import-bytes-${Date.now()}${BACKUP_EXT}`;
         try {
             // 分块 ascii 写入，避免整包 `String.fromCharCode` / `btoa`。
@@ -112,14 +112,14 @@ export class DbBackupManager {
                 for (let offset = 0; offset < bytes.length; offset += WRITE_CHUNK_BYTES) {
                     const end = Math.min(offset + WRITE_CHUNK_BYTES, bytes.length);
                     const slice = bytes.subarray(offset, end);
-                    await stream.write(this.fileIoRepo.bytesToAsciiString(slice));
+                    await stream.write(this.fileIoRepository.bytesToAsciiString(slice));
                 }
             } finally {
                 await stream.close();
             }
             maintenanceBusy.acquire();
             try {
-                return outcomeToImportResult(await this.maintenanceRepo.importBackupToPath({srcPath: tmpPath, validate: 'header'}));
+                return outcomeToImportResult(await this.maintenanceRepository.importBackupToPath({srcPath: tmpPath, validate: 'header'}));
             } finally {
                 maintenanceBusy.release();
             }
@@ -140,14 +140,14 @@ export class DbBackupManager {
                 fileName: 'nmbackup.db',
                 mimeType: 'application/octet-stream',
                 copy: Platform.OS === 'ios',
-                write: destPath => this.maintenanceRepo.exportBackup(this.conn, destPath, {runId: BACKUP_RUN_ID}).then(outcome => {
+                write: destPath => this.maintenanceRepository.exportBackup(this.conn, destPath, {runId: BACKUP_RUN_ID}).then(outcome => {
                     // nm-throw: keep — 本项目约定——mobile DocumentIo 契约（@/lib/repository/document-io/port/document-io.port）的 write 回调是 `(tmpPath) => Promise<void>`，无 Result/控制流形参，失败只能以 reject 上报；exportBackup 的已知失败在此转 throw，document-io 实现原样透传给 exportBytes 的调用方 catch
                     if (outcome.kind === 'failed') throw outcome.error;
                     // nm-throw: keep — 本项目约定——同上 DocumentIo.write 无控制流通道，取消（不是错误）只能以 AbortError reject 传递；document-io 实现按 isAbortLikeError 收编为「用户取消」返回 'cancelled'
                     if (outcome.kind !== 'completed') throw AbortError.create();
                 }),
             };
-            return Result.ok(await this.documentIoRepo.exportBytes(exportOptions));
+            return Result.ok(await this.documentIoRepository.exportBytes(exportOptions));
         } finally {
             maintenanceBusy.release();
         }
@@ -163,7 +163,7 @@ export class DbBackupManager {
     async importViaPicker(onRebootstrap: () => void): Promise<Result<'reloaded' | 'cancelled', AppError>> {
         maintenanceBusy.acquire();
         try {
-            const picked = await this.documentIoRepo.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
+            const picked = await this.documentIoRepository.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
             if (picked == null) {
                 // 用户在选择器里取消：库没换、runtime 没重建，与「确认后取消」同语义。
                 return Result.ok('cancelled');

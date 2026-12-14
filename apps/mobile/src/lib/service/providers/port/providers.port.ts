@@ -72,7 +72,7 @@ export interface ProvidersService {
     readonly providers: ProviderServiceHandle;
     readonly providerModels: ProviderModelServiceHandle;
     readonly state: PersistentStateHandle;
-    readonly savedModelRepo: SavedModelRepoHandle;
+    readonly savedModelRepository: SavedModelRepoHandle;
     readonly sessions: SessionAgentConfigHandle;
     /** 行展示文本（已关闭 / 已删除统一占位「模型不存在」，不回退裸 UUID）；页面组件经注册表取用。 */
     readonly modelLabelText: (savedModelId: string) => Promise<string>;

@@ -530,7 +530,7 @@ describe('静态断言', () => {
         'stepper/Stepper.tsx',
     ];
     const COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(/;
-    const FORBIDDEN = [/Services\.get/, /@\/lib\/(screens|components|hooks|service|manager|repository)\//];
+    const FORBIDDEN = [/Container\.get/, /@\/lib\/(screens|components|hooks|service|manager|repository)\//];
 
     it.each(files)('%s 不含颜色字面量与越界依赖', file => {
         const content = readFileSync(join(dir, file), 'utf8');

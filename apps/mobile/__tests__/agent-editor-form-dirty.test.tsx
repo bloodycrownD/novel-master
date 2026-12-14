@@ -72,8 +72,8 @@ const mockAgents = {
     validatePromptLayout: (layout: Parameters<typeof AgentPromptLayoutValidate.validate>[0]) => AgentPromptLayoutValidate.validate(layout),
 };
 
-// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices('agents', …) 填替身。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {fakeStoredConfigLabels} from '../test-utils/agents-fakes';
@@ -170,7 +170,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
-        // 表单模型行经 Services.get('providers').providerModels 装载（loadAllSavedModels）。
+        // 表单模型行经 Container.get('providers').providerModels 装载（loadAllSavedModels）。
         fakeServices('providers', {providerModels: mockRuntime.providerModels});
         mockEditorProps.length = 0;
         mockRouteParams.agentId = 'agent-a';
@@ -281,7 +281,7 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
-        // 表单模型行经 Services.get('providers').providerModels 装载（loadAllSavedModels）。
+        // 表单模型行经 Container.get('providers').providerModels 装载（loadAllSavedModels）。
         fakeServices('providers', {providerModels: mockRuntime.providerModels});
         mockRouteParams.agentId = 'general';
         // 清空模块级回调残留（回调不走路由参数，改由 openPromptEditor 写入）。

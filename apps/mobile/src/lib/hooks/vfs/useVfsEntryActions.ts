@@ -11,7 +11,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {MoveBatchParams} from '@/lib/service/vfs';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form';
 import {type VfsConfirmRequest, type VfsPromptState} from '@/lib/model/vfs/vfs-file-manager';
@@ -107,7 +107,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
     const deleteBatchPaths = useCallback(async (paths: string[]) => {
         try {
             for (const path of paths) {
-                const deleted = await Services.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId, workplaceRootPath: root});
+                const deleted = await Container.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId, workplaceRootPath: root});
                 if (!deleted.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
                     return;
@@ -166,7 +166,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 setCurrentPath(Path.remapUnderDir(currentPath, fromDir, toDir));
             },
         };
-        const result = await Services.get('vfsEntries').moveBatch(moveParams);
+        const result = await Container.get('vfsEntries').moveBatch(moveParams);
         batch.exit();
         await reloadVfsListOnly();
         if (result.moved > 0 && result.skipped > 0) {
@@ -181,7 +181,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
 
     /** 行菜单确认后的单项目标删除主体：Result 失败进 toast，成功后刷新列表。 */
     const deleteMenuEntry = useCallback(async (path: string) => {
-        const deleted = await Services.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId, workplaceRootPath: root, notify: showToast});
+        const deleted = await Container.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId, workplaceRootPath: root, notify: showToast});
         if (!deleted.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
             return;
@@ -210,7 +210,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 }
                 if (menuRow.kind === 'file' && menuRow.inclusionMode != null) {
                     // 纳入状态切换：规则写失败先提示，成功后静默重取一次列表——只替换本行（徽标 / 副标题），不闪整表。
-                    const cycled = await Services.get('vfsEntries').cycleFileInclusion(workplace.rootPath, menuPath, menuRow.inclusionMode);
+                    const cycled = await Container.get('vfsEntries').cycleFileInclusion(workplace.rootPath, menuPath, menuRow.inclusionMode);
                     if (!cycled.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cycled.error), {kind: 'error'});
                         return;
@@ -221,7 +221,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 }
                 if (menuRow.kind === 'dir') {
                     // 目录规则开关只影响该目录子树内部，当前列表里只有本行徽标变化。
-                    const nextEnabledResult = await Services.get('vfsEntries').toggleDirRuleEnabled(workplace.rootPath, menuPath, menuRow.ruleEnabled);
+                    const nextEnabledResult = await Container.get('vfsEntries').toggleDirRuleEnabled(workplace.rootPath, menuPath, menuRow.ruleEnabled);
                     if (!nextEnabledResult.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), nextEnabledResult.error), {kind: 'error'});
                         return;
@@ -246,7 +246,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         const parent = parentLogicalPath(menuPath) ?? root;
                         const newPath = parent === '/' ? `/${trimmed}` : `${parent}/${trimmed}`;
                         try {
-                            const renamed = await Services.get('vfsEntries').renameEntry({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, oldPath: menuPath, newPath, isDir: menuRow.kind === 'dir', notify: showToast});
+                            const renamed = await Container.get('vfsEntries').renameEntry({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, oldPath: menuPath, newPath, isDir: menuRow.kind === 'dir', notify: showToast});
                             if (!renamed.ok) {
                                 // WHY: 重命名失败的文案统一走 core formatVfsErrorForUser
                                 // 的 code 文案表（ALREADY_EXISTS → 名称不能重复），与
@@ -335,7 +335,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         return;
                     }
                     const path = currentPath === '/' ? `/${trimmed}` : `${currentPath}/${trimmed}`;
-                    const created = await Services.get('vfsEntries').createFile({sessionId, useUserVfsTurn, path});
+                    const created = await Container.get('vfsEntries').createFile({sessionId, useUserVfsTurn, path});
                     if (!created.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;
@@ -356,7 +356,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         return;
                     }
                     const path = currentPath === '/' ? `/${trimmed}` : `${currentPath}/${trimmed}`;
-                    const created = await Services.get('vfsEntries').createDirectory({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, path, dirRule: workplace != null ? DirRuleForm.defaults(path) : undefined});
+                    const created = await Container.get('vfsEntries').createDirectory({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, path, dirRule: workplace != null ? DirRuleForm.defaults(path) : undefined});
                     if (!created.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;

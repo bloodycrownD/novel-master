@@ -9,7 +9,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {UpdateCheckResultKind, UpdateCheckSideEffects} from '@/lib/service/updates';
 
 const AUTO_CHECK_DELAY_MS = 2000;
@@ -38,7 +38,7 @@ export function useAutoUpdateCheck(ui: AutoUpdateCheckUi): AutoUpdateCheckContro
     const snoozeToday = useCallback(async () => {
         // 写入失败不关弹窗，toast 提示后用户可重试。
         try {
-            await Services.get('updates').snoozeToday();
+            await Container.get('updates').snoozeToday();
             setResultModal(null);
         } catch (cause) {
             uiRef.current.showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause), {kind: 'error'});
@@ -50,7 +50,7 @@ export function useAutoUpdateCheck(ui: AutoUpdateCheckUi): AutoUpdateCheckContro
         ranRef.current = true;
 
         const timer = setTimeout(() => {
-            void Services.get('updates').run({
+            void Container.get('updates').run({
                 ...uiRef.current,
                 showResultModal: setResultModal,
             });

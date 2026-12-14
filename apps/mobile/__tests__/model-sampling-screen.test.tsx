@@ -39,8 +39,8 @@ const mockReset = jest.fn();
 const mockDeleteSaved = jest.fn();
 const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, deleteSaved: mockDeleteSaved}};
 
-// 页面已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', mockRuntime);
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();

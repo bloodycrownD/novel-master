@@ -1,11 +1,11 @@
-/** userVfsTurnRepo 仓储的契约：core userVfsTurn 会话通道 + vfsParts 保存基线残余的包装，实现见 ../impl/user-vfs-turn.repository.ts。 */
+/** userVfsTurnRepository 仓储的契约：core userVfsTurn 会话通道 + vfsParts 保存基线残余的包装，实现见 ../impl/user-vfs-turn.repository.ts。 */
 import type {UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
 
 /** 会话 scope 保存的参数（core UserVfsSaveOpParams 的本地结构化镜像，出口不再转出）。 */
 export type UserVfsSaveOpParams = {readonly baseline: string | null; readonly path: string; readonly fileContentAtSave: string; readonly replaceAll?: boolean};
 import type {AppError, Result} from '@novel-master/core/common';
 
-export interface UserVfsTurnRepo {
+export interface UserVfsTurnRepositoryPort {
     /** 会话通道新建文件（core 合一 createFile）。 */
     createFile(sessionId: string, path: string, content?: string): Promise<UserVfsTurnExecuteResult>;
     /** 会话通道新建目录（core 合一 mkdir）。 */

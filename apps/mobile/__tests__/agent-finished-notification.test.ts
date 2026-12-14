@@ -10,10 +10,10 @@ import notifee, {
     createChannel,
     EventType,
 } from '@notifee/react-native';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 // 对象装配改道：类不再有静态入口，实例经登记表 notifications 行取（模块级状态住 holder，任意一代实例行为一致）。
-const notifications = Services.get('notifications');
+const notifications = Container.get('notifications');
 
 function setAppState(state: string): void {
     Object.defineProperty(AppState, 'currentState', {

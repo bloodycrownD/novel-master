@@ -1,9 +1,9 @@
 /**
- * 服务登记表（`@/lib/service/registry`）的公共测试替身：模块槽版（spec §10.1）。
+ * 服务登记表（`@/lib/container`）的公共测试替身：模块槽版（spec §10.1）。
  *
  * 树内组件从旧 services holder / RuntimeHolder 切到 registry 取件后，测试不再
- * provide 整份 ServiceSet，而是按槽给替身：测试文件 `jest.mock('@/lib/service/registry')`，
- * 工厂内 require 本模块，把 `Services.get` 接到 {@link fakeGet} 上；用例里用
+ * provide 整份 ServiceSet，而是按槽给替身：测试文件 `jest.mock('@/lib/container')`，
+ * 工厂内 require 本模块，把 `Container.get` 接到 {@link fakeGet} 上；用例里用
  * {@link fakeServices} 逐槽填替身实例，beforeEach 调 {@link resetFakeServices}
  * 保证用例之间不串槽。旧 mock services 与 mock registry 允许并存（双 jest.mock），
  * 树内哪个组件切了 registry，该测试同批补哪个槽。
@@ -13,7 +13,7 @@
  */
 import {AssertionError} from '@novel-master/core/common';
 
-/** 槽表：键与登记表的服务行/条目名同空间（'chatMessages'、'uiPrefRepo'……）。 */
+/** 槽表：键与登记表的服务行/条目名同空间（'chatMessages'、'uiPrefRepository'……）。 */
 const slots = new Map<string, unknown>();
 
 /**
@@ -24,7 +24,7 @@ export function fakeServices(name: string, value: unknown): void {
     slots.set(name, value);
 }
 
-/** 读槽：接在 jest.mock 的 `Services.get` 上；槽没填即抛，缺哪个名字看消息就知道。 */
+/** 读槽：接在 jest.mock 的 `Container.get` 上；槽没填即抛，缺哪个名字看消息就知道。 */
 export function fakeGet(name: string): unknown {
     const value = slots.get(name);
     if (value === undefined) {

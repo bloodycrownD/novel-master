@@ -224,8 +224,8 @@ function isPassThroughShape(fnNode: ts.Node): boolean {
 // 变成逐方法转调…的薄类」「带数据参数、每次调用现造的对象不算依赖，照旧在方法里 new」）。
 // 这四种形态在规则层豁免薄包装/内联裁决；形参派生判据复用 isParamDerived，换一种写法仍会被抓到。
 
-/** 取件口名字集（spec「取件口」表）：CoreInternal / CoreServices / Services。 */
-const PICKER_NAMES = new Set(["CoreInternal", "CoreServices", "Services"]);
+/** 取件口名字集（spec「取件口」表）：CoreInternal / CoreServices / Container。 */
+const PICKER_NAMES = new Set(["CoreInternal", "CoreServices", "Container"]);
 
 /** 函数体的单表达式视图：表达式体原样；块体恰一条 return / 表达式语句时返回其表达式。 */
 function singleBodyExpression(node: ts.Node): ts.Expression | null {

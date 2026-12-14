@@ -65,8 +65,8 @@ function withoutComments(source: string): string {
     return out;
 }
 
-/** Services.get('名字') 调用点。 */
-const SERVICES_GET_CALL = /\bServices\.get\(\s*(['"])([A-Za-z][A-Za-z0-9]*)\1\s*\)/g;
+/** Container.get('名字') 调用点。 */
+const CONTAINER_GET_CALL = /\bContainer\.get\(\s*(['"])([A-Za-z][A-Za-z0-9]*)\1\s*\)/g;
 
 /**
  * 从 service-set.port.ts 解析 MobileEntryRows 类型定义里的行名字面量集合。
@@ -79,17 +79,17 @@ function mobileEntryRows(): Set<string> | null {
     return new Set([...m[1].matchAll(/['"]([A-Za-z][A-Za-z0-9]*)['"]/g)].map(x => x[1]));
 }
 
-/** 一个取件名字是否合法：仓储行（Repo 结尾）、管理器行（Manager 结尾）、条目行（MobileEntryRows）。 */
+/** 一个取件名字是否合法：仓储行（Repo / Repository 结尾）、管理器行（Manager 结尾）、条目行（MobileEntryRows）。 */
 function isLowerLayerFetch(name: string, entryRows: Set<string> | null): boolean {
-    return /(?:Repo|Manager)$/.test(name) || (entryRows?.has(name) ?? false);
+    return /(?:Repo|Repository|Manager)$/.test(name) || (entryRows?.has(name) ?? false);
 }
 
 /** 一个 impl 源文件的违规取件清单（空 = 合规；entryRows 为 null 时逐调用点红出真因）。 */
 function fetchViolations(content: string, entryRows: Set<string> | null): string[] {
     const hits: string[] = [];
-    for (const m of withoutComments(content).matchAll(SERVICES_GET_CALL)) {
-        if (entryRows == null) hits.push(`Services.get('${m[2]}')：MobileEntryRows 未在 service-set.port.ts 定义，条目行无法按类型判`);
-        else if (!isLowerLayerFetch(m[2], entryRows)) hits.push(`Services.get('${m[2]}') 不是下层（Repo/Manager 行或 MobileEntryRows 条目行）`);
+    for (const m of withoutComments(content).matchAll(CONTAINER_GET_CALL)) {
+        if (entryRows == null) hits.push(`Container.get('${m[2]}')：MobileEntryRows 未在 service-set.port.ts 定义，条目行无法按类型判`);
+        else if (!isLowerLayerFetch(m[2], entryRows)) hits.push(`Container.get('${m[2]}') 不是下层（Repo/Manager 行或 MobileEntryRows 条目行）`);
     }
     return hits;
 }
@@ -100,7 +100,7 @@ describe('服务层只取下层静态守卫（对象装配方案 spec 同层依�
         expect(rels.length).toBeGreaterThan(0);
         expect(rels).toContain('src/lib/service/files/impl/files.service.ts');
         expect(rels).toContain('src/lib/service/agents/impl/agents.service.ts');
-        expect(rels).not.toContain('src/lib/service/registry.ts'); // 行表不在 impl，不进扫描面
+        expect(rels).not.toContain('src/lib/container/index.ts'); // 行表不在 impl，不进扫描面
     });
 
     it('守卫有牙：MobileEntryRows 类型已定义且能解析出行名（名单真源住 ServiceSet，按类型判）', () => {
@@ -109,7 +109,7 @@ describe('服务层只取下层静态守卫（对象装配方案 spec 同层依�
         expect(rows!.size).toBeGreaterThan(0);
     });
 
-    it('真实树：服务实现里的 Services.get 只取 Repo/Manager 行与 MobileEntryRows 条目行（违规清单见 console.error）', () => {
+    it('真实树：服务实现里的 Container.get 只取 Repo/Manager 行与 MobileEntryRows 条目行（违规清单见 console.error）', () => {
         const entryRows = mobileEntryRows();
         const offenders: string[] = [];
         for (const {rel, content} of implSources()) {
@@ -124,18 +124,18 @@ describe('服务层只取下层静态守卫（对象装配方案 spec 同层依�
         const rows = new Set(['conn', 'eventBus', 'notifications', 'cloudSyncSeams']);
         const probe = (content: string): string[] => fetchViolations(content, rows);
         // 合规：Repo 行、Manager 行、条目行（以解析出的类型为准——conn/eventBus 在名单里）。
-        expect(probe("class A {\n    private get r() { return Services.get('sessionRepo'); }\n}\n")).toEqual([]);
-        expect(probe("class A {\n    private get m() { return Services.get('manualCompactionManager'); }\n}\n")).toEqual([]);
-        expect(probe("const x = Services.get('conn');\n")).toEqual([]);
-        expect(probe("const x = Services.get('eventBus');\n")).toEqual([]);
+        expect(probe("class A {\n    private get r() { return Container.get('sessionRepository'); }\n}\n")).toEqual([]);
+        expect(probe("class A {\n    private get m() { return Container.get('manualCompactionManager'); }\n}\n")).toEqual([]);
+        expect(probe("const x = Container.get('conn');\n")).toEqual([]);
+        expect(probe("const x = Container.get('eventBus');\n")).toEqual([]);
         // 违规：服务行、未放行的核心条目/直通行。
-        expect(probe("const x = Services.get('chatSessions');\n").length).toBe(1);
-        expect(probe("const x = Services.get('sessions');\n").length).toBe(1);
-        expect(probe("const x = Services.get('state');\n").length).toBe(1);
-        expect(probe("const x = Services.get('agentTurn');\n").length).toBe(1);
+        expect(probe("const x = Container.get('chatSessions');\n").length).toBe(1);
+        expect(probe("const x = Container.get('sessions');\n").length).toBe(1);
+        expect(probe("const x = Container.get('state');\n").length).toBe(1);
+        expect(probe("const x = Container.get('agentTurn');\n").length).toBe(1);
         // 注释里的调用示例不误伤。
-        expect(probe("// const x = Services.get('sessions');\n/* Services.get('vfs') */\nconst ok = Services.get('fileIoRepo');\n")).toEqual([]);
+        expect(probe("// const x = Container.get('sessions');\n/* Container.get('vfs') */\nconst ok = Container.get('fileIoRepository');\n")).toEqual([]);
         // 名单真源：类型未定义时所有调用点都红（不许静默放行）。
-        expect(fetchViolations("const x = Services.get('anything');\n", null).length).toBe(1);
+        expect(fetchViolations("const x = Container.get('anything');\n", null).length).toBe(1);
     });
 });

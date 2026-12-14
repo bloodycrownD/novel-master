@@ -7,7 +7,7 @@
  * 「测试连接」测已落库配置（行组件 commit 模式下表单 = 已落库值）、不落盘。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {CloudSyncConfigInput} from '@/lib/service/service-set.port';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -42,7 +42,7 @@ export function CloudSyncConfigScreen() {
         endpoint: '',
         bucket: '',
         region: '',
-        pathPrefix: Services.get('cloudSync').defaultPathPrefix,
+        pathPrefix: Container.get('cloudSync').defaultPathPrefix,
         accessKeyId: '',
         secretAccessKey: '',
         forcePathStyle: false,
@@ -56,7 +56,7 @@ export function CloudSyncConfigScreen() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const config = await Services.get('cloudSync').getConfig();
+        const config = await Container.get('cloudSync').getConfig();
         if (config.ok) {
             setSecretKeySet(config.value.hasSecretKey);
             setForm({
@@ -97,7 +97,7 @@ export function CloudSyncConfigScreen() {
         }
         setTesting(true);
         try {
-            const tested = await Services.get('cloudSync').testConnection();
+            const tested = await Container.get('cloudSync').testConnection();
             if (!tested.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error), {kind: 'error'});
                 return;
@@ -123,7 +123,7 @@ export function CloudSyncConfigScreen() {
             return Result.err(new Error(coreT({key: "ui.cloud_sync.secret_required"})));
         }
         try {
-            const saved = await Services.get('cloudSync').saveConfig(input);
+            const saved = await Container.get('cloudSync').saveConfig(input);
             if (!saved.ok) {
                 return Result.err(saved.error);
             }

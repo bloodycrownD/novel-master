@@ -1,10 +1,10 @@
 /**
  * MCP 设置域服务实现：core MCP 组合工厂接缝经手机端服务薄壳重组（R13 mobile
  * 切片映射：CRUD、镜像读口与连接面五成员（connect / connectUnconnected /
- * serverStatuses / serverTools / closeAll）逐方法转调 mcpConfigRepo 的 core
+ * serverStatuses / serverTools / closeAll）逐方法转调 mcpConfigRepository 的 core
  * McpConfigService——有状态连接管理器不交应用（升级裁决 2026-12-11）），写路径
  * Result 业务失败转 throw 由设置页 try/catch 收口），bearer 密钥三成员经
- * mcpConfigRepo 落 core 密钥面。OAuth（发起 / 授权状态 / deep link 监听）的依赖
+ * mcpConfigRepository 落 core 密钥面。OAuth（发起 / 授权状态 / deep link 监听）的依赖
  * 绑定住实现里不进页面。方法面与随迁类型见 `../port/mcp.port.ts`。
  *
  * MCP OAuth deep link 回调（spec mcp-support Step 13 / §八）。
@@ -24,7 +24,7 @@
  */
 import {Linking} from 'react-native';
 import {AppError, Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -37,59 +37,59 @@ const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';
 const pendingAuthorization = {serverId: undefined as string | undefined};
 
 export class McpServiceImpl implements McpService {
-    private get mcpConfigRepo() { return Services.get('mcpConfigRepo'); }
-    private get mcpConfig() { return Services.get('mcpConfig'); }
+    private get mcpConfigRepository() { return Container.get('mcpConfigRepository'); }
+    private get mcpConfig() { return Container.get('mcpConfig'); }
 
     readonly mcp: McpRuntimeHandle = {
-        reload: () => this.mcpConfigRepo.reload(),
-        servers: () => this.mcpConfigRepo.listServersSync(),
+        reload: () => this.mcpConfigRepository.reload(),
+        servers: () => this.mcpConfigRepository.listServersSync(),
         save: async config => {
-            const written = await this.mcpConfigRepo.save(config);
+            const written = await this.mcpConfigRepository.save(config);
             // nm-throw: keep — 本项目约定（写路径口径，见文件头）：core 服务的 Result 业务失败转 throw，
             // 依赖方是 src/screens/mcp 两个设置页写路径的 try/catch 收口（MCP SDK 不感知）
             if (!written.ok) throw written.error;
         },
         create: async config => {
-            const written = await this.mcpConfigRepo.create(config);
+            const written = await this.mcpConfigRepository.create(config);
             // nm-throw: keep — 同上
             if (!written.ok) throw written.error;
         },
         rename: async (serverId, config, afterRename) => {
-            const renamed = await this.mcpConfigRepo.renameServer(serverId, config, afterRename);
+            const renamed = await this.mcpConfigRepository.renameServer(serverId, config, afterRename);
             // nm-throw: keep — 同上
             if (!renamed.ok) throw renamed.error;
         },
         setEnabled: async (serverId, enabled) => {
-            const config = this.mcpConfigRepo.listServersSync().find(candidate => candidate.id === serverId);
+            const config = this.mcpConfigRepository.listServersSync().find(candidate => candidate.id === serverId);
             if (config == null) {
                 return;
             }
-            const written = await this.mcpConfigRepo.save({...config, enabled});
+            const written = await this.mcpConfigRepository.save({...config, enabled});
             // nm-throw: keep — 同上
             if (!written.ok) throw written.error;
         },
-        connect: serverId => this.mcpConfigRepo.connect(serverId),
+        connect: serverId => this.mcpConfigRepository.connect(serverId),
         remove: async serverId => {
-            const removed = await this.mcpConfigRepo.remove(serverId);
+            const removed = await this.mcpConfigRepository.remove(serverId);
             // nm-throw: keep — 同上
             if (!removed.ok) throw removed.error;
         },
-        disabledTools: serverId => this.mcpConfigRepo.disabledToolsSync(serverId),
+        disabledTools: serverId => this.mcpConfigRepository.disabledToolsSync(serverId),
         setToolDisabled: async (serverId, toolName, disabled) => {
-            const written = await this.mcpConfigRepo.setToolDisabled(serverId, toolName, disabled);
+            const written = await this.mcpConfigRepository.setToolDisabled(serverId, toolName, disabled);
             // nm-throw: keep — 同上
             if (!written.ok) throw written.error;
         },
         connectionManager: {
-            serverTools: serverId => this.mcpConfigRepo.serverTools(serverId),
-            serverStatuses: () => this.mcpConfigRepo.serverStatuses(),
-            connectUnconnected: () => this.mcpConfigRepo.connectUnconnected(),
+            serverTools: serverId => this.mcpConfigRepository.serverTools(serverId),
+            serverStatuses: () => this.mcpConfigRepository.serverStatuses(),
+            connectUnconnected: () => this.mcpConfigRepository.connectUnconnected(),
         },
     };
     readonly config: McpService['config'] = {
-        isValidId: id => this.mcpConfigRepo.isValidId(id),
-        normalizeServerConfig: input => this.mcpConfigRepo.normalizeServerConfig(input),
-        buildSecretRef: (kind, serverId) => this.mcpConfigRepo.buildSecretRef(kind, serverId),
+        isValidId: id => this.mcpConfigRepository.isValidId(id),
+        normalizeServerConfig: input => this.mcpConfigRepository.normalizeServerConfig(input),
+        buildSecretRef: (kind, serverId) => this.mcpConfigRepository.buildSecretRef(kind, serverId),
     };
     readonly oauth: McpService['oauth'] = {
         /**
@@ -131,20 +131,20 @@ export class McpServiceImpl implements McpService {
             return () => subscription.remove();
         },
 
-        /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 的 `tokens` 键判定（持久化契约字段 T-M22），经 mcpConfigRepo 一行转调 core。 */
-        authorized: (serverId: string): Promise<boolean> => this.mcpConfigRepo.authorized(serverId),
+        /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 的 `tokens` 键判定（持久化契约字段 T-M22），经 mcpConfigRepository 一行转调 core。 */
+        authorized: (serverId: string): Promise<boolean> => this.mcpConfigRepository.authorized(serverId),
     };
 
     hasBearerKey(serverId: string): Promise<boolean> {
-        return this.mcpConfigRepo.hasBearerKey(serverId);
+        return this.mcpConfigRepository.hasBearerKey(serverId);
     }
 
     setBearerKey(serverId: string, key: string): Promise<void> {
-        return this.mcpConfigRepo.setBearerKey(serverId, key);
+        return this.mcpConfigRepository.setBearerKey(serverId, key);
     }
 
     clearBearerKey(serverId: string): Promise<void> {
-        return this.mcpConfigRepo.clearBearerKey(serverId);
+        return this.mcpConfigRepository.clearBearerKey(serverId);
     }
 
     /** 处理一条回调 URL：解析 → 透传 handleCallback → toast + 失效连接缓存。 */
@@ -183,7 +183,7 @@ export class McpServiceImpl implements McpService {
         // 授权成功后旧连接可能还挂着过期令牌：显式动作重连（不等连接结果，连接
         // 失败经配置页状态呈现）——core connect 自带旧连接关闭与代际递增（在途
         // 旧结果丢弃），净效果与原「显式 invalidate + connect」逐字一致。
-        void this.mcpConfigRepo.connect(serverId).catch(() => undefined);
+        void this.mcpConfigRepository.connect(serverId).catch(() => undefined);
         AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
     }
 }

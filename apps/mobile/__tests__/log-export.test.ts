@@ -4,7 +4,7 @@ import {fs as mockFs, MOCK_DIRS} from '../test-utils/react-native-blob-util-mock
 
 const LOG_DIR = `${MOCK_DIRS.DocumentDir}/logs`;
 
-// 对象装配改道（原字面量 deps 直构 LogExport）：类构造零参（fileIoRepo / documentIoRepo
+// 对象装配改道（原字面量 deps 直构 LogExport）：类构造零参（fileIoRepository / documentIoRepository
 // 是类内取值属性，调用时经登记表现取仓储行真实例——平台库由 react-native-blob-util-mock
 // 与本文件的 saveDocuments mock 兜住）。同层依赖整改【服务依赖零件跨目录】随搬
 // lib/manager：类名 LogExportManager，逻辑一行不动。

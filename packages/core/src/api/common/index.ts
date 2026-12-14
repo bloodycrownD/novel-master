@@ -46,7 +46,7 @@ export { AsyncMutex } from "./concurrency.js";
 export { TdbcBindings } from "./tdbc-bindings.js";
 export { TdbcOpen, type ParsedTdbcUrl } from "./tdbc-open.js";
 
-// —— 登记表引擎段（spec di §总体方案「引擎」）：核心包 CoreServices 与手机端 Services
+// —— 登记表引擎段（spec di §总体方案「引擎」）：核心包 CoreServices 与手机端 Container
 // 共用的懒登记表引擎；行表两端各一张，不在此处（引擎不知道任何业务）。
 export { LazyRegistry } from "./registry/lazy-registry.js";
 export type { RegistryAccessor, RegistryRow } from "./registry/registry.port.js";

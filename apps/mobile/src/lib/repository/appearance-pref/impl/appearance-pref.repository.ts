@@ -4,7 +4,7 @@
  * @module repository/appearance-pref.repository
  */
 import {Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {AppearancePrefPort, AppearancePref} from '../port/appearance-pref.port';
 import type {ThemeMode} from '@/ui/theme/tokens';
 import {Scheme} from '@/ui/theme/scheme';
@@ -14,9 +14,9 @@ import type {UiPrefStore} from '../../ui-pref/port/ui-pref.port';
 export type {AppearancePref};
 
 export class AppearancePrefRepository implements AppearancePrefPort {
-    /** UI 偏好仓储（登记行 uiPrefRepo）：调用时才查登记表，不攥本代实例。 */
+    /** UI 偏好仓储（登记行 uiPrefRepository）：调用时才查登记表，不攥本代实例。 */
     private get uiPref(): UiPrefStore {
-        return Services.get('uiPrefRepo');
+        return Container.get('uiPrefRepository');
     }
 
     private async readRaw(key: string): Promise<string | undefined> {

@@ -22,10 +22,10 @@ import {fakeServices} from '../test-utils/fake-services';
 const mockNavigate = jest.fn();
 const mockOnToggle = jest.fn();
 
-// 组件已切登记表取件（Services.get('promptPreview')，界面不直引 core 服务）：registry
+// 组件已切登记表取件（Container.get('promptPreview')，界面不直引 core 服务）：registry
 // 接 fake-services 槽，preview 收缩桩照旧给带标记的实现（契约断言不变）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('promptPreview', {formatToolUsePreviewJson: (s: string) => `shrink:${s}`});
 

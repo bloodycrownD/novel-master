@@ -25,7 +25,7 @@ type Hit = {line: number; text: string};
 /** 豁免：文件 → 命中的叶子节点全文含即豁免的片段。每条写明为什么这里的中文字符串不进用户界面。 */
 const EXEMPTIONS = new Map<string, string[]>([
     // （di 登记表 2026-12-12 删过期豁免：引擎上收核心包后 registry.ts 已无任何 CJK 字符串
-    // 字面量——「Services 未登记 / 构造期互读」两条 AssertionError 文案随引擎搬进核心包
+    // 字面量——「Container 未登记 / 构造期互读」两条 AssertionError 文案随引擎搬进核心包
     // packages/core/src/api/common/registry/lazy-registry.ts，不在本守卫扫描面内；过期登记
     // 由反向断言拦下，统一收口按申报落删，主断言仍绿。）
     // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
@@ -145,9 +145,9 @@ describe('设置域源码注释之外不出现中日韩文字', () => {
     });
 
     it('豁免按叶子节点全文的片段匹配，不按整行', () => {
-        const sample = 'const a = "Services 未注入：x";\nconst b = "Services 未注入".length;';
+        const sample = 'const a = "Container 未注入：x";\nconst b = "Container 未注入".length;';
         expect(findCjk(sample, 'sample.ts').map(hit => hit.line)).toEqual([1, 2]);
-        expect(findCjk(sample, 'sample.ts').filter(hit => !hit.text.includes('Services 未注入：')).map(hit => hit.line)).toEqual([2]);
+        expect(findCjk(sample, 'sample.ts').filter(hit => !hit.text.includes('Container 未注入：')).map(hit => hit.line)).toEqual([2]);
     });
 
     it('剥离函数放过三种注释、只命中字符串里的中文', () => {

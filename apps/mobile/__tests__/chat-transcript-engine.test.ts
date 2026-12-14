@@ -8,32 +8,32 @@
  * 替身写法（对象装配改道，原直构 ChatTranscriptEngine + 字面量假 deps）：
  * uiPref 假件登记进登记表后取 chatTranscriptEngine 行（类内取值属性调用时现取）。
  */
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 
 describe('chat-transcript-engine（legacy-rn 已退役）', () => {
     it('默认恒为 webview', () => {
-        Services.register('uiPrefRepo', {readEnumPref: jest.fn()} as never);
-        expect(Services.get('chatTranscriptEngine').default()).toBe('webview');
+        Container.register('uiPrefRepository', {readEnumPref: jest.fn()} as never);
+        expect(Container.get('chatTranscriptEngine').default()).toBe('webview');
     });
 
     it('KKV 留着 legacy-rn 也按 webview 走（值忽略），且引擎键被读一次', async () => {
         const uiPref = {
             readEnumPref: jest.fn(async () => 'legacy-rn' as const),
         };
-        Services.register('uiPrefRepo', uiPref as never);
-        expect(await Services.get('chatTranscriptEngine').read()).toBe('webview');
+        Container.register('uiPrefRepository', uiPref as never);
+        expect(await Container.get('chatTranscriptEngine').read()).toBe('webview');
         // 键仍被读：读动作保留是为了留消费点，不是死代码（fold 后键名走 readEnumPref 实参）。
         expect(uiPref.readEnumPref).toHaveBeenCalledWith('chatTranscriptEngine', expect.anything(), 'webview');
     });
 
     it('readEnumPref 回落什么值都丢弃，恒返回 webview', async () => {
-        Services.register('uiPrefRepo', {readEnumPref: jest.fn(async () => 'legacy-rn' as const)} as never);
+        Container.register('uiPrefRepository', {readEnumPref: jest.fn(async () => 'legacy-rn' as const)} as never);
         expect(
-            await Services.get('chatTranscriptEngine').read(),
+            await Container.get('chatTranscriptEngine').read(),
         ).toBe('webview');
-        Services.register('uiPrefRepo', {readEnumPref: jest.fn(async () => 'webview' as const)} as never);
+        Container.register('uiPrefRepository', {readEnumPref: jest.fn(async () => 'webview' as const)} as never);
         expect(
-            await Services.get('chatTranscriptEngine').read(),
+            await Container.get('chatTranscriptEngine').read(),
         ).toBe('webview');
     });
 });

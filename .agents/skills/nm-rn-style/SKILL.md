@@ -98,7 +98,7 @@ apps/mobile/src/
 │   ├── hooks/<feature>/        页面与组件的状态逻辑；common/（跨功能 hook、路由参数
 │   │                           契约、顶栏标题表 header-config）
 │   ├── service/                唯一出口是静态登记表 registry.ts：页面与 hooks 经
-│   │                           Services.get('<行名>') 现取（不缓存进 useMemo /
+│   │                           Container.get('<行名>') 现取（不缓存进 useMemo /
 │   │                           useRef / 模块变量），不 import 单个域服务文件；
 │   │                           <feature>/ = port/（显式接口）+ impl/
 │   │                           （createXxxService(deps) 工厂）；类型根枢纽
@@ -106,7 +106,7 @@ apps/mobile/src/
 │   ├── manager/                跨功能流程编排（非 React）；runtime.port.ts 等契约类型
 │   ├── repository/             按功能分包：<功能>/ 各含 port/（契约）与 impl/
 │   │                           （实现）；仓储行进 service 登记表，使用方经
-│   │                           Services.get('<行名>') 取
+│   │                           Container.get('<行名>') 取
 │   ├── infra/                  平台基础设施：db/（SQLite 连接、库文件路径、常量）、
 │   │                           aws/（AWS SDK 的 RN 运行时替身，js 保持 js）
 │   ├── common/  errors/  icons/  跨功能纯函数与常量、错误格式化、图标清单
@@ -145,7 +145,7 @@ apps/mobile/shims/              Metro 打包替身（src 外）：node-fs.js、a
 - **通用件的落点**：跨功能复用的非业务组件进 `ui/<类别>`；跨功能的纯函数、常量进 `lib/common/`；零 React 依赖的模块级桥（`app-toast`）留 `lib/` 顶层。只被一个功能用的不提前下沉，归那个功能的目录；`lib/errors`、`lib/icons` 按类别归位，不作杂物筐。
 - **契约类型的落点**：仓储契约在 `lib/repository/<功能>/port/`；运行时跨功能契约在 `lib/manager/*.port.ts`；页面与 hooks 消费的服务类型从 `lib/service/service-set.port.ts` 取，域内类型住各域 `service/<feature>/port/`；跨功能 hook、路由参数契约与顶栏标题表（`header-config`）在 `lib/hooks/common/`。使用方依赖类型一律从契约文件取。
 - **React 相关的东西不进 `lib/`（hooks 层除外）**：组件、hook、context 只在 `screens`、`components`、`lib/hooks`、`ui`、`shell`。`lib/logic`、`lib/manager`、`lib/repository`、`lib/common`、`lib/errors`、`lib/icons`、`lib/infra` 连 react-native 平台 API 也不许新增（存量 Platform / AppState / Linking 引用登记在 placement-rules 的 ALLOWED_RN_API_FILES，只减不增）。
-- **仓储分 port / impl，使用方只经登记表取**：仓储按功能分包，`<功能>/port/` 只放类型（契约）；`<功能>/impl/` 的实现只有 service 登记表行体可以 import 值（其余各层与 shell 只许 type-only）。仓储行进 service 登记表（`sessionRepo` / `vfsRepo` / `uiPref` 等），各层写 `Services.get('vfsRepo').…` 现取，依赖类型从 `port/` 取。仓储工厂收具名 deps 对象，只收它封装的那几个 core 服务对象，不持整个 runtime。
+- **仓储分 port / impl，使用方只经登记表取**：仓储按功能分包，`<功能>/port/` 只放类型（契约）；`<功能>/impl/` 的实现只有 service 登记表行体可以 import 值（其余各层与 shell 只许 type-only）。仓储行进 service 登记表（`sessionRepository` / `vfsRepository` / `uiPref` 等），各层写 `Container.get('vfsRepository').…` 现取，依赖类型从 `port/` 取。仓储工厂收具名 deps 对象，只收它封装的那几个 core 服务对象，不持整个 runtime。
 - 界面一律用 `ui/` 里的封装组件拼，不再手写 `View` + `Text` 拼通用控件；paper 没有的控件（如底部菜单）在 `ui/` 里自己封装，不各页面各写一份。
 - 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；样式统一进 `src/styles/` 专区（§3），不再跟组件文件放（2026-12 样式集中迁移起）[约定]。
 - 只服务单个功能的后台逻辑归那个功能的 `lib/service/<feature>/`；跨功能的复用流程下沉到 `lib/manager/`（经 service 暴露给页面）。

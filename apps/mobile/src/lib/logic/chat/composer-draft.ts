@@ -7,7 +7,7 @@ import {ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachmen
 import {Result, AppError} from '@novel-master/core/common';
 import {AppLog} from '@/lib/utils/app-log';
 
-/** annotate store 合并通道（spec §3.3 参数化）：本文件不直引核心单例，形参来源 = `Services.get('annotateDraft')`。 */
+/** annotate store 合并通道（spec §3.3 参数化）：本文件不直引核心单例，形参来源 = `Container.get('annotateDraft')`。 */
 type AnnotateDraftChipStore = {
     /** 投影结果 ∪ annotate store chips（按 path 一只；core annotateDraftService.union 同参同返回）。 */
     union(projected: readonly MessageAttachment[], sessionId: string | undefined): MessageAttachment[];

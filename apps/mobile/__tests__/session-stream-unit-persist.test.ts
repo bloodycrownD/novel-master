@@ -31,8 +31,8 @@ import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notificati
 
 // 对象装配拍板②：manager 七个服务依赖改取值属性现取（手机端登记表），测试按槽位口径
 // 填假件（fakeGet 读未填槽即抛）；agentActivity 走真核心行（beforeEach/afterEach 复位）。
-jest.mock('@/lib/service/registry', () => ({
-    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices} from '../test-utils/fake-services';
 
@@ -182,7 +182,7 @@ function createHarness(options?: {
 }) {
     const eventBus = new SimpleEventBus();
     // R14：受理/状态机/写通/水合真源在核心 SessionRunUnitManager（dist 直构，见文件头），
-    // 喂本用例的内存版 store；runRepo 按 AgentTurnService 的成员名做同参适配
+    // 喂本用例的内存版 store；runRepository 按 AgentTurnService 的成员名做同参适配
     // （isRunActive/abortRun 走真 agent abort registry，与生产装配同源语义）。
     if (options?.runStateStore == null) {
         throw new Error('持久化接线 harness 必须注入 runStateStore（核心管理器的持久层窄口）');
@@ -193,14 +193,14 @@ function createHarness(options?: {
     // （sessionRunState / agentTurn.isRunActive / sessionKkv）：按 core 测试 fresh-core
     // registerInternalRow 先例（同一引擎实例、register 只盖同名）登记假件——
     // sessionRunState 给本用例的内存 store；agentTurn 只露 isRunActive，读同一份共享
-    // abort registry（与下方 mobile runRepo 适配器同源，生产装配同语义）；sessionKkv
+    // abort registry（与下方 mobile runRepository 适配器同源，生产装配同语义）；sessionKkv
     // 给空读写假件（速率段缺失即省略，走「KKV 缺失」分支）。
     const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
     registerInternalRow('sessionRunState', options.runStateStore);
     registerInternalRow('agentTurn', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
     registerInternalRow('sessionKkv', {get: async () => null, set: async () => undefined, delete: async () => undefined});
     const coreRunUnit = new SessionRunUnitManager();
-    const runRepo = {
+    const runRepository = {
         isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
         abortRun: async (sessionId: string) => {
             agentAbortRegistry.abort(sessionId);
@@ -233,11 +233,11 @@ function createHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
-    // 七个服务依赖填槽：eventBus/runRepo/sessions/projects 假件原样入槽；
+    // 七个服务依赖填槽：eventBus/runRepository/sessions/projects 假件原样入槽；
     // agentRunManager 槽包 {run: runAgentTurn}（run 调用参数原样进 mock，断言面不变）；
     // messages 两读口回 completed 空集（本套用例不触消息面，只挡建单元时的引用）。
     fakeServices('eventBus', eventBus);
-    fakeServices('runRepo', runRepo);
+    fakeServices('runRepository', runRepository);
     fakeServices('sessions', sessions);
     fakeServices('projects', projects);
     fakeServices('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
@@ -246,7 +246,7 @@ function createHarness(options?: {
     fakeServices('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: options?.yieldQuantum ?? (async () => undefined)} as never);
     fakeServices('tokenEstimatorFactory', {createForSession: () => null});
     const manager = new SessionStreamUnitManager();
-    return {eventBus, runRepo, sessions, projects, runAgentTurn, manager};
+    return {eventBus, runRepository, sessions, projects, runAgentTurn, manager};
 }
 
 function publishStarted(

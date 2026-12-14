@@ -4,7 +4,7 @@
 import {Encoding} from '@novel-master/core/common';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository'
 
-/** 对象装配后 RnFileIo 为无依赖类（行 fileIoRepo 同样 new 该类）：单测直接造实例调用。 */
+/** 对象装配后 RnFileIo 为无依赖类（行 fileIoRepository 同样 new 该类）：单测直接造实例调用。 */
 const io = new RnFileIo();
 
 /** 通过 getter 延迟取值，绕开 jest.mock 提升与 const 初始化的时序问题。 */

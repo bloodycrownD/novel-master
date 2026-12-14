@@ -38,8 +38,8 @@ const mockGet = jest.fn();
 const mockEdit = jest.fn();
 /** 当前服务商记录：edit 按整表替换语义合并，get 返回最新（与 core 行为一致）。 */
 let current = provider;
-// 页面已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
-jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+// 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', {providers: {get: mockGet, edit: mockEdit}});
 
 const mockShowToast = jest.fn();

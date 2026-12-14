@@ -5,7 +5,7 @@
  * 复制中靠错误码区分。端口与随迁类型见 `../port/sessions.port.ts`。
  */
 import {AppError, LogFactory, Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
@@ -20,32 +20,32 @@ const copyLocks = {pendingCopyIds: new Set<string>()};
 // repo / 清内存现场的装配搬进宿主 hook，破坏「页面 → service → manager → repository」分层。
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 export class SessionsService implements SessionsServicePort {
-    // 依赖全部取值属性：sessionRepo/sessions/notifications 走登记行，会话流管理走条目 sessionStreamUnitManager，调用时才查登记表。
-    private get sessionRepo() {
-        return Services.get('sessionRepo');
+    // 依赖全部取值属性：sessionRepository/sessions/notifications 走登记行，会话流管理走条目 sessionStreamUnitManager，调用时才查登记表。
+    private get sessionRepository() {
+        return Container.get('sessionRepository');
     }
     private get sessionStreamUnitManager() {
-        return Services.get('sessionStreamUnitManager');
+        return Container.get('sessionStreamUnitManager');
     }
     private get sessions() {
-        return Services.get('sessions');
+        return Container.get('sessions');
     }
     private get notifications() {
-        return Services.get('notifications');
+        return Container.get('notifications');
     }
 
-    readonly list: SessionsServicePort['list'] = projectId => this.sessionRepo.listByProject(projectId);
+    readonly list: SessionsServicePort['list'] = projectId => this.sessionRepository.listByProject(projectId);
 
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三）；默认名
     // 起名去重编号收进核心（spec §二 R17），这里按当前语言取译文作前缀传入。
-    readonly create: SessionsServicePort['create'] = projectId => this.sessionRepo.create(projectId, {autoTitlePrefix: coreT("label.chat.new_session")});
+    readonly create: SessionsServicePort['create'] = projectId => this.sessionRepository.create(projectId, {autoTitlePrefix: coreT("label.chat.new_session")});
 
-    readonly rename: SessionsServicePort['rename'] = (id, title) => this.sessionRepo.rename(id, title);
+    readonly rename: SessionsServicePort['rename'] = (id, title) => this.sessionRepository.rename(id, title);
 
     // nm-style: keep-public — 删除流（标记 → 集中清内存）是 service 的私有编排；
     // 内联进宿主会让 hook 直接编排仓储并自建清内存闭包，绕过分层。
     readonly remove: SessionsServicePort['remove'] = async (ids, projectId) => {
-        const marked = await this.sessionRepo.markDeleted(ids);
+        const marked = await this.sessionRepository.markDeleted(ids);
         if (!marked.ok) {
             return marked;
         }
@@ -71,11 +71,11 @@ export class SessionsService implements SessionsServicePort {
         }
         copyLocks.pendingCopyIds.add(id);
         try {
-            const copied = await this.sessionRepo.copy(id);
+            const copied = await this.sessionRepository.copy(id);
             if (copied.ok) {
                 // 只落占位即返回；搬运由 resumeCopies 后台分批做，失败只记日志，
                 // 复制占位流不被后台搬运阻断。
-                this.sessionRepo.resumeCopies()
+                this.sessionRepository.resumeCopies()
                     .catch((error: unknown) => Result.err(error))
                     .then(resumed => {
                         if (!resumed.ok) {

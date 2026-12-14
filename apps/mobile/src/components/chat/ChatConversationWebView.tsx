@@ -102,7 +102,7 @@ import {TranscriptLabelsFactory} from '../../lib/logic/chat/transcript-labels';
 import {StreamWireQueue, type StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
 import type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
-import {Services} from '@/lib/service/registry';
+import {Container} from '@/lib/container';
 import type {ToolResultBlock} from '@novel-master/core/model/chat';
 
 export type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
@@ -400,7 +400,7 @@ const ConversationHost = forwardRef<Handle, Props>(
                 runUiStopped: !uiRunning,
                 pendingSubagentSessions,
                 // tool_result 成败判定经 chat 服务行注入（message-blocks 收敛纯展示，T-U1）。
-                resolveOk: (block: ToolResultBlock) => Services.get('chat').resolveOk(block),
+                resolveOk: (block: ToolResultBlock) => Container.get('chat').resolveOk(block),
             }),
             [agentRunning, uiRunning, pendingSubagentSessions],
         );
