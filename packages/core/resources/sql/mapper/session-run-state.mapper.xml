@@ -45,8 +45,8 @@
       AND project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
   </select>
 
-  <select id="countActiveBySessionIds">
-    SELECT COUNT(*) AS cnt
+  <select id="listActiveBySessionIds">
+    SELECT session_id
     FROM session_run_state
     WHERE status IN ('starting', 'running')
       AND session_id IN (<foreach collection="sessionIds" item="sessionId" separator=", ">#{sessionId}</foreach>)
@@ -56,6 +56,12 @@
     DELETE
     FROM session_run_state
     WHERE session_id = #{sessionId}
+  </delete>
+
+  <delete id="deleteBySessionIds">
+    DELETE
+    FROM session_run_state
+    WHERE session_id IN (<foreach collection="sessionIds" item="sessionId" separator=", ">#{sessionId}</foreach>)
   </delete>
 
   <delete id="deleteByProjectIds">

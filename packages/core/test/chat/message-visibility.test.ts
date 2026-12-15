@@ -9,7 +9,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat"
-import { type SessionService } from "@novel-master/core/service/chat";
+import type { type SessionService } from "@novel-master/core/service/session";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  type PersistentStateService  } from "../../src/api/service/persistent-state/port/persistent-state.port.js";
 import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
@@ -17,7 +17,7 @@ import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/i
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -30,7 +30,7 @@ novelMasterTestFixture();
 function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
     return new DefaultMessageManager({
         conn: ctx.conn,
-        sessions: new SqliteSessionRepository(ctx.conn),
+        sessions: new SessionRepository(ctx.conn),
         messages: new SqliteMessageRepository(ctx.conn),
         vfs: new SqliteVfsEntryRepository(ctx.conn),
         checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),

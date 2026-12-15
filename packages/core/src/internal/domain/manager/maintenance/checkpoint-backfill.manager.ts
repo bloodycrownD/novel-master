@@ -12,7 +12,7 @@
 
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -29,7 +29,7 @@ export class CheckpointBackfillTask implements MaintenanceTask {
     private get repos() { return CoreContainer.get("repos"); }
 
     async run({ batchBudget }: MaintenanceRunContext): Promise<{ done: boolean }> {
-        const aliveSessions = (await this.repos.get(SqliteSessionRepository).listAlive()).slice(0, batchBudget);
+        const aliveSessions = (await this.repos.get(SessionRepository).listAlive()).slice(0, batchBudget);
         const entryRepo = this.repos.get(SqliteVfsEntryRepository);
         const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
         const messageRepo = this.repos.get(SqliteMessageRepository);

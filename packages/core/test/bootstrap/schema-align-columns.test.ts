@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  BASELINE_MIGRATION_IDS, NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  execLegacyChatMessageWithoutHidden, execLegacyV107ChatDdl, execLegacyV7ChatMessageDdl  } from "./helpers/legacy-db-fixtures.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
@@ -63,7 +63,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.equal(columns.has("user_vfs_pending_json"), false);
         assert.ok(columns.has("composer_draft_json"));
 
-        const repo = new SqliteSessionRepository(conn);
+        const repo = new SessionRepository(conn);
         const sessions = await repo.listByProject(randomUUID());
         assert.deepEqual(sessions, []);
 
@@ -85,7 +85,7 @@ describe("schema 列对齐（T-B3）", () => {
         );
         await NovelMasterBootstrap.init(conn);
 
-        const repo = new SqliteSessionRepository(conn);
+        const repo = new SessionRepository(conn);
         const sessions = await repo.listByProject(projectId);
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
@@ -271,7 +271,7 @@ describe("schema 列对齐（T-B3）", () => {
             "agent_config_json 应被 ALIGN 补列"
         );
 
-        const repo = new SqliteSessionRepository(conn);
+        const repo = new SessionRepository(conn);
         assert.equal(await repo.getSessionAgentConfig(sessionId), null);
         assert.equal(
             await repo.setSessionAgentConfig(

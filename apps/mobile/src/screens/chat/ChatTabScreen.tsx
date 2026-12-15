@@ -6,7 +6,7 @@ import {Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {AppHeader} from '@/components/chrome/AppHeader';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
@@ -40,7 +40,7 @@ import {chatTabStyles as styles} from '@/styles/screens/chat/ChatTabScreen.style
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
 /** 打开会话：持久化当前会话指针，命中 view cache 即同步采纳进 manager 的 idle 消息面防闪，再切到会话子视图。 */
-async function openSessionConversation(session: ChatSession, projectId: string, setCurrentSession: (sessionId: string) => Promise<void>, ctx: ReturnType<typeof useChatTabContext>): Promise<void> {
+async function openSessionConversation(session: Session, projectId: string, setCurrentSession: (sessionId: string) => Promise<void>, ctx: ReturnType<typeof useChatTabContext>): Promise<void> {
     await setCurrentSession(session.id);
     // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
     // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
@@ -142,7 +142,7 @@ function ChatTabScreenContent() {
     useAndroidChatBackHandler(backState, backActions);
 
     const openConversation = useCallback(
-        (session: ChatSession) => {
+        (session: Session) => {
             const projectId = ctx.projectId;
             if (projectId == null) {
                 return;

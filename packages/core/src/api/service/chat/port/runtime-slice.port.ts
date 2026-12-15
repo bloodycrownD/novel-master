@@ -14,11 +14,11 @@
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { MessageService } from "./message.port.js";
-import type { SessionService } from "./session.port.js";
+import type { SessionService } from "../../session/port/session.port.js";
 
 /**
  * run 时段会话读口：SessionService 端口面 ∪ agent 链建子会话的
@@ -26,7 +26,7 @@ import type { SessionService } from "./session.port.js";
  */
 export type SessionRuntimeService = SessionService & {
     /** 建子会话（agent 链 P0-3）。 */
-    createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>>;
+    createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>>;
 };
 
 /**

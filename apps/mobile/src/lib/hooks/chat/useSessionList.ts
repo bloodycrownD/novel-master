@@ -2,15 +2,15 @@
  * 会话列表状态的唯一持有者：列表数据、活跃 / 中断集合，useChatTabScope 经它
  * 取 sessions 与 currentSession 派生。刷新时机三处——聚焦重拉；activity 订阅里
  * 活跃集合成员有增减才重拉（流式期间通知约 64ms 一次，成员变化只发生在 run
- * 受理与收尾边界，天然低频）；session-renamed 广播。徽标与禁用态随同一订阅
+ * 受理与收尾边界，天然低频）；会话清单事件订阅（SESSION:CREATE / COPY /
+ * DELETE / RENAME，经服务转成 subscribeChanges）。徽标与禁用态随同一订阅
  * 逐事件更新，不等重拉。
  */
 import {useCallback, useEffect, useState} from 'react';
-import {DeviceEventEmitter} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {SessionsService} from '@/lib/service/chat';
+import type {SessionsService} from '@/lib/service/sessions';
 
 /** 成员有任何增减才算变（集合内容相等即不变）。 */
 function setsDiffer(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -31,7 +31,7 @@ export type UseSessionListParams = {
 };
 
 export type SessionListState = {
-    sessions: ChatSession[];
+    sessions: Session[];
     activeIds: ReadonlySet<string>;
     interruptedIds: ReadonlySet<string>;
     reload: () => Promise<Result<void, AppError>>;
@@ -39,7 +39,7 @@ export type SessionListState = {
 
 // nm-style: keep-public — 会话列表状态的唯一持有者（useChatTabScope 经它派生），单屏消费是形态不是冗余
 export function useSessionList({service, projectId}: UseSessionListParams): SessionListState {
-    const [sessions, setSessions] = useState<ChatSession[]>([]);
+    const [sessions, setSessions] = useState<Session[]>([]);
     const [activeIds, setActiveIds] = useState<ReadonlySet<string>>(() => new Set<string>());
     const [interruptedIds, setInterruptedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 
@@ -82,14 +82,8 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
         });
     }, [service, reload]);
 
-    // 详情页改名成功后会广播 session-renamed；无条件重拉（幂等，跨项目改名时
-    // 当前项目列表本就无需变化，拉一次无害）。
-    useEffect(() => {
-        const sub = DeviceEventEmitter.addListener('session-renamed', () => {
-            reload();
-        });
-        return () => sub.remove();
-    }, [reload]);
+    // 新建、复制、删除、改名：core 发事件，经服务转成「清单变了」，重拉一次。
+    useEffect(() => service.subscribeChanges(reload), [service, reload]);
 
     return {sessions, activeIds, interruptedIds, reload};
 }

@@ -21,7 +21,7 @@ import { after, before, describe, it } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { PurgeDeletedSoft } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
-import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteWorkplaceRepository } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createFailureInjector } from "../helpers/failure-injection.js";
@@ -160,7 +160,7 @@ describe("purgeDeletedSoft 清理体", () => {
 
         await runPurge();
         await assertSessionGone(b.projectId, b.sessionId);
-        assert.equal(await new SqliteSessionRepository(db.conn).listDeleted().then((rows) => rows.filter((row) => row.projectId === a.projectId || row.projectId === b.projectId).length), 0, "已清项不在队列，重复清为空操作");
+        assert.equal(await new SessionRepository(db.conn).listDeleted().then((rows) => rows.filter((row) => row.projectId === a.projectId || row.projectId === b.projectId).length), 0, "已清项不在队列，重复清为空操作");
     });
 
     it("runAll 返回删掉的项目数：项目清理连带清项目下会话，失败项不计入", async () => {

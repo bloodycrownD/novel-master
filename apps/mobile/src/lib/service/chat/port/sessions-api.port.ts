@@ -7,7 +7,8 @@
  * 行为与错误通道逐字不变。实现住 `../impl/sessions-api.service.ts`
  * （SessionsApi 类，登记行 chatSessionsApi，spec §3.2）。
  */
-import type {ChatSession, ComposerDraftTokenRange, MessageAttachment} from '@novel-master/core/model/chat';
+import type { ComposerDraftTokenRange, MessageAttachment } from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import type {Result, AppError} from '@novel-master/core/common';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import type {ModelDisplayLabelResult} from '@/lib/model/providers/model-display-label';
@@ -25,11 +26,11 @@ type ComposerDraftPayload = {
 
 export interface SessionsApi {
     /** 读单个会话。 */
-    get(id: string): Promise<Result<ChatSession, AppError>>;
+    get(id: string): Promise<Result<Session, AppError>>;
     /** 项目内在用会话列表（通知点按路径的 scope 调和判活源）。 */
-    listByProject(projectId: string): Promise<Result<ChatSession[], AppError>>;
+    listByProject(projectId: string): Promise<Result<Session[], AppError>>;
     /** 重命名会话。 */
-    rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
+    rename(id: string, title: string): Promise<Result<Session, AppError>>;
     /** 会话 agent meta（智能体名 / 生效模型标签）：ChatAgentMeta.load 的手机端出口，依赖经类内取值属性现取。
      * nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
      */

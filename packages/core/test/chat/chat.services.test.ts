@@ -6,12 +6,12 @@ import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 import { type MessageContent } from "@novel-master/core/model/chat";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import { type SessionService } from "@novel-master/core/service/chat";
+import type { type SessionService } from "@novel-master/core/service/session";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  DefaultSessionManager  } from "../../src/internal/domain/manager/chat/session.manager.js";
+import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -25,7 +25,7 @@ import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import type {  ChatMessageData  } from "../../src/api/model/chat/message.js";
-import {  EVENT_PROJECT_DELETED, type ProjectDeletedPayload  } from "../../src/api/model/events/event-types.js";
+import {  EVENT_PROJECT_DELETE, type ProjectDeletePayload  } from "../../src/api/model/events/event-types.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type {  Outcome  } from "../../src/api/common/errors/outcome.js";
@@ -60,7 +60,7 @@ novelMasterTestFixture();
 function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
     return new DefaultMessageManager({
         conn: ctx.conn,
-        sessions: new SqliteSessionRepository(ctx.conn),
+        sessions: new SessionRepository(ctx.conn),
         messages: new SqliteMessageRepository(ctx.conn),
         vfs: new SqliteVfsEntryRepository(ctx.conn),
         checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
@@ -68,11 +68,11 @@ function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
 }
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器。 */
-function sessionManagerFor(ctx: NovelMasterTestContext): DefaultSessionManager {
-    return new DefaultSessionManager({
+function sessionManagerFor(ctx: NovelMasterTestContext): SessionManager {
+    return new SessionManager({
         conn: ctx.conn,
         projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SqliteSessionRepository(ctx.conn),
+        sessions: new SessionRepository(ctx.conn),
         messages: new SqliteMessageRepository(ctx.conn),
         vfs: new SqliteVfsEntryRepository(ctx.conn),
         state: ctx.state,
@@ -363,7 +363,7 @@ describe("Chat services", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         // service 层 updateSessionAgentConfig 不允许置空 agentId，
         // 这里走 repo 层直接把源会话 agent_config_json 清成 NULL。
-        const sessionRepo = new SqliteSessionRepository(ctx.conn);
+        const sessionRepo = new SessionRepository(ctx.conn);
         assert.equal(
             await sessionRepo.setSessionAgentConfig(session.id, null, Date.now()),
             true,
@@ -668,7 +668,7 @@ describe("project soft delete", () => {
         await purgeSoftDeleted();
     });
 
-    it("T-C1: 删除提交成功后才发 EVENT_PROJECT_DELETED，负载含项目与全部会话（含子会话）", async () => {
+    it("T-C1: 删除提交成功后才发 EVENT_PROJECT_DELETE，负载含项目与全部会话（含子会话）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`Evt-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id));
@@ -676,8 +676,8 @@ describe("project soft delete", () => {
         unwrap(await ctx.messages.append(parent.id, "user", TextBlocks.of("hi")));
 
         const eventBus = getInternalRow("eventBus");
-        const published: { payload: ProjectDeletedPayload; markedAtFire: boolean }[] = [];
-        const subscription = eventBus.subscribe(EVENT_PROJECT_DELETED, (payload) => {
+        const published: { payload: ProjectDeletePayload; markedAtFire: boolean }[] = [];
+        const subscription = eventBus.subscribe(EVENT_PROJECT_DELETE, (payload) => {
             // 读查询在事件发布时点发起（与写事务共用连接互斥锁）：发布若被挪到事务开始
             // 之前，这条读先于事务拿到未标记的行，markedAtFire 为 false；提交后才发则必为 true。
             void ctx.conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_project WHERE id = ?", [payload.projectIds[0]!]).then((rows) => {
@@ -698,15 +698,15 @@ describe("project soft delete", () => {
         assert.ok(published[0]!.markedAtFire, "事件发出时软删标记已提交（提交后才发）");
     });
 
-    it("T-C1: 删除事务失败（PROJECT_BUSY）不发 EVENT_PROJECT_DELETED", async () => {
+    it("T-C1: 删除事务失败（PROJECT_BUSY）不发 EVENT_PROJECT_DELETE", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`EvtBusy-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         await freshCore(ctx.conn).get("sessionRunState").upsert(runState(session.id, project.id, "running"));
 
         const eventBus = getInternalRow("eventBus");
-        const published: ProjectDeletedPayload[] = [];
-        const subscription = eventBus.subscribe(EVENT_PROJECT_DELETED, (payload) => { published.push(payload); });
+        const published: ProjectDeletePayload[] = [];
+        const subscription = eventBus.subscribe(EVENT_PROJECT_DELETE, (payload) => { published.push(payload); });
         try {
             assert.equal(unwrapErr(await ctx.projects.deleteByIds([project.id])).key, "PROJECT_BUSY");
             assert.equal(published.length, 0, "事务失败不发事件");
@@ -1193,7 +1193,7 @@ describe("session soft delete / async copy", () => {
         assert.equal(unwrapErr(await ctx.sessions.copy(copying.id)).key, "SESSION_COPYING");
 
         // failed 的半成品占位：可进入（get 正常）、可删除，但同样不能写入 / 作来源。
-        const sessionRepo = new SqliteSessionRepository(ctx.conn);
+        const sessionRepo = new SessionRepository(ctx.conn);
         assert.equal(await sessionRepo.setCopyStatus(copying.id, "failed"), true);
         assert.ok((await ctx.sessions.get(copying.id)).ok, "failed 占位可以 get");
         assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", TextBlocks.of("x"))).key, "SESSION_COPYING");

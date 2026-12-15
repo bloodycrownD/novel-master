@@ -5,7 +5,7 @@
  * （已关闭 / 已删除统一显示「模型不存在」）。实现住 `impl/providers.service.ts`。
  */
 import type {AbortScope} from '@novel-master/core/model/abort';
-import type {SessionAgentConfig, SessionAgentConfigPatch} from '@novel-master/core/model/chat';
+import type {SessionAgentConfig} from '@novel-master/core/model/chat';
 import type {ModelPickerRows} from '@novel-master/core/service/provider';
 import type {CreateProviderInput, EditProviderPatch, ProviderListItem} from '@novel-master/core/service/provider';
 import type {LlmProvider, SavedModel, SavedModelSettingsPatch} from '@novel-master/core/model/provider';
@@ -62,10 +62,10 @@ export interface SavedModelRepoHandle {
     listByProvider(providerId: string): Promise<Result<SavedModel[], AppError>>;
 }
 
-/** 会话智能体配置的手机端窄口：读 / partial overlay 更新（模型选择弹层两 scope 调用点镜像）。 */
+/** 会话智能体配置的手机端窄口：读 / 整体覆盖（模型选择弹层两 scope 调用点镜像）。 */
 export interface SessionAgentConfigHandle {
     getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
-    updateSessionAgentConfig(id: string, patch: SessionAgentConfigPatch): Promise<Result<SessionAgentConfig, AppError>>;
+    setSessionAgentConfig(id: string, config: SessionAgentConfig): Promise<Result<SessionAgentConfig, AppError>>;
 }
 
 export interface ProvidersService {

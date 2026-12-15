@@ -5,7 +5,7 @@
  */
 
 import { SavedModelDisplayName } from "@novel-master/core/model/provider";
-import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, type AgentRunFailedPayload, type AgentRunFinishedPayload, type AgentRunStartedPayload } from "@novel-master/core/model/events";
+import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETE, EVENT_SESSION_DELETE, type AgentRunFailedPayload, type AgentRunFinishedPayload, type AgentRunStartedPayload, type ProjectDeletePayload, type SessionDeletePayload } from "@novel-master/core/model/events";
 import { type SimpleEventBus } from "@novel-master/core/common";
 import type {
     AgentAbortRequest,
@@ -66,6 +66,14 @@ type RunFinishedTokenStatsRefresh = (payload: {
 /** run 结束后补跑 token 读口的注入实现槽（模块内 holder，对象管理；null = 未注入）。 */
 const tokenStatsRefreshSlot = {
     refresh: null as RunFinishedTokenStatsRefresh | null,
+};
+
+/** 会话删除后的端上调度状态清理（chat-prompt-tokens 按 sessionId 键住的防抖槽等经此收尾）。 */
+type DeletedSessionCleanup = (sessionId: string) => void;
+
+/** 会话删除清理注入槽（模块内 holder，对象管理；null = 未注入）。 */
+const deletedSessionCleanupSlot = {
+    cleanup: null as DeletedSessionCleanup | null,
 };
 
 // namespace 要求单一连续块：模块级状态从函数区中段上移到文件头（仍为文件私有，语义不变）。
@@ -138,6 +146,18 @@ function refreshChatTokenStatsAfterRun(payload: {
         // 补拍失败绝不能影响终态收口（refcount / activeRuns 已在上游处理完）。
         log.error("agent/run token stats refresh failed", { sessionId: payload.sessionId, error: err });
     }
+}
+
+/** 会话被删后的内存收尾：桌面 run 登记 + 核心进程内按会话键住的状态。 */
+function cleanupDeletedSession(sessionId: string): void {
+    if (activeRuns.delete(sessionId)) {
+        agentActivity.decrement();
+    }
+    sessionRunIds.delete(sessionId);
+    CoreServices.get("agentTurn").forgetRunState(sessionId);
+    CoreServices.get("agentStreamRegistry").unregister(sessionId);
+    CoreServices.get("annotateDraft").clear(sessionId);
+    deletedSessionCleanupSlot.cleanup?.(sessionId);
 }
 
 function detachRunLifecycleListeners(): void {
@@ -254,6 +274,20 @@ export const Agent = {
         }
     },
 
+    /** SESSION:DELETE：清理被删会话（含子会话）的运行登记与内存状态。 */
+    onCoreSessionDeleted({ sessions }: SessionDeletePayload): void {
+        for (const { sessionId } of sessions) {
+            cleanupDeletedSession(sessionId);
+        }
+    },
+
+    /** PROJECT:DELETE：清理项目下全部会话的内存状态。 */
+    onCoreProjectDeleted({ sessionIds }: ProjectDeletePayload): void {
+        for (const sessionId of sessionIds) {
+            cleanupDeletedSession(sessionId);
+        }
+    },
+
     /**
    * 会话是否有在途 run（r3-dt-align 第 1 层的唯一判活源）。
    *
@@ -279,6 +313,12 @@ export const Agent = {
         tokenStatsRefreshSlot.refresh = refresh;
     },
 
+    /** 注册/注销会话删除后的端上调度状态清理（chat-prompt-tokens service 在模块加载时注册自己）。 */
+    // nm-style: keep-local — 注入槽：写的是本模块私有状态 deletedSessionCleanupSlot.cleanup，为避免 chat-prompt-tokens.service ↔ agent.ts 依赖环而设计（同 tokenStatsRefreshSlot）。
+    setDeletedSessionCleanup(cleanup: DeletedSessionCleanup | null): void {
+        deletedSessionCleanupSlot.cleanup = cleanup;
+    },
+
     /**
    * 订阅 core run 生命周期事件，与 `Agent.run` 同模块维护 activeRuns / agentActive。
    * 返回 cleanup 供 rebootstrap / quit。
@@ -293,6 +333,8 @@ export const Agent = {
         eventBus.subscribe(EVENT_AGENT_RUN_FAILED, (payload: unknown) => {
             Agent.onCoreRunFailed(payload as AgentRunFailedPayload);
         }),
+        eventBus.subscribe(EVENT_SESSION_DELETE, Agent.onCoreSessionDeleted),
+        eventBus.subscribe(EVENT_PROJECT_DELETE, Agent.onCoreProjectDeleted),
     ];
 
         return detachRunLifecycleListeners;

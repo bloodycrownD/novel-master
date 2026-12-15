@@ -93,7 +93,7 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
 const {NovelMasterProvider, useNovelMaster} = require('@/components/app/novel-master-context');
 const managerModule = require('@/lib/service/chat/impl/session-stream-unit-manager.service');
 
-/** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
+/** 会话行：Session 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {
     id: string;
     projectId: string;

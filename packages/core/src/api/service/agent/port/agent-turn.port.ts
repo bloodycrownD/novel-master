@@ -23,7 +23,7 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
@@ -127,9 +127,9 @@ type AgentTurnMessages = ChatAgentSessionMessages & AgentRunnerMessages;
  * 为的是不跨域直引 chat 域 port（架构守卫规则①），先例同 manager 层 AgentRunnerSkills。
  */
 type AgentTurnSessions = {
-    get(id: string): Promise<Result<ChatSession, AppError>>;
+    get(id: string): Promise<Result<Session, AppError>>;
     getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
-    createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>>;
+    createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>>;
 };
 
 /**

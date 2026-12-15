@@ -103,7 +103,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         projectId,
         sessions: sessionList.sessions,
         currentSessionId: sessionId,
-        reload: sessionList.reload,
         refreshScope,
         setChatSubview: setSubview,
         showToast,
@@ -514,6 +513,11 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         reloadLists().catch(() => undefined);
     }, [reloadLists]);
 
+    // 新建、复制、删除项目：core 发事件，经服务转成「清单变了」，重拉一次。
+    useEffect(() => projectsService.subscribeChanges(() => {
+        reloadLists().catch(() => undefined);
+    }), [projectsService, reloadLists]);
+
     useEffect(() => {
         refreshChatMeta().catch(() => undefined);
     }, [refreshChatMeta]);
@@ -531,14 +535,9 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             }
             await setCurrentProject(created.value.id);
             await refreshScope();
-            const lr = await reloadLists();
-            if (!lr.ok) {
-                // 动作本身已成功，这里只是重拉列表失败：不报「创建失败」。
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error), {kind: 'error'});
-            }
             return true;
         },
-        [projectsService, setCurrentProject, refreshScope, reloadLists, showToast],
+        [projectsService, setCurrentProject, refreshScope, showToast],
     );
 
     const handleRenameProject = useCallback(
@@ -570,17 +569,12 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), copied.error), {kind: 'error'});
                 return false;
             }
-            const lr = await reloadLists();
-            if (!lr.ok) {
-                // 动作本身已成功，这里只是重拉列表失败：不报「复制失败」。
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error), {kind: 'error'});
-            }
             return true;
         },
-        [projectsService, reloadLists, showToast],
+        [projectsService, showToast],
     );
 
-    // 删除与清内存编排都在核心包；这里只负责失败提示与成功后的刷新。
+    // 删除与清内存编排都在核心包；这里只负责失败提示与成功后 scope 调和（列表刷新走 PROJECT:DELETE 事件）。
     const handleDeleteProjects = useCallback(async (ids: string[]): Promise<boolean> => {
         const deleted = await projectsService.deleteByIds(ids);
         if (!deleted.ok) {
@@ -593,9 +587,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             return false;
         }
         await refreshScope();
-        await reloadLists();
         return true;
-    }, [projectsService, refreshScope, reloadLists, showToast]);
+    }, [projectsService, refreshScope, showToast]);
 
     const bumpWorktreeUiToken = useCallback(() => setVfsKey(k => k + 1), []);
 

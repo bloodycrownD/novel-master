@@ -18,8 +18,17 @@ export const EVENT_AGENT_STREAM_USAGE = "agent.stream.usage" as const;
 export const EVENT_AGENT_STEP_COMMITTED = "agent.step.committed" as const;
 /** 子 agent 会话创建：task 工具执行中即可点击进入子会话浏览。 */
 export const EVENT_SUBAGENT_CHILD_SESSION_CREATED = "subagent.child-session.created" as const;
-/** 项目已删除（软删标记成功后发布；数据留待手动清理，消费端据此清内存缓存）。 */
-export const EVENT_PROJECT_DELETED = "project.deleted" as const;
+/**
+ * 项目、会话的增删复制事件：一个领域一簇，名字是「领域:动作」，和 api/service 下对外的方法一一对应。
+ * 由服务层在管理器返回成功之后发布（管理器只返回事实，不碰事件总线）；动作在发布时已经提交。
+ */
+export const EVENT_PROJECT_CREATE = "PROJECT:CREATE" as const;
+export const EVENT_PROJECT_COPY = "PROJECT:COPY" as const;
+export const EVENT_PROJECT_DELETE = "PROJECT:DELETE" as const;
+export const EVENT_SESSION_CREATE = "SESSION:CREATE" as const;
+export const EVENT_SESSION_COPY = "SESSION:COPY" as const;
+export const EVENT_SESSION_DELETE = "SESSION:DELETE" as const;
+export const EVENT_SESSION_RENAME = "SESSION:RENAME" as const;
 
 export interface AgentRunStartedPayload {
     readonly sessionId: string;
@@ -99,9 +108,41 @@ export interface SubagentChildSessionCreatedPayload {
     readonly title: string;
 }
 
-export interface ProjectDeletedPayload {
+export interface ProjectCreatePayload {
+    readonly projectId: string;
+}
+
+/** PROJECT:COPY 的 projectId 是副本，sourceProjectId 是被复制的那个。 */
+export interface ProjectCopyPayload {
+    readonly projectId: string;
+    readonly sourceProjectId: string;
+}
+
+export interface ProjectDeletePayload {
     /** 本次标记删除的项目 id（去重后的入参清单）。 */
     readonly projectIds: readonly string[];
     /** 项目下全部会话 id（含子会话、含已软删行），供消费端逐个清内存缓存。 */
     readonly sessionIds: readonly string[];
+}
+
+/** 一个会话的归属定位：内存缓存多按「项目 id + 会话 id」键，所以两个都带。 */
+export interface SessionRef {
+    readonly sessionId: string;
+    readonly projectId: string;
+}
+
+export interface SessionCreatePayload extends SessionRef {}
+
+/** SESSION:COPY 在复制的占位落库时发（后台搬运还没开始）。 */
+export interface SessionCopyPayload extends SessionRef {
+    readonly sourceSessionId: string;
+}
+
+export interface SessionDeletePayload {
+    /** 本次标记删除的全部会话（入参那几个加上它们下面的子会话）。 */
+    readonly sessions: readonly SessionRef[];
+}
+
+export interface SessionRenamePayload extends SessionRef {
+    readonly title: string;
 }

@@ -13,7 +13,7 @@ import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/ag
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
 import type { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import type { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import type { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
@@ -39,7 +39,7 @@ import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/pro
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
-import type { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import type { UserVfsTurnManager } from "@/internal/domain/manager/chat/user-vfs-turn.manager.js";
@@ -277,7 +277,7 @@ export interface CoreContainerRows {
     /** 项目复制在途防重（常驻行）：同一项目在途时再复制返回 PROJECT_BUSY_COPYING。 */
     /** 项目 / 会话 / 会话运行态 / 技能登记四个仓储各一行（仓储行试点：与管理器同一套取件写法，事务里按行名取到绑事务连接的实例）。 */
     readonly projectRepository: SqliteProjectRepository;
-    readonly sessionRepository: SqliteSessionRepository;
+    readonly sessionRepository: SessionRepository;
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
     /** 消息删除链事务体（原 MessageDeletionChain 静态对象补成类）。 */
@@ -299,7 +299,7 @@ export interface CoreContainerRows {
     /** 消息管理器（MessageService 沉没宿主；messageRuntime / message 服务门面与 MessageFloorOps 共用）。 */
     readonly messageManager: DefaultMessageManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentRegistry 共用）。 */
-    readonly sessionManager: DefaultSessionManager;
+    readonly sessionManager: SessionManager;
     /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */
     readonly messageTranscriptEffectsManager: MessageTranscriptEffectsManager;
     /** Usage stats 聚合器（usageStats 行统计读口的聚合本体）。 */

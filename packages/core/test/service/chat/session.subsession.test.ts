@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -92,7 +92,7 @@ describe("SessionSubsession T-S2：createSubSession 基本行为", () => {
         unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "c2"));
 
         // 仓储层 listByProject 应过滤掉子 session。
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const projectSessions = unwrap(await repo.listByProject(project.id));
         assert.equal(projectSessions.length, 1);
         assert.equal(projectSessions[0]!.id, parent.id);
@@ -135,7 +135,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
 
         // 软删：delete 整树标记（行保留、数据不动），purge 才真删。
         unwrap(await ctx.sessions.delete([parent.id]));
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         for (const session of [parent, child, grandchild]) {
             const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>(
                 `SELECT deleted_at_ms FROM chat_session WHERE id = ?`,
@@ -167,7 +167,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         // 软删：只标记 c1 自身，父与兄弟未标记。
         unwrap(await ctx.sessions.delete([c1.id]));
 
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         assert.notEqual((await repo.findById(c1.id))?.deletedAtMs ?? null, null, "c1 被标记");
         assert.equal((await repo.findById(parent.id))?.deletedAtMs ?? null, null);
         assert.equal((await repo.findById(c2.id))?.deletedAtMs ?? null, null);
@@ -195,7 +195,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
 
         await deleteAndPurge(project.id);
 
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         assert.equal(await repo.findById(parent.id), null);
         assert.equal(await repo.findById(child.id), null);
         // 子 session 的消息也应被清掉（项目删除路径走 BFS 展开了子 session）。
@@ -217,7 +217,7 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
         assert.equal(await readParentSessionId(ctx.conn, copy.id), null);
 
         // 原 parent 的子 session 不应挂到 copy 下。
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const childrenOfCopy = await repo.listByParentSession(copy.id);
         assert.equal(childrenOfCopy.length, 0);
 
@@ -240,7 +240,7 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
         assert.equal(await readParentSessionId(ctx.conn, forked.id), null);
 
         // fork 出的会话也不应带上原 parent 的子 session。
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         assert.equal((await repo.listByParentSession(forked.id)).length, 0);
     });
 });

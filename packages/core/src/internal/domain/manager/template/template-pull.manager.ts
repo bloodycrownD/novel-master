@@ -7,7 +7,7 @@
  * @module domain/manager/template/template-pull
  */
 
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -25,7 +25,7 @@ export class DefaultTemplatePullService {
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        const sessions = this.repos.get(SqliteSessionRepository);
+        const sessions = this.repos.get(SessionRepository);
         const session = await sessions.findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
@@ -55,7 +55,7 @@ export class DefaultTemplatePullService {
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
         // 推送与拉取同一套校验/事务/GC 骨架，只是方向对调（session → project）。
-        const sessions = this.repos.get(SqliteSessionRepository);
+        const sessions = this.repos.get(SessionRepository);
         const session = await sessions.findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));

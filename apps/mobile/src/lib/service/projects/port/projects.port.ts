@@ -14,4 +14,6 @@ export interface ProjectsService {
     /** 只做标记，不清理数据；项目不存在或已删除 → `CHAT_NOT_FOUND`，项目下有会话正在生成 → `PROJECT_BUSY`。 */
     deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>>;
     copy(id: string): Promise<Result<Project, AppError>>;
+    /** 项目清单可能变了（新建、复制、删除）时通知；返回退订函数。 */
+    subscribeChanges(listener: () => void): () => void;
 }

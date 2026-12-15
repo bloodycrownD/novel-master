@@ -11,15 +11,14 @@
  * 解包收成 failed 并包 INFRA_UNEXPECTED_ERROR。整树拷贝与 live head revision 播种暂未进
  * 范围名单，仍按参数收事务范围容器当仓储取件口。
  *
- * 删除提交成功后经 eventBus 发布 EVENT_PROJECT_DELETED（不再安排 purge-deleted，
- * 数据留待手动清理）。复制防重是本管理器的在途集合，事务结束（成败都算）后解除——
+ * 本管理器只返回事实、不碰事件总线：新建、复制、删除的事件由 api/service/project 的服务在拿到成功结果后发布。
+ * 删除只标记，数据留待手动清理。复制防重是本管理器的在途集合，事务结束（成败都算）后解除——
  * copy 只从事务外的实例进入，事务内实例不碰这个集合。
  *
  * @module domain/manager/project/project.manager
  */
 
 import { Project } from "@/api/model/project/project.js";
-import { EVENT_PROJECT_DELETED } from "@/api/model/events/event-types.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
@@ -59,13 +58,13 @@ export class ProjectManager extends ManagerBase {
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "project name must not be empty" }));
     }
 
-    /** §5.3 编排收口：批量软删编排（去重 + 事务 + 提交后发事件），服务一行转调。
-     * 数据不再自动清理：删除只标记，EVENT_PROJECT_DELETED 供消费端清内存缓存，
-     * 数据留待用户手动点「数据清理」才真删。 */
-    async deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>> {
+    /** §5.3 编排收口：批量软删编排（去重 + 事务），服务一行转调。成功时返回这些项目下的全部会话 id
+     * （含子会话、含已软删行）——服务拿它发事件，消费端据此清内存缓存。
+     * 数据不再自动清理：删除只标记，数据留待用户手动点「数据清理」才真删。 */
+    async deleteByIds(ids: readonly string[]): Promise<Result<string[], AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length !== 0) {
-            const marked = await Transactional.execute(async (scope) => {
+            return Outcome.toResult(await Transactional.execute(async (scope) => {
                 const projectRepository = scope.get("projectRepository");
                 const sessionRepository = scope.get("sessionRepository");
                 const sessionRunStateRepository = scope.get("sessionRunStateRepository");
@@ -82,53 +81,50 @@ export class ProjectManager extends ManagerBase {
                     return new Failed(new AppError("PROJECT_BUSY"));
                 }
                 return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${unique.join(",")}`, kind: "project", id: unique.join(",") }));
-            });
-            if (marked.kind === "completed") {
-                this.container.get("eventBus").publish(EVENT_PROJECT_DELETED, { projectIds: unique, sessionIds: marked.value });
-                return Result.ok(undefined);
-            }
-            return Outcome.toResult(marked);
+            }));
         }
-        return Result.ok(undefined);
+        return Result.ok([]);
     }
 
     /** §5.3 编排收口：项目复制编排（存在性校验 + agent config 读取 + 事务复制链 + 在途防重），服务一行转调。 */
     async copy(id: string): Promise<Result<Project, AppError>> {
-        if (!this.copyingIds.has(id)) {
-            this.copyingIds.add(id);
-            try {
-                const projectRepository = this.container.get("projectRepository");
-                const project = await projectRepository.findById(id);
-                return project != null && !(await projectRepository.isDeleted(id)) ? await this.copyProject(project, await projectRepository.getAgentConfig(id)) : Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
-            } finally {
-                this.copyingIds.delete(id);
-            }
+        if (this.copyingIds.has(id)) {
+            return Result.err(new AppError("PROJECT_BUSY_COPYING", { id }));
         }
-        return Result.err(new AppError("PROJECT_BUSY_COPYING", { id }));
-    }
-
-    /** 复制的事务体：建副本行（带上源项目的 agent config）→ 目录行 → workplace 与 meta 两棵树整树拷贝 → 技能注册表行 → live head revision 播种。 */
-    private async copyProject(project: Project, agentConfigJson: string | null): Promise<Result<Project, AppError>> {
-        return Outcome.toResult(await Transactional.execute(async (scope) => {
-            const scopedProjectRepository = scope.get("projectRepository");
-            // 副本名「原名_N」：取第一个未被占用的序号。
-            const copy = new Project(NumberedTitle.next((await scopedProjectRepository.list()).map((p) => p.name), project.name));
-            await scopedProjectRepository.insert(copy, agentConfigJson);
-            // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
-            // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
-            const dirs = await scope.get("parentDirs").ensureDirs(VfsRoots.projectDirs(copy.id));
-            if (dirs.ok) {
-                // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
-                //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
-                await this.vfsTreeCopyManager.copyTreeInTransaction(scope, { from: { pathPrefix: VfsRoots.projectWorkplace(project.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) } });
-                await this.vfsTreeCopyManager.copyTreeInTransaction(scope, { from: { pathPrefix: VfsRoots.projectMeta(project.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) } });
-                await scope.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
-                await this.liveHeadRevisionSeedManager.seedUnderPrefixInTransaction(scope, { pathPrefix: VfsRoots.projectWorkplace(copy.id), source: "system" });
-                await this.liveHeadRevisionSeedManager.seedUnderPrefixInTransaction(scope, { pathPrefix: VfsRoots.projectMeta(copy.id), source: "system" });
-                return new Completed(copy);
+        this.copyingIds.add(id);
+        try {
+            const projectRepository = this.container.get("projectRepository");
+            const project = await projectRepository.findById(id);
+            if (project != null && !(await projectRepository.isDeleted(id))) {
+                // agent config 在事务外读（绑根连接的仓储不能带进事务）。
+                const agentConfigJson = await projectRepository.getAgentConfig(id);
+                // 副本行带上源项目的 agent config，建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
+                const copied = Outcome.toResult(await Transactional.execute(async (scope) => {
+                    const scopedProjectRepository = scope.get("projectRepository");
+                    // 副本名「原名_N」：取第一个未被占用的序号。
+                    const copy = new Project(NumberedTitle.next((await scopedProjectRepository.list()).map((p) => p.name), project.name));
+                    await scopedProjectRepository.insert(copy, agentConfigJson);
+                    // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
+                    // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
+                    const dirs = await scope.get("parentDirs").ensureDirs(VfsRoots.projectDirs(copy.id));
+                    if (dirs.ok) {
+                        // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
+                        //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
+                        await this.vfsTreeCopyManager.copyTreeInTransaction(scope, { from: { pathPrefix: VfsRoots.projectWorkplace(project.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) } });
+                        await this.vfsTreeCopyManager.copyTreeInTransaction(scope, { from: { pathPrefix: VfsRoots.projectMeta(project.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) } });
+                        await scope.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
+                        await this.liveHeadRevisionSeedManager.seedUnderPrefixInTransaction(scope, { pathPrefix: VfsRoots.projectWorkplace(copy.id), source: "system" });
+                        await this.liveHeadRevisionSeedManager.seedUnderPrefixInTransaction(scope, { pathPrefix: VfsRoots.projectMeta(copy.id), source: "system" });
+                        return new Completed(copy);
+                    }
+                    return new Failed(dirs.error);
+                }));
+                return copied;
             }
-            return new Failed(dirs.error);
-        }));
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
+        } finally {
+            this.copyingIds.delete(id);
+        }
     }
 
     /** §5.3 编排收口：项目清单读口（api/service/project/impl/project.service.ts 的 list 逐字搬入）：单次读，不开事务。 */

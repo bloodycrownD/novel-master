@@ -27,6 +27,9 @@ export interface SessionRunStatePort {
     /** 删除该会话的行，返回是否删到。 */
     deleteBySession(sessionId: string): Promise<boolean>;
 
+    /** 批量删：整树软删时一次清掉。 */
+    deleteBySessionIds(sessionIds: readonly string[]): Promise<boolean>;
+
     /** 删除该项目的全部行（项目删除级联），返回是否删到。 */
     deleteByProjectIds(projectIds: readonly string[]): Promise<boolean>;
 
@@ -34,5 +37,6 @@ export interface SessionRunStatePort {
     countActiveByProjectIds(projectIds: readonly string[]): Promise<number>;
 
     /** 这批会话 id 里处于 starting / running 的行数（会话删除守卫的整树快路径）。 */
-    countActiveBySessionIds(sessionIds: readonly string[]): Promise<number>;
+    /** 这些会话里还在 starting/running 的会话 id（删会话的忙碌守卫用，一次查出来就能报出是哪一个）。 */
+    listActiveBySessionIds(sessionIds: readonly string[]): Promise<string[]>;
 }

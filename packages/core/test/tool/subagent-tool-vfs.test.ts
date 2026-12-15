@@ -14,7 +14,7 @@ import type {
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
+import type { SessionService } from "../../src/api/service/session/port/session.port.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 const generalDef: AgentDefinition = {

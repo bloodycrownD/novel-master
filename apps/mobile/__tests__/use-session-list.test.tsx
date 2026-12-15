@@ -1,15 +1,14 @@
 /**
  * T-M7（Step 11）：useSessionList 的刷新时机——活跃集合成员增减各重拉一次、
- * 同集合连续通知不重拉、聚焦重拉、session-renamed 广播重拉；含 GWT-7 回归
+ * 同集合连续通知不重拉、聚焦重拉、会话清单事件通知重拉；含 GWT-7 回归
  * （判活只看活跃集合，run 收尾即隐、不挂 isCurrent）与中断集合的逐事件更新。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {DeviceEventEmitter} from 'react-native';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {useSessionList, type SessionListState} from '@/lib/hooks/chat/useSessionList';
-import type {SessionsService} from '@/lib/service/chat/impl/sessions.service';
+import type {SessionsService} from '@/lib/service/sessions/impl/sessions.service';
 
 const mockFocusCallbacks: Array<() => void> = [];
 
@@ -40,13 +39,14 @@ beforeEach(() => {
     mockFocusCallbacks.length = 0;
 });
 
-const sessions: ChatSession[] = [
+const sessions: Session[] = [
     {id: 's1', projectId: 'p1', title: '会话一', parentSessionId: null, createdAtMs: 1, updatedAtMs: 2, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
     {id: 's2', projectId: 'p1', title: '会话二', parentSessionId: null, createdAtMs: 3, updatedAtMs: 4, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
 ];
 
 function makeFakeService() {
     const listeners = new Set<() => void>();
+    const changeListeners = new Set<() => void>();
     let active = new Set<string>();
     let interrupted = new Set<string>();
     const list = jest.fn(async () => ({ok: true as const, value: sessions}));
@@ -67,6 +67,12 @@ function makeFakeService() {
                 };
             },
         }),
+        subscribeChanges: (listener: () => void) => {
+            changeListeners.add(listener);
+            return () => {
+                changeListeners.delete(listener);
+            };
+        },
     };
     return {
         service,
@@ -79,6 +85,11 @@ function makeFakeService() {
         },
         notify() {
             for (const listener of [...listeners]) {
+                listener();
+            }
+        },
+        notifyChanges() {
+            for (const listener of [...changeListeners]) {
                 listener();
             }
         },
@@ -166,14 +177,14 @@ describe('useSessionList 刷新时机（T-M7）', () => {
         expect(fake.list.mock.calls.length).toBe(before);
     });
 
-    it('session-renamed 广播触发重拉', async () => {
+    it('会话清单变化通知触发重拉', async () => {
         const fake = makeFakeService();
         mountList(fake, 'p1');
         await act(async () => {});
         const before = fake.list.mock.calls.length;
 
         await act(async () => {
-            DeviceEventEmitter.emit('session-renamed', {});
+            fake.notifyChanges();
         });
         expect(fake.list.mock.calls.length).toBe(before + 1);
     });

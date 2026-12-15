@@ -25,6 +25,8 @@ export const IPC_CHANNELS = {
     BOOTSTRAP_STATUS: "nm:bootstrap/status",
     BOOTSTRAP_REBOOTSTRAP: "nm:bootstrap/rebootstrap",
     AGENT_STREAM: "nm:agent-stream",
+    /** Main → renderer：core 项目 / 会话生命周期事件（created / copied / deleted 等）原样转发 */
+    CORE_EVENT: "nm:core-event",
     /** Main → renderer：agentActive refcount 变化（工具卡「执行中」等） */
     AGENT_ACTIVITY: "nm:agent/activity",
     AGENT_ACTIVITY_GET: "nm:agent/activity/get",
@@ -1440,6 +1442,12 @@ export type UsageStatsQueryRequest = {
 export type CompactionManualRequest = PromptScopeRequest;
 
 export type AgentStreamEventPayload = {
+    readonly type: string;
+    readonly payload: unknown;
+};
+
+/** Main → renderer：core 项目 / 会话生命周期事件信封（payload 类型由 renderer 按事件常量收窄）。 */
+export type CoreEventPayload = {
     readonly type: string;
     readonly payload: unknown;
 };

@@ -20,7 +20,7 @@ import type { MessageCheckpointService } from "../../src/api/service/message-che
 import type { MessageRollbackService, SessionFsService } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -28,7 +28,7 @@ import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl
 import type {  VfsContentStore  } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type {  ChatMessageData  } from "@/api/model/chat/message.js";
 import type {  Project  } from "@/api/model/project/project.js";
-import type {  ChatSession  } from "@/api/model/chat/session.js";
+import type {  Session  } from "@/api/model/session/session.js";
 import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
 import {  Random  } from "../../src/api/common/random.js";
 
@@ -44,7 +44,7 @@ export type CheckpointDb = {
     readonly rollback: MessageRollbackService;
     readonly sessionFs: SessionFsService;
     createProject(projectId: string): Promise<Project>;
-    createSession(projectId: string, sessionId: string): Promise<ChatSession>;
+    createSession(projectId: string, sessionId: string): Promise<Session>;
     /** 往会话追加一条消息（seq 由仓储分配）。 */
     appendMessage(sessionId: string, role: string, text: string): Promise<ChatMessageData>;
     /** 在会话 workplace 子树内写一个文件（rel 为树内相对路径，如 `a.md`）。 */
@@ -104,9 +104,9 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             await new SqliteProjectRepository(conn).insert(project);
             return project;
         },
-        async createSession(projectId: string, sessionId: string): Promise<ChatSession> {
-            const session: ChatSession = { id: sessionId, projectId, title: null, parentSessionId: null, createdAtMs: now, updatedAtMs: now, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null };
-            await new SqliteSessionRepository(conn).insert(session);
+        async createSession(projectId: string, sessionId: string): Promise<Session> {
+            const session: Session = { id: sessionId, projectId, title: null, parentSessionId: null, createdAtMs: now, updatedAtMs: now, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null };
+            await new SessionRepository(conn).insert(session);
             return session;
         },
         async appendMessage(sessionId: string, role: string, text: string): Promise<ChatMessageData> {

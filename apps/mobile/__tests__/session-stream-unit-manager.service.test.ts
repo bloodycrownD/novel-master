@@ -15,7 +15,7 @@
  *   保活/通知与点按注册的吸收 smoke。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETED} from '@novel-master/core/model/events';
+import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETE} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
 import type {MessageAttachment} from '@novel-master/core/model/chat';
 import {CoreServices} from '@novel-master/core/registry';
@@ -771,7 +771,7 @@ describe('SessionStreamUnitManager', () => {
         expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
-    it('project.deleted: 收到事件后 forgetSession 与两个 clearByProject 被按负载调用', () => {
+    it('PROJECT:DELETE: 收到事件后 forgetSession 与两个 clearByProject 被按负载调用', () => {
         // §6：核心包标记删除成功后同步发布，端上清内存现场——负载里的
         // sessionIds 逐个 forgetSession、projectIds 逐个清两张按项目前缀键
         // 的缓存（时机从「标记成功后自查会话」换成「收到核心包事件时」）。
@@ -780,7 +780,7 @@ describe('SessionStreamUnitManager', () => {
         const clearViewCache = jest.spyOn(SessionViewCache, 'clearByProject');
         const clearScrollCache = jest.spyOn(ChatTranscriptScrollCache, 'clearByProject');
 
-        h.eventBus.publish(EVENT_PROJECT_DELETED, {
+        h.eventBus.publish(EVENT_PROJECT_DELETE, {
             projectIds: ['p1', 'p2'],
             sessionIds: ['s1', 's2'],
         });
@@ -797,14 +797,14 @@ describe('SessionStreamUnitManager', () => {
         jest.restoreAllMocks();
     });
 
-    it('project.deleted: dispose 后不再响应（统一退订覆盖该订阅）', () => {
+    it('PROJECT:DELETE: dispose 后不再响应（统一退订覆盖该订阅）', () => {
         const h = createHarness();
         const forgetSession = jest.spyOn(h.manager, 'forgetSession');
         const clearViewCache = jest.spyOn(SessionViewCache, 'clearByProject');
         const clearScrollCache = jest.spyOn(ChatTranscriptScrollCache, 'clearByProject');
 
         h.manager.dispose();
-        h.eventBus.publish(EVENT_PROJECT_DELETED, {
+        h.eventBus.publish(EVENT_PROJECT_DELETE, {
             projectIds: ['p1'],
             sessionIds: ['s1'],
         });

@@ -11,12 +11,12 @@
 
 import { Random } from "@/api/common/random.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import { Session } from "@/api/model/session/session.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
@@ -35,9 +35,9 @@ export class MessageForkOps {
      * `hooks` 透传给上界读口与 `batchInsert`：中断写 cancelled / replaced 分支，
      * execute 整体回滚并原样交还（不留半写 fork）。
      */
-    async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<ChatSession>> {
+    async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<Session>> {
         const { sessionId, upToMessageId, hooks } = params;
-        const sessions = this.repos.get(SqliteSessionRepository);
+        const sessions = this.repos.get(SessionRepository);
         const messages = this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn"));
         const source = await sessions.findById(sessionId);
         if (source == null) {
@@ -70,33 +70,16 @@ export class MessageForkOps {
         const forkBaseTitle = source.title?.trim() || "会话";
         const forkTitle = NumberedTitle.next(projectSessions.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
         const forkTransaction = Transactional.execute(async (tx) => {
-            const txSessions = tx.get(SqliteSessionRepository);
+            const txSessions = tx.get(SessionRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: ChatMessageData[] = all;
-            const now = Date.now();
-            const forked: ChatSession = {
-                id: Random.uuid(),
-                projectId: source.projectId,
-                title: forkTitle,
-                // fork 出的是独立主会话，不继承源会话的 parent 关系。
-                parentSessionId: null,
-                createdAtMs: now,
-                updatedAtMs: now,
-                deletedAtMs: null,
-                copyStatus: null,
-                copySourceSessionId: null,
-                copySourceSeq: null,
-            };
-            await txSessions.insert(forked);
+            const forked = new Session(source.projectId, forkTitle, null);
             // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
             // 刻意不复制 composer_draft_json（维持现状）
             // agent_config_json：继承源会话配置（与 copy 一致）。必须走 repo 层——
             // NULL 静默跳过；service 层 getSessionAgentConfig 对 NULL 会抛且不在本事务上。
-            const sourceAgentConfigJson = await txSessions.getSessionAgentConfig(source.id);
-            if (sourceAgentConfigJson != null) {
-                await txSessions.setSessionAgentConfig(forked.id, sourceAgentConfigJson, now);
-            }
+            await txSessions.insert(forked, await txSessions.getSessionAgentConfig(source.id));
             // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
             // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeCopyManager，仓储在方法体内经取件口取。
             const copyOptions = { hooks };

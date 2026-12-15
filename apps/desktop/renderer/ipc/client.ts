@@ -4,6 +4,7 @@
 import {
     IPC_CHANNELS,
     type AgentStreamEventPayload,
+    type CoreEventPayload,
     type AgentActivityPayload,
     type WorkspaceMutatedPayload,
     type ComposerAttachmentsSuggestPayload,
@@ -216,6 +217,12 @@ export const {
 
 export function onAgentStream(callback: (payload: AgentStreamEventPayload) => void): () => void {
     return getDesktopBridge().on(IPC_CHANNELS.AGENT_STREAM, callback as (p: unknown) => void);
+}
+
+// nm-style: keep-public — IPC 通道 → 类型化订阅的绑定点；调用方不应知道 channel 常量
+/** 订阅 main 进程转发的 core 项目 / 会话生命周期事件。 */
+export function onCoreEvent(callback: (payload: CoreEventPayload) => void): () => void {
+    return getDesktopBridge().on(IPC_CHANNELS.CORE_EVENT, callback as (p: unknown) => void);
 }
 
 // nm-style: keep-public — IPC 通道 → 类型化订阅的绑定点；调用方不应知道 channel 常量

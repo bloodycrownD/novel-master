@@ -58,7 +58,7 @@ jest.mock('@/lib/container', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {SessionsService} from '../src/lib/service/sessions/impl/sessions.service';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 fakeServices('chatProjects', {

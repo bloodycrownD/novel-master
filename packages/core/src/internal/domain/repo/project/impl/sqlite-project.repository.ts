@@ -51,16 +51,13 @@ export class SqliteProjectRepository extends BaseSqliteChatRepository<Project> i
         return rows.map(rowToProject);
     }
 
-        /** nm-style: keep-public — ProjectPort 端口方法（project.port.ts:20）；project.service 复制链单点经端口调用。 */
+    /** nm-style: keep-public — ProjectPort 端口方法（project.port.ts:20）；project.service 复制链单点经端口调用。 */
     async getAgentConfig(id: string): Promise<string | null> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatProjectSql.getAgentConfig, { id });
-        if (rows.length === 0) {
-            return null;
-        }
-        return Coerce.nullableText(rows[0]!.agent_config_json);
+        return rows.length === 0 ? null : Coerce.nullableText(rows[0]!.agent_config_json);
     }
 
-        // nm-style: keep-public — ProjectPort 端口方法；project.service 单点调用。
+    // nm-style: keep-public — ProjectPort 端口方法；project.service 单点调用。
     async countAlive(ids: readonly string[]): Promise<number> {
         const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, ChatProjectSql.countAlive, { ids });
         return Number(rows[0]?.cnt ?? 0);

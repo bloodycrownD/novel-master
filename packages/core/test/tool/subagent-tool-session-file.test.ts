@@ -32,8 +32,8 @@ import type {
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
-import type { ChatSession } from "../../src/api/model/chat/session.js";
+import type { SessionService } from "../../src/api/service/session/port/session.port.js";
+import type { Session } from "../../src/api/model/session/session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
@@ -58,7 +58,7 @@ const PROJECT_ID = "proj-1";
 
 interface MockOpts {
     /** 已知子会话（id → 会话对象）。`sessions.get` 命中它，未命中抛 NOT_FOUND。 */
-    readonly sessions?: readonly ChatSession[];
+    readonly sessions?: readonly Session[];
     /** 各子会话已有的历史消息条数（用于 D7 软闸）。 */
     readonly messageCounts?: Readonly<Record<string, number>>;
     /** `isSessionRunActive` 返回 true 的会话 id 集合。 */
@@ -87,7 +87,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
     const createdSessions: { id: string; title: string }[] = [];
     const capturedOpts: RunChildAgentOptions[] = [];
     const capturedSessionIds: string[] = [];
-    const known = new Map<string, ChatSession>();
+    const known = new Map<string, Session>();
     for (const s of opts.sessions ?? []) {
         known.set(s.id, s);
     }
@@ -149,7 +149,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
             counter += 1;
             const id = `child-${counter}`;
             createdSessions.push({ id, title: title ?? "" });
-            const session: ChatSession = {
+            const session: Session = {
                 id,
                 projectId,
                 title: title ?? null,
@@ -208,8 +208,8 @@ function toolCtx(subagent: BuiltinToolSubagentContext): BuiltinToolContext {
 /** 造一个「属于 PARENT_ID 的既有子会话」。 */
 function childSession(
     id: string,
-    overrides?: Partial<ChatSession>
-): ChatSession {
+    overrides?: Partial<Session>
+): Session {
     return {
         id,
         projectId: PROJECT_ID,

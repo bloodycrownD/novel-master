@@ -11,7 +11,7 @@
 -->
 <mapper namespace="chat_session">
 
-  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq</sql>
+  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json</sql>
 
   <!-- listByProject / listByParentSession / listAgentConfigs 只出未删行（deleted_at_ms IS NULL = 在用）。 -->
   <select id="listByProject">
@@ -63,6 +63,12 @@
     SELECT COUNT(*) AS cnt
     FROM chat_session
     WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+  </select>
+
+  <select id="findAliveById">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_session
+    WHERE id = #{id} AND deleted_at_ms IS NULL
   </select>
 
   <select id="isDeleted">

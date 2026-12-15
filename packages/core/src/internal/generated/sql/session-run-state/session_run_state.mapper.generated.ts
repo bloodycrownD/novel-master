@@ -33,7 +33,7 @@ export const SessionRunStateSql = {
     WHERE status IN ('starting', 'running')
       AND project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
 `,
-    countActiveBySessionIds: `SELECT COUNT(*) AS cnt
+    listActiveBySessionIds: `SELECT session_id
     FROM session_run_state
     WHERE status IN ('starting', 'running')
       AND session_id IN (<foreach collection="sessionIds" item="sessionId" separator=", ">#{sessionId}</foreach>)
@@ -41,6 +41,10 @@ export const SessionRunStateSql = {
     deleteBySession: `DELETE
     FROM session_run_state
     WHERE session_id = #{sessionId}
+`,
+    deleteBySessionIds: `DELETE
+    FROM session_run_state
+    WHERE session_id IN (<foreach collection="sessionIds" item="sessionId" separator=", ">#{sessionId}</foreach>)
 `,
     deleteByProjectIds: `DELETE
     FROM session_run_state
@@ -61,7 +65,8 @@ export const SessionRunStateSqlParams = {
     upsert: ["sessionId", "projectId", "runId", "status", "startedAtMs", "textChars", "thinkingChars", "completionTokens", "tokenSource", "partialText", "partialThinking", "pendingChildrenJson", "updatedAtMs"],
     listByStatuses: ["status"],
     countActiveByProjectIds: ["projectId"],
-    countActiveBySessionIds: ["sessionId"],
+    listActiveBySessionIds: ["sessionId"],
     deleteBySession: ["sessionId"],
+    deleteBySessionIds: ["sessionId"],
     deleteByProjectIds: ["projectId"],
 } as const;

@@ -5,12 +5,12 @@
  *
  * 实现由 `api/service/chat/impl` 提供；工具与编排侧依赖本端口，不依赖 service。
  *
- * @module api/service/chat/port/session.port
+ * @module api/service/session/port/session.port
  */
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
-import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
+import type { Session } from "@/api/model/session/session.js";
+import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 
 /** Session CRUD, template copy on create, and full copy. */
 export interface SessionService {
@@ -18,17 +18,17 @@ export interface SessionService {
    * 只返回 `parent_session_id IS NULL` 的顶层会话；子 session 用 repository 的
    * `listByParentSession` 自行 BFS。
    */
-    listByProject(projectId: string): Promise<Result<ChatSession[], AppError>>;
+    listByProject(projectId: string): Promise<Result<Session[], AppError>>;
 
     /** 某会话的直接子会话（子 agent 会话）；父会话不存在 → `CHAT_NOT_FOUND`。已标记删除的项目不过滤。 */
-    listByParentSession(parentSessionId: string): Promise<Result<ChatSession[], AppError>>;
+    listByParentSession(parentSessionId: string): Promise<Result<Session[], AppError>>;
 
-    get(id: string): Promise<Result<ChatSession, AppError>>;
+    get(id: string): Promise<Result<Session, AppError>>;
 
     /** Creates session and copies project template VFS into session domain. `options.autoTitlePrefix` 传入时由核心按项目内现有命名起名去重编号（前缀由调用方按当前语言取译文）。 */
-    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<ChatSession, AppError>>;
+    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>>;
 
-    rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
+    rename(id: string, title: string): Promise<Result<Session, AppError>>;
 
     /**
    * 批量软删除：事务内守卫（存在性 + 整树无 starting/running）通过后整树标记
@@ -44,7 +44,7 @@ export interface SessionService {
    * {@link resumeCopies} 后台分批完成。来源为占位（含 failed 半成品）→
    * `SESSION_COPYING`。
    */
-    copy(id: string): Promise<Result<ChatSession, AppError>>;
+    copy(id: string): Promise<Result<Session, AppError>>;
 
     /**
    * 续做全部 `copying` 状态的异步复制占位（单飞）：每个占位从头重做（先清残留，
@@ -84,15 +84,8 @@ export interface SessionService {
     getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
 
     /**
-   * partial overlay 更新会话智能体配置。
-   *
-   * 调用方只传要改的字段即可：`agentId` 可选（不传就保留），`modelId` 不传
-   * 保持、传非空串覆盖、传 `null` 清除会话级 model 覆盖。service 内部会拿
-   * 当前配置当基线 merge，merge 完再走 schema 校验（`agentId` 必填），最后
-   * 序列化写库。返回 merge 之后的完整配置。
-   */
-    updateSessionAgentConfig(
-        id: string,
-        patch: SessionAgentConfigPatch
-    ): Promise<Result<SessionAgentConfig, AppError>>;
+     * 整体覆盖会话智能体配置：调用方给出完整的新配置。不想改的字段就不调；
+     * 要清除会话级 model 覆盖就不带 modelId。agent 或模型真的换了，会清掉该会话的提示词占用缓存。
+     */
+    setSessionAgentConfig(id: string, config: SessionAgentConfig): Promise<Result<SessionAgentConfig, AppError>>;
 }

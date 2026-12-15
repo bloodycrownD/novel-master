@@ -6,7 +6,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {Container} from '@/lib/container';
 
-/** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
+/** 会话行：Session 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {
     id: string;
     projectId: string;

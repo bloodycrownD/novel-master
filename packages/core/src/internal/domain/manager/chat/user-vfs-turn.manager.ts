@@ -15,7 +15,7 @@ import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-p
 import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
@@ -45,7 +45,7 @@ export class UserVfsTurnManager {
             return { ok: false, error: new AppError("CHAT_INVALID_ARGUMENT", { detail: "userVfsTurn.op.actionXml must not be empty" }) };
         }
 
-        const session = await this.repos.get(SqliteSessionRepository).findById(sessionId);
+        const session = await this.repos.get(SessionRepository).findById(sessionId);
         if (session == null) {
             return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
         }
@@ -157,7 +157,7 @@ export class UserVfsTurnManager {
         const deleted = await this.delete(params.sessionId, params.path, params.recursive ?? true);
         if (!deleted.ok) return Result.err(deleted.error);
         // 会话存在性校验照旧（NOT_FOUND 通道不变）；workplace 通道改内部行直取，不再按根现建。
-        if (await this.repos.get(SqliteSessionRepository).findById(params.sessionId) == null) {
+        if (await this.repos.get(SessionRepository).findById(params.sessionId) == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${params.sessionId}`, kind: "session", id: params.sessionId }));
         }
         // 会话 workplace 与工厂装配同源（workplaceManager 内部行，deleteRules 通道；deleteRules 不按根取数，无需根路径）。

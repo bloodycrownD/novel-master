@@ -5,7 +5,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {SessionRow} from '@/components/chat/SessionRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
@@ -50,7 +50,7 @@ afterEach(async () => {
     });
 });
 
-function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
+function makeSession(overrides: Partial<Session> = {}): Session {
     return {
         id: 's1',
         projectId: 'p1',
@@ -72,7 +72,7 @@ type RenderOverrides = {
     onDelete?: () => void;
 };
 
-function renderRow(session: ChatSession, overrides: RenderOverrides = {}) {
+function renderRow(session: Session, overrides: RenderOverrides = {}) {
     const onPress = jest.fn();
     const onLongPress = jest.fn();
     const onMenu = jest.fn();

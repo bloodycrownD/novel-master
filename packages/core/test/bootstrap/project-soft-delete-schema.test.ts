@@ -16,7 +16,7 @@ import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-b
 import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
 import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import { freshCore } from "../helpers/fresh-core.js";
 
 async function openInMemoryConnection(): Promise<TdbcConnection> {
@@ -87,7 +87,7 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             await Maintenance.runAllAtStartup();
 
             assert.notEqual(await new SqliteProjectRepository(conn).findById("p-startup"), null, "已软删项目行保留");
-            assert.notEqual(await new SqliteSessionRepository(conn).findById("s-startup"), null, "已软删会话行保留");
+            assert.notEqual(await new SessionRepository(conn).findById("s-startup"), null, "已软删会话行保留");
             const messages = await conn.query<{ n: number }>("SELECT COUNT(*) AS n FROM chat_message WHERE session_id = 's-startup'");
             assert.equal(Number(messages[0]!.n), 1, "会话数据（消息行）保留");
         } finally {

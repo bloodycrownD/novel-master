@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import {IconButton} from 'react-native-paper';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {coreT} from '@/lib/utils/i18n/core';
 import {Badge} from '@/ui/badge/Badge';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
@@ -15,7 +15,7 @@ import type {SessionBadge} from '@/lib/model/chat/session-row';
 import {SessionRowMenu} from '@/components/chat/SessionRowMenu';
 
 type Props = {
-    session: ChatSession;
+    session: Session;
     /** 相对时间行文案（含活跃后缀）；由调用方按运行态拼好。 */
     meta: string;
     isCurrent: boolean;

@@ -28,7 +28,7 @@ mock.module("../../../src/api/service/project/impl/project.service.js", {
     },
 });
 
-mock.module("../../../src/api/service/chat/impl/session.service.js", {
+mock.module("../../../src/api/service/session/impl/session.service.js", {
     namedExports: {
         DefaultSessionService: class {
             constructor() {

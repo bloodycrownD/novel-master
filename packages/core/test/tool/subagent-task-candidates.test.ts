@@ -38,16 +38,16 @@ import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/i
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
+import type { SessionService } from "../../src/api/service/session/port/session.port.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
 import { SqliteSavedModelRepository } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
-import { DefaultSessionManager } from "../../src/internal/domain/manager/chat/session.manager.js";
+import { SessionManager } from "../../src/internal/domain/manager/session/session.manager.js";
 import { SqliteProjectRepository } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
@@ -125,11 +125,11 @@ function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelR
 }
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/service/agent 同款）。 */
-function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
-    return new DefaultSessionManager({
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {
+    return new SessionManager({
         conn: ctx.conn,
         projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SqliteSessionRepository(ctx.conn),
+        sessions: new SessionRepository(ctx.conn),
         messages: new SqliteMessageRepository(ctx.conn),
         vfs: new SqliteVfsEntryRepository(ctx.conn),
         state: ctx.state,

@@ -11,6 +11,7 @@ import { DesktopDb } from "./runtime/desktop-runtime-singleton.js";
 import { AppIcon } from "./runtime/resolve-app-icon.js";
 import { Agent } from "./ipc/handlers/agent.js";
 import { EventBusForwarder } from "./ipc/forward-event-bus.js";
+import { CoreEventForwarder } from "./ipc/forward-core-event.js";
 import { AgentActivityForwarder } from "./ipc/forward-agent-activity.js";
 import { WorkspaceMutatedForwarder } from "./ipc/forward-workspace-mutated.js";
 import { ComposerAttachmentsSuggestForwarder } from "./ipc/forward-composer-attachments-suggest.js";
@@ -31,6 +32,7 @@ DesktopLogSink.install();
 /** 前向器退订钩子槽（模块内 holder，对象管理；runtime 装配时挂、teardown 时摘）。 */
 const forwarderSlots = {
     eventBus: undefined as (() => void) | undefined,
+    coreEvent: undefined as (() => void) | undefined,
     agentActivity: undefined as (() => void) | undefined,
     agentRunLifecycle: undefined as (() => void) | undefined,
 };
@@ -108,6 +110,7 @@ function createMainWindow(): BrowserWindow {
     });
 
     EventBusForwarder.setTarget(() => resolvePushWebContents(window));
+    CoreEventForwarder.setTarget(() => resolvePushWebContents(window));
     WorkspaceMutatedForwarder.setTarget(() => resolvePushWebContents(window));
     ComposerAttachmentsSuggestForwarder.setTarget(() => resolvePushWebContents(window));
     PromptChatTokenUpdatedForwarder.setTarget(() => resolvePushWebContents(window));
@@ -149,6 +152,8 @@ function createMainWindow(): BrowserWindow {
 function detachMainEventBusListeners(): void {
     forwarderSlots.eventBus?.();
     forwarderSlots.eventBus = undefined;
+    forwarderSlots.coreEvent?.();
+    forwarderSlots.coreEvent = undefined;
     forwarderSlots.agentRunLifecycle?.();
     forwarderSlots.agentRunLifecycle = undefined;
     forwarderSlots.agentActivity?.();
@@ -169,6 +174,7 @@ app.whenReady().then(async () => {
             const runtime = built.value;
             detachMainEventBusListeners();
             forwarderSlots.eventBus = EventBusForwarder.attach(runtime.eventBus);
+            forwarderSlots.coreEvent = CoreEventForwarder.attach(runtime.eventBus);
             forwarderSlots.agentRunLifecycle = Agent.attachRunLifecycleListeners(runtime.eventBus);
             forwarderSlots.agentActivity = AgentActivityForwarder.attach();
             // 启动后触发一轮 MCP 进页连接（桌面没有「进聊天页」钩子，用启动兜底）：

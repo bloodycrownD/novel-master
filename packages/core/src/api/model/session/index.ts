@@ -8,3 +8,5 @@
  */
 
 export type { SessionFsServiceOptions } from "./session-fs-options.js";
+export { Session } from "./session.js";
+export type { SessionCopyStatus } from "./session.js";

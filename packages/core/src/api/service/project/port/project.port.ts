@@ -28,7 +28,7 @@ export interface ProjectService {
     /**
      * 标记删除（不清理数据）：任一 id 不存在或已标记 → `CHAT_NOT_FOUND`；
      * 这些项目下有会话正在生成 → `PROJECT_BUSY`。两者都不改任何数据。
-     * 提交成功后发布 EVENT_PROJECT_DELETED，数据留待手动清理。
+     * 提交成功后服务发布 EVENT_PROJECT_DELETE，数据留待手动清理。
      */
     deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>>;
 

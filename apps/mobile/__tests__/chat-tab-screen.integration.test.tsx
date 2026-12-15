@@ -10,7 +10,7 @@ import {
 } from '@novel-master/core/model/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
-import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {SessionsService} from '../src/lib/service/sessions/impl/sessions.service';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {DefaultChatService} from '../src/lib/service/chat/impl/chat.service';
 import {ChatRepository} from '../src/lib/repository/chat/impl/chat.repository';

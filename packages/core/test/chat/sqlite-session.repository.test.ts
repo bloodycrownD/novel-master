@@ -4,7 +4,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen } from "@novel-master/core/common";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  ComposerDraftSchema  } from "../../src/api/model/chat/composer-draft.schema.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
@@ -16,10 +16,10 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 
 novelMasterTestFixture();
 
-describe("SqliteSessionRepository", () => {
+describe("SessionRepository", () => {
     it("insert → findById / listByProject 读回会话行", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "session-crud" }));
 
@@ -35,7 +35,7 @@ describe("SqliteSessionRepository", () => {
 
     it("updateTitle 更新标题", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "before" }));
         const now = Date.now();
@@ -49,7 +49,7 @@ describe("SqliteSessionRepository", () => {
 
     it("T-LF1：写 composer_draft_json → 读回 text+attach", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1" }));
 
@@ -76,14 +76,14 @@ describe("SqliteSessionRepository", () => {
         assert.deepEqual(ComposerDraftSchema.parseJson(raw), draft);
 
         // 模拟「重启」：新 repo 实例读同一连接
-        const repoAfterRestart = new SqliteSessionRepository(ctx.conn);
+        const repoAfterRestart = new SessionRepository(ctx.conn);
         const again = unwrap(await repoAfterRestart.getComposerDraftJson(session.id));
         assert.deepEqual(ComposerDraftSchema.parseJson(again), draft);
     });
 
     it("T-LF1：clearSession（手动重置/删会话口径）后 composer_draft 仍保留；状态投影空", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1-clear" }));
 
@@ -148,7 +148,7 @@ describe("SqliteSessionRepository", () => {
     });
 });
 
-describe("SqliteSessionRepository legacy 库 bootstrap", () => {
+describe("SessionRepository legacy 库 bootstrap", () => {
     it("v1.0.7 风格缺列库 bootstrap 后无 user_vfs_pending_json 且可读会话", async () => {
         BetterSqlite3Register.register();
         const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", {
@@ -181,7 +181,7 @@ describe("SqliteSessionRepository legacy 库 bootstrap", () => {
             false,
         );
 
-        const repo = new SqliteSessionRepository(conn);
+        const repo = new SessionRepository(conn);
         const sessions = unwrap(await repo.listByProject(projectId));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
@@ -192,7 +192,7 @@ describe("SqliteSessionRepository legacy 库 bootstrap", () => {
 
     it("CD-4: 含非法附件的草稿经读-改-写往返后正文不丢", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-cd4" }));
 

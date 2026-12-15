@@ -369,6 +369,23 @@ export const ChatPromptTokensService = {
         return slot.deferred.promise;
     },
 
+    /** 会话删除：清掉该会话的防抖槽（挂起计时与等待者一并收口）、计数与暖机在途标记。 */
+    forgetSession(sessionId: string): void {
+        const slot = chatPromptTokenDebounceSlots.get(sessionId);
+        if (slot != null) {
+            if (slot.timer != null) {
+                clearTimeout(slot.timer);
+            }
+            const deferred = slot.deferred;
+            slot.deferred = null;
+            const suppressed: Result<PromptChatTokenStatsResponse | null, AppError> = Result.ok(null);
+            deferred?.resolve(Promise.resolve(suppressed));
+            chatPromptTokenDebounceSlots.delete(sessionId);
+        }
+        chatPromptTokenDebounceExecCounts.delete(sessionId);
+        readWarmInflight.delete(sessionId);
+    },
+
     /** 测试钩子：清空防抖槽与执行计数（用例间隔离，防跨用例串扰）。 */
     resetDebounceForTests(): void {
         for (const slot of chatPromptTokenDebounceSlots.values()) {
@@ -481,4 +498,8 @@ Agent.setRunFinishedTokenStatsRefresh((payload) => {
             }
         }
     );
+});
+
+Agent.setDeletedSessionCleanup((sessionId) => {
+    ChatPromptTokensService.forgetSession(sessionId);
 });

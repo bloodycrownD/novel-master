@@ -6,7 +6,8 @@
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
  */
-import type {ChatMessageData, ChatSession, MessageContent} from '@novel-master/core/model/chat';
+import type { ChatMessageData, MessageContent } from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';
 import type {ManualCompactionHooks, ManualCompactionService} from './manual-compaction.port';
@@ -15,7 +16,7 @@ export interface MessagesService {
     /** 会话全量可见消息（大结果集 Outcome 读口）：子会话屏无单元时的本地回源。 */
     listBySession(sessionId: string): Promise<Outcome<ChatMessageData[]>>;
     /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
-    fork(sessionId: string, upToMessageId: string): Promise<Outcome<ChatSession>>;
+    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     /** 替换消息正文（用户编辑）。 */
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
     /** 取消在途手动压缩：经 compactionRepository 调核心 cancelManualCompaction（R21 取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */

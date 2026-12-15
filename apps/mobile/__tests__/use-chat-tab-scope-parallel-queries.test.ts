@@ -42,7 +42,7 @@ jest.mock('@/lib/container', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {SessionsService} from '../src/lib/service/sessions/impl/sessions.service';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {

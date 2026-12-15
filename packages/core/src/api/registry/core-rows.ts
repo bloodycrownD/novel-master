@@ -96,7 +96,7 @@ import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
-import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { UserVfsTurnManager } from "@/internal/domain/manager/chat/user-vfs-turn.manager.js";
@@ -170,7 +170,7 @@ import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
@@ -255,7 +255,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     compactionRunDefault: () => new DefaultCompactionRunServiceImpl(),
 
     // 来自 AgentServiceFactory.createRegistry（api/factory/agent/agent-service-factory.ts）；
-    // 行内装配（agent 定义文件仓储链按 conn 现造、state 行取、DefaultSessionManager
+    // 行内装配（agent 定义文件仓储链按 conn 现造、state 行取、SessionManager
     // 会话读口窄切片、saved-model / provider 仓储直读的模型标签三态读口）收进
     // AgentRegistryManager 类内取值属性（对象装配拍板②），行体只剩 new
     agentRegistry: () => new AgentRegistryManager(),
@@ -309,7 +309,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 复制在途防重（常驻行）：事务内外的项目管理器实例共用同一份在途集合。
     // 仓储行（试点四个）：事务外用 conn 行现造；事务里由事务范围容器用事务连接 new（见 repositoryRow）。
     projectRepository: repositoryRow(SqliteProjectRepository),
-    sessionRepository: repositoryRow(SqliteSessionRepository),
+    sessionRepository: repositoryRow(SessionRepository),
     sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
     skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
     messageDeletionChain: () => new MessageDeletionChain(),
@@ -324,7 +324,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 登记，行名 = 类名的小驼峰（Default 前缀按 DefaultPersistentState → persistentState
     // 先例去除）。行体只剩 new；原来在取值属性里 / 服务实现字段里 new 出来的依赖改经行取。
     messageManager: () => new DefaultMessageManager(),
-    sessionManager: () => new DefaultSessionManager(),
+    sessionManager: () => new SessionManager(),
     messageTranscriptEffectsManager: () => new MessageTranscriptEffectsManager(),
     usageStatsAggregator: () => new UsageStatsAggregator(),
     userVfsTurnManager: () => new UserVfsTurnManager(),

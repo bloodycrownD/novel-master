@@ -48,7 +48,7 @@ import type {PromptPreviewService} from './chat/port/prompt-preview.port';
 import type {SessionPromptInputService} from './chat/port/session-prompt-input.port';
 import type {SessionsApi} from './chat/port/sessions-api.port';
 import type {SessionStreamUnitManager} from './chat/port/session-stream-unit-manager.port';
-import type {SessionsService} from './chat/port/sessions.port';
+import type {SessionsService} from './sessions/port/sessions.port';
 import type {ChatConfigService} from './chat-config/port/chat-config.port';
 import type {CloudSyncService} from './cloud-sync/port/cloud-sync.port';
 import type {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinator';

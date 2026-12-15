@@ -28,7 +28,7 @@ import {  UsageRecord  } from "../../src/internal/domain/component/usage/build-u
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
 import type { UsageStatsRange } from "../../src/api/service/chat/port/usage-stats.port.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -54,7 +54,7 @@ novelMasterTestFixture();
 function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
     return new DefaultMessageManager({
         conn: ctx.conn,
-        sessions: new SqliteSessionRepository(ctx.conn),
+        sessions: new SessionRepository(ctx.conn),
         messages: new SqliteMessageRepository(ctx.conn),
         vfs: new SqliteVfsEntryRepository(ctx.conn),
         checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),

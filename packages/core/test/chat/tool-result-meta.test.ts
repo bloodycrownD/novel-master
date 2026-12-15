@@ -17,9 +17,9 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ToolResultBlock } from "../../src/api/model/chat/content-block.js";
 import {  MessageContentParse  } from "../../src/internal/domain/component/chat/content/parse-message-content.js";
-import {  DefaultSessionManager  } from "../../src/internal/domain/manager/chat/session.manager.js";
+import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -28,11 +28,11 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 novelMasterTestFixture();
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器。 */
-function sessionManagerFor(ctx: NovelMasterTestContext): DefaultSessionManager {
-    return new DefaultSessionManager({
+function sessionManagerFor(ctx: NovelMasterTestContext): SessionManager {
+    return new SessionManager({
         conn: ctx.conn,
         projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SqliteSessionRepository(ctx.conn),
+        sessions: new SessionRepository(ctx.conn),
         messages: new SqliteMessageRepository(ctx.conn),
         vfs: new SqliteVfsEntryRepository(ctx.conn),
         state: ctx.state,

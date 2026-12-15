@@ -1,15 +1,15 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
-describe("SqliteSessionRepository agent_config_json（v2，T-S2）", () => {
-    it("set 写入后 get 读回一致；列不进 ChatSession 主模型", async () => {
+describe("SessionRepository agent_config_json（v2，T-S2）", () => {
+    it("set 写入后 get 读回一致；列不进 Session 主模型", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "agent-config-rw"));
 
@@ -24,7 +24,7 @@ describe("SqliteSessionRepository agent_config_json（v2，T-S2）", () => {
 
         assert.equal(unwrap(await repo.getSessionAgentConfig(session.id)), json);
 
-        // 侧信道列不进 ChatSession 主模型
+        // 侧信道列不进 Session 主模型
         const main = await repo.findById(session.id);
         assert.ok(main);
         assert.equal(
@@ -39,7 +39,7 @@ describe("SqliteSessionRepository agent_config_json（v2，T-S2）", () => {
 
     it("set 更新 updated_at_ms", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "agent-config-ts"));
 
@@ -59,7 +59,7 @@ describe("SqliteSessionRepository agent_config_json（v2，T-S2）", () => {
 
     it("set 传 null 清空列（仓储层仍允许 null，由 service/migration 保证不写 null）", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "agent-config-clear"));
 
@@ -70,7 +70,7 @@ describe("SqliteSessionRepository agent_config_json（v2，T-S2）", () => {
 
     it("不存在的会话 get 返回 null，set 返回 false", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         assert.equal(unwrap(await repo.getSessionAgentConfig("nope-not-exist")), null);
         assert.equal(
             await repo.setSessionAgentConfig("nope-not-exist", null, Date.now()),

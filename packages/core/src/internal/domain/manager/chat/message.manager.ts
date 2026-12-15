@@ -14,7 +14,7 @@ import { MessageContentParse } from "@/internal/domain/component/chat/content/pa
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
@@ -26,7 +26,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteUsageRecordRepository } from "@/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -127,7 +127,7 @@ export class DefaultMessageManager {
     }
 
     async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
-        const session = await this.repos.get(SqliteSessionRepository).findById(sessionId);
+        const session = await this.repos.get(SessionRepository).findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
@@ -173,14 +173,14 @@ export class DefaultMessageManager {
         // INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
         const appended = Outcome.toResult(await Transactional.execute(async (tx) => {
             const messageRows = tx.get(SqliteMessageRepository);
-            const sessions = tx.get(SqliteSessionRepository);
+            const sessions = tx.get(SessionRepository);
             if (usageRecord == null) {
                 await messageRows.insert(message);
-                await sessions.touchUpdatedAt(message.sessionId, message.createdAtMs);
+                await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
             } else {
                 await messageRows.insert(message);
                 await tx.get(SqliteUsageRecordRepository).insert(usageRecord);
-                await sessions.touchUpdatedAt(message.sessionId, message.createdAtMs);
+                await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
             }
             return new Completed(undefined);
         }));
@@ -206,7 +206,7 @@ export class DefaultMessageManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
 
-        const session = await this.repos.get(SqliteSessionRepository).findById(message.sessionId);
+        const session = await this.repos.get(SessionRepository).findById(message.sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${message.sessionId}`, kind: "session", id: message.sessionId }));
         }
@@ -253,13 +253,13 @@ export class DefaultMessageManager {
     }
 
     /** nm-style: keep-public — 门面转调方法（runtime.messages 跨端契约）；fork 状态机权威在 message-fork.manager。 */
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>> {
+    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>> {
         return this.messageForkOps.fork({ sessionId, upToMessageId, hooks });
     }
 
     async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const session = await this.repos.get(SqliteSessionRepository).findById(sessionId);
+        const session = await this.repos.get(SessionRepository).findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
@@ -272,7 +272,7 @@ export class DefaultMessageManager {
 
     async showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const session = await this.repos.get(SqliteSessionRepository).findById(sessionId);
+        const session = await this.repos.get(SessionRepository).findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
@@ -285,7 +285,7 @@ export class DefaultMessageManager {
 
     /** nm-style: keep-public — 门面转调方法，chat-agent-session 经本地结构化切片单点调用；实现无法脱离接口内联。 */
     async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
-        const session = await this.repos.get(SqliteSessionRepository).findById(sessionId);
+        const session = await this.repos.get(SessionRepository).findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }

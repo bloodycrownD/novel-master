@@ -94,7 +94,7 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:agent -> manager:chat",
     "manager:agent -> manager:workplace",
     // 服务降级阶段二（2026-12-08，demotion-stage2 §2.6 缺口 B）：SessionService 实现沉没
-    // manager/chat/session.manager.ts 后，原 service→manager 下引（合法）显形成跨管理器
+    // manager/session/session.manager.ts 后，原 service→manager 下引（合法）显形成跨管理器
     // 编排边，按 R3「按需引用，逐处登记」落账——建会话时经 AgentRunShared 一次性复制
     // workspace 指针、新会话 workspace 初始化经 SessionWorkspaceInit.initialize。两新边
     // 文件级单向：AgentRunShared 仅引 model/errors（无 manager/chat 回边），

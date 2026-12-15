@@ -8,13 +8,13 @@
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {AppError} from '@novel-master/core/common';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {Container} from '@/lib/container';
 
 const {SessionViewCache} = require('@/lib/logic/chat/chat-session-view-cache');
 const {ChatComposerDraft} = require('@/lib/logic/chat/composer-draft');
 
-function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
+function makeSession(overrides: Partial<Session> = {}): Session {
     return {
         id: 's1',
         projectId: 'p1',
@@ -35,7 +35,7 @@ function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
 // sessionStreamUnitManager；草稿持久层与保活分别走 sessions / notifications 行。
 function makeFakes() {
     const sessionRepository = {
-        listByProject: jest.fn(async () => ({ok: true as const, value: [] as ChatSession[]})),
+        listByProject: jest.fn(async () => ({ok: true as const, value: [] as Session[]})),
         create: jest.fn(async (_projectId: string, _options?: {title?: string | null; autoTitlePrefix?: string}) => ({ok: true as const, value: makeSession()})),
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         copy: jest.fn(async () => ({ok: true as const, value: makeSession({id: 'copy-1', copyStatus: 'copying' as const, copySourceSessionId: 's1'})})) as jest.Mock,
@@ -125,7 +125,7 @@ describe('sessions.service 装配', () => {
 
         const created = await service.create('p1');
         expect(created.ok).toBe(true);
-        // 起名去重编号收进核心（DefaultSessionManager）；「项目内现有标题取下一个
+        // 起名去重编号收进核心（SessionManager）；「项目内现有标题取下一个
         // 默认名」的行为断言由核心侧测试承接，端上只验转发形态（测试里 coreT 被替成原样回显 key）。
         expect(sessionRepository.create).toHaveBeenCalledWith('p1', {autoTitlePrefix: 'label.chat.new_session'});
     });

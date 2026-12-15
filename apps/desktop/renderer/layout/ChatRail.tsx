@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { coreT } from '@shared/logic/core-i18n';
+import {
+    EVENT_PROJECT_COPY,
+    EVENT_PROJECT_CREATE,
+    EVENT_PROJECT_DELETE,
+    EVENT_SESSION_COPY,
+    EVENT_SESSION_CREATE,
+    EVENT_SESSION_DELETE,
+    EVENT_SESSION_RENAME,
+    type SessionCopyPayload,
+    type SessionCreatePayload,
+    type SessionDeletePayload,
+    type SessionRenamePayload,
+} from '@shared/logic/events';
 import type { ProjectDto, SessionDto } from '@shared/ipc-types';
 import { BatchCheckbox } from '../components/batch/BatchCheckbox';
 import { ManageHeader } from '../components/batch/ManageHeader';
@@ -19,6 +32,7 @@ import {
     ipcSessionsDelete,
     ipcSessionsListByProject,
     ipcSessionsRename,
+    onCoreEvent,
 } from '../ipc/client';
 import { useShellNav } from '../providers/ShellNavProvider';
 import { loadDesktopScope } from '../state/desktop-scope';
@@ -145,6 +159,36 @@ export function ChatRail({
     }, [viewId, projectId, loadSessions]);
 
     useEffect(() => {
+        return onCoreEvent((envelope) => {
+            const { type, payload } = envelope;
+            if (
+                type === EVENT_PROJECT_CREATE ||
+                type === EVENT_PROJECT_COPY ||
+                type === EVENT_PROJECT_DELETE
+            ) {
+                void loadProjects();
+            }
+            if (projectId != null) {
+                if (type === EVENT_SESSION_DELETE) {
+                    const p = payload as SessionDeletePayload;
+                    if (p.sessions.some(s => s.projectId === projectId)) {
+                        void loadSessions(projectId);
+                    }
+                } else if (
+                    type === EVENT_SESSION_CREATE ||
+                    type === EVENT_SESSION_COPY ||
+                    type === EVENT_SESSION_RENAME
+                ) {
+                    const p = payload as SessionCreatePayload | SessionCopyPayload | SessionRenamePayload;
+                    if (p.projectId === projectId) {
+                        void loadSessions(projectId);
+                    }
+                }
+            }
+        });
+    }, [projectId, loadSessions, loadProjects]);
+
+    useEffect(() => {
         if (viewId !== 'projects') {
             exitProjectBatch();
         }
@@ -163,14 +207,12 @@ export function ChatRail({
         }
         exitProjectBatch();
         await loadDesktopScope();
-        await loadProjects();
         if (projectId != null && ids.includes(projectId)) {
             goBackToProjects();
         }
     }, [
         projectSelectedIds,
         exitProjectBatch,
-        loadProjects,
         projectId,
         goBackToProjects,
     ]);
@@ -185,18 +227,13 @@ export function ChatRail({
         }
         exitSessionBatch();
         await loadDesktopScope();
-        if (projectId) {
-            await loadSessions(projectId);
-        }
         if (sessionId != null && ids.includes(sessionId)) {
             showNavView('sessions');
         }
     }, [
         sessionSelectedIds,
         exitSessionBatch,
-        projectId,
         sessionId,
-        loadSessions,
         showNavView,
     ]);
 
@@ -227,12 +264,11 @@ export function ChatRail({
         const title = nextDefaultSessionTitle(sessions.map(s => s.title));
         const result = await ipcSessionsCreate({ projectId, title });
         if (result.ok) {
-            await loadSessions(projectId);
             await openSession(result.data, projectName ?? '—');
         } else {
             showToast(result.error.message);
         }
-    }, [projectId, sessions, loadSessions, openSession, projectName]);
+    }, [projectId, sessions, openSession, projectName]);
 
     const handleConfirmAction = useCallback(async () => {
         const state = confirmState;
@@ -251,7 +287,6 @@ export function ChatRail({
         if (state.kind === 'delete-project') {
             await ipcProjectsDelete({ id: state.projectId });
             await loadDesktopScope();
-            await loadProjects();
             if (projectId === state.projectId) {
                 goBackToProjects();
             }
@@ -264,9 +299,6 @@ export function ChatRail({
                 return;
             }
             await loadDesktopScope();
-            if (projectId) {
-                await loadSessions(projectId);
-            }
             if (sessionId === state.sessionId) {
                 showNavView('sessions');
             }
@@ -275,10 +307,8 @@ export function ChatRail({
         confirmState,
         deleteSelectedProjects,
         deleteSelectedSessions,
-        loadProjects,
         projectId,
         goBackToProjects,
-        loadSessions,
         sessionId,
         showNavView,
     ]);
@@ -291,7 +321,6 @@ export function ChatRail({
             if (namePrompt.mode === 'create-project') {
                 const result = await ipcProjectsCreate({ name });
                 if (result.ok) {
-                    await loadProjects();
                     await openProject(result.data);
                 }
                 return;
@@ -307,13 +336,10 @@ export function ChatRail({
                 return;
             }
             if (namePrompt.mode === 'rename-session') {
-                const result = await ipcSessionsRename({
+                await ipcSessionsRename({
                     id: namePrompt.sessionId,
                     title: name,
                 });
-                if (result.ok && projectId) {
-                    await loadSessions(projectId);
-                }
             }
         },
         [
@@ -322,7 +348,6 @@ export function ChatRail({
             openProject,
             projectId,
             projectName,
-            loadSessions,
             openSession,
         ],
     );

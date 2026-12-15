@@ -1,6 +1,6 @@
 /**
  * T-S2 复制与 T-D1 删除的拦截、清内存编排已收进核心包（复制防重 PROJECT_BUSY_COPYING、
- * 删除只做标记 + EVENT_PROJECT_DELETED 事件驱动清缓存），手机端服务退为项目仓储的
+ * 删除只做标记 + EVENT_PROJECT_DELETE 事件驱动清缓存），手机端服务退为项目仓储的
  * 直通面：这里断言各方法对 projectRepository / core 条目的转调形态与错误透传。core 项目
  * 假件登记为核心条目（真仓储读条目），假件成员名用改名后的 getById / deleteByIds。
  */
@@ -102,7 +102,7 @@ describe('ProjectsService copy（T-S2）', () => {
 });
 
 describe('ProjectsService deleteByIds（T-D1）', () => {
-    it('成功：一次标记整批、参数原样透传（清内存改由核心包 EVENT_PROJECT_DELETED 事件订阅承接）', async () => {
+    it('成功：一次标记整批、参数原样透传（清内存改由核心包 EVENT_PROJECT_DELETE 事件订阅承接）', async () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: undefined}>();
         deps.projects.deleteByIds.mockImplementation(() => pending.promise);

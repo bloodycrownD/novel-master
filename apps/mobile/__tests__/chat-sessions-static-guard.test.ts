@@ -1318,7 +1318,7 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
 
     it('守卫有牙（反例）：规则十的深引形态全红，域出口与登记表放行', () => {
         // impl 值引、port 深引（type 也红）、screens 相对形态、无尾斜杠 barrel 全红。
-        expect(DEEP_SERVICE_IMPORT.test("import {SessionsService} from '@/lib/service/chat/impl/sessions.service';\n")).toBe(true);
+        expect(DEEP_SERVICE_IMPORT.test("import {SessionsService} from '@/lib/service/sessions/impl/sessions.service';\n")).toBe(true);
         expect(DEEP_SERVICE_IMPORT.test("import type {SessionsApi} from '@/lib/service/chat/port/sessions-api.port';\n")).toBe(true);
         expect(DEEP_SERVICE_IMPORT.test("import {MessagesService} from '../../lib/service/chat/impl/messages.service';\n")).toBe(true);
         expect(DEEP_SERVICE_IMPORT.test("import {Container} from '@/lib/service/chat/impl';\n")).toBe(true);

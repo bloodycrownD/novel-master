@@ -43,7 +43,7 @@ import type { CompactionEvaluationContext } from "@/internal/domain/model/compac
 
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
@@ -119,7 +119,7 @@ export interface AgentRunnerMessages {
     append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; raw?: Record<string, unknown> | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>>;
+    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>>;
     hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
     showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;

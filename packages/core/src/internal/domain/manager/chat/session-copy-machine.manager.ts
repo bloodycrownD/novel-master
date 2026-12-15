@@ -14,7 +14,7 @@
  */
 
 import { Random } from "@/api/common/random.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
@@ -23,7 +23,7 @@ import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-mana
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -62,7 +62,7 @@ export class SessionCopyOps {
      * 行缺失时各项都是按 id 的空操作——异步复制重做（resumeCopies 步骤 2）靠它
      * 幂等清占位残留。必须在事务内调。
      */
-    private async purgeSessionData(tx: TxRepositories, session: ChatSession): Promise<void> {
+    private async purgeSessionData(tx: TxRepositories, session: Session): Promise<void> {
         // 公共五步清收口在内部行 sessionDataPurge（项目 purge 连带清会话用同一份）。
         await CoreContainer.get("sessionDataPurge").clear(tx, session.projectId, session.id);
         // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
@@ -73,13 +73,13 @@ export class SessionCopyOps {
     /** 复查谓词（原闭包折回类内）：来源在用 = 行存在且未标记删除。取件口参数化——事务外传 repos 绑根连接、事务内传回调取件口。 */
     private async sourceAliveVia(tx: TxRepositories, sourceId: string): Promise<boolean> {
         if (sourceId == null) return false;
-        const sessions = tx.get(SqliteSessionRepository);
+        const sessions = tx.get(SessionRepository);
         return await sessions.findById(sourceId) != null && !(await sessions.isDeleted(sourceId));
     }
 
     /** 复查谓词（原闭包折回类内）：占位就绪 = 行存在且仍在 copying（未被标记删除/硬删）。 */
-    private async placeholderCopyingVia(tx: TxRepositories, placeholder: ChatSession): Promise<boolean> {
-        const sessions = tx.get(SqliteSessionRepository);
+    private async placeholderCopyingVia(tx: TxRepositories, placeholder: Session): Promise<boolean> {
+        const sessions = tx.get(SessionRepository);
         const found = await sessions.findById(placeholder.id);
         return found != null && found.copyStatus === "copying" && found.deletedAtMs == null;
     }
@@ -101,7 +101,7 @@ export class SessionCopyOps {
     private async runResume(): Promise<Result<void, AppError>> {
         let firstError: AppError | undefined;
         const repos = this.repos;
-        const sessions = repos.get(SqliteSessionRepository);
+        const sessions = repos.get(SessionRepository);
         const tasks = await sessions.listByCopyStatus("copying");
         for (const placeholder of tasks) {
             const sourceId = placeholder.copySourceSessionId;
@@ -119,7 +119,7 @@ export class SessionCopyOps {
                 if (purged.kind === "failed") throw purged.error;
                 if (await sessions.findById(placeholder.id) != null) {
                     const marked = await Transactional.execute(async (tx) => {
-                        await tx.get(SqliteSessionRepository).markDeleted([placeholder.id], Date.now());
+                        await tx.get(SessionRepository).markDeleted([placeholder.id], Date.now());
                         return new Completed(undefined);
                     });
                     // nm-throw: keep — 标记删除失败同上冒泡给 runResume 的 catch。
@@ -187,7 +187,7 @@ export class SessionCopyOps {
 
                 // 步骤 5：复制完成，占位转普通会话。
                 const finished = await Transactional.execute(async (tx) => {
-                    await tx.get(SqliteSessionRepository).clearCopyState(placeholder.id);
+                    await tx.get(SessionRepository).update(placeholder.id, { copyStatus: null });
                     return new Completed(undefined);
                 });
                 // nm-throw: keep — 完成态清理失败沿 rejection 冒泡给 runResume 的 catch（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
@@ -202,7 +202,7 @@ export class SessionCopyOps {
                 log.warn("会话异步复制失败（占位标记为 failed，不自动重试）", { sessionId: placeholder.id, error });
                 try {
                     const marked = await Transactional.execute(async (tx) => {
-                        await tx.get(SqliteSessionRepository).setCopyStatus(placeholder.id, "failed");
+                        await tx.get(SessionRepository).update(placeholder.id, { copyStatus: "failed" });
                         return new Completed(undefined);
                     });
                     // nm-throw: keep — 标记失败沿 rejection 冒泡给内层 catch 记日志（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常。

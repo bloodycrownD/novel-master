@@ -66,7 +66,7 @@ describe("resolveDesktopSavedModelIdOrThrow session passthrough", () => {
         );
 
         // session modelId 覆盖 → 命中 sessionModelId（agentId 必填）
-        const bound = await rt.sessions.updateSessionAgentConfig(session.id, {
+        const bound = await rt.sessions.setSessionAgentConfig(session.id, {
             agentId: "any-agent",
             modelId: "session-saved-model",
         });

@@ -1,14 +1,15 @@
 /**
  * 项目四个回调（新建、重命名、删除、复制）走 ProjectsService 后，useChatTabScope 这一层的落点：
  * 提示与刷新。T-D1 的界面侧断言：忙碌时提示且界面状态不变；删当前项目后当前项目落到列表第一个。
- * 复制防重与删除清内存编排已收进核心包（PROJECT_BUSY_COPYING 静默、EVENT_PROJECT_DELETED 事件
+ * 复制防重与删除清内存编排已收进核心包（PROJECT_BUSY_COPYING 静默、EVENT_PROJECT_DELETE 事件
  * 驱动清缓存）：手机端重复触发不再拦截，删除只透传核心包结果后刷新界面。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError, Result} from '@novel-master/core/common';
-import type {Project, ChatSession} from '@novel-master/core/model/chat';
+import type { Project } from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -83,8 +84,8 @@ const p1Sessions = [
     {id: 'p1s2', title: 'S2', updatedAtMs: 2},
 ];
 
-/** 桩会话补全成 ChatSession 全字段：桩只关心 id/title/updatedAtMs，其余按「在用态」补零值（断言面不读）。 */
-function fakeSession(partial: {id: string; title: string; updatedAtMs: number}): ChatSession {
+/** 桩会话补全成 Session 全字段：桩只关心 id/title/updatedAtMs，其余按「在用态」补零值（断言面不读）。 */
+function fakeSession(partial: {id: string; title: string; updatedAtMs: number}): Session {
     return {...partial, projectId: 'p1', parentSessionId: null, createdAtMs: 0, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null};
 }
 
@@ -108,8 +109,8 @@ const mockRuntime = {
     },
     sessions: {
         // 复刻 core：listByProject 只返回顶层会话，子会话经 listByParentSession 展开。
-        listByProject: jest.fn(async (projectId: string): Promise<Result<ChatSession[], AppError>> => Result.ok((projectId === 'p1' ? p1Sessions : []).map(session => fakeSession({id: session.id, title: session.title, updatedAtMs: session.updatedAtMs})))),
-        listByParentSession: jest.fn(async (parentSessionId: string): Promise<Result<ChatSession[], AppError>> => Result.ok(parentSessionId === 'p1s1' ? [fakeSession({id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3})] : [])),
+        listByProject: jest.fn(async (projectId: string): Promise<Result<Session[], AppError>> => Result.ok((projectId === 'p1' ? p1Sessions : []).map(session => fakeSession({id: session.id, title: session.title, updatedAtMs: session.updatedAtMs})))),
+        listByParentSession: jest.fn(async (parentSessionId: string): Promise<Result<Session[], AppError>> => Result.ok(parentSessionId === 'p1s1' ? [fakeSession({id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3})] : [])),
         delete: jest.fn(async () => ({ok: true, value: undefined})),
         resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
         get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),

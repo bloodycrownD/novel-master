@@ -87,6 +87,22 @@ test("T-BW11 多路分派（一个单分支 if 后面紧跟另一个）不算两
     assert.equal(scan(DISPATCH).length, 0);
 });
 
+test("T-BW12 只是原样交还上一步错误的判断可以提前返回：guard 与 ternary 都不收；带自己逻辑的失败分支照收", () => {
+    const passThrough = "async function set(id: string) {\n    const found = await this.get(id);\n    if (!found.ok) {\n        return Result.err(found.error);\n    }\n    const updated = await this.repo.update(id, { value: found.value });\n    await this.cache.clear(id);\n    return Result.ok(found.value);\n}\n";
+    assert.equal(scan(passThrough).length, 0);
+    const bare = passThrough.replace("    if (!found.ok) {\n        return Result.err(found.error);\n    }\n", "    if (!found.ok) return Result.err(found.error);\n");
+    assert.equal(scan(bare).length, 0);
+    const sameValue = passThrough.replace("return Result.err(found.error);", "return found;");
+    assert.equal(scan(sameValue).length, 0);
+    const bothShort = "function get(id: string) {\n    const row = load(id);\n    if (!row.ok) {\n        return row;\n    }\n    return Result.ok(row.value);\n}\n";
+    assert.equal(scan(bothShort).length, 0);
+    // 失败分支里造了新的错、或条件不是「没成功」：仍是普通分支，照收
+    const ownError = passThrough.replace("return Result.err(found.error);", 'return Result.err(new AppError("MISSING"));');
+    assert.equal(scan(ownError)[0]?.form, "guard");
+    const notOk = passThrough.replace("if (!found.ok) {", "if (found.value == null) {");
+    assert.notEqual(scan(notOk).length, 0);
+});
+
 test("T-BW7 keep-branch 前导注释豁免", () => {
     assert.equal(scan(EXEMPT).length, 0);
 });

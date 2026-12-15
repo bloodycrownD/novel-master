@@ -7,14 +7,14 @@
  */
 
 import {Result, AppError} from '@novel-master/core/common';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {Container} from '@/lib/container';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {ScopeService as ScopeServicePort} from '../port/scope.port';
 
 /** 回退落点：`updatedAtMs` 最大的在用会话；复制占位（`copyStatus` 非空）不作候选。 */
-function pickLatestSession(sessions: readonly ChatSession[]): ChatSession | undefined {
-    let latest: ChatSession | undefined;
+function pickLatestSession(sessions: readonly Session[]): Session | undefined {
+    let latest: Session | undefined;
     for (const session of sessions) {
         if (session.copyStatus != null) {
             continue;

@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
 import { TextBlocks } from "@novel-master/core/model/chat"
-import { type SessionService } from "@novel-master/core/service/chat";
+import type { type SessionService } from "@novel-master/core/service/session";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";

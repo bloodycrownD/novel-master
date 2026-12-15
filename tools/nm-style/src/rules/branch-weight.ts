@@ -17,6 +17,10 @@
  * 行内豁免：所在语句带 `nm-style: keep-branch` 前导注释（对齐 keep-* 惯例），豁免须在注释里
  * 写明理由；豁免站点不入扫描结果，也就不占基线——日后删掉注释，站点重现，gate 照拦。
  *
+ * 形态豁免（负责人 2026-12-15 定）：只是把上一步的错原样交还的 `if (!x.ok) { return Result.err(x.error); }`
+ * 可以提前返回，不收。失败分支没有自己的逻辑，挡在开头不打扰主线；这类判断连着写几层也比
+ * 肯定条件嵌套清楚。
+ *
  * baseline（scripts/branch-baseline.json）：站点键 = 文件 + 条件原文（空白归一；条件即身份，
  * 行号会漂），与 namespace / iife / throw-audit 同一套机制。gate 只拦「基线里没有的键」
  * （新写出来的倒挂 → exit 1）；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。
@@ -103,15 +107,35 @@ function bodyOf(node: ts.IfStatement): readonly ts.Statement[] {
     return ts.isBlock(node.thenStatement) ? node.thenStatement.statements : [node.thenStatement];
 }
 
-/** 多路分派的一员：不带 else、体里只有 return / throw 的 if（命令分发、逐个条件各走各的）。 */
+/** 多路分派的一员：不带 else、体里只是 return / throw 的 if（命令分发、逐个条件各走各的）。 */
 function isDispatchArm(statement: ts.Statement): boolean {
     const body = ts.isIfStatement(statement) && statement.elseStatement == null ? bodyOf(statement) : [];
     return body.length > 0 && body.every(isTerminal);
 }
 
+/**
+ * 只是「上一步没成功，把错原样交还」的判断：`if (!x.ok) { return Result.err(x.error); }`（或 `return x;`、
+ * 不带花括号的同款）。负责人 2026-12-15 定：这种可以提前返回——失败分支没有自己的逻辑，挡在开头
+ * 不打扰主线；两边都短的也不必改三元。
+ */
+function isErrorPassThrough(node: ts.IfStatement): boolean {
+    const condition = node.expression;
+    if (!ts.isPrefixUnaryExpression(condition) || condition.operator !== ts.SyntaxKind.ExclamationToken) return false;
+    const checked = condition.operand;
+    if (!ts.isPropertyAccessExpression(checked) || checked.name.text !== "ok") return false;
+    const body = bodyOf(node);
+    if (body.length !== 1 || !ts.isReturnStatement(body[0]) || body[0].expression == null) return false;
+    const returned: ts.Expression = body[0].expression;
+    const failed = checked.expression.getText();
+    if (ts.isCallExpression(returned)) {
+        return returned.arguments.length === 1 && ts.isPropertyAccessExpression(returned.expression) && returned.expression.name.text === "err" && returned.arguments[0].getText() === `${failed}.error`;
+    }
+    return returned.getText() === failed;
+}
+
 /** 一个不带 else 的 if 与它后面同层的剩余语句比长短；合规或不在收编范围返回 null。prev 是同层紧挨着它的前一条语句。 */
 function judge(sourceFile: ts.SourceFile, node: ts.IfStatement, prev: ts.Statement | undefined, rest: readonly ts.Statement[], file: string): BranchSite | null {
-    if (node.elseStatement != null) return null;
+    if (node.elseStatement != null || isErrorPassThrough(node)) return null;
     const body = bodyOf(node);
     if (body.length === 0 || rest.length === 0 || !body.every(isTerminal)) return null;
     // 多路分派（命令分发：一个单分支 if 接一个）不是两条分支对调——前面挨着分派的一员、或后面紧跟分派的一员，都跳过

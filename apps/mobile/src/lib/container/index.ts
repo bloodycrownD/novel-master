@@ -55,7 +55,7 @@ import {MessagesService} from '../service/chat/impl/messages.service';
 import {PromptPreviewService} from '../service/chat/impl/prompt-preview.service';
 import {SessionPromptInputService} from '../service/chat/impl/session-prompt-input.service';
 import {SessionsApi} from '../service/chat/impl/sessions-api.service';
-import {SessionsService} from '../service/chat/impl/sessions.service';
+import {SessionsService} from '../service/sessions/impl/sessions.service';
 import {ChatConfigService} from '../service/chat-config/impl/chat-config.service';
 import {CloudSyncFlowManager} from '../service/cloud-sync/impl/cloud-sync-coordinator';
 import {CloudSyncService} from '../service/cloud-sync/impl/cloud-sync.service';

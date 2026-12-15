@@ -1,5 +1,5 @@
-import type {ChatSession} from '@novel-master/core/model/chat';
-import type {SessionService} from '@novel-master/core/service/chat';
+import type { Session } from '@novel-master/core/model/session';
+import type { SessionService } from '@novel-master/core/service/session';
 import type {AppError, Result} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import type {SessionPort} from '../port/session.port';
@@ -12,20 +12,20 @@ export class SessionRepository implements SessionPort {
         return CoreServices.get('sessions');
     }
 
-    listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
+    listByProject(projectId: string): Promise<Result<Session[], AppError>> {
         return this.SessionRuntimeCoreService.listByProject(projectId);
     }
 
-    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<ChatSession, AppError>> {
+    create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>> {
         return this.SessionRuntimeCoreService.create(projectId, options);
     }
 
-    rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {
+    rename(id: string, title: string): Promise<Result<Session, AppError>> {
         return this.SessionRuntimeCoreService.rename(id, title);
     }
 
     /** 只落复制占位（`copy_status='copying'`），不搬数据；来源忙/复制中 → `SESSION_COPYING`。 */
-    copy(id: string): Promise<Result<ChatSession, AppError>> {
+    copy(id: string): Promise<Result<Session, AppError>> {
         return this.SessionRuntimeCoreService.copy(id);
     }
 

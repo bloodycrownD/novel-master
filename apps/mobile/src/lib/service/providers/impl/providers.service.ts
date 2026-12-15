@@ -68,7 +68,7 @@ export class ProvidersService implements ProvidersServicePort {
 
     readonly sessions: ProvidersServicePort['sessions'] = {
         getSessionAgentConfig: id => this.coreSessions.getSessionAgentConfig(id),
-        updateSessionAgentConfig: (id, patch) => this.coreSessions.updateSessionAgentConfig(id, patch),
+        setSessionAgentConfig: (id, config) => this.coreSessions.setSessionAgentConfig(id, config),
     };
 
     // 撞名键转接（spec §3.2 chatSessionsApi 先例）：ModelDisplayLabel 参数保持 {providers, providerModels} 成员名（useChatTabScope / chat-agent-meta 同款调用面），实现侧由 coreProviders 映射

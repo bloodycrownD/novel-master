@@ -24,7 +24,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -98,19 +98,19 @@ export class PurgeDeletedSoft {
 
         // 再清会话队列：未被项目 purge 连带删行的会话逐个整树清理。
         const handledSessions = new Set<string>();
-        let sessions = (await this.repos.get(SqliteSessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
+        let sessions = (await this.repos.get(SessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
         while (sessions.length > 0) {
             for (const session of sessions) {
                 handledSessions.add(session.id);
                 const cleared = Outcome.toResult(await Transactional.execute(async (tx) => {
                     await CoreContainer.get("sessionDataPurge").clear(tx, session.projectId, session.id);
                     // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
-                    await tx.get(SqliteSessionRepository).delete(session.id);
+                    await tx.get(SessionRepository).delete(session.id);
                     return new Completed(undefined);
                 }));
                 if (!cleared.ok) log.warn("已删会话清理失败（下次清理重试）", { sessionId: session.id, error: cleared.error });
             }
-            sessions = (await this.repos.get(SqliteSessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
+            sessions = (await this.repos.get(SessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
         }
 
         // 队列清空后的兜底安排：双 GC（标记与清理之间被杀的项只剩这里能回收）
@@ -129,7 +129,7 @@ export class PurgeDeletedSoft {
     // nm-style: keep-local — 单项目清理的独立 IO 管线（逐会话小事务可续跑 + 末事务收尾事务序），内联会把事务边界状态机拆进清理主循环。
     private async purgeProject(projectId: string): Promise<Result<number, AppError>> {
         const purgedSessions = new Set<string>();
-        let pending = await this.repos.get(SqliteSessionRepository).listAllByProject([projectId]);
+        let pending = await this.repos.get(SessionRepository).listAllByProject([projectId]);
         while (pending.length > 0) {
             for (const session of pending) {
                 const cleared = Outcome.toResult(await Transactional.execute(async (tx) => {
@@ -140,7 +140,7 @@ export class PurgeDeletedSoft {
                 purgedSessions.add(session.id);
             }
             // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
-            pending = (await this.repos.get(SqliteSessionRepository).listAllByProject([projectId])).filter((s) => !purgedSessions.has(s.id));
+            pending = (await this.repos.get(SessionRepository).listAllByProject([projectId])).filter((s) => !purgedSessions.has(s.id));
         }
 
         return Outcome.toResult(await Transactional.execute(async (tx) => {
@@ -148,7 +148,7 @@ export class PurgeDeletedSoft {
             if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) return new Completed(0);
             // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
             await tx.get(SqliteSessionRunStateRepository).deleteByProjectIds([projectId]);
-            await tx.get(SqliteSessionRepository).deleteByProject(projectId);
+            await tx.get(SessionRepository).deleteByProject(projectId);
             // 项目 scope 只剩 meta（会话都有自己的 scope）；技能注册表行一并清理，
             // 避免留下指向已删项目的孤儿行。
             await tx.get(SqliteSkillRegisterRepository).removeScope(`project:${projectId}`);

@@ -67,9 +67,14 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 
 - 都是「容器 + 行」：手机端 `Container`，核心包 `CoreContainer`。
 - 仓储行名两边都是小驼峰全称：`projectRepository`、`sessionRepository`。
-- 仓储端口的类型叫 `XxxPort`（手机端先改的，核心包已跟；还剩 `WorkplaceRepository`、
-  `SessionKkvRepository` 因撞名未改）。
-- 核心包仓储实现类还叫 `SqliteXxxRepository`，手机端叫 `XxxRepository`——**未统一，待定**。
+- 核心包仓储端口的类型叫 `XxxPort`，实现类叫 `XxxRepository`、文件 `xxx.repository.ts`（不带 `Sqlite`）。
+  project、session 两个已经照此做完；其余实现的 `Sqlite` 前缀**未统一，待逐个服务清**。
+- 模型名不带 `Chat` 前缀（`Project`、`Session`），服务实例的类型叫 `XxxService`，管理器叫 `XxxManager`，
+  行名 `xxxManager`。
+- 服务类用**方法**，不用「属性存一个箭头函数」（`readonly list: Port['list'] = id => …` 这种）。
+  方法有名字、签名就在眼前，不用去端口文件里查这个属性是什么类型；入参的类型写在参数上。
+- 迁一个服务是核心包和两端一起迁：核心包的进 `api/service/<域>`，手机端的进
+  `apps/mobile/src/lib/service/<域>/`（`index.ts` + `port/` + `impl/`）。只迁核心包不算迁完。
 
 ---
 
@@ -107,9 +112,17 @@ return Outcome.toResult(await Transactional.execute(async (scope) => {
 ### 3.1 调用方不为仓储的形状多写一步 —— 未落脚本
 
 先 `insert` 再 `updateAgentConfig`，是因为 `insert` 没带上该带的列；`for` 循环里逐个查，是因为仓储
-没给批量口。遇到这种别扭**改仓储**，别在调用方绕：该一条语句的一条语句，该批量的批量。
-例：`insert(project, agentConfigJson?)`；`countActiveByProjectIds(ids)`、`deleteByProjectIds(ids)`、
-`listAllByProject(ids)`。顺带：字符串不可变，`JSON.stringify(JSON.parse(s))` 是白写。
+没给批量口；先查「存在」再查「已删」，是因为仓储没有一个「在用的那一行」。遇到这种别扭**改仓储**，
+别在调用方绕。落到仓储的形状上是三条：
+
+- 写口只有三个：`insert(行, 侧信道列?)`、`update(id, { 给了才改的字段 })`、`markDeleted` / `delete`。
+  不为单列开 `setXxx`（`updateTitle`、`setComposerDraftJson`、`touchUpdatedAt` 这类都并进 `update`）。
+- 读口按调用方要问的问题起名：`findAliveById(id)` 一条查询回答「这行在不在用」，
+  不用 `findById` + `isDeleted` 两次往返。
+- 要「有没有」更要「是哪个」时直接给列表：`listActiveBySessionIds(ids)` 取代先 `count` 再循环逐个查。
+
+例：`insert(session, agentConfigJson?)`；`update(id, { title, updatedAtMs })`；`countActiveByProjectIds(ids)`、
+`deleteBySessionIds(ids)`、`listAllByProject(ids)`。顺带：字符串不可变，`JSON.stringify(JSON.parse(s))` 是白写。
 
 ### 3.2 写法上的小重复：先内联，再看要不要抽 —— 未落脚本
 
@@ -143,7 +156,9 @@ new Project(id, name, createdAtMs, updatedAtMs);          // 已有的一行
 ### 3.6 分支按长短放 —— 已落脚本（`nm-style branch --gate`）
 
 长的内容进 `if`，短的留外面，**不按「提前返回 / 后返回」机械分**。两边都只有一条短 `return` 的写成
-三元。「长 / 短」按行数比，比的是 `if` 体和它后面同层到块尾的那段（最后一条得是 `return` / `throw`）。
+三元。**有一个例外（负责人 2026-12-15 定）：只是把上一步的错原样交还的判断可以提前返回**——
+`if (!x.ok) { return Result.err(x.error); }` 这种失败分支没有自己的逻辑，挡在开头不打扰主线，连着写
+几层也比肯定条件嵌套清楚。脚本已认这个形态（条件是 `!….ok`，体里一条 `return …err(x.error)` 或 `return x;`）。「长 / 短」按行数比，比的是 `if` 体和它后面同层到块尾的那段（最后一条得是 `return` / `throw`）。
 入口处的参数校验同样照此办理。
 ```ts
 // 写反了：短的占了 if，长的留在外面
@@ -166,11 +181,75 @@ return project != null && !(await projectRepository.isDeleted(id)) ? Result.ok(p
 单语句的 `if` 也带花括号。存量在 `scripts/branch-baseline.json`，只许降不许升；豁免写
 `// nm-style: keep-branch — 理由`。
 
----
+### 3.7 写口的语义只有一个：覆盖 —— 未落脚本
 
+不做「局部更新」的 patch 入参。同一个字段的三种意思各归各位：**保持**就是不调用；**清除**就是
+写入时不带它（值本身就是「没有」），值得单独一个动作才开 `deleteXxx`；**覆盖**才是写口本身。
+所以写口收完整的值，由调用方给——它本来就知道当前是什么。「不传保持、传 null 清除、传值覆盖」
+这种三态，是把调用方该做的合并塞进了被调的方法，判断条件就是这么长出来的。
+例：`updateSessionAgentConfig(id, patch)` 读基线、合并、两遍校验，五十行；改成
+`setSessionAgentConfig(id, config)` 整体覆盖后十几行，`SessionAgentConfigPatch` 类型删除。
+顺带：一个值如果总是跟着行一起读，就把它放进行的模型（`Session.agentConfig`），不要另开一个
+「取某一列」的读口让每个调用方再解析一遍。
+
+### 3.8 多步可能失败的编排：错误原样交还的用提前返回 —— 已落脚本
+
+「校验 → 查 → 写 → 收尾」这类顺序，每一步没成功就把它的错交还、成功就往下走，写成从上往下的
+提前返回，主线一眼可见。另两种试过、负责人 2026-12-15 比过后没选：肯定条件嵌套（失败返回堆在末尾、
+缩进四层）和 `ResultAsync` 链（最短，但后面的步骤要用前面的值，得打包成 `{ validated, session }`
+往下带，是为了迁就链）。链式那个类已撤掉，不要再加回来。
+```ts
+const validated = SerializationDecode.decode(config, sessionAgentConfigSchema);
+if (!validated.ok) {
+    return Result.err(validated.error);
+}
+const existing = await this.get(id);
+if (!existing.ok) {
+    return Result.err(existing.error);
+}
+…主体…
+return Result.ok(validated.value);
+```
+
+### 3.9 结果靠 `await`，副作用靠事件；事件由服务层发 —— 未落脚本
+
+新建、复制、删除这类「做完一件事」的操作，分两条路把消息送出去，各管各的（负责人 2026-12-15 定）：
+
+- **结果走 `await`**：调用方拿到 `Result`，知道成没成、造出来的是什么 id、错在哪。调用方永远要 `await`。
+- **事情发生了走事件总线**：订阅方做内存收尾（运行现场、界面缓存、草稿、保活通知）和界面刷新。手机端订阅在流管理器里
+  （`SESSION:DELETE`、`PROJECT:DELETE`），会话清单的刷新经服务转成「清单变了」再给 hook；桌面端主进程转发给渲染进程。
+
+**谁发：服务层，不是管理器。** 管理器只返回事实（删掉了哪些会话及归属项目、造出来的副本是谁），不碰事件总线；
+`api/service` 下的服务拿到成功结果后发布。原因：事件说的是产品层面「发生了一件事」，这是服务的词汇；管理器是原子能力，
+让它发事件等于把对外的语义塞进对内的实现，还会为了发事件在事务里多攒数据。
+
+**叫什么：一个领域一簇，「领域:动作」，和服务的对外方法一一对应。** 现有全集（常量在 `api/model/events/event-types.ts`，
+带类型的订阅走 `EventPayloadMap`）：`PROJECT:CREATE`、`PROJECT:COPY`、`PROJECT:DELETE`、`SESSION:CREATE`、
+`SESSION:COPY`、`SESSION:DELETE`、`SESSION:RENAME`。不加「后台某一步做完了」这种实现细节事件（试过 `session.copy.finished`，已撤：
+复制是先落占位、后台搬运，占位落库时发 `SESSION:COPY` 就够了，搬运结束和没有事件时一样处理）。以后加事件先看能不能归进
+已有的领域簇，名字跟着服务方法走。
+
+为什么不用「`await` 完自己清一遍」：那只覆盖从这一个入口触发的操作。项目删除会连带删掉一批会话，别的入口触发的删除
+手写的那一遍收不到。事件不要求你是调用方。
+
+事件里带够订阅方要的东西：会话的内存缓存多按「项目 id + 会话 id」键，所以 `SESSION:DELETE` 的负载是
+`{ sessions: [{ sessionId, projectId }] }`。服务是在管理器的事务提交、返回成功之后才发布，所以永远在事务外。
+
+**列表刷新只靠事件。** 两端的调用点不许在 `await` 成功之后再手动刷一遍列表（手机端经服务的 `subscribeChanges`
+转给 hook，桌面端主进程转发给渲染进程）；成功 / 失败提示是结果通道的事，照常留在调用点。手机端改名原来用
+`DeviceEventEmitter` 广播 `session-renamed`，已换成 `SESSION:RENAME`；以后也不要用广播发领域消息。
+
+以后给别的操作（移动、导入……）发现两端在 `await` 之后各写一遍收尾，就照这条加事件，名字跟着服务方法走。
+
+---
 ## 4. 怎么干
 
 - **批量改用脚本**：重命名、搬文件、改导入，写成一次跑完的脚本，跑完只看类型检查。别手改几十个文件。
+  脚本里三个坑（都踩过）：正则不带 `g` 只会改第一处；先搬文件再收集文件清单，否则新路径不在清单里；
+  替换目标若要拼字符串，先拼好再传，别把函数当替换文本传进去。
+- **一个服务一个服务清**：负责人 2026-12-15 定的节奏。轮到一个服务时把它清干净——归属目录、模型、
+  仓储端口与实现、管理器、两端里属于它的服务与处理器、它的分支站点；相邻服务的问题记下不顺手改。
+  project、session 已清。
 - **验证口径听当次的**：负责人说过「先只看编译」「不着急过测试」，就只跑三端 `tsc`，把欠的测试记下
   来，不要自作主张跑全量，也不要偷偷放宽断言。
 - **不扩大范围**：被点名改什么就改什么。发现相邻的问题，记下来报告，不顺手改。
@@ -191,12 +270,27 @@ return project != null && !(await projectRepository.isDeleted(id)) ? Result.ok(p
 | `if` 风格：先理解成「成功进 if」，又把「开头短校验提前返回」当合规 | 长的进 if，短的留外面 | 3.6 |
 | 搬完服务、管理器就报「project 迁出 chat 完成」 | 模型和仓储还在 chat 下 | 1.2 |
 | 报「AesGcm 搬迁完成」但没落地 | 没核实的不报完成 | 4 |
+| 会话删除先数「在生成的有几个」，数出来再整树重走一遍找是哪个 | 仓储直接给列表 | 3.1 |
+| 会话的 `get` 查两次（存在、已删），四个方法都先 `this.get` 再干活 | 仓储给 `findAliveById` | 3.1 |
+| 手机端复制在途锁做成模块级单例 `copyLocks` | 是服务自己的字段 | 1.3 |
+| 桌面端会话处理器十一个方法各写一遍「取 runtime、失败短路」 | 分支写反了；重复本身待定（见第 6 节） | 3.6 |
+| `updateSessionAgentConfig(id, patch)`：不传保持、传 null 清除、传值覆盖 | 保持就不调，清除就不带，写口只管覆盖 | 3.7 |
+| 智能体配置不在 `Session` 上，另开 `getSessionAgentConfig` 读原始 JSON，十个调用方各解析一遍 | 跟着行读的值放进行的模型 | 3.7 |
+| 为了不写提前返回，把纯传错的判断改成四层肯定条件嵌套；又为了拍平加了 `ResultAsync` 链 | 纯传错的判断就提前返回 | 3.6 / 3.8 |
+| 会话服务只迁了核心包，手机端的 `sessions.service.ts` 还在 `lib/service/chat` 下就报「清完」 | 两端一起迁才算迁完 | 1.5 |
+| 项目删除靠事件清内存，会话删除却在手机端服务里 `await` 完手写四行清理 | 一种操作一个通知方式：结果 `await`，副作用订阅事件 | 3.9 |
+| 复制后台搬运完界面不知道该刷新，想为此单发一个事件；`eventBus` 只用一次就没做成取值属性 | 不加实现细节事件，占位落库发 `SESSION:COPY` 就够；常用依赖写成取值属性 | 3.9 / 1.3 |
+| 把事件发在管理器里，还起了 `project.created`、`session.copy.finished` 这种一个实现步骤一个事件的散名 | 事件由服务层发，名字是「领域:动作」、跟着服务方法走 | 3.9 |
+| `copyProject` 只是为了躲开分支嵌套才抽出来的，没有任何独立含义 | 没有自己名字和含义的抽取就内联 | 3.2 |
 
 ---
 
 ## 6. 还没定的
 
-- 核心包仓储实现类要不要去掉 `Sqlite` 前缀，和手机端的 `XxxRepository` 对齐。
+- 清理节奏：一个服务一个服务清（负责人 2026-12-15 定），都已定要清、不做整体快跑。已清：project、session。
 - `WorkplaceRepository`、`SessionKkvRepository` 改名要先处理撞名的 `WorkplacePort`、`SessionKkvPort`。
 - `project-agent-config` 两个文件还在 `model/chat` 下。
-- 分支规则存量 2264 处怎么清、先清哪。
+- 分支规则存量怎么清：跟着服务走，轮到哪个服务清哪个；其余的另议。
+- 桌面端处理器（`apps/desktop/src/main/ipc/handlers/*`）每个方法都重复「取 runtime → 失败短路」三行，
+  像是该收进 `IpcResults.from` 的一个变体；涉及全部处理器，没动。
+- 会话复制状态机（`session-copy-machine.manager.ts`）还按参数收事务仓储、还有四处分支站点，随「事务收尾」清。

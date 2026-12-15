@@ -17,7 +17,7 @@ import type {
     MessageContent,
 } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 
 /**
  * Message CRUD and fork (branch) operations.
@@ -79,7 +79,7 @@ export interface MessageService {
    * `hooks` 透传给上界读口与 `batchInsert`：中断在事务边界转
    * `throw createAbortError()` 整体回滚（不留半写 fork）。
    */
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>>;
+    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>>;
 
     /** Hide a range of messages by seq. Returns count of affected messages. */
     hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;

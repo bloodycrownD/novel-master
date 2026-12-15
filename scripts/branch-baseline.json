@@ -1,7 +1,7 @@
 {
   "note": "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-14T17:04:38.991Z",
+  "generatedAt": "2026-12-14T17:57:04.666Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#typeof document === \"undefined\"": {
@@ -716,29 +716,13 @@
       "form": "ternary",
       "line": 187
     },
-    "apps/desktop/src/main/ipc/handlers/agent.ts#!provider.ok": {
-      "form": "ternary",
-      "line": 85
-    },
-    "apps/desktop/src/main/ipc/handlers/agent.ts#!built.ok": {
-      "form": "guard",
-      "line": 354
-    },
-    "apps/desktop/src/main/ipc/handlers/agent.ts#!resolvedId.ok": {
-      "form": "guard",
-      "line": 159
-    },
     "apps/desktop/src/main/ipc/handlers/agent.ts#agentId == null": {
       "form": "guard",
       "line": 161
     },
-    "apps/desktop/src/main/ipc/handlers/agent.ts#!currentAgent.ok": {
+    "apps/desktop/src/main/ipc/handlers/agent.ts#!built.ok": {
       "form": "guard",
-      "line": 190
-    },
-    "apps/desktop/src/main/ipc/handlers/agent.ts#!rows.ok": {
-      "form": "ternary",
-      "line": 192
+      "line": 354
     },
     "apps/desktop/src/main/ipc/handlers/app-info.ts#seamsState.override": {
       "form": "guard",
@@ -848,61 +832,13 @@
       "form": "ternary",
       "line": 239
     },
-    "apps/desktop/src/main/ipc/handlers/messages.ts#!built.ok": {
-      "form": "guard",
-      "line": 312
-    },
     "apps/desktop/src/main/ipc/handlers/messages.ts#messagesRead.kind === \"failed\"": {
       "form": "guard",
       "line": 96
     },
-    "apps/desktop/src/main/ipc/handlers/messages.ts#!existing.ok": {
-      "form": "guard",
-      "line": 121
-    },
-    "apps/desktop/src/main/ipc/handlers/messages.ts#!msg.ok": {
-      "form": "guard",
-      "line": 159
-    },
-    "apps/desktop/src/main/ipc/handlers/messages.ts#!result.ok": {
-      "form": "guard",
-      "line": 217
-    },
-    "apps/desktop/src/main/ipc/handlers/messages.ts#!rolled.ok": {
-      "form": "guard",
-      "line": 271
-    },
-    "apps/desktop/src/main/ipc/handlers/messages.ts#!routed.ok": {
-      "form": "guard",
-      "line": 321
-    },
     "apps/desktop/src/main/ipc/handlers/messages.ts#value.kind !== \"not-found\"": {
       "form": "ternary",
       "line": 326
-    },
-    "apps/desktop/src/main/ipc/handlers/preferences.ts#!built.ok": {
-      "form": "guard",
-      "line": 111
-    },
-    "apps/desktop/src/main/ipc/handlers/projects.ts#!built.ok": {
-      "form": "guard",
-      "line": 67
-    },
-    "apps/desktop/src/main/ipc/handlers/prompt.ts#!preview.ok": {
-      "form": "guard",
-      "line": 28
-    },
-    "apps/desktop/src/main/ipc/handlers/prompt.ts#!built.ok": {
-      "form": "guard",
-      "line": 92
-    },
-    "apps/desktop/src/main/ipc/handlers/prompt.ts#!meta.ok": {
-      "form": "guard",
-      "line": 97
-    },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!provider.ok": {
-      "form": "ternary",
-      "line": 43
     },
     "apps/desktop/src/main/ipc/handlers/provider-models.ts#!built.ok": {
       "form": "guard",
@@ -992,22 +928,6 @@
       "form": "guard",
       "line": 52
     },
-    "apps/desktop/src/main/ipc/handlers/scope.ts#!built.ok": {
-      "form": "guard",
-      "line": 82
-    },
-    "apps/desktop/src/main/ipc/handlers/scope.ts#!currentProject.ok": {
-      "form": "guard",
-      "line": 21
-    },
-    "apps/desktop/src/main/ipc/handlers/scope.ts#!currentSession.ok": {
-      "form": "guard",
-      "line": 24
-    },
-    "apps/desktop/src/main/ipc/handlers/scope.ts#!sessions.ok": {
-      "form": "guard",
-      "line": 67
-    },
     "apps/desktop/src/main/ipc/handlers/search.ts#!built.ok": {
       "form": "guard",
       "line": 161
@@ -1015,18 +935,6 @@
     "apps/desktop/src/main/ipc/handlers/search.ts#parsed.ok": {
       "form": "ternary",
       "line": 177
-    },
-    "apps/desktop/src/main/ipc/handlers/sessions.ts#!built.ok": {
-      "form": "guard",
-      "line": 205
-    },
-    "apps/desktop/src/main/ipc/handlers/sessions.ts#!pushed.ok": {
-      "form": "guard",
-      "line": 120
-    },
-    "apps/desktop/src/main/ipc/handlers/sessions.ts#!session.ok": {
-      "form": "guard",
-      "line": 122
     },
     "apps/desktop/src/main/ipc/handlers/shell.ts#!MENU_IDS.has(req.menuId)": {
       "form": "guard",
@@ -1036,25 +944,13 @@
       "form": "guard",
       "line": 25
     },
-    "apps/desktop/src/main/ipc/handlers/skills.ts#!built.ok": {
-      "form": "guard",
-      "line": 225
-    },
-    "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts#!built.ok": {
-      "form": "guard",
-      "line": 190
-    },
     "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts#!result.ok": {
       "form": "guard",
       "line": 165
     },
-    "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts#!yamlResult.ok": {
-      "form": "ternary",
-      "line": 181
-    },
-    "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts#!outcome.ok": {
-      "form": "ternary",
-      "line": 198
+    "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts#!built.ok": {
+      "form": "guard",
+      "line": 190
     },
     "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts#!imported.ok": {
       "form": "ternary",
@@ -1112,17 +1008,9 @@
       "form": "guard",
       "line": 160
     },
-    "apps/desktop/src/main/ipc/handlers/vfs.ts#!planned.ok": {
-      "form": "guard",
-      "line": 515
-    },
     "apps/desktop/src/main/ipc/handlers/vfs.ts#plan.conflicts.length > 0 && !options.overwriteConfirmed": {
       "form": "guard",
       "line": 187
-    },
-    "apps/desktop/src/main/ipc/handlers/vfs.ts#!baselineResult.ok": {
-      "form": "guard",
-      "line": 213
     },
     "apps/desktop/src/main/ipc/handlers/vfs.ts#baseline == null": {
       "form": "guard",
@@ -1176,6 +1064,10 @@
       "form": "guard",
       "line": 453
     },
+    "apps/desktop/src/main/ipc/handlers/vfs.ts#!planned.ok": {
+      "form": "guard",
+      "line": 515
+    },
     "apps/desktop/src/main/ipc/handlers/vfs.ts#plan.files.length !== 1": {
       "form": "guard",
       "line": 517
@@ -1208,14 +1100,6 @@
       "form": "guard",
       "line": 66
     },
-    "apps/desktop/src/main/runtime/create-desktop-runtime.ts#!skspName.ok": {
-      "form": "guard",
-      "line": 34
-    },
-    "apps/desktop/src/main/runtime/create-desktop-runtime.ts#!flagRefreshed.ok": {
-      "form": "guard",
-      "line": 87
-    },
     "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#process.env.NOVEL_MASTER_DB": {
       "form": "guard",
       "line": 133
@@ -1238,7 +1122,7 @@
     },
     "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!sessionConfig.ok": {
       "form": "guard",
-      "line": 408
+      "line": 133
     },
     "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!definition.ok": {
       "form": "ternary",
@@ -1252,29 +1136,13 @@
       "form": "guard",
       "line": 283
     },
-    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!stats.ok": {
-      "form": "guard",
-      "line": 292
-    },
     "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#value == null": {
       "form": "guard",
       "line": 295
     },
-    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!built.ok": {
-      "form": "guard",
-      "line": 401
-    },
     "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#bundle == null": {
       "form": "guard",
       "line": 403
-    },
-    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!serialized.ok": {
-      "form": "guard",
-      "line": 406
-    },
-    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!count.ok": {
-      "form": "guard",
-      "line": 411
     },
     "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#!r.ok": {
       "form": "ternary",
@@ -1288,29 +1156,9 @@
       "form": "guard",
       "line": 142
     },
-    "apps/desktop/src/main/services/cloud-sync.service.ts#!config.ok": {
-      "form": "guard",
-      "line": 264
-    },
-    "apps/desktop/src/main/services/cloud-sync.service.ts#!built.ok": {
-      "form": "guard",
-      "line": 525
-    },
-    "apps/desktop/src/main/services/cloud-sync.service.ts#!pulled.ok": {
-      "form": "ternary",
-      "line": 331
-    },
     "apps/desktop/src/main/services/cloud-sync.service.ts#RequestAbort.isAbortLikeError(error)": {
       "form": "guard",
       "line": 369
-    },
-    "apps/desktop/src/main/services/cloud-sync.service.ts#!pushed.ok": {
-      "form": "ternary",
-      "line": 365
-    },
-    "apps/desktop/src/main/services/cloud-sync.service.ts#!storage.ok": {
-      "form": "guard",
-      "line": 415
     },
     "apps/desktop/src/main/services/db-backup.service.ts#result.canceled || result.filePath == null": {
       "form": "ternary",
@@ -1323,10 +1171,6 @@
     "apps/desktop/src/main/services/db-backup.service.ts#result.canceled || result.filePaths.length === 0": {
       "form": "guard",
       "line": 225
-    },
-    "apps/desktop/src/main/services/db-backup.service.ts#!imported.ok": {
-      "form": "ternary",
-      "line": 234
     },
     "apps/desktop/src/main/services/db-maintenance.service.ts#!built.ok": {
       "form": "guard",
@@ -1356,10 +1200,6 @@
       "form": "guard",
       "line": 51
     },
-    "apps/desktop/src/main/services/yaml-shared.ts#!consumed.ok": {
-      "form": "ternary",
-      "line": 57
-    },
     "apps/desktop/vite.config.ts#importer == null": {
       "form": "guard",
       "line": 16
@@ -1368,29 +1208,9 @@
       "form": "guard",
       "line": 28
     },
-    "apps/mobile/src/bootstrap/app-entry.ts#!rtResult.ok": {
-      "form": "guard",
-      "line": 89
-    },
-    "apps/mobile/src/bootstrap/app-entry.ts#!loaded.ok": {
-      "form": "guard",
-      "line": 114
-    },
-    "apps/mobile/src/bootstrap/app-entry.ts#!epoch.ok": {
-      "form": "guard",
-      "line": 121
-    },
-    "apps/mobile/src/bootstrap/create-mobile-runtime.ts#!flagRefreshed.ok": {
-      "form": "guard",
-      "line": 119
-    },
     "apps/mobile/src/components/agents/AgentEditorForm.tsx#loading": {
       "form": "guard",
       "line": 265
-    },
-    "apps/mobile/src/components/agents/AgentList.tsx#!workspaceModel.ok": {
-      "form": "guard",
-      "line": 138
     },
     "apps/mobile/src/components/app/novel-master-context.tsx#pending == null": {
       "form": "guard",
@@ -1500,25 +1320,9 @@
       "form": "guard",
       "line": 161
     },
-    "apps/mobile/src/components/provider/KeyValueListScreen.tsx#!got.ok": {
-      "form": "guard",
-      "line": 197
-    },
-    "apps/mobile/src/components/provider/KeyValueListScreen.tsx#!edited.ok": {
-      "form": "guard",
-      "line": 201
-    },
     "apps/mobile/src/components/provider/KeyValueListScreen.tsx#batchActive": {
       "form": "guard",
       "line": 422
-    },
-    "apps/mobile/src/components/provider/ModelPickerModal.tsx#!picker.ok": {
-      "form": "ternary",
-      "line": 52
-    },
-    "apps/mobile/src/components/skills/SkillPicker.tsx#!list.ok": {
-      "form": "ternary",
-      "line": 44
     },
     "apps/mobile/src/components/usage-stats/MetricDetailSheet.tsx#!visible": {
       "form": "guard",
@@ -1563,18 +1367,6 @@
     "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts#!built.ok": {
       "form": "guard",
       "line": 176
-    },
-    "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts#!loaded.ok": {
-      "form": "guard",
-      "line": 236
-    },
-    "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts#!picker.ok": {
-      "form": "guard",
-      "line": 254
-    },
-    "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts#!allRows.ok": {
-      "form": "ternary",
-      "line": 317
     },
     "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts#target < 0 || target >= next.length": {
       "form": "guard",
@@ -1724,10 +1516,6 @@
       "form": "guard",
       "line": 130
     },
-    "apps/mobile/src/lib/logic/chat/chat-agent-meta.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 62
-    },
     "apps/mobile/src/lib/logic/chat/chat-agent-meta.ts#AppErrorOps.is(error)": {
       "form": "ternary",
       "line": 80
@@ -1787,14 +1575,6 @@
     "apps/mobile/src/lib/logic/chat/composer-draft.ts#sessionId == null || sessionId === ''": {
       "form": "ternary",
       "line": 75
-    },
-    "apps/mobile/src/lib/logic/chat/composer-draft.ts#!saved.ok": {
-      "form": "ternary",
-      "line": 95
-    },
-    "apps/mobile/src/lib/logic/chat/composer-draft.ts#!raw.ok": {
-      "form": "guard",
-      "line": 192
     },
     "apps/mobile/src/lib/logic/chat/composer-highlight.ts#ranges.length === 0": {
       "form": "guard",
@@ -2012,14 +1792,6 @@
       "form": "ternary",
       "line": 55
     },
-    "apps/mobile/src/lib/repository/ui-pref/impl/ui-pref.repository.ts#!lastRun.ok": {
-      "form": "guard",
-      "line": 94
-    },
-    "apps/mobile/src/lib/repository/ui-pref/impl/ui-pref.repository.ts#!storedEpoch.ok": {
-      "form": "guard",
-      "line": 96
-    },
     "apps/mobile/src/lib/repository/vfs-io/impl/vfs-io.repository.ts#name == null || !CHARACTER_CARD_NAME_RE.test(name)": {
       "form": "ternary",
       "line": 93
@@ -2032,53 +1804,25 @@
       "form": "ternary",
       "line": 172
     },
-    "apps/mobile/src/lib/repository/vfs-io/impl/vfs-io.repository.ts#!exported.ok": {
-      "form": "guard",
-      "line": 214
-    },
-    "apps/mobile/src/lib/repository/vfs-io/impl/vfs-io.repository.ts#!archive.ok": {
-      "form": "guard",
-      "line": 207
-    },
-    "apps/mobile/src/lib/repository/vfs/impl/vfs.repository.ts#!deleted.ok": {
-      "form": "ternary",
-      "line": 44
-    },
-    "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!explicitId.ok": {
-      "form": "guard",
-      "line": 62
-    },
-    "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!picked.ok": {
-      "form": "ternary",
-      "line": 72
-    },
-    "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!sessionConfig.ok": {
-      "form": "guard",
-      "line": 70
-    },
-    "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!created.ok": {
-      "form": "ternary",
-      "line": 96
-    },
     "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!resolved.ok": {
       "form": "guard",
-      "line": 108
+      "line": 111
     },
     "apps/mobile/src/lib/service/agents/impl/agents.service.ts#agentId == null || agentId === ''": {
       "form": "guard",
-      "line": 112
+      "line": 115
     },
     "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!def.ok": {
       "form": "guard",
-      "line": 116
+      "line": 119
     },
     "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!doc.ok": {
       "form": "ternary",
-      "line": 127
+      "line": 130
     },
     "apps/mobile/src/lib/service/agents/impl/agents.service.ts#!imported.ok": {
       "form": "ternary",
-      "line": 141
+      "line": 144
     },
     "apps/mobile/src/lib/service/appearance/impl/appearance.service.ts#next === undefined": {
       "form": "ternary",
@@ -2184,22 +1928,6 @@
       "form": "guard",
       "line": 1525
     },
-    "apps/mobile/src/lib/service/chat/impl/sessions.service.ts#!marked.ok": {
-      "form": "guard",
-      "line": 49
-    },
-    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#!baseStorage.ok": {
-      "form": "guard",
-      "line": 44
-    },
-    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#!imported.ok": {
-      "form": "guard",
-      "line": 133
-    },
-    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#!created.ok": {
-      "form": "guard",
-      "line": 159
-    },
     "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-platform-io.ts#secretKey == null || secretKey.length === 0": {
       "form": "ternary",
       "line": 96
@@ -2208,57 +1936,17 @@
       "form": "ternary",
       "line": 64
     },
-    "apps/mobile/src/lib/service/files/impl/file-history.service.ts#!listed.ok": {
-      "form": "ternary",
-      "line": 20
-    },
-    "apps/mobile/src/lib/service/files/impl/file-history.service.ts#!restored.ok": {
-      "form": "ternary",
-      "line": 30
-    },
-    "apps/mobile/src/lib/service/mcp/impl/mcp.service.ts#!started.ok": {
-      "form": "guard",
-      "line": 101
-    },
     "apps/mobile/src/lib/service/mcp/impl/mcp.service.ts#url != null": {
       "form": "ternary",
       "line": 122
-    },
-    "apps/mobile/src/lib/service/scope/impl/scope.service.ts#!currentProject.ok": {
-      "form": "guard",
-      "line": 44
-    },
-    "apps/mobile/src/lib/service/scope/impl/scope.service.ts#!currentSession.ok": {
-      "form": "guard",
-      "line": 47
-    },
-    "apps/mobile/src/lib/service/scope/impl/scope.service.ts#!sessions.ok": {
-      "form": "guard",
-      "line": 98
-    },
-    "apps/mobile/src/lib/service/smart-sort-rule/impl/smart-sort-rule.service.ts#!parsed.ok": {
-      "form": "guard",
-      "line": 49
-    },
-    "apps/mobile/src/lib/service/smart-sort-rule/impl/smart-sort-rule.service.ts#!imported.ok": {
-      "form": "ternary",
-      "line": 53
     },
     "apps/mobile/src/lib/service/storage/impl/storage.service.ts#outcome.kind === 'failed'": {
       "form": "guard",
       "line": 58
     },
-    "apps/mobile/src/lib/service/vfs/impl/user-vfs-turn.service.ts#!baselineResult.ok": {
-      "form": "guard",
-      "line": 70
-    },
     "apps/mobile/src/lib/service/vfs/impl/vfs-entry.service.ts#useUserVfsTurn && sessionId != null": {
       "form": "ternary",
       "line": 65
-    },
-    "apps/mobile/src/lib/service/vfs/impl/vfs-list.service.ts#!listed.ok": {
-      "form": "ternary",
-      "line": 50
     },
     "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts#settled": {
       "form": "guard",
@@ -2372,10 +2060,6 @@
       "form": "guard",
       "line": 161
     },
-    "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#!updated.ok": {
-      "form": "guard",
-      "line": 165
-    },
     "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#saved === undefined || savedModelId === undefined": {
       "form": "guard",
       "line": 206
@@ -2400,10 +2084,6 @@
       "form": "guard",
       "line": 97
     },
-    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#!edited.ok": {
-      "form": "guard",
-      "line": 328
-    },
     "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#provider === undefined": {
       "form": "guard",
       "line": 343
@@ -2419,18 +2099,6 @@
     "apps/mobile/src/screens/providers/ProvidersScreen.tsx#!listed.ok": {
       "form": "guard",
       "line": 71
-    },
-    "apps/mobile/src/screens/providers/ProvidersScreen.tsx#!currentModel.ok": {
-      "form": "guard",
-      "line": 94
-    },
-    "apps/mobile/src/screens/providers/ProvidersScreen.tsx#!deleted.ok": {
-      "form": "guard",
-      "line": 103
-    },
-    "apps/mobile/src/screens/providers/ProvidersScreen.tsx#!currentProvider.ok": {
-      "form": "guard",
-      "line": 105
     },
     "apps/mobile/src/screens/search/SearchEngineDetailScreen.tsx#engineId == null || entry == null": {
       "form": "guard",
@@ -2451,10 +2119,6 @@
     "apps/mobile/src/screens/skills/SkillFormScreen.tsx#mode !== 'edit' || editName == null": {
       "form": "guard",
       "line": 165
-    },
-    "apps/mobile/src/screens/skills/SkillFormScreen.tsx#!r.ok": {
-      "form": "guard",
-      "line": 275
     },
     "apps/mobile/src/screens/skills/SkillFormScreen.tsx#mode === 'edit' && loading && item == null": {
       "form": "guard",
@@ -2954,11 +2618,11 @@
     },
     "packages/core/src/api/common/errors/either.ts#candidate.ok === true": {
       "form": "guard",
-      "line": 227
+      "line": 269
     },
     "packages/core/src/api/common/errors/either.ts#cause instanceof Error": {
       "form": "guard",
-      "line": 289
+      "line": 331
     },
     "packages/core/src/api/common/errors/outcome.ts#o.kind === \"cancelled\"": {
       "form": "ternary",
@@ -3028,10 +2692,6 @@
       "form": "guard",
       "line": 70
     },
-    "packages/core/src/api/common/macro.ts#!scanned.ok": {
-      "form": "guard",
-      "line": 121
-    },
     "packages/core/src/api/common/macro.ts#actions.length === 0": {
       "form": "guard",
       "line": 125
@@ -3047,10 +2707,6 @@
     "packages/core/src/api/common/net/http-util.ts#response.ok": {
       "form": "guard",
       "line": 30
-    },
-    "packages/core/src/api/common/net/http-util.ts#!checked.ok": {
-      "form": "ternary",
-      "line": 47
     },
     "packages/core/src/api/common/net/sse-data-line.ts#!line.startsWith(\"data:\")": {
       "form": "guard",
@@ -3075,18 +2731,6 @@
     "packages/core/src/api/common/path.ts#stack.length === 0": {
       "form": "ternary",
       "line": 48
-    },
-    "packages/core/src/api/common/path.ts#!resolvedBase.ok": {
-      "form": "guard",
-      "line": 63
-    },
-    "packages/core/src/api/common/path.ts#!resolvedFrom.ok": {
-      "form": "guard",
-      "line": 94
-    },
-    "packages/core/src/api/common/path.ts#!resolvedTo.ok": {
-      "form": "guard",
-      "line": 96
     },
     "packages/core/src/api/common/path.ts#!toPath.startsWith(prefix)": {
       "form": "ternary",
@@ -3131,14 +2775,6 @@
     "packages/core/src/api/common/release.ts#idx < 0": {
       "form": "guard",
       "line": 43
-    },
-    "packages/core/src/api/common/release.ts#!lParts.ok": {
-      "form": "guard",
-      "line": 81
-    },
-    "packages/core/src/api/common/release.ts#!rParts.ok": {
-      "form": "guard",
-      "line": 83
     },
     "packages/core/src/api/common/release.ts#changelog": {
       "form": "guard",
@@ -3276,10 +2912,6 @@
       "form": "guard",
       "line": 131
     },
-    "packages/core/src/api/common/update-check.ts#!cmp.ok": {
-      "form": "guard",
-      "line": 139
-    },
     "packages/core/src/api/common/xml.ts#!body.startsWith(\"#\")": {
       "form": "guard",
       "line": 41
@@ -3408,49 +3040,13 @@
       "form": "ternary",
       "line": 144
     },
-    "packages/core/src/api/registry/sksp-startup.ts#!name.ok": {
-      "form": "guard",
-      "line": 45
-    },
     "packages/core/src/api/registry/sksp-startup.ts#envDisabled": {
       "form": "ternary",
       "line": 65
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!dirRes.ok": {
-      "form": "guard",
-      "line": 201
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!entries.ok": {
-      "form": "ternary",
-      "line": 203
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!pathRes.ok": {
-      "form": "ternary",
-      "line": 272
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!paths.ok": {
-      "form": "ternary",
-      "line": 244
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!matches.ok": {
-      "form": "ternary",
-      "line": 256
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!fromRes.ok": {
-      "form": "guard",
-      "line": 284
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!toRes.ok": {
-      "form": "ternary",
-      "line": 286
-    },
     "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#savedModelId == null || savedModelId === \"\"": {
       "form": "ternary",
       "line": 316
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!effective.ok": {
-      "form": "ternary",
-      "line": 365
     },
     "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#sub == null": {
       "form": "guard",
@@ -3459,18 +3055,6 @@
     "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#this.agentAbortRegistry.tryRegister(childSessionId, childController) === false": {
       "form": "guard",
       "line": 622
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!skillsAssembled.ok": {
-      "form": "guard",
-      "line": 1307
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!grandchild.ok": {
-      "form": "guard",
-      "line": 747
-    },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!childResult.ok": {
-      "form": "ternary",
-      "line": 836
     },
     "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!hasInput && !allowResumeWithoutInput": {
       "form": "guard",
@@ -3488,17 +3072,13 @@
       "form": "guard",
       "line": 1137
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!appended.ok": {
-      "form": "guard",
-      "line": 1185
-    },
     "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#anchorId == null": {
       "form": "guard",
       "line": 1205
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!child.ok": {
+    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!skillsAssembled.ok": {
       "form": "guard",
-      "line": 1362
+      "line": 1307
     },
     "packages/core/src/api/service/cloud-sync/impl/cloud-sync.service.ts#request.kind === \"pull\"": {
       "form": "ternary",
@@ -3507,10 +3087,6 @@
     "packages/core/src/api/service/compaction-conditions/impl/compaction-conditions.service.ts#triggers.length === 0": {
       "form": "ternary",
       "line": 64
-    },
-    "packages/core/src/api/service/compaction-conditions/impl/compaction-conditions.service.ts#!conditions.ok": {
-      "form": "ternary",
-      "line": 72
     },
     "packages/core/src/api/service/compaction-conditions/impl/token-ratio-trigger.ts#tokenRead.kind !== \"completed\"": {
       "form": "guard",
@@ -3592,21 +3168,9 @@
       "form": "guard",
       "line": 99
     },
-    "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#!dirResult.ok": {
-      "form": "guard",
-      "line": 46
-    },
-    "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#!planned.ok": {
-      "form": "guard",
-      "line": 50
-    },
     "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#plan.conflicts.length > 0 && !req.overwriteConfirmed": {
       "form": "guard",
       "line": 52
-    },
-    "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#!applied.ok": {
-      "form": "guard",
-      "line": 56
     },
     "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#typeof first.message === \"string\"": {
       "form": "ternary",
@@ -3616,10 +3180,6 @@
       "form": "guard",
       "line": 76
     },
-    "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#!imported.ok": {
-      "form": "ternary",
-      "line": 85
-    },
     "packages/core/src/api/service/vfs/impl/vfs-io.service.ts#req.format === \"zip\"": {
       "form": "guard",
       "line": 90
@@ -3627,14 +3187,6 @@
     "packages/core/src/internal/bootstrap/agent/seed-general-agent.ts#found.ok && found.value != null": {
       "form": "guard",
       "line": 35
-    },
-    "packages/core/src/internal/bootstrap/agent/seed-general-agent.ts#!yaml.ok": {
-      "form": "guard",
-      "line": 43
-    },
-    "packages/core/src/internal/bootstrap/agent/seed-general-agent.ts#!written.ok": {
-      "form": "guard",
-      "line": 45
     },
     "packages/core/src/internal/bootstrap/novel-master-bootstrap.ts#BASELINE_MIGRATION_IDS.some((id) => applied.has(id))": {
       "form": "guard",
@@ -3652,10 +3204,6 @@
       "form": "guard",
       "line": 162
     },
-    "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#!decompressed.ok": {
-      "form": "ternary",
-      "line": 280
-    },
     "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#packBytes.byteLength < 4": {
       "form": "guard",
       "line": 127
@@ -3672,13 +3220,9 @@
       "form": "ternary",
       "line": 146
     },
-    "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#!tableResult.ok": {
-      "form": "guard",
-      "line": 166
-    },
-    "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#!first.ok": {
-      "form": "guard",
-      "line": 202
+    "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#!decompressed.ok": {
+      "form": "ternary",
+      "line": 280
     },
     "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#span.offset < 0 || span.length < 0 || span.offset + span.length > limit": {
       "form": "ternary",
@@ -3712,33 +3256,9 @@
       "form": "guard",
       "line": 196
     },
-    "packages/core/src/internal/bootstrap/skills/seed-builtin-skills.ts#!written.ok": {
-      "form": "guard",
-      "line": 202
-    },
     "packages/core/src/internal/domain/component/abort/abort-registry.ts#this.scopes.has(key)": {
       "form": "guard",
       "line": 34
-    },
-    "packages/core/src/internal/domain/component/agent/agent-yaml-codec.ts#!parsed.ok": {
-      "form": "guard",
-      "line": 29
-    },
-    "packages/core/src/internal/domain/component/agent/agent-yaml-codec.ts#!decoded.ok": {
-      "form": "guard",
-      "line": 31
-    },
-    "packages/core/src/internal/domain/component/agent/agent-yaml-codec.ts#!layout.ok": {
-      "form": "ternary",
-      "line": 35
-    },
-    "packages/core/src/internal/domain/component/agent/agent-yaml-codec.ts#!validated.ok": {
-      "form": "guard",
-      "line": 48
-    },
-    "packages/core/src/internal/domain/component/agent/agent-yaml-codec.ts#!doc.ok": {
-      "form": "ternary",
-      "line": 50
     },
     "packages/core/src/internal/domain/component/agent/in-memory-agent-session.ts#idx < 0": {
       "form": "guard",
@@ -3747,10 +3267,6 @@
     "packages/core/src/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.ts#!layout.ok": {
       "form": "ternary",
       "line": 46
-    },
-    "packages/core/src/internal/domain/component/agent/validate-agent-definition.ts#!policy.ok": {
-      "form": "guard",
-      "line": 52
     },
     "packages/core/src/internal/domain/component/agent/validate-agent-definition.ts#typeof name !== \"string\" || name.trim().length === 0": {
       "form": "guard",
@@ -3772,25 +3288,9 @@
       "form": "guard",
       "line": 55
     },
-    "packages/core/src/internal/domain/component/agent/validate-agent-prompt-layout.ts#!persistMapRaw.ok": {
-      "form": "guard",
-      "line": 60
-    },
-    "packages/core/src/internal/domain/component/agent/validate-agent-prompt-layout.ts#!dynamicMapResult.ok": {
-      "form": "guard",
-      "line": 65
-    },
     "packages/core/src/internal/domain/component/agent/validate-agent-prompt-layout.ts#type === \"worktree\"": {
       "form": "ternary",
       "line": 81
-    },
-    "packages/core/src/internal/domain/component/agent/validate-agent-prompt-layout.ts#!persistNames.ok": {
-      "form": "guard",
-      "line": 225
-    },
-    "packages/core/src/internal/domain/component/agent/validate-agent-prompt-layout.ts#!dynamicNames.ok": {
-      "form": "guard",
-      "line": 229
     },
     "packages/core/src/internal/domain/component/agent/validate-agent-tool-policy.ts#tools == null": {
       "form": "guard",
@@ -3851,10 +3351,6 @@
     "packages/core/src/internal/domain/component/chat/attachment/prompt-path-seen.ts#initialPaths == null": {
       "form": "guard",
       "line": 57
-    },
-    "packages/core/src/internal/domain/component/chat/composer-at-path.ts#!store.ok": {
-      "form": "ternary",
-      "line": 23
     },
     "packages/core/src/internal/domain/component/chat/composer-at-path.ts#at < 0": {
       "form": "guard",
@@ -3956,18 +3452,6 @@
       "form": "ternary",
       "line": 39
     },
-    "packages/core/src/internal/domain/component/command/fs-command.ts#!path.ok": {
-      "form": "ternary",
-      "line": 106
-    },
-    "packages/core/src/internal/domain/component/command/fs-command.ts#!from.ok": {
-      "form": "guard",
-      "line": 99
-    },
-    "packages/core/src/internal/domain/component/command/fs-command.ts#!to.ok": {
-      "form": "ternary",
-      "line": 101
-    },
     "packages/core/src/internal/domain/component/command/fs-command.ts#typeof value !== \"string\" || value === \"\"": {
       "form": "ternary",
       "line": 150
@@ -3975,10 +3459,6 @@
     "packages/core/src/internal/domain/component/common/coordinated-write.ts#!(rootCause instanceof AppError)": {
       "form": "ternary",
       "line": 55
-    },
-    "packages/core/src/internal/domain/component/depth/depth-slice.ts#!validated.ok": {
-      "form": "guard",
-      "line": 62
     },
     "packages/core/src/internal/domain/component/mcp/classify-mcp-failure.ts#AUTH_TEXT_PATTERN.test(p.body)": {
       "form": "ternary",
@@ -4080,14 +3560,6 @@
       "form": "guard",
       "line": 42
     },
-    "packages/core/src/internal/domain/component/session-kkv/file-cache-blob-codec.ts#!compressed.ok": {
-      "form": "guard",
-      "line": 79
-    },
-    "packages/core/src/internal/domain/component/session-kkv/file-cache-blob-codec.ts#!plainUtf8.ok": {
-      "form": "ternary",
-      "line": 81
-    },
     "packages/core/src/internal/domain/component/skills/parse-skill-front-matter.ts#!Guards.isRecord(raw)": {
       "form": "guard",
       "line": 30
@@ -4095,10 +3567,6 @@
     "packages/core/src/internal/domain/component/skills/parse-skill-front-matter.ts#split.frontMatterLines === null": {
       "form": "guard",
       "line": 45
-    },
-    "packages/core/src/internal/domain/component/skills/preview-skill-zip.ts#!parsedZip.ok": {
-      "form": "guard",
-      "line": 29
     },
     "packages/core/src/internal/domain/component/skills/preview-skill-zip.ts#skillMdBytes == null": {
       "form": "guard",
@@ -4119,10 +3587,6 @@
     "packages/core/src/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts#fields.name == null || fields.name.length === 0": {
       "form": "guard",
       "line": 41
-    },
-    "packages/core/src/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts#!flagsValid.ok": {
-      "form": "guard",
-      "line": 45
     },
     "packages/core/src/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts#captureKind !== \"smart\"": {
       "form": "guard",
@@ -4244,10 +3708,6 @@
       "form": "guard",
       "line": 40
     },
-    "packages/core/src/internal/domain/component/vfs/import-dir-rules.ts#!normalized.ok": {
-      "form": "guard",
-      "line": 31
-    },
     "packages/core/src/internal/domain/component/vfs/import-target-context.ts#!options.confirmed": {
       "form": "guard",
       "line": 34
@@ -4288,25 +3748,9 @@
       "form": "ternary",
       "line": 39
     },
-    "packages/core/src/internal/domain/component/vfs/vfs-batch-path.ts#!dir.ok": {
-      "form": "guard",
-      "line": 48
-    },
     "packages/core/src/internal/domain/component/vfs/vfs-batch-path.ts#rel == null": {
       "form": "ternary",
       "line": 50
-    },
-    "packages/core/src/internal/domain/component/vfs/vfs-batch-path.ts#!resolvedPath.ok": {
-      "form": "guard",
-      "line": 64
-    },
-    "packages/core/src/internal/domain/component/vfs/vfs-batch-path.ts#!resolvedRoot.ok": {
-      "form": "ternary",
-      "line": 66
-    },
-    "packages/core/src/internal/domain/component/vfs/vfs-copy.ts#!listed.ok": {
-      "form": "guard",
-      "line": 45
     },
     "packages/core/src/internal/domain/component/vfs/vfs-grep.ts#regex != null": {
       "form": "guard",
@@ -4315,10 +3759,6 @@
     "packages/core/src/internal/domain/component/vfs/vfs-grep.ts#contextLines <= 0": {
       "form": "guard",
       "line": 108
-    },
-    "packages/core/src/internal/domain/component/vfs/vfs-grep.ts#!matcherResult.ok": {
-      "form": "guard",
-      "line": 123
     },
     "packages/core/src/internal/domain/component/vfs/vfs-move.ts#made.ok || AppErrorOps.is(made.error, \"VFS_ALREADY_EXISTS\")": {
       "form": "ternary",
@@ -4339,14 +3779,6 @@
     "packages/core/src/internal/domain/component/vfs/vfs-zip-path.ts#normalized === \"\" || normalized === \"/\"": {
       "form": "guard",
       "line": 33
-    },
-    "packages/core/src/internal/domain/component/vfs/vfs-zip-path.ts#!dirResult.ok": {
-      "form": "ternary",
-      "line": 83
-    },
-    "packages/core/src/internal/domain/component/vfs/vfs-zip-path.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 49
     },
     "packages/core/src/internal/domain/component/vfs/vfs-zip-path.ts#!relative.ok": {
       "form": "ternary",
@@ -4379,22 +3811,6 @@
     "packages/core/src/internal/domain/component/workplace/workplace-file-tree.ts#root === \"/\"": {
       "form": "guard",
       "line": 57
-    },
-    "packages/core/src/internal/domain/component/workplace/workplace-file-tree.ts#!childDirs.ok": {
-      "form": "guard",
-      "line": 68
-    },
-    "packages/core/src/internal/domain/component/workplace/workplace-file-tree.ts#!resolvedDir.ok": {
-      "form": "guard",
-      "line": 72
-    },
-    "packages/core/src/internal/domain/component/workplace/workplace-file-tree.ts#!rendered.ok": {
-      "form": "ternary",
-      "line": 143
-    },
-    "packages/core/src/internal/domain/component/workplace/workplace-tree.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 62
     },
     "packages/core/src/internal/domain/component/zip/vfs-zip-central-dir.ts#value === ZIP_SIZE_ZIP64_MARKER": {
       "form": "ternary",
@@ -4436,29 +3852,13 @@
       "form": "ternary",
       "line": 68
     },
-    "packages/core/src/internal/domain/component/zip/vfs-zip-validate.ts#!dirResult.ok": {
-      "form": "guard",
-      "line": 89
-    },
     "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#def == null": {
       "form": "ternary",
       "line": 144
     },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!validation.ok": {
-      "form": "guard",
-      "line": 280
-    },
     "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#trimmedName.length === 0": {
       "form": "guard",
       "line": 170
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!yaml.ok": {
-      "form": "guard",
-      "line": 182
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!saved.ok": {
-      "form": "ternary",
-      "line": 282
     },
     "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#current == null": {
       "form": "guard",
@@ -4472,30 +3872,6 @@
       "form": "guard",
       "line": 207
     },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!removed.ok": {
-      "form": "guard",
-      "line": 211
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!def.ok": {
-      "form": "guard",
-      "line": 265
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!encoded.ok": {
-      "form": "ternary",
-      "line": 267
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!decoded.ok": {
-      "form": "guard",
-      "line": 277
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts#!sessionConfig.ok": {
-      "form": "guard",
-      "line": 360
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts#!resolvedId.ok": {
-      "form": "guard",
-      "line": 89
-    },
     "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts#agentId == null || agentId === \"\"": {
       "form": "guard",
       "line": 91
@@ -4503,10 +3879,6 @@
     "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts#AppErrorOps.is(definition.error, \"AGENT_NOT_FOUND\")": {
       "form": "ternary",
       "line": 96
-    },
-    "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts#!currentModel.ok": {
-      "form": "guard",
-      "line": 115
     },
     "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts#resolved == null || resolved === \"\"": {
       "form": "ternary",
@@ -4531,10 +3903,6 @@
     "packages/core/src/internal/domain/manager/agent/chat-agent-session.manager.ts#read.kind === \"failed\"": {
       "form": "guard",
       "line": 86
-    },
-    "packages/core/src/internal/domain/manager/agent/resolve-agent-for-project.manager.ts#!sessionConfig.ok": {
-      "form": "guard",
-      "line": 52
     },
     "packages/core/src/internal/domain/manager/chat/attachment-hydrator.manager.ts#raw == null || raw === \"\"": {
       "form": "guard",
@@ -4624,22 +3992,6 @@
       "form": "guard",
       "line": 88
     },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#!ensured.ok": {
-      "form": "guard",
-      "line": 88
-    },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#!scanned.ok": {
-      "form": "guard",
-      "line": 93
-    },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#!seeded.ok": {
-      "form": "guard",
-      "line": 107
-    },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#!copied.ok": {
-      "form": "ternary",
-      "line": 113
-    },
     "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#toInsert.length === 0": {
       "form": "guard",
       "line": 133
@@ -4660,14 +4012,6 @@
       "form": "guard",
       "line": 58
     },
-    "packages/core/src/internal/domain/manager/chat/message-floor-compensation.manager.ts#!r.ok": {
-      "form": "ternary",
-      "line": 98
-    },
-    "packages/core/src/internal/domain/manager/chat/message-floor-compensation.manager.ts#!ran.ok": {
-      "form": "guard",
-      "line": 126
-    },
     "packages/core/src/internal/domain/manager/chat/message-fork.manager.ts#upTo == null || upTo.sessionId !== sessionId": {
       "form": "guard",
       "line": 51
@@ -4678,27 +4022,15 @@
     },
     "packages/core/src/internal/domain/manager/chat/message-fork.manager.ts#!prepared.ok": {
       "form": "guard",
-      "line": 110
+      "line": 93
     },
     "packages/core/src/internal/domain/manager/chat/message.manager.ts#message == null": {
       "form": "guard",
       "line": 205
     },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!parsedContent.ok": {
-      "form": "guard",
-      "line": 229
-    },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!appended.ok": {
-      "form": "guard",
-      "line": 187
-    },
     "packages/core/src/internal/domain/manager/chat/message.manager.ts#session == null": {
       "form": "guard",
       "line": 289
-    },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!deleted.ok": {
-      "form": "guard",
-      "line": 218
     },
     "packages/core/src/internal/domain/manager/chat/message.manager.ts#existing == null": {
       "form": "guard",
@@ -4708,61 +4040,17 @@
       "form": "ternary",
       "line": 242
     },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!updateTx.ok": {
-      "form": "guard",
-      "line": 247
-    },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!message.ok": {
-      "form": "guard",
-      "line": 249
-    },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!cleared.ok": {
-      "form": "guard",
-      "line": 310
-    },
     "packages/core/src/internal/domain/manager/chat/message.manager.ts#anchor == null || anchor.sessionId !== sessionId": {
       "form": "guard",
       "line": 319
-    },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#!truncated.ok": {
-      "form": "guard",
-      "line": 330
     },
     "packages/core/src/internal/domain/manager/chat/prompt-assembler.manager.ts#extraInfoResolved !== undefined && !extraInfoResolved.ok": {
       "form": "guard",
       "line": 89
     },
-    "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#!enabledPref.ok": {
-      "form": "guard",
-      "line": 71
-    },
-    "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#!resolvedAgent.ok": {
-      "form": "guard",
-      "line": 100
-    },
-    "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#!built.ok": {
-      "form": "guard",
-      "line": 104
-    },
     "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#bundle == null": {
       "form": "guard",
       "line": 106
-    },
-    "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#!sessionConfig.ok": {
-      "form": "guard",
-      "line": 132
-    },
-    "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#!thinkingResult.ok": {
-      "form": "guard",
-      "line": 138
-    },
-    "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts#!turns.ok": {
-      "form": "ternary",
-      "line": 151
-    },
-    "packages/core/src/internal/domain/manager/chat/rollback-with-draft.manager.ts#!rolled.ok": {
-      "form": "guard",
-      "line": 54
     },
     "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#sourceId == null": {
       "form": "guard",
@@ -4784,98 +4072,6 @@
       "form": "guard",
       "line": 132
     },
-    "packages/core/src/internal/domain/manager/chat/session-prompt-input.manager.ts#!prepared.ok": {
-      "form": "guard",
-      "line": 130
-    },
-    "packages/core/src/internal/domain/manager/chat/session-prompt-input.manager.ts#!built.ok": {
-      "form": "ternary",
-      "line": 143
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#await this.repos.get(SqliteSessionRepository).findById(parentSessionId) == null": {
-      "form": "ternary",
-      "line": 59
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#session == null || await this.repos.get(SqliteSessionRepository).isDeleted(id)": {
-      "form": "ternary",
-      "line": 67
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#project == null": {
-      "form": "guard",
-      "line": 75
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!fromState.ok": {
-      "form": "guard",
-      "line": 88
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#agentId == null || agentId === \"\"": {
-      "form": "guard",
-      "line": 93
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!currentModel.ok": {
-      "form": "guard",
-      "line": 97
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!serialized.ok": {
-      "form": "guard",
-      "line": 101
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#trimmed.length === 0": {
-      "form": "guard",
-      "line": 162
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!existing.ok": {
-      "form": "guard",
-      "line": 164
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!updated": {
-      "form": "guard",
-      "line": 298
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#unique.length === 0": {
-      "form": "guard",
-      "line": 195
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#alive !== unique.length": {
-      "form": "guard",
-      "line": 203
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#busyId == null": {
-      "form": "ternary",
-      "line": 222
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!r.ok": {
-      "form": "guard",
-      "line": 272
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#json == null": {
-      "form": "ternary",
-      "line": 263
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!baseline.ok": {
-      "form": "guard",
-      "line": 275
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!wire.ok": {
-      "form": "guard",
-      "line": 290
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!validated.ok": {
-      "form": "guard",
-      "line": 292
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!configJson.ok": {
-      "form": "guard",
-      "line": 296
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#!source.ok": {
-      "form": "guard",
-      "line": 323
-    },
-    "packages/core/src/internal/domain/manager/chat/session.manager.ts#src.copyStatus != null": {
-      "form": "guard",
-      "line": 326
-    },
     "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#match == null": {
       "form": "guard",
       "line": 54
@@ -4883,14 +4079,6 @@
     "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#probe.getFullYear() !== year || probe.getMonth() !== month || probe.getDate() !== day": {
       "form": "ternary",
       "line": 61
-    },
-    "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#!range.ok": {
-      "form": "guard",
-      "line": 197
-    },
-    "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#!parsedDay.ok": {
-      "form": "guard",
-      "line": 125
     },
     "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#typeof sessionId !== \"string\" || sessionId.length === 0": {
       "form": "guard",
@@ -4908,14 +4096,6 @@
       "form": "ternary",
       "line": 369
     },
-    "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#!from.ok": {
-      "form": "guard",
-      "line": 394
-    },
-    "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#!to.ok": {
-      "form": "guard",
-      "line": 396
-    },
     "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#fromStart.getTime() > toStart.getTime()": {
       "form": "guard",
       "line": 399
@@ -4923,10 +4103,6 @@
     "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#range == null": {
       "form": "guard",
       "line": 410
-    },
-    "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts#!ms.ok": {
-      "form": "ternary",
-      "line": 414
     },
     "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts#session == null": {
       "form": "guard",
@@ -4936,33 +4112,13 @@
       "form": "guard",
       "line": 72
     },
-    "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts#!cleaned.ok": {
-      "form": "ternary",
-      "line": 165
-    },
-    "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts#!pref.ok": {
-      "form": "guard",
-      "line": 186
-    },
-    "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts#!raw.ok": {
-      "form": "guard",
-      "line": 103
-    },
     "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts#invalidField != null": {
       "form": "guard",
       "line": 137
     },
-    "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts#!existing.ok": {
-      "form": "guard",
-      "line": 140
-    },
     "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts#!hasSecret && secret.length === 0": {
       "form": "guard",
       "line": 143
-    },
-    "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts#!cfg.ok": {
-      "form": "ternary",
-      "line": 202
     },
     "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts#!cfg.value.endpoint.trim() || !cfg.value.bucket.trim() || !cfg.value.accessKeyId.trim() || !secretKey": {
       "form": "guard",
@@ -4972,21 +4128,9 @@
       "form": "guard",
       "line": 160
     },
-    "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts#!cfg.ok": {
-      "form": "guard",
-      "line": 187
-    },
-    "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts#!built.ok": {
-      "form": "guard",
-      "line": 189
-    },
     "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts#!head.exists": {
       "form": "guard",
       "line": 193
-    },
-    "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts#!validated.ok": {
-      "form": "ternary",
-      "line": 202
     },
     "packages/core/src/internal/domain/manager/compaction-conditions/manual-compaction.manager.ts#entry != null": {
       "form": "guard",
@@ -5108,14 +4252,6 @@
       "form": "ternary",
       "line": 43
     },
-    "packages/core/src/internal/domain/manager/mcp/mcp-config.manager.ts#!written.ok": {
-      "form": "guard",
-      "line": 85
-    },
-    "packages/core/src/internal/domain/manager/mcp/mcp-config.manager.ts#!configs.ok": {
-      "form": "guard",
-      "line": 182
-    },
     "packages/core/src/internal/domain/manager/mcp/mcp-oauth.manager.ts#outcome !== \"REDIRECT\" || provider.authorizeUrl == null": {
       "form": "ternary",
       "line": 66
@@ -5172,14 +4308,6 @@
       "form": "guard",
       "line": 62
     },
-    "packages/core/src/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#!entry.ok": {
-      "form": "guard",
-      "line": 67
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#!hash.ok": {
-      "form": "guard",
-      "line": 72
-    },
     "packages/core/src/internal/domain/manager/message-checkpoint/backfill-runner.manager.ts#hit != null": {
       "form": "guard",
       "line": 61
@@ -5187,14 +4315,6 @@
     "packages/core/src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.ts#pairs.length === 0": {
       "form": "guard",
       "line": 50
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.ts#!normalized.ok": {
-      "form": "guard",
-      "line": 40
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.ts#!current.ok": {
-      "form": "guard",
-      "line": 47
     },
     "packages/core/src/internal/domain/manager/message-checkpoint/integrity-repair.manager.ts#!read.ok": {
       "form": "ternary",
@@ -5216,10 +4336,6 @@
       "form": "guard",
       "line": 56
     },
-    "packages/core/src/internal/domain/manager/message-checkpoint/message-rollback.manager.ts#!rolled.ok": {
-      "form": "guard",
-      "line": 63
-    },
     "packages/core/src/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.ts#direct != null": {
       "form": "guard",
       "line": 37
@@ -5236,14 +4352,6 @@
       "form": "guard",
       "line": 73
     },
-    "packages/core/src/internal/domain/manager/message-checkpoint/restore-path.manager.ts#!ensured.ok": {
-      "form": "guard",
-      "line": 123
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/restore-path.manager.ts#!reset.ok": {
-      "form": "ternary",
-      "line": 127
-    },
     "packages/core/src/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts#meta == null": {
       "form": "guard",
       "line": 67
@@ -5252,17 +4360,9 @@
       "form": "ternary",
       "line": 76
     },
-    "packages/core/src/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts#!occupied.ok": {
-      "form": "guard",
-      "line": 93
-    },
     "packages/core/src/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts#contentHash == null || contentHash.length === 0": {
       "form": "guard",
       "line": 108
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts#!ensured.ok": {
-      "form": "guard",
-      "line": 113
     },
     "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#messagesRead.kind === \"failed\"": {
       "form": "guard",
@@ -5316,10 +4416,6 @@
       "form": "guard",
       "line": 390
     },
-    "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts#!assembled.ok": {
-      "form": "guard",
-      "line": 566
-    },
     "packages/core/src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.ts#!saved.ok || saved.value == null": {
       "form": "guard",
       "line": 29
@@ -5348,10 +4444,6 @@
       "form": "ternary",
       "line": 29
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!listed.ok": {
-      "form": "ternary",
-      "line": 299
-    },
     "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!asserted.ok": {
       "form": "ternary",
       "line": 190
@@ -5359,10 +4451,6 @@
     "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!persistable.ok": {
       "form": "guard",
       "line": 169
-    },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!got.ok": {
-      "form": "guard",
-      "line": 289
     },
     "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#managed?.checkpoint() != null": {
       "form": "guard",
@@ -5376,10 +4464,6 @@
       "form": "guard",
       "line": 270
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!found.ok": {
-      "form": "guard",
-      "line": 370
-    },
     "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#modelName === null": {
       "form": "guard",
       "line": 308
@@ -5388,53 +4472,17 @@
       "form": "ternary",
       "line": 331
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!saved.ok": {
-      "form": "ternary",
-      "line": 364
-    },
     "packages/core/src/internal/domain/manager/provider/provider.manager.ts#trimmed === \"\"": {
       "form": "ternary",
       "line": 24
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!rows.ok": {
-      "form": "guard",
-      "line": 45
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!name.ok": {
-      "form": "guard",
-      "line": 66
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!ran.ok": {
-      "form": "ternary",
-      "line": 293
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!got.ok": {
-      "form": "guard",
-      "line": 208
     },
     "packages/core/src/internal/domain/manager/provider/provider.manager.ts#provider.isBuiltin && patch.protocol !== undefined": {
       "form": "guard",
       "line": 124
     },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!displayNameResult.ok": {
-      "form": "guard",
-      "line": 148
-    },
     "packages/core/src/internal/domain/manager/provider/provider.manager.ts#provider.isBuiltin": {
       "form": "guard",
       "line": 210
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!listedSuggestions.ok": {
-      "form": "guard",
-      "line": 218
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!listedSavedModels.ok": {
-      "form": "guard",
-      "line": 221
-    },
-    "packages/core/src/internal/domain/manager/provider/provider.manager.ts#!deleted.ok": {
-      "form": "ternary",
-      "line": 243
     },
     "packages/core/src/internal/domain/manager/provider/resolve-provider-api-key.manager.ts#stored != null && stored !== \"\"": {
       "form": "guard",
@@ -5448,41 +4496,25 @@
       "form": "ternary",
       "line": 82
     },
+    "packages/core/src/internal/domain/manager/session/session.manager.ts#!updated": {
+      "form": "guard",
+      "line": 193
+    },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#reason != null": {
       "form": "ternary",
       "line": 98
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!root.ok": {
       "form": "guard",
-      "line": 709
+      "line": 136
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#name.includes(\"/\")": {
       "form": "guard",
       "line": 254
     },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!rel.ok": {
-      "form": "guard",
-      "line": 311
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!rootRes.ok": {
-      "form": "guard",
-      "line": 481
-    },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#domain == null": {
       "form": "guard",
       "line": 305
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!nameOk.ok": {
-      "form": "guard",
-      "line": 575
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!dirOk.ok": {
-      "form": "guard",
-      "line": 590
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!removed.ok": {
-      "form": "guard",
-      "line": 408
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#newName == null && description == null && displayName == null": {
       "form": "guard",
@@ -5491,10 +4523,6 @@
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#renaming && location.domain === \"global\" && BUILTIN_SKILL_NAMES.has(location.name)": {
       "form": "guard",
       "line": 469
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!fromRoot.ok": {
-      "form": "guard",
-      "line": 578
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#conflict": {
       "form": "guard",
@@ -5507,10 +4535,6 @@
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!moved.ok": {
       "form": "guard",
       "line": 612
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!dirPath.ok": {
-      "form": "guard",
-      "line": 711
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!dirExists": {
       "form": "ternary",
@@ -5528,29 +4552,9 @@
       "form": "ternary",
       "line": 679
     },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!dup.ok": {
-      "form": "guard",
-      "line": 732
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!previewResult.ok": {
-      "form": "guard",
-      "line": 700
-    },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#preview.skillMd == null": {
       "form": "guard",
       "line": 702
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!reserved.ok": {
-      "form": "guard",
-      "line": 707
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!imported.ok": {
-      "form": "guard",
-      "line": 713
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!written.ok": {
-      "form": "ternary",
-      "line": 738
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#!(await this.skillDirExists(prefix))": {
       "form": "ternary",
@@ -5564,21 +4568,9 @@
       "form": "ternary",
       "line": 67
     },
-    "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#!parsedInput.ok": {
-      "form": "guard",
-      "line": 99
-    },
-    "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#!draft.ok": {
-      "form": "guard",
-      "line": 111
-    },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#ruleId == null": {
       "form": "guard",
       "line": 78
-    },
-    "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#!found.ok": {
-      "form": "guard",
-      "line": 162
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#ruleIds.length === 0": {
       "form": "guard",
@@ -5591,10 +4583,6 @@
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#from < 0": {
       "form": "guard",
       "line": 213
-    },
-    "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#!doc.ok": {
-      "form": "guard",
-      "line": 267
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#!imported.ok": {
       "form": "ternary",
@@ -5623,10 +4611,6 @@
     "packages/core/src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.ts#fp == null || params.layout == null": {
       "form": "guard",
       "line": 197
-    },
-    "packages/core/src/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.ts#!serializedResolved.ok": {
-      "form": "guard",
-      "line": 129
     },
     "packages/core/src/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.ts#cached != null": {
       "form": "guard",
@@ -5691,22 +4675,6 @@
     "packages/core/src/internal/domain/manager/tokenizer/prompt-usage.manager.ts#params.replay == null && shouldBail?.() === true": {
       "form": "guard",
       "line": 572
-    },
-    "packages/core/src/internal/domain/manager/tokenizer/prompt-usage.manager.ts#!serialized.ok": {
-      "form": "guard",
-      "line": 597
-    },
-    "packages/core/src/internal/domain/manager/tokenizer/prompt-usage.manager.ts#!mode.ok": {
-      "form": "guard",
-      "line": 605
-    },
-    "packages/core/src/internal/domain/manager/tokenizer/prompt-usage.manager.ts#!cw.ok": {
-      "form": "ternary",
-      "line": 629
-    },
-    "packages/core/src/internal/domain/manager/tokenizer/prompt-usage.manager.ts#!workspace.ok": {
-      "form": "guard",
-      "line": 657
     },
     "packages/core/src/internal/domain/manager/tokenizer/prompt-whole-cache.manager.ts#raw == null || raw.length === 0": {
       "form": "guard",
@@ -5804,34 +4772,6 @@
       "form": "guard",
       "line": 66
     },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!deleted.ok": {
-      "form": "ternary",
-      "line": 103
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!moved.ok": {
-      "form": "ternary",
-      "line": 108
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!source.ok": {
-      "form": "guard",
-      "line": 115
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!plan.ok": {
-      "form": "guard",
-      "line": 122
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!madeRoot.ok": {
-      "form": "guard",
-      "line": 124
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!made.ok": {
-      "form": "ternary",
-      "line": 139
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command.manager.ts#!entries.ok": {
-      "form": "guard",
-      "line": 145
-    },
     "packages/core/src/internal/domain/manager/tool/search/engines/dispatch.manager.ts#resolved.engine === \"duckduckgo\"": {
       "form": "guard",
       "line": 52
@@ -5888,10 +4828,6 @@
       "form": "guard",
       "line": 293
     },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!state.ok": {
-      "form": "guard",
-      "line": 612
-    },
     "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!view.order.includes(inputEngine)": {
       "form": "guard",
       "line": 390
@@ -5908,14 +4844,6 @@
       "form": "guard",
       "line": 455
     },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!normalized.ok": {
-      "form": "guard",
-      "line": 499
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!written.ok": {
-      "form": "guard",
-      "line": 589
-    },
     "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!CUSTOM_ENGINE_ID_PATTERN.test(def.id)": {
       "form": "guard",
       "line": 509
@@ -5924,21 +4852,9 @@
       "form": "guard",
       "line": 554
     },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!template.ok": {
-      "form": "guard",
-      "line": 602
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!baseUrl.ok": {
-      "form": "guard",
-      "line": 517
-    },
     "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#existing == null": {
       "form": "guard",
       "line": 542
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!validated.ok": {
-      "form": "guard",
-      "line": 544
     },
     "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#baseUrl != null && !baseUrl.ok": {
       "form": "guard",
@@ -5947,10 +4863,6 @@
     "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!PRESET_ENGINE_IDS.includes(engineId)": {
       "form": "guard",
       "line": 610
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#!chainResult.ok": {
-      "form": "guard",
-      "line": 176
     },
     "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#chain.length === 0": {
       "form": "guard",
@@ -5964,10 +4876,6 @@
       "form": "guard",
       "line": 238
     },
-    "packages/core/src/internal/domain/manager/tool/skill-tool.manager.ts#!skillsResult.ok": {
-      "form": "guard",
-      "line": 105
-    },
     "packages/core/src/internal/domain/manager/tool/skill-tool.manager.ts#name === undefined": {
       "form": "guard",
       "line": 111
@@ -5976,14 +4884,6 @@
       "form": "guard",
       "line": 115
     },
-    "packages/core/src/internal/domain/manager/tool/skill-tool.manager.ts#!list.ok": {
-      "form": "guard",
-      "line": 148
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts#!subagentResult.ok": {
-      "form": "guard",
-      "line": 153
-    },
     "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts#subagent.depth >= SUBAGENT_MAX_DEPTH": {
       "form": "guard",
       "line": 156
@@ -5991,14 +4891,6 @@
     "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts#!AppErrorOps.is(sessionResult.error, \"CHAT_NOT_FOUND\")": {
       "form": "ternary",
       "line": 211
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts#!resolvedModel.ok": {
-      "form": "guard",
-      "line": 239
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts#!runOutcome.ok": {
-      "form": "guard",
-      "line": 251
     },
     "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts#childMessagesRead.kind === \"failed\"": {
       "form": "guard",
@@ -6032,65 +4924,9 @@
       "form": "guard",
       "line": 168
     },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!raw.ok": {
-      "form": "guard",
-      "line": 99
-    },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 183
-    },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!result.ok": {
-      "form": "guard",
-      "line": 296
-    },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!replaced.ok": {
-      "form": "ternary",
-      "line": 242
-    },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!parsed.ok": {
-      "form": "guard",
-      "line": 294
-    },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!allPaths.ok": {
-      "form": "guard",
-      "line": 327
-    },
-    "packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#!rawMatches.ok": {
-      "form": "guard",
-      "line": 376
-    },
-    "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#!directoryPathResult.ok": {
-      "form": "guard",
-      "line": 75
-    },
-    "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#!dirCheck.ok": {
-      "form": "guard",
-      "line": 79
-    },
     "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#!options.confirmed": {
       "form": "guard",
       "line": 312
-    },
-    "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#!parsed.ok": {
-      "form": "guard",
-      "line": 328
-    },
-    "packages/core/src/internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#!current.ok": {
-      "form": "ternary",
-      "line": 36
-    },
-    "packages/core/src/internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#!chain.ok": {
-      "form": "ternary",
-      "line": 100
-    },
-    "packages/core/src/internal/domain/manager/vfs/file-history.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 74
-    },
-    "packages/core/src/internal/domain/manager/vfs/file-history.manager.ts#!found.ok": {
-      "form": "guard",
-      "line": 46
     },
     "packages/core/src/internal/domain/manager/vfs/file-history.manager.ts#content == null": {
       "form": "guard",
@@ -6100,53 +4936,13 @@
       "form": "ternary",
       "line": 101
     },
-    "packages/core/src/internal/domain/manager/vfs/file-history.manager.ts#!restored.ok": {
-      "form": "guard",
-      "line": 104
-    },
-    "packages/core/src/internal/domain/manager/vfs/live-head-revision-seed.manager.ts#!scanned.ok": {
-      "form": "guard",
-      "line": 46
-    },
     "packages/core/src/internal/domain/manager/vfs/live-head-revision-seed.manager.ts#heads.length === 0": {
       "form": "guard",
       "line": 48
     },
-    "packages/core/src/internal/domain/manager/vfs/live-head-revision-seed.manager.ts#!inserted.ok": {
-      "form": "guard",
-      "line": 131
-    },
-    "packages/core/src/internal/domain/manager/vfs/live-head-revision-seed.manager.ts#!found.ok": {
-      "form": "guard",
-      "line": 146
-    },
-    "packages/core/src/internal/domain/manager/vfs/live-head-revision-seed.manager.ts#!after.ok": {
-      "form": "guard",
-      "line": 156
-    },
-    "packages/core/src/internal/domain/manager/vfs/live-head-revision-seed.manager.ts#!contentHash.ok": {
-      "form": "guard",
-      "line": 158
-    },
     "packages/core/src/internal/domain/manager/vfs/restore-mutating-path-heads.manager.ts#errors.length > 0": {
       "form": "ternary",
       "line": 176
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!current.ok": {
-      "form": "guard",
-      "line": 124
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!computed.ok": {
-      "form": "guard",
-      "line": 126
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!written.ok": {
-      "form": "ternary",
-      "line": 130
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 281
     },
     "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#normalized === \"/\"": {
       "form": "guard",
@@ -6160,10 +4956,6 @@
       "form": "guard",
       "line": 188
     },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!settledResult.ok": {
-      "form": "ternary",
-      "line": 207
-    },
     "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#domain != null": {
       "form": "ternary",
       "line": 214
@@ -6172,49 +4964,17 @@
       "form": "ternary",
       "line": 417
     },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!resolvedFrom.ok": {
-      "form": "guard",
-      "line": 328
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!resolvedTo.ok": {
-      "form": "guard",
-      "line": 331
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!nameCheck.ok": {
-      "form": "guard",
-      "line": 392
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!resolvedOld.ok": {
-      "form": "guard",
-      "line": 386
-    },
-    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#!resolvedNew.ok": {
-      "form": "guard",
-      "line": 389
-    },
     "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#error.key === \"VFS_NOT_FOUND\"": {
       "form": "ternary",
       "line": 458
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#!underResult.ok": {
-      "form": "guard",
-      "line": 37
     },
     "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#selectionCount <= 1": {
       "form": "guard",
       "line": 39
     },
-    "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#!anchorResult.ok": {
-      "form": "guard",
-      "line": 43
-    },
     "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#rootName.length === 0": {
       "form": "ternary",
       "line": 46
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#!resolvedTarget.ok": {
-      "form": "guard",
-      "line": 328
     },
     "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#!ImportTargetContext.withinLegalImportRoot(target)": {
       "form": "guard",
@@ -6228,25 +4988,9 @@
       "form": "guard",
       "line": 307
     },
-    "packages/core/src/internal/domain/manager/vfs/vfs-move.manager.ts#!source.ok": {
-      "form": "guard",
-      "line": 43
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-move.manager.ts#!renamed.ok": {
-      "form": "ternary",
-      "line": 61
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-move.manager.ts#!entries.ok": {
-      "form": "guard",
-      "line": 59
-    },
     "packages/core/src/internal/domain/manager/vfs/vfs-tree-copy.manager.ts#hit != null": {
       "form": "guard",
       "line": 70
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-tree-copy.manager.ts#!rows.ok": {
-      "form": "guard",
-      "line": 91
     },
     "packages/core/src/internal/domain/manager/vfs/vfs-tree-copy.manager.ts#!scannedFiles.ok": {
       "form": "guard",
@@ -6264,137 +5008,29 @@
       "form": "ternary",
       "line": 289
     },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!baseResult.ok": {
-      "form": "guard",
-      "line": 78
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!dirCheck.ok": {
-      "form": "guard",
-      "line": 145
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!directoryPathResult.ok": {
-      "form": "guard",
-      "line": 142
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!rawEntriesResult.ok": {
-      "form": "guard",
-      "line": 151
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!validated.ok": {
-      "form": "guard",
-      "line": 155
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!dirResult.ok": {
-      "form": "guard",
-      "line": 366
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!exported.ok": {
-      "form": "guard",
-      "line": 336
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!archiveCheck.ok": {
-      "form": "guard",
-      "line": 364
-    },
     "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#base != null": {
       "form": "ternary",
       "line": 350
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#!imported.ok": {
-      "form": "ternary",
-      "line": 368
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 293
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!entries.ok": {
-      "form": "guard",
-      "line": 135
     },
     "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#relativeTo == null || relativeTo === normalized": {
       "form": "guard",
       "line": 147
     },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!base.ok": {
-      "form": "guard",
-      "line": 151
-    },
     "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#normalized === \"/\"": {
       "form": "guard",
       "line": 295
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!nameCheck.ok": {
-      "form": "guard",
-      "line": 246
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!parent.ok": {
-      "form": "guard",
-      "line": 188
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!inserted.ok": {
-      "form": "ternary",
-      "line": 202
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!parentCheck.ok": {
-      "form": "ternary",
-      "line": 248
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!current.ok": {
-      "form": "guard",
-      "line": 257
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!computed.ok": {
-      "form": "guard",
-      "line": 259
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!result.ok": {
-      "form": "ternary",
-      "line": 263
     },
     "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#cwd != null && cwd !== \"/\" && entryPath !== cwd && !entryPath.startsWith(`${cwd}/`)": {
       "form": "ternary",
       "line": 272
     },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!rows.ok": {
-      "form": "guard",
-      "line": 283
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!matches.ok": {
-      "form": "ternary",
-      "line": 286
-    },
-    "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#!deleted.ok": {
-      "form": "ternary",
-      "line": 303
-    },
-    "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 65
-    },
-    "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#!found.ok": {
-      "form": "guard",
-      "line": 68
-    },
     "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#existing?.entryKind === \"directory\"": {
       "form": "guard",
       "line": 70
     },
-    "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#!parentCheck.ok": {
-      "form": "guard",
-      "line": 83
-    },
-    "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#!inserted.ok": {
-      "form": "guard",
-      "line": 86
-    },
     "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#p.skipSameContentShortcircuit !== true && existing.content === p.content": {
       "form": "guard",
       "line": 93
-    },
-    "packages/core/src/internal/domain/manager/vfs/write-with-revision.manager.ts#!updated.ok": {
-      "form": "guard",
-      "line": 99
     },
     "packages/core/src/internal/domain/manager/workplace/assemble-workplace-display.manager.ts#!AgentPromptLayout.hasWorkplace(deps.layout)": {
       "form": "guard",
@@ -6416,14 +5052,6 @@
       "form": "guard",
       "line": 186
     },
-    "packages/core/src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.ts#!view.ok": {
-      "form": "guard",
-      "line": 36
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace-rule-engine.manager.ts#!walked.ok": {
-      "form": "ternary",
-      "line": 116
-    },
     "packages/core/src/internal/domain/manager/workplace/workplace-rule-engine.manager.ts#dirPath === rootPath": {
       "form": "guard",
       "line": 121
@@ -6432,93 +5060,21 @@
       "form": "ternary",
       "line": 125
     },
-    "packages/core/src/internal/domain/manager/workplace/workplace-rule-engine.manager.ts#!children.ok": {
-      "form": "guard",
-      "line": 150
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace-rule-ops.manager.ts#!saved.ok": {
-      "form": "ternary",
-      "line": 91
-    },
     "packages/core/src/internal/domain/manager/workplace/workplace-rule-ops.manager.ts#!nextEnabled && p.dirPath === p.rootPath": {
       "form": "guard",
       "line": 98
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace-rule-ops.manager.ts#!ruled.ok": {
-      "form": "ternary",
-      "line": 102
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace-rule-ops.manager.ts#!renamed.ok": {
-      "form": "guard",
-      "line": 133
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 224
     },
     "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#input.ruleEnabled === false && dirPath === rootPath": {
       "form": "guard",
       "line": 125
     },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!existingRule.ok": {
-      "form": "guard",
-      "line": 129
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!upserted.ok": {
-      "form": "ternary",
-      "line": 164
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!rule.ok": {
-      "form": "ternary",
-      "line": 151
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!deleted.ok": {
-      "form": "ternary",
-      "line": 172
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!oldResolved.ok": {
-      "form": "guard",
-      "line": 178
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!newResolved.ok": {
-      "form": "guard",
-      "line": 180
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!renamed.ok": {
-      "form": "ternary",
-      "line": 182
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!value.ok": {
-      "form": "guard",
-      "line": 317
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!workplaceDisplay.ok": {
-      "form": "ternary",
-      "line": 205
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!live.ok": {
-      "form": "ternary",
-      "line": 279
-    },
     "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!Path.hasPrefix(normalized, rootPath)": {
       "form": "guard",
       "line": 227
     },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!allDirs.ok": {
-      "form": "guard",
-      "line": 382
-    },
     "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#smartRules != null && !smartRules.ok": {
       "form": "guard",
       "line": 396
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!evaluated.ok": {
-      "form": "guard",
-      "line": 408
-    },
-    "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts#!filetree.ok": {
-      "form": "ternary",
-      "line": 419
     },
     "packages/core/src/internal/domain/model/agent/agent-definition-preprocess.ts#raw == null || typeof raw !== \"object\" || Array.isArray(raw)": {
       "form": "guard",
@@ -6584,10 +5140,6 @@
       "form": "guard",
       "line": 92
     },
-    "packages/core/src/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.ts#!flagsValid.ok": {
-      "form": "guard",
-      "line": 73
-    },
     "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts#!listed.ok": {
       "form": "guard",
       "line": 46
@@ -6608,14 +5160,6 @@
       "form": "ternary",
       "line": 346
     },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts#rows.length === 0": {
-      "form": "ternary",
-      "line": 57
-    },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts#rows.length === 0": {
-      "form": "ternary",
-      "line": 133
-    },
     "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts#!validated.ok": {
       "form": "guard",
       "line": 78
@@ -6627,14 +5171,6 @@
     "packages/core/src/internal/domain/repo/kkv/impl/sqlite-kkv.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 29
-    },
-    "packages/core/src/internal/domain/repo/mcp/impl/mcp-config-store.repository.ts#!raw.ok": {
-      "form": "ternary",
-      "line": 45
-    },
-    "packages/core/src/internal/domain/repo/mcp/impl/mcp-config-store.repository.ts#!current.ok": {
-      "form": "guard",
-      "line": 130
     },
     "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#messageIds.length === 0": {
       "form": "guard",
@@ -6652,14 +5188,6 @@
       "form": "guard",
       "line": 115
     },
-    "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts#!sessionId.ok": {
-      "form": "guard",
-      "line": 117
-    },
-    "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts#!cache.ok": {
-      "form": "guard",
-      "line": 47
-    },
     "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts#!deleted.ok && !AppErrorOps.is(deleted.error, \"KKV_NOT_FOUND\")": {
       "form": "ternary",
       "line": 66
@@ -6675,10 +5203,6 @@
     "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts#tableColumns.has(column)": {
       "form": "guard",
       "line": 127
-    },
-    "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts#!settings.ok": {
-      "form": "guard",
-      "line": 24
     },
     "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts#rows.length === 0": {
       "form": "ternary",
@@ -6722,7 +5246,7 @@
     },
     "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts#sessionIds.length === 0": {
       "form": "guard",
-      "line": 83
+      "line": 87
     },
     "packages/core/src/internal/domain/repo/sksp/impl/sqlite-sksp-secrets.repository.ts#tableColumns.has(column)": {
       "form": "guard",
@@ -6752,29 +5276,13 @@
       "form": "guard",
       "line": 73
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#!compressed.ok": {
-      "form": "guard",
-      "line": 82
-    },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#!plainUtf8.ok": {
-      "form": "guard",
-      "line": 84
-    },
     "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#hashes.length === 0": {
       "form": "guard",
       "line": 145
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 416
-    },
     "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 171
-    },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#!resolvedContent.ok": {
-      "form": "guard",
-      "line": 103
     },
     "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#row.entry_kind === \"directory\"": {
       "form": "guard",
@@ -6804,29 +5312,13 @@
       "form": "guard",
       "line": 453
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#!deleted.ok": {
-      "form": "ternary",
-      "line": 333
-    },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#!oldResolved.ok": {
-      "form": "guard",
-      "line": 525
-    },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#!newResolved.ok": {
-      "form": "guard",
-      "line": 527
-    },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 114
-    },
     "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 79
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#!resolvedContent.ok": {
-      "form": "ternary",
-      "line": 85
+    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#!resolved.ok": {
+      "form": "guard",
+      "line": 114
     },
     "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#pairs.length === 0": {
       "form": "guard",
@@ -6839,14 +5331,6 @@
     "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 118
-    },
-    "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts#!cleared.ok": {
-      "form": "guard",
-      "line": 127
-    },
-    "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts#!dirUpsert.ok": {
-      "form": "ternary",
-      "line": 135
     },
     "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts#active != null": {
       "form": "guard",
@@ -6864,10 +5348,6 @@
       "form": "guard",
       "line": 346
     },
-    "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts#!finalPut.ok": {
-      "form": "guard",
-      "line": 379
-    },
     "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts#this.deviceId.trim().length === 0": {
       "form": "ternary",
       "line": 452
@@ -6875,10 +5355,6 @@
     "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts#!head.exists": {
       "form": "guard",
       "line": 461
-    },
-    "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts#!validated.ok": {
-      "form": "ternary",
-      "line": 474
     },
     "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts#AppErrorOps.is(put.error, \"CLOUD_SYNC_LOCK_CONTENTION\")": {
       "form": "ternary",
@@ -6923,34 +5399,6 @@
     "packages/core/src/internal/infra/sql-template/expression.ts#RESERVED_WORDS.has(lower)": {
       "form": "guard",
       "line": 87
-    },
-    "packages/core/src/internal/infra/sql-template/index.ts#!ast.ok": {
-      "form": "guard",
-      "line": 58
-    },
-    "packages/core/src/internal/infra/sql-template/index.ts#!evaluated.ok": {
-      "form": "ternary",
-      "line": 62
-    },
-    "packages/core/src/internal/infra/sql-template/parser.ts#!close.ok": {
-      "form": "guard",
-      "line": 106
-    },
-    "packages/core/src/internal/infra/sql-template/parser.ts#!test.ok": {
-      "form": "guard",
-      "line": 146
-    },
-    "packages/core/src/internal/infra/sql-template/parser.ts#!children.ok": {
-      "form": "guard",
-      "line": 184
-    },
-    "packages/core/src/internal/infra/sql-template/parser.ts#!collection.ok": {
-      "form": "guard",
-      "line": 160
-    },
-    "packages/core/src/internal/infra/sql-template/parser.ts#!item.ok": {
-      "form": "guard",
-      "line": 162
     },
     "packages/core/src/internal/infra/sql-template/parser.ts#!template.startsWith(\"<\", tagStart)": {
       "form": "guard",
@@ -7212,21 +5660,37 @@
       "form": "guard",
       "line": 765
     },
-    "tools/nm-style/src/rules/branch-weight.ts#node.elseStatement != null": {
+    "tools/nm-style/src/rules/branch-weight.ts#!ts.isPrefixUnaryExpression(condition) || condition.operator !== ts.SyntaxKind.ExclamationToken": {
       "form": "guard",
-      "line": 114
+      "line": 123
+    },
+    "tools/nm-style/src/rules/branch-weight.ts#!ts.isPropertyAccessExpression(checked) || checked.name.text !== \"ok\"": {
+      "form": "guard",
+      "line": 125
+    },
+    "tools/nm-style/src/rules/branch-weight.ts#body.length !== 1 || !ts.isReturnStatement(body[0]) || body[0].expression == null": {
+      "form": "guard",
+      "line": 127
+    },
+    "tools/nm-style/src/rules/branch-weight.ts#ts.isCallExpression(returned)": {
+      "form": "ternary",
+      "line": 130
+    },
+    "tools/nm-style/src/rules/branch-weight.ts#node.elseStatement != null || isErrorPassThrough(node)": {
+      "form": "guard",
+      "line": 138
     },
     "tools/nm-style/src/rules/branch-weight.ts#!isTerminal(last)": {
       "form": "guard",
-      "line": 121
+      "line": 145
     },
     "tools/nm-style/src/rules/branch-weight.ts#shortReturnPair": {
       "form": "ternary",
-      "line": 133
+      "line": 157
     },
     "tools/nm-style/src/rules/branch-weight.ts#a.file !== b.file": {
       "form": "ternary",
-      "line": 138
+      "line": 162
     },
     "tools/nm-style/src/rules/clusters.ts#!/^[a-z]/.test(name)": {
       "form": "guard",

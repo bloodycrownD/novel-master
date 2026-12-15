@@ -68,6 +68,11 @@ export class SqliteSessionRunStateRepository implements SessionRunStatePort {
         return result.changes > 0;
     }
 
+    async deleteBySessionIds(sessionIds: readonly string[]): Promise<boolean> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, SessionRunStateSql.deleteBySessionIds, { sessionIds });
+        return result.changes > 0;
+    }
+
     async deleteByProjectIds(projectIds: readonly string[]): Promise<boolean> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, SessionRunStateSql.deleteByProjectIds, { projectIds });
         return result.changes > 0;
@@ -78,12 +83,11 @@ export class SqliteSessionRunStateRepository implements SessionRunStatePort {
         return Number(rows[0]?.cnt ?? 0);
     }
 
-    /** nm-style: keep-public — SessionRunStatePort 端口方法（session-run-state.port.ts:37）；session.manager 单点经端口调用，内联会把 SQL 搬进调用层。 */
-    async countActiveBySessionIds(sessionIds: readonly string[]): Promise<number> {
+    async listActiveBySessionIds(sessionIds: readonly string[]): Promise<string[]> {
         if (sessionIds.length === 0) {
-            return 0;
+            return [];
         }
-        const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, SessionRunStateSql.countActiveBySessionIds, { sessionIds });
-        return Number(rows[0]?.cnt ?? 0);
+        const rows = await TdbcTemplate.query<{ session_id: string }>(this.conn, this.parser, SessionRunStateSql.listActiveBySessionIds, { sessionIds });
+        return rows.map((row) => String(row.session_id));
     }
 }

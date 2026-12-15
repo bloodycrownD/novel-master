@@ -157,14 +157,11 @@ export const Sessions = {
     },
 
 /**
- * 写会话级智能体绑定。
+ * 写会话级智能体绑定，整体覆盖：带上传入的 agentId 和会话当前的 modelId。
  *
  * `agentId: null` 表示将该会话的 agentId 同步为 workspace 当前 agent（作为该会话
  * 的新默认值）；会话始终持有 agentId，这不是解绑/回退，而是「同步到当前默认」。
  * 具体 id 直接写入。返回最新 config，UI 拿到后可直接刷新本地状态（无需重新 GET）。
- *
- * core 的 `updateSessionAgentConfig` 为 partial overlay：只传 `{ agentId }` 时
- * modelId 会被保留，因此切 agent 不会清掉会话上已有的 modelId 覆盖。
  */
     setAgentBinding(req: SessionSetAgentBindingRequest): Promise<IpcResult<SessionAgentConfigDto>> {
         return IpcResults.from(async () => {
@@ -172,6 +169,8 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
+            const session = await rt.sessions.get(req.sessionId);
+            if (!session.ok) return Result.err(session.error);
             // null 表示同步到 workspace 当前 agent（state 优先，缺失回落 registry 首项）。
             // 会话始终持有 agentId，不存在「解绑」语义。
             let agentId = req.agentId;
@@ -183,20 +182,16 @@ export const Sessions = {
                     return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，且 registry 为空" }));
                 }
             }
-            // partial overlay：只传 agentId，core 会保留 modelId（切 agent 不清模型覆盖）。
-            return rt.sessions.updateSessionAgentConfig(req.sessionId, { agentId });
+            // 只换 agent，会话当前的 modelId 原样带着。
+            return rt.sessions.setSessionAgentConfig(req.sessionId, { agentId, modelId: session.value.agentConfig?.modelId });
         });
     },
 
 /**
- * 写会话级模型覆盖。
+ * 写会话级模型覆盖，整体覆盖：带上传入的 modelId 和会话当前的 agentId。
  *
  * `modelId: null` 清除覆盖；agentId 保持现状不动。返回最新 config，UI 拿到后
  * 可直接刷新本地状态（无需重新 GET）。
- *
- * core 的 `updateSessionAgentConfig` 为 partial overlay：只传 `{ modelId }` 时
- * agentId 会被保留，`modelId: null` 表示显式清除。因此这里不再需要先读当前
- * config 再回写（去 read-modify-write），直接把 modelId 透传给 core 即可。
  */
     setModelOverride(req: SessionSetModelOverrideRequest): Promise<IpcResult<SessionAgentConfigDto>> {
         return IpcResults.from(async () => {
@@ -204,8 +199,10 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // partial overlay：core 接受 modelId: null 表示清除，agentId 自动保留。
-            return rt.sessions.updateSessionAgentConfig(req.sessionId, { modelId: req.modelId });
+            const session = await rt.sessions.get(req.sessionId);
+            if (!session.ok) return Result.err(session.error);
+            // modelId 为 null 是清除会话级覆盖；agentConfig 为 null 只会出现在没跑过迁移的旧库上，写入时会被校验拦下。
+            return rt.sessions.setSessionAgentConfig(req.sessionId, { agentId: session.value.agentConfig?.agentId ?? "", modelId: req.modelId ?? undefined });
         });
     },
 } as const;

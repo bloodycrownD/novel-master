@@ -1,6 +1,6 @@
 /**
  * 事件域契约出口（`@novel-master/core/model/events`）：agent run / 流式 /
- * step 提交 / 子会话创建 / 项目删除的域常量与 payload 类型（layer-exports-plan
+ * step 提交 / 子会话创建 / 项目与会话增删的域常量与 payload 类型（layer-exports-plan
  * §3.2 events 行）。事件总线机制件（SimpleEventBus / EventSubscription）走
  * `@novel-master/core/common`。
  *
@@ -17,7 +17,13 @@ export {
     EVENT_AGENT_STREAM_USAGE,
     EVENT_AGENT_STEP_COMMITTED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
-    EVENT_PROJECT_DELETED,
+    EVENT_PROJECT_CREATE,
+    EVENT_PROJECT_COPY,
+    EVENT_PROJECT_DELETE,
+    EVENT_SESSION_CREATE,
+    EVENT_SESSION_COPY,
+    EVENT_SESSION_DELETE,
+    EVENT_SESSION_RENAME,
 } from "./event-types.js";
 export type {
     AgentRunStartedPayload,
@@ -30,6 +36,13 @@ export type {
     AgentStepCommittedPayload,
     AgentStepCommittedPhase,
     SubagentChildSessionCreatedPayload,
-    ProjectDeletedPayload,
+    ProjectCreatePayload,
+    ProjectCopyPayload,
+    ProjectDeletePayload,
+    SessionRef,
+    SessionCreatePayload,
+    SessionCopyPayload,
+    SessionDeletePayload,
+    SessionRenamePayload,
 } from "./event-types.js";
 export type { EventPayloadMap } from "./event-payload-map.js";

@@ -229,10 +229,10 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const session = unwrap(await ctx.sessions.create(project.id, "null-column"));
 
         // 直接把列改回 NULL 模拟未迁移的老数据
-        const { SqliteSessionRepository } = await import(
-            "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js"
+        const { SessionRepository } = await import(
+            "../../../src/internal/domain/repo/session/impl/session.repository.js"
         );
-        const repo = new SqliteSessionRepository(ctx.conn);
+        const repo = new SessionRepository(ctx.conn);
         await repo.setSessionAgentConfig(session.id, null, Date.now());
 
         // 列 NULL 视为已知失败走 Result.err（七期：`CHAT_INVALID_ARGUMENT` 迁返回值通道）。

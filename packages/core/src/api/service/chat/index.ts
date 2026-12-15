@@ -22,7 +22,6 @@
  * @module api/service/chat
  */
 
-export type { SessionService } from "./port/session.port.js";
 export type { MessageService } from "./port/message.port.js";
 // run 时段 runtime 读口（§5.2 切片门面）：sessions/messages 行的交付面类型，
 // 由登记表 sessions / messages 行交付的门面服务实例承担。

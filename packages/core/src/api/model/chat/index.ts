@@ -9,10 +9,9 @@
  * @module api/model/chat
  */
 
-export type { ChatSession } from "./session.js";
 export type { ChatMessageData, MessageAttachment, MessageContent } from "./message.js";
 export type { AnnotateDraft, SendAnnotateDraft } from "./annotate-draft.schema.js";
-export type { SessionAgentConfig, SessionAgentConfigPatch } from "./session-agent-config.js";
+export type { SessionAgentConfig } from "./session-agent-config.js";
 export { ComposerDraftSchema } from "./composer-draft.schema.js";
 export type {
     /** Composer 草稿中的确认胶囊区间（`[start, end)`，UTF-16 码元偏移）。 */

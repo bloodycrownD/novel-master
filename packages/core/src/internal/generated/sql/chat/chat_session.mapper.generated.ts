@@ -6,27 +6,27 @@
  */
 
 export const ChatSessionSql = {
-    listByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    listByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE project_id = #{projectId} AND parent_session_id IS NULL AND deleted_at_ms IS NULL
     ORDER BY created_at_ms
 `,
-    listByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    listByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE parent_session_id = #{parentSessionId} AND deleted_at_ms IS NULL
     ORDER BY created_at_ms
 `,
-    listAllByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    listAllByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
     ORDER BY created_at_ms
 `,
-    listAllByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    listAllByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE parent_session_id = #{parentSessionId}
     ORDER BY created_at_ms
 `,
-    listDeleted: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    listDeleted: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE deleted_at_ms IS NOT NULL
     ORDER BY created_at_ms
@@ -40,13 +40,17 @@ export const ChatSessionSql = {
     FROM chat_session
     WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
+    findAliveById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
+    FROM chat_session
+    WHERE id = #{id} AND deleted_at_ms IS NULL
+`,
     isDeleted: `SELECT 1 AS deleted FROM chat_session WHERE id = #{id} AND deleted_at_ms IS NOT NULL
 `,
     markDeleted: `UPDATE chat_session
     SET deleted_at_ms = #{deletedAtMs}
     WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
-    listByCopyStatus: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    listByCopyStatus: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE copy_status = #{status}
     ORDER BY created_at_ms
@@ -69,10 +73,10 @@ export const ChatSessionSql = {
 `,
     touchUpdatedAt: `UPDATE chat_session SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
 `,
-    insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq)
+    insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
-    findById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    findById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
     WHERE id = #{id}
 `,
@@ -88,7 +92,7 @@ export const ChatSessionSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const ChatSessionSqlFragments = {
-    selectColumns: `id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq
+    selectColumns: `id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
 `,
 } as const;
 
@@ -101,6 +105,7 @@ export const ChatSessionSqlParams = {
     listDeleted: [],
     listAlive: [],
     countAlive: ["id"],
+    findAliveById: ["id"],
     isDeleted: ["id"],
     markDeleted: ["deletedAtMs", "id"],
     listByCopyStatus: ["status"],

@@ -6,7 +6,7 @@ import React, {useCallback} from 'react';
 import {FlatList, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import type {ChatSession} from '@novel-master/core/model/chat';
+import type { Session } from '@novel-master/core/model/session';
 import {coreT} from '@/lib/utils/i18n/core';
 import {sessionListPanelStyles} from '@/styles/components/chat/session-list-panel.styles';
 import type {SessionBadge} from '@/lib/model/chat/session-row';
@@ -15,7 +15,7 @@ import {SessionRow} from '@/components/chat/SessionRow';
 type Props = {
     /** false 时整面板隐藏（保留列表状态，面板切换不丢滚动与选择）。 */
     visible: boolean;
-    sessions: ChatSession[];
+    sessions: Session[];
     currentSessionId: string | undefined;
     activeIds: ReadonlySet<string>;
     interruptedIds: ReadonlySet<string>;
@@ -28,7 +28,7 @@ type Props = {
     menuSessionId: string | undefined;
     onOpenMenu: (sessionId: string) => void;
     onMenuDismiss: () => void;
-    onOpenConversation: (session: ChatSession) => void;
+    onOpenConversation: (session: Session) => void;
     onRenameRequest: (sessionId: string) => void;
     onCopySession: (sessionId: string) => void;
     onDeleteRequest: (sessionId: string) => void;
@@ -58,7 +58,7 @@ export const SessionListPanel = React.memo(function Panel({
     const insets = useSafeAreaInsets();
 
     const renderItem = useCallback(
-        ({item}: {item: ChatSession}) => {
+        ({item}: {item: Session}) => {
             const isCurrent = item.id === currentSessionId;
             // 徽标判据（GWT-7 回归口径）：「生成中」只看运行管理器的活跃集合，
             // 不看 isCurrent——挂在 isCurrent 上会把「当前会话」误读成运行态，

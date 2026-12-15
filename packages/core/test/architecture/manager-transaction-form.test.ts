@@ -39,7 +39,7 @@ const TX_PARAM_DEBT: readonly string[] = [
     "internal/domain/manager/chat/session-copy-machine.manager.ts#placeholderCopyingVia",
     "internal/domain/manager/chat/session-copy-machine.manager.ts#purgeSessionData",
     "internal/domain/manager/chat/session-copy-machine.manager.ts#sourceAliveVia",
-    "internal/domain/manager/chat/session.manager.ts#collectSubtreeIdsInTransaction",
+    "internal/domain/manager/session/session.manager.ts#collectSubtreeIdsInTransaction",
     "internal/domain/manager/maintenance/purge-deleted.manager.ts#clear",
     "internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts#writeGap",
     "internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#backfillIfNeededInTransaction",

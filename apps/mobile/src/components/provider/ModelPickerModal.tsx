@@ -65,7 +65,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error), {kind: 'error'});
                         return;
                     }
-                    const updated = await Container.get('providers').sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
+                    const updated = await Container.get('providers').sessions.setSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;

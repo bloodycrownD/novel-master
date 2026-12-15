@@ -78,7 +78,10 @@ export class AgentsServiceImpl implements AgentsService {
         },
         // 与 selectWorkspace 不同：只替换单个会话的 agentId，不动 workspace 全局指针。
         selectSession: async (sessionId, agentId) => {
-            await this.sessions.updateSessionAgentConfig(sessionId, {agentId});
+            const current = await this.sessions.getSessionAgentConfig(sessionId);
+            if (current.ok) {
+                await this.sessions.setSessionAgentConfig(sessionId, {agentId, modelId: current.value.modelId});
+            }
         },
         // 空指针回退首行（会话/工作区无选中时默认第一条）；行为与原工厂形态逐字一致。
         isRowSelected: (agentId, index, currentId) => agentId === currentId || (!currentId && index === 0),

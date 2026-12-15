@@ -10,7 +10,7 @@
 
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
@@ -39,7 +39,7 @@ interface SubagentMessagesSlice {
 
 /** task 工具消费的会话读窄切片（SessionService.get）。 */
 interface SubagentSessionsSlice {
-    get(id: string): Promise<Result<ChatSession, AppError>>;
+    get(id: string): Promise<Result<Session, AppError>>;
 }
 
 /** skill 工具消费的服务窄切片（SkillService 两读口）。 */
