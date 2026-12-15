@@ -4,12 +4,14 @@
  * @module bootstrap/schema-align/schema-column-alignments
  */
 
+import { LogFactory } from "@/api/common/log/logger.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 
 const parser = new SqlTemplateParser();
+const log = LogFactory.create("bootstrap.schema-align");
 
 /** 老库升版补列后的幂等建索引（与 novel-master-bootstrap.ts 的启动通道同文：共享常量会造
  * 装配循环 import，各留一份；DDL 通道豁免 mapper 的既有形态，migration-ddl.ts 同款）。 */
@@ -103,6 +105,19 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         table: "chat_message",
         column: "duration_ms",
         addColumnSql: "ALTER TABLE chat_message ADD COLUMN duration_ms INTEGER NULL",
+    },
+    // vfs_entry.rule_json：工作区规则并进条目行。老库补列后把两张旧规则表回填进来（旧表先留着，
+    // 规则管理器改完读新列之后再删）；只回填条目存在且种类相符的行，孤儿规则丢弃并计数记日志。
+    {
+        table: "vfs_entry",
+        column: "rule_json",
+        addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN rule_json TEXT NULL",
+        afterAdd: async (tx) => {
+            await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.alignVfsEntryRuleJsonFromDirRule, {});
+            await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.alignVfsEntryRuleJsonFromFileRule, {});
+            const count = async (sql: string) => Number((await TdbcTemplate.query<{ cnt: number }>(tx, parser, sql, {}))[0]?.cnt ?? 0);
+            log.warn(`vfs_entry.rule_json 回填：旧目录规则 ${await count(BootstrapProbeSql.countDirRuleRows)} 条、旧文件规则 ${await count(BootstrapProbeSql.countFileRuleRows)} 条，条目行上写入 ${await count(BootstrapProbeSql.countVfsEntryRuleJsonRows)} 条`);
+        },
     },
     {
         table: "chat_project",

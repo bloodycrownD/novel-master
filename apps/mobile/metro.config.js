@@ -25,8 +25,8 @@ const coreDistSmokeFiles = [
   'internal/domain/component/tokenizer/resolve-context-window.js',
   'internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js',
   'api/common/tokenizer/count-openai-style-message.js',
-  'internal/domain/repo/tokenizer/prompt-whole-cache.js',
-  'internal/domain/repo/tokenizer/token-chunk-cache.js',
+  'internal/domain/manager/tokenizer/prompt-whole-cache.manager.js',
+  'internal/domain/manager/tokenizer/token-chunk-cache.manager.js',
   // driver-system A.3：EncodingRegistry 出驱动出口、进 api/common/tokenizer（原
   // internal/infra/tokenizer/encoding-registry.js 随之消失）。
   'api/common/tokenizer/encoding-registry.js',

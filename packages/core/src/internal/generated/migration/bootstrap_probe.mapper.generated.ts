@@ -20,6 +20,28 @@ export const BootstrapProbeSql = {
 `,
     alignVfsEntryHeadVersion: `UPDATE vfs_entry SET head_version = version
 `,
+    alignVfsEntryRuleJsonFromDirRule: `UPDATE vfs_entry SET rule_json = (
+      SELECT json_object(
+        'enabled', json(CASE WHEN d.rule_enabled = 1 THEN 'true' ELSE 'false' END),
+        'sort', json_object('field', d.sort_field, 'order', d.sort_order),
+        'take', json_object('head', d.head_count, 'tail', d.tail_count),
+        'fill', d.fill_policy)
+      FROM workplace_dir_rule d WHERE d.dir_path = vfs_entry.path)
+    WHERE vfs_entry.rule_json IS NULL AND vfs_entry.entry_kind = 'directory'
+      AND EXISTS (SELECT 1 FROM workplace_dir_rule d WHERE d.dir_path = vfs_entry.path)
+`,
+    alignVfsEntryRuleJsonFromFileRule: `UPDATE vfs_entry SET rule_json = (
+      SELECT json_object('inclusion', f.inclusion_mode)
+      FROM workplace_file_rule f WHERE f.path = vfs_entry.path)
+    WHERE vfs_entry.rule_json IS NULL AND vfs_entry.entry_kind = 'file'
+      AND EXISTS (SELECT 1 FROM workplace_file_rule f WHERE f.path = vfs_entry.path)
+`,
+    countDirRuleRows: `SELECT COUNT(*) AS cnt FROM workplace_dir_rule
+`,
+    countFileRuleRows: `SELECT COUNT(*) AS cnt FROM workplace_file_rule
+`,
+    countVfsEntryRuleJsonRows: `SELECT COUNT(*) AS cnt FROM vfs_entry WHERE rule_json IS NOT NULL
+`,
     probeVfsEntryColumns: `SELECT name FROM pragma_table_info('vfs_entry')
 `,
     probeSavedModelColumns: `SELECT name FROM pragma_table_info('llm_saved_model')
@@ -51,6 +73,11 @@ export const BootstrapProbeSqlParams = {
     probeTableCreateSql: ["tableName"],
     countChatProjectAgentConfigResidue: [],
     alignVfsEntryHeadVersion: [],
+    alignVfsEntryRuleJsonFromDirRule: [],
+    alignVfsEntryRuleJsonFromFileRule: [],
+    countDirRuleRows: [],
+    countFileRuleRows: [],
+    countVfsEntryRuleJsonRows: [],
     probeVfsEntryColumns: [],
     probeSavedModelColumns: [],
     probeVfsEntryPkColumns: [],

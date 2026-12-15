@@ -41,6 +41,38 @@
     UPDATE vfs_entry SET head_version = version
   </update>
 
+  <!-- schema-column-alignments 收尾对齐：vfs_entry.rule_json 补列后的一次性回填。两张旧规则表
+       （workplace_dir_rule / workplace_file_rule）按路径并进条目行；只回填「条目存在且种类相符」的行，
+       指向不存在路径或种类不符的旧规则（旧评估本就当幽灵规则滤掉）不回填，直接丢弃。幂等：只写 rule_json 为空的行。
+       旧表的 rule_enabled 是 0/1，这里转成 JSON 的 true/false。 -->
+  <update id="alignVfsEntryRuleJsonFromDirRule">
+    UPDATE vfs_entry SET rule_json = (
+      SELECT json_object(
+        'enabled', json(CASE WHEN d.rule_enabled = 1 THEN 'true' ELSE 'false' END),
+        'sort', json_object('field', d.sort_field, 'order', d.sort_order),
+        'take', json_object('head', d.head_count, 'tail', d.tail_count),
+        'fill', d.fill_policy)
+      FROM workplace_dir_rule d WHERE d.dir_path = vfs_entry.path)
+    WHERE vfs_entry.rule_json IS NULL AND vfs_entry.entry_kind = 'directory'
+      AND EXISTS (SELECT 1 FROM workplace_dir_rule d WHERE d.dir_path = vfs_entry.path)
+  </update>
+  <update id="alignVfsEntryRuleJsonFromFileRule">
+    UPDATE vfs_entry SET rule_json = (
+      SELECT json_object('inclusion', f.inclusion_mode)
+      FROM workplace_file_rule f WHERE f.path = vfs_entry.path)
+    WHERE vfs_entry.rule_json IS NULL AND vfs_entry.entry_kind = 'file'
+      AND EXISTS (SELECT 1 FROM workplace_file_rule f WHERE f.path = vfs_entry.path)
+  </update>
+  <select id="countDirRuleRows">
+    SELECT COUNT(*) AS cnt FROM workplace_dir_rule
+  </select>
+  <select id="countFileRuleRows">
+    SELECT COUNT(*) AS cnt FROM workplace_file_rule
+  </select>
+  <select id="countVfsEntryRuleJsonRows">
+    SELECT COUNT(*) AS cnt FROM vfs_entry WHERE rule_json IS NOT NULL
+  </select>
+
   <!-- pragma_table_info 列探测：表值函数参数不可绑定，但表名字面量语句可进 mapper（表名写在语句文本里，与 FROM kkv_entry 同理） -->
   <select id="probeVfsEntryColumns">
     SELECT name FROM pragma_table_info('vfs_entry')

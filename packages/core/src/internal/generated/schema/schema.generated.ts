@@ -348,7 +348,8 @@ export const VFS_SCHEMA_STATEMENTS: readonly string[] = [
   entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file','directory')),
   content_hash TEXT,                            -- 目录行恒为 NULL；文件行在当前版本为删除墓碑时为 NULL（已删状态），其余恒非 NULL
   head_version INTEGER NOT NULL DEFAULT 0,      -- 当前版本号（全局版本）；0 表示该文件行尚无任何版本
-  mtime_ms INTEGER NOT NULL
+  mtime_ms INTEGER NOT NULL,
+  rule_json TEXT NULL                           -- 工作区规则（目录：启用/排序/取头取尾/填充方式；文件：纳入方式）。是条目上的附加信息：文件树管理器只原样存取，内容归规则管理器解释。NULL = 没设过，按默认行为走；默认值不落库
 )
 `,
 ] as const;

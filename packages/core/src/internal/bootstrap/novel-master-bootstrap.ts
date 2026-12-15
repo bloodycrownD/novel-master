@@ -82,7 +82,7 @@ const log = LogFactory.create("bootstrap");
  *   workplace_dir_rule.sort_field 扩枚举）。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 25;
+export const SCHEMA_BOOT_VERSION = 26;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
