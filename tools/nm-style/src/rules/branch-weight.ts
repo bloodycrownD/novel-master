@@ -114,9 +114,9 @@ function isDispatchArm(statement: ts.Statement): boolean {
 }
 
 /**
- * 只是「上一步没成功，把错原样交还」的判断：`if (!x.ok) { return Result.err(x.error); }`（或 `return x;`、
- * 不带花括号的同款）。负责人 2026-12-15 定：这种可以提前返回——失败分支没有自己的逻辑，挡在开头
- * 不打扰主线；两边都短的也不必改三元。
+ * 只是「上一步没成功，把错原样交还」的判断：`if (!x.ok) { return Result.err(x.error); }`、
+ * 事务回调里的 `return new Failed(x.error)`（或 `return x;`、不带花括号的同款）。负责人 2026-12-15 定：
+ * 这种可以提前返回——失败分支没有自己的逻辑，挡在开头不打扰主线；两边都短的也不必改三元。
  */
 function isErrorPassThrough(node: ts.IfStatement): boolean {
     const condition = node.expression;
@@ -127,8 +127,11 @@ function isErrorPassThrough(node: ts.IfStatement): boolean {
     if (body.length !== 1 || !ts.isReturnStatement(body[0]) || body[0].expression == null) return false;
     const returned: ts.Expression = body[0].expression;
     const failed = checked.expression.getText();
-    if (ts.isCallExpression(returned)) {
-        return returned.arguments.length === 1 && ts.isPropertyAccessExpression(returned.expression) && returned.expression.name.text === "err" && returned.arguments[0].getText() === `${failed}.error`;
+    const sameError = (wrapped: ts.Expression) => ts.isPropertyAccessExpression(wrapped) && wrapped.name.text === "error" && wrapped.expression.getText() === failed;
+    if (ts.isCallExpression(returned) || ts.isNewExpression(returned)) {
+        const callee = returned.expression;
+        const isFailure = (ts.isPropertyAccessExpression(callee) && callee.name.text === "err") || (ts.isIdentifier(callee) && callee.text === "Failed");
+        return isFailure && returned.arguments?.length === 1 && sameError(returned.arguments[0]);
     }
     return returned.getText() === failed;
 }

@@ -94,6 +94,11 @@ test("T-BW12 只是原样交还上一步错误的判断可以提前返回：guar
     assert.equal(scan(bare).length, 0);
     const sameValue = passThrough.replace("return Result.err(found.error);", "return found;");
     assert.equal(scan(sameValue).length, 0);
+    // 事务回调里的同款：分支用 new Failed(x.error)
+    const outcomeForm = passThrough.replace("return Result.err(found.error);", "return new Failed(found.error);");
+    assert.equal(scan(outcomeForm).length, 0);
+    const outcomeOwnError = passThrough.replace("return Result.err(found.error);", 'return new Failed(new AppError("MISSING"));');
+    assert.equal(scan(outcomeOwnError)[0]?.form, "guard");
     const bothShort = "function get(id: string) {\n    const row = load(id);\n    if (!row.ok) {\n        return row;\n    }\n    return Result.ok(row.value);\n}\n";
     assert.equal(scan(bothShort).length, 0);
     // 失败分支里造了新的错、或条件不是「没成功」：仍是普通分支，照收

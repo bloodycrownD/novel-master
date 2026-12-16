@@ -23,6 +23,7 @@ import { parseThrowBaseline, scanThrowAudit, throwBaselinePayload, throwGateComp
 import { iifeBaselinePayload, iifeGateCompare, parseIifeBaseline, scanIife } from "./rules/immediate-invoke.js";
 import { namespaceBaselinePayload, namespaceGateCompare, parseNamespaceBaseline, scanNamespace } from "./rules/namespace-decls.js";
 import { branchBaselinePayload, branchGateCompare, parseBranchBaseline, scanBranchWeight } from "./rules/branch-weight.js";
+import { parseTmpRuleBaseline, scanTmpRule, TMP_RULE_DESCRIPTIONS, tmpRuleBaselinePayload, tmpRuleGateCompare } from "./rules/tmp-rule.js";
 import { scanNestedClosures, type NestedClosure } from "./rules/nested-closures.js";
 import { buildSymbolIndex } from "./lib/symbols.js";
 
@@ -39,6 +40,7 @@ const USAGE_LINES = [
     "  namespace    [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # TS namespace 声明盘点（存量基线只降不升）",
     "  branch       [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 单分支 if 的长短放置盘点（长内容进 if、短的放外面、两边都短用三元；存量基线只降不升）",
     "  closures     [--include-tests] [--json]   # 函数内命名闭包盘点 + 捕获集分类（hoist/method/parametrize），盘点不阻断",
+    "  tmp-rule     [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # nm-tmp-rule 里落了脚本的几条（事件只在服务层发、服务类用方法、注释不讲来历、文件名与导出对得上、测试钩子不进参数、事实不当参数传；存量基线只降不升）",
     "  index        [--json]",
     "",
     "exit codes: 0=干净 1=有发现 2=用法错误 3=构建失败",
@@ -46,7 +48,7 @@ const USAGE_LINES = [
 
 const USAGE = USAGE_LINES.join("\n");
 
-const KNOWN_COMMANDS = new Set(["check", "gate", "list", "baseline", "index", "throw-audit", "closures", "iife", "namespace", "branch"]);
+const KNOWN_COMMANDS = new Set(["check", "gate", "list", "baseline", "index", "throw-audit", "closures", "iife", "namespace", "branch", "tmp-rule"]);
 
 const DUP_BASELINE_NOTE = "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。";
 const BARE_BASELINE_NOTE = "nm-style 裸导出基线。gate bare 判据：新增文件条目或既有文件新增函数名 → exit 1；减少是改善，不阻断。重建：nm-style baseline write bare --baseline <path>。";
@@ -54,6 +56,7 @@ const THROW_BASELINE_NOTE = "throw-audit 基线（p26 R3）。站点键 = 文件
 const IIFE_BASELINE_NOTE = "nm-style 立即执行函数（IIFE）基线。站点键 = 文件 + 调用原文空白归一（不含 void/await/一元外壳，行号会漂、文本才是稳定身份）。gate 拦「基线里没有的键」——新增 IIFE → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 IIFE 在语句上方加 nm-style: keep-iife 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style iife --write-baseline。";
 const NAMESPACE_BASELINE_NOTE = "nm-style TS namespace 声明基线。站点键 = 文件 + 限定名（祖先 namespace 名点连；关键词形态 namespace/export namespace 才算，declare 环境声明与遗留 module 形态不算，行号会漂、名字才是稳定身份）。gate 拦「基线里没有的键」——新增 namespace → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 namespace 在声明上方加 nm-style: keep-namespace 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style namespace --write-baseline。";
 const BRANCH_BASELINE_NOTE = "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。";
+const TMP_RULE_BASELINE_NOTE = "nm-style tmp-rule 基线：.agents/skills/nm-tmp-rule/SKILL.md 里落了脚本的几条。站点键 = 规则 + 文件 + 符号（注释那条用行号）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在声明上方加 nm-style: keep-tmp-rule 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style tmp-rule --write-baseline。";
 
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -80,6 +83,7 @@ function main(): number {
     if (command === "iife") return runIife(rest);
     if (command === "namespace") return runNamespace(rest);
     if (command === "branch") return runBranch(rest);
+    if (command === "tmp-rule") return runTmpRule(rest);
     if (command === "closures") return runClosures(rest);
     if (command === "index") return runIndex(rest);
     console.error(`nm-style: 命令「${command}」尚未实现`);
@@ -844,6 +848,96 @@ function runNamespace(argv: string[]): number {
     return 0;
 }
 
+
+/** tmp-rule 缺省基线路径（cwd=被扫仓库根）：scripts/tmp-rule-baseline.json。 */
+function tmpRuleBaselineDefault(): string {
+    return path.join("scripts", "tmp-rule-baseline.json");
+}
+
+/**
+ * `tmp-rule [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]`：nm-tmp-rule 里落了脚本的几条。
+ * 默认打全量盘点表（不阻断）；--gate 与 baseline 比对（基线里没有的键 → exit 1，键消失=清理改善不拦）；
+ * --write-baseline 落盘当前站点。
+ */
+function runTmpRule(argv: string[]): number {
+    const flags = parseFlags(argv);
+    const { value: baselineOpt, error } = optionValueOf(argv, "--baseline");
+    if (error != null) {
+        console.error(`nm-style: ${error}`);
+        return 2;
+    }
+    const baselinePath = path.resolve(process.cwd(), baselineOpt ?? tmpRuleBaselineDefault());
+    const write = argv.includes("--write-baseline");
+    const gate = argv.includes("--gate");
+    if (write && gate) {
+        console.error("nm-style: --write-baseline 与 --gate 不能同用（先落盘基线，再跑 gate）");
+        return 2;
+    }
+    const sites = scanTmpRule(flags.includeTests);
+
+    if (write) {
+        let old: ReturnType<typeof parseTmpRuleBaseline> | null = null;
+        if (fs.existsSync(baselinePath)) {
+            try {
+                old = parseTmpRuleBaseline(fs.readFileSync(baselinePath, "utf8"));
+            } catch (parseError) {
+                console.error(`nm-style: 旧 tmp-rule 基线解析失败，按重建处理 —— ${errorMessage(parseError)}`);
+            }
+        }
+        const payload = tmpRuleBaselinePayload(sites, TMP_RULE_BASELINE_NOTE, flags.includeTests);
+        if (old != null) {
+            for (const key of Object.keys(old.sites)) {
+                if (!(key in payload.sites)) console.error(`nm-style: 基线条目「${key}」已不在当前扫描，重建丢弃（已清理）`);
+            }
+        }
+        fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+        fs.writeFileSync(baselinePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+        console.log(`已写基线：${sites.length} 站点 → ${baselinePath}`);
+        return 0;
+    }
+
+    if (flags.json) {
+        console.log(JSON.stringify({ sites }, null, 2));
+        return 0;
+    }
+
+    let baseline: ReturnType<typeof parseTmpRuleBaseline> | null = null;
+    if (gate) {
+        if (!fs.existsSync(baselinePath)) {
+            console.error(`nm-style: 基线不存在：${baselinePath}。先跑 nm-style tmp-rule --write-baseline。`);
+            return 2;
+        }
+        try {
+            baseline = parseTmpRuleBaseline(fs.readFileSync(baselinePath, "utf8"));
+        } catch (parseError) {
+            console.error(`nm-style: tmp-rule 基线解析失败：${baselinePath} —— ${errorMessage(parseError)}`);
+            return 2;
+        }
+    }
+
+    console.log(`== nm-style tmp-rule ==（nm-tmp-rule 落了脚本的几条，共 ${sites.length} 站点）`);
+    const byRule = new Map<string, number>();
+    for (const site of sites) byRule.set(site.rule, (byRule.get(site.rule) ?? 0) + 1);
+    for (const [rule, count] of [...byRule.entries()].sort()) console.log(`  ${rule}=${count}  ${TMP_RULE_DESCRIPTIONS[rule as keyof typeof TMP_RULE_DESCRIPTIONS]}`);
+
+    if (baseline != null) {
+        const cmp = tmpRuleGateCompare(baseline, sites);
+        console.log(`新增=${cmp.added.length}（基线消失=${cmp.dropped.length}，清理改善）`);
+        if (cmp.dropped.length > 0) for (const key of cmp.dropped) console.log(`  [已清理] ${key}`);
+        if (cmp.added.length > 0) {
+            console.log(`\n[未登记的新站点] ${cmp.added.length} 处——按下面每行括号里的规矩改；确需保留的在声明上方加 nm-style: keep-tmp-rule 注释（理由必填）后重建基线`);
+            for (const site of cmp.added) console.log(`  ${site.rule}  ${site.file}:${site.line}  ${site.symbol}  ${site.header}`);
+            console.log(`\ntmp-rule: FIND（新增 ${cmp.added.length} 处）（基线 ${baselinePath}）`);
+            return 1;
+        }
+        console.log(`\ntmp-rule: PASS（无新增站点）（基线 ${baselinePath}）`);
+        return 0;
+    }
+
+    for (const site of sites) console.log(`  ${site.rule}  ${site.file}:${site.line}  ${site.symbol}  ${site.header}`);
+    console.log(`\ntmp-rule: ${sites.length} 站点（只盘点不阻断；门禁走 nm-style tmp-rule --gate）`);
+    return 0;
+}
 
 /**
  * `branch [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]`：单分支 if 长短放置规则。

@@ -45,6 +45,7 @@
     "desktop:dist": "npm run dist -w @novel-master/desktop",
     "check:namespace": "nm-style namespace --gate",
     "check:branch": "nm-style branch --gate",
+    "check:tmp-rule": "nm-style tmp-rule --gate",
     "check:throw-audit": "nm-style throw-audit --gate",
     "check:iife": "nm-style iife --gate"
   },
