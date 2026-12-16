@@ -7,7 +7,7 @@
  * @module domain/manager/template/template-pull
  */
 
-import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
+import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";

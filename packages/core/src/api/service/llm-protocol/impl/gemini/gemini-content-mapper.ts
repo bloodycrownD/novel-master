@@ -1,7 +1,7 @@
 /**
  * Bidirectional mapping between NM content blocks and Gemini generateContent wire format.
  *
- * 驱动系统整改（2026-12-13，spec A.2）：自 internal/domain/repo/llm/gemini-content-mapper.ts 逐字搬入，原名保留。
+ * 驱动系统整改（2026-12-13，spec A.2）：自 internal/domain/repository/llm/gemini-content-mapper.ts 逐字搬入，原名保留。
  *
  * @module domain/repo/llm/gemini-content-mapper
  */

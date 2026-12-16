@@ -165,7 +165,7 @@ describe("repository SQL template guard", () => {
     for (const file of repoDirFiles) {
       assert.ok(targets.has(file), `repo 文件未被纳入扫描：${relative(SRC_ROOT, file)}`);
     }
-    for (const probe of ["internal/domain/repo/vfs/port/vfs-entry.port.ts", "internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts", "internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts"]) {
+    for (const probe of ["internal/domain/repository/vfs/port/vfs-entry.port.ts", "internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts", "internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts"]) {
       assert.ok(targets.has(join(SRC_ROOT, ...probe.split("/"))), `契约/实现样例未被纳入扫描：${probe}`);
     }
   });

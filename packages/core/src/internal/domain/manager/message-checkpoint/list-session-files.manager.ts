@@ -13,7 +13,7 @@ import { assert } from "@/api/common/assert.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Path } from "@/api/common/path.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { SessionFileHead } from "../../model/message-checkpoint/message-checkpoint.js";

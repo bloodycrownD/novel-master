@@ -4,7 +4,7 @@
  * 服务是只面向应用的门面，存储细节（仓储、连接、事务取件口）不许出现在 api/service 的任何
  * .ts 里。按「引用了什么」判（import 解析到目标文件、标识符按 AST 引用判），不按
  * 「出现了哪个字符串」判。扫 api/service 全树（port 与域 index 同口径），命中任一条即红：
- * ① import internal/domain/repo 任何文件——export-from 再导出与动态 import 同算，
+ * ① import internal/domain/repository 任何文件——export-from 再导出与动态 import 同算，
  *    type-only 不豁免（服务连仓储的数据类型都不许直取，类型归 model 或本域 port 面）；
  * ② import internal/infra/tdbc 任何文件——连接、事务入口端口、TxRepositories 都是存储细节；
  * ③ import internal/domain/manager 树里声明的仓储类（类名以 Repository 结尾的类；服务取
@@ -112,7 +112,7 @@ function collectImportFaceViolations(rel: string, sf: ts.SourceFile, lineAt: (no
         }
         const targetRel = relPosix(rootDir, target);
         const line = lineAt(node);
-        if (targetRel.startsWith("internal/domain/repo/")) violations.push({ rel, line, rule: "① import internal/domain/repo", detail: spec });
+        if (targetRel.startsWith("internal/domain/repository/")) violations.push({ rel, line, rule: "① import internal/domain/repository", detail: spec });
         if (targetRel.startsWith("internal/infra/tdbc/")) violations.push({ rel, line, rule: "② import internal/infra/tdbc", detail: spec });
         for (const name of importBoundNames(node)) {
             if (managerRepoNames.has(name)) violations.push({ rel, line, rule: "③ import manager 仓储类", detail: `${name} ← ${spec}` });
@@ -212,7 +212,7 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
 
     it("守卫有牙（夹具）：八类存储触碰各能抓到；取服务行/管理器行的合法服务形态与数据类型 port 引用放行", () => {
         const root = fixtureRoot({
-            "internal/domain/repo/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
+            "internal/domain/repository/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
             "internal/infra/tdbc/ports/connection.port.ts": "export interface TdbcConnection { run(s: string): unknown; }\n",
             "internal/infra/tdbc/ports/repository-manager.port.ts": "export interface TxRepositories { get(): unknown; }\n",
             "internal/domain/manager/m/m.manager.ts": [
@@ -221,7 +221,7 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
             ].join("\n"),
             "api/registry/core-container.ts": "export const CoreContainer = { get(name: string): unknown { return undefined; } };\n",
             "api/service/alpha/impl/dirty.service.ts": [
-                'import { ThingRepository } from "@/internal/domain/repo/x/impl/thing.repository.js";',
+                'import { ThingRepository } from "@/internal/domain/repository/x/impl/thing.repository.js";',
                 'import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";',
                 'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
                 'import { ManagerThingRepository } from "@/internal/domain/manager/m/m.manager.js";',
@@ -259,7 +259,7 @@ describe("服务层不碰存储守卫（api/service 零存储触碰）", () => {
             assert.deepEqual(
                 violations.map((v) => `${v.rel}:${v.line} ${v.rule}`).sort(),
                 [
-                    "api/service/alpha/impl/dirty.service.ts:1 ① import internal/domain/repo",
+                    "api/service/alpha/impl/dirty.service.ts:1 ① import internal/domain/repository",
                     "api/service/alpha/impl/dirty.service.ts:10 ④ new Repository 结尾类",
                     "api/service/alpha/impl/dirty.service.ts:11 ⑦ .transaction(",
                     "api/service/alpha/impl/dirty.service.ts:12 ⑧ .execute(",

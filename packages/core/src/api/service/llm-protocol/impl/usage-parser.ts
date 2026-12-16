@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/usage-parser.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/usage-parser.ts 逐字搬迁（driver-system 整改）。
 /**
  * LLM response usage field parsers (OpenAI, Anthropic, Gemini shapes).
  *

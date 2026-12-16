@@ -7,7 +7,7 @@ import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.servi
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
 import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

@@ -2,7 +2,7 @@
  * 持久状态服务端口（工作区指针持久化，KKV module `nm-workspace-state`）。
  *
  * service-rules §4.1/§5.1 伪出口转真：原出口只转出 repo 端口类型
- * （internal/domain/repo/persistent-state），本文件是服务接口真源——方法面
+ * （internal/domain/repository/persistent-state），本文件是服务接口真源——方法面
  * 与 repo 端口 `PersistentState` 逐字一致，实现类
  * `PersistentStateServiceImpl` 包 repo 逐方法转调，工厂只返回本接口。
  *

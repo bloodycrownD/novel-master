@@ -14,8 +14,8 @@ import { Result } from "@/api/common/errors/either.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
-import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 

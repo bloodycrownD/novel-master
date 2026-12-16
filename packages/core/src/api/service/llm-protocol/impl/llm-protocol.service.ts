@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/registry.ts 的 getProtocolAdapter 分派半边逐字迁移；Registry 的懒装配、configureLlmFetch、clearProtocolAdapters 不要——三家实现登记成行表内部行，取件走 CoreContainer（driver-system 整改）。
+// 来源：internal/domain/repository/llm/registry.ts 的 getProtocolAdapter 分派半边逐字迁移；Registry 的懒装配、configureLlmFetch、clearProtocolAdapters 不要——三家实现登记成行表内部行，取件走 CoreContainer（driver-system 整改）。
 /**
  * 大模型协议服务分派口：按协议种类返回行表里对应协议实现行。
  * 断言文案照原 Registry.getProtocolAdapter。

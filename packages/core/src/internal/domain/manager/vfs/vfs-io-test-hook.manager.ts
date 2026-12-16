@@ -4,7 +4,7 @@
  * @module domain/manager/vfs/vfs-io-test-hook
  */
 
-import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
+import type { WorkplaceRepository } from "@/internal/domain/repository/workplace/port/workplace.port.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /** @internal 合并 zip / 批量 / 角色卡三组旧测试钩子；zip 与角色卡共用除 throwOnWriteLogical 外的字段。 */

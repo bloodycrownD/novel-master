@@ -35,7 +35,7 @@ import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-cod
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { LegacyPackCodec } from "@/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 
 /** 验证工作目录（相对 packages/core；正本副本 / crash 副本 / 空库 / 报告都在这里）。 */

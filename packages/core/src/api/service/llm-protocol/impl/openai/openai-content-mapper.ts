@@ -1,4 +1,4 @@
-// 搬自 packages/core/src/internal/domain/repo/llm/openai-content-mapper.ts（驱动系统整改 w1-llm-openai，逐字搬）。
+// 搬自 packages/core/src/internal/domain/repository/llm/openai-content-mapper.ts（驱动系统整改 w1-llm-openai，逐字搬）。
 /**
  * Bidirectional mapping between NM content blocks and OpenAI Chat Completions wire format.
  *

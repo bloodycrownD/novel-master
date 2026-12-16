@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/sse-json-events.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/sse-json-events.ts 逐字搬迁（driver-system 整改）。
 /**
  * 三协议 SSE 共用的 `data:` 行 envelope：切行 → 取 payload → 跳过 `[DONE]` → JSON 解析 → 畸形行计数。
  *

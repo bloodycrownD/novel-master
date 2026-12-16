@@ -4,7 +4,7 @@
  * 只许出现在标了 @Transactional 的方法上）。
  *
  * 规则一：domain 的 manager、component、model 与 api 的 service、model 里，任何函数或方法的参数
- * 都不许是仓储类型。仓储类型按定义位置认——类型解析之后，声明落在 internal/domain/repo/<功能>/
+ * 都不许是仓储类型。仓储类型按定义位置认——类型解析之后，声明落在 internal/domain/repository/<功能>/
  * 的 port/ 或 impl/ 下就是仓储（含别名及其类型实参、泛型盒/数组/Record/Pick/Omit/元组拆实参、
  * extends 基链、交叉类型里的成员、解构字段的类型；参数不解构时，参数对象成员里的仓储同抓；
  * 回调类型定义在扫描目录外时参数上只剩类型引用，沿类型解析挖到回调签名的参数、收仓储同抓）。
@@ -370,9 +370,9 @@ function withFixture(files: Record<string, string>, run: (root: string) => void)
 }
 
 const FIXTURE_REPOS = {
-    "internal/domain/repo/vfs/port/vfs-entry.port.ts": "export interface VfsEntryPort {\n    findByPath(path: string): Promise<string | null>;\n}\n",
-    "internal/domain/repo/vfs/index.ts": "export type { VfsEntryPort } from \"./port/vfs-entry.port.js\";\n",
-    "internal/infra/tdbc/ports/repository-manager.port.ts": "import type { VfsEntryPort } from \"@/internal/domain/repo/vfs/index.js\";\n\nexport interface TxRepositories {\n    vfs: VfsEntryPort;\n    limit: number;\n}\n",
+    "internal/domain/repository/vfs/port/vfs-entry.port.ts": "export interface VfsEntryPort {\n    findByPath(path: string): Promise<string | null>;\n}\n",
+    "internal/domain/repository/vfs/index.ts": "export type { VfsEntryPort } from \"./port/vfs-entry.port.js\";\n",
+    "internal/infra/tdbc/ports/repository-manager.port.ts": "import type { VfsEntryPort } from \"@/internal/domain/repository/vfs/index.js\";\n\nexport interface TxRepositories {\n    vfs: VfsEntryPort;\n    limit: number;\n}\n",
 };
 
 describe("仓储不当参数传", () => {
@@ -401,7 +401,7 @@ describe("仓储不当参数传", () => {
             const fixture: Record<string, string> = {
                 ...FIXTURE_REPOS,
                 "internal/domain/manager/vfs/a.manager.ts": [
-                    'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
+                    'import type { VfsEntryPort } from "@/internal/domain/repository/vfs/index.js";',
                     "type Alias = VfsEntryPort;",
                     "type Mixed = Alias & { tag: string };",
                     "type Tx = { vfs: Alias; limit: number };",
@@ -425,7 +425,7 @@ describe("仓储不当参数传", () => {
         const fixture: Record<string, string> = {
             ...FIXTURE_REPOS,
             "internal/domain/manager/vfs/b.manager.ts": [
-                'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
+                'import type { VfsEntryPort } from "@/internal/domain/repository/vfs/index.js";',
                 'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
                 "type Box<T> = { value: T };",
                 "type RepoBox = Box<VfsEntryPort>;",
@@ -462,7 +462,7 @@ describe("仓储不当参数传", () => {
         const fixture: Record<string, string> = {
             ...FIXTURE_REPOS,
             "internal/infra/callbacks/callbacks.port.ts": [
-                'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
+                'import type { VfsEntryPort } from "@/internal/domain/repository/vfs/index.js";',
                 "",
                 "export type Handler = { run: (repo: VfsEntryPort) => Promise<void> };",
                 "export type HandlerFn = (repo: VfsEntryPort) => Promise<void>;",
@@ -478,7 +478,7 @@ describe("仓储不当参数传", () => {
                 "",
             ].join("\n"),
             "internal/domain/manager/vfs/d.manager.ts": [
-                'import type { VfsEntryPort } from "@/internal/domain/repo/vfs/index.js";',
+                'import type { VfsEntryPort } from "@/internal/domain/repository/vfs/index.js";',
                 "type Local = { run: (repo: VfsEntryPort) => Promise<void> };",
                 "export const D = {",
                 "    handle: async (h: Local): Promise<void> => {},",

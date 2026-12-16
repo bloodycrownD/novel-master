@@ -12,8 +12,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
-import { McpConfigStoreFactory } from "../../repo/mcp/impl/mcp-config-store.repository.js";
-import type { McpRenameOutcome } from "../../repo/mcp/port/mcp-config-store.port.js";
+import { McpConfigStoreFactory } from "../../repository/mcp/impl/mcp-config-store.repository.js";
+import type { McpRenameOutcome } from "../../repository/mcp/port/mcp-config-store.port.js";
 
 export const McpServerRename = {
     /**

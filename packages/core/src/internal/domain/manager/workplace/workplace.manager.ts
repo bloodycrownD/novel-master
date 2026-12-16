@@ -12,9 +12,9 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { Path } from "@/api/common/path.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
 import { WorkplaceTree } from "@/internal/domain/component/workplace/workplace-tree.js";

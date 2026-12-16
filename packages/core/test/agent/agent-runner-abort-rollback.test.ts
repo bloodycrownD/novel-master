@@ -33,7 +33,7 @@ import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";

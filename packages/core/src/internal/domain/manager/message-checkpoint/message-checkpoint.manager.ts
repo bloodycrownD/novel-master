@@ -5,7 +5,7 @@
  */
 
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";

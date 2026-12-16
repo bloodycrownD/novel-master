@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/text-only-content.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/text-only-content.ts 逐字搬迁（driver-system 整改）。
 /**
  * Text-only extraction for OpenAI/Gemini adapters (non-text blocks error).
  *

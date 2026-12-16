@@ -12,7 +12,7 @@ import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
+import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 

@@ -16,10 +16,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
-import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import type {  SkillRegisterPort  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
+import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import type {  SkillRegisterPort  } from "../../src/internal/domain/repository/skills/port/skill-register.port.js";
 import {  AGENT_CONFIG_SKILL_MD  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";

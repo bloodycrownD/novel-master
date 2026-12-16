@@ -23,11 +23,11 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
-import { SqliteUsageRecordRepository } from "@/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
+import { SqliteUsageRecordRepository } from "@/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { UsageRecord } from "@/internal/domain/component/usage/build-usage-record.js";
 

@@ -10,7 +10,7 @@
  * 密文/iv 的解码与 null 检查全部下放 strategy；`set` 后半段
  * （INSERT ... ON CONFLICT）相同，前半段先调 strategy 拿密文。
  *
- * 来源注（driver-system spec A.2/A.5）：自 internal/domain/repo/sksp/
+ * 来源注（driver-system spec A.2/A.5）：自 internal/domain/repository/sksp/
  * base-sqlite-secret-store.ts 逐字搬入；端口 TdbcConnection 自 @/api/driver/tdbc.js、
  * SecretStore / SkspCryptoStrategy / SkspError 自 @/api/driver/sksp.js 引；
  * SkspRefAssert 仍住 internal/domain/model/sksp/sksp-error.ts。

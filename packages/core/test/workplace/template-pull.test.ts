@@ -8,7 +8,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  DefaultTemplatePullService  } from "../../src/internal/domain/manager/template/template-pull.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到

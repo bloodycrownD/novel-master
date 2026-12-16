@@ -124,9 +124,9 @@
     "finish": [
       "apps/mobile/src/shell/providers/ConfirmHost.tsx:23",
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:184",
-      "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts:279",
-      "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts:211",
-      "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts:81",
+      "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts:279",
+      "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts:211",
+      "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:81",
       "packages/llm-sse-native/src/transport.ts:160"
     ],
     "submit": [
@@ -216,22 +216,22 @@
     ],
     "onParentAbort": [
       "packages/core/src/internal/domain/manager/tool/curl-tool.manager.ts:172",
-      "packages/core/src/internal/domain/repo/tool/search/engines/duckduckgo.ts:104",
-      "packages/core/src/internal/domain/repo/tool/search/engines/template-engine.ts:197"
+      "packages/core/src/internal/domain/repository/tool/search/engines/duckduckgo.ts:104",
+      "packages/core/src/internal/domain/repository/tool/search/engines/template-engine.ts:197"
     ],
     "fail": [
       "packages/core/src/internal/domain/model/agent/agent-definition.schema.ts:108",
       "packages/core/src/internal/domain/model/agent/agent-definition.schema.ts:52"
     ],
     "feed": [
-      "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts:211",
-      "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts:119",
-      "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts:62"
+      "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts:211",
+      "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts:119",
+      "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:62"
     ],
     "finishPartial": [
-      "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts:294",
-      "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts:272",
-      "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts:97"
+      "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts:294",
+      "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts:272",
+      "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:97"
     ],
     "registerWith": [
       "packages/llm-sse-native/src/native.ts:102",
@@ -693,49 +693,49 @@
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:160",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:222",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:238",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:37",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:81",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:80",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:86",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:59",
-      "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts:38",
-      "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts:279",
-      "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts:294",
-      "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts:211",
-      "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts:272",
-      "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts:81",
-      "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts:97",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:102",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:109",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:119",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:139",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:167",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:192",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:150",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:156",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:171",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:39",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:47",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:51",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:59",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:63",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:67",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:71",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:82",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:86",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:95",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:55",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:26",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:106",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:111",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:38",
-      "packages/core/src/internal/domain/repo/tool/search/engines/duckduckgo.ts:104",
-      "packages/core/src/internal/domain/repo/tool/search/engines/template-engine.ts:197",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts:199",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:339",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:385",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:153",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:56",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:37",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:81",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:80",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:86",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:59",
+      "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts:38",
+      "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts:279",
+      "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts:294",
+      "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts:211",
+      "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts:272",
+      "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:81",
+      "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:97",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:102",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:109",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:119",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:139",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:167",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:192",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:150",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:156",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:171",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:39",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:47",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:51",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:59",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:63",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:67",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:71",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:82",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:86",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:95",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:55",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:26",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:106",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:111",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:38",
+      "packages/core/src/internal/domain/repository/tool/search/engines/duckduckgo.ts:104",
+      "packages/core/src/internal/domain/repository/tool/search/engines/template-engine.ts:197",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:199",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:339",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:385",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:153",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:56",
       "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts:443",
       "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts:450",
       "packages/core/src/internal/infra/cloud-sync/logic/push-agent-mutex.ts:116",
@@ -1050,84 +1050,84 @@
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:167",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:218",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:91",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:25",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:38",
-      "packages/core/src/internal/domain/repo/chat/impl/base-sqlite-chat.repository.ts:42",
-      "packages/core/src/internal/domain/repo/chat/impl/base-sqlite-chat.repository.ts:53",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:233",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:242",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:251",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:279",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:353",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:49",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:69",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:104",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:115",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:119",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:132",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:44",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:49",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:54",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:60",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:70",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:65",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:70",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:76",
-      "packages/core/src/internal/domain/repo/kkv/impl/sqlite-kkv.repository.ts:22",
-      "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts:211",
-      "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts:119",
-      "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts:62",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:134",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:226",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:141",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:188",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:52",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:43",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:55",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:75",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:90",
-      "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts:23",
-      "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts:64",
-      "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts:71",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:101",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:20",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:66",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:40",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:51",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:83",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:88",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:222",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:46",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:67",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:72",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:77",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:20",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:46",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:51",
-      "packages/core/src/internal/domain/repo/sksp/base-sqlite-secret-store.ts:32",
-      "packages/core/src/internal/domain/repo/sksp/base-sqlite-secret-store.ts:46",
-      "packages/core/src/internal/domain/repo/sksp/base-sqlite-secret-store.ts:60",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:101",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:43",
-      "packages/core/src/internal/domain/repo/tokenizer/prompt-whole-cache.ts:107",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts:44",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts:68",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:115",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:165",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:221",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:319",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:344",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:351",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:360",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:375",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:394",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:89",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:113",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:103",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:108",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:117",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:145",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:98",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:25",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:38",
+      "packages/core/src/internal/domain/repository/chat/impl/base-sqlite-chat.repository.ts:42",
+      "packages/core/src/internal/domain/repository/chat/impl/base-sqlite-chat.repository.ts:53",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:233",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:242",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:251",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:279",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:353",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:49",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:69",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:104",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:115",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:119",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:132",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:44",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:49",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:54",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:60",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:70",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:65",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:70",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:76",
+      "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:22",
+      "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts:211",
+      "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts:119",
+      "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:62",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:134",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:226",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:141",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:188",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:52",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:43",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:55",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:75",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:90",
+      "packages/core/src/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.ts:23",
+      "packages/core/src/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.ts:64",
+      "packages/core/src/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.ts:71",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:101",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:20",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:66",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:40",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:51",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:83",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:88",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:222",
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:46",
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:67",
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:72",
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:77",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:20",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:46",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:51",
+      "packages/core/src/internal/domain/repository/sksp/base-sqlite-secret-store.ts:32",
+      "packages/core/src/internal/domain/repository/sksp/base-sqlite-secret-store.ts:46",
+      "packages/core/src/internal/domain/repository/sksp/base-sqlite-secret-store.ts:60",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:101",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:43",
+      "packages/core/src/internal/domain/repository/tokenizer/prompt-whole-cache.ts:107",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:44",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:68",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:115",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:165",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:221",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:319",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:344",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:351",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:360",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:375",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:394",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:89",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:113",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:103",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:108",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:117",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:145",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:98",
       "packages/core/src/internal/infra/content-cache/logic/decoded-content-cache.ts:128",
       "packages/core/src/internal/infra/content-cache/logic/decoded-content-cache.ts:92",
       "packages/core/src/internal/infra/mcp/impl/http-mcp-transport.ts:52",
@@ -1211,23 +1211,23 @@
       "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts:208",
       "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts:60",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:121",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:93",
-      "packages/core/src/internal/domain/repo/kkv/impl/sqlite-kkv.repository.ts:27",
-      "packages/core/src/internal/domain/repo/kkv/impl/sqlite-kkv.repository.ts:40",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:100",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:46",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:211",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:229",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:41",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:65",
-      "packages/core/src/internal/domain/repo/sksp/base-sqlite-secret-store.ts:52",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:196",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:201",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:126",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:132",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:147",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:125",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:153",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:93",
+      "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:27",
+      "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:40",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:100",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:46",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:211",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:229",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:41",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:65",
+      "packages/core/src/internal/domain/repository/sksp/base-sqlite-secret-store.ts:52",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:196",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:201",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:126",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:132",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:147",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:125",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:153",
       "packages/core/src/internal/infra/content-cache/logic/decoded-content-cache.ts:104",
       "packages/core/src/internal/infra/llm-protocol/logic/debug-fetch.ts:18",
       "packages/sksp-windows/src/dpapi.ts:29"
@@ -1236,7 +1236,7 @@
       "apps/desktop/src/main/ipc/handlers/messages.ts:48",
       "apps/mobile/src/lib/logic/chat/message-blocks.ts:15",
       "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts:475",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:36"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:36"
     ],
     "(: readonly string[])": [
       "apps/desktop/src/main/ipc/handlers/vfs.ts:110",
@@ -1254,10 +1254,10 @@
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:175",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:278",
       "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts:411",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:64",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:65",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:83",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts:96"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:64",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:65",
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:83",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:96"
     ],
     "(: unknown)": [
       "apps/desktop/src/main/ipc/ipc-result.ts:34",
@@ -1295,8 +1295,8 @@
       "packages/core/src/internal/domain/manager/provider/model-request.manager.ts:88",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:300",
       "packages/core/src/internal/domain/manager/tool/tool-runner.manager.ts:54",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:197",
-      "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts:198",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:197",
+      "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:198",
       "packages/llm-sse-native/src/transport.ts:226",
       "packages/llm-sse-native/src/transport.ts:238",
       "packages/llm-sse-native/src/transport.ts:252",
@@ -1381,7 +1381,7 @@
     "(: Record<string, unknown>)": [
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:1262",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:1321",
-      "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts:20",
+      "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts:20",
       "packages/tdbc-driver-better-sqlite3/src/row-mapper.ts:31",
       "packages/tdbc-driver-op-sqlite/src/row-mapper.ts:38"
     ],
@@ -1506,7 +1506,7 @@
       "packages/core/src/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.ts:35",
       "packages/core/src/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.ts:51",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:88",
-      "packages/core/src/internal/domain/repo/session-kkv/create-session-kkv-service.ts:23",
+      "packages/core/src/internal/domain/repository/session-kkv/create-session-kkv-service.ts:23",
       "packages/sksp-android/src/android-secret-store.ts:76",
       "packages/sksp-linux/src/sqlite-secret-store.ts:28",
       "packages/sksp-mac/src/sqlite-secret-store.ts:28",
@@ -1521,7 +1521,7 @@
       "apps/mobile/src/lib/repository/vfs-io/impl/vfs-io.repository.ts:89",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:368",
       "packages/core/src/api/service/provider/impl/provider-model.service.ts:244",
-      "packages/core/src/internal/domain/repo/tokenizer/prompt-whole-cache.ts:134",
+      "packages/core/src/internal/domain/repository/tokenizer/prompt-whole-cache.ts:134",
       "packages/tokenizer-driver-rn/src/android-native-bridge.ts:157"
     ],
     "(sessionId)": [
@@ -1571,13 +1571,13 @@
       "packages/core/src/internal/domain/manager/vfs/filtering-vfs.manager.ts:144",
       "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts:197",
       "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts:191",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:258",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:358",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:363",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:146",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:135",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:76",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:90"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:258",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:358",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:363",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:146",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:135",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:76",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:90"
     ],
     "(: string, projectId?: string)": [
       "apps/mobile/src/lib/service/chat/impl/session-stream-unit-manager.service.ts:919",
@@ -1601,7 +1601,7 @@
       "packages/core/src/api/service/session-run-state/impl/session-run-state.service.ts:30",
       "packages/core/src/internal/domain/manager/session-run-state/session-run-unit.manager.ts:144",
       "packages/core/src/internal/domain/manager/session-run-state/session-run-unit.manager.ts:151",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:54"
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:54"
     ],
     "(: SessionStreamRunSettledStatus)": [
       "apps/mobile/src/lib/service/chat/impl/session-stream-unit.ts:383",
@@ -1643,7 +1643,7 @@
     ],
     "(: string, : ReadonlySet<string>)": [
       "apps/mobile/src/lib/service/scope/impl/scope.service.ts:83",
-      "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts:45"
+      "packages/core/src/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.ts:45"
     ],
     "(: string, : boolean)": [
       "apps/mobile/src/lib/service/search/impl/search.service.ts:27",
@@ -1688,7 +1688,7 @@
       "apps/mobile/src/lib/service/vfs/impl/vfs-entry.service.ts:92",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:183",
       "packages/core/src/api/service/mcp/impl/mcp-config.service.ts:111",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:31"
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:31"
     ],
     "(: InclusionMode)": [
       "apps/mobile/src/lib/service/vfs/impl/vfs-repository.service.ts:40",
@@ -1714,8 +1714,8 @@
     "(: SmartSortRule)": [
       "apps/mobile/src/screens/smart-sort/SmartSortRuleEditorScreen.tsx:391",
       "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts:16",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:51",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:66"
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:51",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:66"
     ],
     "(: ThemeTokens)": [
       "apps/mobile/src/styles/shared/control.styles.ts:15",
@@ -1792,12 +1792,12 @@
       "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts:167",
       "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:34",
       "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts:168",
-      "packages/core/src/internal/domain/repo/kkv/impl/sqlite-kkv.repository.ts:36",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:199",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:242",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:37",
-      "packages/core/src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.ts:70",
-      "packages/core/src/internal/domain/repo/tokenizer/prompt-whole-cache.ts:102"
+      "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:36",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:199",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:242",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:37",
+      "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:70",
+      "packages/core/src/internal/domain/repository/tokenizer/prompt-whole-cache.ts:102"
     ],
     "(: unknown, : number)": [
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:209",
@@ -1900,7 +1900,7 @@
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:26",
       "packages/core/src/api/service/chat/impl/message.service.ts:34",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:112",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:201"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:201"
     ],
     "(: string, : { : number }, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:30",
@@ -1916,7 +1916,7 @@
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:50",
       "packages/core/src/api/service/chat/impl/message.service.ts:58",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:236",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:285"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:285"
     ],
     "(: string, : string, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:54",
@@ -1934,9 +1934,9 @@
     "(: string, : number, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:72",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:120",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:210",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:216",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:267"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:210",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:216",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:267"
     ],
     "(: string, : { : string; : number }, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:77",
@@ -1948,8 +1948,8 @@
       "packages/core/src/api/service/chat/impl/session.service.ts:73",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:293",
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:279",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:127",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts:173"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:127",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:173"
     ],
     "(: string, options?: {title?: string | null; autoTitle?: boolean})": [
       "packages/core/src/api/service/chat/impl/session-runtime.service.ts:34",
@@ -2009,7 +2009,7 @@
     ],
     "(: CompactionConditions)": [
       "packages/core/src/api/service/compaction-conditions/impl/compaction-conditions.service.ts:76",
-      "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts:88"
+      "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts:88"
     ],
     "(: ManualCompactionParams)": [
       "packages/core/src/api/service/compaction-conditions/impl/run-compaction.service.ts:42",
@@ -2072,7 +2072,7 @@
     ],
     "(: readonly SessionRunStatus[])": [
       "packages/core/src/api/service/session-run-state/impl/session-run-state.service.ts:44",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:58"
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:58"
     ],
     "(: SkillListScope, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/skills/impl/skills.service.ts:27",
@@ -2232,7 +2232,7 @@
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts:49",
       "packages/core/src/internal/domain/model/agent/agent-definition.schema.ts:108",
       "packages/core/src/internal/domain/model/agent/agent-definition.schema.ts:52",
-      "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts:31"
+      "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts:31"
     ],
     "(: TdbcConnection, : string)": [
       "packages/core/src/internal/domain/manager/maintenance/purge-deleted.manager.ts:128",
@@ -2248,8 +2248,8 @@
     ],
     "(: readonly string[], : number)": [
       "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts:96",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:75",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:75"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:75",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:75"
     ],
     "(: string, : string, : string, options?: { replaceAll?: boolean })": [
       "packages/core/src/internal/domain/manager/vfs/filtering-vfs.manager.ts:106",
@@ -2272,102 +2272,102 @@
     ],
     "(: string, : string, : number)": [
       "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts:49",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:43",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:110",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:211",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:246",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:251"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:43",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:110",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:211",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:246",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:251"
     ],
     "(: AgentDefinitionLayer, projectId?: string)": [
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:108",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:43"
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:108",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:43"
     ],
     "(: AgentDefinitionLayer, : string | undefined, : string)": [
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:102",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:116",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:63",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:74",
-      "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:82"
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:102",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:116",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:63",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:74",
+      "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:82"
     ],
     "(: Row)": [
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:115",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:70",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:16",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:16",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:25",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:19",
-      "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:16",
-      "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:15",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:23",
-      "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:35"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:115",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:70",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:16",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:16",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:25",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:19",
+      "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:16",
+      "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:15",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:23",
+      "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:35"
     ],
     "(: string, : string | null, : number)": [
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:58",
-      "packages/core/src/internal/domain/repo/chat/impl/sqlite-session.repository.ts:140"
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:58",
+      "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:140"
     ],
     "(: UsageStatsAggregateParams)": [
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:34",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:40",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:45"
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:34",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:40",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:45"
     ],
     "(: UsageStatsRequestPageParams)": [
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:50",
-      "packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:55"
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:50",
+      "packages/core/src/internal/domain/repository/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:55"
     ],
     "(: Omit<LlmChatRequest, \"vendorModelId\" | \"userContent\" | \"history\">)": [
-      "packages/core/src/internal/domain/repo/llm/anthropic.adapter.ts:57",
-      "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts:25",
-      "packages/core/src/internal/domain/repo/llm/openai.adapter.ts:32"
+      "packages/core/src/internal/domain/repository/llm/anthropic.adapter.ts:57",
+      "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts:25",
+      "packages/core/src/internal/domain/repository/llm/openai.adapter.ts:32"
     ],
     "(: LlmChatRequest)": [
-      "packages/core/src/internal/domain/repo/llm/anthropic.adapter.ts:72",
-      "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts:44",
-      "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts:90",
-      "packages/core/src/internal/domain/repo/llm/openai.adapter.ts:42"
+      "packages/core/src/internal/domain/repository/llm/anthropic.adapter.ts:72",
+      "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts:44",
+      "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts:90",
+      "packages/core/src/internal/domain/repository/llm/openai.adapter.ts:42"
     ],
     "(: KkvService)": [
-      "packages/core/src/internal/domain/repo/mcp/impl/mcp-config-store.repository.ts:37",
-      "packages/core/src/internal/domain/repo/mcp/impl/mcp-config-store.repository.ts:44"
+      "packages/core/src/internal/domain/repository/mcp/impl/mcp-config-store.repository.ts:37",
+      "packages/core/src/internal/domain/repository/mcp/impl/mcp-config-store.repository.ts:44"
     ],
     "(: ReadonlyArray<string>)": [
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:30",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts:144",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:131",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:429",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:468"
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:30",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:144",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:131",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:429",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:468"
     ],
     "(: string, : ReadonlyArray<string>)": [
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:118",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:176",
-      "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:58"
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:118",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:176",
+      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:58"
     ],
     "(: StateKey)": [
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:100",
-      "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts:121"
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:100",
+      "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:121"
     ],
     "(: LlmProvider)": [
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:72",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts:88"
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:72",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:88"
     ],
     "(: SavedModel)": [
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:57",
-      "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts:72"
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:57",
+      "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts:72"
     ],
     "(: string, : string, : readonly string[])": [
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:159",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:80"
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:159",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:80"
     ],
     "(: string, : string, : string, : string)": [
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:171",
-      "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts:252"
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:171",
+      "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:252"
     ],
     "(pathPrefix?: string)": [
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:405",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:414"
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:405",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:414"
     ],
     "(: TdbcConnection, : string, : string)": [
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:524",
-      "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:540"
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:524",
+      "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:540"
     ],
     "(: \"pull\" | \"push\")": [
       "packages/core/src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.ts:259",

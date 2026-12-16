@@ -9,7 +9,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteSavedModelRepository } from "../../repository/provider/impl/sqlite-saved-model.repository.js";
 
 /**
  * saved model UUID 校验（原 SavedModelUuid 对象字面量补成类，登记内部行

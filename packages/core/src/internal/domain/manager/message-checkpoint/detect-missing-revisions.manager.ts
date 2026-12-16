@@ -12,8 +12,8 @@ import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { VfsRevisionPort } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { VfsRevisionPort } from "@/internal/domain/repository/vfs/port/vfs-revision.port.js";
+import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 
 /** `MissingRevisions.findPointers` 的定位参数。 */
 export type FindMissingRevisionParams = {

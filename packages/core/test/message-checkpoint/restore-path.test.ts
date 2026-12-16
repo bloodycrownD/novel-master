@@ -14,7 +14,7 @@ import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../help
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";

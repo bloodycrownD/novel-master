@@ -29,7 +29,7 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration } from "../schema-migration.types.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { AgentMaterializer } from "./agent-materializer.js";
 import { ContentReconciler } from "./content-reconciler.js";
 import { ConsistencyVerifier } from "./consistency-verifier.js";

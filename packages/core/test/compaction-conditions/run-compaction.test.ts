@@ -27,10 +27,10 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 // 夹具 before() 里 freshCore(conn) 重装一代后，store / compaction 运行时经
 // CoreContainer 现取的是新一代实例，模块级抓死的旧实例不再被失效路径触达。
 const sessionApiPromptTokenCache = () => getInternalRow("sessionApiPromptTokenCache");
-import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

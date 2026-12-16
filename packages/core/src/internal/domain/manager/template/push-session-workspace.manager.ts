@@ -10,7 +10,7 @@
  */
 
 import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
 /** session 工作区推送回 project 模板的集合（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionWorkspacePush；tx 是调用方事务句柄，保持数据形参）。 */

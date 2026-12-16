@@ -1,5 +1,5 @@
 import {  Result  } from "../../src/api/common/errors/either.js";
-import type { SavedModelPort } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
+import type { SavedModelPort } from "../../src/internal/domain/repository/provider/port/saved-model.port.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 

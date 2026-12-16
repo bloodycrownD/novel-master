@@ -13,10 +13,10 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import type {  WorkplaceRepository  } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
+import type {  WorkplaceRepository  } from "../../src/internal/domain/repository/workplace/port/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 
 describe("VfsPort.delete 带 cleanupRules 的同事务规则清理", () => {

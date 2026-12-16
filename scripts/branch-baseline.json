@@ -5072,195 +5072,195 @@
       "form": "guard",
       "line": 92
     },
-    "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts#!listed.ok": {
+    "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts#!listed.ok": {
       "form": "guard",
       "line": 46
     },
-    "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts#!read.ok": {
+    "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts#!read.ok": {
       "form": "guard",
       "line": 85
     },
-    "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts#agentId.length === 0 || agentId.includes(\"/\")": {
+    "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts#agentId.length === 0 || agentId.includes(\"/\")": {
       "form": "ternary",
       "line": 118
     },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts#!content.ok": {
+    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#!content.ok": {
       "form": "guard",
       "line": 73
     },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts#interrupt != null": {
+    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#interrupt != null": {
       "form": "ternary",
       "line": 346
     },
-    "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts#!validated.ok": {
+    "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts#!validated.ok": {
       "form": "guard",
       "line": 78
     },
-    "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts#!direct.ok": {
+    "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts#!direct.ok": {
       "form": "ternary",
       "line": 84
     },
-    "packages/core/src/internal/domain/repo/kkv/impl/sqlite-kkv.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 29
     },
-    "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#messageIds.length === 0": {
+    "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#messageIds.length === 0": {
       "form": "guard",
       "line": 59
     },
-    "packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#anchorRows.length === 0": {
+    "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#anchorRows.length === 0": {
       "form": "guard",
       "line": 102
     },
-    "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts#!raw.ok && !AppErrorOps.is(raw.error, \"KKV_NOT_FOUND\")": {
+    "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts#!raw.ok && !AppErrorOps.is(raw.error, \"KKV_NOT_FOUND\")": {
       "form": "ternary",
       "line": 103
     },
-    "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts#!STATE_KEYS[name].invalidatesPromptTokens": {
+    "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts#!STATE_KEYS[name].invalidatesPromptTokens": {
       "form": "guard",
       "line": 115
     },
-    "packages/core/src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.ts#!deleted.ok && !AppErrorOps.is(deleted.error, \"KKV_NOT_FOUND\")": {
+    "packages/core/src/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.ts#!deleted.ok && !AppErrorOps.is(deleted.error, \"KKV_NOT_FOUND\")": {
       "form": "ternary",
       "line": 66
     },
-    "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts#displayRaw == null || String(displayRaw).trim() === \"\"": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts#displayRaw == null || String(displayRaw).trim() === \"\"": {
       "form": "guard",
       "line": 30
     },
-    "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 71
     },
-    "packages/core/src/internal/domain/repo/provider/impl/sqlite-provider.repository.ts#tableColumns.has(column)": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts#tableColumns.has(column)": {
       "form": "guard",
       "line": 127
     },
-    "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 56
     },
-    "packages/core/src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.ts#tableColumns.has(column)": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts#tableColumns.has(column)": {
       "form": "guard",
       "line": 113
     },
-    "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts#entries.length === 0": {
+    "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts#entries.length === 0": {
       "form": "guard",
       "line": 43
     },
-    "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts#cachedBody != null": {
+    "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts#cachedBody != null": {
       "form": "guard",
       "line": 52
     },
-    "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts#blobs.length === 0": {
+    "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts#blobs.length === 0": {
       "form": "guard",
       "line": 56
     },
-    "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts#!decoded.ok": {
+    "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts#!decoded.ok": {
       "form": "guard",
       "line": 61
     },
-    "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts#unique.length === 0": {
+    "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts#unique.length === 0": {
       "form": "guard",
       "line": 82
     },
-    "packages/core/src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 254
     },
-    "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 47
     },
-    "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts#unique.length === 0": {
+    "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts#unique.length === 0": {
       "form": "guard",
       "line": 59
     },
-    "packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts#sessionIds.length === 0": {
+    "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts#sessionIds.length === 0": {
       "form": "guard",
       "line": 87
     },
-    "packages/core/src/internal/domain/repo/sksp/impl/sqlite-sksp-secrets.repository.ts#tableColumns.has(column)": {
+    "packages/core/src/internal/domain/repository/sksp/impl/sqlite-sksp-secrets.repository.ts#tableColumns.has(column)": {
       "form": "guard",
       "line": 44
     },
-    "packages/core/src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 44
     },
-    "packages/core/src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.ts#raw == null || raw.length === 0": {
+    "packages/core/src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.ts#raw == null || raw.length === 0": {
       "form": "guard",
       "line": 107
     },
-    "packages/core/src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.ts#parsed == null || typeof parsed !== \"object\"": {
+    "packages/core/src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.ts#parsed == null || typeof parsed !== \"object\"": {
       "form": "guard",
       "line": 116
     },
-    "packages/core/src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.ts#entry == null": {
+    "packages/core/src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.ts#entry == null": {
       "form": "guard",
       "line": 177
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#existing.length > 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts#existing.length > 0": {
       "form": "guard",
       "line": 46
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#cached != null": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts#cached != null": {
       "form": "guard",
       "line": 73
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#hashes.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts#hashes.length === 0": {
       "form": "guard",
       "line": 145
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 172
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#row.entry_kind === \"directory\"": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#row.entry_kind === \"directory\"": {
       "form": "guard",
       "line": 176
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#paths.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#paths.length === 0": {
       "form": "guard",
       "line": 483
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#contentHash == null || contentHash.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#contentHash == null || contentHash.length === 0": {
       "form": "guard",
       "line": 182
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#blobRows.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#blobRows.length === 0": {
       "form": "guard",
       "line": 186
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#result.changes === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#result.changes === 0": {
       "form": "ternary",
       "line": 547
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#childRows.length > 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#childRows.length > 0": {
       "form": "guard",
       "line": 300
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#entries.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#entries.length === 0": {
       "form": "guard",
       "line": 468
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 79
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#!resolved.ok": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts#!resolved.ok": {
       "form": "guard",
       "line": 114
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts#pairs.length === 0": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts#pairs.length === 0": {
       "form": "guard",
       "line": 98
     },
-    "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts#rules.length === 0": {
+    "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts#rules.length === 0": {
       "form": "guard",
       "line": 88
     },
-    "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 118
     },

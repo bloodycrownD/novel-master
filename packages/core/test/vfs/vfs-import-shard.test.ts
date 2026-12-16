@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import type { VfsPort } from "@novel-master/core/service/vfs";

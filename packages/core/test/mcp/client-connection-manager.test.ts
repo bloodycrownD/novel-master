@@ -6,7 +6,7 @@ import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure
 import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { McpConnectionManagerFactory } from "../../src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js";
-import type { McpConnectionManager } from "../../src/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { Result } from "../../src/api/common/errors/either.js";
 import type { Interrupt } from "../../src/api/common/errors/outcome.js";

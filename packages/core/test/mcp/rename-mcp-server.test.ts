@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import { CoreServices } from "@novel-master/core/registry";
 import { McpServerRename } from "../../src/internal/domain/manager/mcp/rename-mcp-server.manager.js";
-import { McpConfigStoreFactory } from "../../src/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
+import { McpConfigStoreFactory } from "../../src/internal/domain/repository/mcp/impl/mcp-config-store.repository.js";
 import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";

@@ -1,7 +1,7 @@
 /**
  * Google Gemini protocol adapter (structured contents, tools, streaming via postSse).
  *
- * 驱动系统整改（2026-12-13，spec A.1/A.2/A.6）：自 internal/domain/repo/llm/gemini.adapter.ts 逐字搬入，改名 gemini-protocol.service.ts。
+ * 驱动系统整改（2026-12-13，spec A.1/A.2/A.6）：自 internal/domain/repository/llm/gemini.adapter.ts 逐字搬入，改名 gemini-protocol.service.ts。
  *
  * @module domain/repo/llm/gemini.adapter
  */

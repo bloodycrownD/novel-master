@@ -12,7 +12,7 @@ import type { SkillService } from "../../src/api/service/skills/port/skill.port.
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "../../src/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -39,11 +39,11 @@ import type { MessageService } from "../../src/api/service/chat/port/message.por
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import type { PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/api/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";

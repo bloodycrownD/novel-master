@@ -14,9 +14,9 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
-import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SqliteProjectRepository } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SessionRepository } from "../../src/internal/domain/repo/session/impl/session.repository.js";
+import { SqliteMessageRepository } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { SqliteProjectRepository } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import { freshCore } from "../helpers/fresh-core.js";
 
 async function openInMemoryConnection(): Promise<TdbcConnection> {

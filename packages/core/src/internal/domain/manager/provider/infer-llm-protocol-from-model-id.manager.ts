@@ -7,8 +7,8 @@
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUID_PROTOCOLS } from "../../model/provider/builtin-providers.js";
-import { SqliteProviderRepository } from "../../repo/provider/impl/sqlite-provider.repository.js";
-import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteProviderRepository } from "../../repository/provider/impl/sqlite-provider.repository.js";
+import { SqliteSavedModelRepository } from "../../repository/provider/impl/sqlite-saved-model.repository.js";
 
 /**
  * 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类，登记内部行

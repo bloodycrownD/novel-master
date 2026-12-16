@@ -9,8 +9,8 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import type { ProviderPort } from "../../src/internal/domain/repo/provider/port/provider.port.js";
+import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** di 测试改道（对象装配方案「测试」节）：ProviderApiKey / ProviderManager 的依赖改类内取值属性经

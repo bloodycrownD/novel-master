@@ -9,7 +9,7 @@
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 
 /** Session run state 持久访问（事务外取仓储统一经内部行 repos）。 */
 export class SessionRunStateManager {

@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
-import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  getInternalRow  } from "../../helpers/fresh-core.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 

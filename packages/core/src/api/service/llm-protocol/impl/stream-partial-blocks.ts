@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/stream-partial-blocks.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/stream-partial-blocks.ts 逐字搬迁（driver-system 整改）。
 /**
  * Abort-time partial blocks for streaming LLM adapters.
  *

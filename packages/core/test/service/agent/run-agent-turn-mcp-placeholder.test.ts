@@ -25,17 +25,17 @@ import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import type { McpConnectionManager } from "@novel-master/core/service/mcp";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
 
 novelMasterTestFixture();
 
 import {  SessionManager  } from "../../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../../src/internal/domain/repo/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
+import {  SqliteMessageRepository  } from "../../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
 function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {

@@ -22,9 +22,9 @@ import type { TxRepositories, TxScope } from "@/internal/infra/tdbc/ports/reposi
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
+import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 
 const log = LogFactory.create("session.service");

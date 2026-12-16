@@ -3,7 +3,7 @@ import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  Result  } from "../../src/api/common/errors/either.js";
@@ -27,7 +27,7 @@ import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.
 import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";

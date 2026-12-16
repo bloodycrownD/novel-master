@@ -13,7 +13,7 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { LlmProtocol } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 
 // di 测试改道（对象装配方案「测试」节）：PreviewThinkingContext 补成类登记内部行，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);

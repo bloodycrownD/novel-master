@@ -24,7 +24,7 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：serializePromptLlmInput（= PromptBuilder.cliText）

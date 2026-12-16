@@ -18,10 +18,10 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ToolResultBlock } from "../../src/api/model/chat/content-block.js";
 import {  MessageContentParse  } from "../../src/internal/domain/component/chat/content/parse-message-content.js";
 import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

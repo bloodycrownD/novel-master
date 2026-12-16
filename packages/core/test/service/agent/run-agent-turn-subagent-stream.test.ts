@@ -30,7 +30,7 @@ import type { DefaultModelRequestService, ModelRequestOptions } from "../../../s
 import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import {  PersistentPreferencesManager  } from "../../../src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
 // LogFactory 与被测服务同源（src）：dist 桶上的 setDefaultSink 动的是另一个实例，服务侧 sink 收不到。
@@ -40,10 +40,10 @@ import type { LogRecord } from "../../../src/api/common/log/log-record.js";
 novelMasterTestFixture();
 
 import {  SessionManager  } from "../../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../../src/internal/domain/repo/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
+import {  SqliteMessageRepository  } from "../../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
 function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {

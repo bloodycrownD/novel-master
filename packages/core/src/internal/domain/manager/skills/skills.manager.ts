@@ -17,7 +17,7 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -40,8 +40,8 @@ import { EffectiveSkills } from "@/internal/domain/component/effective-skills/ef
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
-import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import type { SkillRegisterPort } from "@/internal/domain/repo/skills/port/skill-register.port.js";
+import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import type { SkillRegisterPort } from "@/internal/domain/repository/skills/port/skill-register.port.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
 
 const log = LogFactory.create("skills");

@@ -1252,145 +1252,145 @@
       "disposition": "KEEP",
       "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"content_json\", content.error);": {
+    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"content_json\", content.error);": {
       "form": "T6",
       "line": 75,
       "disposition": "KEEP",
       "reason": "repository 读边界约定：存储行损坏转 CHAT_MESSAGE_CORRUPT 抛出，损坏数据没有可继续的业务语义，由调用侧 catch 收口展示。"
     },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"raw_json\", error);": {
+    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"raw_json\", error);": {
       "form": "T6",
       "line": 95,
       "disposition": "KEEP",
       "reason": "repository 读边界约定：raw_json 解析失败转 CHAT_MESSAGE_CORRUPT 抛出，由调用侧 catch 收口展示（同 rowToMessage 口径）。"
     },
-    "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts#throw AbortError.create();": {
+    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 338,
       "disposition": "KEEP",
       "reason": "平台强制（P1 事务回滚）：batchInsert 中断以 throw 让驱动整体回滚，不留半写批；interrupt 台账在出口转回 Outcome。"
     },
-    "packages/core/src/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts#throw invalidSchemaError(validated.error);": {
+    "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts#throw invalidSchemaError(validated.error);": {
       "form": "T6",
       "line": 92,
       "disposition": "KEEP",
       "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
     },
-    "packages/core/src/internal/domain/repo/llm/anthropic-sse-parser.ts#throw asserted.error;": {
+    "packages/core/src/internal/domain/repository/llm/anthropic-sse-parser.ts#throw asserted.error;": {
       "form": "T1",
       "line": 285,
       "disposition": "KEEP",
       "reason": "parser 既有 throw 通道上行（transport catch → reject）。"
     },
-    "packages/core/src/internal/domain/repo/llm/anthropic.adapter.ts#throw fetched.error;": {
+    "packages/core/src/internal/domain/repository/llm/anthropic.adapter.ts#throw fetched.error;": {
       "form": "T1",
       "line": 110,
       "disposition": "KEEP",
       "reason": "llm-protocol 协议层边界转码：adapter 契约 @throws，transport catch → reject（error-matrix-final W4 定性）。"
     },
-    "packages/core/src/internal/domain/repo/llm/anthropic.adapter.ts#throw error;": {
+    "packages/core/src/internal/domain/repository/llm/anthropic.adapter.ts#throw error;": {
       "form": "T6",
       "line": 85,
       "disposition": "KEEP",
       "reason": "adapter 层契约：chat 以 reject 报错（Promise<LlmChatResult> 无失败分支），由 model-request.service 的 catch 收口成 Result。"
     },
-    "packages/core/src/internal/domain/repo/llm/gemini-sse-parser.ts#throw asserted.error;": {
+    "packages/core/src/internal/domain/repository/llm/gemini-sse-parser.ts#throw asserted.error;": {
       "form": "T1",
       "line": 256,
       "disposition": "KEEP",
       "reason": "parser 既有 throw 通道上行（transport catch → reject）。"
     },
-    "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts#throw fetched.error;": {
+    "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts#throw fetched.error;": {
       "form": "T1",
       "line": 80,
       "disposition": "KEEP",
       "reason": "llm-protocol 协议层边界转码（同 anthropic 口径）。"
     },
-    "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts#throw error;": {
+    "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts#throw error;": {
       "form": "T6",
       "line": 56,
       "disposition": "KEEP",
       "reason": "adapter 层契约：chat 以 reject 报错（Promise<LlmChatResult> 无失败分支），由 model-request.service 的 catch 收口成 Result。"
     },
-    "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts#throw mapped.error;": {
+    "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts#throw mapped.error;": {
       "form": "T1",
       "line": 95,
       "disposition": "KEEP",
       "reason": "同上协议层边界（mapper 解包进 throw 通道）。"
     },
-    "packages/core/src/internal/domain/repo/llm/gemini.adapter.ts#throw parts.error;": {
+    "packages/core/src/internal/domain/repository/llm/gemini.adapter.ts#throw parts.error;": {
       "form": "T1",
       "line": 100,
       "disposition": "KEEP",
       "reason": "同上协议层边界。"
     },
-    "packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts#throw asserted.error;": {
+    "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts#throw asserted.error;": {
       "form": "T1",
       "line": 87,
       "disposition": "KEEP",
       "reason": "parser 既有 throw 通道上行（transport catch → reject）。"
     },
-    "packages/core/src/internal/domain/repo/llm/openai.adapter.ts#throw fetched.error;": {
+    "packages/core/src/internal/domain/repository/llm/openai.adapter.ts#throw fetched.error;": {
       "form": "T1",
       "line": 109,
       "disposition": "KEEP",
       "reason": "llm-protocol 协议层边界转码（同 anthropic 口径）。"
     },
-    "packages/core/src/internal/domain/repo/llm/openai.adapter.ts#throw userText.error;": {
+    "packages/core/src/internal/domain/repository/llm/openai.adapter.ts#throw userText.error;": {
       "form": "T1",
       "line": 47,
       "disposition": "KEEP",
       "reason": "llm-protocol 协议层边界转码（同 anthropic 口径）。"
     },
-    "packages/core/src/internal/domain/repo/llm/openai.adapter.ts#throw error;": {
+    "packages/core/src/internal/domain/repository/llm/openai.adapter.ts#throw error;": {
       "form": "T6",
       "line": 82,
       "disposition": "KEEP",
       "reason": "adapter 层契约：chat 以 reject 报错（Promise<LlmChatResult> 无失败分支），由 model-request.service 的 catch 收口成 Result。"
     },
-    "packages/core/src/internal/domain/repo/llm/openai.adapter.ts#throw mapped.error;": {
+    "packages/core/src/internal/domain/repository/llm/openai.adapter.ts#throw mapped.error;": {
       "form": "T1",
       "line": 130,
       "disposition": "KEEP",
       "reason": "llm-protocol 协议层边界转码（同 anthropic 口径）。"
     },
-    "packages/core/src/internal/domain/repo/llm/openai.adapter.ts#throw content.error;": {
+    "packages/core/src/internal/domain/repository/llm/openai.adapter.ts#throw content.error;": {
       "form": "T1",
       "line": 135,
       "disposition": "KEEP",
       "reason": "llm-protocol 协议层边界转码（同 anthropic 口径）。"
     },
-    "packages/core/src/internal/domain/repo/mcp/mcp-oauth-provider.ts#throw new Error(`缺少 PKCE codeVerifier：${this.ref}（授权发起记录丢失，请重新发起授权）`);": {
+    "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts#throw new Error(`缺少 PKCE codeVerifier：${this.ref}（授权发起记录丢失，请重新发起授权）`);": {
       "form": "T4",
       "line": 142,
       "disposition": "KEEP",
       "reason": "OAuthClientProvider 契约边界：codeVerifier(): Promise<string> 无 Result 通道，缺失只能以异常上行、由官方 auth() 收口。"
     },
-    "packages/core/src/internal/domain/repo/persistent-state/impl/persistent-state.repository.ts#throw error;": {
+    "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts#throw error;": {
       "form": "T6",
       "line": 129,
       "disposition": "KEEP",
       "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
     },
-    "packages/core/src/internal/domain/repo/provider/provider-table-snapshot.ts#throw validation.error;": {
+    "packages/core/src/internal/domain/repository/provider/provider-table-snapshot.ts#throw validation.error;": {
       "form": "T1",
       "line": 99,
       "disposition": "KEEP",
       "reason": "restore 入口校验解包：调用方 db-backup 双端在本方法边界 catch 收编"
     },
-    "packages/core/src/internal/domain/repo/sksp/base-sqlite-secret-store.ts#throw new SkspError(\"DECRYPT_FAILED\", `Unsupported algo for ${ref}. Re-run: nm provider edit --apiKey`, { ref });": {
+    "packages/core/src/internal/domain/repository/sksp/base-sqlite-secret-store.ts#throw new SkspError(\"DECRYPT_FAILED\", `Unsupported algo for ${ref}. Re-run: nm provider edit --apiKey`, { ref });": {
       "form": "T5",
       "line": 41,
       "disposition": "KEEP",
       "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#throw new AppError(\"VFS_CONTENT_BLOB_MISSING\", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentHash}`, contentHash });": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts#throw new AppError(\"VFS_CONTENT_BLOB_MISSING\", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentHash}`, contentHash });": {
       "form": "T3",
       "line": 183,
       "disposition": "KEEP",
       "reason": "port 契约锁定：vfs-content-store.port.ts ensureBlob 声明 Promise<string> + @throws NOT_FOUND；"
     },
-    "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: oldBase, detail: `Path not found: ${oldBase}` });": {
+    "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: oldBase, detail: `Path not found: ${oldBase}` });": {
       "form": "T3",
       "line": 557,
       "disposition": "KEEP",

@@ -27,7 +27,7 @@ import type { WorkplacePort } from "@novel-master/core/service/workplace";
 // 的静态 import 会在 mock 注册前把真模块装进缓存——一律挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js");
+const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js");
 const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
 const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
 const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/in-memory-agent-session.js");

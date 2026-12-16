@@ -27,7 +27,7 @@ import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-
 type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/api/model/llm/index.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
@@ -39,7 +39,7 @@ import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // checkpoint 原型观测面），用后 restore。
 import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
 import {  AgentRegistryManager  } from "../../../src/internal/domain/manager/agent/agent-registry.manager.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
 import type { AgentStreamRegistryPort, AgentStreamRegistryHandle } from "../../../src/api/service/agent/port/agent-stream-registry.port.js";
@@ -49,10 +49,10 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 novelMasterTestFixture();
 
 import {  SessionManager  } from "../../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../../src/internal/domain/repo/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
+import {  SqliteMessageRepository  } from "../../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
 function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {

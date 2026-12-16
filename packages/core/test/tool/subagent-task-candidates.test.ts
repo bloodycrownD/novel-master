@@ -29,26 +29,26 @@ import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.
 import { RevisionAwareVfsManager } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
-import { projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
+import { projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import type { SessionService } from "../../src/api/service/session/port/session.port.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
-import { SqliteSavedModelRepository } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteSavedModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
 import { SessionManager } from "../../src/internal/domain/manager/session/session.manager.js";
-import { SqliteProjectRepository } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SessionRepository } from "../../src/internal/domain/repo/session/impl/session.repository.js";
-import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import { SqliteProjectRepository } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
+import { SqliteMessageRepository } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 

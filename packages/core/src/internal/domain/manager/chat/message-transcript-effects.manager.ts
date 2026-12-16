@@ -8,7 +8,7 @@
 import { Result } from "@/api/common/errors/either.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 
 /** 消息 tail 截断 / 置位的统一副作用管理器。 */

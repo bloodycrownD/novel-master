@@ -1,4 +1,4 @@
-// 搬自 packages/core/src/internal/domain/repo/llm/openai-sse-parser.ts（驱动系统整改 w1-llm-openai，逐字搬）。
+// 搬自 packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts（驱动系统整改 w1-llm-openai，逐字搬）。
 /**
  * Incremental OpenAI Chat Completions SSE parser.
  *

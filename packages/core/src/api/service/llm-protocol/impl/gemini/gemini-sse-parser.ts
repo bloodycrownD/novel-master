@@ -1,7 +1,7 @@
 /**
  * Incremental Gemini streamGenerateContent SSE parser (`?alt=sse`).
  *
- * 驱动系统整改（2026-12-13，spec A.2）：自 internal/domain/repo/llm/gemini-sse-parser.ts 逐字搬入，原名保留。
+ * 驱动系统整改（2026-12-13，spec A.2）：自 internal/domain/repository/llm/gemini-sse-parser.ts 逐字搬入，原名保留。
  *
  * State 收在 {@link GeminiSseParser.create} 闭包里，同名动词归位到对象方法。
  *

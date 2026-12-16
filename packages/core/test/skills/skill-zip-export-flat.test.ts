@@ -16,7 +16,7 @@ import { describe, it } from "node:test";
 import { Path } from "../../src/api/common/path.js";
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import { SkillZip } from "../../src/internal/domain/component/skills/preview-skill-zip.js";
 

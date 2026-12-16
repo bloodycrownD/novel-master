@@ -6,7 +6,7 @@ import type { ZodType } from "zod";
 import { AgentProjectResolver } from "../../../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";

@@ -7,7 +7,7 @@
  * @module domain/manager/maintenance/blob-gc
  */
 
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 

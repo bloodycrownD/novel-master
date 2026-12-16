@@ -5,7 +5,7 @@ import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  FileCacheGcTask  } from "../../src/internal/domain/manager/maintenance/file-cache-gc.manager.js";
-import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

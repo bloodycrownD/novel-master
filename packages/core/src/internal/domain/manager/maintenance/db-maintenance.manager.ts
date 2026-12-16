@@ -12,8 +12,8 @@
 
 import { Concurrency } from "@/api/common/concurrency.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
+import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 
 /**

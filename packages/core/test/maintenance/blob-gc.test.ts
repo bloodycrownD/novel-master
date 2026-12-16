@@ -20,7 +20,7 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { VfsZipIoManager } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { CharacterCardImportManager } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
 import { VfsBatchIoManager } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { unwrap } from "../helpers/result-unwrap.js";

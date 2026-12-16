@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/anthropic-sse-parser.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/anthropic-sse-parser.ts 逐字搬迁（driver-system 整改）。
 /**
  * Incremental Anthropic Messages API SSE parser.
  *

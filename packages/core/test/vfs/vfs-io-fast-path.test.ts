@@ -5,9 +5,9 @@ import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.servi
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  Concurrency  } from "../../src/api/common/concurrency.js";
 import {  LiveHeadRevisionSeedManager  } from "../../src/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { freshCore } from "../helpers/fresh-core.js";
 import type { RepositoryConstructor, TxRepositories } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";

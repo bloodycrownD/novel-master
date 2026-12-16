@@ -1,4 +1,4 @@
-// 搬自 packages/core/src/internal/domain/repo/llm/openai.adapter.ts（驱动系统整改 w1-llm-openai：逐字搬；构造去 fetch 参数改 TransportRegistry 取值属性，流式改 postSse）。
+// 搬自 packages/core/src/internal/domain/repository/llm/openai.adapter.ts（驱动系统整改 w1-llm-openai：逐字搬；构造去 fetch 参数改 TransportRegistry 取值属性，流式改 postSse）。
 /**
  * OpenAI-compatible protocol adapter (Chat Completions: tools, history, system, streaming).
  *

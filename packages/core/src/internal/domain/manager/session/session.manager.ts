@@ -15,11 +15,11 @@ import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-a
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
-import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 
 const sessionNotFound = (id: string): AppError => new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id });
 

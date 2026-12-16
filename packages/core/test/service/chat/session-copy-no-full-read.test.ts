@@ -39,7 +39,7 @@ import {  after, before, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat"
 import type { type SessionService } from "@novel-master/core/service/session";
 import {  freshCore  } from "../../helpers/fresh-core.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import type { Row, TdbcConnection } from "../../../src/api/driver/tdbc.js";

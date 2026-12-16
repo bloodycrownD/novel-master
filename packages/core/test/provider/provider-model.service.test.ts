@@ -19,7 +19,7 @@ import {  SavedModelSettings  } from "../../src/api/model/provider/saved-model-s
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js";
+import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  projectAgentConfigSchema  } from "../../src/internal/domain/model/project/project-agent-config.schema.js";
 
 function memorySecretStore(): SecretStore {

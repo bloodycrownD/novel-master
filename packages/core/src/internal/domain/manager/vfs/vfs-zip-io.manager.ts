@@ -15,7 +15,7 @@ import { VfsZipPathCalculator } from "@/internal/domain/component/vfs/vfs-zip-pa
 import { VfsZipArchiveChecker } from "@/internal/domain/component/vfs/vfs-zip-archive-checker.js";
 import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
 import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
+import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { VfsZipValidate } from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import { ImportTargetContextChecker } from "@/internal/domain/component/vfs/import-target-context-checker.js";
 import { ImportTargetChecks } from "@/internal/domain/manager/vfs/import-target-checks.manager.js";

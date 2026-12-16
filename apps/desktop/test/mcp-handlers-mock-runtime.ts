@@ -21,7 +21,7 @@ import { type McpConfigService, DefaultMcpConfigService } from "@novel-master/co
 // McpFailure 住核心 internal 模型层（未出厂）：替身按 dist 深文件直连类型（形态对齐 core-shim）。
 import type { McpFailure } from "../../../packages/core/dist/internal/domain/model/mcp/mcp-failure.js";
 // McpConfigStoreFactory 住核心 internal 仓储层（未出厂）：配置存储与生产同源，按 dist 深文件直连（形态对齐 core-shim）。
-import { McpConfigStoreFactory } from "../../../packages/core/dist/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
+import { McpConfigStoreFactory } from "../../../packages/core/dist/internal/domain/repository/mcp/impl/mcp-config-store.repository.js";
 
 /** 内存 SecretStore：记录 set / delete 调用；`failSet` 置错时下一次 set 抛出（bearer 写入失败回滚用例）。 */
 export function makeSecretStore(initial: Readonly<Record<string, string>> = {}): MockSecretStore {

@@ -30,7 +30,7 @@ import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { AbortScope, LongTaskHooks } from "@/api/common/cancel/abort-scope.js";

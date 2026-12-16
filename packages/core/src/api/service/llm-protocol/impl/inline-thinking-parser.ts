@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/inline-thinking-parser.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/inline-thinking-parser.ts 逐字搬迁（driver-system 整改）。
 /**
  * 流式正文 delta 直通辅助。
  *

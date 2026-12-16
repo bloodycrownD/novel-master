@@ -16,7 +16,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  NovelMasterBootstrap, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
-import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
+import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 async function openMemoryConn(): Promise<TdbcConnection> {

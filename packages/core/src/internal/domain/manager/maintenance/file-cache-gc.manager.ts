@@ -9,7 +9,7 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 
 /**

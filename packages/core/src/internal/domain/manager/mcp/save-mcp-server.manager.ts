@@ -15,8 +15,8 @@ import { Result } from "@/api/common/errors/either.js";
 import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpAuthConfig, McpServerConfig, McpServerConfigInput, McpTransportConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-server-upsert.js";
-import { McpConfigStoreFactory } from "../../repo/mcp/impl/mcp-config-store.repository.js";
-import { McpSecretRefs } from "../../repo/mcp/port/mcp-config-store.port.js";
+import { McpConfigStoreFactory } from "../../repository/mcp/impl/mcp-config-store.repository.js";
+import { McpSecretRefs } from "../../repository/mcp/port/mcp-config-store.port.js";
 import { McpServerRename } from "./rename-mcp-server.manager.js";
 
 export const McpServerWriter = {

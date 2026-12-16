@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SessionRepository  } from "../../../src/internal/domain/repo/session/impl/session.repository.js";
+import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/sse-parse-errors.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/sse-parse-errors.ts 逐字搬迁（driver-system 整改）。
 /**
  * 畸形 SSE 行诊断（计数、调试告警、finish 断言）。
  *

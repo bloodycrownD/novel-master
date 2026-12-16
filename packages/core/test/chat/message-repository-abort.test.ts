@@ -20,7 +20,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { Interrupt } from "../../src/api/common/errors/outcome.js";
 import {  AbortError  } from "../../src/internal/infra/abort/create-abort-error.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

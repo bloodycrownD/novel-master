@@ -21,7 +21,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteWorkplaceRepository  } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import type {
     WorkplaceDirRule,
     WorkplaceFileRule,

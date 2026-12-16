@@ -20,7 +20,7 @@ import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoi
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "@/api/model/persistent-preferences/preference-keys.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import { SqliteMessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteMessageCheckpointRepository } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 
 // di 测试改道（对象装配方案「测试」节）：createVersionCleanupTask 工厂随红线
 // 「不许工厂函数造对象」退役；保留上限的「读偏好 + parse」口径已逐字内联进

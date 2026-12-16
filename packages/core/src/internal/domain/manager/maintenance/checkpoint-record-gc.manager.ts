@@ -10,7 +10,7 @@
  * @module domain/manager/maintenance/checkpoint-record-gc
  */
 
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 

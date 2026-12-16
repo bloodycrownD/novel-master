@@ -13,7 +13,7 @@ import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message-checkpoint";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
-import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
 import { type VfsPort } from "@novel-master/core/service/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "./result-unwrap.js";

@@ -17,7 +17,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { Path } from "@/api/common/path.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
+import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";

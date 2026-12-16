@@ -54,7 +54,7 @@ import { LogFactory } from "@/api/common/log/logger.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { TokenizerFamily } from "@/api/driver/nmtp.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
-import { SeedOnceKkv } from "@/internal/domain/repo/tokenizer/impl/seed-once-kkv.repository.js";
+import { SeedOnceKkv } from "@/internal/domain/repository/tokenizer/impl/seed-once-kkv.repository.js";
 
 const log = LogFactory.create("tokenizer.chunk-cache");
 

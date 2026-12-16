@@ -31,7 +31,7 @@ interface ScanRoot {
 }
 
 const SCAN_ROOTS: readonly ScanRoot[] = [
-    { dir: "internal/domain/repo", allowedRootFiles: new Set(), allowedRootDirs: new Set(["port", "impl"]) },
+    { dir: "internal/domain/repository", allowedRootFiles: new Set(), allowedRootDirs: new Set(["port", "impl"]) },
     { dir: "api/service", allowedRootFiles: new Set(["index.ts"]), allowedRootDirs: new Set(["port", "impl"]) },
 ];
 
@@ -77,16 +77,16 @@ describe("仓储与服务目录的散文件", () => {
                 mkdirSync(join(full, ".."), { recursive: true });
                 writeFileSync(full, "export const x = 1;\n");
             };
-            write("internal/domain/repo/alpha/stray.ts");
-            mkdirSync(join(tmp, "internal/domain/repo/alpha/nested/impl"), { recursive: true });
-            write("internal/domain/repo/alpha/nested/impl/nested.repository.ts");
-            write("internal/domain/repo/alpha/port/alpha.port.ts");
-            write("internal/domain/repo/alpha/impl/alpha.repository.ts");
+            write("internal/domain/repository/alpha/stray.ts");
+            mkdirSync(join(tmp, "internal/domain/repository/alpha/nested/impl"), { recursive: true });
+            write("internal/domain/repository/alpha/nested/impl/nested.repository.ts");
+            write("internal/domain/repository/alpha/port/alpha.port.ts");
+            write("internal/domain/repository/alpha/impl/alpha.repository.ts");
             write("api/service/beta/index.ts");
             write("api/service/beta/port/beta.port.ts");
             write("api/service/beta/impl/beta.service.ts");
             write("api/service/beta/helper.ts");
-            assert.deepEqual(collectStrayRootFiles(tmp), ["api/service/beta/helper.ts", "internal/domain/repo/alpha/nested", "internal/domain/repo/alpha/stray.ts"]);
+            assert.deepEqual(collectStrayRootFiles(tmp), ["api/service/beta/helper.ts", "internal/domain/repository/alpha/nested", "internal/domain/repository/alpha/stray.ts"]);
         } finally {
             rmSync(tmp, { recursive: true, force: true });
         }

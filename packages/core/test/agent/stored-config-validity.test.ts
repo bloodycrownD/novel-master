@@ -4,7 +4,7 @@ import {  SerializationDecode  } from "../../src/api/common/serialization/decode
 import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/internal/domain/component/agent/stored-config-validity/index.js";
-import {  FileAgentDefinitionRepository  } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
+import {  FileAgentDefinitionRepository  } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import { RevisionAwareVfsManager } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";

@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/apply-thinking-to-body.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/apply-thinking-to-body.ts 逐字搬迁（driver-system 整改）。
 /**
  * 将 {@link ModelThinkingParams} 写入各协议 HTTP 请求 body。
  *

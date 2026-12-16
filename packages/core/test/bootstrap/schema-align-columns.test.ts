@@ -7,8 +7,8 @@ import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  BASELINE_MIGRATION_IDS, NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  execLegacyChatMessageWithoutHidden, execLegacyV107ChatDdl, execLegacyV7ChatMessageDdl  } from "./helpers/legacy-db-fixtures.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
@@ -235,7 +235,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.ok(columns.has("agent_config_json"));
 
         const { SqliteProjectRepository } = await import(
-            "../../src/internal/domain/repo/project/impl/sqlite-project.repository.js"
+            "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js"
         );
         const repo = new SqliteProjectRepository(conn);
         assert.equal(await repo.getAgentConfig(projectId), null);
@@ -432,7 +432,7 @@ describe("schema 列对齐（T-B3）", () => {
             assert.equal(legacyRow[0]?.body_params_json, "{}");
 
             const { SqliteProviderRepository } = await import(
-                "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js"
+                "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js"
             );
             const repo = new SqliteProviderRepository(conn);
             // 六期签名适配：findById 返回 Result，拆包后断言不变。

@@ -10,9 +10,9 @@
  * @module domain/manager/message-checkpoint/checkpoint-repo-deps
  */
 
-import type { MessageCheckpointPort } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
-import type { VfsEntryPort } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { VfsRevisionPort } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import type { MessageCheckpointPort } from "../../repository/message-checkpoint/port/message-checkpoint.port.js";
+import type { VfsEntryPort } from "@/internal/domain/repository/vfs/port/vfs-entry.port.js";
+import type { VfsRevisionPort } from "@/internal/domain/repository/vfs/port/vfs-revision.port.js";
 
 /** 共享底座：entry / revision / checkpoint 三个仓储。 */
 export type CheckpointRepoDeps = {

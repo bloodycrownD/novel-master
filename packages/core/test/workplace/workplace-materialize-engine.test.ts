@@ -2,10 +2,10 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryPort } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../src/internal/domain/repository/vfs/port/vfs-entry.port.js";
 import {  WorkplaceRuleEngine  } from "../../src/internal/domain/manager/workplace/workplace-rule-engine.manager.js";
 import {  registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  WorkplaceMaterializeEngine  } from "../../src/internal/domain/manager/workplace/workplace-materialize-engine.manager.js";
 import {  DEFAULT_WORKPLACE_DIR_RULE  } from "../../src/api/model/workplace/default-dir-rule.js";
 

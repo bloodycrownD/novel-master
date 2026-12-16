@@ -447,9 +447,9 @@ describe("守卫有牙（夹具）", () => {
     it("T-L1：旧层目录（logic / repositories / content 出现在非 component 层）被报出；repo/<功能>/{port,impl} 一级子目录放行", () => {
         const root = fixtureRoot({
             "internal/domain/model/tool/t.ts": "export const T = 1;",
-            "internal/domain/repo/tool/port/tool.port.ts": "export const P = 1;",
-            "internal/domain/repo/tool/impl/sqlite-x.repository.ts": "export const X = 1;",
-            "internal/domain/repo/tool/legacy/logic/old.ts": "export const O = 1;",
+            "internal/domain/repository/tool/port/tool.port.ts": "export const P = 1;",
+            "internal/domain/repository/tool/impl/sqlite-x.repository.ts": "export const X = 1;",
+            "internal/domain/repository/tool/legacy/logic/old.ts": "export const O = 1;",
             "internal/domain/manager/tool/content/store.ts": "export const S = 1;",
             "internal/domain/component/chat/content/body.ts": "export const B = 1;",
         });
@@ -586,7 +586,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
         // （port/impl 孙目录 + 自有 mapper 生成物）；tool/search 是搜索引擎组
         // （engines 三层分组，非旧层目录）。其余功能一律只有 port/ 与 impl/。
         const EXEMPT_SUBGROUPS = new Set(["usage-stats", "search"]);
-        const repoDir = join(SRC_ROOT, "internal/domain/repo");
+        const repoDir = join(SRC_ROOT, "internal/domain/repository");
         const offenders = readdirSync(repoDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => walkDirRel(join(repoDir, feat.name), join(repoDir, feat.name)).filter((rel) => !rel.includes("/")))
@@ -622,7 +622,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     });
 
     it("命名②：domain/repo/*/impl/ 下只允许 *.repository.ts", () => {
-        const repoDir = join(SRC_ROOT, "internal/domain/repo");
+        const repoDir = join(SRC_ROOT, "internal/domain/repository");
         const offenders = readdirSync(repoDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => {
@@ -782,15 +782,15 @@ describe("生成物专区守卫（generated/）", () => {
         const root = fixtureRoot({
             "internal/generated/sql/kkv/kkv.mapper.generated.ts": "export const KkvSql = {};",
             "internal/generated/sql/kkv/handwritten.ts": "export const X = 1;",
-            "internal/generated/sql/x/a.generated.ts": `import type { KkvPort } from "@/internal/domain/repo/kkv/port/kkv.port.js";`,
-            "internal/domain/repo/kkv/port/kkv.port.ts": "export interface KkvPort {}",
-            "internal/domain/repo/kkv/impl/stray.mapper.generated.ts": "export const Stray = 1;",
+            "internal/generated/sql/x/a.generated.ts": `import type { KkvPort } from "@/internal/domain/repository/kkv/port/kkv.port.js";`,
+            "internal/domain/repository/kkv/port/kkv.port.ts": "export interface KkvPort {}",
+            "internal/domain/repository/kkv/impl/stray.mapper.generated.ts": "export const Stray = 1;",
         });
         try {
             const { outsideZone, handwrittenInZone, businessImports } = collectGeneratedZoneViolations(root);
-            assert.deepEqual(outsideZone, ["internal/domain/repo/kkv/impl/stray.mapper.generated.ts"], "层目录里的生成物要被抓出");
+            assert.deepEqual(outsideZone, ["internal/domain/repository/kkv/impl/stray.mapper.generated.ts"], "层目录里的生成物要被抓出");
             assert.deepEqual(handwrittenInZone, ["sql/kkv/handwritten.ts"], "generated/ 里的手写文件要被抓出");
-            assert.deepEqual(businessImports, ["generated/sql/x/a.generated.ts(1) -> @/internal/domain/repo/kkv/port/kkv.port.js"], "generated/ 引业务代码要被抓出");
+            assert.deepEqual(businessImports, ["generated/sql/x/a.generated.ts(1) -> @/internal/domain/repository/kkv/port/kkv.port.js"], "generated/ 引业务代码要被抓出");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

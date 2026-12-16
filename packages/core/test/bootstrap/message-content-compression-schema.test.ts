@@ -14,7 +14,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import type { Row, TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
 /**

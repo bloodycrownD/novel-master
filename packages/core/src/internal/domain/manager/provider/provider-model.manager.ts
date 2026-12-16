@@ -23,7 +23,7 @@ import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/pr
 import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { Random } from "@/api/common/random.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";

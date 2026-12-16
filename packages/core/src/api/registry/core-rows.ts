@@ -58,10 +58,10 @@ import { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.j
 import { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
 import { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
 import { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
-import { FileAgentDefinitionRepository } from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
-import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
-import { DefaultPersistentState } from "@/internal/domain/repo/persistent-state/impl/persistent-state.repository.js";
-import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
+import { FileAgentDefinitionRepository } from "@/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
+import { KkvModelSuggestionRepository } from "@/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.js";
+import { DefaultPersistentState } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
+import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
@@ -161,15 +161,15 @@ import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/ge
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.port.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
-import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
+import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
@@ -221,7 +221,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）；仓储按 conn 现造收进 DefaultKkvService 类内取值属性（对象装配拍板②），行体只剩 new
     kkv: () => new DefaultKkvService(),
 
-    // 来自 createSessionKkvService（internal/domain/repo/session-kkv/create-session-kkv-service.ts，工厂随红线「不许工厂函数造对象」退役）——端口适配器补成类 SqliteSessionKkv，conn 在类内经取值属性取
+    // 来自 createSessionKkvService（internal/domain/repository/session-kkv/create-session-kkv-service.ts，工厂随红线「不许工厂函数造对象」退役）——端口适配器补成类 SqliteSessionKkv，conn 在类内经取值属性取
     sessionKkv: () => new SqliteSessionKkv(),
 
     // 来自 createPersistentPreferences（api/factory/persistent-preferences/create-persistent-preferences.ts）；

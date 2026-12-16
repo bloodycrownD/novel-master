@@ -18,9 +18,9 @@ import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.j
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { ProviderBackupSql } from "@/internal/generated/sql/provider/provider_backup.mapper.generated.js";
-import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import { SqliteSkspSecretsRepository } from "@/internal/domain/repo/sksp/impl/sqlite-sksp-secrets.repository.js";
+import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteSkspSecretsRepository } from "@/internal/domain/repository/sksp/impl/sqlite-sksp-secrets.repository.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /** TDBC-backed provider-table backup orchestration manager. */

@@ -4,7 +4,7 @@
   "entries": [
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts",
       "symbol": "deleteAfterSeq",
       "category": "port-impl",
       "reason": "SqliteMessageRepository 是 MessageRepository port 的实现，deleteAfterSeq 是对外接口方法而非单点私有函数；check-methods 只数实现内的直接调用点，数不到经 port 接口的消费者。十七期删掉 MessageTranscriptEffectsService 的纯委托包装后调用点从 2 变 1，触发 INLINE_METHOD 假阳性。",
@@ -340,7 +340,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts",
       "symbol": "SqliteVfsEntryRepository.findContentHashesByPaths",
       "category": "port-impl",
       "reason": "VfsEntryRepository 端口方法实现（批量读 content_hash）：真实消费方经 port 接口（message-rollback.service 经 entryRepo.findContentHashesByPaths 调用），check-methods 只数实现内的直接调用点，数不到经接口的消费者；删除即 implements 不符编译失败。",
@@ -348,7 +348,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts",
       "symbol": "SqliteVfsEntryRepository.reviveEntryAtVersion",
       "category": "port-impl",
       "reason": "VfsEntryRepository 端口方法实现（按路径原位复活）：消费方经 port 接口（revive-deleted-entry 恢复链），按名计数看不到接口层消费；端口契约方法不能内联进调用方，否则 port 抽象失效。",
@@ -356,7 +356,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts",
       "symbol": "SqliteVfsRevisionRepository.deleteByVersions",
       "category": "port-impl",
       "reason": "VfsRevisionRepository 端口方法实现（version 单键引用现算删除口）：生产消费方 version-cleanup 经 repo 实例调用，10 处测试直引对拍 blob 触发器递减与风险 4 双保险拒删语义；端口契约方法不能内联。",
@@ -364,7 +364,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts",
       "symbol": "SqliteVfsRevisionRepository.findByVersion",
       "category": "port-impl",
       "reason": "VfsRevisionRepository 端口方法实现（version 单键点查）：生产链当前按 path+version 双键（findByPathAndVersion）寻址、version 单键口暂未接线，但端口契约声明要求实现存在，删除即 implements 不符编译失败；单测钉死墓碑形状往返语义。",
@@ -420,7 +420,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.existsAt",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现：真实消费方经 port 接口（registry/seed 链按 repo.existsAt 调用），check-methods 只数实现内的直接调用点，数不到经接口的消费者；删除即 implements 不符编译失败。",
@@ -428,7 +428,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.getRawWireAt",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现（raw wire 读取口）：消费方经 port 接口（registry.getRawWire 转发链），按名计数看不到接口层消费；端口契约方法不能内联。",
@@ -436,7 +436,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.writeGlobal",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现（全局层写入口）：消费方经 port 接口的 save/persist 链，删除即 implements 不符编译失败。",
@@ -444,7 +444,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.deleteAt",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现（删除口）：消费方经 port 接口的 registry delete 链，删除即 implements 不符编译失败。",
@@ -452,7 +452,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts",
+      "file": "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts",
       "symbol": "SqliteWorkplaceRepository.renameRulesUnderPrefix",
       "category": "port-impl",
       "reason": "WorkplaceRepository 端口方法实现（目录 rename 的规则前缀迁移口）：消费方经 port 接口（desktop vfs handler 与 mobile migrateWorkplaceDirRename 按规则迁移语义调用），端口契约方法不能内联进调用方。",
@@ -1148,7 +1148,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repo/tokenizer/prompt-whole-cache.ts",
+      "file": "packages/core/src/internal/domain/repository/tokenizer/prompt-whole-cache.ts",
       "symbol": "items.onParseFailure",
       "category": "callback-prop",
       "reason": "seed-once 前半段（E3 抽取）的解析失败钩子槽位：seed-once-kkv.ts 的 SeedOnceKkv.read 契约声明 onParseFailure?: () => void，调用点在对象字面量里传箭头（清该会话 persistedItems），属性本身就是终值而非待内联的单点函数；内联无从谈起（钩子的调用方在 SeedOnceKkv.read 内部，不在本文件）。形态同既有 callback-prop 条目（shell-menu.ts onAbout、ProviderConfigForm.tsx onCommit）。",

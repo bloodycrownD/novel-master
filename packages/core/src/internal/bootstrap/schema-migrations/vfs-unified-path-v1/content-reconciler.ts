@@ -24,7 +24,7 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { Hash } from "@/api/common/hash.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { DROP_PACK_MEMBER_TABLE_SQL, DROP_PACK_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";

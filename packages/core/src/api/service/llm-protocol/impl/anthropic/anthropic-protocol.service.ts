@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/anthropic.adapter.ts 逐字搬迁；类名 AnthropicProtocolAdapter → AnthropicProtocolService，构造去参、流式走 TransportRegistry（driver-system 整改）。
+// 来源：internal/domain/repository/llm/anthropic.adapter.ts 逐字搬迁；类名 AnthropicProtocolAdapter → AnthropicProtocolService，构造去参、流式走 TransportRegistry（driver-system 整改）。
 /**
  * Anthropic protocol adapter (multi-block request/response, tools, streaming).
  *

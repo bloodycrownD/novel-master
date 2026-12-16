@@ -4,7 +4,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen } from "@novel-master/core/common";
-import {  SessionRepository  } from "../../src/internal/domain/repo/session/impl/session.repository.js";
+import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  ComposerDraftSchema  } from "../../src/api/model/chat/composer-draft.schema.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";

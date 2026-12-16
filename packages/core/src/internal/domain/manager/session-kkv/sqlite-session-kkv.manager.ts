@@ -15,7 +15,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SessionKkvPort } from "@/api/common/session-kkv.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 
 /** SQLite `session_kkv_entry` 端口适配器（行体 `sessionKkv: () => new SqliteSessionKkv()`）。 */
 export class SqliteSessionKkv implements SessionKkvPort {

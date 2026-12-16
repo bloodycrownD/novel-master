@@ -14,7 +14,7 @@ import { SerializationStringifyText } from "@/api/common/serialization/stringify
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import { SmartSortPattern, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
 import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
@@ -22,7 +22,7 @@ import { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
 
 import { type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
-import type { SmartSortRulePort } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
+import type { SmartSortRulePort } from "@/internal/domain/repository/smart-sort-rule/port/smart-sort-rule.port.js";
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
 

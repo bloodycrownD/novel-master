@@ -19,7 +19,7 @@ import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/ch
 // registerInternalRow 盖行。
 import {  CoreServices  } from "../../src/api/registry/core-services.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import type { MessageRollbackService } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  Result  } from "../../src/api/common/errors/either.js";

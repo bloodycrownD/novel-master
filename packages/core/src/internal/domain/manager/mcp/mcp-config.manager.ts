@@ -17,7 +17,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import { McpConfigStoreFactory } from "@/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
+import { McpConfigStoreFactory } from "@/internal/domain/repository/mcp/impl/mcp-config-store.repository.js";
 import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
 import { McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpServerConfig, McpServerConfigInput } from "@/api/model/mcp/mcp-server-config.js";

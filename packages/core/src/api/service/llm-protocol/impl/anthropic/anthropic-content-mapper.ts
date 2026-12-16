@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/anthropic-content-mapper.ts 逐字搬迁（driver-system 整改）。
+// 来源：internal/domain/repository/llm/anthropic-content-mapper.ts 逐字搬迁（driver-system 整改）。
 /**
  * Bidirectional mapping between NM content blocks and Anthropic API content arrays.
  *

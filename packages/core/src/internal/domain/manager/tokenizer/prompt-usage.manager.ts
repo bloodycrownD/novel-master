@@ -41,7 +41,7 @@ import type { PromptWholeCacheEntry } from "@/internal/domain/manager/tokenizer/
 import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
 import { TokenizerRegistry } from "@/api/driver/nmtp.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import {Interrupt, Completed, Failed, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";

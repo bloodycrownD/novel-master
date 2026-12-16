@@ -10,8 +10,8 @@
 
 import { SessionFiles } from "./list-session-files.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteMessageCheckpointRepository } from "../../repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageCheckpointPort } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
+import { SqliteMessageCheckpointRepository } from "../../repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { MessageCheckpointPort } from "../../repository/message-checkpoint/port/message-checkpoint.port.js";
 
 /**
  * 回滚 target 树解析结果：`Map<树内绝对路径, version>`（reconcile / UI 友好形态）。

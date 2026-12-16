@@ -24,9 +24,9 @@
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { MCP_DEFAULT_TIMEOUT_MS } from "@/api/model/mcp/mcp-server-config.js";
 import { McpOAuthFactory } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
-import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
-import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
+import { McpSecretRefs } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";
+import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";
 import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
 import { McpConnectionManagerFactory } from "./create-mcp-connection-manager.manager.js";

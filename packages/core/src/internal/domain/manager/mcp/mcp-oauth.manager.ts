@@ -15,8 +15,8 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpAuthType, McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
-import type { McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import { McpSecretRefs } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";
+import type { McpOAuth } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import { McpOAuthProvider, type McpOAuthCallback } from "@/internal/infra/mcp/impl/mcp-oauth-provider.js";
 
 /** {@link McpOAuthFactory.create} 的装配依赖（最窄读接缝，照 McpConnectionManagerDeps 先例）。 */

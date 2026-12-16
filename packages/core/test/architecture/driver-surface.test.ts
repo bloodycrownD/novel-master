@@ -283,8 +283,8 @@ describe("驱动出口表面守卫有牙（夹具）", () => {
     it("①：前出口写法（BaseSqliteSecretStore 式基类、FamilyRegistryContainer 式带状态类、引 repo 实现目录）各被抓到，端口/类型/错误类/登记表放行", () => {
         const { exit } = withCollectors({
             "api/common/driver-registry.ts": "export function createDriverRegistry<T>(opts: { label: string }): { register(d: T): void; get(name: string): T | undefined } { return { register: () => {}, get: () => undefined }; }",
-            "internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts": "export class SqliteWorkplaceRepository {}",
-            "api/driver/tdbc.ts": `import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+            "internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts": "export class SqliteWorkplaceRepository {}",
+            "api/driver/tdbc.ts": `import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 export interface TdbcConnection { close(): Promise<void> }
 export type SqlValue = null | number | string;
 export class BaseSqliteSecretStore { store() {} }
@@ -297,7 +297,7 @@ export const TdbcRegistry = { register() {}, get() { return undefined; } };`,
             [
                 "api/driver/tdbc.ts: class BaseSqliteSecretStore（错误类以外的类不许住驱动出口）",
                 "api/driver/tdbc.ts: class FamilyRegistryContainer（错误类以外的类不许住驱动出口）",
-                "api/driver/tdbc.ts(1) -> @/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js",
+                "api/driver/tdbc.ts(1) -> @/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js",
             ].sort(),
             "非错误类（两种前出口写法）与 repo 实现目录 import 都要被抓到；接口/类型/错误类/登记表常量放行",
         );

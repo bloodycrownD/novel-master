@@ -1,4 +1,4 @@
-// 来源：internal/domain/repo/llm/port/adapter.port.ts 逐字搬迁；接口名 LlmProtocolAdapter → LlmProtocolService（driver-system 整改）。
+// 来源：internal/domain/repository/llm/port/adapter.port.ts 逐字搬迁；接口名 LlmProtocolAdapter → LlmProtocolService（driver-system 整改）。
 /**
  * LLM protocol service port（服务实现履约的端口契约与请求形态）。
  * 纯数据类型（协议种类 / 流事件 / 结果）在 `api/model/llm`。

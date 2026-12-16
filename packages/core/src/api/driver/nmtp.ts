@@ -36,7 +36,7 @@ export type TokenizerFamily =
 export type TokenCounterKind = TokenizerFamily;
 
 /** 一次计数读数。estimated=false 仅当读数来自该家族自己的真分词器。 */
-// 自 internal/domain/repo/tokenizer/port/token-counter.port.ts 连同 TokenCounter 逐字搬入（驱动系统整改：端口直接写驱动出口）。
+// 自 internal/domain/repository/tokenizer/port/token-counter.port.ts 连同 TokenCounter 逐字搬入（驱动系统整改：端口直接写驱动出口）。
 export interface TokenCountReading {
     readonly tokenCount: number;
     readonly estimated: boolean;
@@ -55,7 +55,7 @@ export interface TokenCounter {
 }
 
 /** 原生计数被取消。沿异常通道穿透，manager 与计数器实现均不得 catch 成兜底（C3）。 */
-// 自 internal/domain/repo/tokenizer/port/token-cancel.port.ts 逐字搬入（驱动系统整改：取消哨兵随端口进驱动出口）。
+// 自 internal/domain/repository/tokenizer/port/token-cancel.port.ts 逐字搬入（驱动系统整改：取消哨兵随端口进驱动出口）。
 export class TokenCountCancelledError extends Error {}
 
 /** L2 块缓存端口（定义体住 api/model/tokenizer/token-chunk-cache.ts，模型层数据契约；此处转出保持驱动出口面）。 */
@@ -67,7 +67,7 @@ export type { TokenChunkCachePort };
 export type { ChatTokenMessage };
 
 /** 计数器构造时的模型上下文（manager 解析后传入；不需要的家族忽略）。 */
-// 自 internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.ts 连同工厂入参与工厂类型逐字搬入（驱动系统整改：端口直接写驱动出口）。
+// 自 internal/domain/repository/tokenizer/port/tokenizer-family-registry.port.ts 连同工厂入参与工厂类型逐字搬入（驱动系统整改：端口直接写驱动出口）。
 export interface TokenCounterModelContext {
     readonly vendorModelId: string;
     readonly tokenizerOverride: TokenizerOverride;

@@ -6,7 +6,7 @@ import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-resu
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import type { SkillService } from "../../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  Result  } from "../../../src/api/common/errors/either.js";

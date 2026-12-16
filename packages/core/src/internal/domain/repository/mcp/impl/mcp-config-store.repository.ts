@@ -20,7 +20,7 @@
 import { Kkv, type KkvService } from "@/api/common/kkv.js";
 import { McpConfigParser } from "@/internal/domain/component/mcp/parse-mcp-server-config.js";
 import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
-import { McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import { McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRenameOutcome } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";

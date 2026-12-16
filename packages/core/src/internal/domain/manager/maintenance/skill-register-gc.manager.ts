@@ -13,9 +13,9 @@
  */
 
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
-import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
+import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { Result } from "@/api/common/errors/either.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 

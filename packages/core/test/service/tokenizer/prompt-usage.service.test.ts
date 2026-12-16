@@ -15,7 +15,7 @@ import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMA
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokenizer/last-prompt-usage.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";

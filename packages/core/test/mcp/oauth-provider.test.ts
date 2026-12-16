@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
 import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "../../src/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import { McpSecretRefs } from "../../src/internal/domain/repository/mcp/port/mcp-config-store.port.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import { registerInternalRow } from "../helpers/fresh-core.js";

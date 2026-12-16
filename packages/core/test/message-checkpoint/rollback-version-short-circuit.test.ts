@@ -7,12 +7,12 @@ import {  MissingRevisions  } from "../../src/internal/domain/manager/message-ch
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type {  RestorePathPrefetch  } from "../../src/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
-import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import type { VfsRevisionPort } from "../../src/internal/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsContentStore } from "../../src/internal/domain/repository/vfs/port/vfs-content-store.port.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { VfsRevisionPort } from "../../src/internal/domain/repository/vfs/port/vfs-revision.port.js";
 import type { VfsRestorePort } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

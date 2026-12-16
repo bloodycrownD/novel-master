@@ -8,7 +8,7 @@ import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-cod
 import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SkillFrontMatter } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
-import { SqliteVfsContentStore } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentStore } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { assertMinimumBaseline, NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";

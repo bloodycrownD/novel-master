@@ -11,7 +11,7 @@ import { TextBlocks } from '@novel-master/core/model/chat';
 import {  DefaultMessageTranscriptEffectsService  } from '../../src/api/service/chat/impl/message-transcript-effects.service.js';
 import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { SessionKkvService } from '../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js';
+import type { SessionKkvService } from '../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js';
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, RULE_SNAPSHOT_CANON_KEY, USER_VFS_PENDING_QUEUE_KEY  } from '../../src/api/model/session-kkv/session-kkv-domains.js';
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from '../helpers/novel-master-fixture.js';
 

@@ -11,7 +11,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-bu
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import type { McpConnectionManager } from "../../src/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions.js";
 import { Result } from "../../src/api/common/errors/either.js";

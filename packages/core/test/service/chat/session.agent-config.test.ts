@@ -230,7 +230,7 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
         // 直接把列改回 NULL 模拟未迁移的老数据
         const { SessionRepository } = await import(
-            "../../../src/internal/domain/repo/session/impl/session.repository.js"
+            "../../../src/internal/domain/repository/session/impl/session.repository.js"
         );
         const repo = new SessionRepository(ctx.conn);
         await repo.setSessionAgentConfig(session.id, null, Date.now());

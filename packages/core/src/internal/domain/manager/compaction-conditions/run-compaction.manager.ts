@@ -36,7 +36,7 @@ import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/comp
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
+import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { Result } from "@/api/common/errors/either.js";

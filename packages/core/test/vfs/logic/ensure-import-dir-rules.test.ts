@@ -14,13 +14,13 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryPort } from "../../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsEntryPort } from "../../../src/internal/domain/repository/vfs/port/vfs-entry.port.js";
 import type { WorkplaceDirRule } from "../../../src/api/model/workplace/workplace-types.js";
-import type { WorkplaceRepository } from "../../../src/internal/domain/repo/workplace/port/workplace.port.js";
+import type { WorkplaceRepository } from "../../../src/internal/domain/repository/workplace/port/workplace.port.js";
 import {  ImportDirRules  } from "../../../src/internal/domain/component/vfs/import-dir-rules.js";
 import {  ImportDirRuleEnsurer  } from "../../../src/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
-import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { RepositoryConstructor, TxRepositories } from "../../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../../helpers/bound-workplace.js";

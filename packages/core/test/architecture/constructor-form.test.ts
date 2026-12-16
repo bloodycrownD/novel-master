@@ -44,7 +44,7 @@ const SRC_ROOT = join(CORE_ROOT, "src");
 
 /** 规则③的受限 import 来源（核心包口径：按解析后的相对路径判目录；family 见引擎说明）。 */
 const CORE_RESTRICTED: RestrictedSource[] = [
-    { kind: "仓储类", family: "storage", matchesRel: (rel) => rel.startsWith("internal/domain/repo/") },
+    { kind: "仓储类", family: "storage", matchesRel: (rel) => rel.startsWith("internal/domain/repository/") },
     { kind: "管理器类", family: "object", matchesRel: (rel) => rel.startsWith("internal/domain/manager/") },
     { kind: "服务类", family: "object", matchesRel: (rel) => rel.startsWith("api/service/") },
     { kind: "连接、事务取件口", family: "storage", matchesRel: (rel) => rel.startsWith("internal/infra/tdbc/") },
@@ -133,7 +133,7 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
             "api/service/clean/impl/clean.service.ts": "export class CleanService { constructor(id: string) {} }\n",
             // Outer/Inner/Pickuped 供行表嵌套/取件反例引用；OptionsManager 是「options 走私依赖」反例
             "internal/domain/manager/m/m.manager.ts": [
-                'import type { ThingRepository } from "@/internal/domain/repo/x/impl/thing.repository.js";',
+                'import type { ThingRepository } from "@/internal/domain/repository/x/impl/thing.repository.js";',
                 "export class Outer {}",
                 "export class Inner {}",
                 "export class Pickuped {}",
@@ -143,13 +143,13 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
             // ③ 反例：仓储类参数、事务取件口参数、参数默认值现取
             "internal/domain/manager/d/dirty.manager.ts": [
                 'import { CoreContainer } from "@/api/registry/core-container.js";',
-                'import { ThingRepository } from "@/internal/domain/repo/x/impl/thing.repository.js";',
+                'import { ThingRepository } from "@/internal/domain/repository/x/impl/thing.repository.js";',
                 'import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";',
                 "export class RepoParamManager { constructor(repo: ThingRepository) {} }",
                 "export class TxParamManager { constructor(tx: TxRepositories) {} }",
                 'export class DefaultValueManager { constructor(private conn = CoreContainer.get("conn")) {} }',
             ].join("\n"),
-            "internal/domain/repo/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
+            "internal/domain/repository/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
             "internal/infra/tdbc/ports/repository-manager.port.ts": "export interface TxRepositories { get(): unknown; }\n",
             // ④ 反例：生产代码 new 管理器类
             "internal/domain/manager/agent/agent-runner.manager.ts": "export class AgentRunnerManager {}\n",
@@ -213,10 +213,10 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
     it("放行清单有牙（夹具）：往清单塞带依赖构造参数的类，清单校验必红（清单新增要过人）", () => {
         const root = fixtureRoot({
             "internal/domain/manager/d/dirty.manager.ts": [
-                'import { ThingRepository } from "@/internal/domain/repo/x/impl/thing.repository.js";',
+                'import { ThingRepository } from "@/internal/domain/repository/x/impl/thing.repository.js";',
                 "export class RepoParamManager { constructor(repo: ThingRepository) {} }",
             ].join("\n"),
-            "internal/domain/repo/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
+            "internal/domain/repository/x/impl/thing.repository.ts": "export class ThingRepository {}\n",
         });
         const config: EndConfig = {
             end: "核心包（夹具）",

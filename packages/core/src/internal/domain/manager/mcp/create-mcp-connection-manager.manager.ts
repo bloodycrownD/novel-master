@@ -36,7 +36,7 @@ import { McpToolSlug } from "@/internal/domain/component/mcp/slugify-mcp-tool-na
 import { McpFailureOps, type McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import { McpServerConfigOps, type McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
-import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import type { McpConnectionManager } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";

@@ -11,7 +11,7 @@
  *    对象装配方案（docs/Iterations/object-wiring/spec.md §守卫）补一条结构放行：internal 全树与
  *    api/registry 组织内引内部取件口 api/registry/core-container.ts 放行——只放这一个文件，
  *    core-services、index 与其他 api/registry 声明面、api/service 对内部来源照旧判红；
- * ③ 仓储（internal/domain/repo/**）禁引管理器/服务；
+ * ③ 仓储（internal/domain/repository/**）禁引管理器/服务；
  * ④ 服务实现不得调用另一服务——「另一服务」按服务形态声明判定（api/service/<域>/port/ 下 *.port.ts 的
  *    接口、impl/*.service.ts 的类，与结构②③的布局同口径），检测走 TypeScript 编译器类型解析：
  *    this 自调用与文件内本地窄结构类型不算（与方案 §0 的窄切片先例同口径），SessionKkvService
@@ -256,7 +256,7 @@ function judgeCrossDomainServiceImport(sourceRel: string, targetRel: string): st
 // —— ③ 仓储禁引管理器/服务 ——
 
 function judgeRepoDownwardImport(sourceRel: string, targetRel: string): string | null {
-    if (!sourceRel.startsWith("internal/domain/repo/")) return null;
+    if (!sourceRel.startsWith("internal/domain/repository/")) return null;
     if (targetRel.startsWith("internal/domain/manager/")) return "R1③: 仓储 → 管理器";
     if (targetRel.startsWith("api/service/")) return "R1③: 仓储 → 服务";
     return null;
@@ -449,7 +449,7 @@ describe("服务层边界守卫（服务降级阶段二目标态）", () => {
     });
 
     it("③：仓储对管理器/服务的引用全部登记在 REPO_DOWNWARD_DEBT（账外为 0、账内无失效条目）", () => {
-        const { violations, dangling } = collectImportEdgeViolations(SRC_ROOT, ["internal/domain/repo/"], judgeRepoDownwardImport);
+        const { violations, dangling } = collectImportEdgeViolations(SRC_ROOT, ["internal/domain/repository/"], judgeRepoDownwardImport);
         const actualKeys = violations.map((v) => v.key);
         const unexpected = violations.filter((v) => !REPO_DOWNWARD_DEBT.has(v.key));
         const stale = [...REPO_DOWNWARD_DEBT.keys()].filter((k) => !actualKeys.includes(k));
@@ -514,7 +514,7 @@ describe("守卫有牙（夹具）", () => {
                 "internal/bootstrap/tg/boot.ts": `import { G } from "@/api/registry/ta/a.registry.js";\nimport { X } from "@/api/registry/tb/extra.registry.js";`,
                 "api/registry/tb/extra.registry.ts": "export const X = 1;",
                 "internal/domain/manager/tb/b.manager.ts": `import { S } from "@/api/service/foo/s.js";\nimport { F } from "@/api/registry/index.js";`,
-                "internal/domain/repo/tc/c.repository.ts": `import { S } from "@/api/service/foo/s.js";`,
+                "internal/domain/repository/tc/c.repository.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "internal/domain/component/td/d.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "internal/domain/model/te/e.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "internal/infra/tf/f.ts": `import { S } from "@/api/service/foo/s.js";`,
@@ -542,7 +542,7 @@ describe("守卫有牙（夹具）", () => {
                 "internal/domain/manager/tb/b.manager.ts -> @/api/registry/index.js",
                 "internal/domain/manager/tb/b.manager.ts -> @/api/service/foo/s.js",
                 "internal/domain/model/te/e.ts -> @/api/service/foo/s.js",
-                "internal/domain/repo/tc/c.repository.ts -> @/api/service/foo/s.js",
+                "internal/domain/repository/tc/c.repository.ts -> @/api/service/foo/s.js",
                 "internal/infra/tf/f.ts -> @/api/service/foo/s.js",
             ],
             "账本外的装配引用与启动加载引用、domain 四层与 infra 的引用（含 api/registry）都要被抓出；api/registry 组织内互引放行",
@@ -568,17 +568,17 @@ describe("守卫有牙（夹具）", () => {
     it("③：仓储引管理器/服务被报出；同域 port 放行", () => {
         const { keys } = withImportViolations(
             {
-                "internal/domain/repo/ta/impl/a.repository.ts": `import { M } from "@/internal/domain/manager/tm/m.manager.js";\nimport { S } from "@/api/service/foo/s.js";\nimport { P } from "../port/a.port.js";`,
-                "internal/domain/repo/ta/port/a.port.ts": "export const P = 1;",
+                "internal/domain/repository/ta/impl/a.repository.ts": `import { M } from "@/internal/domain/manager/tm/m.manager.js";\nimport { S } from "@/api/service/foo/s.js";\nimport { P } from "../port/a.port.js";`,
+                "internal/domain/repository/ta/port/a.port.ts": "export const P = 1;",
                 "internal/domain/manager/tm/m.manager.ts": "export const M = 1;",
                 "api/service/foo/s.ts": "export const S = 1;",
             },
-            ["internal/domain/repo/"],
+            ["internal/domain/repository/"],
             judgeRepoDownwardImport,
         );
         assert.deepEqual(keys.sort(), [
-            "internal/domain/repo/ta/impl/a.repository.ts -> @/api/service/foo/s.js",
-            "internal/domain/repo/ta/impl/a.repository.ts -> @/internal/domain/manager/tm/m.manager.js",
+            "internal/domain/repository/ta/impl/a.repository.ts -> @/api/service/foo/s.js",
+            "internal/domain/repository/ta/impl/a.repository.ts -> @/internal/domain/manager/tm/m.manager.js",
         ]);
     });
 
@@ -590,10 +590,10 @@ export interface AlphaDeps { ping(): string }
 export interface AlphaOptions { onPing(): void }
 export interface AlphaRequest { onStream(chunk: string): void }
 export interface AlphaSelf { ping(): string }`,
-            "internal/domain/repo/r/port/r.port.ts": "export interface RRepo { get(): number }",
+            "internal/domain/repository/r/port/r.port.ts": "export interface RRepo { get(): number }",
             "api/service/alpha/impl/a.service.ts": `import type { BService } from "../../beta/port/beta.port.js";
 import type { AlphaHelper, AlphaDeps, AlphaOptions, AlphaRequest, AlphaSelf } from "../port/alpha.port.js";
-import type { RRepo } from "../../../internal/domain/repo/r/port/r.port.js";
+import type { RRepo } from "../../../internal/domain/repository/r/port/r.port.js";
 
 interface NarrowDeps { hello(): string }
 

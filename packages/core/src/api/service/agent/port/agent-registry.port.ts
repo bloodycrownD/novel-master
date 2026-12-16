@@ -80,7 +80,7 @@ export interface AgentRegistryService {
      * 损坏（invalid）的 general 可删（管理页修复路径），由启动重种兜回；
      * `fs rm` 直删不经过本门，缺失重种兜底。id 不存在收 `AGENT_NOT_FOUND`。
      *
-     * @remarks 工厂注入 {@link import("@/internal/domain/repo/persistent-state/port/persistent-state.port.js").PersistentState} 且删除 id 为当前 Agent 时，会清空 `currentAgentId`。
+     * @remarks 工厂注入 {@link import("@/internal/domain/repository/persistent-state/port/persistent-state.port.js").PersistentState} 且删除 id 为当前 Agent 时，会清空 `currentAgentId`。
      */
     delete(agentId: string, projectId?: string): Promise<Result<void, AppError>>;
     /**

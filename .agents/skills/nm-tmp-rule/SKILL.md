@@ -54,7 +54,7 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 `project` 的模型、服务、管理器、仓储端口、仓储实现全在各自的 `project/` 下，不再有东西留在 `chat/`
 里。新加功能照此；发现哪个功能的零件散在别处，搬。
 例：`api/model/project/`、`api/service/project/`、`internal/domain/manager/project/`、
-`internal/domain/repo/project/`。
+`internal/domain/repository/project/`。
 
 ### 1.3 不托管的东西不要做成行
 

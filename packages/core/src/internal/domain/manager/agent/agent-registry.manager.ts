@@ -43,11 +43,11 @@ import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.j
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { Json } from "@/api/common/json.js";
-import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
-import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
+import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
+import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 
 // 清单条目类型经 agentRegistry 行宿主转出（服务层不碰存储守卫：api/service 不直取 repo 面；声明处仍是 repo port，语义源不变）。
 export type { AgentDefinitionEntry };

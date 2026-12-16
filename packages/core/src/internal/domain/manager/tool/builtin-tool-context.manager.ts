@@ -21,7 +21,7 @@ import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
+import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";

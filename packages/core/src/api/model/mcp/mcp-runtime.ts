@@ -10,7 +10,7 @@
 import type { KkvService } from "@/api/common/kkv.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpConfigService } from "@/api/service/mcp/port/mcp-config.port.js";
-import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 
 /** 组合工厂的装配依赖（两端 runtime 注入平台端口：KKV、密钥库与请求函数适配）。 */

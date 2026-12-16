@@ -27,7 +27,7 @@ export class PromptOrchestration {
     private get messages() { return CoreContainer.get("messages"); }
     // nm-style: keep-local — 跨域读口改打管理器行（服务层边界守卫④清偿：providerModels 行是服务形态，providerModelManager 行是管理器形态，读口签名一致）。
     private get providerModelManager(): ProviderModelManager { return CoreContainer.get("providerModelManager"); }
-    // nm-style: keep-local — 工作区模型指针改打仓储行（同上清偿：state 行是服务形态，persistentState 行是仓储读口，getCurrentModelId 签名一致）。不写显式类型标注：类型经行表推断为仓储读口 PersistentState——service-no-storage ① 禁 api/service 引 internal/domain/repo 类型（type-only 同算），服务层边界守卫①禁跨域互引，仓储读口两侧都放行。
+    // nm-style: keep-local — 工作区模型指针改打仓储行（同上清偿：state 行是服务形态，persistentState 行是仓储读口，getCurrentModelId 签名一致）。不写显式类型标注：类型经行表推断为仓储读口 PersistentState——service-no-storage ① 禁 api/service 引 internal/domain/repository 类型（type-only 同算），服务层边界守卫①禁跨域互引，仓储读口两侧都放行。
     private get persistentState() { return CoreContainer.get("persistentState"); }
     private get promptTokenUsage() { return CoreContainer.get("promptTokenUsage"); }
 
