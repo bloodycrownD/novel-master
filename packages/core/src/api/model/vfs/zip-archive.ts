@@ -3,7 +3,7 @@
  * 的 `assertDepth` 参数类型）。两端选择不同深度是**既定行为**，不是漂移：
  * - `"magic"`：只认前 4 字节（desktop 的挑选/导出/导入路径用）；
  * - `"complete"`：魔数 + 尾部回扫 EOCD（mobile 的挑选/导出/导入路径用）。
- * 断言本体住 `internal/domain/component/vfs/vfs-zip-archive.ts`。
+ * 断言本体住 `internal/domain/component/vfs/vfs-zip-archive-checker.ts`。
  *
  * @module api/model/vfs/zip-archive
  */

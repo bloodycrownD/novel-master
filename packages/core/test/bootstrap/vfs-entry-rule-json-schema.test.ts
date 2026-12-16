@@ -10,7 +10,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { TdbcOpen } from "@novel-master/core/common";
+import { Result, TdbcOpen } from "@novel-master/core/common";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
@@ -79,6 +80,24 @@ describe("vfs_entry.rule_json schema 升级", () => {
             assert.deepEqual(JSON.parse((await ruleJsonOf(conn, "/projects/p1/workplace/a.md")) ?? "null"), {inclusion: "show"});
             const dropped = await conn.query<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM vfs_entry WHERE rule_json IS NOT NULL");
             assert.equal(Number(dropped[0]?.cnt), 2);
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("T-VRJ4 条目仓储原样存取规则：按前缀取元信息时随行带出，清掉后为空，条目不存在时报不存在", async () => {
+        const conn = await openInMemoryConnection();
+        try {
+            await NovelMasterBootstrap.init(conn);
+            const repo = new SqliteVfsEntryRepository(conn);
+            const meta = await conn.query<{ path: string }>("SELECT path FROM vfs_entry WHERE entry_kind = 'directory' AND path = '/projects'");
+            assert.equal(meta.length, 1);
+            const written = await repo.updateRuleJson("/projects", "{\"enabled\":true}");
+            assert.deepEqual(written, Result.ok(true));
+            assert.equal((await repo.listEntryMetaUnderPrefix("/")).find((entry) => entry.path === "/projects")?.ruleJson, "{\"enabled\":true}");
+            assert.deepEqual(await repo.updateRuleJson("/projects", null), Result.ok(true));
+            assert.equal((await repo.findByPath("/projects")).value?.ruleJson ?? null, null);
+            assert.deepEqual(await repo.updateRuleJson("/nope/none", "{}"), Result.ok(false));
         } finally {
             await conn.close();
         }

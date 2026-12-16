@@ -25,4 +25,6 @@ export interface VfsEntry {
     readonly version: number;
     readonly mtimeMs: number;
     readonly entryKind: VfsEntryKind;
+    /** 条目上的工作区规则原文（没设过为 null）。文件树只原样存取，内容由规则管理器解释。 */
+    readonly ruleJson: string | null;
 }

@@ -7,7 +7,7 @@
  * - `"complete"`：魔数 + 尾部回扫 EOCD（mobile 的挑选路径用；picker 拷入的
  *   副本可能被截断，需要在交给导入事务之前拦下）。
  *
- * @module internal/domain/component/vfs/vfs-zip-archive
+ * @module internal/domain/component/vfs/vfs-zip-archive-checker
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -20,7 +20,7 @@ const EOCD_MIN_BYTES = 22;
 /** EOCD 注释最长 0xffff 字节，回扫窗口 = 22 + 注释上限。 */
 const EOCD_MAX_COMMENT_BYTES = 0xffff;
 
-export const VfsZipArchive = {
+export const VfsZipArchiveChecker = {
     /**
    * 校验 ZIP 归档字节。
    *

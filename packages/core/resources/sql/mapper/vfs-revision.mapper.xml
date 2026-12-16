@@ -112,6 +112,13 @@
          )
   </delete>
 
+  <!-- 回滚强制回退：真删某一版之后的全部版本行（含墓碑；不经 deleteByVersions 的引用守卫，
+       丢弃的历史不再保留）。走 idx_vfs_revision_path。 -->
+  <delete id="deleteVersionsAfter">
+    DELETE FROM vfs_revision
+       WHERE path = #{path} AND version &gt; #{version}
+  </delete>
+
   <!-- 按路径前缀范围删版本行（purge 链删除整个会话/项目：整体删除不走保留上限）；
        含前缀根自身，上界 rangeEnd 按后继公式传参。 -->
   <delete id="deleteUnderPrefix">

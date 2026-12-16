@@ -1,7 +1,7 @@
 /**
  * Maps ZIP entry names to VFS logical paths and back（含子树相对路径）。
  *
- * @module internal/domain/component/vfs/vfs-zip-path
+ * @module internal/domain/component/vfs/vfs-zip-path-calculator
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -11,15 +11,12 @@ import { Path } from "@/api/common/path.js";
 /** ZIP entry 路径映射的失败载荷（含目标目录 → 逻辑路径透传的 `VFS_INVALID_PATH`）。 */
 type VfsZipPathError = AppError<"VFS_ZIP_INVALID_PATH" | "VFS_INVALID_PATH">;
 
-export const VfsZipPath = {
+export const VfsZipPathCalculator = {
     /**
-   * 规范化 ZIP 目标目录；缺省或空串 → `/`。目标目录非法走 `Result.err`（错误通道迁移四期：`throw r.error` 清零，决定权交给上层）。
+   * 规范化 ZIP 目标目录；缺省或空串 → `/`。目标目录非法走 `Result.err`，决定权交给上层。
    */
     resolveDirectoryPath(directoryPath?: string): Result<string, AppError<"VFS_INVALID_PATH">> {
-        if (directoryPath == null || directoryPath.trim() === "") {
-            return Result.ok("/");
-        }
-        return Path.normalize(directoryPath.trim());
+        return directoryPath == null || directoryPath.trim() === "" ? Result.ok("/") : Path.normalize(directoryPath.trim());
     },
 
     /**
@@ -30,11 +27,8 @@ export const VfsZipPath = {
    */
     baseNameFromPath(targetPath: string): string | null {
         const normalized = targetPath.replace(/\/+$/, "");
-        if (normalized === "" || normalized === "/") {
-            return null;
-        }
         const lastSegment = normalized.slice(normalized.lastIndexOf("/") + 1);
-        return lastSegment === "" ? null : lastSegment;
+        return normalized === "" || lastSegment === "" ? null : lastSegment;
     },
 
     /**
@@ -42,18 +36,15 @@ export const VfsZipPath = {
    * 目标目录自身返回空串（调用方应跳过）。
    */
     entryNameRelativeToDirectory(logical: string, directoryPath: string): Result<string, VfsZipPathError> {
-        const dirResult = VfsZipPath.resolveDirectoryPath(directoryPath);
+        const dirResult = VfsZipPathCalculator.resolveDirectoryPath(directoryPath);
         if (!dirResult.ok) return Result.err(dirResult.error);
         const dir = dirResult.value;
         const resolved = Path.normalize(logical);
         if (!resolved.ok) return Result.err(resolved.error);
         const relative = Path.relative(dir, resolved.value);
-        if (!relative.ok) {
-            // 模型可见错误码：zip 越界统一按 VFS_ZIP_INVALID_PATH 透出（Path.relative
-            // 报 VFS_INVALID_PATH，在此换回；format-vfs-error-for-llm 的映射不变）。
-            return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: relative.error.message }));
-        }
-        return Result.ok(relative.value);
+        return relative.ok
+            ? Result.ok(relative.value)
+            : Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: relative.error.message }));
     },
 
     /**
@@ -63,7 +54,7 @@ export const VfsZipPath = {
    * 共同定义 ZIP entry 命名规则；service 单点消费，内联会把命名规则拆进 vfs-zip-io.manager。
    */
     directoryEntryNameRelativeToDirectory(logical: string, directoryPath: string): Result<string, VfsZipPathError> {
-        const relative = VfsZipPath.entryNameRelativeToDirectory(logical, directoryPath);
+        const relative = VfsZipPathCalculator.entryNameRelativeToDirectory(logical, directoryPath);
         if (!relative.ok) return relative;
         if (relative.value.length === 0) {
             return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: "cannot export target directory itself as a ZIP directory entry" }));
@@ -76,12 +67,14 @@ export const VfsZipPath = {
    */
     logicalFromEntryRelativeToDirectory(entryName: string, directoryPath: string): Result<string, VfsZipPathError> {
         const trimmed = entryName.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+        // nm-style: keep-branch — 空 ZIP entry 名守卫（存量），本轮只改名。
         if (trimmed.length === 0) {
             return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: "empty ZIP entry name" }));
         }
-        const dirResult = VfsZipPath.resolveDirectoryPath(directoryPath);
-        if (!dirResult.ok) return Result.err(dirResult.error);
-        return Path.normalize(dirResult.value === "/" ? `/${trimmed}` : `${dirResult.value}/${trimmed}`);
+        const dirResult = VfsZipPathCalculator.resolveDirectoryPath(directoryPath);
+        return dirResult.ok
+            ? Path.normalize(dirResult.value === "/" ? `/${trimmed}` : `${dirResult.value}/${trimmed}`)
+            : Result.err(dirResult.error);
     },
 
     /**
@@ -92,9 +85,8 @@ export const VfsZipPath = {
    */
     logicalFromDirectoryEntryRelativeToDirectory(entryName: string, directoryPath: string): Result<string, VfsZipPathError> {
         const withoutSlash = entryName.replace(/\\/g, "/").replace(/\/+$/, "");
-        if (withoutSlash.length === 0) {
-            return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: "empty ZIP directory entry name" }));
-        }
-        return VfsZipPath.logicalFromEntryRelativeToDirectory(withoutSlash, directoryPath);
+        return withoutSlash.length === 0
+            ? Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: "empty ZIP directory entry name" }))
+            : VfsZipPathCalculator.logicalFromEntryRelativeToDirectory(withoutSlash, directoryPath);
     },
 } as const;

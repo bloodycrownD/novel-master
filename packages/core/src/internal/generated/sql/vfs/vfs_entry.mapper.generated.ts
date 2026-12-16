@@ -6,7 +6,7 @@
  */
 
 export const VfsEntrySql = {
-    findByPath: `SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind
+    findByPath: `SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind, rule_json
        FROM vfs_entry WHERE path = #{path}
 `,
     findContentHash: `SELECT content_hash, entry_kind, mtime_ms FROM vfs_entry WHERE path = #{path}
@@ -21,17 +21,17 @@ export const VfsEntrySql = {
     FROM vfs_entry
     WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
 `,
-    listByParent: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+    listByParent: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE parent_path = #{parentPath}
        ORDER BY path
 `,
-    listSubtree: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+    listSubtree: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE path >= #{rootPath} AND path < #{rangeEnd}
        ORDER BY path
 `,
-    listFileHeadsUnderSubtree: `SELECT entry_id, path, content_hash, head_version, mtime_ms
+    listFileHeadsUnderSubtree: `SELECT entry_id, path, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE entry_kind = 'file'
          AND path >= #{rootPath} AND path < #{rangeEnd}
@@ -66,21 +66,28 @@ export const VfsEntrySql = {
                     ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
                'directory', NULL, 0, #{mtimeMs})
 `,
-    batchInsertFileEntriesWithHash: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    batchInsertFileEntriesWithHash: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
-            'file', ?, ?, ?)
+            'file', ?, ?, ?, ?)
 `,
-    batchInsertDirectoryEntries: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    batchInsertDirectoryEntries: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
-            'directory', NULL, 0, ?)
+            'directory', NULL, 0, ?, ?)
+`,
+    updateRuleJson: `UPDATE vfs_entry SET rule_json = #{ruleJson} WHERE path = #{path}
 `,
     updateHead: `UPDATE vfs_entry
        SET content_hash = #{contentHash},
            head_version = #{headVersion},
            mtime_ms = #{mtimeMs}
        WHERE path = #{path} AND entry_kind = 'file'
+`,
+    updateContentHashAndMtime: `UPDATE vfs_entry
+       SET content_hash = #{contentHash},
+           mtime_ms = #{mtimeMs}
+     WHERE path = #{path} AND entry_kind = 'file'
 `,
     reviveEntryAtPath: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
        VALUES (#{path},
@@ -129,7 +136,9 @@ export const VfsEntrySqlParams = {
     insertDirectoryEntry: ["path", "mtimeMs"],
     batchInsertFileEntriesWithHash: [],
     batchInsertDirectoryEntries: [],
+    updateRuleJson: ["ruleJson", "path"],
     updateHead: ["contentHash", "headVersion", "mtimeMs", "path"],
+    updateContentHashAndMtime: ["contentHash", "mtimeMs", "path"],
     reviveEntryAtPath: ["path", "contentHash", "headVersion", "mtimeMs"],
     renamePath: ["newPath", "oldPath"],
     renamePrefix: ["newPrefix", "oldPrefix", "rangeEnd"],

@@ -1,7 +1,7 @@
 /**
  * VFS 导入分片的共享常量与切片工具。
  *
- * @module domain/component/vfs/vfs-import-chunk
+ * @module domain/component/vfs/vfs-import-chunk-calculator
  */
 
 /**
@@ -26,7 +26,7 @@ const IMPORT_SHARD_WRITE_BUDGET_MS = 50;
 /** 首片大小：没有任何实测时的保守起点。 */
 const IMPORT_SHARD_INITIAL_SIZE = 8;
 
-export const VfsImportChunk = {
+export const VfsImportChunkCalculator = {
     /**
      * 把数组切成若干片（返回生成器）：首片 `IMPORT_SHARD_INITIAL_SIZE` 个，之后每片
      * 大小由调用方通过 `next(elapsedMs)` 回报的上一片实测耗时决定——明显低于预算就

@@ -1,7 +1,7 @@
 /**
  * VFS 内容搜索（grep）逻辑：字面量 / 正则、过滤与上下文行。
  *
- * @module domain/component/vfs/vfs-grep
+ * @module domain/component/vfs/vfs-grep-calculator
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -23,7 +23,7 @@ type LineMatcher = {
     readonly matchColumns: (line: string) => readonly number[];
 };
 
-export const VfsGrep = {
+export const VfsGrepCalculator = {
     compileRegex(pattern: string, caseInsensitive: boolean): RegExp {
         const flags = caseInsensitive ? "gi" : "g";
         return new RegExp(pattern, flags);
@@ -40,7 +40,7 @@ export const VfsGrep = {
 
         if (mode === "regex") {
             try {
-                regex = VfsGrep.compileRegex(pattern, caseInsensitive);
+                regex = VfsGrepCalculator.compileRegex(pattern, caseInsensitive);
             } catch {
                 return Result.err(new AppError("VFS_INVALID_PATTERN", { detail: `Invalid regular expression: ${pattern}`, pattern }));
             }
@@ -48,12 +48,13 @@ export const VfsGrep = {
             literal = pattern;
         } else {
             try {
-                regex = VfsGrep.compileRegex(pattern, caseInsensitive);
+                regex = VfsGrepCalculator.compileRegex(pattern, caseInsensitive);
             } catch {
                 literal = pattern;
             }
         }
 
+        // nm-style: keep-branch — 两条 LineMatcher 策略臂（regex / literal）按编译结果二选一，各是一段完整构建。
         if (regex != null) {
             return Result.ok({
                 // nm-style: keep-public — regex 臂的行命中判据（g 标志 lastIndex 复位防跨行粘滞）；与 matchColumns 成对构成 LineMatcher 策略臂，唯一消费方 grepContents。
@@ -105,11 +106,9 @@ export const VfsGrep = {
     },
 
     buildExcerpt(lines: readonly string[], lineIndex: number, contextLines: number): string {
-        if (contextLines <= 0) {
-            return lines[lineIndex] ?? "";
-        }
-        const start = Math.max(0, lineIndex - contextLines);
-        const end = Math.min(lines.length - 1, lineIndex + contextLines);
+        const context = Math.max(0, contextLines);
+        const start = Math.max(0, lineIndex - context);
+        const end = Math.min(lines.length - 1, lineIndex + context);
         return lines.slice(start, end + 1).join("\n");
     },
 
@@ -119,7 +118,7 @@ export const VfsGrep = {
    * nm-style: keep-public — grep 内容扫描判据（invert / oneMatchPerFile / 上下文摘录的组装顺序）由本方法承载；唯一生产调用方 vfs.manager 只消费命中列表，内联会把 LineMatcher 策略消费循环搬进 manager。
    */
     grepContents(rows: readonly VfsGrepContentRow[], pattern: string, options?: VfsGrepOptions): Result<VfsGrepMatch[], VfsGrepError> {
-        const matcherResult = VfsGrep.createLineMatcher(pattern, options);
+        const matcherResult = VfsGrepCalculator.createLineMatcher(pattern, options);
         if (!matcherResult.ok) return Result.err(matcherResult.error);
         const matcher = matcherResult.value;
         const invert = options?.invert === true;
@@ -149,7 +148,7 @@ export const VfsGrep = {
                         path: row.path,
                         line: lineIndex + 1,
                         column: 1,
-                        excerpt: VfsGrep.buildExcerpt(lines, lineIndex, contextLines),
+                        excerpt: VfsGrepCalculator.buildExcerpt(lines, lineIndex, contextLines),
                     });
                     fileMatched = true;
                     if (onePerFile) {
@@ -164,7 +163,7 @@ export const VfsGrep = {
                         path: row.path,
                         line: lineIndex + 1,
                         column,
-                        excerpt: VfsGrep.buildExcerpt(lines, lineIndex, contextLines),
+                        excerpt: VfsGrepCalculator.buildExcerpt(lines, lineIndex, contextLines),
                     });
                     fileMatched = true;
                     if (onePerFile) {

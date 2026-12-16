@@ -7,7 +7,7 @@
  * @module api/model/vfs
  */
 
-export type { VfsListEntry } from "./vfs-list-entry.js";
+export type { VfsEntryKind, VfsEntryMeta, VfsVersionMeta, VfsStat } from "./vfs-entry-meta.js";
 export type { FileHistoryEntry } from "./file-history-entry.js";
 export type { ZipArchiveCheckDepth } from "./zip-archive.js";
 export type { VfsZipImportOutcome } from "./vfs-zip-import-outcome.js";

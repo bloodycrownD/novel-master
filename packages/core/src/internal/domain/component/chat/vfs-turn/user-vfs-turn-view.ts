@@ -9,7 +9,7 @@ import {Coerce} from "@/api/common/coerce.js";
 import type {ToolResultBlock, ToolUseBlock} from "@/api/model/chat/content-block.js";
 import type {ChatMessageData} from "@/api/model/chat/message.js";
 import {MessageMetadata} from "@/internal/domain/component/chat/message-metadata.js";
-import {ActionXmlToolUses, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses.js";
+import {ActionXmlToolUsesCalculator, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses-calculator.js";
 import { UserVfsActionXml } from "../../vfs/user-vfs-action-xml.js";
 import {attachmentPath} from "../message/attachment-path.js";
 import {USER_VFS_TURN_ACK_TEXT} from "./user-vfs-turn-constants.js";
@@ -98,7 +98,7 @@ export const UserVfsTurns = {
             }
             xmlParts.push(UserVfsActionXml.build(action.name || action.kind, params));
         }
-        return ActionXmlToolUses.toToolUses(xmlParts.join("\n"));
+        return ActionXmlToolUsesCalculator.toToolUses(xmlParts.join("\n"));
     },
 
 

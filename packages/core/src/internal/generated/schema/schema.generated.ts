@@ -291,7 +291,7 @@ export const VFS_REVISION_SCHEMA_STATEMENTS: readonly string[] = [
   status TEXT NOT NULL CHECK (status IN ('active','deleted')),
   mtime_ms INTEGER NOT NULL,
   content_hash TEXT,                      -- deleted 墓碑为 NULL
-  source TEXT NOT NULL,                   -- 来源贯通：agent | user | import | rename | rollback | restore | system
+  source TEXT NOT NULL,                   -- 来源：user | agent
   CHECK (NOT (status = 'active' AND content_hash IS NULL))
 ) WITHOUT ROWID
 `,

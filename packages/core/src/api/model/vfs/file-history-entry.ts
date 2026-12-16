@@ -8,6 +8,6 @@ export type FileHistoryEntry = {
     readonly mtimeMs: number;
     readonly source: VfsRevisionHistoryEntry["source"];
     readonly status: VfsRevisionHistoryEntry["status"];
-    /** 该条目组内含当前 head 版本（`resetHeadToVersion` 可把 head 拨回组内旧版本，故按区间判定）。 */
+    /** 该条目组内含当前 head 版本（回滚可把 head 拨回组内旧版本，故按区间判定）。 */
     readonly isCurrent: boolean;
 };

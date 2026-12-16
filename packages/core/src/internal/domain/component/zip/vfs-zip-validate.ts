@@ -6,7 +6,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
+import { VfsZipPathCalculator } from "@/internal/domain/component/vfs/vfs-zip-path-calculator.js";
 
 // 闸门常量搬到 vfs-zip-limits.ts（解析器也要用同一组值，独立成模块才能避免
 // 解析器 ←→ 校验器的循环依赖）。这里 import + 再导出，保持既有 import 面不变。
@@ -85,7 +85,7 @@ export const VfsZipValidate = {
    */
     // nm-style: keep-public — ZIP 导入校验管线的主入口（名称闸 → 目录映射 → 容量闸 → 防逃逸四段），decodeUtf8Entry / assertEntryNameAllowed 是它的步骤族，vfs-zip-io 单点调用是管线分层。
     validateEntries(entries: ReadonlyMap<string, Uint8Array>, directoryPath?: string): Result<VfsZipValidatedPayload, VfsZipValidateError> {
-        const dirResult = VfsZipPath.resolveDirectoryPath(directoryPath);
+        const dirResult = VfsZipPathCalculator.resolveDirectoryPath(directoryPath);
         if (!dirResult.ok) return Result.err(dirResult.error);
         const targetDir = dirResult.value;
         const fileEntries: Array<{ entryName: string; bytes: Uint8Array }> = [];
@@ -119,7 +119,7 @@ export const VfsZipValidate = {
 
         const directoryLogicals: string[] = [];
         for (const entryName of directoryEntries) {
-            const logical = VfsZipPath.logicalFromDirectoryEntryRelativeToDirectory(entryName, targetDir);
+            const logical = VfsZipPathCalculator.logicalFromDirectoryEntryRelativeToDirectory(entryName, targetDir);
             if (!logical.ok) return Result.err(logical.error);
             if (!directoryLogicals.includes(logical.value)) {
                 directoryLogicals.push(logical.value);
@@ -136,7 +136,7 @@ export const VfsZipValidate = {
 
         const files = new Map<string, string>();
         for (const { entryName, bytes } of fileEntries) {
-            const logical = VfsZipPath.logicalFromEntryRelativeToDirectory(entryName, targetDir);
+            const logical = VfsZipPathCalculator.logicalFromEntryRelativeToDirectory(entryName, targetDir);
             if (!logical.ok) return Result.err(logical.error);
             if (files.has(logical.value) || directoryLogicals.includes(logical.value)) {
                 return Result.err(new AppError("VFS_ZIP_DUPLICATE_PATH", { detail: `duplicate logical path: ${logical.value}` }));

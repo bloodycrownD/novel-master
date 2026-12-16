@@ -33,7 +33,7 @@ export const VfsUnifiedPathMigrationSql = {
     insertRevMapRows: `INSERT INTO vfs_unified_rev_map (entry_id, old_version, new_version, path) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
 `,
     copyRevisionsFromMap: `INSERT INTO vfs_revision_new (version, path, status, mtime_ms, content_hash, source)
-       SELECT m.new_version, m.path, r.status, r.mtime_ms, r.content_hash, 'system'
+       SELECT m.new_version, m.path, r.status, r.mtime_ms, r.content_hash, 'user'
        FROM vfs_unified_rev_map m JOIN vfs_revision r ON r.entry_id = m.entry_id AND r.version = m.old_version
        ORDER BY m.new_version
 `,

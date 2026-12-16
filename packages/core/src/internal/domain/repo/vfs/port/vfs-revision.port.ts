@@ -106,7 +106,7 @@ export interface VfsRevisionPort {
     maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<number>;
 
     /**
-   * 按路径前缀范围列版本号（hardDelete 同事务清无引用版本的圈定面）：范围含
+   * 按路径前缀范围列版本号（回滚强制回退圈定面）：范围含
    * 前缀根自身，上界 `rangeEnd` 按后继公式传参，走 idx_vfs_revision_path。
    */
     listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<number[]>;
@@ -120,11 +120,18 @@ export interface VfsRevisionPort {
     deleteByVersions(versions: ReadonlyArray<number>): Promise<number>;
 
     /**
-   * 按路径前缀范围删版本行（purge 链删除整个会话 / 项目：整体删除不走保留
-   * 上限）；范围含前缀根自身，上界 `rangeEnd` 按后继公式传参。
-   *
-   * @returns 删除行数
-   */
+     * 真删某一版之后的全部版本行（回滚强制回退丢弃的历史；不过滤当前 head / 检查点引用）。
+     *
+     * @returns 删除行数
+     */
+    deleteVersionsAfter(path: string, version: number): Promise<number>;
+
+    /**
+     * 按路径前缀范围删版本行（purge 链删除整个会话 / 项目：整体删除不走保留
+     * 上限）；范围含前缀根自身，上界 `rangeEnd` 按后继公式传参。
+     *
+     * @returns 删除行数
+     */
     deleteUnderPrefix(rootPath: string, rangeEnd: string): Promise<number>;
 
     /**

@@ -1,7 +1,7 @@
 /**
  * 批量导入相对路径规范化与逻辑路径拼接。
  *
- * @module domain/component/vfs/vfs-batch-path
+ * @module domain/component/vfs/vfs-batch-path-calculator
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -11,46 +11,39 @@ import { Path } from "@/api/common/path.js";
 /** 批量路径拼接的失败载荷。 */
 type VfsBatchPathError = AppError<"VFS_INVALID_PATH">;
 
-export const VfsBatchPath = {
+export const VfsBatchPathCalculator = {
     /**
    * 规范化 ingest 相对路径：去掉 leading `/`、反斜杠转正斜杠、拒绝 `..`。
    * @returns 规范化相对路径，或 `null`（非法）
    */
     normalizeRelativePath(relativePath: string): string | null {
         const trimmed = relativePath.trim().replace(/\\/g, "/");
-        if (trimmed.length === 0 || trimmed === ".") {
-            return null;
-        }
         const withoutLeading = trimmed.replace(/^\/+/, "").replace(/\/+$/, "");
-        if (withoutLeading.length === 0) {
-            return null;
-        }
-        const segments = withoutLeading.split("/");
-        const stack: string[] = [];
-        for (const segment of segments) {
-            if (segment === "" || segment === ".") {
-                continue;
+        if (trimmed.length !== 0 && trimmed !== "." && withoutLeading.length !== 0) {
+            const segments = withoutLeading.split("/");
+            const stack: string[] = [];
+            for (const segment of segments) {
+                if (segment === "" || segment === ".") {
+                    continue;
+                }
+                if (segment === "..") {
+                    return null;
+                }
+                stack.push(segment);
             }
-            if (segment === "..") {
-                return null;
-            }
-            stack.push(segment);
+            return stack.length === 0 ? null : stack.join("/");
         }
-        if (stack.length === 0) {
-            return null;
-        }
-        return stack.join("/");
+        return null;
     },
 
     /** 将相对路径拼到目标目录下，得到绝对路径（`Path.join` 的受控入口：`..` 段已被 normalizeRelativePath 拒绝）。 */
     joinTargetLogicalPath(targetDir: string, relativePath: string): Result<string, VfsBatchPathError> {
         const dir = Path.normalize(targetDir);
         if (!dir.ok) return dir;
-        const rel = VfsBatchPath.normalizeRelativePath(relativePath);
-        if (rel == null) {
-            return Result.err(new AppError("VFS_INVALID_PATH", { detail: `invalid batch relative path: ${relativePath}`, path: relativePath }));
-        }
-        return Path.join(dir.value, rel);
+        const rel = VfsBatchPathCalculator.normalizeRelativePath(relativePath);
+        return rel == null
+            ? Result.err(new AppError("VFS_INVALID_PATH", { detail: `invalid batch relative path: ${relativePath}`, path: relativePath }))
+            : Path.join(dir.value, rel);
     },
 
     /**

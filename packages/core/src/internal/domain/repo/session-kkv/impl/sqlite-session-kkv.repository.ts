@@ -4,7 +4,7 @@
  * file_cache 域分流到 `session_file_cache_entry` + `session_file_cache_blob`
  * 两张新表（storage-cache-dedup-and-cleanup feature A）：同 body 全库单份
  * blob、会话侧只存轻量引用，`SessionKkvService` 六方法签名与语义不变。
- * 其余域（rule_snapshot / backfill_cursor / user_vfs_pending 等）保持
+ * 其余域（rule_snapshot / user_vfs_pending 等）保持
  * `session_kkv_entry` 原表原逻辑。
  *
  * @module domain/repo/session-kkv/sqlite-session-kkv.repository

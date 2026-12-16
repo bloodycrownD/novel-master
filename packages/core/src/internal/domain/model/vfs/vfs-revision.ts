@@ -14,14 +14,9 @@
 export type VfsRevisionStatus = "active" | "deleted";
 
 /**
- * 版本行来源贯通（§3.2）：写入层各通道的身份随版本行落库。
- *
- * - `agent` 智能体文件工具写入；`user` 界面编辑器 / 管理页通道；
- * - `import` ZIP / 角色卡 / 批量导入链；`rename` 改名发的同内容新版本行；
- * - `rollback` 回滚删除 targetTree 之外 live 文件发的墓碑；
- * - `restore` 单文件还原（文件历史还原入口）；`system` fork/copy 播种等系统链。
+ * 谁改的：版本行来源只有用户与智能体两种。
  */
-export type VfsRevisionSource = "agent" | "user" | "import" | "rename" | "rollback" | "restore" | "system";
+export type VfsRevisionSource = "user" | "agent";
 
 /**
  * Immutable content revision for a file path（解出正文后的完整行）。

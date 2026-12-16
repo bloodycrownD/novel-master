@@ -26,27 +26,6 @@ export const RollbackErrorGuards = {
     },
 
     /**
-   * 判断是否为 revision 缺失需回补错误（含 cause 链）；判的是链尾，不收窄外层对象。
-   *
-   * nm-style: keep-public — mobile 回滚确认流的跨包公共入口（api/session-fs 转发），不能内联。
-   */
-    isRevisionBackfillRequired(error: unknown): boolean {
-        return AppErrorOps.is(RollbackErrorGuards.unwrapCause(error), "SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED");
-    },
-
-    /**
-   * 从回补错误链尾读取缺失快照的逻辑路径列表（details.missingLogicalPaths，camelCase 供内部消费）。
-   *
-   * nm-style: keep-public — mobile 回补确认流读取缺失路径的跨包公共入口（api/session-fs 转发），不能内联。
-   */
-    readRevisionBackfillMissingPaths(error: unknown): readonly string[] {
-        const target = RollbackErrorGuards.unwrapCause(error);
-        if (!AppErrorOps.is(target, "SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED")) return [];
-        const details = target.details as { missingLogicalPaths?: readonly string[] } | undefined;
-        return details?.missingLogicalPaths ?? [];
-    },
-
-    /**
    * 判断错误是否可降级为仅截断消息（含 cause 链）。
    *
    * @remarks 当 error 或其 cause 链中存在 `SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED` 或

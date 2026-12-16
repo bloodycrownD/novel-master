@@ -30,6 +30,10 @@ export const Text = {
     truncate: (text: string, maxChars: number): string =>
         text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`,
 
+    /** 按码点取前 `maxChars` 个字符（不追加省略号；代理对不切半）。 */
+    sliceChars: (text: string, maxChars: number): string =>
+        maxChars <= 0 ? "" : Array.from(text).slice(0, maxChars).join(""),
+
     /**
      * 按 UTF-8 字节截断：保留不超过 `maxBytes` 字节的最长前缀并追加省略号
      * （不切断代理对，省略号本身 3 字节，不计入 `maxBytes`）。

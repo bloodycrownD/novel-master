@@ -31,6 +31,11 @@ function rowToPointerMeta(row: { status: string; content_hash: string | null }):
     return {status: String(row.status) === "deleted" ? "deleted" : "active", contentHash: Coerce.nullableText(row.content_hash)};
 }
 
+/** 来源列映射：只认智能体，其余（含存量旧值）按用户。 */
+function rowToSource(value: unknown): VfsRevisionSource {
+    return String(value) === "agent" ? "agent" : "user";
+}
+
 type RevisionRow = {
     readonly version: number | string;
     readonly path: string;
@@ -83,7 +88,7 @@ export class SqliteVfsRevisionRepository implements VfsRevisionPort {
         const contentHash = Coerce.nullableText(row.content_hash);
         const resolvedContent = status === "deleted" ? Result.ok(null) : await StoredContent.activeFile(this.contentStore, {content: null, contentHash});
         if (!resolvedContent.ok) return Result.err(resolvedContent.error);
-        return Result.ok({version: Number(row.version), path: String(row.path), content: resolvedContent.value, status, mtimeMs: Number(row.mtime_ms), source: String(row.source) as VfsRevisionSource, contentHash});
+        return Result.ok({version: Number(row.version), path: String(row.path), content: resolvedContent.value, status, mtimeMs: Number(row.mtime_ms), source: rowToSource(row.source), contentHash});
     }
 
     async findMetaByPathAndVersion(path: string, version: number): Promise<VfsRevisionPointerMeta | null> {
@@ -118,7 +123,7 @@ export class SqliteVfsRevisionRepository implements VfsRevisionPort {
             status: String(row.status) === "deleted" ? "deleted" : "active",
             contentHash: Coerce.nullableText(row.content_hash),
             mtimeMs: Number(row.mtime_ms),
-            source: String(row.source) as VfsRevisionSource,
+            source: rowToSource(row.source),
         }));
     }
 
@@ -127,7 +132,7 @@ export class SqliteVfsRevisionRepository implements VfsRevisionPort {
         return Number(rows[0]?.max_version ?? 0);
     }
 
-    /** nm-style: keep-public — 实现 VfsRevisionPort 端口方法；hardDelete 同事务清无引用版本的圈定口。 */
+    /** nm-style: keep-public — 实现 VfsRevisionPort 端口方法；回滚强制回退清版本的圈定口。 */
     async listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<number[]> {
         const rows = await TdbcTemplate.query<{ version: number }>(this.conn, this.parser, VfsRevisionSql.listVersionsUnderPrefix, {rootPath, rangeEnd});
         return rows.map((row) => Number(row.version));
@@ -141,6 +146,13 @@ export class SqliteVfsRevisionRepository implements VfsRevisionPort {
             deleted += Number(result.changes);
         }
         return deleted;
+    }
+
+    async deleteVersionsAfter(path: string, version: number): Promise<number> {
+        const resolved = Path.normalize(path);
+        if (!resolved.ok) return 0;
+        const result = await TdbcTemplate.execute(this.conn, this.parser, VfsRevisionSql.deleteVersionsAfter, { path: resolved.value, version });
+        return Number(result.changes);
     }
 
     async deleteUnderPrefix(rootPath: string, rangeEnd: string): Promise<number> {

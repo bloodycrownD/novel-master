@@ -5,7 +5,7 @@
  * 导入侧 `domain/manager/vfs/ensure-import-dir-rules`（repo `upsertDirRule`）、
  * 工具侧 `domain/manager/tool/overflow-sink`（service `setDirRule`）共用本内核。
  *
- * @module domain/component/vfs/import-dir-rules
+ * @module domain/component/vfs/import-dir-rules-calculator
  */
 
 import { Path } from "@/api/common/path.js";
@@ -15,7 +15,7 @@ import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js"
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
 
 /** 目录规则补行纯内核集合（构造默认行 / 求差出缺行清单）。 */
-export const ImportDirRules = {
+export const ImportDirRulesCalculator = {
     /**
    * 构造「默认启用」目录规则行。
    *
@@ -24,7 +24,7 @@ export const ImportDirRules = {
    *
    * nm-style: keep-local — 默认规则行构造契约（等价性注记）由单测 3 处直接构造期望行，
    * 内联会丢注记且须改测试。
-   * 错误通道迁移四期：Path.normalize 失败走返回值通道（输入来自已入库路径），决定权交给上层。
+   * Path.normalize 失败走返回值通道（输入来自已入库路径），决定权交给上层。
    */
     buildDefault(dirPath: string): Result<WorkplaceDirRule, AppError> {
         const normalized = Path.normalize(dirPath);

@@ -10,7 +10,7 @@
  */
 
 import {Encoding} from "@/api/common/encoding.js";
-import type {VfsListEntry} from "@/api/model/vfs/vfs-list-entry.js";
+import type {VfsEntryMeta} from "@/api/model/vfs/vfs-entry-meta.js";
 
 /** 单次目录树拼装 UTF-8 上限（SPEC：512KiB）。 */
 const ATTACH_DIR_TREE_MAX_UTF8_BYTES = 512 * 1024;
@@ -18,7 +18,7 @@ const ATTACH_DIR_TREE_MAX_UTF8_BYTES = 512 * 1024;
 /** {@link DirAttachTreeRenderer.render} 入参（目录根、已取到的直子条目、可选截断阈值）。 */
 interface RenderDirAttachTreeParams {
     readonly rootDir: string;
-    readonly entries: readonly VfsListEntry[];
+    readonly entries: readonly VfsEntryMeta[];
     /** 覆盖截断阈值（单测用）；默认 {@link ATTACH_DIR_TREE_MAX_UTF8_BYTES}。 */
     readonly maxUtf8Bytes?: number;
 }

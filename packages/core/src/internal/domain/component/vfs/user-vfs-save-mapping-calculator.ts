@@ -1,7 +1,7 @@
 /**
  * 用户 VFS 保存：锚点 diff → `edit`，失败 fallback `write`；同步生成 action XML。
  *
- * @module domain/component/vfs/user-vfs-save-mapping
+ * @module domain/component/vfs/user-vfs-save-mapping-calculator
  */
 
 import { diffArrays, type ArrayChange } from "diff";
@@ -9,7 +9,7 @@ import { Text } from "@/api/common/text.js";
 import { UserVfsActionXml } from "./user-vfs-action-xml.js";
 import type { ToolUseBlock } from "@/api/model/chat/content-block.js";
 
-/** 保存映射参数对象（>4 参收口）：`replaceAll` 由原 options 展平；原 `saved` 入参（与 `fileContentAtSave` 恒等的死参）已沿调用链删除。 */
+/** 保存映射参数对象（>4 参收口）：`replaceAll` 展平为字段。 */
 export type UserVfsSaveMappingParams = {
     /** 保存前磁盘内容；`null` 表示新文件。 */
     readonly baseline: string | null;
@@ -99,7 +99,7 @@ function collectChangeRegions(parts: ReadonlyArray<ArrayChange<unknown>>): LineC
     return regions;
 }
 
-export const UserVfsSaveMapping = {
+export const UserVfsSaveMappingCalculator = {
     /**
      * 将用户保存映射为 `edit` 多 hunk 或 `write` fallback / no-op。
      * nm-style: keep-public — 保存→edit/write 的映射规则认识 UserVfsSaveMappingParams/hunk 契约，归 component 域；
@@ -118,6 +118,7 @@ export const UserVfsSaveMapping = {
         const baselineLines = Text.splitLines(baseline);
         const savedLines = Text.splitLines(content);
         const regions = collectChangeRegions(diffArrays([...baselineLines], [...savedLines]));
+        // nm-style: keep-branch — 存量映射算法的空 diff 短路，本轮只改名。
         if (regions.length === 0) {
             return { kind: "noop" };
         }
@@ -204,6 +205,7 @@ export const UserVfsSaveMapping = {
             }
             return UserVfsActionXml.build("delete", params);
         }
+        // nm-style: keep-branch — 存量 action XML 分支，本轮只改名。
         if (kind === "mkdir") {
             return UserVfsActionXml.build("mkdir", { path: attrs.path ?? "" });
         }

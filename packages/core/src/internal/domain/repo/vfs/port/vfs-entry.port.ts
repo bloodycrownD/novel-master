@@ -14,8 +14,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { VfsEntry } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
-import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
-import type { VfsDeleteOptions, VfsListOptions } from "../../../model/vfs/vfs-options.js";
+import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 
 /**
  * Persistence contract for vfs_entry rows. Implemented by SQLite adapter only.
@@ -24,14 +23,24 @@ import type { VfsDeleteOptions, VfsListOptions } from "../../../model/vfs/vfs-op
  * 调用方逐层接力（`if (!r.ok) return r`）；事务回调内需回滚时由调用方 throw。
  */
 export interface VfsEntryPort {
-    /**
-   * 列目录。非递归走 parent 等值语句（行数 = 直接下级数，验收「列目录开销只与
-   * 这一层有关」）；`recursive: true` 走范围子树语句（含 dir 自身行的豁免由实现
-   * 侧剔除），`maxDepth` 限制相对深度。
-   */
-    list(dir: string, options?: VfsListOptions): Promise<Result<VfsListEntry[], AppError>>;
-
     findByPath(path: string): Promise<Result<VfsEntry | null, AppError>>;
+
+    /** 按路径取条目头信息（不解正文）；不存在返回 null。 */
+    findEntryHeader(path: string): Promise<Result<(VfsEntryMeta & { readonly contentHash: string | null }) | null, AppError>>;
+
+    /** 某前缀下（含前缀自身那一行）全部条目的元信息，按路径有序。 */
+    listEntryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<VfsEntryMeta>>;
+
+    /** 某目录直接子项的元信息，按路径有序（ls 用）。 */
+    listEntryMetaByParent(parentPath: string): Promise<ReadonlyArray<VfsEntryMeta>>;
+
+
+    /**
+     * 原样改写一个条目上的规则；传 null 清掉。内容是否合法由规则管理器负责。
+     *
+     * @returns 条目不存在时 false
+     */
+    updateRuleJson(path: string, ruleJson: string | null): Promise<Result<boolean, AppError>>;
 
     /**
    * 读取文件行的 `content_hash`（不解正文）。
@@ -108,21 +117,26 @@ export interface VfsEntryPort {
    * entry 不存在 → 按指定 version + content_hash 插入（`content=NULL`）。
    * 禁止补偿路径复用会 bump 的 {@link update}。
    */
-    setHeadContentHash(path: string, input: { version: number; contentHash: string; mtimeMs: number }): Promise<Result<void, AppError>>;
+    setHeadContentHash(path: string, input: { version: number; contentHash: string | null; mtimeMs: number }): Promise<Result<void, AppError>>;
+
+    /**
+     * 只写文件条目的 content_hash 与 mtime_ms，不动 head_version；条目不存在时以 head_version 0 插入文件行。
+     */
+    setContentHashAndMtime(path: string, input: { contentHash: string | null; mtimeMs: number }): Promise<Result<void, AppError>>;
 
     /**
    * 删除 entry 行；递归模式下连子树一起删（含目录行自身）。
    *
    * @returns 实际删除的行数（changes）；命中 0 行时返回 `Result.err(VFS_NOT_FOUND)`。
    */
-    delete(path: string, options: VfsDeleteOptions): Promise<Result<number, AppError>>;
+    delete(path: string, options: { readonly recursive: boolean }): Promise<Result<number, AppError>>;
 
     /**
    * 递归删除前缀子树下所有 entry；前缀下无任何 entry 时静默返回 0。
    *
    * @remarks
    * 与 {@link delete} 的 `recursive:true` 分支的区别：后者在 `changes()===0` 时返回
-   * `Result.err(VFS_NOT_FOUND)`，而本方法先用 {@link listEntriesUnderPrefix} 探测，空前缀直接返回，
+   * `Result.err(VFS_NOT_FOUND)`，而本方法先用 {@link listEntryMetaUnderPrefix} 探测，空前缀直接返回，
    * 避免 `deleteVfsPrefix` / purge 链对空目录报错中断 revision GC。
    *
    * 命名说明：本仓库其他批量方法统一用 `batchXxx` 前缀，这里用 `deleteRecursiveIfAny`
@@ -140,8 +154,6 @@ export interface VfsEntryPort {
 
     /** Lists directory paths with mtimes under a prefix (dir time sort, spec D7). */
     listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>>;
-
-    listEntriesUnderPrefix(pathPrefix: string): Promise<VfsListEntry[]>;
 
     /** Lists file paths and mtimes under a prefix without reading `content`. */
     listFileMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>>;
@@ -187,7 +199,7 @@ export interface VfsEntryPort {
    *
    * @returns 包含 entryId, path, contentHash, headVersion, mtimeMs 的列表
    */
-    scanFileEntriesWithMeta(pathPrefix?: string): Promise<Result<ReadonlyArray<{ entryId: number; path: string; contentHash: string | null; headVersion: number; mtimeMs: number }>, AppError>>;
+    scanFileEntriesWithMeta(pathPrefix?: string): Promise<Result<ReadonlyArray<{ entryId: number; path: string; contentHash: string | null; headVersion: number; mtimeMs: number; ruleJson: string | null }>, AppError>>;
 
     /** 批量检查哪些路径已存在（文件或目录行）。 */
     findExistingPaths(paths: ReadonlyArray<string>): Promise<Result<Set<string>, AppError>>;
@@ -196,15 +208,14 @@ export interface VfsEntryPort {
      * 批量插入文件 entry（共享 blob，content=NULL）。
      *
      * @remarks 每条 entry 的 `headVersion` 由调用方显式传入：全局发号形态下
-     *   head 必须指向同事务内落好的 revision 行（导入快路径按全局基准号 +
-     *   序数传入）；树拷贝的新建场景传占位 1，由 replaceSubtree 链尾的
-     *   LiveHeadRevisionSeedManager 统一重指向全局号。
+     *   head 必须指向同事务内落好的 revision 行；树拷贝先插入条目再由
+     *   只插入条目行（head_version=0），版本行由用户保存 / 检查点捕获另记。
      *   使用 conn.batch 在一个原生调用内完成所有 INSERT。
      */
-    batchInsertFileEntriesWithHash(entries: ReadonlyArray<{ path: string; contentHash: string; headVersion: number; mtimeMs: number }>): Promise<Result<void, AppError>>;
+    batchInsertFileEntriesWithHash(entries: ReadonlyArray<{ path: string; contentHash: string; headVersion: number; mtimeMs: number; ruleJson?: string | null }>): Promise<Result<void, AppError>>;
 
-    /** 批量插入目录 entry（head_version=0, content_hash=NULL）。 */
-    batchInsertDirectoryEntries(paths: ReadonlyArray<string>): Promise<Result<void, AppError>>;
+    /** 批量插入目录 entry（head_version=0, content_hash=NULL）；`ruleJsonByPath` 给出的路径带上规则（整树拷贝用）。 */
+    batchInsertDirectoryEntries(paths: ReadonlyArray<string>, ruleJsonByPath?: ReadonlyMap<string, string | null>): Promise<Result<void, AppError>>;
 }
 
 /** re-export entry kind type for impl convenience. */

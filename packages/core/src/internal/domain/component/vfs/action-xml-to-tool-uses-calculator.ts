@@ -3,7 +3,7 @@
  *
  * XML 结构解析统一在 `user-vfs-action-xml.ts`；本模块只做领域映射。
  *
- * @module domain/component/vfs/action-xml-to-tool-uses
+ * @module domain/component/vfs/action-xml-to-tool-uses-calculator
  */
 
 import { Coerce } from "@/api/common/coerce.js";
@@ -14,7 +14,7 @@ export interface DerivedToolUseInput {
     readonly input: Record<string, unknown>;
 }
 
-export const ActionXmlToolUses = {
+export const ActionXmlToolUsesCalculator = {
     /**
      * 解析 action XML 字符串，按序返回推导的 tool 名与 input（不含 id）。
      *

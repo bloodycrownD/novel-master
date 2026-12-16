@@ -7,8 +7,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 import { Text } from "@/api/common/text.js";
-import type { VfsReplaceNotFoundDetails } from "./compute-replace-not-found-error.js";
-import { MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH } from "./longest-common-substring.js";
+import { MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH, type VfsReplaceNotFoundDetails } from "./vfs-edit-calculator.js";
 
 /** 其余 VFS key 的 LLM 标签旧短码字面量（key 剥前缀的旧输出零变化，判别不再依赖命名约定）。 */
 const VFS_KEY_TO_LABEL: Partial<Record<ErrorKey, string>> = {

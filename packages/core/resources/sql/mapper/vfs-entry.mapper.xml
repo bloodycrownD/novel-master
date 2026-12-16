@@ -30,7 +30,7 @@
 
   <!-- 点查：全字段（entry_id 为内部行号，仅仓储层内部使用，检查点/历史不再引用它）。 -->
   <select id="findByPath">
-    SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind
+    SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind, rule_json
        FROM vfs_entry WHERE path = #{path}
   </select>
 
@@ -60,7 +60,7 @@
        （验收 prd「读取的行数与直接下级数同量级，而不是整棵子树」）；
        走 idx_vfs_entry_parent 等值查找。根行自身 parent_path=''，不会出现在任何列目录结果里。 -->
   <select id="listByParent">
-    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE parent_path = #{parentPath}
        ORDER BY path
@@ -69,7 +69,7 @@
   <!-- 范围子树（含根自身等值分支）：rename 前缀改写、子树删除、ZIP 导出的圈定谓词。
        上界 rangeEnd 按后继公式由调用方传入（见文件头注释）。 -->
   <select id="listSubtree">
-    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
        ORDER BY path
@@ -78,7 +78,7 @@
   <!-- capture / 文件历史数据面：子树内的文件行 + 当前版本号（目录行不入检查点 payload）；
        content_hash 一并带回供 scanContents / scanFileEntriesWithMeta 复用同一条语句。 -->
   <select id="listFileHeadsUnderSubtree">
-    SELECT entry_id, path, content_hash, head_version, mtime_ms
+    SELECT entry_id, path, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE entry_kind = 'file'
          AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
@@ -131,22 +131,27 @@
                'directory', NULL, 0, #{mtimeMs})
   </insert>
 
-  <!-- 8 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、contentHash、headVersion、mtimeMs；
+  <!-- 9 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、contentHash、headVersion、mtimeMs、ruleJson；
        不用 ?N 编号占位符（op-sqlite 侧无先例，语句面保守）。 -->
   <insert id="batchInsertFileEntriesWithHash">
-    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
-            'file', ?, ?, ?)
+            'file', ?, ?, ?, ?)
   </insert>
 
-  <!-- 6 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、mtimeMs。 -->
+  <!-- 7 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、mtimeMs、ruleJson。 -->
   <insert id="batchInsertDirectoryEntries">
-    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
-            'directory', NULL, 0, ?)
+            'directory', NULL, 0, ?, ?)
   </insert>
+
+  <!-- 改写条目上的规则（原样存取：内容是否合法由规则管理器负责，这里不解释）。 -->
+  <update id="updateRuleJson">
+    UPDATE vfs_entry SET rule_json = #{ruleJson} WHERE path = #{path}
+  </update>
 
   <!-- 写推进：只推文件行（目录行无版本）。 -->
   <update id="updateHead">
@@ -155,6 +160,14 @@
            head_version = #{headVersion},
            mtime_ms = #{mtimeMs}
        WHERE path = #{path} AND entry_kind = 'file'
+  </update>
+
+  <!-- 只写内容哈希与时间，不动版本号（mv / cp / 目录改名随后由 VfsVersionManager 记版本的写前落盘）。 -->
+  <update id="updateContentHashAndMtime">
+    UPDATE vfs_entry
+       SET content_hash = #{contentHash},
+           mtime_ms = #{mtimeMs}
+     WHERE path = #{path} AND entry_kind = 'file'
   </update>
 
   <!-- 按路径复活 entry 行（entry 已硬删时按路径原位重建；entry_id 由 AUTOINCREMENT 新分配，

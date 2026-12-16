@@ -92,11 +92,11 @@ export const VfsErrorForUser = {
                 // 不再在调用侧各自补映射
                 return {key: "error.vfs.already_exists"};
             case "INVALID_NAME":
-                // message 就是 EntryNameValidator.validate 的 reason（迁移后为 key 原文）；
+                // message 就是 VfsEntryNameChecker.validate 的 reason（迁移后为 key 原文）；
                 // translator 对未知 key 原样回显，与旧的中文透传语义一致
                 return {key: shape.message as CoreMessageKey};
             case "FORBIDDEN":
-                // 越界访问（FilteringVfsService/ToolPathPolicy，VFS_FORBIDDEN 102031）：
+                // 越界访问（AgentVfsManager / ToolPathPolicy，VFS_FORBIDDEN 102031）：
                 // 双端文案映射，path 在模板里由 {path} 呈现
                 return {key: "error.vfs.forbidden", params: {path: shape.path ?? shape.message}};
             default: {
