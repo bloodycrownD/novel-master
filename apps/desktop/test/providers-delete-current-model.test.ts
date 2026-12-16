@@ -55,7 +55,7 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
         // conn 已在（create-desktop-runtime 的 install 实参含 conn），无需再装一代；
         // 就地 install 只灌 conn 会清掉 skspDb 等条目，providers.delete 的
         // secretStore 链路取 skspDb 即抛「LazyRegistry 未登记」。
-        await CoreServices.get("kkv").set("nm-workspace-state", "currentProviderId", created.value.id);
+        await CoreServices.get("kkvService").set("nm-workspace-state", "currentProviderId", created.value.id);
         await rt.state.setCurrentModelId(saved.id);
         const currentModel = await rt.state.getCurrentModelId();
         if (!currentModel.ok) throw currentModel.error;

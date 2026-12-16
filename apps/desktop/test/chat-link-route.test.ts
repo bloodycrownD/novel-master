@@ -153,7 +153,7 @@ test("T-L6 源码契约: main.ts 挂 will-navigate + setWindowOpenHandler + open
     assert.ok(src.includes("isDev && url.startsWith(DEV_SERVER_URL)"));
     // MF-4：http(s) 判定经 core 单源 isHttpLink（chatParts 行取件转调，di 方案
     // 拍板「桌面端 src/main 代码可直接 CoreServices.get」），不再内联正则
-    assert.ok(src.includes(`CoreServices.get("chatParts").isHttpLink(url)`));
+    assert.ok(src.includes(`CoreServices.get("chatPartsService").isHttpLink(url)`));
     assert.ok(!src.includes('/^https?:'));
 });
 

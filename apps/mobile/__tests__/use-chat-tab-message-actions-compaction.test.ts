@@ -30,7 +30,7 @@ import {ManualCompactionManager as MobileManualCompactionManager} from '@/lib/ma
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 // 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：核心编排的 conditions 依赖
-// （CoreContainer.get("compactionConditions")）经假表按需覆盖。
+// （CoreContainer.get("compactionConditionsService")）经假表按需覆盖。
 const coreEntries = new Map<string, unknown>();
 bindCoreContainer({get: (name: string) => {
     const value = coreEntries.get(name);

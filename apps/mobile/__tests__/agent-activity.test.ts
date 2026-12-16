@@ -9,7 +9,7 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 // 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：进程级 Agent 运行标记经核心
 // 常驻行取（计数跨 install 换代保留）；写入口（increment/decrement/setActive）只在核心行
 // 全类型上（手机端 ServiceSet 的行类型是 isActive/subscribe 窄切片）。
-const agentActivity = CoreServices.get('agentActivity');
+const agentActivity = CoreServices.get('agentActivityService');
 
 describe('agent-activity', () => {
     afterEach(() => {

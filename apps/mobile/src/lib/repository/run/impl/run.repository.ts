@@ -12,8 +12,8 @@ import type {RunRepositoryPort} from '../port/run.port';
 /** runRepository 行的仓储类：依赖经取值属性现取（核心行 agentTurn）。 */
 export class RunRepository implements RunRepository {
     /** core run 单元服务（核心行 agentTurn：受理/写通/水合/收尾 + isRunActive/abortRun/run）。 */
-    private get AgentTurnCoreService(): CoreRows['agentTurn'] {
-        return CoreServices.get('agentTurn');
+    private get AgentTurnCoreService(): CoreRows['agentTurnService'] {
+        return CoreServices.get('agentTurnService');
     }
 
     /** Append 一条 user 消息（可选）并跑 agent loop（失败沿 Result.err 交回）。（契约类型不进公开出口，签名经索引透传。） */

@@ -212,7 +212,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
     const core = freshCore(ctx.conn);
     core.register("state", ctx.state);
-    unwrap(await core.get("agentRegistry").upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
+    unwrap(await core.get("agentRegistryManager").upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
 }
 
 /** 断言某次调用的 tools 里 task 文案含 valid 展示名、不含 invalid 展示名与其文件名。 */
@@ -229,25 +229,25 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
  * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["state"]);
-    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
-    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
+    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
+    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
-    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
     core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
-    return core.get("agentTurn");
+    return core.get("agentTurnService");
 }
 
 describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", () => {
     it("同层内两个 valid 条目同展示名 → task 报歧义并列候选文件（不静默取第一个）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistry");
+        const registry = freshCore(ctx.conn).get("agentRegistryManager");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `重复-${testIsolationSuffix()}`;
         const fileA = `agent-dup-a-${testIsolationSuffix()}`;
@@ -270,7 +270,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("跨层同名被覆盖规则收敛 → task 不报歧义且派发项目层覆盖版", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistry");
+        const registry = freshCore(ctx.conn).get("agentRegistryManager");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `覆盖-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(`agent-g-${testIsolationSuffix()}`, subagentDef(name, { description: "全局原版" })));
@@ -284,7 +284,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("invalid 文件不进 task 候选（run 期查找排除）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistry");
+        const registry = freshCore(ctx.conn).get("agentRegistryManager");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const ghostName = `幽灵-${testIsolationSuffix()}`;
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
@@ -311,7 +311,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        unwrap(await freshCore(ctx.conn).get("agentRegistry").upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
+        unwrap(await freshCore(ctx.conn).get("agentRegistryManager").upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
         await ensureDefaultAgentModel(ctx);
 
         const modelRequests = scriptedToolsModel([textDone("好的")]);
@@ -333,7 +333,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        const registry = freshCore(ctx.conn).get("agentRegistry");
+        const registry = freshCore(ctx.conn).get("agentRegistryManager");
         unwrap(await registry.upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
         unwrap(await registry.upsert("child-worker", subagentDef("child-worker", { model: PROJECT_MODEL_ID })));
         await ensureDefaultAgentModel(ctx);

@@ -341,7 +341,7 @@ export class VfsZipIoManager extends BaseManager {
         if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
             let projectName: string | null = null;
             try {
-                projectName = (await this.container.get("repos").get(SqliteProjectRepository).findById(projectId))?.name ?? null;
+                projectName = (await this.container.get("repositoryManager").get(SqliteProjectRepository).findById(projectId))?.name ?? null;
             } catch {
                 projectName = null;
             }

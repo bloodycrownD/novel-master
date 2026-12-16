@@ -1372,7 +1372,7 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get pref() { return Container.get('uiPrefRepository'); }\n"}])).toEqual([]);
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get chatRow() { return Container.get('chat'); }\n"}]).length).toBe(1);
         // CoreServices.get 取核心行不在本规则扫面（spec「带业务的零件」节明文放行）。
-        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get ops() { return CoreServices.get('workplaceOps'); }\n"}])).toEqual([]);
+        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get ops() { return CoreServices.get('workplaceOpsService'); }\n"}])).toEqual([]);
         expect(registryAccessViolations([{rel: 'src/lib/container/index.ts', content: "const rows = {};\n"}])).toEqual([]);
     });
 

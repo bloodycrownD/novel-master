@@ -47,7 +47,7 @@ const mcpSnapshot = (serverId: string, toolNames: readonly string[], toolDescrip
 
 /** 生产装配点（run-agent-turn 的 assembleMcpTools）同款的回合名单展开：摘占位、并 mcp__ 注册名。 */
 function expandMcpNames(toolNames: Set<string>, snapshot: readonly McpToolSnapshot[]): void {
-    if (!toolNames.has("mcp")) return;
+    if (!toolNames.has("mcpRuntime")) return;
     toolNames.delete("mcp");
     for (const name of BuiltinTools.registerMcpTools(snapshot)) toolNames.add(name);
 }
@@ -75,7 +75,7 @@ describe("BuiltinTools.registerMcpTools", () => {
         assert.ok(registry.get("mcp__fs__read") != null);
         assert.ok(registry.get("mcp__fs__write") != null);
         // 占位不进本回合名单（有东西可替换时换掉，spec §D）；表里仍占一个已知名位。
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.equal(turnNames.size, builtinCount - 1 + 2);
         assert.ok(turnNames.has("read"));
         // description 同步取快照（tool-definitions 装配期同步求值的前提），不依赖 ctx IO。
@@ -86,19 +86,19 @@ describe("BuiltinTools.registerMcpTools", () => {
         const { registry, turnNames } = makeTurn(mcpSnapshot("srv", ["read"]));
         assert.ok(registry.get("read") != null);
         assert.ok(registry.get("mcp__srv__read") != null);
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
     });
 
     it("T-P5: BuiltinTools.ensure 后注册表为 11 个，占位 mcp 在册", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
         assert.equal(registry.list().length, 11);
-        assert.ok(registry.get("mcp") != null);
+        assert.ok(registry.get("mcpRuntime") != null);
     });
 
     it("T-P7: 没有可替换的工具（空缓存）时占位同样不进本回合名单，无 mcp__ 工具，自带 10 件保留", () => {
         const { turnNames } = makeTurn([]);
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.equal(turnNames.size, 10);
         assert.ok([...turnNames].every((name) => !name.startsWith("mcp__")));
         assert.ok(turnNames.has("read"));
@@ -109,7 +109,7 @@ describe("BuiltinTools.registerMcpTools", () => {
         const { registry, turnNames } = makeTurn(mcpSnapshot("a", ["a.b", "a-b"]));
         assert.ok(registry.get("mcp__a__a_b") != null);
         assert.equal(registry.list().filter((name) => name === "mcp__a__a_b").length, 1);
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
     });
 
     it("注册的工具 run 经 connectionManager.callTool 调用（serverId 绑定快照、原始工具名透传、通道调用时经 mcp 行现取）", async () => {
@@ -181,9 +181,9 @@ describe("占位替换语义（T-M21，spec §D）", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
         const turnNames = agentTools.resolveNames({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
-        assert.ok(turnNames.has("mcp"));
+        assert.ok(turnNames.has("mcpRuntime"));
         expandMcpNames(turnNames, mcpSnapshot("fs", ["read", "query"]));
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.ok(turnNames.has("mcp__fs__query"));
         assert.ok(turnNames.has("read"));
         assert.ok(!turnNames.has("write"));
@@ -192,7 +192,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
 
     it("T-M21: 名单筛掉占位 mcp（deny 含 mcp）→ 无占位、无任何 mcp__ 工具", () => {
         const turnNames = agentTools.resolveNames({ ...BASE_DEF, tools: { deny: ["mcp"] } });
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.ok([...turnNames].every((name) => !name.startsWith("mcp")));
         assert.ok(turnNames.has("read"));
     });
@@ -204,7 +204,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
 
     it("T-P1: deny: [\"mcp\"] → 名单不含 mcp，自带工具不受影响", () => {
         const turnNames = resolve({ ...BASE_DEF, tools: { deny: ["mcp"] } });
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.ok(turnNames.has("read"));
         assert.ok(turnNames.has("task"));
         assert.ok(turnNames.has("search"));
@@ -212,7 +212,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
 
     it("T-P2: allow: [\"read\"] → 不含 mcp，也没有任何 mcp__ 工具", () => {
         const turnNames = resolve({ ...BASE_DEF, tools: { allow: ["read"] } });
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.ok([...turnNames].every((name) => !name.startsWith("mcp__")));
         assert.deepEqual([...turnNames], ["read"]);
     });
@@ -223,7 +223,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
         BuiltinTools.ensure();
         const turnNames = resolve({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
         expandMcpNames(turnNames, mcpSnapshot("fs", ["read", "write"]));
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.ok(turnNames.has("mcp__fs__read"));
         assert.ok(turnNames.has("mcp__fs__write"));
         assert.ok(turnNames.has("read"));
@@ -236,9 +236,9 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
         const turnNames = resolve(BASE_DEF);
-        assert.ok(turnNames.has("mcp"));
+        assert.ok(turnNames.has("mcpRuntime"));
         expandMcpNames(turnNames, mcpSnapshot("fs", ["query"]));
-        assert.ok(!turnNames.has("mcp"));
+        assert.ok(!turnNames.has("mcpRuntime"));
         assert.ok(turnNames.has("mcp__fs__query"));
         assert.ok(turnNames.has("task"));
         assert.equal(turnNames.size, 11);

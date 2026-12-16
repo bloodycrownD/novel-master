@@ -9,7 +9,7 @@ import type {ProjectPort} from '../port/project.port';
 export class ProjectRepository implements ProjectPort {
     /** core 项目服务（核心行 projects）：调用时才查核心登记表，不攥本代实例。 */
     private get ProjectCoreService(): ProjectService {
-        return CoreServices.get('projects');
+        return CoreServices.get('projectService');
     }
 
     list(): Promise<Project[]> { return this.ProjectCoreService.list(); }

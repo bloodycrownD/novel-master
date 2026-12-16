@@ -248,7 +248,7 @@ describe("事务范围容器（execute 回调收到的 TxScope）", () => {
 
     it("事务里再经 repos 行开事务：收成 failed，不死锁", async () => {
         const outcome = await Transactional.execute(async (scope) => {
-            const nested = await scope.get("repos").execute(async () => ({ kind: "completed", value: 1 }));
+            const nested = await scope.get("repositoryManager").execute(async () => ({ kind: "completed", value: 1 }));
             assert.equal(nested.kind, "failed");
             if (nested.kind === "failed") assert.equal(nested.error.key, "INFRA_UNEXPECTED_ERROR");
             return { kind: "completed", value: undefined };

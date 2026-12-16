@@ -9,7 +9,7 @@ import type {SessionPort} from '../port/session.port';
 export class SessionRepository implements SessionPort {
     /** core 会话服务（核心行 sessions）：调用时才查核心登记表，不攥本代实例。 */
     private get SessionRuntimeCoreService(): SessionService {
-        return CoreServices.get('sessions');
+        return CoreServices.get('sessionRuntimeService');
     }
 
     listByProject(projectId: string): Promise<Result<Session[], AppError>> {

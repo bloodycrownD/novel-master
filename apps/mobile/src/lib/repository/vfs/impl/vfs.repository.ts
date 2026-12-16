@@ -18,18 +18,18 @@ export class VfsRepository implements VfsPort {
     }
 
     /** 工作区服务（核心行 workplace，无参真行）：rootPath 是每个用到它的方法的首个参数，refreshRuleSnapshot 与 R4 规则族按调用上传根路径（镜像 runtime.workplace）。 */
-    private get WorkplaceCoreService(): CoreRows['workplace'] {
-        return CoreServices.get('workplace');
+    private get WorkplaceCoreService(): CoreRows['workplaceService'] {
+        return CoreServices.get('workplaceService');
     }
 
     /** workplace 规则操作零件（核心常驻行 workplaceOps）：R4 规则族与下一态查询。 */
-    private get WorkplaceOpsCoreService(): CoreRows['workplaceOps'] {
-        return CoreServices.get('workplaceOps');
+    private get WorkplaceOpsCoreService(): CoreRows['workplaceOpsService'] {
+        return CoreServices.get('workplaceOpsService');
     }
 
     /** VFS 带依赖零件（核心常驻行 vfsParts）：entry 文件/目录新建。 */
-    private get VfsPartsCoreService(): CoreRows['vfsParts'] {
-        return CoreServices.get('vfsParts');
+    private get VfsPartsCoreService(): CoreRows['vfsService'] {
+        return CoreServices.get('vfsService');
     }
 
     /**

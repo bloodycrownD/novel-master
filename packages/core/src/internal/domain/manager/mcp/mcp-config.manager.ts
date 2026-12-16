@@ -63,14 +63,14 @@ export class DefaultMcpConfigService {
     private readonly disabledTools: { current: McpDisabledTools } = { current: {} };
 
     /** 密钥库（secretStore 行）。 */
-    private get secretStore(): SecretStore { return CoreContainer.get("secretStore"); }
+    private get secretStore(): SecretStore { return CoreContainer.get("compositeSecretStore"); }
 
     /** mcp 行宿主（McpRuntime）：连接作废与连接面五成员经它取当代连接管理器。 */
-    private get runtime(): McpRuntimeSeams { return CoreContainer.get("mcp"); }
+    private get runtime(): McpRuntimeSeams { return CoreContainer.get("mcpRuntime"); }
 
     /** 配置存储（原构造 deps.configStore 的装配：McpConfigStoreFactory 按 kkv / secretStore 行现造；存储无内存状态，逐调用现造与原一代一份同语义）。 */
     private configStore(): McpConfigStore {
-        return McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkv"), secretStore: this.secretStore });
+        return McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkvService"), secretStore: this.secretStore });
     }
 
     // nm-style: keep-local — 镜像刷新通道：prime/reload 与全部写路径复用，共享本类的两份镜像状态（同名计数看不到 this 引用）。

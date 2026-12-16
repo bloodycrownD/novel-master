@@ -19,7 +19,7 @@ function storeWith(raw: Record<string, string | undefined>, set = jest.fn(async 
         listKeys: jest.fn(async () => []),
     } as unknown as KkvService;
     // 对象装配改道（原 UiPrefRepository.create(kkv) 工厂）：kkv 假件登记进核心登记表后取 uiPref 行。
-    CoreServices.register('kkv', kkv);
+    CoreServices.register('kkvService', kkv);
     return Container.get('uiPrefRepository');
 }
 
@@ -51,13 +51,13 @@ function serviceWithPrefs(preferences: PersistentPreferences) {
 
 describe('chat-rich-text-pref', () => {
     it('defaults to false when key is missing', async () => {
-        CoreServices.register('kkv', createMemoryKkv());
+        CoreServices.register('kkvService', createMemoryKkv());
         const store = Container.get('uiPrefRepository');
         await expect(serviceWith(store).richText.read()).resolves.toBe(false);
     });
 
     it('round-trips true after write', async () => {
-        CoreServices.register('kkv', createMemoryKkv());
+        CoreServices.register('kkvService', createMemoryKkv());
         const store = Container.get('uiPrefRepository');
         const service = serviceWith(store);
         await service.richText.write(true);
@@ -93,7 +93,7 @@ describe('message-notification-pref', () => {
     });
 
     it('读失败（KKV 异常）回退默认（关）', async () => {
-        CoreServices.register('kkv', {
+        CoreServices.register('kkvService', {
             get: jest.fn(async () => ({
                 ok: false as const,
                 error: new Error('kkv down'),
@@ -106,7 +106,7 @@ describe('message-notification-pref', () => {
     });
 
     it('KKV 未写值：get 走 NOT_FOUND 回退 APP_UI_DEFAULTS，默认关', async () => {
-        CoreServices.register('kkv', createMemoryKkv());
+        CoreServices.register('kkvService', createMemoryKkv());
         const store = Container.get('uiPrefRepository');
         // 锁 defaults 表翻转：若 APP_UI_DEFAULTS 仍为 'true'，get 回退命中
         // readBoolPref 的 raw === 'true' 分支直返 true，本断言即挂。

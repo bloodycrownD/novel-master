@@ -97,8 +97,8 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
         vfs,
         messages,
         messageCheckpoint: freshCore(conn).get("messageCheckpoint"),
-        rollback: freshCore(conn).get("messageRollback"),
-        sessionFs: freshCore(conn).get("sessionFs"),
+        rollback: freshCore(conn).get("messageRollbackService"),
+        sessionFs: freshCore(conn).get("sessionFsService"),
         async createProject(projectId: string): Promise<Project> {
             const project: Project = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
             await new SqliteProjectRepository(conn).insert(project);

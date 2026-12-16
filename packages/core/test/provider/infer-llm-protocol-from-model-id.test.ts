@@ -56,7 +56,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             const ctx = getNovelMasterTestContext();
             const core = freshCore(ctx.conn);
             core.register("secretStore", memorySecretStore());
-            const bundle = core.get("providerModels");
+            const bundle = core.get("providerModelService");
             const providerId = BUILTIN_KEY_TO_UUID[key]!;
             const saved = unwrap(await bundle.save(providerId, vendorModelId));
             // 仓储不再出厂（spec §4.1）：直连仓储喂给内部管理器的 Pick<…, "findById"> 形参。
@@ -71,7 +71,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
+        const bundle = core.get("providerModelService");
         const saved = unwrap(await bundle.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
             "gpt-4o",
@@ -86,7 +86,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
+        const bundle = core.get("providerModelService");
         // 对象装配后服务的 providers 读口收进内部行（di 测试改道：经 getInternalRow 取行建/删自定义服务商）。
         const providers = getInternalRow("providerManager");
         const created = unwrap(await providers.create({
@@ -117,7 +117,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
+        const bundle = core.get("providerModelService");
         assert.equal(
             await llmProtocol.fromSavedModelId(
                 "00000000-0000-4000-8000-000000000000"),

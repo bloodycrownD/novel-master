@@ -48,7 +48,7 @@ import { coreT } from "../../../../shared/logic/core-i18n.js";
 
 const log = LogFactory.create("desktop.ipc.vfs");
 /** VFS 带依赖零件（保存基线 / entry 操作，登记表常驻行 vfsParts：与今天模块级单例同代同实例）。 */
-const VfsParts = CoreServices.get("vfsParts");
+const VfsParts = CoreServices.get("vfsService");
 
 /** 根目录导出的备用名：项目已删除或域无 projectId 时使用（原 vfs-zip.service 内联携带）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = "workspace.zip";
@@ -359,7 +359,7 @@ export const Vfs = {
             // 会话分支绑根一致；规则行以绝对路径为键，renameRules 是纯前缀操作，
             // 根不影响改写范围。迁移失败沿 err 回传（改名本体已成功、不推翻），
             // 转码给渲染层。
-            const moved = await CoreServices.get("workplaceOps").migrateRulesForRename({
+            const moved = await CoreServices.get("workplaceOpsService").migrateRulesForRename({
                 workplace: rt.workplace,
                 oldPath: req.oldPath,
                 newPath: req.newPath,

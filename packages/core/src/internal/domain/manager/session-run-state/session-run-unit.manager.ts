@@ -59,7 +59,7 @@ const STARTING_ROW_ZERO_METRICS: Readonly<{ textChars: number; thinkingChars: nu
 
 export class SessionRunUnitManager {
     /** `session_run_state` 持久层窄口：sessionRunState 行的 upsert / listByStatuses 面（服务实现是仓储的逐字转发，行为与原构造注入的仓储一致）。 */
-    private get store(): SessionRunStateStore { return CoreContainer.get("sessionRunState"); }
+    private get store(): SessionRunStateStore { return CoreContainer.get("sessionRunStateService"); }
 
     /** 速率读回（水合 settled 行）用：内部行 sessionKkv。 */
     private get sessionKkv(): SessionKkvService { return CoreContainer.get("sessionKkv"); }
@@ -82,7 +82,7 @@ export class SessionRunUnitManager {
         if (status === "starting" || status === "running") {
             return false;
         }
-        return !CoreContainer.get("agentTurn").isRunActive(sessionId);
+        return !CoreContainer.get("agentTurnService").isRunActive(sessionId);
     }
 
     /** 该会话当前登记是否 starting|running（端上 isActiveUnit / hasActiveRun 的核心对应）。 */

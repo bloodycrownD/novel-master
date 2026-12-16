@@ -20,7 +20,7 @@ type ProviderApiKeyError = AppError<"PROVIDER_API_KEY_NOT_SET">;
  */
 export class ProviderApiKey {
     /** 密钥库（secretStore 行）。 */
-    private get secretStore(): SecretStore { return CoreContainer.get("secretStore"); }
+    private get secretStore(): SecretStore { return CoreContainer.get("compositeSecretStore"); }
 
     /**
    * 返回 SKSP 存储的密钥，否则按 builtin_key 取内置默认。

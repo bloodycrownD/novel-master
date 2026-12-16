@@ -34,7 +34,7 @@ export interface McpOAuthDeps {
 export const McpOAuthFactory = {
     /** 密钥库出口（secretStore 行）：OAuth 全部会话状态的单键存储，调用时现取。 */
     get secretStore(): SecretStore {
-        return CoreContainer.get("secretStore");
+        return CoreContainer.get("compositeSecretStore");
     },
 
     /** 构造 {@link McpOAuth} 双端回调接缝：start 发起授权腿、handleCallback 接住回调完成交换。 */

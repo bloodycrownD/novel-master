@@ -75,7 +75,7 @@ function registerRunnerDeps(options: {
     registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
     if (options.streamRegistry != null) {
         core.register("agentTurnExtras", {
-            secretStore: core.get("secretStore"),
+            secretStore: core.get("compositeSecretStore"),
             streamRegistry: options.streamRegistry,
         });
     }

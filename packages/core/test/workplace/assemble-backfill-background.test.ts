@@ -122,7 +122,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/cold.md`, "冷态正文ABC");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         await wt.setFileRule({ path: `${root}/cold.md`, inclusionMode: "show" });
 
         registerInternalRow("sessionKkv", gated);
@@ -157,7 +157,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         await wt.setFileRule({ path: `${root}/fill.md`, inclusionMode: "show" });
 
         const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: LAYOUT });
@@ -182,7 +182,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const body = `同内容不回填-${testIsolationSuffix()}`;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/same.md`, body);
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         await wt.setFileRule({ path: `${root}/same.md`, inclusionMode: "show" });
         const scope = session.id;
         const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: LAYOUT };

@@ -25,7 +25,7 @@ export const McpServerRename = {
      */
     // nm-style: keep-public — 双端（desktop handlers/mcp.ts、mobile mcp-config.store.ts）共用的换 ID 编排入口，spec 变更点清单指定本符号进 public。
     withAfterStep: async (oldId: string, config: McpServerConfig, afterRename?: () => Promise<void>): Promise<Result<McpRenameOutcome, AppError>> => {
-        const configStore = McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkv"), secretStore: CoreContainer.get("secretStore") });
+        const configStore = McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkvService"), secretStore: CoreContainer.get("compositeSecretStore") });
         if (oldId === config.id) {
             const saved = await configStore.save(config);
             return saved.ok ? Result.ok({oauthMigrated: true}) : Result.err(saved.error);

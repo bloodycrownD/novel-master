@@ -54,7 +54,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = { providerModels: core.get("providerModels"), modelRequests: core.get("modelRequests") };
+        const bundle = { providerModels: core.get("providerModelService"), modelRequests: core.get("modelRequestService") };
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_ANTHROPIC}/apiKey`, "sk-ant-test");
         const model = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
 

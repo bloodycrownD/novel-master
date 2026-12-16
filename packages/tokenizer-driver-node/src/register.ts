@@ -27,7 +27,7 @@ export interface RegisterTokenizerNodeDriverOptions {
     readonly registry?: typeof TokenizerRegistry;
     readonly assetsRoot?: string;
     /** promptUsage 窄口（驱动系统收口：驱动不取服务登记表，装配方挂载时递进；
-     * desktop 从 CoreServices.get("promptUsage") 取；缺省走 impl 的 core/common 同源零件兜底）。 */
+     * desktop 从 CoreServices.get("promptUsageService") 取；缺省走 impl 的 core/common 同源零件兜底）。 */
     readonly promptUsage?: TokenizerPromptUsage;
 }
 

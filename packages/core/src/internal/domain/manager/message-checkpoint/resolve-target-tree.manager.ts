@@ -22,7 +22,7 @@ type RollbackTargetTreeResolution = {
 
 /** 回滚 target 树解析（原 RollbackTargetTree 对象字面量补成类，登记内部行 rollbackTargetTree——对象装配拍板②）。 */
 export class RollbackTargetTree {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /**
    * Loads the target file tree for rollback.

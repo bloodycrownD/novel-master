@@ -63,7 +63,7 @@ export interface MockSecretStore {
 }
 
 /** 内存 KKV：模块/键复合存 Map，缺键返回 KKV_NOT_FOUND（与 DefaultKkvService 同语义）；初始 servers 铺进配置键。 */
-function makeKkv(initialServers: readonly McpServerConfig[]): CoreRows["kkv"] {
+function makeKkv(initialServers: readonly McpServerConfig[]): CoreRows["kkvService"] {
     const map = new Map<string, string>();
     if (initialServers.length > 0) map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, JSON.stringify([...initialServers]));
     return {
@@ -206,9 +206,9 @@ export function makeRuntime(options: { readonly secretStore?: MockSecretStore; r
     // 登记表三件假件（register 进条目，读取时条目优先于行缓存）：编排管理器经 CoreContainer
     // 取 `kkv` / `secretStore` / `mcp`——`mcp` 接缝的 connectionManager 就是内存管理器，
     // 编排里的连接作废（invalidate）可断言（calls.invalidated）。
-    CoreServices.register("kkv", kkv);
-    CoreServices.register("secretStore", secretStore);
-    CoreServices.register("mcp", { configService: mcpConfig, connectionManager, oauth: mcpOAuth });
+    CoreServices.register("kkvService", kkv);
+    CoreServices.register("compositeSecretStore", secretStore);
+    CoreServices.register("mcpRuntime", { configService: mcpConfig, connectionManager, oauth: mcpOAuth });
     return {
         secretStore,
         mcpConfig,

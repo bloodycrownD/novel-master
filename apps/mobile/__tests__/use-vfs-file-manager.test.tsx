@@ -188,7 +188,7 @@ const mockPickImportBytes = jest.fn();
 const mockImportBytes = jest.fn();
 const mockExportBytes = jest.fn();
 // 标签/校验三口随零件单例退役改经核心行现取（workplaceOps / vfsParts 常驻行，构造零条目依赖）。
-fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name)});
+fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOpsService').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOpsService').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsService').validateEntryName(name)});
 // 对象装配改道（原工厂直构）：假件登记后取真行——核心行 vfs / userVfsTurn
 // 登进 CoreServices，手机端条目（vfs；workplace 假件见 fakeProjectWorkplace 处）与
 // 假件行（projectComposerStatusManager / annotateDraftRepository）填进 fake-services 槽；
@@ -196,7 +196,7 @@ fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockI
 // 的类内取值属性调用时现取（reload / 删除断言仍落 fakeVfs 与 fakeProjectWorkplace
 // 的调用记录上）。
 CoreServices.register('vfs', (() => fakeVfs) as never);
-CoreServices.register('userVfsTurn', {} as never);
+CoreServices.register('userVfsTurnService', {} as never);
 fakeServices('vfs', (() => fakeVfs) as never);
 fakeServices('vfsRepository', new VfsRepository());
 fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());

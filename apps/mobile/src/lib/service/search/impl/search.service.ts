@@ -15,7 +15,7 @@ type CustomEngineSaveResult = Result<void, SearchConfigSaveError | AppError>;
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；registry 行是唯一调用方，内联会把域装配搬进行体
 export class SearchService implements SearchPort {
     private get searchConfig() { return Container.get('searchConfig'); }
-    private get SearchPartsCoreService() { return CoreServices.get('searchParts'); }
+    private get SearchPartsCoreService() { return CoreServices.get('searchPartsService'); }
 
     readConfig(): Promise<Result<SearchConfigPublic, AppError>> {
         return this.searchConfig.readConfig();

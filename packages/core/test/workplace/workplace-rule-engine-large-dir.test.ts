@@ -31,7 +31,7 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
             await pvfs.write(name, `内容 ${i}`);
         }
 
-        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplaceService"), root);
         await wt.setDirRule({
             dirPath: `${root}/世界书`,
             ruleEnabled: true,
@@ -80,7 +80,7 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
         await pvfs.write(`${root}/d/a.md`, "a");
         await pvfs.write(`${root}/d/b.md`, "b");
 
-        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplaceService"), root);
         // b 显式 show（非 auto）：auto 名次表中无 b，旧实现 index 兜底 0
         await wt.setFileRule({path: `${root}/d/b.md`, inclusionMode: "show"});
 

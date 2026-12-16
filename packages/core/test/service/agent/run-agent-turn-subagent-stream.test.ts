@@ -221,7 +221,7 @@ async function ensureDefaultAgentModel(
 ): Promise<void> {
     const core = freshCore(ctx.conn);
     core.register("state", ctx.state);
-    const registry = core.get("agentRegistry");
+    const registry = core.get("agentRegistryManager");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -235,7 +235,7 @@ async function seedChildAgent(
 ): Promise<void> {
     const core = freshCore(ctx.conn);
     core.register("state", ctx.state);
-    const registry = core.get("agentRegistry");
+    const registry = core.get("agentRegistryManager");
     await registry.upsert("child-worker", childAgentDef);
 }
 
@@ -293,28 +293,28 @@ async function runTaskTurn(
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["state"]);
-    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
-    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
+    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
+    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
     // runChildAgent 读 chat.subagentStream 偏好已随服务层边界守卫④清偿改打管理器行
     //（run-agent-turn.service.ts 的 preferences 取值属性取 persistentPreferencesManager），
     // 注入假件（非真服务）时必须同登这一行才拦得到——只登 preferences 行时真管理器被取到，
     // 子 run 照常启动。真 DefaultPersistentPreferences 不能登：它的方法自身就经本行转调
     // 管理器，登上去是无限递归；且真库口径下 preferences 行与真管理器行读同一份 kkv，无须替身。
-    if (runtime.preferences != null && !(runtime.preferences instanceof DefaultPersistentPreferences)) {
+    if (runtime.persistentPreferences != null && !(runtime.persistentPreferences instanceof DefaultPersistentPreferences)) {
         // persistentPreferencesManager 是内部行名，CoreServices 对外窄口的 register 不认，走测试登记口。
-        registerInternalRow("persistentPreferencesManager", runtime.preferences as unknown as CoreSet["persistentPreferencesManager"]);
+        registerInternalRow("persistentPreferencesManager", runtime.persistentPreferences as unknown as CoreSet["persistentPreferencesManager"]);
     }
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
-    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
     core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
-    return core.get("agentTurn");
+    return core.get("agentTurnService");
 }
 
 describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
@@ -348,7 +348,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
 
     it("T-S4：偏好键直写脏值 → 回退 true 且 run 不抛，并记一次标签回退日志", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = freshCore(ctx.conn).get("kkv");
+        const kkv = freshCore(ctx.conn).get("kkvService");
         await kkv.set("nm-preferences", "chat.subagentStream", "not-a-bool");
         // 偏好实例必须与被测服务同源（src）：@novel-master/core/factory 桶经 dist 出，
         // dist AppError 过不了 src 侧 instanceof 判据（AppErrorOps.is），回退分支会误判。
@@ -360,7 +360,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             // runTaskTurn 内部已断言 stopReason === completed（run 不抛）；转发件
             // create-persistent-preferences-manager 已随工厂层退役（di 拍板⑥），偏好
             // 管理器直构、kkv 服务取登记表行（同源 src，见上注）。
-            const streams = await runTaskTurn(new DefaultPersistentPreferences(new PersistentPreferencesManager(freshCore(ctx.conn).get("kkv"))));
+            const streams = await runTaskTurn(new DefaultPersistentPreferences(new PersistentPreferencesManager(freshCore(ctx.conn).get("kkvService"))));
             assert.equal(
                 streams[1],
                 true,

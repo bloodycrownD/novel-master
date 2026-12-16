@@ -48,7 +48,7 @@ export class SessionDataPurge extends BaseManager {
     protected readonly row = "sessionDataPurge";
 
     async clear(projectId: string, sessionId: string): Promise<void> {
-        const tx = this.container.get("repos");
+        const tx = this.container.get("repositoryManager");
         await tx.get(SqliteMessageRepository).deleteBySession(sessionId);
         // 删锚点行 + 按会话路径前缀删 revision 行（收口在 deleteData）。
         await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForSession(sessionId);
@@ -68,7 +68,7 @@ export class PurgeDeletedSoft extends BaseManager {
     protected readonly row = "purgeDeletedSoft";
 
     /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     /**
      * 清一遍全部已软删项目与会话，返回删掉的项目数。
@@ -106,7 +106,7 @@ export class PurgeDeletedSoft extends BaseManager {
                 const cleared = await this.transactional(async (self) => {
                     await self.container.get("sessionDataPurge").clear(session.projectId, session.id);
                     // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
-                    await self.container.get("repos").get(SessionRepository).delete(session.id);
+                    await self.container.get("repositoryManager").get(SessionRepository).delete(session.id);
                     return Result.ok(undefined);
                 });
                 if (!cleared.ok) {
@@ -145,7 +145,7 @@ export class PurgeDeletedSoft extends BaseManager {
         }
 
         return this.transactional(async (self) => {
-            const tx = self.container.get("repos");
+            const tx = self.container.get("repositoryManager");
             // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
             if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) {
                 return Result.ok(0);

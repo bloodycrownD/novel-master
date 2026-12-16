@@ -54,7 +54,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         );
     }
 
-    it("runtime.skills 缺省（未注入）时返回 undefined", async () => {
+    it("runtime.skillsService 缺省（未注入）时返回 undefined", async () => {
         const r = await assembleSkillsToolContext(undefined, "p1", turnNamesWithSkillOpt(false));
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
@@ -67,7 +67,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
             effectiveSkills: async (): Promise<Result<EffectiveSkill[], AppError>> => Result.err(failure),
         };
         const runtime = { skills: () => svc };
-        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNamesWithSkillOpt(false));
+        const r = await assembleSkillsToolContext(runtime.skillsService, "proj-9", turnNamesWithSkillOpt(false));
         assert.ok(!r.ok);
         assert.equal(r.error, failure);
     });
@@ -76,7 +76,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
         const r = await assembleSkillsToolContext(
-            runtime.skills,
+            runtime.skillsService,
             "proj-9",
             turnNamesWithSkillOpt(false),
         );
@@ -93,7 +93,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const runtime = { skills: () => svc as SkillService };
         const turnNames = turnNamesWithSkillOpt(true);
         assert.ok(!turnNames.has(SKILL_TOOL_NAME));
-        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNames);
+        const r = await assembleSkillsToolContext(runtime.skillsService, "proj-9", turnNames);
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
         assert.deepEqual(svc.calls, [], "deny 后不应调用 effectiveSkills");

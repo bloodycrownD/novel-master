@@ -17,7 +17,7 @@ describe("worktree rule engine (integration)", () => {
         await pvfs.write(`${root}/parity/a.md`, "A");
         await pvfs.write(`${root}/parity/b.md`, "B");
 
-        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplaceService"), root);
         await wt.setFileRule({
             path: `${root}/parity/a.md`,
             inclusionMode: "show",

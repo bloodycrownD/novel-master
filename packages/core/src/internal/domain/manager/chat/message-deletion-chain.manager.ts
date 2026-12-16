@@ -26,7 +26,7 @@ export class MessageDeletionChain extends BaseManager {
     // nm-style: keep-public — 消息删除链由 message.manager 在事务回调内经登记行调用，保留在管理器层。
     async delete(params: { readonly sessionId: string; readonly messageId: string }): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const repositories = self.container.get("repos");
+            const repositories = self.container.get("repositoryManager");
             const messages = repositories.get(SqliteMessageRepository);
             const checkpoints = repositories.get(SqliteMessageCheckpointRepository);
             const { sessionId, messageId } = params;

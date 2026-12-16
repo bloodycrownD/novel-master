@@ -19,7 +19,7 @@ describe("smart 规则懒加载口径", () => {
         await gvfs.write(`${root}/novel/第四章.md`, "FOUR");
         await gvfs.write(`${root}/novel/第一章.md`, "ONE");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const ruleBase = {
             dirPath: `${root}/novel`,
             sortField: "smart" as const,

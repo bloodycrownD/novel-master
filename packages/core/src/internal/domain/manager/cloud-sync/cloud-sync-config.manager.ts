@@ -64,9 +64,9 @@ type CloudSyncRawConfig = {
  */
 export class CloudSyncConfigManager {
     /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretStore 行间取，探针端口经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）。 */
-    private get kkv() { return CoreContainer.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkvService"); }
 
-    private get secretStore() { return CoreContainer.get("secretStore"); }
+    private get secretStore() { return CoreContainer.get("compositeSecretStore"); }
 
     /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；probeStorage / createStorage 形状与调用不变）。 */
     private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }

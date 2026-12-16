@@ -49,7 +49,7 @@ function userVfsTurnWithVfs(conn: TdbcConnection, vfs: VfsPort) {
     const core = freshCore(conn);
     // vfs 行现缓存「造实例的函数」，返回类型按产物写 RevisionAwareVfsManager——测试假件按名换装经 as never 断言（同 chat-link-route 假件先例）。
     registerInternalRow("vfs", () => vfs as never);
-    return core.get("userVfsTurn");
+    return core.get("userVfsTurnService");
 }
 
 function writeOp(path: string, content: string, toolId = "tu_write") {
@@ -68,7 +68,7 @@ function writeOp(path: string, content: string, toolId = "tu_write") {
 describe("UserVfsTurnService", () => {
     it("execute 失败不写盘；成功仅写盘并停写 pending kkv（无操作日志半边）", async () => {
         const ctx = getNovelMasterTestContext();
-        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurnService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
@@ -93,7 +93,7 @@ describe("UserVfsTurnService", () => {
 
     it("user_ops write 新建文件补父链目录规则（与 agent 链路一致，C-orch-1）", async () => {
         const ctx = getNovelMasterTestContext();
-        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurnService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
@@ -102,7 +102,7 @@ describe("UserVfsTurnService", () => {
 
         // resolveToolCtx 注入了单树 workplace：
         // 新建文件的父链各层应补上默认 rule_on，与 agent 链路同款
-        const workplace = boundWorkplace(freshCore(ctx.conn).get("workplace"), "/");
+        const workplace = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), "/");
         assert.equal(unwrap(await workplace.getDirRule("/u"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v/w"))?.ruleEnabled, true);
@@ -253,7 +253,7 @@ describe("UserVfsTurnService", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurnService");
 
         const ok = await userVfsTurn.executeOp(session.id, {
             actionXml: '<action name="write">\n{"path":"/1.md","content":""}\n</action>\n<action name="write">\n{"path":"/2.md","content":""}\n</action>',
@@ -282,7 +282,7 @@ describe("UserVfsTurnService", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurnService");
 
         unwrap(await svfs.mkdir("/55"));
         await svfs.write("/55/诗歌.txt", "poem");
@@ -296,7 +296,7 @@ describe("UserVfsTurnService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurnService");
         const sk = testSessionKkv(ctx.conn);
 
         const result = await userVfsTurn.executeOp(session.id, writeOp("/asm-fc.md", "from-bundle"));

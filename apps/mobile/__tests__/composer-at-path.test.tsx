@@ -26,8 +26,8 @@ import {CoreServices} from '@novel-master/core/registry';
 
 // composer-at-path/composer-chips 零件已收进核心 chatParts / chatAttachmentScan
 // 行（成员名逐字），测试经登记表行取同一真源。
-const chatParts = CoreServices.get('chatParts');
-const chatAttachmentScan = CoreServices.get('chatAttachmentScan');
+const chatParts = CoreServices.get('chatPartsService');
+const chatAttachmentScan = CoreServices.get('chatAttachmentScanService');
 
 describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
     it('T-ATD2: Picker token 为 @path；目录尾 /；扫描落库带前导 /', () => {

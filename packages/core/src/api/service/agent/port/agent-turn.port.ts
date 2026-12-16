@@ -184,7 +184,7 @@ type AgentTurnModelRequests = {
  * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类按
  * `conn` 现取组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
  * workplace 管理器）；searchConfig 只在装了 agentTurnExtras 条目的代经
- * `get("searchConfig")` 行间取（见下方成员注释）；secretStore 为平台端口
+ * `get("searchConfigService")` 行间取（见下方成员注释）；secretStore 为平台端口
  * 条目经 agentTurnExtras 传入，应用不再持有。
  */
 export interface AgentTurnDeps {
@@ -196,7 +196,7 @@ export interface AgentTurnDeps {
     readonly secretStore?: SecretStore;
     /**
      * 搜索配置存储（search 工具的引擎/密钥读口）：实现类在装了 agentTurnExtras
-     * 条目的代（桌面）经 `CoreContainer.get("searchConfig")` 行间取，手机代不装
+     * 条目的代（桌面）经 `CoreContainer.get("searchConfigService")` 行间取，手机代不装
      * extras 则为 undefined（search 工具不可用，与现状一致）。
      * 可选照 preferences 先例——不强制旧测试 mock 补字段。
      */

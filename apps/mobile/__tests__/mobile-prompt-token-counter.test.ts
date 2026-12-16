@@ -71,7 +71,7 @@ import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from 
 // ——register / forFamily / 断言面全部经本常量操作，与生产同一条装配路。
 
 /** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。di 改道（原 createPromptUsage()）：行零依赖、行缓存即同代单份。 */
-const promptUsage = CoreServices.get('promptUsage');
+const promptUsage = CoreServices.get('promptUsageService');
 
 /** 块键求值（L2 局部性断言用）：ChunkSplitter 切块后逐块 chunkHash16。 */
 function chunkHashes(text: string): string[] {

@@ -23,7 +23,7 @@ const RN_DRIVER_NAME = "rn";
 
 /** register 装配入参（驱动系统收口：promptUsage 由装配方挂载时递进，驱动不取服务登记表）。 */
 export interface RegisterTokenizerRnDriverOptions {
-    /** promptUsage 窄口（mobile 从 CoreServices.get("promptUsage") 取；缺省走 impl 的 core/common 同源零件兜底）。 */
+    /** promptUsage 窄口（mobile 从 CoreServices.get("promptUsageService") 取；缺省走 impl 的 core/common 同源零件兜底）。 */
     readonly promptUsage?: TokenizerPromptUsage;
 }
 

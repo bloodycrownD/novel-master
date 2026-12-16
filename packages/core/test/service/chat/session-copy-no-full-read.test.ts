@@ -65,7 +65,7 @@ function distSessions(conn: TdbcConnection): SessionService {
     // 链只经登记表自取 repos / forkCopySeeder 等内部行，不消费这两行；且假件经
     // 条目注册会盖住真行（条目先于行缓存），把后续用例 seedSession 的 create
     // 干成 CHAT_INVALID_ARGUMENT——不再注册。
-    return core.get("sessions");
+    return core.get("sessionRuntimeService");
 }
 
 // ---------------------------------------------------------------------------

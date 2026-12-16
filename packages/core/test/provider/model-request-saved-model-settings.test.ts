@@ -55,7 +55,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
-            const bundle = core.get("providerModels");
+            const bundle = core.get("providerModelService");
             const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
@@ -94,7 +94,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
-            const bundle = core.get("providerModels");
+            const bundle = core.get("providerModelService");
             const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
@@ -132,13 +132,13 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
-            const bundle = core.get("providerModels");
+            const bundle = core.get("providerModelService");
             const modelRequests = makeModelRequests();
             // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
             // 与 DefaultModelRetryPolicyService 的存储键一致）。KKV 行复用同代 core 取：
             // 再调一次 freshCore 会 install 换代（entries 整体清空），把上面 register
             // 进条目的 memorySecretStore 一并冲掉（行工厂回落本代 skspDb 假件、读空）。
-            const kkv = core.get("kkv");
+            const kkv = core.get("kkvService");
             await kkv.set("nm-model-retry", "policy", JSON.stringify({
                 maxRetries: 1,
                 baseDelayMs: 0,

@@ -70,7 +70,7 @@ interface ChatAgentSessionAppendOptions {
  */
 export class ChatAgentSession {
     /** 本类消费的消息服务窄切片（messages 行，当代实例一代一套）。 */
-    private get messages(): ChatAgentSessionMessages { return CoreContainer.get("messages"); }
+    private get messages(): ChatAgentSessionMessages { return CoreContainer.get("messageRuntimeService"); }
 
     constructor(readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 

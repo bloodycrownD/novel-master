@@ -26,7 +26,7 @@ export class SessionManager extends BaseManager {
     protected readonly row = "sessionManager";
 
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
-    private get state() { return this.container.get("state"); }
+    private get state() { return this.container.get("persistentStateService"); }
 
 
     async listByProject(projectId: string): Promise<Result<Session[], AppError>> {
@@ -58,7 +58,7 @@ export class SessionManager extends BaseManager {
                 return Result.err(currentModelId.error);
             }
             // 首项固定 general（valid 文件）；general 缺失/损坏时回落到下一个真实 agent，由 registry 的合并清单保证。
-            const agentId = currentAgentId.value || (await this.container.get("agentRegistry").listAgentIds(projectId))[0];
+            const agentId = currentAgentId.value || (await this.container.get("agentRegistryManager").listAgentIds(projectId))[0];
             if (agentId) {
                 const binding = currentModelId.value ? { agentId, modelId: currentModelId.value } : { agentId };
                 return this.transactional(async (self) => {
@@ -155,7 +155,7 @@ export class SessionManager extends BaseManager {
         return this.container.get("templatePullManager").pullSessionTemplate(sessionId);
     }
 
-    /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
+    /** nm-style: keep-public — SessionService 端口方法（runtime.sessionRuntimeService 跨端契约）；树复制权威在 TemplatePullService。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
         return this.container.get("templatePullManager").pushSessionTemplate(sessionId);
     }
@@ -212,7 +212,7 @@ export class SessionManager extends BaseManager {
         const src = source.value;
         const sessionRepository = this.container.get("sessionRepository");
         // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（空会话为 0）。事务外读：消息仓储绑根连接。
-        const boundarySeq = (await this.container.get("repos").get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(src.id)) - 1;
+        const boundarySeq = (await this.container.get("repositoryManager").get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(src.id)) - 1;
         const titles = (await sessionRepository.listByProject(src.projectId)).map((session) => session.title);
         const placeholder = new Session(src.projectId, src.title == null ? null : NumberedTitle.next(titles, src.title), null, { copyStatus: "copying", copySourceSessionId: src.id, copySourceSeq: boundarySeq });
         return this.transactional(async (self) => {
@@ -222,7 +222,7 @@ export class SessionManager extends BaseManager {
         });
     }
 
-    /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；异步复制状态机权威在 session-copy-machine 的 ops。 */
+    /** nm-style: keep-public — SessionService 端口方法（runtime.sessionRuntimeService 跨端契约）；异步复制状态机权威在 session-copy-machine 的 ops。 */
     resumeCopies(): Promise<Result<void, AppError>> {
         return this.container.get("sessionCopyOps").resume();
     }

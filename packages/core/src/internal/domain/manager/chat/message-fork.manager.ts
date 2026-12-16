@@ -25,7 +25,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 export class MessageForkOps extends BaseManager {
     protected readonly row = "messageForkOps";
 
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -68,7 +68,7 @@ export class MessageForkOps extends BaseManager {
         const forkBaseTitle = source.title?.trim() || "会话";
         const forkTitle = NumberedTitle.next(projectSessions.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
         const forkTransaction = this.transactionalOutcome(async (self) => {
-            const txSessions = self.container.get("repos").get(SessionRepository);
+            const txSessions = self.container.get("repositoryManager").get(SessionRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: ChatMessageData[] = all;

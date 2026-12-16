@@ -110,7 +110,7 @@ async function makeRuntime(overrides: {
     const core = freshCore(ctx.conn);
     // 原 createRegistry 的 state 形参改条目补登（di 方案 Step 4）：注册表与 ctx.state 同源。
     core.register("state", ctx.state);
-    await core.get("agentRegistry").upsert("a1", definition);
+    await core.get("agentRegistryManager").upsert("a1", definition);
     await ctx.state.setCurrentAgentId("a1");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
     return {
@@ -169,20 +169,20 @@ async function makeRuntime(overrides: {
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["state"]);
-    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
-    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
+    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
+    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
-    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
     // vfs 行不登记假件（构造改道后真 registry 的定义文件仓储行内取 vfs 行，假件会把
     // resolve 链的 registry.get 定义读取一起打挂）：行表真行生效，端口上的 vfs 桩无人消费。
-    return core.get("agentTurn");
+    return core.get("agentTurnService");
 }
 
 describe("runAgentTurn", () => {
@@ -555,7 +555,7 @@ describe("runAgentTurn", () => {
             },
         );
         assert.equal(appendCount, 0, "末条 assistant 不得误 append");
-        const after = outcomeValue(await runtime.messages.listBySession("s"));
+        const after = outcomeValue(await runtime.messageRuntimeService.listBySession("s"));
         assert.equal(after.length, existing.length, "listBySession 长度不变");
         assert.equal(
             after.some((m) => m.role === "user"),

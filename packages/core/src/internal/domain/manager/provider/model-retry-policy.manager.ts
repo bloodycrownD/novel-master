@@ -20,7 +20,7 @@ const KEY = "policy";
  * 依赖构造参数改取值属性（对象装配拍板②），kkv 行在用的时候才取。
  */
 export class DefaultModelRetryPolicyService {
-    private get kkv() { return CoreContainer.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkvService"); }
 
     /** nm-style: keep-public — DefaultModelRetryPolicyService 读口；DefaultModelRequestService 单点消费。 */
     async getPolicy(): Promise<Result<ModelRetryPolicy | null, AppError>> {

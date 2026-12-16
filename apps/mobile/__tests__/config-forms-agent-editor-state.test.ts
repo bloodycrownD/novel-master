@@ -12,7 +12,7 @@ import {DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt"
 // internal 零件、不触仓储，conn 桩安全），不许桩校验器削弱布局断言。
 // di 改道（原 AgentServiceFactory.createRegistry({conn})）：装一代条目后取 agentRegistry 行。
 CoreServices.install({conn: {} as unknown as TdbcConnection});
-const realRegistry: AgentRegistryService = CoreServices.get("agentRegistry");
+const realRegistry: AgentRegistryService = CoreServices.get("agentRegistryManager");
 const validateLayout = realRegistry.validatePromptLayout.bind(realRegistry);
 
 it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", () => {

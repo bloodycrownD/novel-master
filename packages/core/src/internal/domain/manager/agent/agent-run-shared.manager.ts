@@ -62,13 +62,13 @@ export interface AgentRunDeps {
  */
 export class AgentRunShared {
     /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
-    private get state(): AgentRunDeps["state"] { return CoreContainer.get("state"); }
+    private get state(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateService"); }
 
     /** 两层清单窄切片（agentRegistry 行：项目层覆盖全局）。 */
-    private get agentRegistry(): AgentRunDeps["agentRegistry"] { return CoreContainer.get("agentRegistry"); }
+    private get agentRegistry(): AgentRunDeps["agentRegistry"] { return CoreContainer.get("agentRegistryManager"); }
 
     /** 会话级智能体配置读口切片（sessions 行）。 */
-    private get sessions(): AgentRunDeps["sessions"] { return CoreContainer.get("sessions"); }
+    private get sessions(): AgentRunDeps["sessions"] { return CoreContainer.get("sessionRuntimeService"); }
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {

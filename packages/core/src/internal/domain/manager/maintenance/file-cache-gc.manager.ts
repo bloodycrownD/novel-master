@@ -21,7 +21,7 @@ import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-
 export class FileCacheGcTask implements MaintenanceTask {
     readonly id = "file-cache-gc" as const;
 
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     async run(): Promise<{ done: boolean }> {
         await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();

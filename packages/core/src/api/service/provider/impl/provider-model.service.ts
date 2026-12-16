@@ -32,7 +32,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     private get providerModelManager() { return CoreContainer.get("providerModelManager"); }
 
     /** 取消登记表（裁决②收进核心；内部行 providerModelsAbortRegistry）：cancelPull 命中与 fetch 登记的同一份。 */
-    private get abortRegistry() { return CoreContainer.get("providerModelsAbortRegistry"); }
+    private get abortRegistry() { return CoreContainer.get("abortRegistry"); }
 
     async suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
         return this.providerModelManager.suggestList(providerId);
@@ -108,7 +108,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     /** 取消在途模型拉取（spec §二取消成员，kind `models`）：无在途登记时注册表静默 no-op。 */
-    // nm-style: keep-public — 端口成员：唯一生产调用方在 desktop IPC（run-abort.ts 经 rt.providerModels 消费），abortRegistry 与 ABORT_KEY 是 core 内部依赖不出端口，跨层薄门面保留。
+    // nm-style: keep-public — 端口成员：唯一生产调用方在 desktop IPC（run-abort.ts 经 rt.providerModelService 消费），abortRegistry 与 ABORT_KEY 是 core 内部依赖不出端口，跨层薄门面保留。
     cancelPull(providerId: string): void {
         this.abortRegistry.abort(ABORT_KEY.providerModels(providerId));
     }

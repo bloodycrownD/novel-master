@@ -5388,7 +5388,7 @@
       "form": "ternary",
       "line": 62
     },
-    "packages/core/src/internal/infra/tdbc/transactional.ts#name === \"repos\"": {
+    "packages/core/src/internal/infra/tdbc/transactional.ts#name === \"repositoryManager\"": {
       "form": "guard",
       "line": 67
     },

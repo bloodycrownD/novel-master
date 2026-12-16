@@ -10,7 +10,7 @@
  * manual 装配，`runCompaction` 单参 options，原 deps 形参按对象装配拍板②改成
  * CompactionOps 类内取值属性经行间取）；`runManualCompaction` /
  * `cancelManualCompaction` 逐方法转调 manual manager，装配随
- * {@link ManualCompactionRunServiceImpl} 类内取值属性（公开行 `compactionRun`）。
+ * {@link ManualCompactionRunService} 类内取值属性（公开行 `compactionRun`）。
  *
  * @module api/service/compaction-conditions/impl/run-compaction.service
  */
@@ -26,7 +26,7 @@ export type { CompactionTrigger, RunCompactionParams, RunCompactionResult, Manua
 
 /** 压缩执行服务实现（§5.1 改类）：两参 runCompaction 直调本体，手动压缩转调 manual manager。 */
 export class DefaultCompactionRunServiceImpl implements CompactionRunService {
-    // nm-style: keep-local — manual 由子类 ManualCompactionRunServiceImpl 装配（compactionRun 行）；本类即内部行 compactionRunDefault（原模块级单例 DefaultCompactionRunService 的「无 manual 版」），manual 恒 null，手动压缩成员经 assert 拦截误用——行为与原单例一致。取值属性只许取件守卫：本钩子非取件形态，收成受保护方法（模板方法模式不受守卫约束）。
+    // nm-style: keep-local — manual 由子类 ManualCompactionRunService 装配（compactionRun 行）；本类即内部行 compactionRunDefault（原模块级单例 DefaultCompactionRunService 的「无 manual 版」），manual 恒 null，手动压缩成员经 assert 拦截误用——行为与原单例一致。取值属性只许取件守卫：本钩子非取件形态，收成受保护方法（模板方法模式不受守卫约束）。
     protected manualManager(): ManualCompactionManager | null { return null; }
 
     /** 执行一次压缩：hide-message → 失效 prompt token cache →（仅 manual）清两域；语义与原 Compaction.run 同（deps 经 CompactionOps 类内取值属性行间取）。 */
@@ -51,7 +51,7 @@ export class DefaultCompactionRunServiceImpl implements CompactionRunService {
 }
 
 /** 带手动压缩编排的压缩执行服务（登记表 `compactionRun` 行体；manual 住内部行 manualCompactionManager——依赖在类内经取值属性行间取，对象装配拍板②）。 */
-export class ManualCompactionRunServiceImpl extends DefaultCompactionRunServiceImpl {
+export class ManualCompactionRunService extends DefaultCompactionRunServiceImpl {
     // nm-style: keep-local — registry 是编排与取消成员共享的登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），manual 必须保持同一实例；内部行 manualCompactionManager 非常驻，install 换代重建时整套重排，与原字段直造一致。
     protected override manualManager(): ManualCompactionManager { return CoreContainer.get("manualCompactionManager"); }
 }

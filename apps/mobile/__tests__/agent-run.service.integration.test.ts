@@ -28,7 +28,7 @@ describe('runAgentTurnAdapter integration', () => {
         // 日志增强随 run 本体上移 agentRunManager 行）：核心行 agentTurn 登记假件，
         // 取 agentRun 行走真链路（壳 → agentRunManager → agentTurn），断言面保持打在
         // core 回调契约（注入 onRunFailed）上。
-        CoreServices.register('agentTurn', {run} as never);
+        CoreServices.register('agentTurnService', {run} as never);
         const service = Container.get('agentRun');
 
         const result = await service.run({projectId: 'p', sessionId: 's'}, '', {

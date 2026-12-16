@@ -113,7 +113,7 @@ export class RollbackFlow extends BaseManager {
     protected readonly row = "rollbackFlow";
 
     /** 事务入口（plan 段只读通道与段 2 事务入口，内部行 repos）。 */
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     /** 回滚 target 树解析（内部行 rollbackTargetTree）。 */
     private get rollbackTargetTree() { return this.container.get("rollbackTargetTree"); }
@@ -428,7 +428,7 @@ export class RollbackFlow extends BaseManager {
                 // 新增一条（行数不变、id 漂移）」同理——逐 id 比对才能拦住。
                 // 必须在 reconcile 之后、truncate 之前：与 skipVfsReconcile **无关**
                 // （那条只跳 VFS reconcile，消息截断照跑）。
-                const messageRepository = self.container.get("repos").get(SqliteMessageRepository);
+                const messageRepository = self.container.get("repositoryManager").get(SqliteMessageRepository);
                 const actualTailIds = await messageRepository.listIdsAfterSeq(sessionId, plan.truncateAfterSeq);
                 let sameTail = actualTailIds.length === plan.tailMessageIds.length;
                 for (let i = 0; sameTail && i < actualTailIds.length; i++) {

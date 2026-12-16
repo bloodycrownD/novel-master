@@ -13,8 +13,8 @@ import type {AgentsRepositoryPort} from '../port/agents.port';
 /** agentsRepository 行的仓储类：依赖经取值属性现取（核心行 agentRegistry）。 */
 export class AgentsRepository implements AgentsRepository {
     /** core agent 注册编排服务（核心行 agentRegistry）。 */
-    private get AgentRegistryCoreService(): CoreRows['agentRegistry'] {
-        return CoreServices.get('agentRegistry');
+    private get AgentRegistryCoreService(): CoreRows['agentRegistryManager'] {
+        return CoreServices.get('agentRegistryManager');
     }
 
     /** 合并两层后的身份列表（仅 valid 文件；`general` 固定首位）。（契约类型经索引透传。） */

@@ -13,8 +13,8 @@ import type {CompactionRepositoryPort} from '../port/compaction.port';
 /** compactionRepository 行的仓储类：依赖经取值属性现取（核心行 compactionRun）。 */
 export class CompactionRepository implements CompactionRepository {
     /** core 压缩执行服务（核心行 compactionRun）。 */
-    private get CompactionRunCoreService(): CoreRows['compactionRun'] {
-        return CoreServices.get('compactionRun');
+    private get CompactionRunCoreService(): CoreRows['manualCompactionRunService'] {
+        return CoreServices.get('manualCompactionRunService');
     }
 
     /** 压缩执行（runCompaction 单参 options）。（契约类型不进公开出口，签名经索引透传。） */

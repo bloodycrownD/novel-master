@@ -173,7 +173,7 @@ export const Search = {
    */
     async parseCurlImport(req: SearchParseCurlImportRequest): Promise<IpcResult<SearchCurlImportResultDto>> {
         try {
-            const parsed = CoreServices.get("searchParts").parseCurlImport(req.text);
+            const parsed = CoreServices.get("searchPartsService").parseCurlImport(req.text);
             if (parsed.ok) return { ok: true, data: { ok: true, draft: parsed.value } };
             return { ok: true, data: { ok: false, error: parsed.error } };
         } catch (err) {

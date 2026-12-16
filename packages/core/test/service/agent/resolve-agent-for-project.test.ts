@@ -35,7 +35,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("state", ctx.state);
-        const registry = core.get("agentRegistry");
+        const registry = core.get("agentRegistryManager");
         const globalDef = decode(
             {
                 schemaVersion: 1,
@@ -71,7 +71,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("state", ctx.state);
-        const registry = core.get("agentRegistry");
+        const registry = core.get("agentRegistryManager");
         await registry.upsert(
             "global-agent",
             decode(
@@ -104,7 +104,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("state", ctx.state);
-        const registry = core.get("agentRegistry");
+        const registry = core.get("agentRegistryManager");
         await registry.upsert(
             "global-agent",
             decode(
@@ -153,7 +153,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("state", ctx.state);
-        const registry = core.get("agentRegistry");
+        const registry = core.get("agentRegistryManager");
         await registry.upsert(
             "global-agent",
             decode(
@@ -196,7 +196,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("state", ctx.state);
-        const registry = core.get("agentRegistry");
+        const registry = core.get("agentRegistryManager");
         await registry.upsert(
             "global-agent",
             decode(
@@ -233,7 +233,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("state", ctx.state);
-        const registry = core.get("agentRegistry");
+        const registry = core.get("agentRegistryManager");
         await registry.upsert(
             "session-agent",
             decode(

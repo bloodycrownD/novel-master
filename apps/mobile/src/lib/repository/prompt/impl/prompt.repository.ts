@@ -12,8 +12,8 @@ import type {PromptRepositoryPort} from '../port/prompt.port';
 /** promptRepository 行的仓储类：依赖经取值属性现取（核心常驻行 prompt）。 */
 export class PromptRepository implements PromptRepository {
     /** core 提示词服务（核心常驻行 prompt）。 */
-    private get PromptCoreService(): CoreRows['prompt'] {
-        return CoreServices.get('prompt');
+    private get PromptCoreService(): CoreRows['promptService'] {
+        return CoreServices.get('promptService');
     }
 
     /** 工具入参 JSON 的格子预览（core PromptService.formatToolUsePreviewJson 一行转调）。 */

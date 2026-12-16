@@ -6,7 +6,7 @@ import { beforeEach, describe, it } from "node:test";
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：原模块级单例 annotateDraftService 出口已删（方案「行名」表），行名 annotateDraft（常驻行），经登记表取。
-const annotateDraftService = CoreServices.get("annotateDraft");
+const annotateDraftService = CoreServices.get("annotateDraftService");
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { ComposerStatusRefresh } from "../src/main/services/notify-composer-status-after-kkv-clear.js";

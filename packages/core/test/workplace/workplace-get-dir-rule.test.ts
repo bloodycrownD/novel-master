@@ -12,7 +12,7 @@ describe("worktree getDirRule", () => {
     it("returns undefined when no rule exists and persisted fields when set", async () => {
         const ctx = getNovelMasterTestContext();
         const root = `/projects/gdr-${testIsolationSuffix()}/workplace`;
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const dirPath = `${root}/my-dir`;
 
         assert.equal(unwrap(await wt.getDirRule(dirPath)), undefined);

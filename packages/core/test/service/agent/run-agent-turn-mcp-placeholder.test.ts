@@ -6,7 +6,7 @@
  * - T-P4：无策略 → 主 run 见全部自带 + mcp__ 工具，从不出现占位 mcp；
  * - T-P3：allow ["mcp","read"] → 替换后的 mcp__ 与 read，allow 外的自带工具不出现；
  * - T-P8：子智能体按自己的策略筛选与替换，不继承父；
- * - T-P9：runtime.mcp 未注入 → 主 run 与子 run 都只有 11 个自带工具（占位被注销）。
+ * - T-P9：runtime.mcpRuntime 未注入 → 主 run 与子 run 都只有 11 个自带工具（占位被注销）。
  *
  * @module test/service/agent/run-agent-turn-mcp-placeholder.test
  */
@@ -206,7 +206,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
 async function seedDefaultAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: Omit<AgentDefinition, "name" | "prompts" | "model">): Promise<void> {
     const core = freshCore(ctx.conn);
     core.register("state", ctx.state);
-    const registry = core.get("agentRegistry");
+    const registry = core.get("agentRegistryManager");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -219,7 +219,7 @@ async function seedDefaultAgent(ctx: ReturnType<typeof getNovelMasterTestContext
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: Omit<AgentDefinition, "name" | "prompts" | "model" | "mode"> = {}): Promise<void> {
     const core = freshCore(ctx.conn);
     core.register("state", ctx.state);
-    const registry = core.get("agentRegistry");
+    const registry = core.get("agentRegistryManager");
     await registry.upsert("child-worker", { ...childAgentDef, ...def });
 }
 
@@ -262,19 +262,19 @@ async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, ar
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["state"]);
-    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
-    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
+    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
+    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
-    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
     core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
-    return core.get("agentTurn");
+    return core.get("agentTurnService");
 }
 
 describe("runAgentTurn 的 MCP 占位替换（spec §D）", () => {
@@ -308,7 +308,7 @@ describe("runAgentTurn 的 MCP 占位替换（spec §D）", () => {
         assert.deepEqual(childNames, ["read"], "子模型侧只有自己 allow 名单内的工具");
     });
 
-    it("T-P9: runtime.mcp 未注入 → 主 run 模型侧只有 10 个自带工具（占位被注销，无 mcp 也无 mcp__）", async () => {
+    it("T-P9: runtime.mcpRuntime 未注入 → 主 run 模型侧只有 10 个自带工具（占位被注销，无 mcp 也无 mcp__）", async () => {
         const ctx = getNovelMasterTestContext();
         const toolNames = await runSingleTurn(ctx, {});
         const names = toolNames[0]!;
@@ -317,7 +317,7 @@ describe("runAgentTurn 的 MCP 占位替换（spec §D）", () => {
         assert.equal(names.length, 10);
     });
 
-    it("T-P9: runtime.mcp 未注入 → 子 run 同样无占位也无 mcp__（子 mode 摘 task 后自带 9 件）", async () => {
+    it("T-P9: runtime.mcpRuntime 未注入 → 子 run 同样无占位也无 mcp__（子 mode 摘 task 后自带 9 件）", async () => {
         const ctx = getNovelMasterTestContext();
         const toolNames = await runTaskTurn(ctx, {});
         const childNames = toolNames[1]!;

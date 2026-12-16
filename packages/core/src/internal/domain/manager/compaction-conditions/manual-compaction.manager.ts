@@ -75,7 +75,7 @@ export class ManualCompactionManager {
     readonly registry = new AbortRegistry();
 
     /** `getHideStartDepth` 经 compactionConditions 行进核心（R21）。 */
-    private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditions"); }
+    private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditionsService"); }
 
     /** 取消在途的手动压缩（kind `compaction`）：对未登记 sessionId 静默 no-op。 */
     cancelManualCompaction(sessionId: string): void {

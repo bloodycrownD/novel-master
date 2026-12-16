@@ -77,14 +77,14 @@ interface ProviderModelFetchCancelParams {
  *（行体带 sessionKkv——setCurrentModelId 的 invalidatesPromptTokens 副作用依赖会话 KKV）。
  */
 export class ProviderModelManager {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
     private get providers(): ProviderManager { return CoreContainer.get("providerManager"); }
     /** 默认模型指针状态——原 state() 现造收进内部行 persistentState（spec §56 点名行名；拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；行缓存一代一份与原每次现造语义一致。 */
-    private get persistentState() { return CoreContainer.get("persistentState"); }
+    private get persistentState() { return CoreContainer.get("persistentStateRepository"); }
     /** 模型建议仓储（内部行 kkvModelSuggestionRepository，原 provider.manager 的 suggestions() 现造收进行；仓储无内存状态，行缓存一代一份与原每次现造语义一致）。 */
     private get suggestions() { return CoreContainer.get("kkvModelSuggestionRepository"); }
     /** 取消登记表（裁决②收进核心；内部行 providerModelsAbortRegistry）：在途 fetch 登记 / cancelPull 命中同一份，非常驻行与原实例内 memo 的每代语义一致。 */
-    private get abortRegistry() { return CoreContainer.get("providerModelsAbortRegistry"); }
+    private get abortRegistry() { return CoreContainer.get("abortRegistry"); }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
         const listed = await this.providers.list();

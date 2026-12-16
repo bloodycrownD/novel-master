@@ -26,7 +26,7 @@ jest.mock('@/lib/container', () => ({
 fakeServices('annotateDraftRepository', new AnnotateDraftRepository());
 fakeServices('annotateDraft', new AnnotateDraftService());
 // 测试直接触达的状态真源：核心 annotateDraft 行实例（原核心包出口单例随对象装配退役）。
-const annotateDraftService = CoreServices.get('annotateDraft');
+const annotateDraftService = CoreServices.get('annotateDraftService');
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({

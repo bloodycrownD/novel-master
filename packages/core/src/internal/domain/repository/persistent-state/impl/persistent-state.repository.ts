@@ -30,11 +30,11 @@ const STATE_KEYS = {
 
 type StateKey = keyof typeof STATE_KEYS;
 
-export class DefaultPersistentState implements PersistentState {
+export class PersistentStateRepository implements PersistentState {
     // 构造参数整改：构造清空，kkv / sessionKkv 经取值属性取登记行（行体 () => new 类()）。
     // sessionKkv 行未装配的测试代按引擎容缺读作 undefined，失效退化只清进程内热层——与原
     // 可选形参缺省口径一致。
-    private get kkv() { return CoreContainer.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkvService"); }
     private get sessionKkv(): SessionKkvService | undefined { return CoreContainer.get("sessionKkv"); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {

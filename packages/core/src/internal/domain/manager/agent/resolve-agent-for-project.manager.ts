@@ -30,10 +30,10 @@ export type ResolvedAgentForProject = {
  */
 export class AgentProjectResolver {
     /** 会话级智能体配置读口切片（sessions 行）。 */
-    private get sessions(): Pick<AgentRunDeps, "sessions">["sessions"] { return CoreContainer.get("sessions"); }
+    private get sessions(): Pick<AgentRunDeps, "sessions">["sessions"] { return CoreContainer.get("sessionRuntimeService"); }
 
     /** 两层清单窄切片（agentRegistry 行：get 按项目层优先回落全局）。 */
-    private get agentRegistry(): Pick<AgentRunDeps, "agentRegistry">["agentRegistry"] { return CoreContainer.get("agentRegistry"); }
+    private get agentRegistry(): Pick<AgentRunDeps, "agentRegistry">["agentRegistry"] { return CoreContainer.get("agentRegistryManager"); }
 
     /**
    * 读取会话智能体配置并解析为运行时 Agent 定义。

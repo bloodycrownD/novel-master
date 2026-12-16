@@ -116,7 +116,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
             const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
             await vfs.write(`${root}/bf3c.md`, body);
-            const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+            const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
             await wt.setFileRule({ path: `${root}/bf3c.md`, inclusionMode: "show" });
             const scope = session.id;
             const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: { workplace: "【done】" } };

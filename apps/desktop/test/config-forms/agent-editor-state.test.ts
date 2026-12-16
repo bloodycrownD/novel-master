@@ -16,7 +16,7 @@ import { coreT } from "../../shared/logic/core-i18n.js";
 // di 登记表（spec 步骤 4 替换表：createRegistry → freshCore(conn).get('agentRegistry')；
 // 桌面无 freshCore 助手，就地 install 一代再取行）。
 CoreServices.install({conn: {} as unknown as TdbcConnection});
-const realRegistry: AgentRegistryService = CoreServices.get("agentRegistry");
+const realRegistry: AgentRegistryService = CoreServices.get("agentRegistryManager");
 // 校验通道与生产 IPC 形态对齐：失败文案经 Errors.visibleMessage 就地译成用户 string（= main 侧 FormatIpcError 对 AppError 的同款映射）。
 // 返回类型显式标 PromptLayoutValidation：判别联合按 ok 字面量窄化，不能让 ok 被推宽成 boolean。
 const validateLayout = async (layout: Parameters<AgentRegistryService["validatePromptLayout"]>[0]): Promise<PromptLayoutValidation> => {

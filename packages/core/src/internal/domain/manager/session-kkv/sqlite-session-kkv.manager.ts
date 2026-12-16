@@ -20,7 +20,7 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session
 /** SQLite `session_kkv_entry` 端口适配器（行体 `sessionKkv: () => new SqliteSessionKkv()`）。 */
 export class SqliteSessionKkv implements SessionKkvPort {
     /** 事务外仓储取件口（内部行 repos）：仓储按当代连接现取，换代后旧仓储作废。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** 缺失返回 `null`（不抛错），便于 assemble 判断空快照。 */
     async get(sessionId: string, domain: string, key: string): Promise<string | null> {

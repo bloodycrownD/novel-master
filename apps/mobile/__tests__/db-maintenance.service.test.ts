@@ -57,13 +57,13 @@ const MAINTENANCE_OUTCOME = {kind: 'completed' as const, value: MAINTENANCE_RESU
 describe('db-maintenance.service', () => {
     // 取消登记表已收进核心（R14：两端不再持有 registry）；维护仓储走真转调类
     //（core MaintenanceService 行登记假件——对象装配改道后 MaintenanceRepository 经
-    // CoreServices.get('maintenance') 现取，条目优先命中本套件假件，断言面不变）。
+    // CoreServices.get('maintenanceService') 现取，条目优先命中本套件假件，断言面不变）。
     // 对象装配改道（原 new DefaultStorageService(deps).maintenance 直构）：conn /
     // fileIoRepository 登记进手机端登记表后取 storage 行。库文件体积采样走字面量假 fileIoRepository。
     const fileIoRepository = {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})};
     Container.register('conn', liveConn as never);
     Container.register('fileIoRepository', fileIoRepository as never);
-    CoreServices.register('maintenance', {
+    CoreServices.register('maintenanceService', {
         storageStats: (...args: unknown[]) => mockGetStorageStats(...args),
         runMaintenance: (...args: unknown[]) => mockRunMaintenance(...args),
     } as never);

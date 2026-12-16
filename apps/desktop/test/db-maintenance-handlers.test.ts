@@ -7,7 +7,7 @@ import { DbMaintenance } from "../src/main/ipc/handlers/db-maintenance.js";
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：原模块级单例换名转发 agentActivityService 已删（方案「行名」表），行名 agentActivity，经登记表取（常驻行，进程内同实例）。
-const agentActivity = CoreServices.get("agentActivity");
+const agentActivity = CoreServices.get("agentActivityService");
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import {
     setupDesktopDbTestEnv,

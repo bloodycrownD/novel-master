@@ -819,7 +819,7 @@ async function rollbackProbe(conn: TdbcConnection, b: Baseline, exp: Expectation
     const probeLog: string[] = [];
     const core = freshCore(conn);
     core.register("sessionFsOptions", { probe: (label, detail) => probeLog.push(`${label} ${JSON.stringify(detail ?? {})}`) });
-    const rollback = core.get("messageRollback");
+    const rollback = core.get("messageRollbackService");
     const entryById = new Map(b.entries.map((e) => [e.entryId, e] as const));
     const pointersByAnchor = new Map<string, BasePtr[]>();
     for (const p of b.pointers) {

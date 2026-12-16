@@ -37,7 +37,7 @@ export class AgentsServiceImpl implements AgentsService {
     }
     /** core agentRules 行（当前智能体 id 解析缝 `AgentRunShared.resolveCurrentId`：core 单例不进 impl import 面，经行取）。 */
     private get AgentRulesCoreService() {
-        return CoreServices.get('agentRules');
+        return CoreServices.get('agentRulesService');
     }
 
     readonly registry: AgentRegistryHandle = {

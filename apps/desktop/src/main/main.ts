@@ -129,12 +129,12 @@ function createMainWindow(): BrowserWindow {
             return; // dev：vite full-reload 放行
         }
         event.preventDefault();
-        if (CoreServices.get("chatParts").isHttpLink(url)) {
+        if (CoreServices.get("chatPartsService").isHttpLink(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-        if (CoreServices.get("chatParts").isHttpLink(url)) {
+        if (CoreServices.get("chatPartsService").isHttpLink(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
         return { action: "deny" };

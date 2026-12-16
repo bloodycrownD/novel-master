@@ -86,7 +86,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         const message = await db.appendMessage(sessionId, "assistant", "released");
         await writeVersions("released.md", 25);
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             // 模拟单条消息删除链的锚点删除 + 提交后安排的清理（同款组合）。

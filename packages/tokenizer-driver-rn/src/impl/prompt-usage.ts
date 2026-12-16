@@ -1,5 +1,5 @@
 /**
- * 驱动计数用的 promptUsage 窄口持有位：原各 impl 模块级 `CoreServices.get("promptUsage")`
+ * 驱动计数用的 promptUsage 窄口持有位：原各 impl 模块级 `CoreServices.get("promptUsageService")`
  * 随驱动系统整改废除（驱动不取核心包服务登记表），改为装配方挂载时经 register 入口
  * {@link usePromptUsage} 注入一次、计数路径只读。
  *

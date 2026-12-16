@@ -48,7 +48,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const message = await db.appendMessage(sessionId, "assistant", "single-del");
         for (let i = 0; i < 25; i++) await db.writeWorkplaceFile(projectId, sessionId, "single.md", `v${i}`);
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
@@ -77,7 +77,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const m2 = await db.appendMessage(sessionId, "assistant", "t2");
         for (let i = 0; i < 25; i++) await db.writeWorkplaceFile(projectId, sessionId, "truncate.md", `v${i}`);
         await db.messageCheckpoint.capture(sessionId, projectId, m2.id);
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
@@ -108,7 +108,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const m1 = await db.appendMessage(sessionId, "assistant", "wipe-1");
         for (let i = 0; i < 25; i++) await db.writeWorkplaceFile(projectId, sessionId, "wipe.md", `v${i}`);
         await db.messageCheckpoint.capture(sessionId, projectId, m1.id);
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
@@ -135,7 +135,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
     it("truncateMessagesAfter（transcript-effects 通道）：同款安排点", async () => {
         const m1 = await db.appendMessage(sessionId, "assistant", "tm1");
         const m2 = await db.appendMessage(sessionId, "assistant", "tm2");
-        const effectsService = freshCore(db.conn).get("messageTranscriptEffects");
+        const effectsService = freshCore(db.conn).get("messageTranscriptEffectsService");
         const anchor = await db.messages.get(m1.id);
         assert.ok(anchor.ok);
         const scheduled: string[] = [];

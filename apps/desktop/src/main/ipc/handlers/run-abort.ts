@@ -25,7 +25,7 @@ import { IpcResults } from "../ipc-result.js";
 
 const log = LogFactory.create("desktop.ipc.run-abort");
 /** 维护域长任务取消成员（登记表常驻行 maintenance：与今天模块级单例同代同实例）。 */
-const MaintenanceService = CoreServices.get("maintenance");
+const MaintenanceService = CoreServices.get("maintenanceService");
 
 type RunAbortKind = "backup" | "dbmaint" | "stats" | "models" | "sync" | "compaction";
 

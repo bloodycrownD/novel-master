@@ -2,7 +2,7 @@
  * 批注草稿进程内会话 Map（subscribe / CRUD / chip 投影）。
  * 允许 App 经本 API 读写；禁止写入 `composer_draft_json`。
  *
- * 状态（`bySession` / `listeners`）归属 `ChatAnnotateDraftStoreImpl` 实例；
+ * 状态（`bySession` / `listeners`）归属 `ChatAnnotateDraftStore` 实例；
  * 实例由登记表常驻内部行 chatAnnotateDraftStore 持有（install 换代不清缓存）。
  * 类名带 Impl 后缀：`ChatAnnotateDraftStore` 撞存储名单守卫（G-E denylist），
  * 行表成员标注写实现类名即红——同 agentStreamRegistry → AgentStreamRegistryImpl 先例。
@@ -21,7 +21,7 @@ function notifyListeners(listeners: ReadonlySet<AnnotateListener>, sessionId: st
     }
 }
 
-export class ChatAnnotateDraftStoreImpl {
+export class ChatAnnotateDraftStore {
     private readonly bySession = new Map<string, AnnotateDraft[]>();
     private readonly listeners = new Set<AnnotateListener>();
 

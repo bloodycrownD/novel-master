@@ -37,9 +37,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const list = unwrap(await providers.list());
         const opencode = list.find((p) => p.id === BUILTIN_PROVIDER_UUID_OPENCODE);
         assert.ok(opencode);
@@ -51,9 +51,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -79,9 +79,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const provider = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -109,9 +109,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         await rejectsErr(
             () =>
                 providers.edit(BUILTIN_PROVIDER_UUID_OPENAI, {
@@ -129,9 +129,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         await rejectsErr(
             () =>
                 modelRequests.request(
@@ -147,9 +147,9 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -169,9 +169,9 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -206,9 +206,9 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -244,9 +244,9 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const displayName = "orphan" + testIsolationSuffix();
         const created = unwrap(await providers.create({
             protocol: "openai",
@@ -264,9 +264,9 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -319,7 +319,7 @@ describe("ProviderService", () => {
                     : realRepos.get(ctor, ...rest)) as never,
         } as never);
         core.register("secretStore", secrets);
-        const service = core.get("providers");
+        const service = core.get("providerService");
 
         // error-matrix-final R1：CoordinatedWrite 未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传）。
         const sc2 = unwrapErr(
@@ -363,12 +363,12 @@ describe("ProviderService", () => {
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const kkv = freshCore(ctx.conn).get("kkv");
+        const kkv = freshCore(ctx.conn).get("kkvService");
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerModels");
-            const providers = core.get("providers");
-            const modelRequests = core.get("modelRequests");
+        const bundle = core.get("providerModelService");
+            const providers = core.get("providerService");
+            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",

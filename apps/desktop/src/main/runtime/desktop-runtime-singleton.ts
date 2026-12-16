@@ -64,15 +64,15 @@ export interface DesktopNovelMasterRuntime {
     readonly usageStats: UsageStatsService;
     // —— 处理器用的新成员：字段名 = 核心包行名（方案名字表），类型随 CoreRows 行面；均为常驻行（install 换代不清）。 ——
     /** 批注草稿服务（composer 草稿 chips / 投影）。 */
-    readonly annotateDraft: CoreRows["annotateDraft"];
+    readonly annotateDraft: CoreRows["annotateDraftService"];
     /** chat 零件服务（composer `@` token、聊天链接判定 / R9 路由、工具卡路径）。 */
-    readonly chatParts: CoreRows["chatParts"];
+    readonly chatParts: CoreRows["chatPartsService"];
     /** composer 发送前附件扫描（发送意图评估 / 区间扫描）。 */
-    readonly chatAttachmentScan: CoreRows["chatAttachmentScan"];
+    readonly chatAttachmentScan: CoreRows["chatAttachmentScanService"];
     /** 提示词 token 计量读口（chat meta bar / 暖机链）：装配期取当一代，换代随 runtime 重建。 */
     readonly promptUsage: PromptUsageService;
     /** prompt 编排服务（预览轮次 / 会话输入组装 / 工具入参预览）。 */
-    readonly prompt: CoreRows["prompt"];
+    readonly prompt: CoreRows["promptService"];
     /** tail 截断 / 置位消息 transcript（不 capture worktree 块；hide/show 直连 messages）。 */
     readonly messageTranscriptEffects: MessageTranscriptEffectsService;
     readonly sessionFs: SessionFsService;
@@ -89,9 +89,9 @@ export interface DesktopNovelMasterRuntime {
     /** 工作区规则服务（无参真行，核心行 `workplace`）：rootPath 是每个用到它的方法的首个参数，由调用方逐方法上传（`/` 合法 = 全库浏览器）。 */
     readonly workplace: DefaultWorkplaceService;
     /** VFS 零件（保存基线读取 / 删除编排）。 */
-    readonly vfsParts: CoreRows["vfsParts"];
+    readonly vfsParts: CoreRows["vfsService"];
     /** 工作区规则操作（快照刷新 / 重命名迁移）。 */
-    readonly workplaceOps: CoreRows["workplaceOps"];
+    readonly workplaceOps: CoreRows["workplaceOpsService"];
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
@@ -102,9 +102,9 @@ export interface DesktopNovelMasterRuntime {
     /** 一轮对话发送编排（闭包工厂产物；deps 由 create-desktop-runtime 装配点一次性注入）。 */
     readonly agentTurn: AgentTurnService;
     /** 智能体规则解析（当前 ID / 定义 / 应用模型）。 */
-    readonly agentRules: CoreRows["agentRules"];
+    readonly agentRules: CoreRows["agentRulesService"];
     /** 智能体运行活动计数（增减 / 订阅；原 agentActivityService 换名转发已删，行名 agentActivity）。 */
-    readonly agentActivity: CoreRows["agentActivity"];
+    readonly agentActivity: CoreRows["agentActivityService"];
     readonly agentRegistry: AgentRegistryService;
     readonly userVfsTurn: UserVfsTurnService;
     /** 云同步装配缝（R12）：核心服务实例 + syncNow 用的 SK 闭包存储组装口（取消分派与云同步壳的触点）。 */
@@ -112,11 +112,11 @@ export interface DesktopNovelMasterRuntime {
     /** 压缩执行服务（R21）：手动压缩编排与取消分派（kind `compaction`）的触点。 */
     readonly compactionRun: CompactionRunService;
     /** 维护服务（备份导出 / 维护任务运行 / 取消）。 */
-    readonly maintenance: CoreRows["maintenance"];
+    readonly maintenance: CoreRows["maintenanceService"];
     /** 搜索引擎配置（search 工具用）：服务接口，core 工厂包 kkv + secretStore 组装。 */
     readonly searchConfig: SearchConfigService;
     /** 搜索零件（curl 导入解析等纯零件）。 */
-    readonly searchParts: CoreRows["searchParts"];
+    readonly searchParts: CoreRows["searchPartsService"];
     /** MCP 配置服务（CRUD + 密钥/授权面 + 镜像读口）：desktop 配置页 CRUD 的唯一接缝。 */
     readonly mcpConfig: McpConfigService;
     /** MCP OAuth 双端回调接缝（spec §八）：desktop loopback handler 只调 start / handleCallback。 */
@@ -198,8 +198,8 @@ export const DesktopDb = {
         // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
         // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
         // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
-        TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsage") });
-        void CoreServices.get("sessions").resumeCopies().then(
+        TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsageService") });
+        void CoreServices.get("sessionRuntimeService").resumeCopies().then(
             (resumed) => {
                 if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
             },

@@ -305,7 +305,7 @@ function createControlRecordingHandle(handleId: string): {
 }
 
 beforeEach(() => {
-    CoreServices.get('agentActivity').setActive(false);
+    CoreServices.get('agentActivityService').setActive(false);
     jest.clearAllMocks();
     new AgentFinishedNotification().resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
@@ -315,7 +315,7 @@ beforeEach(() => {
 
 afterEach(() => {
     jest.useRealTimers();
-    CoreServices.get('agentActivity').setActive(false);
+    CoreServices.get('agentActivityService').setActive(false);
     new AgentFinishedNotification().resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
 });
@@ -451,7 +451,7 @@ describe('T-U5: 后台收尾缓存刷新（消息丢失回归）', () => {
         expect(h.messages.listBySessionTail.mock.calls.length).toBe(
             tailCallsBefore,
         );
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
     });
 });
 

@@ -91,8 +91,8 @@ function makeRuntime() {
     // 对象装配改道（原工厂直构）：假件逐名登记进核心登记表——kkv / secretStore 两行 +
     // ObjectStorageRegistry 存储驱动登记（cloudSyncStorage 条目随驱动整改退役），核心
     // cloudSync 行的 config manager 类内取值属性调用时现取。
-    CoreServices.register('kkv', kkv as never);
-    CoreServices.register('secretStore', secretStore as never);
+    CoreServices.register('kkvService', kkv as never);
+    CoreServices.register('compositeSecretStore', secretStore as never);
     ObjectStorageRegistry.register({
         name: 's3',
         // 本文件不触同步链路：createStorage 不会被调到（探针端口走 probeStorage）。
@@ -104,7 +104,7 @@ function makeRuntime() {
             return Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome);
         },
     });
-    const service: CloudSyncService = CoreServices.get('cloudSync');
+    const service: CloudSyncService = CoreServices.get('cloudSyncService');
     return {service, kkv, secretStore, probeCalls};
 }
 
@@ -257,8 +257,8 @@ describe('云同步配置容错', () => {
         } as never;
         // 对象装配改道：坏 kkv 逐名登记后取 cloudSync 行（register 只盖同名，config manager
         // 类内取值属性调用时现取，读到本用例的坏件）。
-        CoreServices.register('kkv', failing);
-        CoreServices.register('secretStore', new InMemorySecretStore() as never);
+        CoreServices.register('kkvService', failing);
+        CoreServices.register('compositeSecretStore', new InMemorySecretStore() as never);
         ObjectStorageRegistry.register({
             name: 's3',
             createStorage: (() => {
@@ -266,7 +266,7 @@ describe('云同步配置容错', () => {
             }) as never,
             probeStorage: async () => Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome),
         });
-        const service: CloudSyncService = CoreServices.get('cloudSync');
+        const service: CloudSyncService = CoreServices.get('cloudSyncService');
         await expect(service.getConfig()).rejects.toMatchObject({
             name: 'Error',
             message: 'disk on fire',

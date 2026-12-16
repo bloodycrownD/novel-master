@@ -34,8 +34,8 @@ function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<st
  *（均无内存状态，与原 providerBundle 行的每代装配一致），secretStore 行在用的时候才取。
  */
 export class ProviderManager {
-    private get repos() { return CoreContainer.get("repos"); }
-    private get secretStore() { return CoreContainer.get("secretStore"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get secretStore() { return CoreContainer.get("compositeSecretStore"); }
     /** kkv 建议仓储——原 suggestions() 现造收进内部行 kkvModelSuggestionRepository（拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；仓储无内存状态，行缓存一代一份与原每次现造语义一致。 */
     private get kkvModelSuggestionRepository() { return CoreContainer.get("kkvModelSuggestionRepository"); }
 

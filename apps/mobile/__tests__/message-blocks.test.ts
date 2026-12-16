@@ -6,8 +6,8 @@ import {type BuildChatListItemsOptions, type ChatListItem, MessageBlocks} from '
 // 常驻行——与仓储包装逐字同一真源），注入点随 options 传入，断言与期望值零改动。
 import {CoreServices} from '@novel-master/core/registry';
 
-const chatParts = CoreServices.get('chatParts');
-const chatPresentation = CoreServices.get('chatPresentation');
+const chatParts = CoreServices.get('chatPartsService');
+const chatPresentation = CoreServices.get('chatPresentationService');
 const resolveOk = (block: Parameters<typeof chatPresentation.resolveOk>[0]): boolean => chatPresentation.resolveOk(block);
 const vfsToolFilePath = (tool: {name: string; input: Record<string, unknown> | null | undefined}): string | undefined => chatParts.toolCardPath(tool.name, tool.input);
 const skillToolRef = (tool: {skillRef?: unknown; name: string; input: Record<string, unknown> | null | undefined}, projectId?: string): ReturnType<typeof chatParts.fromInput> => (tool.skillRef as ReturnType<typeof chatParts.fromInput>) ?? chatParts.fromInput(tool.name, tool.input, projectId);

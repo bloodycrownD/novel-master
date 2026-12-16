@@ -7,7 +7,7 @@ import {type BuildChatListItemsOptions, MessageBlocks} from '@/lib/logic/chat/me
 // （模块级单例 ChatPresentationService 出口已退役，改取核心登记表行。）
 import {CoreServices} from '@novel-master/core/registry';
 
-const ChatPresentationService = CoreServices.get('chatPresentation');
+const ChatPresentationService = CoreServices.get('chatPresentationService');
 const resolveOk = (block: Parameters<typeof ChatPresentationService.resolveOk>[0]): boolean => ChatPresentationService.resolveOk(block);
 const withResolveOk = (options?: BuildChatListItemsOptions): BuildChatListItemsOptions => ({...options, resolveOk});
 

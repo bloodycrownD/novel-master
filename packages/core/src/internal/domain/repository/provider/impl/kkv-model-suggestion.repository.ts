@@ -18,7 +18,7 @@ const MODULE = "nm-model-suggestions";
 
 /** KKV-backed model suggestion repository（构造参数整改：构造清空，kkv 经取值属性取登记行）。 */
 export class KkvModelSuggestionRepository implements ModelSuggestionPort {
-    private get kkv() { return CoreContainer.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkvService"); }
 
     async listByProvider(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
         const cache = await this.readCache(providerId);

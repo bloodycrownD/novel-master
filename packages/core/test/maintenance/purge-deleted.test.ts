@@ -103,7 +103,7 @@ describe("purgeDeletedSoft 清理体", () => {
     it("清理体全貌：锚点 / 消息 / kkv / entry / revision / workplace 规则行前缀全清，整体删除不受保留上限约束", async () => {
         const a = await seedSessionWithData("pg");
         const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("@/api/model/persistent-preferences/preference-keys.js");
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             for (let i = 0; i < 5; i++) await db.writeWorkplaceFile(a.projectId, a.sessionId, "bp.md", `v${i}`);

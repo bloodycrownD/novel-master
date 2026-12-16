@@ -24,7 +24,7 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 import {fakeServices} from '../test-utils/fake-services';
 
 // 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：manager 与本套件都经核心常驻行取进程级 Agent 运行标记（同一实例，跨 install 换代保留）。
-const agentActivity = CoreServices.get('agentActivity');
+const agentActivity = CoreServices.get('agentActivityService');
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,

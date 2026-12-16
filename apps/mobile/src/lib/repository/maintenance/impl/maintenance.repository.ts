@@ -25,8 +25,8 @@ const READ_HEAD_BYTES = 16;
 /** core 维护服务的手机端端口适配器：依赖经取值属性现取，方法只收业务参数。 */
 export class MaintenanceRepository implements MaintenanceRepository {
     /** core 维护服务（核心行 maintenance）：备份导出/导入、存储统计、数据清理、备份取消。 */
-    private get MaintenanceCoreService(): CoreRows['maintenance'] {
-        return CoreServices.get('maintenance');
+    private get MaintenanceCoreService(): CoreRows['maintenanceService'] {
+        return CoreServices.get('maintenanceService');
     }
 
     /** 文件机制（登记行 fileIoRepository）：调用时才查登记表，不攥本代实例。 */

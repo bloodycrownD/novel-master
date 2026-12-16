@@ -107,7 +107,7 @@ export class SkillsManager extends BaseManager {
     protected readonly row = "skillsManager";
 
     /** 事务入口（红线「管理器不碰连接」）：开事务经 BaseManager.transactional，事务外取仓储经 get；单树 VFS 取 vfsManager 行（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     /** 单树 VFS（vfsManager 行）。 */
     private get vfs() { return this.container.get("vfsManager"); }
@@ -426,7 +426,7 @@ export class SkillsManager extends BaseManager {
 
             // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
             // 否则会留下指向不存在技能的孤儿行。
-            const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
+            const register = self.container.get("repositoryManager").get(SqliteSkillRegisterRepository);
             if (location.domain === "project") {
                 if (location.projectId == null || location.projectId.length === 0) {
                     return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
@@ -530,7 +530,7 @@ export class SkillsManager extends BaseManager {
         }
 
         return this.transactional(async (self) => {
-            const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
+            const register = self.container.get("repositoryManager").get(SqliteSkillRegisterRepository);
             // 校验链 4：域内查重（事务内重查，收口 TOCTOU；目标目录=自身时
             // 是同值提交，不算撞名）
             if (renaming) {
@@ -661,7 +661,7 @@ export class SkillsManager extends BaseManager {
             }
             // 注册表行迁移：跨范围迁一行（enabled 随行带；目标范围已有行时
             // 保留目标行——moveRow 的撞行口径与 renameByName 一致）
-            const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
+            const register = self.container.get("repositoryManager").get(SqliteSkillRegisterRepository);
             await register.moveRow(skillScopeKey(from.domain === "global" ? "global" : { projectId: from.projectId! }), skillScopeKey(to.domain === "global" ? "global" : { projectId: to.projectId! }), from.name);
             return Result.ok(undefined);
         });

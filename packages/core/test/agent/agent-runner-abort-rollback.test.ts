@@ -64,9 +64,9 @@ function runnerDeps(
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", deps.modelRequestService as unknown as CoreSet["modelRequestService"]);
     if (deps.messageCheckpoint != null) core.register("messageCheckpoint", deps.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
+    if (deps.compactionConditionsService != null) core.register("compactionConditions", deps.compactionConditionsService as unknown as CoreSet["compactionConditionsService"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
@@ -610,7 +610,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 return Result.ok(undefined);
             },
         };
-        registerInternalRow("messages", fake as unknown as CoreSet["messages"]);
+        registerInternalRow("messages", fake as unknown as CoreSet["messageRuntimeService"]);
         const cs = new ChatAgentSession("s1");
         await cs.truncateAfterMessage(null);
         await cs.truncateAfterMessage("m1");

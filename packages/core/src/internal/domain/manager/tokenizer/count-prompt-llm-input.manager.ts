@@ -45,7 +45,7 @@ export class PromptLlmInputCount {
     private get promptUsageApprox(): PromptUsageApprox { return CoreContainer.get("promptUsageApprox"); }
 
     /** 事务外仓储取件口（内部行 repos）：vendor model 解析的 savedModel findById 段经它按当代连接现取。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /**
    * 唯一计数入口：savedModel → vendorModel、override 解析、家族解析、提示词拼串

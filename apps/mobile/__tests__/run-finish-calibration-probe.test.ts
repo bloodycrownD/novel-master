@@ -156,7 +156,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        CoreServices.get('agentActivity').setActive(false);
+        CoreServices.get('agentActivityService').setActive(false);
         appStateListener = () => undefined;
         appStateSpy = jest.spyOn(AppState, 'addEventListener');
         appStateSpy.mockImplementation(
@@ -170,7 +170,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         for (const manager of liveManagers.splice(0)) {
             manager.dispose();
         }
-        CoreServices.get('agentActivity').setActive(false);
+        CoreServices.get('agentActivityService').setActive(false);
         appStateSpy.mockRestore();
         jest.useRealTimers();
     });
@@ -244,14 +244,14 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
             runId: 'r1',
         });
         expect(h.manager.snapshot('a')?.status).toBe('running');
-        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(true);
 
         // 推进轮询周期 + 复询防抖：校准收尾生效
         await flushTimers(RUN_FINISH_CALIBRATION_INTERVAL_MS + 1);
         await flushTimers(RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS + 50);
 
         expect(h.manager.snapshot('a')?.status).toBe('failed');
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
     });
 
     it('前台回焦触发校准（AppState → active 走 calibrate 路径）', async () => {
@@ -267,7 +267,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         appStateListener('active');
         await flushTimers(RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS + 50);
         expect(h.manager.snapshot('a')?.status).toBe('failed');
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
     });
 
     it('starting 单元（RUN_STARTED 未达、runId 未回填）不参与校准——受理空窗防误杀', async () => {

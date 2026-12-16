@@ -65,7 +65,7 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 
 /** Usage stats 聚合器：8 类统计读口的聚合与缓存编排。 */
 export class UsageStatsAggregator {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
     private readonly registry = new AbortRegistry();

@@ -58,7 +58,7 @@ fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
 // applyComposerRestore 的状态条合并（Bug3：批注消息也走反投影）经 annotateDraft 槽，
 // 给核心登记表 annotateDraft 常驻行实例（生产 annotateDraftRepository 行同源，union 形状
 // 兼容 chip store 口径；原核心包出口单例随「两端不引核心包实例」退役）。
-fakeServices('annotateDraft', require('@novel-master/core/registry').CoreServices.get('annotateDraft'));
+fakeServices('annotateDraft', require('@novel-master/core/registry').CoreServices.get('annotateDraftService'));
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场。
 const mockAppConfirm = jest.fn();

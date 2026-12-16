@@ -29,7 +29,7 @@ import { UserMessageAppendedForwarder } from "../forward-user-message-appended.j
 
 const log = LogFactory.create("desktop.ipc.agent");
 /** agent 运行活动计数（登记表常驻行 agentActivity：与今天模块级单例同代同实例）。 */
-const agentActivity = CoreServices.get("agentActivity");
+const agentActivity = CoreServices.get("agentActivityService");
 
 /**
  * activeRuns 条目。
@@ -154,9 +154,9 @@ function cleanupDeletedSession(sessionId: string): void {
         agentActivity.decrement();
     }
     sessionRunIds.delete(sessionId);
-    CoreServices.get("agentTurn").forgetRunState(sessionId);
+    CoreServices.get("agentTurnService").forgetRunState(sessionId);
     CoreServices.get("agentStreamRegistry").unregister(sessionId);
-    CoreServices.get("annotateDraft").clear(sessionId);
+    CoreServices.get("annotateDraftService").clear(sessionId);
     deletedSessionCleanupSlot.cleanup?.(sessionId);
 }
 
@@ -174,7 +174,7 @@ export const Agent = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const resolvedId = await CoreServices.get("agentRules").resolveCurrentId();
+            const resolvedId = await CoreServices.get("agentRulesService").resolveCurrentId();
             // 错误通道迁移：core 沿 Result 回传，已知失败就地并进本 handler 的 Result 通道。
             if (!resolvedId.ok) return Result.err(resolvedId.error);
             const agentId = resolvedId.value;

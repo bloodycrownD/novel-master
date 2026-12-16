@@ -46,7 +46,7 @@ describe("内置 agent-config 技能 seed（T-AS1）", () => {
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
 
-        const skills = freshCore(conn).get("skills");
+        const skills = freshCore(conn).get("skillsService");
         const list = outcomeValue(await skills.listSkills("global"));
         const item = list.find((s) => s.name === "agent-config");
         assert.ok(item != null, "bootstrap 后 global 清单应含 agent-config");
@@ -63,7 +63,7 @@ describe("内置 agent-config 技能 seed（T-AS1）", () => {
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
 
-        const skills = freshCore(conn).get("skills");
+        const skills = freshCore(conn).get("skillsService");
         // 用户在种入版之上编辑（目录已存在，编辑路径放行；整文件覆盖走 writeSkillFile——
         // edit 通道已随 skill 工具 edit 动作退役）。
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: USER_EDITED_MD }));
@@ -105,7 +105,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
         const conn = await openMemory();
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
-        const skills = freshCore(conn).get("skills");
+        const skills = freshCore(conn).get("skillsService");
 
         // 模拟版本落后的存量库：内容回写成任意旧态（v1 文案 / 用户改过版均同语义）
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: USER_EDITED_MD }));
@@ -122,7 +122,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
         const conn = await openMemory();
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
-        const skills = freshCore(conn).get("skills");
+        const skills = freshCore(conn).get("skillsService");
 
         // 台账已=当前版（bootstrap 首种即写入）：篡改内容后 seed 不得回写。
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: "稳态脏文本" }));
@@ -136,7 +136,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
         const conn = await openMemory();
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
-        const skills = freshCore(conn).get("skills");
+        const skills = freshCore(conn).get("skillsService");
 
         // 用户/智能体经文件工具删除 agent-config 整目录（删除不再拦，M1-37）。
         unwrap(await skills.deleteSkill({ domain: "global", name: "agent-config" }));

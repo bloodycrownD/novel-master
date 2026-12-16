@@ -18,7 +18,7 @@ import type {ReloadRowsParams, VfsListService} from '@/lib/service/vfs';
 export class VfsListManager implements VfsListService {
     private get vfs() { return Container.get('vfs'); }
     private get workplace() { return Container.get('workplace'); }
-    private get WorkplaceOpsCoreService() { return CoreServices.get('workplaceOps'); }
+    private get WorkplaceOpsCoreService() { return CoreServices.get('workplaceOpsService'); }
 
     /**
    * reload 数据流：有 workplace 走一次 listDir（顺序即 core 排序结果，徽标/副

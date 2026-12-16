@@ -6,8 +6,8 @@ import test from "node:test";
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：ChatParts / ChatAttachmentScanService 模块级单例出口已删（方案「行名」表），行名 chatParts / chatAttachmentScan（常驻行），经登记表取。
-const ChatParts = CoreServices.get("chatParts");
-const ChatAttachmentScanService = CoreServices.get("chatAttachmentScan");
+const ChatParts = CoreServices.get("chatPartsService");
+const ChatAttachmentScanService = CoreServices.get("chatAttachmentScanService");
 import { renderComposerAtPathHighlightHtml } from "@/features/chat/ComposerAtPathInput";
 
 test("T-ATD2: Picker 确认 token 为 @path；目录带尾 /；扫描落库带前导 /", () => {

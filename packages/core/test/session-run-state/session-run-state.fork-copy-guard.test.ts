@@ -48,7 +48,7 @@ function makeRunningRow(
 describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
     it("fork：新会话无 run_state 行，源会话行原样保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = freshCore(ctx.conn).get("sessionRunState");
+        const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
@@ -75,7 +75,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
     it("copy：新会话无 run_state 行，源会话行原样保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = freshCore(ctx.conn).get("sessionRunState");
+        const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u")));
@@ -92,8 +92,8 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
     it("置位（setMessageFloorAtMessage）后既有 run_state 行不变", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = freshCore(ctx.conn).get("sessionRunState");
-        const effects = freshCore(ctx.conn).get("messageTranscriptEffects");
+        const svc = freshCore(ctx.conn).get("sessionRunStateService");
+        const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const anchor = unwrap(await ctx.messages.append(
@@ -113,8 +113,8 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
     it("压缩（truncateMessagesAfter）后既有 run_state 行不变", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = freshCore(ctx.conn).get("sessionRunState");
-        const effects = freshCore(ctx.conn).get("messageTranscriptEffects");
+        const svc = freshCore(ctx.conn).get("sessionRunStateService");
+        const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));

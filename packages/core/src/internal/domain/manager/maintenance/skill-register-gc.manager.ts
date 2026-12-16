@@ -28,7 +28,7 @@ export class SkillRegisterGc extends BaseManager {
     protected readonly row = "skillRegisterGc";
 
     /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     // nm-style: keep-public — 孤儿行清理是技能注册表域的维护逻辑（scope 换算、目录探测都跟
     // skill_register 数据模型走），按域归属住独立 manager；db-maintenance 是清理链编排层
@@ -63,7 +63,7 @@ export class SkillRegisterGc extends BaseManager {
         // 注册表行数极小（只有被拨过开关的技能有行）：单事务批量删。
         if (victims.length > 0) {
             const out = await this.transactional(async (self) => {
-                const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
+                const register = self.container.get("repositoryManager").get(SqliteSkillRegisterRepository);
                 for (const victim of victims) {
                     await register.removeRow(victim.scopeKey, victim.skillName);
                 }

@@ -459,7 +459,7 @@ describe('run-state-writethrough（coalescer 三态）', () => {
 
 describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivity').setActive(false);
+        CoreServices.get('agentActivityService').setActive(false);
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -468,7 +468,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivity').setActive(false);
+        CoreServices.get('agentActivityService').setActive(false);
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
@@ -828,7 +828,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         expect(() => h.manager.dispose()).not.toThrow();
         // 冲微任务确认 catch 收敛（无 unhandled rejection 即通过）
         await Promise.resolve();
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
     });
 
     it('forgetSession: 销毁单元 + 清 settled 投影（供会话删除链路调用）', async () => {
@@ -853,13 +853,13 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         const h = createHarness({runStateStore: fake.store});
         await h.manager.hydrate();
         startRunningRun(h, 'a', 'r1');
-        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(true);
 
         h.manager.forgetSession('a');
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
         // 后续 FINISHED（run 实际由 core 侧终止）无单元不 decrement，防负
         publishFinished(h.eventBus, 'a', 'r1');
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
     });
 
     it('settled 投影被同会话新 run 收尾覆盖（不累积旧值）', async () => {

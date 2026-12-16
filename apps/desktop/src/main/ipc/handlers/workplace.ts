@@ -38,7 +38,7 @@ export const Workplace = {
         if (session == null || rootPath !== VfsRoots.sessionWorkplace(session.projectId, session.sessionId)) {
             return;
         }
-        await CoreServices.get("workplaceOps").refreshRuleSnapshot(session.sessionId, {
+        await CoreServices.get("workplaceOpsService").refreshRuleSnapshot(session.sessionId, {
             workplace: rt.workplace,
             workplaceRootPath: rootPath,
         });

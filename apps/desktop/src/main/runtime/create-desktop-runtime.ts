@@ -64,23 +64,23 @@ export const DesktopRuntimeFactory = {
             skspDb: dbStore,
             skspEnv: envStore,
         });
-        CoreServices.register("agentTurnExtras", { secretStore: CoreServices.get("secretStore"), streamRegistry: CoreServices.get("agentStreamRegistry") });
-        const secretStore = CoreServices.get("secretStore");
+        CoreServices.register("agentTurnExtras", { secretStore: CoreServices.get("compositeSecretStore"), streamRegistry: CoreServices.get("agentStreamRegistry") });
+        const secretStore = CoreServices.get("compositeSecretStore");
 
         // MCP 域装配（service-rules §4.2 R13）：配置服务（同步读镜像 + prime 首读）、
         // 连接管理器与 OAuth 接缝在核心行表一次装配，两端不再各自拼装；桌面只注入
         // 平台端口（KKV、复合密钥库、请求函数，经条目）。装配期首读两份镜像（首读
         // 失败空镜像继续，不阻断启动——本进程无 MCP 工具，配置页读时再刷新）。
-        const mcpSeams = CoreServices.get("mcp");
+        const mcpSeams = CoreServices.get("mcpRuntime");
         await mcpSeams.configService.prime();
 
         // chatBundle 行已删除（方案名字表）：projects / sessions / messages / usageStats 一行一个真行，短名取值。
-        const projects = CoreServices.get("projects");
-        const sessions = CoreServices.get("sessions");
-        const messages = CoreServices.get("messages");
-        const usageStats = CoreServices.get("usageStats");
-        const messageTranscriptEffects = CoreServices.get("messageTranscriptEffects");
-        const userVfsTurn = CoreServices.get("userVfsTurn");
+        const projects = CoreServices.get("projectService");
+        const sessions = CoreServices.get("sessionRuntimeService");
+        const messages = CoreServices.get("messageRuntimeService");
+        const usageStats = CoreServices.get("usageStatsService");
+        const messageTranscriptEffects = CoreServices.get("messageTranscriptEffectsService");
+        const userVfsTurn = CoreServices.get("userVfsTurnService");
         // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达；
         // 读偏好失败沿 Result 短路——与原装配面的已知失败通道一致）。
         const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
@@ -94,7 +94,7 @@ export const DesktopRuntimeFactory = {
         const cloudSyncIo = DesktopCloudSyncIo.createDesktopCloudSyncStorageIo({ secretStore });
         ObjectStorageRegistry.register({ name: "s3", createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage });
         const cloudSyncSeams: DesktopCloudSyncSeams = {
-            service: CoreServices.get("cloudSync"),
+            service: CoreServices.get("cloudSyncService"),
             createStorage: cloudSyncIo.createStorageWithLocalSecret,
         };
 
@@ -113,46 +113,46 @@ export const DesktopRuntimeFactory = {
         return Result.ok({
             conn,
             dbPath,
-            state: CoreServices.get("state"),
-            preferences: CoreServices.get("preferences"),
+            state: CoreServices.get("persistentStateService"),
+            preferences: CoreServices.get("persistentPreferences"),
             eventBus,
-            compactionConditions: CoreServices.get("compactionConditions"),
-            agentRegistry: CoreServices.get("agentRegistry"),
+            compactionConditions: CoreServices.get("compactionConditionsService"),
+            agentRegistry: CoreServices.get("agentRegistryManager"),
             projects,
             sessions,
             messages,
             usageStats,
-            annotateDraft: CoreServices.get("annotateDraft"),
-            chatParts: CoreServices.get("chatParts"),
-            chatAttachmentScan: CoreServices.get("chatAttachmentScan"),
-            promptUsage: CoreServices.get("promptUsage"),
-            prompt: CoreServices.get("prompt"),
+            annotateDraft: CoreServices.get("annotateDraftService"),
+            chatParts: CoreServices.get("chatPartsService"),
+            chatAttachmentScan: CoreServices.get("chatAttachmentScanService"),
+            promptUsage: CoreServices.get("promptUsageService"),
+            prompt: CoreServices.get("promptService"),
             messageTranscriptEffects,
-            sessionFs: CoreServices.get("sessionFs"),
+            sessionFs: CoreServices.get("sessionFsService"),
             messageCheckpoint: CoreServices.get("messageCheckpoint"),
             vfs: sessionVfs,
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，rt.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
-            vfsIo: () => CoreServices.get("vfsIo"),
+            vfsIo: () => CoreServices.get("vfsIoService"),
             fileHistory: () => CoreServices.get("fileHistory"),
-            workplace: CoreServices.get("workplace"),
-            vfsParts: CoreServices.get("vfsParts"),
-            workplaceOps: CoreServices.get("workplaceOps"),
-            agentTurn: CoreServices.get("agentTurn"),
-            agentRules: CoreServices.get("agentRules"),
-            agentActivity: CoreServices.get("agentActivity"),
-            skills: () => CoreServices.get("skills"),
-            providers: CoreServices.get("providers"),
-            providerModels: CoreServices.get("providerModels"),
-            modelRequests: CoreServices.get("modelRequests"),
-            smartSortRule: CoreServices.get("smartSortRule"),
+            workplace: CoreServices.get("workplaceService"),
+            vfsParts: CoreServices.get("vfsService"),
+            workplaceOps: CoreServices.get("workplaceOpsService"),
+            agentTurn: CoreServices.get("agentTurnService"),
+            agentRules: CoreServices.get("agentRulesService"),
+            agentActivity: CoreServices.get("agentActivityService"),
+            skills: () => CoreServices.get("skillsService"),
+            providers: CoreServices.get("providerService"),
+            providerModels: CoreServices.get("providerModelService"),
+            modelRequests: CoreServices.get("modelRequestService"),
+            smartSortRule: CoreServices.get("smartSortRuleService"),
             userVfsTurn,
             // 云同步装配缝（R12）与压缩执行服务（R21）：取消分派（run-abort）与
             // 云同步壳、手动压缩 handler 的服务触点。
             cloudSyncSeams,
-            compactionRun: CoreServices.get("compactionRun"),
-            maintenance: CoreServices.get("maintenance"),
-            searchConfig: CoreServices.get("searchConfig"),
-            searchParts: CoreServices.get("searchParts"),
+            compactionRun: CoreServices.get("manualCompactionRunService"),
+            maintenance: CoreServices.get("maintenanceService"),
+            searchConfig: CoreServices.get("searchConfigService"),
+            searchParts: CoreServices.get("searchPartsService"),
             mcpConfig: mcpSeams.configService,
             mcpOAuth: mcpSeams.oauth,
         });

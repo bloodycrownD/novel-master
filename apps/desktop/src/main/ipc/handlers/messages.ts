@@ -47,8 +47,8 @@ import { DesktopRuntimeSingleton } from '../../runtime/desktop-runtime-singleton
 import { ComposerStatusRefresh } from '../../services/notify-composer-status-after-kkv-clear.js';
 
 // chat 零件与发送扫描服务（登记表常驻行 chatParts / chatAttachmentScan：与今天模块级单例同代同实例）。
-const ChatParts = CoreServices.get("chatParts");
-const ChatAttachmentScanService = CoreServices.get("chatAttachmentScan");
+const ChatParts = CoreServices.get("chatPartsService");
+const ChatAttachmentScanService = CoreServices.get("chatAttachmentScanService");
 
 function toDto(msg: ChatMessageData): ChatMessageDto {
     const metadata = ChatParts.read(msg.raw);

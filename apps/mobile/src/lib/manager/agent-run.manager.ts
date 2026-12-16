@@ -22,7 +22,7 @@ const log = AppLog.create('agents.run');
 export class AgentRunManager {
     // core turn 服务（核心行 agentTurn）：取值属性，run 调用时才查登记表。
     private get AgentTurnCoreService(): AgentTurnService {
-        return CoreServices.get('agentTurn');
+        return CoreServices.get('agentTurnService');
     }
 
     /** Appends a user message and runs the agent loop (streaming via event bus). */

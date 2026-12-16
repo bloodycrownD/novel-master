@@ -16,7 +16,7 @@ export class BlobGcTask implements MaintenanceTask {
     readonly id = "blob-gc" as const;
 
     /** 事务入口（红线「管理器不碰连接」）：取仓储经内部行 repos。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     async run(): Promise<{ done: boolean }> {
         await this.repos.get(SqliteVfsContentStore).gc();

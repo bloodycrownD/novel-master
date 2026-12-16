@@ -2,7 +2,7 @@
  * 压缩执行端口（`@novel-master/core/service/compaction-conditions`）：手动 /
  * 自动压缩执行的应用消费面（layer-exports-plan §4-40）。实现即
  * `impl/run-compaction.service.ts` 的 DefaultCompactionRunServiceImpl（公开行
- * `compactionRun` 为带 manual 装配的 ManualCompactionRunServiceImpl，内部行
+ * `compactionRun` 为带 manual 装配的 ManualCompactionRunService，内部行
  * `compactionRunDefault` 为无 manual 版）——hide → 缓存失效 → 清域顺序与
  * 「自动不清两域」不变量不动；`runManualCompaction` / `cancelManualCompaction`
  * 为 R21 手动压缩编排成员（签名定死，裁决 G）。

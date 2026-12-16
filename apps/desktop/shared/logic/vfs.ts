@@ -11,7 +11,7 @@ import { coreT } from "./core-i18n.js";
 
 // 对象装配：原出口模块级单例 VfsParts 删除（不许模块级导出实例），改经登记表
 // vfsParts 行取（常驻行，条目名校验 / 错误文案是纯零件，不触碰任何条目）。
-const VfsParts = CoreServices.get("vfsParts");
+const VfsParts = CoreServices.get("vfsService");
 
 export function formatVfsErrorForUser(error: unknown): string {
     return coreT(VfsParts.formatErrorForUser(error));

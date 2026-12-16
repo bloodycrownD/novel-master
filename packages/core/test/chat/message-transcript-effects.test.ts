@@ -63,7 +63,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         await svfs.write('/keep.md', 'stable');
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
@@ -87,7 +87,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
         const sk = testSessionKkv(ctx.conn);
         await sk.set(
             session.id,
@@ -135,7 +135,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -170,7 +170,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         const anchor = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -185,7 +185,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         await svfs.write('/keep.md', 'stable');
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
@@ -207,7 +207,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -294,7 +294,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         const system = unwrap(await ctx.messages.append(
             session.id,
@@ -316,7 +316,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
         const assistant = unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -354,7 +354,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionA = unwrap(await ctx.sessions.create(project.id));
         const sessionB = unwrap(await ctx.sessions.create(project.id));
-        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
         const sk = testSessionKkv(ctx.conn);
 
         // 会话 A：user + assistant 两条（若副作用发生，前缀会被错误 hide）。

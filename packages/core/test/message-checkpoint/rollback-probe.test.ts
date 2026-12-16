@@ -58,7 +58,7 @@ describe("rollback chain probe (T-R0)", () => {
         const collector = collectProbe();
         const core = freshCore(ctx.conn);
         core.register("sessionFsOptions", collector.options);
-        const rollback = core.get("messageRollback");
+        const rollback = core.get("messageRollbackService");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id);
 
         const labels = collector.labels();
@@ -112,7 +112,7 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("c")));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
-        const rollback = freshCore(ctx.conn).get("messageRollback");
+        const rollback = freshCore(ctx.conn).get("messageRollbackService");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });

@@ -6,7 +6,7 @@
  * 由 prompt 编排链直调零件本体，不占端口成员。
  *
  * 无状态服务（登记表 `workplaceOps` 常驻行；行体 `() => new DefaultWorkplaceOpsService()`，
- * 原出口单例 `WorkplaceOpsService` 随「不许模块级导出实例」退役，消费方经 CoreServices.get("workplaceOps")）。
+ * 原出口单例 `WorkplaceOpsService` 随「不许模块级导出实例」退役，消费方经 CoreServices.get("workplaceOpsService")）。
  *
  * @module api/service/workplace/impl/workplace-ops
  */

@@ -63,7 +63,7 @@ describe("createDesktopNovelMasterRuntime", () => {
             skspDb: SkspRegistry.resolve(skspName.value).createStore(runtime.conn),
             skspEnv: createEnvSecretStore(process.env.NM_SKSP_DISABLE_ENV === "1"),
         });
-        const secretStore = CoreServices.get("secretStore");
+        const secretStore = CoreServices.get("compositeSecretStore");
         const ref = "provider/desktop-test/apiKey";
         const value = "sk-desktop-round-trip";
         await secretStore.set(ref, value);

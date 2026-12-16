@@ -210,14 +210,14 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
-fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name), formatErrorForUser: (error: unknown) => CoreServices.get('vfsParts').formatErrorForUser(error)});
+fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOpsService').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOpsService').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsService').validateEntryName(name), formatErrorForUser: (error: unknown) => CoreServices.get('vfsService').formatErrorForUser(error)});
 // vfs 仓储链的 core 触点走核心登记表行：vfs 行盖同名 FAKE 造实例函数（VfsRepository /
 // UserVfsTurnRepository 经取值属性现取），workplace 行随构造参数整改改实例行，盖
 // FAKE_WORKPLACE 本体（登记在 FAKE_WORKPLACE 声明之后，见下）；userVfsTurn 行沿用
 // 旧 harness 的 {} 替身（本套件不触其业务路径）；workplaceOps / vfsParts 是纯零件
 // 常驻行，真行零装配直用。
 CoreServices.register('vfs', (() => FAKE_VFS) as never);
-CoreServices.register('userVfsTurn', {} as never);
+CoreServices.register('userVfsTurnService', {} as never);
 // vfsList / vfsEntries 两行真类零参构造，依赖槽（vfs / workplace / vfsRepository /
 // userVfsTurnManager / userVfsTurnRepository）逐名给 FAKE 桥接或真类实例。
 fakeServices('vfs', (() => FAKE_VFS) as never);
@@ -333,7 +333,7 @@ const FAKE_VFS = {list, relativePath: (path: string, base: string) => Path.relat
 // ('workplace') 现取）都盖 FAKE_WORKPLACE 本体。登记必须在 FAKE_WORKPLACE 初始化
 // 之后（fakeGet 直存直取，不再走造实例闭包）。
 fakeServices('workplace', FAKE_WORKPLACE as never);
-CoreServices.register('workplace', FAKE_WORKPLACE as never);
+CoreServices.register('workplaceService', FAKE_WORKPLACE as never);
 // 会话工作区根（统一路径模型）；sessionId 与 pull/push 判定用它。
 const SESSION_ROOT = '/projects/p1/sessions/s1/workplace';
 

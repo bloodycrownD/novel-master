@@ -327,7 +327,7 @@ fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
 // 且零参构造（依赖经类内取值属性现取），槽给真类实例 + annotateDraftRepository 槽给核心
 // 常驻行（原核心包出口单例随「两端不引核心包实例」退役），行为与旧 impl 直引零差分
 // （spec §10.1 槽版替身）。
-fakeServices('annotateDraftRepository', require('@novel-master/core/registry').CoreServices.get('annotateDraft'));
+fakeServices('annotateDraftRepository', require('@novel-master/core/registry').CoreServices.get('annotateDraftService'));
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 
 jest.mock('@/lib/errors/format-error', () => {

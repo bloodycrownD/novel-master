@@ -79,7 +79,7 @@ const fakeRequestFn: McpRequestFn = async () => ({status: 500, headers: {}, body
 
 /** ref 构造的模块级真服务（buildSecretRef 是不碰存储的纯函数成员；值断言与生产同源）。di 改道（原 createMcpRuntime({kkv, secretStore, requestFnFor})）：三个依赖装成一代条目后取 mcp 行。 */
 CoreServices.install({kkv: new InMemoryKkv(), secretStore: createSecretStore() as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
-const refConfigService: McpConfigService = CoreServices.get('mcp').configService;
+const refConfigService: McpConfigService = CoreServices.get('mcpRuntime').configService;
 
 function serverConfig(id: string): McpServerConfig {
     return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'bearer', secretRef: refConfigService.buildSecretRef('bearer', id)}};
@@ -112,7 +112,7 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
     const secretStore = createSecretStore(seed.secrets ?? {});
     // di 改道（原 createMcpRuntime）：install 清行缓存即一代新实例，装配路径与生产同款。
     CoreServices.install({kkv, secretStore: secretStore as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
-    const seams = CoreServices.get('mcp');
+    const seams = CoreServices.get('mcpRuntime');
     // 装配与运行同读一份（红线 R2③）：镜像首读走 prime，与生产装配路径同款。
     await seams.configService.prime();
     // 连接管理器为真实例（请求被 fakeRequestFn 拦网），观测面在三个连接入口方法上 spy。

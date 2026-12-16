@@ -25,7 +25,7 @@ import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-statu
 // 对象装配后服务/管理器均无构造参数：核心 annotateDraft 常驻行实例放 annotateDraftRepository 槽
 // （resetForTests/add 断言面直达草稿真源），manager 槽给无参真类，薄壳无参构造——
 // 装配与生产登记行同源。
-const annotateDraftService = CoreServices.get('annotateDraft');
+const annotateDraftService = CoreServices.get('annotateDraftService');
 fakeServices('annotateDraftRepository', annotateDraftService);
 fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager());
 const service = new ProjectComposerStatusService();

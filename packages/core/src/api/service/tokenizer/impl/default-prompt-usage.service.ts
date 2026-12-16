@@ -32,7 +32,7 @@ import type { PromptUsageService as PromptUsageServicePort } from "../port/promp
 // nm-style: keep-public — PromptUsageService 端口实现（promptUsage 行体；原注释的工厂出口随对象装配退役）。
 export class DefaultPromptUsageService implements PromptUsageServicePort {
     resolve(sessionId: string, params: CountPromptLlmInputParams, options?: ResolveCurrentPromptTokensOptions): Promise<Outcome<ResolvedPromptTokens>> {
-        return CoreContainer.get("promptTokenUsage").resolve(sessionId, params, options);
+        return CoreContainer.get("promptUsageManager").resolve(sessionId, params, options);
     }
 
     countPromptLlmInput(params: CountPromptLlmInputParams): Promise<Result<PromptTokenCountResult, AppError>> {
@@ -57,22 +57,22 @@ export class DefaultPromptUsageService implements PromptUsageServicePort {
 
     /** 会话 token 读口（R15）：逐方法转调 promptTokenUsage 行实例。 */
     estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>> {
-        return CoreContainer.get("promptTokenUsage").estimateSession(params);
+        return CoreContainer.get("promptUsageManager").estimateSession(params);
     }
 
     /** 会话兜底读口（R15）：逐方法转调 promptTokenUsage 行实例。 */
     // nm-style: keep-public — PromptUsageService 端口契约成员（R15 合并单源三件之一），mobile chat-prompt-tokens 经 promptUsageRepo 消费，检测器隔着仓储行包装计数不到。
     estimateSessionFallback(params: { projectId: string; sessionId: string }): Promise<Result<SessionTokenStats | null, AppError>> {
-        return CoreContainer.get("promptTokenUsage").estimateSessionFallback(params);
+        return CoreContainer.get("promptUsageManager").estimateSessionFallback(params);
     }
 
     /** 整段文本兜底计数（R15）：逐方法转调 promptTokenUsage 行实例。 */
     estimateText(text: string, savedModelId?: string): Promise<Result<number, AppError>> {
-        return CoreContainer.get("promptTokenUsage").estimateText(text, savedModelId);
+        return CoreContainer.get("promptUsageManager").estimateText(text, savedModelId);
     }
 
     /** 取消某会话在途的精确计数（R15）：逐方法转调 promptTokenUsage 行实例。 */
     cancelSessionCounts(sessionId: string): void {
-        CoreContainer.get("promptTokenUsage").cancelSessionCounts(sessionId);
+        CoreContainer.get("promptUsageManager").cancelSessionCounts(sessionId);
     }
 }

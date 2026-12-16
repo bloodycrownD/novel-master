@@ -178,7 +178,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.NM_RUN_ABORT, RunAbort.abort);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_RUN_IS_ACTIVE, Agent.runIsActive);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_ACTIVITY_GET, () => ({
-            active: CoreServices.get("agentActivity").isActive(),
+            active: CoreServices.get("agentActivityService").isActive(),
         }));
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_RESOLVE_CURRENT, Agent.resolveCurrent);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_LIST_PICKER, Agent.listPicker);

@@ -19,7 +19,7 @@ const defaults = APP_UI_DEFAULTS as Record<string, string>;
 export class UiPrefRepository implements UiPrefStore {
     /** core KKV 服务（核心行 kkv，conn 为本代连接）：调用时现取，每代行缓存换代后拿到新 store。 */
     private get KkvCoreService(): KkvService {
-        return CoreServices.get('kkv');
+        return CoreServices.get('kkvService');
     }
 
     /**

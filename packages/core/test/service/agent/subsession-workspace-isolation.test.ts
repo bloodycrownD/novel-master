@@ -268,7 +268,7 @@ async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContex
 }
 
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = freshCore(ctx.conn).get("agentRegistry");
+    const registry = freshCore(ctx.conn).get("agentRegistryManager");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -277,7 +277,7 @@ async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTest
 }
 
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: AgentDefinition = childAgentDef): Promise<void> {
-    const registry = freshCore(ctx.conn).get("agentRegistry");
+    const registry = freshCore(ctx.conn).get("agentRegistryManager");
     await registry.upsert(def.name, def);
 }
 
@@ -286,7 +286,7 @@ function captureChildSessions(runtime: MutableAgentTurnDeps, sink: string[]): vo
     const ctx = getNovelMasterTestContext();
     const sessionsManager = sessionManagerFor(ctx);
     const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-    runtime.sessions = new Proxy(sessionsManager, {
+    runtime.sessionRuntimeService = new Proxy(sessionsManager, {
         get(target, prop, receiver) {
             if (prop === "createSubSession") {
                 // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -326,19 +326,19 @@ async function collectToolResultTexts(ctx: ReturnType<typeof getNovelMasterTestC
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["state"]);
-    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
-    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
+    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
+    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
-    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
     core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
-    return core.get("agentTurn");
+    return core.get("agentTurnService");
 }
 
 describe("T-SS-1：createSubSession 不初始化任何工作区", () => {

@@ -581,7 +581,7 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
-    await freshCore(ctx.conn).get("sessionRunState").upsert(runState(session.id, project.id, "settled"));
+    await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "settled"));
     await new SqliteSkillRegisterRepository(ctx.conn).setEnabled(`project:${project.id}`, "some-skill", false);
     // 规则行以 dir_path / path（绝对路径）为主键——目录规则落在两级 workplace 根上。
     await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?), (?)", [projectWorkplaceRoot(project.id), sessionWorkplaceRoot(project.id, session.id)]);
@@ -649,7 +649,7 @@ describe("project soft delete", () => {
     it("T-C1: 有会话 starting/running 时返回 PROJECT_BUSY，项目与运行状态都不变", async () => {
         const ctx = getNovelMasterTestContext();
         const { project, session } = await seedFullProject(ctx, testIsolationSuffix());
-        const runStates = freshCore(ctx.conn).get("sessionRunState");
+        const runStates = freshCore(ctx.conn).get("sessionRunStateService");
         await runStates.upsert(runState(session.id, project.id, "running"));
 
         const busy = unwrapErr(await ctx.projects.deleteByIds([project.id]));
@@ -702,7 +702,7 @@ describe("project soft delete", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`EvtBusy-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        await freshCore(ctx.conn).get("sessionRunState").upsert(runState(session.id, project.id, "running"));
+        await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "running"));
 
         const eventBus = getInternalRow("eventBus");
         const published: ProjectDeletePayload[] = [];
@@ -743,18 +743,18 @@ describe("project soft delete", () => {
 
         // 放慢复制事务：第一份复制占住 copyingIds 期间，第二份撞防重锁。
         const slow = freshCore(delayedTransaction(ctx.conn, 80));
-        const inFlight = slow.get("projects").copy(source.id);
+        const inFlight = slow.get("projectService").copy(source.id);
         await new Promise((resolve) => setTimeout(resolve, 30));
-        assert.equal(unwrapErr(await slow.get("projects").copy(source.id)).key, "PROJECT_BUSY_COPYING");
+        assert.equal(unwrapErr(await slow.get("projectService").copy(source.id)).key, "PROJECT_BUSY_COPYING");
         assert.ok((await inFlight).ok, "在途复制正常完成");
-        assert.equal(unwrap(await slow.get("projects").copy(source.id)).name, `${source.name}_2`, "成功后锁解除，下一次复制走通");
+        assert.equal(unwrap(await slow.get("projectService").copy(source.id)).name, `${source.name}_2`, "成功后锁解除，下一次复制走通");
 
         // 失败后锁解除：复制事务注入失败整体回滚，同一管理器实例的下一次复制仍走通。
         const failing = freshCore(interruptAtTransaction(ctx.conn, 1));
-        const failed = await failing.get("projects").copy(source.id);
+        const failed = await failing.get("projectService").copy(source.id);
         assert.equal(failed.ok, false);
         assert.equal(failed.ok ? "" : failed.error.key, "INFRA_UNEXPECTED_ERROR", "注入的基础设施失败经 execute 收口");
-        assert.equal(unwrap(await failing.get("projects").copy(source.id)).name, `${source.name}_3`, "失败后锁解除，同一管理器实例的下一次复制走通");
+        assert.equal(unwrap(await failing.get("projectService").copy(source.id)).name, `${source.name}_3`, "失败后锁解除，同一管理器实例的下一次复制走通");
         // 收尾把登记表绑回真连接（同文件后续用例不再踩在注入包装上）。
         freshCore(ctx.conn);
     });
@@ -817,7 +817,7 @@ async function distSessions(conn: TdbcConnection): Promise<Result<void, AppError
     // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
     core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
     core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
-    const service = core.get("sessions");
+    const service = core.get("sessionRuntimeService");
     // 桩只服务本次 resumeCopies：manager 已改为 CoreContainer 动态取件，桩留在登记表
     // 会泄漏进同文件后续用例（create 拿不到 agentId）。install 清条目与行缓存，把
     // state / agentRegistry 换回真件；收尾在调用完成之后，不影响注入连接的时序。
@@ -837,7 +837,7 @@ describe("session soft delete / async copy", () => {
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         await ctx.sessionKkv.set(session.id, "test", "k", "v");
-        await freshCore(ctx.conn).get("sessionRunState").upsert(runState(session.id, project.id, "settled"));
+        await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "settled"));
         await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?)", [sessionWorkplaceRoot(project.id, session.id)]);
         await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?)", [`${sessionWorkplaceRoot(project.id, session.id)}/a.md`]);
         return { project, session };
@@ -881,7 +881,7 @@ describe("session soft delete / async copy", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(session.id, project.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("keep")));
-        const runStates = freshCore(ctx.conn).get("sessionRunState");
+        const runStates = freshCore(ctx.conn).get("sessionRunStateService");
         await runStates.upsert(runState(session.id, project.id, "running"));
 
         const busy = unwrapErr(await ctx.sessions.delete([session.id]));
@@ -913,7 +913,7 @@ describe("session soft delete / async copy", () => {
         const a = unwrap(await ctx.sessions.create(project.id, {title: "A"}));
         const b = unwrap(await ctx.sessions.create(project.id, {title: "B"}));
         const c = unwrap(await ctx.sessions.create(project.id, {title: "C"}));
-        await freshCore(ctx.conn).get("sessionRunState").upsert(runState(b.id, project.id, "running"));
+        await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(b.id, project.id, "running"));
 
         assert.equal(unwrapErr(await ctx.sessions.delete([a.id, b.id, c.id])).key, "SESSION_BUSY");
         for (const session of [a, b, c]) {
@@ -1108,7 +1108,7 @@ describe("session soft delete / async copy", () => {
         // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
         core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
         core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
-        const service = core.get("sessions");
+        const service = core.get("sessionRuntimeService");
         assert.equal((await service.resumeCopies()).ok, false, "批 2 失败整体返回 err");
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, "failed", "占位标 failed");
 

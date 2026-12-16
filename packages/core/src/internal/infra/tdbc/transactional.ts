@@ -65,7 +65,7 @@ class TxScopeImpl {
     }
 
     private byName(name: RowName): RowValue {
-        if (name === "repos") return this.inTxRepos;
+        if (name === "repositoryManager") return this.inTxRepos;
         let row = this.scopedRows.get(name);
         if (row === undefined) {
             row = CoreContainer.openScoped(name, this.container, this.txConn) ?? CoreContainer.get(name);

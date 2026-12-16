@@ -14,7 +14,7 @@ import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlit
 
 /** KKV 存储访问（事务外取仓储统一经内部行 repos）。 */
 export class KkvManager {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     listKeys(module: string): Promise<string[]> {
         return this.repos.get(SqliteKkvRepository).listKeys(module);

@@ -99,9 +99,9 @@ export interface MobileNovelMasterRuntime {
    * 原模块级单例语义一致）。界面层禁引 @novel-master/core/registry、不从核心包出口
    * 引值——消费通道是手机端登记表：install 后 Container.get(同名) 直达本字段。
    */
-    readonly chatParts: CoreRows['chatParts'];
-    readonly vfsParts: CoreRows['vfsParts'];
-    readonly workplaceOps: CoreRows['workplaceOps'];
+    readonly chatParts: CoreRows['chatPartsService'];
+    readonly vfsParts: CoreRows['vfsService'];
+    readonly workplaceOps: CoreRows['workplaceOpsService'];
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、
    * per-session 单元注册表与投影订阅）。Step 6 起替换旧 agentRunManager

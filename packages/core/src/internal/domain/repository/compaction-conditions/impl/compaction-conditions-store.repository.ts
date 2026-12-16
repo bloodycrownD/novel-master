@@ -33,7 +33,7 @@ function invalidSchemaError(error: AppError): AppError {
 }
 
 export class DefaultCompactionConditionsStore implements CompactionConditionsStore {
-    private get kkv() { return CoreContainer.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkvService"); }
 
     async getConditions(): Promise<Result<CompactionConditions | null, AppError>> {
         const raw = await this.kkv.get(MODULE, KEY_POLICY);

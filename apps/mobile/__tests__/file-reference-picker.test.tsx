@@ -130,7 +130,7 @@ describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     });
 
     it('目录多选 + 文件多选同确认产出 @path token', () => {
-        const tokens = CoreServices.get('chatParts').tokensFromPickerSelection(
+        const tokens = CoreServices.get('chatPartsService').tokensFromPickerSelection(
             [`${ROOT}/notes`, ROOT],
             [`${ROOT}/a.md`, `${ROOT}/notes/b.md`],
         );

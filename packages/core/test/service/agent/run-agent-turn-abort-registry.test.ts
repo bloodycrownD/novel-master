@@ -279,7 +279,7 @@ function captureRegisteredScopes(): { readonly last: () => AbortScope | undefine
 
 /**
  * AgentRegistryManager.prototype.list 卡门（§4.2 registry 实例收进服务内部后，
- * 旧「包一层 runtime.agentRegistry」改为挂类原型；先例：本文件 T-BACKFILL-ABORT
+ * 旧「包一层 runtime.agentRegistryManager」改为挂类原型；先例：本文件 T-BACKFILL-ABORT
  * 的 checkpoint 原型观测面）。`shouldGate` 为真时进入等门，放行后转调真方法。
  * 用后必须 restore（原型面是进程级共享）。
  */
@@ -339,7 +339,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
  * getCurrentModelId 回退 savedModelId，必须 agent def 或 session config 带 model）。
  */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = freshCore(ctx.conn).get("agentRegistry");
+    const registry = freshCore(ctx.conn).get("agentRegistryManager");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -349,7 +349,7 @@ async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTest
 
 /** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = freshCore(ctx.conn).get("agentRegistry");
+    const registry = freshCore(ctx.conn).get("agentRegistryManager");
     await registry.upsert("child-worker", childAgentDef);
 }
 
@@ -399,19 +399,19 @@ function recordingEventBus(): RunEvents {
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnDeps) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["state"]);
-    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
-    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
+    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
+    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
-    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
     core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
-    return core.get("agentTurn");
+    return core.get("agentTurnService");
 }
 
 describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () => {
@@ -445,7 +445,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         // 包一层 sessions.createSubSession 捕获 childSessionId（保留其他方法不变）。
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessions = new Proxy(sessionsManager, {
+        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -519,7 +519,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessions = new Proxy(sessionsManager, {
+        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -665,7 +665,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         // workplace 开启的默认 agent（ensureDefaultAgentModel 的定义不带 workplace
         // 块，assemble 会短路——这里就地 upsert 一份带块的）。
-        const registry = freshCore(ctx.conn).get("agentRegistry");
+        const registry = freshCore(ctx.conn).get("agentRegistryManager");
         await registry.upsert("test-default-agent", {
             name: "测试默认 Agent",
             prompts: { persist: [], dynamic: [], workplace: "【工作区】" },
@@ -860,7 +860,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             onEnter: () => {},
             gate: new Promise<void>(() => {}),
         });
-        runtime.skills = skills.factory;
+        runtime.skillsService = skills.factory;
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
@@ -937,7 +937,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             skillsEntered = resolve;
         });
         const skills = gatedSkills({ onEnter: skillsEntered, gate: skillsGate });
-        runtime.skills = skills.factory;
+        runtime.skillsService = skills.factory;
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
@@ -1443,7 +1443,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
 
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessions = new Proxy(sessionsManager, {
+        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -1557,12 +1557,12 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         runtime.streamRegistry = streams.registry;
 
         // 子会话刚创建、runChildAgent 尚未进入时，停**父**会话。
-        // 顺序硬要求（对齐 T-CHILD-CP2）：proxy 必须先替换 runtime.sessions 再调
-        // turnService——turnService 把 runtime.sessions register 进登记表后，服务经
+        // 顺序硬要求（对齐 T-CHILD-CP2）：proxy 必须先替换 runtime.sessionRuntimeService 再调
+        // turnService——turnService 把 runtime.sessionRuntimeService register 进登记表后，服务经
         // CoreContainer 取到的是 register 时刻的对象，事后替换 runtime 字段不再生效。
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessions = new Proxy(sessionsManager, {
+        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。

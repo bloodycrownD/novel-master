@@ -62,7 +62,7 @@ async function seedTwoFiles() {
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
     await realVfs.write(`${root}/a.md`, "正文甲".repeat(50));
     await realVfs.write(`${root}/b.md`, "正文乙".repeat(50));
-    const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+    const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
     await wt.setFileRule({ path: `${root}/a.md`, inclusionMode: "show" });
     await wt.setFileRule({ path: `${root}/b.md`, inclusionMode: "show" });
     // 预热快照 + file_cache：让后续 assemble 走「缓存命中」路径（中止用例要

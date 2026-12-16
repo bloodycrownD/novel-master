@@ -20,7 +20,7 @@ export const WorkplaceMaterializeEngine = {
     async materializeBlockFromView(view: WorkplaceRuleView, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
         // 对象装配拍板②：读取用仓储经事务入口 repos 行取件（无状态 helper 对象，取值收在
         // 方法体内；调用点在事务外——物化读的是提交后的当前 VFS 正文）。
-        const vfs = CoreContainer.get("repos").get(SqliteVfsEntryRepository);
+        const vfs = CoreContainer.get("repositoryManager").get(SqliteVfsEntryRepository);
         const blocks: string[] = [];
         for (const row of view.rows) {
             if (row.kind !== "file") {

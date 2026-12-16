@@ -51,8 +51,8 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // 缺失会连累依赖 bootstrap 种入的用例（T-AS2 删除内置名）。
     const core = freshCore(conn);
     await NovelMasterBootstrap.init(conn);
-    const state = core.get("state");
-    const agentRegistry = core.get("agentRegistry");
+    const state = core.get("persistentStateService");
+    const agentRegistry = core.get("agentRegistryManager");
     // 种子化一个默认 agent + workspace 指针，让多数调用 ctx.sessions.create() 的测试
     // 无需手动设置 workspace agent 也能跑。decode 已 Result 化（safeParse 边界），
     // 夹具是测试边界：unwrap 解包，Err 即 throw（result-unwrap 语义）。
@@ -84,18 +84,18 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // SessionRuntimeService / MessageRuntimeService 端口切片）——run-compaction /
     // SessionSubsession 等用例要打切片上的独有方法（createSubSession、
     // listMessageHeadersBySession）。
-    const projects = core.get("projects");
-    const sessions = core.get("sessions");
-    const messages = core.get("messages");
+    const projects = core.get("projectService");
+    const sessions = core.get("sessionRuntimeService");
+    const messages = core.get("messageRuntimeService");
     return {
         conn,
         state,
         agentRegistry,
-        preferences: core.get("preferences"),
+        preferences: core.get("persistentPreferences"),
         projects,
         sessions,
         messages,
-        sessionFs: core.get("sessionFs"),
+        sessionFs: core.get("sessionFsService"),
         messageCheckpoint: core.get("messageCheckpoint"),
         // 内部行（CoreContainerRows）不在 CoreServices 对外取件口的键集里，经夹具内部入口取（与生产 CoreContainer 同一实例同一通道）。
         sessionKkv: getInternalRow("sessionKkv"),

@@ -31,6 +31,6 @@ export const SessionPromptInputService = {
    */
     // nm-style: keep-public — desktop 侧 R7 适配面（scope 形状映射 + core 产物类型不出厂的边界别名），T-CA5 测试块 9 处直引锁定本面（session-prompt-input.service.test.ts）；删成员 = 删测试主语。
     buildAdapter(scope: SessionPromptScope): Promise<Result<SessionPromptInputBundle | null, AppError>> {
-        return CoreServices.get("prompt").buildSessionPromptInput({ projectId: scope.projectId, sessionId: scope.sessionId });
+        return CoreServices.get("promptService").buildSessionPromptInput({ projectId: scope.projectId, sessionId: scope.sessionId });
     },
 } as const;

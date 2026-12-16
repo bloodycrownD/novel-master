@@ -59,10 +59,10 @@ export interface ResolvedPreviewThinkingContext {
 /** 预览思考上下文解析集合（原 PreviewThinkingContext 静态对象补成类，登记内部行 previewThinkingContext）。 */
 export class PreviewThinkingContext {
     /** 偏好读口（内部行 preferences）：「思考内容进入上下文」开关经它现取。 */
-    private get preferences() { return CoreContainer.get("preferences"); }
+    private get preferences() { return CoreContainer.get("persistentPreferences"); }
 
     /** 事务外仓储取件口（内部行 repos）：savedModel 档位读数经它按当代连接现取。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。 */
     async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
@@ -90,7 +90,7 @@ export class PromptPreviewManager {
     private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
 
     /** 技能读口（effectiveSkills 生效清单预算用；skills 行，返回类型经 CoreSet 行类型推断——api/service 的端口类型不经 manager 域直接 import，方向守卫 R4）。 */
-    private get skills() { return CoreContainer.get("skills"); }
+    private get skills() { return CoreContainer.get("skillsService"); }
 
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
@@ -128,7 +128,7 @@ export class PromptPreviewManager {
                 }));
         }
         // ④ 会话智能体配置（思考档位会话覆盖读数）。
-        const sessionConfig = await CoreContainer.get("sessions").getSessionAgentConfig(scope.sessionId);
+        const sessionConfig = await CoreContainer.get("sessionRuntimeService").getSessionAgentConfig(scope.sessionId);
         if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
         const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve({

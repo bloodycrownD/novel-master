@@ -28,7 +28,7 @@ import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-uni
 export class UserVfsTurnManager extends BaseManager {
     protected readonly row = "userVfsTurnManager";
 
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** 会话级 KKV（resetSessionCache 清场用）。 */
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
@@ -37,7 +37,7 @@ export class UserVfsTurnManager extends BaseManager {
     private get workplaceManager(): Pick<WorkplacePort, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreContainer.get("workplaceManager"); }
 
     /** §一表 31 旗标快照的偏好读口（编排只消费 getUserVfsUnifiedToolTurn）。 */
-    private get preferences() { return CoreContainer.get("preferences"); }
+    private get preferences() { return CoreContainer.get("persistentPreferences"); }
 
     private get userVfsTurnOps() { return CoreContainer.get("userVfsTurnOps"); }
 

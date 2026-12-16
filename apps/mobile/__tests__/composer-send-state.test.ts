@@ -36,7 +36,7 @@ beforeEach(() => {
     resetFakeServices();
     // 对象装配改道（原核心包出口单例 ChatParts 随「两端不引核心包实例」退役）：槽给
     // 核心登记表 chatParts 常驻行实例（成员逐字同参）。
-    fakeServices('chat', CoreServices.get('chatParts'));
+    fakeServices('chat', CoreServices.get('chatPartsService'));
 });
 
 /** 与生产 ChatTabProvider 同参形态：isPlainUserText 经 chat 服务行直传（T-U1 注入面）。 */

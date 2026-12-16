@@ -55,7 +55,7 @@ function fakeStores(): { secretStore: SecretStore } {
     // package-exports-t0 / rename-mcp-server 同款环境性失败）。
     bindCoreContainer({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
-            if (name === "kkv") return kkv as CoreSet["kkv"];
+            if (name === "kkv") return kkv as CoreSet["kkvService"];
             if (name === "toolRegistry") return getInternalRow("toolRegistry");
             throw new Error(`search-tool.test 只装 kkv / toolRegistry 行，误取：${String(name)}`);
         },

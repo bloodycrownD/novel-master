@@ -6,7 +6,7 @@
  * `@/internal/domain/manager/maintenance` 桶。备份两件已归位（§4-05）：
  * DatabaseBackupExport / ProviderTableSnapshotIo → maintenance 登记表行（原
  * 出口单例 MaintenanceService 随「不许模块级导出实例」退役，apps 经
- * `@novel-master/core/registry` 的 `CoreServices.get("maintenance")` 调服务
+ * `@novel-master/core/registry` 的 `CoreServices.get("maintenanceService")` 调服务
  * 方法）；R10 起导入替换/回滚事务下沉 `importBackupToPath`，R11 起
  * 长任务入口内建 AGENT_BUSY 守卫与 `cancelBackup`/`cancelDbMaintenance` 取消成员。
  *

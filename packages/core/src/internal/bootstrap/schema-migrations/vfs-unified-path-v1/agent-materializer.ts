@@ -46,7 +46,7 @@ export const AgentMaterializer = {
         // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
         const txContainer: Pickup = {
             get: ((name: keyof CoreSet) => {
-                if (name !== "repos") {
+                if (name !== "repositoryManager") {
                     const scoped = CoreContainer.openScoped(name, txContainer, tx);
                     return scoped ?? CoreContainer.get(name);
                 }

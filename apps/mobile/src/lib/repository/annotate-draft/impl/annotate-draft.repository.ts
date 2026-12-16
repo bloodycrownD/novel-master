@@ -12,8 +12,8 @@ import type {AnnotateDraftRepositoryPort} from '../port/annotate-draft.port';
 /** annotateDraftRepository 行的仓储类：依赖经取值属性现取（核心常驻行 annotateDraft）。 */
 export class AnnotateDraftRepository implements AnnotateDraftRepository {
     /** core 批注草稿服务（核心常驻行 annotateDraft）。 */
-    private get AnnotateDraftCoreService(): CoreRows['annotateDraft'] {
-        return CoreServices.get('annotateDraft');
+    private get AnnotateDraftCoreService(): CoreRows['annotateDraftService'] {
+        return CoreServices.get('annotateDraftService');
     }
 
     /** 订阅草稿变化（sessionId 维度）；返回取消订阅函数。 */

@@ -46,7 +46,7 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
 
     readonly id = "version-cleanup" as const;
 
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     async run({ batchBudget, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
         // 保留上限现读（原装配点注入的「读偏好 + parse」口径逐字内联，novel-master-bootstrap
@@ -84,7 +84,7 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
             const out = await this.transactional(async (self) => {
-                await self.container.get("repos").get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
+                await self.container.get("repositoryManager").get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
                 return Result.ok(undefined);
             });
             // nm-throw: keep — 本任务契约走异常通道（runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。

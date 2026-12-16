@@ -18,7 +18,7 @@ import { SqliteSavedModelRepository } from "../../repository/provider/impl/sqlit
  * 单例语义一致。
  */
 export class SavedModelUuid {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
 
     /**

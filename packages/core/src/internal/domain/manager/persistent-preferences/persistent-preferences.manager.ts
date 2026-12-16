@@ -43,7 +43,7 @@ const DESKTOP_UI_DEFAULTS: Record<string, string> = {
 
 export class PersistentPreferencesManager {
     /** 依赖构造参数改取值属性（对象装配拍板②）：kkv 行间取。 */
-    private get kkv() { return CoreContainer.get("kkv"); }
+    private get kkv() { return CoreContainer.get("kkvService"); }
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.getBooleanPref("llmStream");

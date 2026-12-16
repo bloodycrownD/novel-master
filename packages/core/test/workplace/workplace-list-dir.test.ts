@@ -23,7 +23,7 @@ describe("WorkplacePort.listDir", () => {
         unwrap(await svfs.mkdir(`${root}/empty`));
         await svfs.write(`${root}/c.md`, "C");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const rows = unwrap(await wt.buildListRows());
         const expected = rows.filter((r) => unwrap(Path.dirname(r.path)) === root).map((r) => r.path);
         const entries = unwrap(await wt.listDir(root));
@@ -50,7 +50,7 @@ describe("WorkplacePort.listDir", () => {
         await svfs.write(`${root}/root.md`, "R");
         unwrap(await svfs.mkdir(`${root}/ruled`));
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         await wt.setDirRule({ dirPath: `${root}/ruled`, ruleEnabled: true, headCount: 3, tailCount: 7 });
 
         const entries = unwrap(await wt.listDir(root));
@@ -74,7 +74,7 @@ describe("WorkplacePort.listDir", () => {
         // 有 live 文件但即将删掉目录行的隐含目录
         await svfs.write(`${root}/隐含/a.md`, "a");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         // 幽灵目录规则：只有规则行，VFS 无目录行也无文件
         await wt.setDirRule({ dirPath: `${root}/幽灵`, ruleEnabled: true });
         // 幽灵文件规则：只有规则行，文件不存在
@@ -114,7 +114,7 @@ describe("WorkplacePort.listDir", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await svfs.write(`${root}/a.md`, "A");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const first = unwrap(await wt.listDir(root));
         const before = first.find((e) => e.kind === "file" && e.path === `${root}/a.md`);
         assert.ok(before);
@@ -142,7 +142,7 @@ describe("WorkplacePort.listDir", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await svfs.write(`${root}/plain.md`, "P");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
 
         const missing = unwrapErr(await wt.listDir(`${root}/不存在`));
         assert.equal(missing.key, "VFS_NOT_FOUND");
@@ -163,7 +163,7 @@ describe("WorkplacePort.listDir", () => {
         await svfs.write(`${root}/a.md`, "A");
         await svfs.write(`${root}/b/x.md`, "X");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const rootEntries = unwrap(await wt.listDir(root));
         const fileA = rootEntries.find((e) => e.kind === "file" && e.path === `${root}/a.md`);
         assert.ok(fileA);
@@ -184,7 +184,7 @@ describe("WorkplacePort.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const ancestor = unwrapErr(await wt.listDir("/projects"));
         assert.equal(ancestor.key, "VFS_INVALID_PATH");
         const sibling = unwrapErr(await wt.listDir(`/projects/${project.id}/meta`));
@@ -198,7 +198,7 @@ describe("WorkplacePort.listDir", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${VfsRoots.sessionWorkplace(project.id, session.id)}/a.md`, "A");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), "/");
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), "/");
         const entries = unwrap(await wt.listDir("/"));
         assert.ok(
             entries.every((e) => e.path !== "/"),
@@ -216,7 +216,7 @@ describe("WorkplacePort.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         assert.equal(unwrap(wt.relativePath(`${root}/b/x.md`)), "b/x.md");
         assert.equal(unwrap(wt.relativePath(root)), "", "rootPath 自身返回空串");
         const outside = unwrapErr(wt.relativePath(`/projects/${project.id}/meta`));

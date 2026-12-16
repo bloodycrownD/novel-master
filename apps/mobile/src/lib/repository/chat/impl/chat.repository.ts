@@ -21,23 +21,23 @@ type CoreMessageDescriptor = ReturnType<ChatPartsService['notFoundMessage']>;
 /** 核心 chat 发送链/零件服务的手机端端口适配器：依赖经取值属性现取，方法只收业务参数。 */
 export class ChatRepository implements ChatRepository {
     /** 发送链扫描与门闩（核心常驻行 chatAttachmentScan）。 */
-    private get ChatAttachmentScanCoreService(): CoreRows['chatAttachmentScan'] {
-        return CoreServices.get('chatAttachmentScan');
+    private get ChatAttachmentScanCoreService(): CoreRows['chatAttachmentScanService'] {
+        return CoreServices.get('chatAttachmentScanService');
     }
 
     /** chat 零件（核心常驻行 chatParts）：composer 检测 / 消息值判定 / 回滚 descriptor / 链接与技能卡。 */
-    private get ChatPartsCoreService(): CoreRows['chatParts'] {
-        return CoreServices.get('chatParts');
+    private get ChatPartsCoreService(): CoreRows['chatPartsService'] {
+        return CoreServices.get('chatPartsService');
     }
 
     /** chat 展示零件（核心常驻行 chatPresentation）：tool_result 成败判定。 */
-    private get ChatPresentationCoreService(): CoreRows['chatPresentation'] {
-        return CoreServices.get('chatPresentation');
+    private get ChatPresentationCoreService(): CoreRows['chatPresentationService'] {
+        return CoreServices.get('chatPresentationService');
     }
 
     /** agent 注册编排（核心行 agentRegistry）：R16 会话 agent meta 解析。 */
-    private get AgentRegistryCoreService(): CoreRows['agentRegistry'] {
-        return CoreServices.get('agentRegistry');
+    private get AgentRegistryCoreService(): CoreRows['agentRegistryManager'] {
+        return CoreServices.get('agentRegistryManager');
     }
 
     scanAttachments(text: string): MessageAttachment[] {

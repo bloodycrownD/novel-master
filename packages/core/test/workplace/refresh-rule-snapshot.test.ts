@@ -29,7 +29,7 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const notePath = `${root}/note.md`;
         await vfs.write(notePath, "hello");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         await wt.setFileRule({ path: notePath, inclusionMode: "show" });
 
         // 预填 file_cache，确认 refresh 会清空

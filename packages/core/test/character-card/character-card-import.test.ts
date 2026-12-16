@@ -213,7 +213,7 @@ describe("CharacterCardImportService", () => {
         unwrap(await vfs.mkdir(`${wp}/角色`));
         unwrap(await vfs.write(`${wp}/角色/旧.md`, "old"));
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), wp);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), wp);
         unwrap(await wt.setDirRule({
             dirPath: `${wp}/角色`,
             sortField: "name",
@@ -267,7 +267,7 @@ describe("CharacterCardImportService", () => {
         });
 
         // 前缀下全部目录（含目标自身与任意深度嵌套）都有默认启用规则行
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), wp);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), wp);
         for (const dir of [
             `${wp}/角色`,
             `${wp}/角色/开场`,

@@ -95,8 +95,8 @@ function registerRunnerDeps(options: {
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    if (options.compactionConditions != null) core.register("compactionConditions", options.compactionConditions as unknown as CoreSet["compactionConditions"]);
-    if (options.messages != null) core.register("messages", options.messages as unknown as CoreSet["messages"]);
+    if (options.compactionConditions != null) core.register("compactionConditions", options.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
+    if (options.messages != null) core.register("messages", options.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("sessionKkv", sessionKkv);
     // 原 runnerDeps 不传 compactionConditions 时评估器为 undefined（无评估）；传了才走对话轨压缩链。
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据

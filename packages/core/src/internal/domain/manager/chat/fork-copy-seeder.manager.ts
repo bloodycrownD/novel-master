@@ -69,7 +69,7 @@ export class ForkCopySeeder extends BaseManager {
      */
     async prepareTarget(input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
         return this.transactional(async (self) => {
-            const repositories = self.container.get("repos");
+            const repositories = self.container.get("repositoryManager");
             const entries = repositories.get(SqliteVfsEntryRepository);
             const contentStore = repositories.get(SqliteVfsContentStore);
             const workplace = repositories.get(SqliteWorkplaceRepository);
@@ -128,7 +128,7 @@ export class ForkCopySeeder extends BaseManager {
      */
     async seedMessages(input: SeedMessagesInput): Promise<Outcome<void>> {
         return this.transactionalOutcome(async (self) => {
-            const repositories = self.container.get("repos");
+            const repositories = self.container.get("repositoryManager");
             const checkpoints = repositories.get(SqliteMessageCheckpointRepository);
             const messages = repositories.get(SqliteMessageRepository);
 

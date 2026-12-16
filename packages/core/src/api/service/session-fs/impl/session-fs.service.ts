@@ -23,7 +23,7 @@ import type { SessionFsService } from "../port/session-fs.port.js";
  */
 export class DefaultSessionFsService implements SessionFsService {
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿，2026-12-12）。
-    private get messageRollback(): Pick<MessageRollbackService, "rollbackToMessage"> { return CoreContainer.get("messageRollback"); }
+    private get messageRollback(): Pick<MessageRollbackService, "rollbackToMessage"> { return CoreContainer.get("messageRollbackService"); }
 
     /** nm-style: keep-public — SessionFsService 端口方法；DefaultMessageRollbackService 是唯一实现，这里只做分层门面。 */
     async rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {

@@ -114,7 +114,7 @@ export class CompactionOps {
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
     /** 压缩消费的消息读删窄切片：messages 行的运行时段读口（MessageRuntimeService 结构满足本切片）。 */
-    private get messages(): RunCompactionMessages { return CoreContainer.get("messages"); }
+    private get messages(): RunCompactionMessages { return CoreContainer.get("messageRuntimeService"); }
 
     /**
    * 执行一次压缩：hide-message → 失效 prompt token cache →（仅 `trigger:"manual"`）

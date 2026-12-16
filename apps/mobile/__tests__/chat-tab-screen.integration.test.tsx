@@ -433,7 +433,7 @@ fakeServices('chatRepository', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
 // annotateDraft 槽：真链路实例（壳 class 零参构造，annotateDraftRepository 槽给核心常驻行，
 // 状态真源 annotateDraft 行不变）。
-fakeServices('annotateDraftRepository', CoreServices.get('annotateDraft'));
+fakeServices('annotateDraftRepository', CoreServices.get('annotateDraftService'));
 fakeServices('annotateDraft', new AnnotateDraftService());
 // chatMessages 槽：streamUnits 延迟解引用 harness manager（beforeEach 每用例重建），
 // Provider 挂载期的连接口与压缩/分叉三口给薄假件（本套件不驱动这些路径）。

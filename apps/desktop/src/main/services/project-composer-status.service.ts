@@ -16,6 +16,6 @@ export const ProjectComposerStatusService = {
    * 让调用方取 core store（本轮不动调用点命名，保持「投影口径单一入口」的可读性）。
    */
     async forSession(sessionId: string): Promise<MessageAttachment[]> {
-        return CoreServices.get("annotateDraft").chips(sessionId);
+        return CoreServices.get("annotateDraftService").chips(sessionId);
     },
 } as const;

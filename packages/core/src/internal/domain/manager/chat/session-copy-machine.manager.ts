@@ -65,13 +65,13 @@ export class SessionCopyOps extends BaseManager {
         if (sourceId == null) {
             return false;
         }
-        const sessions = this.container.get("repos").get(SessionRepository);
+        const sessions = this.container.get("repositoryManager").get(SessionRepository);
         return await sessions.findById(sourceId) != null && !(await sessions.isDeleted(sourceId));
     }
 
     /** 复查谓词：占位就绪 = 行存在且仍在 copying（未被标记删除/硬删）。 */
     private async placeholderCopyingVia(placeholder: Session): Promise<boolean> {
-        const sessions = this.container.get("repos").get(SessionRepository);
+        const sessions = this.container.get("repositoryManager").get(SessionRepository);
         const found = await sessions.findById(placeholder.id);
         return found != null && found.copyStatus === "copying" && found.deletedAtMs == null;
     }
@@ -92,7 +92,7 @@ export class SessionCopyOps extends BaseManager {
     // nm-style: keep-local — 单飞槽不变量：resume 必须先起任务把在途 Promise 存进槽、槽清空时机挂在任务收尾，async 体与槽读写不能并成一处。
     private async runResume(): Promise<Result<void, AppError>> {
         let firstError: AppError | undefined;
-        const repos = this.container.get("repos");
+        const repos = this.container.get("repositoryManager");
         const sessions = repos.get(SessionRepository);
         const tasks = await sessions.listByCopyStatus("copying");
         for (const placeholder of tasks) {
@@ -113,7 +113,7 @@ export class SessionCopyOps extends BaseManager {
                 }
                 if (await sessions.findById(placeholder.id) != null) {
                     const marked = await this.transactional(async (self) => {
-                        await self.container.get("repos").get(SessionRepository).markDeleted([placeholder.id], Date.now());
+                        await self.container.get("repositoryManager").get(SessionRepository).markDeleted([placeholder.id], Date.now());
                         return Result.ok(undefined);
                     });
                     if (!marked.ok) {
@@ -197,7 +197,7 @@ export class SessionCopyOps extends BaseManager {
 
                 // 步骤 5：复制完成，占位转普通会话。
                 const finished = await this.transactional(async (self) => {
-                    await self.container.get("repos").get(SessionRepository).update(placeholder.id, { copyStatus: null });
+                    await self.container.get("repositoryManager").get(SessionRepository).update(placeholder.id, { copyStatus: null });
                     return Result.ok(undefined);
                 });
                 if (!finished.ok) {
@@ -214,7 +214,7 @@ export class SessionCopyOps extends BaseManager {
                 log.warn("会话异步复制失败（占位标记为 failed，不自动重试）", { sessionId: placeholder.id, error });
                 try {
                     const marked = await this.transactional(async (self) => {
-                        await self.container.get("repos").get(SessionRepository).update(placeholder.id, { copyStatus: "failed" });
+                        await self.container.get("repositoryManager").get(SessionRepository).update(placeholder.id, { copyStatus: "failed" });
                         return Result.ok(undefined);
                     });
                     if (!marked.ok) {

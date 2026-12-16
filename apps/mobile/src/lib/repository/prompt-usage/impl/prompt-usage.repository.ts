@@ -13,8 +13,8 @@ import type {PromptUsageRepositoryPort} from '../port/prompt-usage.port';
 /** promptUsageRepository 行的仓储类：依赖经取值属性现取（核心行 promptUsage）。 */
 export class PromptUsageRepository implements PromptUsageRepository {
     /** core token 用量读口服务（核心行 promptUsage）。 */
-    private get PromptUsageCoreService(): CoreRows['promptUsage'] {
-        return CoreServices.get('promptUsage');
+    private get PromptUsageCoreService(): CoreRows['promptUsageService'] {
+        return CoreServices.get('promptUsageService');
     }
 
     /** 用量读口（Outcome 通道与 shouldBail 弃权点不动）。（契约类型不进公开出口，签名经索引透传。） */

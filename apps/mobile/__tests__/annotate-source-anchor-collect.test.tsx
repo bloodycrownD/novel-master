@@ -8,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import React from 'react';
 import { CoreServices } from '@novel-master/core/registry';
 // 出口单例已随「不许模块级导出实例」退役：经核心常驻行 annotateDraft 现取（构造不读条目）。
-const annotateDraftService = CoreServices.get('annotateDraft');
+const annotateDraftService = CoreServices.get('annotateDraftService');
 import {AnnotateCollect} from '../src/web/rich-document/webview/runtime/annotate-collect';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';

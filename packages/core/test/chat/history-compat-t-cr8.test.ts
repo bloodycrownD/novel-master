@@ -86,7 +86,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
         // 统一路径模型：workplace 服务绑定工作区根绝对路径，规则行与 file_cache 键同坐标系
         const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${rootPath}/rule.md`, "body");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), rootPath);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), rootPath);
         await wt.setFileRule({ path: `${rootPath}/rule.md`, inclusionMode: "show" });
         await sk.set(
             session.id,

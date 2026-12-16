@@ -34,10 +34,10 @@ export interface RollbackWithDraftParams {
 
 /** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** 回滚事务通道（messageRollback 行，rollbackToMessage 就地窄切片）。 */
-    private get rollback() { return CoreContainer.get("messageRollback"); }
+    private get rollback() { return CoreContainer.get("messageRollbackService"); }
 
     /** 批注草稿进程内 store（常驻内部行）。 */
     private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }

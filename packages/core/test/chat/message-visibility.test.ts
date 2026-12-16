@@ -46,7 +46,7 @@ function distSessions(conn: TdbcConnection): SessionService {
     // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
     core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
     core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
-    return core.get("sessions");
+    return core.get("sessionRuntimeService");
 }
 
 /**

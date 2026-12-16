@@ -71,13 +71,13 @@ interface AgentRegistryModelInfo {
  * 每次现取与原行体装配一致。
  */
 export class AgentRegistryManager {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）——原 repository() 每次现造收进内部行 fileAgentDefinitionRepository（拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；函数行（同 vfs 口径），每次调用现造与原语义一致。 */
     private get fileAgentDefinitionRepository() { return CoreContainer.get("fileAgentDefinitionRepository"); }
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
-    private get state(): PersistentState { return CoreContainer.get("state"); }
+    private get state(): PersistentState { return CoreContainer.get("persistentStateService"); }
 
     /** 内置工具名单（写入门禁 policy 校验的 registeredToolNames 入参；名单与顺序同注册表）。 */
     private builtinToolNames(): Set<string> { return new Set(BuiltinTools.names()); }

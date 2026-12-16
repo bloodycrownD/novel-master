@@ -83,9 +83,9 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
         const skspDb = {map: new Map<string, string>(), get: async (ref: string) => skspDb.map.get(ref) ?? null, set: async (ref: string, plain: string) => {skspDb.map.set(ref, plain);}, delete: async (ref: string) => {skspDb.map.delete(ref);}, has: async (ref: string) => skspDb.map.has(ref)};
         CoreServices.install({conn: mockRuntime.conn, eventBus: new SimpleEventBus(), requestFnFor: (timeoutMs: number): never => {throw new Error(`requestFnFor is not wired in this test (timeoutMs=${timeoutMs})`);}, skspDb});
         // 补登 sessionRunState 行（真装配要 DB 依赖）：app-entry 装配链经
-        // CoreServices.get('sessionRunState') 取件（原 createSessionRunStateService({conn})），
+        // CoreServices.get('sessionRunStateService') 取件（原 createSessionRunStateService({conn})），
         // register 只进条目不动行缓存，取件时拿到这里的替身。
-        CoreServices.register('sessionRunState', {});
+        CoreServices.register('sessionRunStateService', {});
         return {ok: true as const, value: mockRuntime};
     })},
 }));

@@ -53,7 +53,7 @@ export type MessageAppendOptions = {
 export class MessageManager extends BaseManager {
     protected readonly row = "messageManager";
 
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     private get sessionKkv() { return this.container.get("sessionKkv"); }
 
@@ -166,14 +166,14 @@ export class MessageManager extends BaseManager {
         // 连接互斥锁期间会死锁（tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
         const usageRecord = UsageRecord.buildFromMessage(message);
         const appended = await this.transactional(async (self) => {
-            const messageRows = self.container.get("repos").get(SqliteMessageRepository);
-            const sessions = self.container.get("repos").get(SessionRepository);
+            const messageRows = self.container.get("repositoryManager").get(SqliteMessageRepository);
+            const sessions = self.container.get("repositoryManager").get(SessionRepository);
             if (usageRecord == null) {
                 await messageRows.insert(message);
                 await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
             } else {
                 await messageRows.insert(message);
-                await self.container.get("repos").get(SqliteUsageRecordRepository).insert(usageRecord);
+                await self.container.get("repositoryManager").get(SqliteUsageRecordRepository).insert(usageRecord);
                 await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
             }
             return Result.ok(undefined);
@@ -222,7 +222,7 @@ export class MessageManager extends BaseManager {
         // 正文替换收进事务（行缺失即回滚、不留半写状态）。序列化与压缩编码都
         // 下沉到 repository（port 签名为 MessageContent 对象）。
         const updateTx = await this.transactional(async (self) => {
-            const messages = self.container.get("repos").get(SqliteMessageRepository);
+            const messages = self.container.get("repositoryManager").get(SqliteMessageRepository);
             const existing = await messages.findById(messageId);
             if (existing == null) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
@@ -241,7 +241,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(message.value);
     }
 
-    /** nm-style: keep-public — 门面转调方法（runtime.messages 跨端契约）；fork 状态机权威在 message-fork.manager。 */
+    /** nm-style: keep-public — 门面转调方法（runtime.messageRuntimeService 跨端契约）；fork 状态机权威在 message-fork.manager。 */
     fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>> {
         return this.container.get("messageForkOps").fork({ sessionId, upToMessageId, hooks });
     }
@@ -286,10 +286,10 @@ export class MessageManager extends BaseManager {
             // checkpoint。产出的 ids 就是要删的写集合，按「产出写集合的读必须留在
             // 事务内」处理。
             const cleared = await this.transactional(async (self) => {
-                const messageRows = self.container.get("repos").get(SqliteMessageRepository);
+                const messageRows = self.container.get("repositoryManager").get(SqliteMessageRepository);
                 const ids = await messageRows.listIdsBySession(sessionId);
                 if (ids.length > 0) {
-                    await self.container.get("repos").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
+                    await self.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
                 }
                 await messageRows.deleteBySession(sessionId);
                 return Result.ok(undefined);

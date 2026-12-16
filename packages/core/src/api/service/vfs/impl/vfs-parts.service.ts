@@ -9,7 +9,7 @@
  * 知道的值）——类内经取值属性取登记表 `vfsManager` 行的实例。
  *
  * 无状态服务（登记表 `vfsParts` 常驻行；行体 `() => new DefaultVfsPartsService()`，
- * 原出口单例 `VfsParts` 随「不许模块级导出实例」退役，消费方经 CoreServices.get("vfsParts")）。
+ * 原出口单例 `VfsParts` 随「不许模块级导出实例」退役，消费方经 CoreServices.get("vfsService")）。
  *
  * @module api/service/vfs/impl/vfs-parts.service
  */
@@ -31,7 +31,7 @@ export class DefaultVfsPartsService implements VfsPartsService {
         return UserVfsSaveBaseline.read(this.vfs, path);
     }
 
-    // nm-style: keep-public — R4 跨层唯一入口（原 VfsEntryOps.createFile 的 keep-public 理由随壳内联迁入）：双端文件管理器的共享原语，端口成员不可内联；desktop IPC 与 mobile 经 CoreServices.get("vfsParts") 字符串键消费，检测器按名计数不可见。
+    // nm-style: keep-public — R4 跨层唯一入口（原 VfsEntryOps.createFile 的 keep-public 理由随壳内联迁入）：双端文件管理器的共享原语，端口成员不可内联；desktop IPC 与 mobile 经 CoreServices.get("vfsService") 字符串键消费，检测器按名计数不可见。
     async createEntryFile(path: string, content?: string): Promise<void> {
         await this.vfs.write(path, content ?? "");
     }

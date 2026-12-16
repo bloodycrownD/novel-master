@@ -26,7 +26,7 @@ import {SmartSortRuleService} from '@/lib/service/smart-sort-rule/impl/smart-sor
 import {CoreServices} from '@novel-master/core/registry';
 
 // 树内实现已切登记表取件：Container.get 接 fake-services 槽；coreSmartSortParts 经核心行
-// （CoreServices.get('smartSortParts')），mock 断言面经核心条目 install 保住（条目先于行缓存）。
+// （CoreServices.get('smartSortPartsService')），mock 断言面经核心条目 install 保住（条目先于行缓存）。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));

@@ -23,7 +23,7 @@ jest.mock('@/lib/container', () => ({
 // （服务改类后零参构造，依赖经类内取值属性现取）；annotateDraftRepository 槽给核心
 // 常驻行实例（端口 = core AnnotateDraftService 全镜像，与测试数据准备共享同一份
 // 状态真源，红线 R7 单例语义不变，spec §10.1）。
-fakeServices('annotateDraftRepository', CoreServices.get('annotateDraft'));
+fakeServices('annotateDraftRepository', CoreServices.get('annotateDraftService'));
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
@@ -109,11 +109,11 @@ describe('T-RG2 无插锚预览主路径', () => {
   it('MD 预览 html 为干净渲染，不含 nm-annotate-anchor', async () => {
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    CoreServices.get('annotateDraft').resetForTests();
+    CoreServices.get('annotateDraftService').resetForTests();
     const sessionId = 's-rg2';
     const path = '/a.md';
     const content = 'hello world\n';
-    CoreServices.get('annotateDraft').add(sessionId, {
+    CoreServices.get('annotateDraftService').add(sessionId, {
       id: 'x',
       path,
       originalText: 'hello',
@@ -142,7 +142,7 @@ describe('T-RG2 无插锚预览主路径', () => {
     expect(String(last.html ?? '')).toContain('hello world');
     expect(String(last.html ?? '')).not.toContain('nm-annotate-anchor');
     expect(String(last.html ?? '')).not.toContain('data-annotate-id');
-    CoreServices.get('annotateDraft').resetForTests();
+    CoreServices.get('annotateDraftService').resetForTests();
   });
 });
 
@@ -173,7 +173,7 @@ describe('T-RG3 Mobile Recogito 初始化与草稿映射接线', () => {
   it('MD annotateEnabled 向 WebView 传 annotations（render 坐标）', async () => {
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    CoreServices.get('annotateDraft').resetForTests();
+    CoreServices.get('annotateDraftService').resetForTests();
     const sessionId = 's-rg3';
     const path = '/note.md';
     const content = `---
@@ -181,7 +181,7 @@ title: T
 ---
 hello world
 `;
-    CoreServices.get('annotateDraft').add(sessionId, {
+    CoreServices.get('annotateDraftService').add(sessionId, {
       id: 'a1',
       path,
       originalText: 'hello',
@@ -219,7 +219,7 @@ hello world
         renderEnd: 5,
       },
     ]);
-    CoreServices.get('annotateDraft').resetForTests();
+    CoreServices.get('annotateDraftService').resetForTests();
   });
 });
 
@@ -228,16 +228,16 @@ describe('T-RG4 plain 无批注', () => {
     mockReadEngine.mockReset();
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    CoreServices.get('annotateDraft').resetForTests();
+    CoreServices.get('annotateDraftService').resetForTests();
   });
 
   afterEach(() => {
-    CoreServices.get('annotateDraft').resetForTests();
+    CoreServices.get('annotateDraftService').resetForTests();
   });
 
   it('txt Tab 即使 annotateEnabled 也不挂 RichDocumentWebView / Recogito', async () => {
     const sessionId = 's-rg4';
-    CoreServices.get('annotateDraft').add(sessionId, {
+    CoreServices.get('annotateDraftService').add(sessionId, {
       id: 'a1',
       path: '/note.md',
       originalText: 'hello',

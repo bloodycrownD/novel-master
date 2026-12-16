@@ -17,7 +17,7 @@ import { SqliteSavedModelRepository } from "../../repository/provider/impl/sqlit
  * providerRepo，恒现造与原行为一致。无内存状态，与原单例语义一致。
  */
 export class LlmProtocol {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /**
    * 查 saved model → provider：内置经固定 UUID→protocol（或 builtin_key）；

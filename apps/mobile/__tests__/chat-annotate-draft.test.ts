@@ -7,8 +7,8 @@ import {CoreServices} from '@novel-master/core/registry';
 // 核心扫描服务 evaluateSendIntent（入参/结果类型定进 api/model/chat，同形状）。
 // 出口单例已随「不许模块级导出实例」退役：两服务改经核心行现取（均为常驻行——
 // annotateDraft 草稿态跨 install 换代保留；两行构造都不读条目）。
-const annotateDraftService = CoreServices.get('annotateDraft');
-const ChatAttachmentScanService = CoreServices.get('chatAttachmentScan');
+const annotateDraftService = CoreServices.get('annotateDraftService');
+const ChatAttachmentScanService = CoreServices.get('chatAttachmentScanService');
 
 afterEach(() => {
     annotateDraftService.resetForTests();

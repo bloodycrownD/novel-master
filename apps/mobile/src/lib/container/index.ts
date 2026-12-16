@@ -147,7 +147,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     skills: () => new SkillsService(),
     notifications: () => new AgentFinishedNotification(),
     // core AgentActivityService 常驻行直通（原 lib/manager 换名转发随对象装配退役；跨 install 换代保留计数）
-    agentActivity: () => CoreServices.get('agentActivity'),
+    agentActivity: () => CoreServices.get('agentActivityService'),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     dbBackup: () => new DefaultDbBackupService(),
     // 备份管理器行（同层依赖整改②）：busy 计数/分块落盘/选择器编排逻辑本体（dbBackup 服务行被 storage/cloud-sync 消费，降级为管理器，dbBackup 行改薄壳转调）
@@ -210,7 +210,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // （行间取 compactionConditions / mcp / skills 懒提供者等）；手机不装 agentTurnExtras
     // 条目，secretStore / streamRegistry 两个可选成员不注入（与原 lazySlice 懒载体口径一致），
     // 本行只转手取
-    agentTurn: get => CoreServices.get('agentTurn'),
+    agentTurn: get => CoreServices.get('agentTurnService'),
     // 智能体 run 管理器（同层依赖整改②）：run 本体与 onRunFailed 日志增强逻辑（sessionStreamUnitManager 行消费，agentRun 服务行改薄壳转调）
     agentRunManager: () => new AgentRunManager(),
     // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行，负责人

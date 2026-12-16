@@ -11,7 +11,7 @@ novelMasterTestFixture();
 describe("KkvModelSuggestionRepository", () => {
     it("fetch upserts to KKV and provider delete clears key", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = freshCore(ctx.conn).get("kkv");
+        const kkv = freshCore(ctx.conn).get("kkvService");
         const repo = new KkvModelSuggestionRepository(kkv);
 
         await repo.upsert({

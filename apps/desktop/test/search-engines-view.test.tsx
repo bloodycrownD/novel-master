@@ -29,7 +29,7 @@ import type { SettingsNavHandle, SettingsViewId } from "@/features/settings/sett
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：SearchParts 模块级单例出口已删（方案「行名」表），行名 searchParts（常驻行），经登记表取。
-const SearchParts = CoreServices.get("searchParts");
+const SearchParts = CoreServices.get("searchPartsService");
 
 register(new URL("./react-alias-hook.mjs", import.meta.url));
 register(new URL("./search-engines-ui-hook.mjs", import.meta.url));

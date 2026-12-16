@@ -36,7 +36,7 @@ export class TruncateTail extends BaseManager {
      */
     async truncate(params: TruncateTailParams): Promise<void> {
         const { sessionId, afterSeq } = params;
-        const repositories = this.container.get("repos");
+        const repositories = this.container.get("repositoryManager");
         const messageRepository = repositories.get(SqliteMessageRepository);
         const checkpointRepository = repositories.get(SqliteMessageCheckpointRepository);
         const sessionKkvRepository = repositories.get(SqliteSessionKkvRepository);

@@ -65,10 +65,10 @@ function makeDeps() {
     // kkv / secretStore 两行 + ObjectStorageRegistry 驱动登记后取核心 cloudSync 行；
     // 手机端壳经 cloudSyncRepository 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
     // 留作核心条目里的拒网存储（「不触网」口径不变）。
-    CoreServices.register('kkv', kkv as never);
-    CoreServices.register('secretStore', secretStore as never);
+    CoreServices.register('kkvService', kkv as never);
+    CoreServices.register('compositeSecretStore', secretStore as never);
     ObjectStorageRegistry.register({name: 's3', createStorage: () => rejectingStorage as never, probeStorage: async () => Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'))});
-    const coreService = CoreServices.get('cloudSync') as CloudSyncCoreService;
+    const coreService = CoreServices.get('cloudSyncService') as CloudSyncCoreService;
     // 平台 IO 走真实现（SK 经 secretStore 闭包解析）：pull 入口在触网前就被
     // 「SK 缺失 → CLOUD_SYNC_NOT_CONFIGURED」拦下。
     Container.register('cloudSyncRepository', coreService as never);

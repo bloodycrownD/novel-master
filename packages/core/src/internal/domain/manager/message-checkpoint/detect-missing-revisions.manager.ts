@@ -26,7 +26,7 @@ export type FindMissingRevisionParams = {
 /** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类，登记内部行 missingRevisions——对象装配拍板②）。 */
 export class MissingRevisions {
     /** 只读取件通道（plan 段按根连接取仓储，内部行 repos）。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /**
    * 扫描待 reconcile 路径，找出目标树中 revision 行不存在的路径。

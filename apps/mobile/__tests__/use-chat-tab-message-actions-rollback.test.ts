@@ -12,7 +12,7 @@ import {Result} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 
 // 核心出口单例随对象装配退役：annotateDraft 经常驻行现取（与生产装配同源，进程级单例语义一致）。
-const annotateDraftService = CoreServices.get('annotateDraft');
+const annotateDraftService = CoreServices.get('annotateDraftService');
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {fakeServices} from '../test-utils/fake-services';
 import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';

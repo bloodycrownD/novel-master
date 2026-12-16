@@ -87,7 +87,7 @@ async function runnerDeps(
     await savedModels.deleteById(RUN_MODEL_ID);
     const row = deps.savedModelRow === undefined ? stubRow : deps.savedModelRow;
     if (row != null) await savedModels.insert(row);
-    core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("modelRequests", deps.modelRequestService as unknown as CoreSet["modelRequestService"]);
     if (deps.eventBus != null) core.register("eventBus", deps.eventBus as unknown as CoreSet["eventBus"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据

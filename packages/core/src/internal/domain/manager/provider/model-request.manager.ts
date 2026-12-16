@@ -137,8 +137,8 @@ async function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> 
  * 与原 providerBundle 行的每代装配一致），secretStore / retryPolicy 行在用的时候才取。
  */
 export class DefaultModelRequestService {
-    private get repos() { return CoreContainer.get("repos"); }
-    private get retryPolicies() { return CoreContainer.get("retryPolicy"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get retryPolicies() { return CoreContainer.get("modelRetryPolicyService"); }
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> {
         const asserted = await CoreContainer.get("savedModelUuid").assert(savedModelId);

@@ -40,8 +40,8 @@ const mockHideRange = jest.fn();
 
 /** 核心编排的登记假件（与原端上编排同形状；sessionKkv 其余方法兜底空实现）。 */
 function stubCoreManager() {
-    CoreServices.register('compactionConditions', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)} as never);
-    CoreServices.register('messages', {
+    CoreServices.register('compactionConditionsService', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)} as never);
+    CoreServices.register('messageRuntimeService', {
         listMessageHeadersBySession: jest.fn(async () => []),
         listBySessionFromSeq: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         hideRange: mockHideRange,

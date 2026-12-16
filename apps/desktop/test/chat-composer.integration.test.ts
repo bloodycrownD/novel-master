@@ -6,7 +6,7 @@ import test from "node:test";
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：ChatAttachmentScanService 模块级单例出口已删（方案「行名」表），行名 chatAttachmentScan（常驻行），经登记表取。
-const ChatAttachmentScanService = CoreServices.get("chatAttachmentScan");
+const ChatAttachmentScanService = CoreServices.get("chatAttachmentScanService");
 import { isNoModelLabel } from "@/features/chat/composer-send-intent";
 import { coreT } from "@shared/logic/core-i18n";
 

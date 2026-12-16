@@ -41,7 +41,7 @@ export const MobileRuntimeFactory = {
    *
    * 返回 MobileRuntimeCore（不含 sessionStreamUnitManager）——该字段由
    * bootstrap/app-entry 装配（见 runtime.port 字段注释），构造时经核心包行表
-   * CoreServices.get('sessionRunState') 注入 run 状态持久层（自动 kick 重启水合）。
+   * CoreServices.get('sessionRunStateService') 注入 run 状态持久层（自动 kick 重启水合）。
    *
    * 存储与登记表不再交应用持有（service-rules §4.2，裁决②）：abort/agent abort
    * 登记表与泛化 stream registry 随编排下沉进核心、由核心行表内部构造；
@@ -84,11 +84,11 @@ export const MobileRuntimeFactory = {
         // 家族计数器注册（驱动系统 A.3：登记行 tokenizerFamilyRegistry 退役，mount
         // 目标改 TokenizerRegistry 驱动登记表常量；常量住模块级状态，runtime 重建
         // 时重复 mount 幂等——mount 是字段级覆盖）。
-        TokenizerRnRegister.register(TokenizerRegistry, {promptUsage: CoreServices.get('promptUsage')});
+        TokenizerRnRegister.register(TokenizerRegistry, {promptUsage: CoreServices.get('promptUsageService')});
 
         // MCP 接缝行（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
         // 在核心行表内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。
-        const mcpConfig = CoreServices.get('mcp');
+        const mcpConfig = CoreServices.get('mcpRuntime');
         await mcpConfig.configService.prime();
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
@@ -96,23 +96,23 @@ export const MobileRuntimeFactory = {
         // IO 的存储工厂与探针两口经 ObjectStorageRegistry 驱动登记表交给该行（登记在
         // install 后补——两函数本身不依赖 secretStore 实例，但造 IO 要本代 secretStore，
         // 只能在 install 之后）；pull/push 用的 SK 闭包组装口存 runtime 契约字段 cloudSyncSeams。
-        const secretStore = CoreServices.get('secretStore');
+        const secretStore = CoreServices.get('compositeSecretStore');
         const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
         ObjectStorageRegistry.register({name: 's3', createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage});
         const cloudSyncSeams = {
-            service: CoreServices.get('cloudSync'),
+            service: CoreServices.get('cloudSyncService'),
             createStorage: cloudSyncIo.createStorage,
         };
 
         // chatBundle 行已拆真行（对象装配拍板⑦）：四服务一行一个，行内装配收进各实现类。
-        const projects = CoreServices.get('projects');
-        const sessions = CoreServices.get('sessions');
-        const messages = CoreServices.get('messages');
-        const usageStats = CoreServices.get('usageStats');
+        const projects = CoreServices.get('projectService');
+        const sessions = CoreServices.get('sessionRuntimeService');
+        const messages = CoreServices.get('messageRuntimeService');
+        const usageStats = CoreServices.get('usageStatsService');
 
-        const messageTranscriptEffects = CoreServices.get('messageTranscriptEffects');
+        const messageTranscriptEffects = CoreServices.get('messageTranscriptEffectsService');
         // 核心行表 userVfsTurn 行类型是服务本身（原 bundle 返回形的 {userVfsTurn} 包皮已拆）。
-        const userVfsTurn = CoreServices.get('userVfsTurn');
+        const userVfsTurn = CoreServices.get('userVfsTurnService');
         // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达）；
         // 读偏好失败沿 Result 短路（与桌面装配的已知失败通道一致）。
         const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
@@ -125,46 +125,46 @@ export const MobileRuntimeFactory = {
         // 工作区服务（核心行 workplace，无参真行）：rootPath 是每个用到它的方法的
         // 首个参数，由调用方逐方法上传（rootPath 合法来源见 runtime.port 纪律注释；
         // 「编号 ↔ 路径」单源仍是核心层 VfsRoots）。
-        const workplace = CoreServices.get('workplace');
+        const workplace = CoreServices.get('workplaceService');
 
         return Result.ok({
             conn,
-            state: CoreServices.get('state'),
-            preferences: CoreServices.get('preferences'),
+            state: CoreServices.get('persistentStateService'),
+            preferences: CoreServices.get('persistentPreferences'),
             eventBus,
-            agentRegistry: CoreServices.get('agentRegistry'),
-            searchConfig: CoreServices.get('searchConfig'),
+            agentRegistry: CoreServices.get('agentRegistryManager'),
+            searchConfig: CoreServices.get('searchConfigService'),
             mcpConfig,
             projects,
             sessions,
             messages,
             usageStats,
             messageTranscriptEffects,
-            sessionFs: CoreServices.get('sessionFs'),
+            sessionFs: CoreServices.get('sessionFsService'),
             messageCheckpoint: CoreServices.get('messageCheckpoint'),
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
             // 发墓碑），与 desktop runtime 同款装配。vfs 是登记函数行，取到的是「造的
             // 函数」本体，每次调用现造（原箭头函数每次现造的语义不变）。
             vfs: CoreServices.get('vfs'),
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，runtime.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
-            vfsIo: () => CoreServices.get('vfsIo'),
+            vfsIo: () => CoreServices.get('vfsIoService'),
             workplace,
-            skills: () => CoreServices.get('skills'),
-            providers: CoreServices.get('providers'),
-            providerModels: CoreServices.get('providerModels'),
-            modelRequests: CoreServices.get('modelRequests'),
-            smartSortRule: CoreServices.get('smartSortRule'),
+            skills: () => CoreServices.get('skillsService'),
+            providers: CoreServices.get('providerService'),
+            providerModels: CoreServices.get('providerModelService'),
+            modelRequests: CoreServices.get('modelRequestService'),
+            smartSortRule: CoreServices.get('smartSortRuleService'),
             userVfsTurn,
             // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepository/
             // compactionRepository/compactionConditionsRepository 行触点。
             cloudSyncSeams,
-            compactionRun: CoreServices.get('compactionRun'),
-            compactionConditions: CoreServices.get('compactionConditions'),
+            compactionRun: CoreServices.get('manualCompactionRunService'),
+            compactionConditions: CoreServices.get('compactionConditionsService'),
             // 核心行表新增公开行透传（字段名 = 行名，对象装配）：界面层经手机端登记表
             // Container.get 同名条目取（见 runtime.port 字段注释；三行都是常驻行）。
-            chatParts: CoreServices.get('chatParts'),
-            vfsParts: CoreServices.get('vfsParts'),
-            workplaceOps: CoreServices.get('workplaceOps'),
+            chatParts: CoreServices.get('chatPartsService'),
+            vfsParts: CoreServices.get('vfsService'),
+            workplaceOps: CoreServices.get('workplaceOpsService'),
         });
     },
 } as const;

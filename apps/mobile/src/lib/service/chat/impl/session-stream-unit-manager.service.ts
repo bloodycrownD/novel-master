@@ -209,7 +209,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
     /** 进程级 Agent 运行标记（引用计数；核心行 agentActivity，跨 install 换代保留）。 */
     private get AgentActivityCoreService(): AgentActivityService {
-        return CoreServices.get('agentActivity');
+        return CoreServices.get('agentActivityService');
     }
     private readonly units = new Map<string, SessionStreamUnit>();
     private subscriptions: EventSubscription[] = [];
@@ -1812,16 +1812,16 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
 
 /** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析，未就绪按 cl100k 兜底。 */
 export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory {
-    private get SessionRuntimeCoreService(): CoreRows['sessions'] {
-        return CoreServices.get('sessions');
+    private get SessionRuntimeCoreService(): CoreRows['sessionRuntimeService'] {
+        return CoreServices.get('sessionRuntimeService');
     }
 
-    private get AgentRegistryCoreService(): CoreRows['agentRegistry'] {
-        return CoreServices.get('agentRegistry');
+    private get AgentRegistryCoreService(): CoreRows['agentRegistryManager'] {
+        return CoreServices.get('agentRegistryManager');
     }
 
-    private get ProviderModelCoreService(): CoreRows['providerModels'] {
-        return CoreServices.get('providerModels');
+    private get ProviderModelCoreService(): CoreRows['providerModelService'] {
+        return CoreServices.get('providerModelService');
     }
 
     createForSession(sessionId: string): IncrementalTokenCounter | null {

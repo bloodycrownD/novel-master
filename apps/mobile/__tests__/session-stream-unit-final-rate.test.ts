@@ -120,14 +120,14 @@ function buildHarness(options?: {
     // 退役）：逐行登记替身（条目优先于行，register 只盖同名）；sessionKkv 缺省
     // null = 内存模式（writeFinalRate no-op）。
     const runUnit = new SessionRunUnitManager();
-    CoreServices.register('sessionRunState', (options?.runStateStore ?? {
+    CoreServices.register('sessionRunStateService', (options?.runStateStore ?? {
         async upsert() {},
         async listByStatuses() {
             return [];
         },
     }) as never);
     CoreServices.register('sessionKkv', (options?.sessionKkv ?? null) as never);
-    CoreServices.register('agentTurn', {isRunActive: () => false} as never);
+    CoreServices.register('agentTurnService', {isRunActive: () => false} as never);
     const runRepository = {
         canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
         isRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
@@ -238,12 +238,12 @@ function buildLineFrom(
 describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        CoreServices.get('agentActivity').setActive(false);
+        CoreServices.get('agentActivityService').setActive(false);
     });
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivity').setActive(false);
+        CoreServices.get('agentActivityService').setActive(false);
     });
 
     it('活跃期实时速率可读，暂停期随时刻衰减', () => {
@@ -605,7 +605,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
 
         // 宽限窗口内：单元仍在表（终态投影平滑落点）。
         expect(h.manager.snapshot(childId)).not.toBeNull();
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false); // 消费型 run 不占 refcount
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false); // 消费型 run 不占 refcount
 
         // 宽限到期：单元按 onGraceExpired 出表（此前无回调会永久残留）。
         jest.advanceTimersByTime(TEST_SETTLED_GRACE_MS + 1);
@@ -616,7 +616,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         expect(h.manager.rateTokensPerSecond(childId, Date.now())).toBe(
             projection!.rateTokensPerSecond,
         );
-        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
+        expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
 
         h.manager.dispose();
     });

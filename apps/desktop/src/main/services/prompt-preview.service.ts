@@ -20,6 +20,6 @@ export const PromptPreviewService = {
    * shouldBail，弃权分支不可达的断言随编排住核心管理器（nm-throw keep 语义随迁）。
    */
     buildRealTurnsAdapter(scope: PromptPreviewScope) {
-        return CoreServices.get("prompt").previewRealTurns({ projectId: scope.projectId, sessionId: scope.sessionId });
+        return CoreServices.get("promptService").previewRealTurns({ projectId: scope.projectId, sessionId: scope.sessionId });
     },
 } as const;

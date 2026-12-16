@@ -13,12 +13,12 @@ import type {UserVfsTurnRepositoryPort} from '../port/user-vfs-turn.port';
 export class UserVfsTurnRepository implements UserVfsTurnRepository {
     /** core userVfsTurn 会话操作端口实例（核心行 userVfsTurn；isUnifiedToolTurnEnabled 已随 §一表 31 进核心服务面，直接用 core 端口类型）。 */
     private get UserVfsTurnCoreService(): CoreUserVfsTurnService {
-        return CoreServices.get('userVfsTurn');
+        return CoreServices.get('userVfsTurnService');
     }
 
     /** VFS 带依赖零件（核心常驻行 vfsParts）：保存基线读取（基线读取的单树 VFS 由 core 实现经取件口自取）。 */
-    private get VfsPartsCoreService(): CoreRows['vfsParts'] {
-        return CoreServices.get('vfsParts');
+    private get VfsPartsCoreService(): CoreRows['vfsService'] {
+        return CoreServices.get('vfsService');
     }
 
     async createFile(sessionId: string, path: string, content = ''): Promise<UserVfsTurnExecuteResult> {

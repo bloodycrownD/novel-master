@@ -32,8 +32,8 @@ describe("compaction conditions v3 migration", () => {
         const ctx = await openNovelMasterTestConnection();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const kkv = core.get("kkv");
-        const store = core.get("compactionConditions");
+        const kkv = core.get("kkvService");
+        const store = core.get("compactionConditionsService");
 
         await kkv.set(
             "nm-compaction-conditions",
@@ -66,8 +66,8 @@ describe("compaction conditions v3 migration", () => {
         const ctx = await openNovelMasterTestConnection();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const kkv = core.get("kkv");
-        const store = core.get("compactionConditions");
+        const kkv = core.get("kkvService");
+        const store = core.get("compactionConditionsService");
 
         await kkv.set(
             "nm-compaction-conditions",

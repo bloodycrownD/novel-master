@@ -160,7 +160,7 @@ export interface BuiltinToolSkillsContext {
 
 /**
  * `search` 工具读取的搜索闭包；装配点（runAgentTurn / runChildAgent）
- * 从 `runtime.searchConfig`（SearchConfigStore 工厂装配）注入。
+ * 从 `runtime.searchConfigService`（SearchConfigStore 工厂装配）注入。
  *
  * 两个读取面：
  * - `resolveEngineChain`：引擎链解析与凭证明文读取全部发生在工具 run 内，

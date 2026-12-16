@@ -13,7 +13,7 @@ import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/se
 
 /** Session run state 持久访问（事务外取仓储统一经内部行 repos）。 */
 export class SessionRunStateManager {
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
     async upsert(state: SessionRunState): Promise<void> {

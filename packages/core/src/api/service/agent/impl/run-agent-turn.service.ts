@@ -264,7 +264,7 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
 function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): void {
-    if (!toolNames.has("mcp")) return;
+    if (!toolNames.has("mcpRuntime")) return;
     toolNames.delete("mcp");
     if (mcp == null) return;
     for (const name of BuiltinTools.registerMcpTools(mcp.connectionManager.cachedTools())) {
@@ -287,20 +287,20 @@ function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): vo
 export class AgentTurnServiceImpl implements AgentTurnService {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreContainer 取 ——
 
-    private get sessions() { return CoreContainer.get("sessions"); }
+    private get sessions() { return CoreContainer.get("sessionRuntimeService"); }
 
-    private get messages() { return CoreContainer.get("messages"); }
+    private get messages() { return CoreContainer.get("messageRuntimeService"); }
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
     private get messageCheckpoint(): { capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreContainer.get("messageCheckpointManager"); }
     private get eventBus() { return CoreContainer.get("eventBus"); }
     /** 单树 VFS（内部行 vfsManager 直取实例）。 */
     private get vfs() { return CoreContainer.get("vfsManager"); }
     /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
-    private get skills() { return CoreContainer.get("skills"); }
+    private get skills() { return CoreContainer.get("skillsService"); }
     // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
     private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
     /** MCP 运行时接缝（完整 McpRuntimeSeams 结构满足 {connectionManager} 窄切片）。 */
-    private get mcp() { return CoreContainer.get("mcp"); }
+    private get mcp() { return CoreContainer.get("mcpRuntime"); }
     /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
     private get extras() { return CoreContainer.get("agentTurnExtras"); }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
@@ -313,7 +313,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private readonly agentAbortRegistry: AgentAbortRegistry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
 
     /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
-    private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreContainer.get("agentRegistry"); }
+    private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreContainer.get("agentRegistryManager"); }
 
     // —— workplace 管理器（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
     // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
@@ -597,7 +597,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             if (!appended.ok) return Result.err(appended.error);
         }
         // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
-        const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfig")) : undefined;
+        const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfigService")) : undefined;
         applySearchToolAvailability(toolNames, childSearchCtx);
         searchLog.info("search 装配点结果", {
             point: "child",
@@ -1205,7 +1205,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // search 装配前置（排障插桩版）：先算出 ctx 再展开进 toolCtx，装配结果自身
             // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
             // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
-            const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfig")) : undefined;
+            const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfigService")) : undefined;
             applySearchToolAvailability(toolNames, mainSearchCtx);
             searchLog.info("search 装配点结果", {
                 point: "main",

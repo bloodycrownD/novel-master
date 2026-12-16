@@ -16,7 +16,7 @@ const EXPORT_FILE_NAME = 'smart-sort-rules.yaml';
 // nm-style: keep-public — 域服务是页面的唯一出口，registry 行是唯一调用方，内联会把域装配搬进行体
 export class SmartSortRuleService implements SmartSortRulePort {
     private get coreSmartSortRule() { return Container.get('coreSmartSortRule'); }
-    private get SmartSortPartsCoreService() { return CoreServices.get('smartSortParts'); }
+    private get SmartSortPartsCoreService() { return CoreServices.get('smartSortPartsService'); }
     private get yamlDocumentManager() { return Container.get('yamlDocumentManager'); }
 
     /** 窄句柄闭包只捕获本类取值属性，core 实例调用时现取，不绑定某一代。 */

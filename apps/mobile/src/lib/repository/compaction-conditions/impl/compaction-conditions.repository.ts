@@ -13,8 +13,8 @@ import type {CompactionConditionsRepositoryPort} from '../port/compaction-condit
 /** compactionConditionsRepository 行的仓储类：依赖经取值属性现取（核心行 compactionConditions）。 */
 export class CompactionConditionsRepository implements CompactionConditionsRepository {
     /** core 压缩条件服务（核心行 compactionConditions）。 */
-    private get CompactionConditionsCoreService(): CoreRows['compactionConditions'] {
-        return CoreServices.get('compactionConditions');
+    private get CompactionConditionsCoreService(): CoreRows['compactionConditionsService'] {
+        return CoreServices.get('compactionConditionsService');
     }
 
     /** 读条件（读失败与 schema 违约走 Result.err，KKV_NOT_FOUND 归一为 null）。（契约类型经索引透传。） */

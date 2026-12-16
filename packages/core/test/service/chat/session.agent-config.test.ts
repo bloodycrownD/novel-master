@@ -98,7 +98,7 @@ describe("SessionService agent config（v2，T-S3）", () => {
         registerInternalRow("state", emptyState as unknown as PersistentStateService);
         registerInternalRow("agentRegistry", emptyRegistry as unknown as AgentRegistryService);
         try {
-            const svc = core.get("sessions");
+            const svc = core.get("sessionRuntimeService");
             await rejectsErr(
                 () => svc.create(project.id, "should-fail"),
                 (error: unknown) =>

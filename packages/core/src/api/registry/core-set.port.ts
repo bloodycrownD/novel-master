@@ -33,7 +33,7 @@ import type { AnnotateDraftService } from "@/api/service/chat/port/annotate-draf
 import type { ChatAttachmentScanService } from "@/api/service/chat/port/composer-scan.port.js";
 import type { ChatPresentationService } from "@/api/service/chat/port/presentation.port.js";
 import type { ChatPartsService } from "@/api/service/chat/port/chat-parts.port.js";
-import type { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import type { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import type { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import type { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
@@ -189,66 +189,66 @@ export interface CoreEntries {
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
 export interface CoreRows {
-    readonly kkv: KkvService;
-    readonly preferences: PersistentPreferences;
-    readonly state: PersistentStateService;
-    readonly smartSortRule: SmartSortRuleService;
-    readonly searchConfig: SearchConfigService;
-    readonly providers: ProviderService;
-    readonly providerModels: ProviderModelService;
-    readonly modelRequests: ModelRequestService;
+    readonly kkvService: KkvService;
+    readonly persistentPreferences: PersistentPreferences;
+    readonly persistentStateService: PersistentStateService;
+    readonly smartSortRuleService: SmartSortRuleService;
+    readonly searchConfigService: SearchConfigService;
+    readonly providerService: ProviderService;
+    readonly providerModelService: ProviderModelService;
+    readonly modelRequestService: ModelRequestService;
     /** providerBundle 行删除后的真行（方案行表「由转取行变成真行」；retryPolicy 同批并入）。 */
-    readonly retryPolicy: ModelRetryPolicyService;
-    readonly mcp: McpRuntimeSeams;
-    readonly compactionConditions: CompactionConditionsService;
-    readonly compactionRun: CompactionRunService;
-    readonly agentRegistry: AgentRegistryService;
+    readonly modelRetryPolicyService: ModelRetryPolicyService;
+    readonly mcpRuntime: McpRuntimeSeams;
+    readonly compactionConditionsService: CompactionConditionsService;
+    readonly manualCompactionRunService: CompactionRunService;
+    readonly agentRegistryManager: AgentRegistryService;
     readonly agentStreamRegistry: AgentStreamRegistryImpl;
-    readonly agentTurn: AgentTurnService;
+    readonly agentTurnService: AgentTurnService;
     /** Agent run 生命周期判定（常驻公开行：原模块级单例 DefaultAgentRunLifecycleService，判定无状态；桌面 renderer 经 @shared/logic/agent 转出取用——复核整改由内部行升公开行，主代理裁决）。 */
-    readonly runLifecycle: AgentRunLifecycleService;
-    readonly projects: ProjectService;
-    readonly sessions: SessionRuntimeService;
-    readonly messages: MessageRuntimeService;
-    readonly usageStats: UsageStatsService;
+    readonly agentRunLifecycleService: AgentRunLifecycleService;
+    readonly projectService: ProjectService;
+    readonly sessionRuntimeService: SessionRuntimeService;
+    readonly messageRuntimeService: MessageRuntimeService;
+    readonly usageStatsService: UsageStatsService;
     /** 常驻行（CORE_STICKY_KEYS）：今天以模块级单例存在的对象，install 换代不清缓存。 */
-    readonly annotateDraft: AnnotateDraftService;
-    readonly chatParts: ChatPartsService;
-    readonly chatAttachmentScan: ChatAttachmentScanService;
-    readonly chatPresentation: ChatPresentationService;
-    readonly messageTranscriptEffects: MessageTranscriptEffectsService;
-    readonly userVfsTurn: UserVfsTurnService;
+    readonly annotateDraftService: AnnotateDraftService;
+    readonly chatPartsService: ChatPartsService;
+    readonly chatAttachmentScanService: ChatAttachmentScanService;
+    readonly chatPresentationService: ChatPresentationService;
+    readonly messageTranscriptEffectsService: MessageTranscriptEffectsService;
+    readonly userVfsTurnService: UserVfsTurnService;
     readonly messageCheckpointManager: MessageCheckpointService;
-    readonly messageRollback: MessageRollbackService;
-    readonly sessionFs: SessionFsService;
-    readonly sessionRunState: SessionRunStateService;
+    readonly messageRollbackService: MessageRollbackService;
+    readonly sessionFsService: SessionFsService;
+    readonly sessionRunStateService: SessionRunStateService;
     /** 单树 VFS 管理器（直取行：行缓存实例，事务范围容器按行名现造事务内实例）。 */
     readonly vfsManager: VfsManager;
     /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
-    readonly vfsIo: DefaultVfsIoService;
-    readonly skills: SkillService;
+    readonly vfsIoService: DefaultVfsIoService;
+    readonly skillsService: SkillService;
     /** 无参真行（负责人追加定稿「不做按参数现造的行」）：rootPath 是每个用到它的方法的首个参数，调用方逐方法上传。类型按产物写门面类：WorkplaceService 接口含 listDirRules / renderFileTree 两个只有管理器才有的成员，门面类有意不实现（与桌面契约字段同款）。 */
-    readonly workplace: DefaultWorkplaceService;
+    readonly workplaceService: DefaultWorkplaceService;
     /** 内部行：WorkplaceManager（核心内部链直用管理器，不走应用侧门面）。非常驻行（一行一代）。 */
     readonly workplaceManager: WorkplaceManager;
     /** 常驻行（CORE_STICKY_KEYS）：原 workplace-ops / vfs-parts / maintenance 三处模块级单例改行。 */
-    readonly vfsParts: VfsPartsService;
-    readonly workplaceOps: WorkplaceOpsService;
-    readonly maintenance: MaintenanceService;
+    readonly vfsService: VfsPartsService;
+    readonly workplaceOpsService: WorkplaceOpsService;
+    readonly maintenanceService: MaintenanceService;
     /** 云同步服务（负责人拍板新增行：原两端装配段经 CloudSyncServiceFactory 造，工厂退役）。 */
-    readonly cloudSync: CloudSyncService;
-    readonly promptUsage: PromptUsageService;
+    readonly cloudSyncService: CloudSyncService;
+    readonly promptUsageService: PromptUsageService;
     /** 方案行表「新增（公开）」：api/service/{agent,search,smart-sort-rule,prompt}/impl 的模块级单例改行；常驻行（CORE_STICKY_KEYS），行为与原进程级单例一致。 */
     /** 类型按产物写实现类：mountOrchestration 装配接缝在类上（同 fileHistory 行先例），消费面满足 PromptService 端口。 */
-    readonly prompt: DefaultPromptService;
-    readonly promptAssemble: PromptAssembleService;
-    readonly searchParts: SearchPartsService;
-    readonly smartSortParts: SmartSortPartsService;
-    readonly agentRules: AgentRulesService;
-    readonly agentActivity: AgentActivityService;
+    readonly promptService: DefaultPromptService;
+    readonly promptAssembleService: PromptAssembleService;
+    readonly searchPartsService: SearchPartsService;
+    readonly smartSortPartsService: SmartSortPartsService;
+    readonly agentRulesService: AgentRulesService;
+    readonly agentActivityService: AgentActivityService;
     /** 行体构造即挂载（挂 prompt 行与内部行 promptTokenUsage），缓存保证一代只挂一次。 */
     readonly promptOrchestration: PromptOrchestration;
-    readonly secretStore: SecretStore;
+    readonly compositeSecretStore: SecretStore;
 }
 
 /**
@@ -260,14 +260,14 @@ export interface CoreContainerRows {
     readonly sessionKkv: SessionKkvPort;
     /** 连接绑定的 SQL 模板对象（总容器绑 conn 条目；事务范围容器造绑事务连接的实例，登记在 CORE_SCOPE_KEYS）。 */
     readonly tdbcTemplate: TdbcTemplate;
-    /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。类型写实现类 ChatAnnotateDraftStoreImpl（类名带 Impl 后缀避开存储名单守卫）。 */
-    readonly chatAnnotateDraftStore: ChatAnnotateDraftStoreImpl;
+    /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。类型写实现类 ChatAnnotateDraftStore（类名带 Impl 后缀避开存储名单守卫）。 */
+    readonly chatAnnotateDraftStore: ChatAnnotateDraftStore;
     /** 压缩执行服务（常驻内部行：原模块级单例 DefaultCompactionRunService，两参 runCompaction 兼容面）。 */
-    readonly compactionRunDefault: CompactionRunService;
+    readonly compactionRunService: CompactionRunService;
     /** Agent 运行活动计数 tracker（常驻内部行：引用计数与订阅者集合跨 install 换代保留；agentActivity 行与 maintenance 守卫经它取同一实例）。 */
     readonly agentActivityTracker: AgentActivityTracker;
     /** 会话 prompt token 用量编排（常驻内部行：原模块级单例 PromptTokenUsage；promptOrchestration 行的 mountSessionDeps 挂载目标）。 */
-    readonly promptTokenUsage: PromptUsageManager;
+    readonly promptUsageManager: PromptUsageManager;
     /** 项目事务与复制链（原 ProjectLifecycle 静态对象补成类 ProjectManager）。 */
     readonly projectManager: ProjectManager;
     /** 项目复制在途防重（常驻行）：同一项目在途时再复制返回 PROJECT_BUSY_COPYING。 */
@@ -296,7 +296,7 @@ export interface CoreContainerRows {
     /** 会话异步复制状态机（原 createSessionCopyOps 闭包工厂补成类；单飞槽一代一套）。 */
     readonly sessionCopyOps: SessionCopyOps;
     // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
-    // 行名 = 类名的小驼峰（Default 前缀按 DefaultPersistentState → persistentState 先例去除）——
+    // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
     /** 消息管理器（MessageService 沉没宿主；messageRuntime / message 服务门面与 MessageFloorOps 共用）。 */
     readonly messageManager: MessageManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentRegistry 共用）。 */
@@ -390,11 +390,11 @@ export interface CoreContainerRows {
     /** 技能注册表孤儿行清理（原 SkillRegisterGc 对象字面量补成类；dbMaintenance 行的手动链调用）。 */
     readonly skillRegisterGc: SkillRegisterGc;
     /** blob 回收任务（blob-gc；项目删除/复制整改 §4 由 bootstrap 装配点现造改登记行，手动清理链逐个调 run）。 */
-    readonly blobGc: BlobGcTask;
+    readonly blobGcTask: BlobGcTask;
     /** 版本清理任务（version-cleanup；同 blobGc 口径改登记行）。 */
     readonly versionCleanup: VersionCleanup;
     /** 检查点记录回收任务（checkpoint-record-gc；同 blobGc 口径改登记行）。 */
-    readonly checkpointRecordGc: CheckpointRecordGcTask;
+    readonly checkpointRecordGcTask: CheckpointRecordGcTask;
     /** 会话数据公共五步清（原 SessionDataPurge 对象字面量补成类；purgeDeletedSoft 与 chat 复制链共用）。 */
     readonly sessionDataPurge: SessionDataPurge;
     /** 软删数据清理体（原 PurgeDeletedTask 退役改登记行，项目删除/复制整改 §4：自动触发点全撤，手动清理链经本行显式调 runAll）。 */
@@ -433,9 +433,9 @@ export interface CoreContainerRows {
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
     readonly templatePullManager: TemplatePullManager;
     /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
-    readonly providerModelsAbortRegistry: AbortRegistryPort;
+    readonly abortRegistry: AbortRegistryPort;
     /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistory / prompt 行先例）。 */
-    readonly mcpConfigServiceFactory: DefaultMcpConfigService;
+    readonly mcpConfigService: DefaultMcpConfigService;
     // —— 以下为驱动系统整改线新增内部行：大模型协议是核心包里的服务（端口 LlmProtocolService 加
     // 每家一个实现类，底下走 transport 驱动），自 repo/llm/registry 的 Registry 迁来登记；类型写
     // 实现类（同 mcpConfigServiceFactory 行先例），网络传输经取值属性从 TransportRegistry 取 ——
@@ -476,11 +476,11 @@ export interface CoreContainerRows {
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
     readonly kkvModelSuggestionRepository: ModelSuggestionPort;
     /** 工作区指针状态（providerModels 行的 setCurrentModelId 指针下层）。 */
-    readonly persistentState: PersistentState;
+    readonly persistentStateRepository: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
-    readonly workplaceViewCache: WorkplaceViewCacheSlot;
+    readonly workplaceViewCacheSlot: WorkplaceViewCacheSlot;
     /** 事务入口（方案红线「管理器不碰连接」：管理器开事务经 execute / executeForResult，事务外取仓储经 get；类 RepositoryManager，端口 RepositoryManagerPort）。 */
-    readonly repos: RepositoryManagerPort;
+    readonly repositoryManager: RepositoryManagerPort;
     // —— 以下为「构造参数整改」线 · CoordinatedWrite 托管新增（同上「管理器全部托管」口径）：
     // 跨资源写协调器是每次操作一个实例——steps 集合是实例态，注册的一套步骤随 run 一次消费，
     // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 fileAgentDefinitionRepository

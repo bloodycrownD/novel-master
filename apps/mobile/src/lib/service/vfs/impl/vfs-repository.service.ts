@@ -18,8 +18,8 @@ import type {CoreMessageDescriptor, VfsApiEntryNameValidation, VfsRepositoryServ
 export class VfsRepositoryApi implements VfsRepositoryService {
     private get vfsRepository() { return Container.get('vfsRepository'); }
     private get vfsIoRepository() { return Container.get('vfsIoRepository'); }
-    private get WorkplaceOpsCoreService() { return CoreServices.get('workplaceOps'); }
-    private get VfsPartsCoreService() { return CoreServices.get('vfsParts'); }
+    private get WorkplaceOpsCoreService() { return CoreServices.get('workplaceOpsService'); }
+    private get VfsPartsCoreService() { return CoreServices.get('vfsService'); }
 
     /** 刷新会话规则快照（session 域才有；失败静默由调用方决定）：conn 与 workplace(rootPath) 由 vfsRepository 行现取。 */
     refreshRuleSnapshot(p: {readonly sessionId: string; readonly rootPath: string}): Promise<Result<void, AppError>> {

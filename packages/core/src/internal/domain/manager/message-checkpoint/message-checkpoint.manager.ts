@@ -46,7 +46,7 @@ export class MessageCheckpointManager extends BaseManager {
    * 也不会抛错。
    */
     async release(sessionId: string, messageId: string): Promise<void> {
-        await this.container.get("repos").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
+        await this.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
     }
 
     isVfsDegradable(error: unknown): boolean {

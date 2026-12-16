@@ -20,7 +20,7 @@ export class TemplatePullManager extends BaseManager {
     protected readonly row = "templatePullManager";
 
     /** 依赖构造参数改取值属性（对象装配拍板②）：取仓储经内部行 repos（红线「管理器不碰连接」）；工作区事务由 sessionWorkspaceInit / sessionWorkspacePush 自持。 */
-    private get repos() { return this.container.get("repos"); }
+    private get repos() { return this.container.get("repositoryManager"); }
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {

@@ -22,7 +22,7 @@ export { AttachmentChip } from "@novel-master/core/model/chat/presentation/attac
 export { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
 export { ComposerDraftSchema, TextBlocks } from "@novel-master/core/model/chat";
 
-export const annotateDraftService = CoreServices.get("annotateDraft");
-export const ChatParts = CoreServices.get("chatParts");
+export const annotateDraftService = CoreServices.get("annotateDraftService");
+export const ChatParts = CoreServices.get("chatPartsService");
 // 显式注解（TS2883）：端口类型不经核心包出口转出，推断类型声明 emit 具不了名。
-export const ChatPresentationService: CoreSet["chatPresentation"] = CoreServices.get("chatPresentation");
+export const ChatPresentationService: CoreSet["chatPresentationService"] = CoreServices.get("chatPresentationService");

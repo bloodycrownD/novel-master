@@ -14,7 +14,7 @@ import type { MessageAttachmentDto } from "@shared/ipc-types";
 // 对象装配改道：annotateDraftService 单例出口与 shared 重导出已删（方案「行名」表），
 // 行名 annotateDraft（常驻行）经登记表取；AttachmentXmlCodec 搬 Component 本体
 //（internal/domain/component/chat/attachment），经 core-shim 直连 dist 深文件。
-const annotateDraftService = CoreServices.get("annotateDraft");
+const annotateDraftService = CoreServices.get("annotateDraftService");
 import { applyUndoAnnotateRestore } from "@/features/chat/rollback-annotate-restore";
 
 describe("applyUndoAnnotateRestore (T-CR6 / T-UOL7)", () => {

@@ -100,7 +100,7 @@ export function assertCharacterCardFileName(name: string | null | undefined): Re
 export class VfsIoRepository implements VfsIoPort {
     /** core VFS IO 服务（核心行 vfsIo；构造参数整改后行体拍平成缓存实例，服务无内存状态，与原每次现造同语义）。 */
     private get VfsIoCoreService(): CoreVfsIoPort {
-        return CoreServices.get('vfsIo');
+        return CoreServices.get('vfsIoService');
     }
 
     /** 文档选择器收口（登记行 documentIoRepository）：调用时才查登记表，不攥本代实例。 */

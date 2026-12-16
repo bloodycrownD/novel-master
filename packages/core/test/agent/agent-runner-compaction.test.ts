@@ -161,9 +161,9 @@ function runnerDeps(
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
-    if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
-    if (deps.messages != null) core.register("messages", deps.messages as unknown as CoreSet["messages"]);
+    core.register("modelRequests", deps.modelRequestService as unknown as CoreSet["modelRequestService"]);
+    if (deps.compactionConditionsService != null) core.register("compactionConditions", deps.compactionConditionsService as unknown as CoreSet["compactionConditionsService"]);
+    if (deps.messageRuntimeService != null) core.register("messages", deps.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     // di 测试改道：runner 的压缩 ops 已从「构造体绑死」改为压缩分支每 step 经内部行
     // compactionOps 现取（CoreContainer.get("compactionOps")）——上面的 mock.module 只拦
@@ -324,7 +324,7 @@ class CountingAgentSession extends InMemoryAgentSession {
  */
 async function seedVisibleFloorPolicy(visibleFloor: number): Promise<void> {
     const core = freshCore(getNovelMasterTestContext().conn);
-    await core.get("compactionConditions").setConditions({
+    await core.get("compactionConditionsService").setConditions({
         schemaVersion: 4,
         enabled: true,
         visibleFloor,

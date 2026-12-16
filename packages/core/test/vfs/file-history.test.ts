@@ -268,7 +268,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
     it("清理后当前内容与最近若干版保留、更早无引用版本被清且条目仍可还原", async () => {
         const path = wp("fh-cleanup.md");
         const versions = await writeVersions(path, ["c1", "c2", "c3", "c4"]);
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "2");
         try {
             const cleaned = await versionCleanupTask().run({ batchBudget: 100 });
@@ -298,7 +298,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
         const versions = await writeVersions(path, ["A"]);
         await fileHistoryView().restoreToVersion(path, versions[0]!);
         await writeVersions(path, ["B"]);
-        const prefs = freshCore(db.conn).get("preferences");
+        const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             await versionCleanupTask().run({ batchBudget: 100 });

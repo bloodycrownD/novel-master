@@ -39,7 +39,7 @@ fakeServices('files', {
 // mockPushTemplate）。标签/校验三口随零件单例退役改经核心行现取。
 CoreServices.register('vfs', (() => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)})) as never);
 CoreServices.register('workplaceAt', (() => ({})) as never);
-CoreServices.register('userVfsTurn', {} as never);
+CoreServices.register('userVfsTurnService', {} as never);
 fakeServices('vfs', (() => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)})) as never);
 fakeServices('workplace', (() => ({})) as never);
 fakeServices('vfsRepository', new VfsRepository());
@@ -49,7 +49,7 @@ fakeServices('projectComposerStatusManager', {forSession: async () => []} as nev
 fakeServices('annotateDraftRepository', {union: (attachments: readonly unknown[]) => attachments} as never);
 fakeServices('vfsList', new VfsListManager());
 fakeServices('vfsEntries', new VfsEntryManager());
-fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn(), inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name)});
+fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn(), inclusionModeLabel: mode => CoreServices.get('workplaceOpsService').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOpsService').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsService').validateEntryName(name)});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

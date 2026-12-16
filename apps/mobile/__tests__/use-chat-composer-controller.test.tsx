@@ -101,7 +101,7 @@ import {CoreServices} from '@novel-master/core/registry';
 // 批注草稿经登记表取件（Container.get('annotateDraft')）：核心 annotateDraft 常驻行实例
 // 放 annotateDraftRepository 槽（手机端薄类经它转调，resetForTests 直达草稿真源），annotateDraft
 // 槽给手机端无参薄类实例——对象装配后服务/仓储都无构造参数，union 即类内转调（spec §10.1）。
-const coreAnnotateDraft = CoreServices.get('annotateDraft');
+const coreAnnotateDraft = CoreServices.get('annotateDraftService');
 const chatRepository = new ChatRepository();
 fakeServices('annotateDraftRepository', coreAnnotateDraft);
 const mobileAnnotateDraft = new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)();

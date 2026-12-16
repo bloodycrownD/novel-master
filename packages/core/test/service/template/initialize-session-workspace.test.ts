@@ -42,7 +42,7 @@ describe("session create / workspace initialize (core 层)", () => {
         // 非空 template：根目录文件 + 子目录文件（写进 project workplace 子树）
         unwrap(await pvfs.write(`${fromRoot}/a.md`, "A-content"));
         unwrap(await pvfs.write(`${fromRoot}/sub/b.md`, "B-content"));
-        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplace"), fromRoot);
+        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), fromRoot);
         unwrap(await pwt.setFileRule({ path: `${fromRoot}/a.md`, inclusionMode: "show" }));
         unwrap(await pwt.setDirRule({ dirPath: fromRoot, headCount: 3 }));
 
@@ -90,7 +90,7 @@ describe("session create / workspace initialize (core 层)", () => {
         }
 
         // --- (b) worktree 规则经 copyRules 前缀复制 ---
-        const swt = boundWorkplace(freshCore(ctx.conn).get("workplace"), toRoot);
+        const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), toRoot);
         const sRows = unwrap(await swt.buildListRows());
         const fileRow = sRows.find((r) => r.kind === "file" && r.path === `${toRoot}/a.md`);
         assert.ok(fileRow);
@@ -182,7 +182,7 @@ describe("session create / workspace initialize (core 层)", () => {
         unwrap(await pvfs.write(`${fromRoot}/sub/deep/b.md`, "B-content"));
 
         // 技能经 SkillService 落项目 meta 域，project workplace 域不再有 /meta/skills 内容
-        const skills = freshCore(ctx.conn).get("skills");
+        const skills = freshCore(ctx.conn).get("skillsService");
         unwrap(await skills.writeSkillFile({ domain: "project", name: "my-skill", content: `---\nname: my-skill\ndescription: 演示\n---\n\nskill-${suffix}`, projectId: project.id }));
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
         const workplaceRows = await entryRepo.listEntriesUnderPrefix(fromRoot);

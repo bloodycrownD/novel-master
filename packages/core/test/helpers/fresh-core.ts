@@ -41,7 +41,7 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
         yieldFn: undefined,
         sessionFsOptions: undefined,
         // 最小可用真值：provider 域四行 / searchConfig / compactionConditions / mcp /
-        // agentTurn 等行都经 get('secretStore') 消费本条目（Step 4「没有行消费」的
+        // agentTurn 等行都经 get('compositeSecretStore') 消费本条目（Step 4「没有行消费」的
         // 原判不成立，T-R6 生产形态两代也装 memSecretStore()），undefined 视同未装
         // 会让行构造抛未登记。
         skspDb: memSecretStore(),

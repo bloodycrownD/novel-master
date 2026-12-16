@@ -55,12 +55,12 @@ function remountWithProbedMessages(
     wrapListBySession: (base: DesktopNovelMasterRuntime["messages"]) => DesktopNovelMasterRuntime["messages"],
 ): void {
     CoreServices.install({conn: rt.conn});
-    CoreServices.register("state", rt.state);
-    CoreServices.register("agentRegistry", rt.agentRegistry);
-    CoreServices.register("sessions", rt.sessions);
-    CoreServices.register("messages", wrapListBySession(rt.messages));
-    CoreServices.register("preferences", rt.preferences);
-    CoreServices.register("providerModels", rt.providerModels);
+    CoreServices.register("persistentStateService", rt.state);
+    CoreServices.register("agentRegistryManager", rt.agentRegistry);
+    CoreServices.register("sessionRuntimeService", rt.sessions);
+    CoreServices.register("messageRuntimeService", wrapListBySession(rt.messages));
+    CoreServices.register("persistentPreferences", rt.preferences);
+    CoreServices.register("providerModelService", rt.providerModels);
     CoreServices.get("promptOrchestration");
 }
 

@@ -12,8 +12,8 @@ import type {AgentActivityRepositoryPort} from '../port/agent-activity.port';
 /** agentActivityRepository 行的仓储类：依赖经取值属性现取（核心常驻行 agentActivity）。 */
 export class AgentActivityRepository implements AgentActivityRepository {
     /** core Agent 运行活动计数服务（核心常驻行 agentActivity）。 */
-    private get AgentActivityCoreService(): CoreRows['agentActivity'] {
-        return CoreServices.get('agentActivity');
+    private get AgentActivityCoreService(): CoreRows['agentActivityService'] {
+        return CoreServices.get('agentActivityService');
     }
 
     /** 是否正在运行。 */

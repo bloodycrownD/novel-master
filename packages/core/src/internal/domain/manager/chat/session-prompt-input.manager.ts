@@ -42,7 +42,7 @@ export type SessionPromptInputResult = Promise<Result<SessionPromptInputBundle |
 /** 会话提示词输入组装管理器（编排体；分段弃权判据 shouldBail 逐段挂拦）。 */
 export class SessionPromptInputManager {
     /** 可见消息读口（SQL 层滤 hidden；分片判停经 hooks）。 */
-    private get messages() { return CoreContainer.get("messages"); }
+    private get messages() { return CoreContainer.get("messageRuntimeService"); }
 
     /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
@@ -54,7 +54,7 @@ export class SessionPromptInputManager {
     private get workplaceManager(): WorkplacePort { return CoreContainer.get("workplaceManager"); }
 
     /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
-    private get skills(): HydratorSkillServiceSlice { return CoreContainer.get("skills"); }
+    private get skills(): HydratorSkillServiceSlice { return CoreContainer.get("skillsService"); }
 
     /**
    * 组装当前 Agent + 会话的 LLM 输入。已知失败沿 `Result.err`；分段弃权

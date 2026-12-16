@@ -50,7 +50,7 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/a.md`, "hello");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
 
         const out = await assembleDisplay(
             session.id,
@@ -74,9 +74,9 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/note.md`, "hello-world");
-        await boundWorkplace(freshCore(ctx.conn).get("workplace"), root).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
+        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const out = await assembleDisplay(
             session.id,
             {
@@ -110,11 +110,11 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/note.md`, "revived");
-        await boundWorkplace(freshCore(ctx.conn).get("workplace"), root).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
+        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
 
         await sk.set(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, "[]");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const out = await assembleDisplay(
             session.id,
             {
@@ -135,7 +135,7 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const baseVfs = ctx.sessionVfs(project.id, session.id);
         await baseVfs.write(`${root}/once.md`, "body");
-        await boundWorkplace(freshCore(ctx.conn).get("workplace"), root).setFileRule({ path: `${root}/once.md`, inclusionMode: "show" });
+        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/once.md`, inclusionMode: "show" });
 
         const read = mock.fn(async (path: string) => baseVfs.read(path));
         const vfs = new Proxy(baseVfs, {
@@ -147,7 +147,7 @@ describe("assembleWorkplaceDisplay", () => {
             },
         });
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const deps = {
             sessionKkv: sk,
             workplace: wt, workplaceRootPath: root,
@@ -180,7 +180,7 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const baseVfs = ctx.sessionVfs(project.id, session.id);
         await baseVfs.write(`${root}/race.md`, "body");
-        await boundWorkplace(freshCore(ctx.conn).get("workplace"), root).setFileRule({ path: `${root}/race.md`, inclusionMode: "show" });
+        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/race.md`, inclusionMode: "show" });
 
         const read = mock.fn(async (path: string) => baseVfs.read(path));
         const vfs = new Proxy(baseVfs, {
@@ -191,7 +191,7 @@ describe("assembleWorkplaceDisplay", () => {
                 return Reflect.get(target, prop, receiver);
             },
         });
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs: vfs as typeof baseVfs, layout: layoutWithWorkplace() };
 
         await assembleDisplay(session.id, deps);
@@ -261,9 +261,9 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/again.md`, "v1");
-        await boundWorkplace(freshCore(ctx.conn).get("workplace"), root).setFileRule({ path: `${root}/again.md`, inclusionMode: "show" });
+        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/again.md`, inclusionMode: "show" });
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         const deps = {
             sessionKkv: sk,
             workplace: wt, workplaceRootPath: root,
@@ -326,7 +326,7 @@ describe("assembleWorkplaceDisplay", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/毒卡/巨型设定.md`, "poison-body");
         await vfs.write(`${root}/正常.md`, "hello-world");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         await wt.setFileRule({ path: `${root}/毒卡/巨型设定.md`, inclusionMode: "show" });
         await wt.setFileRule({ path: `${root}/正常.md`, inclusionMode: "show" });
 
@@ -380,7 +380,7 @@ describe("assembleWorkplaceDisplay", () => {
         await vfs.write(`${root}/卷/第二章.md`, "正文二");
         await vfs.write(`${root}/卷/第三章.md`, "正文三");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
         // head/tail 归零 + fillPolicy=filename ⇒ 非优先文件一律走 filename 档
         await wt.setDirRule({
             dirPath: `${root}/卷`,
@@ -418,7 +418,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const sk = testSessionKkv(ctx.conn);
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/a.md`, "hello");
-    const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+    const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
 
     const noLayout = await assembleDisplay(session.id, {
       sessionKkv: sk,
@@ -455,7 +455,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
       session.id,
       {
         sessionKkv: sk,
-        workplace: boundWorkplace(freshCore(ctx.conn).get("workplace"), root),
+        workplace: boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root),
         vfs,
         layout: layoutWithWorkplace(),
       }
@@ -487,7 +487,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/hdr.md`, "HEADER-BODY");
 
-    const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+    const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
     // 显式 header 目录：head/tail 都收 0 ⇒ 优先集为空，没有文件走 full；
     // fill=header ⇒ 落在 fill 分支的 .md 得 header 档（非 .md 直接 hidden）。
     // 这套组合是 prefixPaths 与 visiblePaths 唯一会分家的配置。

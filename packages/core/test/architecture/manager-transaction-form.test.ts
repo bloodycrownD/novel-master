@@ -6,7 +6,7 @@
  * ① 参数带 TxRepositories 的方法是欠账：逐条登记在下方 TX_PARAM_DEBT（键 = 文件相对路径#
  * 方法名），账外新增即红、账内条目失效（方法已迁走或改名）也红——迁完一个删一个键，只降不升；
  * ② 开事务只认 Transactional.execute：别的接收者上的 execute（旧写法 this.repos.execute、
- *    本地转手 repos.execute、get("repos").execute）即红；@Transactional 装饰器再出现即红；
+ *    本地转手 repos.execute、get("repositoryManager").execute）即红；@Transactional 装饰器再出现即红；
  * ③ 不许出现 executeForResult——成败中断都写成 execute 回调返回 Outcome（四分支平级）；
  * ④ 事务回调里不许 throw——Transactional.execute 的最后一个函数实参里，任何 throw 语句
  *    （含回调内嵌套闭包里的）即红：回调冒出的异常会被入口 catch 收成 INFRA_UNEXPECTED_ERROR，
@@ -162,7 +162,7 @@ function isTransactionalExecute(sf: ts.SourceFile, node: ts.CallExpression, name
     return name === "Transactional" || (binding != null && binding.imported === "Transactional" && binding.module.includes("transactional"));
 }
 
-/** ② 旧入口：接收者以 repos 结尾（this.repos、本地转手 repos）或 get("repos") 上的 execute。 */
+/** ② 旧入口：接收者以 repos 结尾（this.repos、本地转手 repos）或 get("repositoryManager") 上的 execute。 */
 function isReposExecuteCall(sf: ts.SourceFile, node: ts.CallExpression): boolean {
     if (!ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "execute") return false;
     const recv = node.expression.expression.getText(sf);

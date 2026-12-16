@@ -157,7 +157,7 @@ export const DbBackupService = {
             // 导入链路运行在换库窗口（连接被替换、runtime 句柄已清），取不到 runtime
             // 契约字段，改经登记表常驻行 maintenance 取（install 换代不清缓存，与原
             // 模块级单例同代同实例，行为不变）。
-            return outcomeToImportResult(await CoreServices.get("maintenance").importBackupToPath({ srcPath, deps: desktopImportDeps, ...runParams }));
+            return outcomeToImportResult(await CoreServices.get("maintenanceService").importBackupToPath({ srcPath, deps: desktopImportDeps, ...runParams }));
         } finally {
             maintenanceBusy.release();
         }
@@ -179,7 +179,7 @@ export const DbBackupService = {
             await writeFile(tmpPath, bytes);
             maintenanceBusy.acquire();
             try {
-                return outcomeToImportResult(await CoreServices.get("maintenance").importBackupToPath({ srcPath: tmpPath, validate: "header", deps: desktopImportDeps, ...runParams }));
+                return outcomeToImportResult(await CoreServices.get("maintenanceService").importBackupToPath({ srcPath: tmpPath, validate: "header", deps: desktopImportDeps, ...runParams }));
             } finally {
                 maintenanceBusy.release();
             }

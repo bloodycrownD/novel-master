@@ -91,7 +91,7 @@ function makeManager(
                     return Reflect.get(target, prop, receiver);
                 },
             });
-            CoreServices.register("messages", messagesProbe);
+            CoreServices.register("messageRuntimeService", messagesProbe);
         }
         // workplace 足迹：vfs 行（行缓存「造的函数」）；rt.vfs 是装配期捕获的原行
         // 函数引用，替身内调它不会经条目回环。行面返回 RevisionAwareVfsManager

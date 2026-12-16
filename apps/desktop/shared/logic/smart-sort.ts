@@ -9,6 +9,6 @@ import { CoreServices } from "@novel-master/core/registry";
 
 // 零件服务经登记表常驻行转出（smartSortParts，跨 install 换代保留）：核心包单例
 // 出口已随对象装配撤除（方案「带业务的零件」表），成员 compile/validateDraft 同名同签名。
-export const SmartSortParts = CoreServices.get("smartSortParts");
+export const SmartSortParts = CoreServices.get("smartSortPartsService");
 export { PatternInput } from "./smart-sort/parse-pattern-input.js";
 export { SmartSortHighlight } from "./smart-sort/split-smart-sort-highlight-segments.js";

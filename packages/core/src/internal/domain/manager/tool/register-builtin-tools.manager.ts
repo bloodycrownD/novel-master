@@ -98,7 +98,7 @@ export const BuiltinTools = {
             }
             seen.add(name);
             registry.unregister(name);
-            registry.register(McpToolAdapter.toNmTool(entry, {call: (toolName, args, signal) => CoreContainer.get("mcp").connectionManager.callTool(entry.serverId, toolName, args, signal)}));
+            registry.register(McpToolAdapter.toNmTool(entry, {call: (toolName, args, signal) => CoreContainer.get("mcpRuntime").connectionManager.callTool(entry.serverId, toolName, args, signal)}));
             registered.push(name);
         }
         if (duplicates.length > 0) {

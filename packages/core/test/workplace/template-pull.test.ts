@@ -49,7 +49,7 @@ async function assembleWorkplace(
         await WorkplaceDisplayAssembler.assemble(
             sessionId,
             {
-                workplace: boundWorkplace(freshCore(ctx.conn).get("workplace"), root), workplaceRootPath: root,
+                workplace: boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root), workplaceRootPath: root,
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
             }
@@ -65,7 +65,7 @@ async function pinFullRule(
 ): Promise<void> {
     const ctx = getNovelMasterTestContext();
     const root = sessionWorkplaceRoot(projectId, sessionId);
-    const swt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
+    const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
     await swt.setDirRule({ dirPath: root, headCount: 2 });
     await swt.setFileRule({ path, inclusionMode: "show" });
 }
@@ -76,7 +76,7 @@ describe("template pull", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, "A");
-        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplace"), proot);
+        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), proot);
         await pwt.setDirRule({
             dirPath: proot,
             headCount: 2,
@@ -88,7 +88,7 @@ describe("template pull", () => {
 
         const session = unwrap(await ctx.sessions.create(project.id));
         const sroot = sessionWorkplaceRoot(project.id, session.id);
-        const swt = boundWorkplace(freshCore(ctx.conn).get("workplace"), sroot);
+        const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), sroot);
         const rows = unwrap(await swt.buildListRows());
         const fileRow = rows.find((r) => r.kind === "file" && r.path === `${sroot}/a.md`);
         assert.ok(fileRow);

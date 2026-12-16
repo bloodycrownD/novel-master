@@ -37,7 +37,7 @@ export { McpSecretRefs };
 export type { McpConnectionManager, McpOAuth, McpConfigStore, McpDisabledTools, McpRenameOutcome };
 
 export class McpRuntime implements McpRuntimeSeams {
-    private get secretStore() { return CoreContainer.get("secretStore"); }
+    private get secretStore() { return CoreContainer.get("compositeSecretStore"); }
 
     // nm-style: keep-local — 按各 server 的 timeoutMs 选建请求函数并 memo 复用（超时归一后缓存键有限）；mobile 切片管线原样并入。
     private readonly requestFnCache = new Map<number, McpRequestFn>();
@@ -57,7 +57,7 @@ export class McpRuntime implements McpRuntimeSeams {
         // configService 先装配：取内部行 mcpConfigServiceFactory（构造参数整改：行体
         // 拍平、服务构造零参）；服务的连接作废回调与连接通道在服务内经 mcp 行取值属性
         // 回取本类 connectionManager——调用时才求值，与原晚绑定闭包同语义。
-        this.configService = CoreContainer.get("mcpConfigServiceFactory");
+        this.configService = CoreContainer.get("mcpConfigService");
         // nm-style: keep-local — 按各 server 的 timeoutMs 选建请求函数并 memo 复用（超时归一后缓存键有限）；mobile 切片管线原样并入。
         const requestFn: McpRequestFn = (req: McpHttpRequest): Promise<McpHttpResponse> => {
             const timeoutMs = this.configService.listServersSync().find((candidate) => candidate.transport.type !== "stdio" && candidate.transport.url === req.url)?.timeoutMs ?? MCP_DEFAULT_TIMEOUT_MS;
