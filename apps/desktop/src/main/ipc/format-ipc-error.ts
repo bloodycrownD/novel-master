@@ -49,7 +49,7 @@ export const FormatIpcError = {
         //    域判定走 ErrorGuards.domainOf（spec-3 §3.7），不依赖 key 命名约定。core service 已直抛
         //    AppError（三期 Step 6 删 legacy mapper），不设历史对象兜底。
         if (AppErrorOps.is(err) && (ErrorGuards.domainOf(err.code) === "VFS" || ErrorGuards.domainOf(err.code) === "VFS_CHARACTER_CARD")) {
-            return { code: err.key, message: Errors.visibleMessage(err, err.message, coreT) };
+            return { code: err.key, message: coreT(Errors.vfsMessageForUser(err)) };
         }
         // 3. PROVIDER_*：文案走码表 messageKey。
         if (AppErrorOps.is(err) && ErrorGuards.domainOf(err.code) === "PROVIDER") {
@@ -61,11 +61,11 @@ export const FormatIpcError = {
         }
         // 5. 旧 ToolError 的 VFS cause 解包（类已退役，等价判 TOOL_FAILED；cause 双写在
         //    Error.cause 与 details.cause，一期 spec §2.5 保留）。VFS cause 透传 VFS_ 前缀
-        //    key，renderer PreviewPane 按 VFS_NOT_FOUND 分支命中。
+        //    key，renderer 按 VFS_NOT_FOUND 分支命中。
         if (AppErrorOps.is(err, "TOOL_FAILED")) {
             const cause = err.cause ?? (err.details as { cause?: unknown } | undefined)?.cause;
             if (AppErrorOps.is(cause) && (ErrorGuards.domainOf(cause.code) === "VFS" || ErrorGuards.domainOf(cause.code) === "VFS_CHARACTER_CARD")) {
-                return { code: cause.key, message: Errors.visibleMessage(cause, cause.message, coreT) };
+                return { code: cause.key, message: coreT(Errors.vfsMessageForUser(cause)) };
             }
             const fallback = cause instanceof Error ? cause.message : err.message;
             return { code: err.key, message: Errors.visibleMessage(err, fallback, coreT) };

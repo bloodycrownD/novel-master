@@ -135,7 +135,6 @@ export const DesktopRuntimeFactory = {
             vfsIo: () => CoreServices.get("vfsIoService"),
             fileHistory: () => CoreServices.get("fileHistory"),
             workplace: CoreServices.get("workplaceService"),
-            vfsParts: CoreServices.get("vfsService"),
             workplaceOps: CoreServices.get("workplaceOpsService"),
             agentTurn: CoreServices.get("agentTurnService"),
             agentRules: CoreServices.get("agentRulesService"),

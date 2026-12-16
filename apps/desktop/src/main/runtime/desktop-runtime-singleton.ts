@@ -89,7 +89,6 @@ export interface DesktopNovelMasterRuntime {
     /** 工作区规则服务（无参真行，核心行 `workplace`）：rootPath 是每个用到它的方法的首个参数，由调用方逐方法上传（`/` 合法 = 全库浏览器）。 */
     readonly workplace: DefaultWorkplaceService;
     /** VFS 零件（保存基线读取 / 删除编排）。 */
-    readonly vfsParts: CoreRows["vfsService"];
     /** 工作区规则操作（快照刷新 / 重命名迁移）。 */
     readonly workplaceOps: CoreRows["workplaceOpsService"];
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */

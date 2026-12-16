@@ -1,8 +1,5 @@
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@shared/logic/workplace";
-import {
-    formatVfsErrorForUser,
-    validateVfsEntryName,
-} from "@shared/logic/vfs";
+import { validateVfsEntryName } from "@shared/logic/vfs";
 import type {
     VfsBatchApplyReportDto,
     WorkplaceSetDirRuleRequest,
@@ -31,19 +28,6 @@ import {
 } from "./workspace-context";
 
 type VfsActionResult = { ok: true } | { ok: false; message: string };
-
-/**
- * VFS 动作失败时把 IPC payload（{code,message}）转成终端用户可见的中文文案；
- * main 侧只透传 VfsError 原文（英文），直接弹给用户看不懂。
- * 文案映射（含 ALREADY_EXISTS「名称不能重复」）统一由 core
- * formatVfsErrorForUser 的 code 文案表提供。
- */
-function vfsActionErrorMessage(error: {
-    readonly code: string;
-    readonly message: string;
-}): string {
-    return formatVfsErrorForUser(error);
-}
 
 // nm-style: keep-public — workspace 面板动作语义族成员（file rule 写入动作）：动作编排（target 校验 + IPC + 失败文案）与 UI 组件分离，单点生产调用是「每个动作一个 UI 触点」的结构使然。
 export async function saveFileInclusion( target: WorkspaceContextTarget, inclusionMode: "auto" | "show" | "hide" ): Promise<VfsActionResult> {
@@ -86,11 +70,11 @@ export async function createWorkspaceEntry(p: CreateWorkspaceEntryParams): Promi
         const result = await ipcVfsWrite({ path, content: "" });
         return result.ok
             ? { ok: true }
-            : { ok: false, message: vfsActionErrorMessage(result.error) };
+            : { ok: false, message: result.error.message };
     }
     const mkdirResult = await ipcVfsMkdir({ path });
     if (!mkdirResult.ok) {
-        return { ok: false, message: vfsActionErrorMessage(mkdirResult.error) };
+        return { ok: false, message: mkdirResult.error.message };
     }
     // 规则写入是 workplace 动作而非 VFS 动作，失败文案保持原文透出
     const ruleResult = await ipcWorkplaceSetDirRule(defaultDirRuleRequest(path, target));
@@ -122,7 +106,7 @@ export async function renameWorkspaceEntry( target: WorkspaceContextTarget, newN
     const result = await ipcVfsRename({ oldPath: row.path, newPath });
     return result.ok
         ? { ok: true, newPath }
-        : { ok: false, message: vfsActionErrorMessage(result.error) };
+        : { ok: false, message: result.error.message };
 }
 
 // nm-style: keep-public — workspace 面板动作语义族成员（delete 动作）：递归删除编排与 UI 分离，单点触点是结构使然。
@@ -136,7 +120,7 @@ export async function deleteWorkspaceEntry( target: WorkspaceContextTarget ): Pr
     });
     return result.ok
         ? { ok: true }
-        : { ok: false, message: vfsActionErrorMessage(result.error) };
+        : { ok: false, message: result.error.message };
 }
 
 /** 规则请求的公共字段（rootPath + 目录键 + core 默认规则值）。 */

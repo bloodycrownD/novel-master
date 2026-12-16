@@ -42,13 +42,11 @@ import { VfsCharacterCardService } from "../../services/vfs-character-card.servi
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
-import { LogFactory } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 
-const log = LogFactory.create("desktop.ipc.vfs");
-/** VFS 带依赖零件（保存基线 / entry 操作，登记表常驻行 vfsParts：与今天模块级单例同代同实例）。 */
-const VfsParts = CoreServices.get("vfsService");
+/** VFS 带依赖零件（保存基线 / entry 操作，登记表常驻行 vfsService，即文件树服务）。 */
+const VfsService = CoreServices.get("vfsService");
 
 /** 根目录导出的备用名：项目已删除或域无 projectId 时使用（原 vfs-zip.service 内联携带）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = "workspace.zip";
@@ -209,12 +207,7 @@ async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions
                 return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, logicalPath)));
             },
             async writeFile(logicalPath: string, content: string): Promise<Result<void, AppError>> {
-                const baselineResult = await VfsParts.readUserVfsSaveBaseline(logicalPath);
-                if (!baselineResult.ok) return Result.err(baselineResult.error);
-                const baseline = baselineResult.value;
-                if (baseline == null)
-                    return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.createFile(session.sessionId, logicalPath, content)));
-                const exec = await rt.userVfsTurn.save(session.sessionId, { baseline, path: logicalPath, fileContentAtSave: content });
+                const exec = await rt.userVfsTurn.save(session.sessionId, { path: logicalPath, fileContentAtSave: content });
                 if (exec == null) return Result.ok(undefined);
                 return toWriterResult(exec.ok ? Result.ok(undefined) : Result.err(exec.error));
             },
@@ -268,17 +261,7 @@ export const Vfs = {
             // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
             const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                const baselineRes = await VfsParts.readUserVfsSaveBaseline(req.path);
-                if (!baselineRes.ok) return IpcResults.err(FormatIpcError.format(baselineRes.error));
-                const baseline = baselineRes.value;
-                if (
-                    req.lastKnownContent != null &&
-                    baseline != null &&
-                    req.lastKnownContent !== baseline
-                ) {
-                    log.info("user-vfs-turn external_drift_detected", { path: req.path });
-                }
-                const exec = await rt.userVfsTurn.save(session.sessionId, { baseline, path: req.path, fileContentAtSave: req.content });
+                const exec = await rt.userVfsTurn.save(session.sessionId, { path: req.path, fileContentAtSave: req.content });
                 if (exec != null && !exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 pushWorkspaceMutated([dirnameOf(req.path)]);
                 return { ok: true, data: undefined };
@@ -335,7 +318,7 @@ export const Vfs = {
             } else {
                 // 规则清理并入删除事务（cleanupRules 语义见 VfsPort.delete），不再
                 // 删除后单独调规则服务。
-                await VfsParts.deleteEntry(req.path, { recursive, cleanupRules: true });
+                await VfsService.rm(req.path, { recursive });
             }
 
             pushWorkspaceMutated([dirnameOf(req.path)]);

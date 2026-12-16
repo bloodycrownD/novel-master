@@ -19,7 +19,6 @@ import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { CodeEditor } from "../components/ui/CodeEditor";
 import { ipcVfsRead, ipcVfsResolveRoot, ipcVfsWrite } from "../ipc/client";
 import { showToast } from "../components/ui/show-toast";
-import { formatVfsErrorForUser } from "@shared/logic/vfs";
 import type { AnnotateDraft } from "@shared/logic/chat";
 import { useShellNav } from "../providers/ShellNavProvider";
 import { annotateDraftService } from "../features/chat/chat-annotate-draft";
@@ -338,7 +337,7 @@ export function PreviewPane() {
                 await loadFile();
                 notifyWorkspaceMutated();
             } else {
-                const msg = formatVfsErrorForUser( { code: result.error.code, message: result.error.message } );
+                const msg = result.error.message;
                 showToast(`${coreT({key: "ui.common.save_failed"})}：${msg}`);
             }
         } finally {
