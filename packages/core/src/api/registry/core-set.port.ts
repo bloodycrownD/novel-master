@@ -95,7 +95,7 @@ import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
 import type { SessionKkvPort } from "@/api/common/session-kkv.js";
 import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
-import type { VfsPartsService } from "@/api/service/vfs/port/vfs-parts.port.js";
+import type { VfsService } from "@/api/service/vfs/port/vfs.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
@@ -231,8 +231,8 @@ export interface CoreRows {
     readonly workplaceService: DefaultWorkplaceService;
     /** 内部行：WorkplaceManager（核心内部链直用管理器，不走应用侧门面）。非常驻行（一行一代）。 */
     readonly workplaceManager: WorkplaceManager;
-    /** 常驻行（CORE_STICKY_KEYS）：原 workplace-ops / vfs-parts / maintenance 三处模块级单例改行。 */
-    readonly vfsService: VfsPartsService;
+    /** 常驻行（CORE_STICKY_KEYS）：原 workplace-ops / vfsService / maintenance 三处模块级单例改行。 */
+    readonly vfsService: VfsService;
     readonly workplaceOpsService: WorkplaceOpsService;
     readonly maintenanceService: MaintenanceService;
     /** 云同步服务（负责人拍板新增行：原两端装配段经 CloudSyncServiceFactory 造，工厂退役）。 */

@@ -8,6 +8,7 @@
  */
 
 export type { VfsEntryKind, VfsEntryMeta, VfsVersionMeta, VfsStat } from "./vfs-entry-meta.js";
+export type { VfsEntryNameValidation } from "./vfs-entry-name.js";
 export type { FileHistoryEntry } from "./file-history-entry.js";
 export type { ZipArchiveCheckDepth } from "./zip-archive.js";
 export type { VfsZipImportOutcome } from "./vfs-zip-import-outcome.js";
@@ -18,3 +19,4 @@ export { CHARACTER_CARD_MAX_INPUT_BYTES } from "./character-card-limits.js";
 // 父目录公式收进 `@novel-master/core/common` 的 `Path.dirname`（ParentDir 已删）；
 // basename / normalize / 改挂目录等纯字符串原语同在 `Path`。
 export { VfsRoots } from "./vfs-roots.js";
+export type { UserVfsSaveParams } from "./vfs-save.js";

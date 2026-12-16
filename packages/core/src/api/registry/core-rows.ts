@@ -150,7 +150,7 @@ import { SkillsService } from "@/api/service/skills/impl/skills.service.js";
 import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
 import { DefaultWorkplaceOpsService } from "@/api/service/workplace/impl/workplace-ops.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
-import { DefaultVfsPartsService } from "@/api/service/vfs/impl/vfs-parts.service.js";
+import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
@@ -483,10 +483,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 管理器均无内存状态，缓存一代一份行为等价；依赖与测试缝在各管理器类内经行间取）。
     vfsIoService: () => new DefaultVfsIoService(),
 
-    // 方案行表「新增（公开）」：原 api/service/vfs/impl/vfs-parts.service.ts 的模块级单例改行
-    // （单例导出随装配改造删除）；实现是转调 component/vfs 零件本体的薄类。常驻行：install
-    // 换代不清缓存，与今天的进程级单例一致。
-    vfsService: () => new DefaultVfsPartsService(),
+    // 常驻行：无状态，install 换代不清缓存。
+    vfsService: () => new DefaultVfsService(),
 
     // 来自 SkillsServiceFactory.create（api/factory/skills/create-skills-service.ts）；
     // 管理器装配收进 SkillsManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，

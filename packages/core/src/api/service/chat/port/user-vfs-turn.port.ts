@@ -8,7 +8,7 @@
  * @module api/service/chat/port/user-vfs-turn.port
  */
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
-import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 
@@ -20,7 +20,7 @@ import type { Result } from "@/api/common/errors/either.js";
  * 共用，落 model 消除跨域类型引用）；本文件保留既有导入路径（消费方不变）。
  */
 export type { UserVfsTurnToolSpec, UserVfsTurnOp, UserVfsTurnExecuteResult } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
-export type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+export type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 
 /**
  * 用户 VFS 操作编排：即时 ToolRunner 执行（写盘 + 失败回滚 restore）。
@@ -48,11 +48,11 @@ export interface UserVfsTurnService {
     rename(sessionId: string, from: string, to: string): Promise<UserVfsTurnExecuteResult>;
 
     /**
-   * 保存编辑（锚点 diff，edit/write 分派）：参数同原 buildSave 两步。
+   * 保存用户编辑的文件：保存前的磁盘内容由保存通道自己读，按差异决定整体重写还是局部替换。
    * 内容无变化（no-op）返回 `null`，调用方跳过执行与后续刷新（与原 buildSave
    * 返回 null 的语义逐位一致）。
    */
-    save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null>;
+    save(sessionId: string, p: UserVfsSaveParams): Promise<UserVfsTurnExecuteResult | null>;
 
     /** 删除（递归缺省 true）：参数同原 buildDelete + executeSessionOp 两步。 */
     delete(sessionId: string, path: string, recursive?: boolean): Promise<UserVfsTurnExecuteResult>;

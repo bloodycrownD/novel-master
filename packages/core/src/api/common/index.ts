@@ -35,6 +35,7 @@ export { TokenFormat } from "./token-format.js";
 export { FrontMatter } from "./front-matter.js";
 export { assert, AssertionError } from "./assert.js";
 export { SimpleEventBus } from "./events.js";
+export { ChangeNotifier } from "./change-notifier.js";
 export type { EventSubscription } from "./events.js";
 export { SerializationParseText } from "./serialization/parse-text.js";
 export { SerializationStringifyText } from "./serialization/stringify-text.js";

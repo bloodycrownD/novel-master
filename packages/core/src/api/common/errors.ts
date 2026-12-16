@@ -9,9 +9,24 @@
 
 import {TdbcError} from "@/api/driver/tdbc.js";
 import {AppError} from "./errors/app-error.js";
-import type {CoreMessageDescriptor} from "./i18n/keys.js";
+import {CORE_MESSAGE_KEYS, type CoreMessageDescriptor, type CoreMessageKey} from "./i18n/keys.js";
+import type {ErrorKey} from "./errors/error-codes.js";
 import type {MessageLike} from "./i18n.js";
 import {ErrorMessage, LocalizedMessage} from "@/api/common/i18n/index.js";
+
+/** 文件树错误码 → 文案表用的短码。 */
+const VFS_ERROR_TEXT_CODES: Partial<Record<ErrorKey, string>> = {
+    VFS_NOT_FOUND: "NOT_FOUND",
+    VFS_REPLACE_NOT_FOUND: "REPLACE_NOT_FOUND",
+    VFS_DIRECTORY_NOT_EMPTY: "DIRECTORY_NOT_EMPTY",
+    VFS_INVALID_PATH: "INVALID_PATH",
+    VFS_INVALID_NAME: "INVALID_NAME",
+    VFS_IS_DIRECTORY: "IS_DIRECTORY",
+    VFS_ALREADY_EXISTS: "ALREADY_EXISTS",
+    VFS_NOT_A_DIRECTORY: "NOT_A_DIRECTORY",
+    VFS_PARENT_NOT_FOUND: "PARENT_NOT_FOUND",
+    VFS_FORBIDDEN: "FORBIDDEN",
+};
 
 export const Errors = {
     /**
@@ -92,6 +107,36 @@ export const Errors = {
         return Errors.normalizeYaml(error, {key: "error.smart_sort_rule.import_yaml_invalid"});
     },
 
+    /**
+     * 文件树错误 → 给用户看的提示（文案键 + 参数），由宿主 translator 渲染。
+     * 错误自带文案键的（如文件名不合规的具体原因）原样透出；其余按错误码查表，表里没有的给「操作失败：详情」。
+     */
+    vfsMessageForUser: (error: AppError): CoreMessageDescriptor => {
+        if (error.messageKey != null && CORE_MESSAGE_KEYS.includes(error.messageKey)) {
+            return error.messageParams != null ? {key: error.messageKey, params: error.messageParams} : {key: error.messageKey};
+        }
+        // detail 里带路径的，提示里把路径显示出来；没带的退到错误原文。
+        const path = typeof error.details?.path === "string" ? error.details.path : error.message;
+        switch (VFS_ERROR_TEXT_CODES[error.key]) {
+            case "REPLACE_NOT_FOUND":
+                return {key: "error.vfs.replace_not_found"};
+            case "NOT_FOUND":
+                return {key: "error.vfs.not_found"};
+            case "ALREADY_EXISTS":
+                // 重名是用户自己能纠正的错误，两端统一用这一条文案。
+                return {key: "error.vfs.already_exists"};
+            case "FORBIDDEN":
+                return {key: "error.vfs.forbidden", params: {path}};
+            case "INVALID_NAME":
+                // 这里的 message 是条目名校验给出的原因（本身是一个文案键）；不是已知文案键的按操作失败显示。
+                if (CORE_MESSAGE_KEYS.includes(error.message as CoreMessageKey)) {
+                    return {key: error.message as CoreMessageKey};
+                }
+                return {key: "error.vfs.operation_failed", params: {detail: error.message}};
+            default:
+                return {key: "error.vfs.operation_failed", params: {detail: path}};
+        }
+    },
     /**
      * 错误 → 用户可见文案：descriptor 存在时交给宿主 translator 渲染，否则回落 fallback。
      *

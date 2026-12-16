@@ -9,7 +9,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "../port/user-vfs-turn.port.js";
-import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { UserVfsTurnService } from "../port/user-vfs-turn.port.js";
@@ -36,7 +36,7 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
         return this.manager.rename(sessionId, from, to);
     }
 
-    async save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null> {
+    async save(sessionId: string, p: UserVfsSaveParams): Promise<UserVfsTurnExecuteResult | null> {
         return this.manager.save(sessionId, p);
     }
 

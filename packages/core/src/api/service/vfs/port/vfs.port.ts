@@ -1,0 +1,26 @@
+/**
+ * @module api/service/vfs/port/vfs.port
+ */
+
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
+
+/** 文件树服务：应用面对一棵文件树的入口。文件操作与文件树管理器一一对应；另带一个不碰条目的辅助口（条目名校验）。 */
+export interface VfsService {
+    ls(path: string): Promise<Result<VfsEntryMeta[], AppError>>;
+    tree(path: string): Promise<Result<VfsEntryMeta[], AppError>>;
+    read(path: string): Promise<Result<VfsReadResult, AppError>>;
+    write(path: string, content: string): Promise<Result<void, AppError>>;
+    edit(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ replacements: number }, AppError>>;
+    mkdir(path: string): Promise<Result<void, AppError>>;
+    ensureDir(path: string): Promise<Result<void, AppError>>;
+    rm(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
+    mv(from: string, to: string): Promise<Result<void, AppError>>;
+    cp(from: string, to: string): Promise<Result<void, AppError>>;
+    glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>>;
+    grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>>;
+    validateEntryName(name: string): VfsEntryNameValidation;
+}

@@ -11,9 +11,8 @@ import type { UserVfsTurnOp, UserVfsTurnToolSpec } from "@/internal/domain/model
 /** 工具 ID 自增序号（模块内 holder，对象管理）。 */
 const toolIdCounter = { seq: 0 };
 
-/** 保存编辑 op 参数（>4 参收口）：`replaceAll` 展平（原 mappingOptions 字段）。 */
+/** 保存编辑 op 参数（>4 参收口）：保存前的磁盘内容由用户保存通道读过交进来，`null` 表示新文件。 */
 export type UserVfsSaveOpParams = {
-    /** 保存前磁盘内容；`null` 表示新文件。 */
     readonly baseline: string | null;
     readonly path: string;
     /** 用户保存后的全文。 */

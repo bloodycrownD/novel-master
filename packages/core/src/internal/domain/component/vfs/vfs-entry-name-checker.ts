@@ -12,13 +12,10 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 
 /** assertValid 的失败载荷。 */
 type VfsInvalidNameError = AppError<"VFS_INVALID_NAME">;
-
-/** {@link VfsEntryNameChecker.validate} 的返回形态（reason 为 invalid_name.* descriptor）。 */
-export type VfsEntryNameValidation = { readonly ok: true } | { readonly ok: false; readonly reason: CoreMessageDescriptor };
 
 /** C0（U+0000–U+001F，含 \n \r \t）、DEL（U+007F）与 C1（U+0080–U+009F）控制字符。 */
 // 校验目的就是拒绝控制字符，正则必须字面包含它们
@@ -45,7 +42,7 @@ export const VfsEntryNameChecker = {
      * 不给哪条通道开「不校验」的口子。存量条目的读取与内容更新不受影响。
      * `String.prototype.trim` 同时覆盖半角与全角空白（U+3000 等），纯空白与首尾空白判断均以它为准。
      */
-    // nm-style: keep-public — 条目名校验组件本体（assertValid 与 vfsParts 门面经它校验），校验规则是独立纯计算件。
+    // nm-style: keep-public — 条目名校验组件本体（文件树服务与文件树管理器都经它校验），校验规则是独立纯计算件。
     validate(name: string): VfsEntryNameValidation {
         if (name === "." || name === "..") {
             return { ok: false, reason: {key: "error.vfs.invalid_name.dotdot"} };

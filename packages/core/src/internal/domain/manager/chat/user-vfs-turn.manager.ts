@@ -21,7 +21,7 @@ import { SessionRepository } from "@/internal/domain/repository/session/impl/ses
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
-import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
@@ -139,60 +139,66 @@ export class UserVfsTurnManager extends BaseManager {
         return this.executeOp(sessionId, this.userVfsTurnOps.buildRename(from, to));
     }
 
-    async save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null> {
-        const op = this.userVfsTurnOps.buildSave(p);
-        if (op != null) {
-            const session = await this.repos.get(SessionRepository).findById(sessionId);
-            if (session != null) {
-                const saved = await this.transactional(async (self) => {
-                    const vfs = self.container.get("vfsManager");
-                    for (const tool of op.tools) {
-                        const input = tool.input as { path?: unknown; content?: unknown; oldString?: unknown; newString?: unknown; options?: { replaceAll?: boolean } };
-                        const path = String(input.path ?? "");
-                        if (tool.name === "write") {
-                            const written = await vfs.write(path, String(input.content ?? ""));
-                            if (!written.ok) {
-                                return Result.err(written.error);
+    async save(sessionId: string, p: UserVfsSaveParams): Promise<UserVfsTurnExecuteResult | null> {
+        // 保存前的磁盘内容由这里自己读：决定这次保存算「新文件」还是「改已有文件」，以及改了哪些行。
+        const current = await CoreContainer.get("vfsManager").read(p.path);
+        if (current.ok || current.error.key === "VFS_NOT_FOUND") {
+            const baseline = current.ok ? current.value.content : null;
+            const op = this.userVfsTurnOps.buildSave({ baseline, path: p.path, fileContentAtSave: p.fileContentAtSave, replaceAll: p.replaceAll });
+            if (op != null) {
+                const session = await this.repos.get(SessionRepository).findById(sessionId);
+                if (session != null) {
+                    const saved = await this.transactional(async (self) => {
+                        const vfs = self.container.get("vfsManager");
+                        for (const tool of op.tools) {
+                            const input = tool.input as { path?: unknown; content?: unknown; oldString?: unknown; newString?: unknown; options?: { replaceAll?: boolean } };
+                            const path = String(input.path ?? "");
+                            if (tool.name === "write") {
+                                const written = await vfs.write(path, String(input.content ?? ""));
+                                if (!written.ok) {
+                                    return Result.err(written.error);
+                                }
+                                continue;
                             }
-                            continue;
-                        }
-                        if (tool.name === "edit") {
-                            const edited = await vfs.edit(path, String(input.oldString ?? ""), String(input.newString ?? ""), input.options);
-                            if (!edited.ok) {
-                                return Result.err(edited.error);
+                            if (tool.name === "edit") {
+                                const edited = await vfs.edit(path, String(input.oldString ?? ""), String(input.newString ?? ""), input.options);
+                                if (!edited.ok) {
+                                    return Result.err(edited.error);
+                                }
+                                continue;
                             }
-                            continue;
+                            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `unsupported save tool: ${tool.name}` }));
                         }
-                        return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `unsupported save tool: ${tool.name}` }));
-                    }
-                    const recorded = await self.container.get("vfsVersionManager").record([p.path], "user", "valid");
-                    if (!recorded.ok) {
-                        return Result.err(recorded.error);
-                    }
-                    return Result.ok(undefined);
-                });
-                if (saved.ok) {
-                    const writeTool = op.tools.find((tool) => tool.name === "write");
-                    if (writeTool != null) {
-                        const input = writeTool.input as { path?: string; content?: string };
-                        const path = String(input.path ?? p.path);
-                        const content = String(input.content ?? p.fileContentAtSave);
-                        const sideCtx = { projectId: session.projectId, sessionId, vfs: CoreContainer.get("vfsManager"), sessionKkv: this.sessionKkv, workplace: this.workplaceManager, workplaceRootPath: VfsRoots.sessionWorkplace(session.projectId, sessionId) };
-                        await OverflowSink.upsertFileCacheAfterWrite(sideCtx, path, content);
-                        if (p.baseline == null) {
-                            const parent = Path.dirname(path);
-                            if (parent.ok) {
-                                await OverflowSink.ensureDirRulesForNewPath(sideCtx, parent.value);
+                        const recorded = await self.container.get("vfsVersionManager").record([p.path], "user", "valid");
+                        if (!recorded.ok) {
+                            return Result.err(recorded.error);
+                        }
+                        return Result.ok(undefined);
+                    });
+                    if (saved.ok) {
+                        const writeTool = op.tools.find((tool) => tool.name === "write");
+                        if (writeTool != null) {
+                            const input = writeTool.input as { path?: string; content?: string };
+                            const path = String(input.path ?? p.path);
+                            const content = String(input.content ?? p.fileContentAtSave);
+                            const sideCtx = { projectId: session.projectId, sessionId, vfs: CoreContainer.get("vfsManager"), sessionKkv: this.sessionKkv, workplace: this.workplaceManager, workplaceRootPath: VfsRoots.sessionWorkplace(session.projectId, sessionId) };
+                            await OverflowSink.upsertFileCacheAfterWrite(sideCtx, path, content);
+                            if (baseline == null) {
+                                const parent = Path.dirname(path);
+                                if (parent.ok) {
+                                    await OverflowSink.ensureDirRulesForNewPath(sideCtx, parent.value);
+                                }
                             }
                         }
+                        return { ok: true };
                     }
-                    return { ok: true };
+                    return { ok: false, error: saved.error };
                 }
-                return { ok: false, error: saved.error };
+                return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
             }
-            return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
+            return null;
         }
-        return null;
+        return { ok: false, error: current.error };
     }
 
     async delete(sessionId: string, path: string, recursive = true): Promise<UserVfsTurnExecuteResult> {
