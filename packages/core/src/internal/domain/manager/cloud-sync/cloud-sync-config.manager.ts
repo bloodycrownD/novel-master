@@ -91,7 +91,9 @@ export class CloudSyncConfigManager {
         ];
         const results = await Promise.all(keys.map((key) => Kkv.getOptional(this.kkv, CLOUD_SYNC_KKV_MODULE, key)));
         for (const r of results) {
-            if (!r.ok) return Result.err(r.error);
+            if (!r.ok) {
+                return Result.err(r.error);
+            }
         }
         const [endpoint, bucket, region, pathPrefix, accessKeyId, forcePathStyle, deviceId, deviceLabel, enabledRaw, lastSyncedRev, lastPullAt, lastPushAt, lastPullResult, lastPushResult] = results.map((r) => (r.ok ? r.value : undefined));
         return Result.ok({ endpoint, bucket, region, pathPrefix, accessKeyId, forcePathStyle, deviceId, deviceLabel, enabledRaw, lastSyncedRev, lastPullAt, lastPushAt, lastPullResult, lastPushResult });
@@ -100,7 +102,9 @@ export class CloudSyncConfigManager {
     /** 配置全量读写面：KKV 非密钥字段 + 密钥在位标记 + 本机同步记账 + enabled 现值。 */
     async getConfig(): Promise<Result<CloudSyncConfig, AppError>> {
         const raw = await this.readRaw();
-        if (!raw.ok) return Result.err(raw.error);
+        if (!raw.ok) {
+            return Result.err(raw.error);
+        }
         const hasSecretKey = await this.secretStore.has(CLOUD_SYNC_SECRET_REF);
         // lastSyncedRev 解析（desktop/mobile 同款：空串/缺省=0，非负整数外回落 0）。
         const revParsed = raw.value.lastSyncedRev == null || raw.value.lastSyncedRev.trim() === "" ? 0 : Number.parseInt(raw.value.lastSyncedRev, 10);
@@ -134,13 +138,19 @@ export class CloudSyncConfigManager {
     /** 保存配置：四项校验（endpoint/bucket/accessKeyId 非空 + SK 已存或新填二选一）、UUIDv4 设备号生成（若缺）、路径前缀归一、9 键并行写 + SKSP 写。 */
     async saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>> {
         const invalidField = CloudSyncConfigManager.nonEmptyError("Endpoint", input.endpoint) ?? CloudSyncConfigManager.nonEmptyError("Bucket", input.bucket) ?? CloudSyncConfigManager.nonEmptyError("Access Key", input.accessKeyId);
-        if (invalidField != null) return Result.err(invalidField);
+        if (invalidField != null) {
+            return Result.err(invalidField);
+        }
 
         const existing = await this.readRaw();
-        if (!existing.ok) return Result.err(existing.error);
+        if (!existing.ok) {
+            return Result.err(existing.error);
+        }
         const hasSecret = await this.secretStore.has(CLOUD_SYNC_SECRET_REF);
         const secret = input.secretAccessKey?.trim() ?? "";
-        if (!hasSecret && secret.length === 0) return Result.err(new AppError("CLI_INVALID_ARGUMENT", { detail: "Secret Key 不能为空" }));
+        if (!hasSecret && secret.length === 0) {
+            return Result.err(new AppError("CLI_INVALID_ARGUMENT", { detail: "Secret Key 不能为空" }));
+        }
 
         const deviceId = Coerce.nonEmptyText(existing.value.deviceId) ?? Random.uuid();
         const normalizedPrefix = Path.ensureTrailingSlash(input.pathPrefix.trim() || DEFAULT_CLOUD_SYNC_PATH_PREFIX);
@@ -170,18 +180,30 @@ export class CloudSyncConfigManager {
     /** 更新本机 Pull/Push 结果与时间戳（mobile B4 记账契约：flow manager 收口写入，值为展示枚举）。 */
     async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
         const tasks: Promise<void>[] = [];
-        if (patch.lastSyncedRev != null) tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
-        if (patch.lastPullAt != null) tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_AT, patch.lastPullAt));
-        if (patch.lastPushAt != null) tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_AT, patch.lastPushAt));
-        if (patch.lastPullResult != null) tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_RESULT, patch.lastPullResult));
-        if (patch.lastPushResult != null) tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_RESULT, patch.lastPushResult));
+        if (patch.lastSyncedRev != null) {
+            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
+        }
+        if (patch.lastPullAt != null) {
+            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_AT, patch.lastPullAt));
+        }
+        if (patch.lastPushAt != null) {
+            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_AT, patch.lastPushAt));
+        }
+        if (patch.lastPullResult != null) {
+            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_RESULT, patch.lastPullResult));
+        }
+        if (patch.lastPushResult != null) {
+            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_RESULT, patch.lastPushResult));
+        }
         await Promise.all(tasks);
     }
 
     /** 由已存配置组装存储驱动配置；五项不齐收 `CLOUD_SYNC_NOT_CONFIGURED`，读失败沿 `Result.err` 上行（desktop buildStorageConfig / mobile buildS3StorageConfig 合并）。 */
     async buildStorageConfig(overrides?: Partial<CloudSyncConfigInput>): Promise<Result<CloudSyncStorageConfig, AppError>> {
         const cfg = await this.getConfig();
-        if (!cfg.ok) return Result.err(cfg.error);
+        if (!cfg.ok) {
+            return Result.err(cfg.error);
+        }
         const secretKey = overrides?.secretAccessKey?.trim() || (await this.secretStore.get(CLOUD_SYNC_SECRET_REF));
         if (!cfg.value.endpoint.trim() || !cfg.value.bucket.trim() || !cfg.value.accessKeyId.trim() || !secretKey) {
             return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
@@ -199,7 +221,9 @@ export class CloudSyncConfigManager {
     /** 连接测试编排：拼存储配置（可带输入覆盖，mobile 表单测试同款）→ 探针端口探测。 */
     async testConnection(input?: CloudSyncConfigInput): Promise<Result<CloudSyncTestOutcome, AppError>> {
         const cfg = await this.buildStorageConfig(input);
-        if (!cfg.ok) return Result.err(cfg.error);
+        if (!cfg.ok) {
+            return Result.err(cfg.error);
+        }
         return this.cloudSyncStorage.probeStorage(cfg.value);
     }
 

@@ -186,7 +186,9 @@ export class DefaultModelRequestService {
         let policy = options?.retryPolicy ?? DEFAULT_RETRY_POLICY;
         if (options?.retryPolicy == null) {
             const fetched = await this.retryPolicies.getPolicy();
-            if (!fetched.ok) return Result.err(fetched.error);
+            if (!fetched.ok) {
+                return Result.err(fetched.error);
+            }
             if (fetched.value != null) {
                 policy = fetched.value;
             }
@@ -246,7 +248,9 @@ export class DefaultModelRequestService {
                 const canRetry = attempt <= policy.maxRetries && !attemptEmitted && isRetryableError(error);
                 if (!canRetry) {
                     // 不可重试的传输层失败收进 Err（本方法承诺 Result）：AppError 原样，未知异常包 INFRA。
-                    if (AppErrorOps.is(error)) return Result.err(error);
+                    if (AppErrorOps.is(error)) {
+                        return Result.err(error);
+                    }
                     return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
                 }
                 const retryPolicy = policy ?? DEFAULT_RETRY_POLICY;

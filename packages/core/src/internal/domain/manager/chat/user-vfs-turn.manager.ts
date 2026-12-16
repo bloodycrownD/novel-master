@@ -208,14 +208,18 @@ export class UserVfsTurnManager extends BaseManager {
    */
     async deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>> {
         const deleted = await this.delete(params.sessionId, params.path, params.recursive ?? true);
-        if (!deleted.ok) return Result.err(deleted.error);
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
+        }
         // 会话存在性校验照旧（NOT_FOUND 通道不变）；workplace 通道改内部行直取，不再按根现建。
         if (await this.repos.get(SessionRepository).findById(params.sessionId) == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${params.sessionId}`, kind: "session", id: params.sessionId }));
         }
         // 会话 workplace 与工厂装配同源（workplaceManager 内部行，deleteRules 通道；deleteRules 不按根取数，无需根路径）。
         const cleaned = await this.workplaceManager.deleteRules(params.path);
-        if (!cleaned.ok) return Result.err(cleaned.error);
+        if (!cleaned.ok) {
+            return Result.err(cleaned.error);
+        }
         return Result.ok(undefined);
     }
 
@@ -236,7 +240,9 @@ export class UserVfsTurnManager extends BaseManager {
    */
     async refreshUnifiedToolTurnFlag(): Promise<Result<void, AppError>> {
         const pref = await this.preferences.getUserVfsUnifiedToolTurn();
-        if (!pref.ok) return Result.err(pref.error);
+        if (!pref.ok) {
+            return Result.err(pref.error);
+        }
         userVfsUnifiedToolTurnFlag.refresh(pref.value);
         return Result.ok(undefined);
     }

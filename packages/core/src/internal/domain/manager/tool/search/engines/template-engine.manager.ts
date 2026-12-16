@@ -52,7 +52,9 @@ const TRUNCATION_MARKER = `\n…[结果超 ${TOOL_OUTPUT_MAX_BYTES} 字节预算
 
 /** body 字符串值归一：整值 `"{{count}}"` 直取数值，其余走占位符替换（headers 内插口径；displayName 进错误文案）。 */
 const bodyValue = (value: string, numResults: number, values: TemplatePlaceholderValues, displayName: string): Result<string | number, AppError> => {
-    if (value === "{{count}}") return Result.ok(numResults);
+    if (value === "{{count}}") { 
+        return Result.ok(numResults);
+    }
     return TemplateEngine.substitutePlaceholders(value, values, displayName, false);
 };
 
@@ -91,13 +93,23 @@ export const TemplateEngine = {
             query: encodeQuery ? encodeURIComponent(values.query) : values.query,
             count: String(values.count),
         };
-        if (values.apiKey != null && values.apiKey.length > 0) replacements.apiKey = values.apiKey;
-        if (values.baseUrl != null && values.baseUrl.length > 0) replacements.baseUrl = values.baseUrl;
+        if (values.apiKey != null && values.apiKey.length > 0) {
+            replacements.apiKey = values.apiKey;
+        }
+        if (values.baseUrl != null && values.baseUrl.length > 0) {
+            replacements.baseUrl = values.baseUrl;
+        }
         for (const match of text.matchAll(SEARCH_TEMPLATE_PLACEHOLDER_PATTERN)) {
             const name = match[1] ?? "";
-            if (replacements[name] != null) continue;
-            if (name === "apiKey") return Result.err(SearchEngine.failed(`${displayName} template requires {{apiKey}} but no key is configured`));
-            if (name === "baseUrl") return Result.err(SearchEngine.failed(`${displayName} template requires {{baseUrl}} but no base URL is configured`));
+            if (replacements[name] != null) {
+                continue;
+            }
+            if (name === "apiKey") {
+                return Result.err(SearchEngine.failed(`${displayName} template requires {{apiKey}} but no key is configured`));
+            }
+            if (name === "baseUrl") {
+                return Result.err(SearchEngine.failed(`${displayName} template requires {{baseUrl}} but no base URL is configured`));
+            }
             return Result.err(SearchEngine.failed(`${displayName} template contains unknown placeholder {{${name}}}`));
         }
         return Result.ok(text.replace(SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, (_token, placeholder: string) => replacements[placeholder] ?? ""));
@@ -120,7 +132,9 @@ export const TemplateEngine = {
         // 父 signal 已 abort（取消先于请求）：直接取消、不发起请求——已 aborted 的
         // signal 再注册监听器不会补发回调（WHATWG 语义），不早退会空挂满 30s 超时
         //（照 curl-tool / tool-runner 的取消早退先例）。
-        if (signal?.aborted === true) return Result.err(new AppError("TOOL_CANCELLED", {toolName: template.name}));
+        if (signal?.aborted === true) {
+            return Result.err(new AppError("TOOL_CANCELLED", {toolName: template.name}));
+        }
         const engine = resolved.engine;
         const numResults = SearchEngine.normalizeMaxResults(options.maxResults);
         const values: TemplatePlaceholderValues = {
@@ -131,14 +145,18 @@ export const TemplateEngine = {
         };
         // 占位符替换 / body 字符串值归一：失败一律在 fetch 前收 Result.err（search-tool run 的降级判别收口）。
         const urlResult = TemplateEngine.substitutePlaceholders(template.url, values, template.name, true);
-        if (!urlResult.ok) return Result.err(urlResult.error);
+        if (!urlResult.ok) {
+            return Result.err(urlResult.error);
+        }
         let requestUrl = urlResult.value;
         if (template.method === "GET") {
             try {
                 const parsedUrl = new URL(requestUrl);
                 for (const [key, value] of Object.entries(params)) {
                     const text = typeof value === "string" ? value : JSON.stringify(value);
-                    if (text != null) parsedUrl.searchParams.set(key, text);
+                    if (text != null) {
+                        parsedUrl.searchParams.set(key, text);
+                    }
                 }
                 requestUrl = parsedUrl.toString();
             } catch (e) {
@@ -150,7 +168,9 @@ export const TemplateEngine = {
         const headers: Record<string, string> = {};
         for (const [headerName, headerValue] of Object.entries(template.headers)) {
             const substituted = TemplateEngine.substitutePlaceholders(headerValue, values, template.name, false);
-            if (!substituted.ok) return Result.err(substituted.error);
+            if (!substituted.ok) {
+                return Result.err(substituted.error);
+            }
             headers[headerName] = substituted.value;
         }
 
@@ -164,7 +184,9 @@ export const TemplateEngine = {
                 } catch {
                     return Result.err(SearchEngine.failed(`${template.name} template defaultBody is not valid JSON`));
                 }
-                if (!Guards.isRecord(parsedBody)) return Result.err(SearchEngine.failed(`${template.name} template defaultBody must be a JSON object`));
+                if (!Guards.isRecord(parsedBody)) {
+                    return Result.err(SearchEngine.failed(`${template.name} template defaultBody must be a JSON object`));
+                }
                 const pending: unknown[] = [parsedBody];
                 while (pending.length > 0) {
                     const node = pending.pop();
@@ -173,19 +195,29 @@ export const TemplateEngine = {
                             const value: unknown = node[index];
                             if (typeof value === "string") {
                                 const substituted = bodyValue(value, numResults, values, template.name);
-                                if (!substituted.ok) return Result.err(substituted.error);
+                                if (!substituted.ok) {
+                                    return Result.err(substituted.error);
+                                }
                                 node[index] = substituted.value;
-                            } else pending.push(value);
+                            } else { 
+                                pending.push(value);
+                            }
                         }
                         continue;
                     }
-                    if (!Guards.isRecord(node)) continue;
+                    if (!Guards.isRecord(node)) {
+                        continue;
+                    }
                     for (const [key, value] of Object.entries(node)) {
                         if (typeof value === "string") {
                             const substituted = bodyValue(value, numResults, values, template.name);
-                            if (!substituted.ok) return Result.err(substituted.error);
+                            if (!substituted.ok) {
+                                return Result.err(substituted.error);
+                            }
                             node[key] = substituted.value;
-                        } else pending.push(value);
+                        } else { 
+                            pending.push(value);
+                        }
                     }
                 }
                 parsedDefaultBody = parsedBody;
@@ -221,12 +253,16 @@ export const TemplateEngine = {
                 // 父级取消 → TOOL_CANCELLED 控制流码；其余 aborted 是 30s 计时器触发，
                 // timeoutError 保留超时失败语义（search-tool 的 catch 是降级边界，
                 // 取消靠 search-tool 重判 signal 终止链降级）。
-                if (parentAborted) return Result.err(new AppError("TOOL_CANCELLED", {toolName: template.name}));
+                if (parentAborted) {
+                    return Result.err(new AppError("TOOL_CANCELLED", {toolName: template.name}));
+                }
                 // 超时 / fetch 故障统一收 Result.err（timeoutError 产 TOOL_SEARCH_FAILED，message 原文保留）。
                 return Result.err(SearchEngine.timeoutError(e, controller.signal.aborted, template.name, TEMPLATE_ENGINE_TIMEOUT_MS));
             }
 
-            if (!response.ok) return Result.err(SearchEngine.failed(SearchEngine.apiErrorMessage(template.name, response.status, await response.text(), resolved.apiKey)));
+            if (!response.ok) {
+                return Result.err(SearchEngine.failed(SearchEngine.apiErrorMessage(template.name, response.status, await response.text(), resolved.apiKey)));
+            }
 
             const responseText = await response.text();
             let raw: unknown;
@@ -245,27 +281,39 @@ export const TemplateEngine = {
             while (pending.length > 0) {
                 const node: unknown = pending.pop();
                 if (Array.isArray(node)) {
-                    if (node.every((item) => Guards.isRecord(item)) && (items == null || node.length > items.length)) items = node;
-                    for (let index = node.length - 1; index >= 0; index -= 1) pending.push(node[index]);
+                    if (node.every((item) => Guards.isRecord(item)) && (items == null || node.length > items.length)) {
+                        items = node;
+                    }
+                    for (let index = node.length - 1; index >= 0; index -= 1) {
+                        pending.push(node[index]);
+                    }
                     continue;
                 }
                 if (Guards.isRecord(node)) {
                     const children = Object.values(node);
-                    for (let index = children.length - 1; index >= 0; index -= 1) pending.push(children[index]);
+                    for (let index = children.length - 1; index >= 0; index -= 1) {
+                        pending.push(children[index]);
+                    }
                 }
             }
             // 响应无对象数组：链降级失败（涵盖 bocha 业务码失败——失败响应里没有结果数组）。
             // 摘录整响应 JSON（脱敏后截 300 字符，口径同 HTTP 错误）供诊断引擎侧失败原因。
-            if (items == null) return Result.err(SearchEngine.failed(`${template.name} API returned no results array: ${SearchEngine.redactSecret(responseText, resolved.apiKey).slice(0, 300)}`));
+            if (items == null) {
+                return Result.err(SearchEngine.failed(`${template.name} API returned no results array: ${SearchEngine.redactSecret(responseText, resolved.apiKey).slice(0, 300)}`));
+            }
             // 提取文本按工具输出既有 50KB 字节预算截断：预算内原样透传；超预算逐码点累计
             //（不劈开多字节字符）切片，尾部追加截断标注（文本不再保证是合法 JSON，标注让 agent 知情）。
             const fullText = JSON.stringify(items);
-            if (Encoding.utf8ByteLength(fullText) <= TOOL_OUTPUT_MAX_BYTES) return Result.ok({ engine, results: fullText });
+            if (Encoding.utf8ByteLength(fullText) <= TOOL_OUTPUT_MAX_BYTES) {
+                return Result.ok({ engine, results: fullText });
+            }
             let used = 0;
             let end = 0;
             for (const char of fullText) {
                 const size = Encoding.utf8ByteLength(char);
-                if (used + size > TOOL_OUTPUT_MAX_BYTES) break;
+                if (used + size > TOOL_OUTPUT_MAX_BYTES) {
+                    break;
+                }
                 used += size;
                 end += char.length;
             }

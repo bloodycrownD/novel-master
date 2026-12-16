@@ -25,13 +25,11 @@ import { Path } from "@/api/common/path.js";
 import type { MessagePort } from "@/internal/domain/repository/chat/port/message.port.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { ErrorMessage } from "@/api/common/i18n/error-message.js";
-import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 
 /** 回滚可选参数。 */
@@ -131,7 +129,9 @@ export class RollbackFlow extends BaseManager {
     /** 探针 helper：未注入时直接返回（detail 已在调用点求值——量小的标量，大对象计算由调用方自行包在本 helper 之外）。 */
     private probeIfEnabled(label: string, detail: Record<string, number | string>): void {
         const probe = this.probe();
-        if (probe != null) probe(label, detail);
+        if (probe != null) {
+            probe(label, detail);
+        }
     }
 
     /**
@@ -163,7 +163,9 @@ export class RollbackFlow extends BaseManager {
         // 无用——拉取下界 = 触发消息（clicked）的 seq（含），大会话不再把锚点
         // 之前的几百行 content_json 拉回来白 parse 一遍。
         const messagesRead = await messageRepo.listBySessionFromSeq(sessionId, clicked.seq);
-        if (messagesRead.kind === "failed") return Result.err(messagesRead.error);
+        if (messagesRead.kind === "failed") {
+            return Result.err(messagesRead.error);
+        }
         // plan 装配阶段未注入 hooks：中断分支不可达，命中即不变量破坏（断言而非取消语义）。
         assert(messagesRead.kind === "completed", "resolveRollbackPlan 未注入 hooks，listBySessionFromSeq 不应产生中断");
         const messagesFromClicked = messagesRead.value;
@@ -255,16 +257,16 @@ export class RollbackFlow extends BaseManager {
 
     /**
      * 事务内 VFS restore / delete 是独立 IO 管线：live 快照与删除集合在事务内单次扫描
-     * 重算，「先删 targetTree 外路径、再按路径恢复 / 复活」是顺序不变量。**调用方必须在
-     * 事务回调内**：VFS 服务的删除/恢复靠抛错驱动整体回滚。
+     * 重算，「先删 targetTree 外路径、再按路径恢复 / 复活」是顺序不变量。**只应在事务内
+     * 实例上调用**（回滚事务回调里经事务内实例调进来）：VFS 服务的删除/恢复靠抛错驱动整体回滚。
      *
      * nm-style: keep-local — 事务内独立 IO 管线（单次 live 扫描 + 先删后恢复的顺序不变量），内联进重试循环会把状态机拆散。
      */
-    private async reconcileVfsPaths(tx: TxScope, plan: RollbackPlan): Promise<VfsReconcileStats> {
+    private async reconcileVfsPaths(plan: RollbackPlan): Promise<VfsReconcileStats> {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
-        const entryRepo = tx.get(SqliteVfsEntryRepository);
+        const entryRepository = this.container.get("vfsEntryRepository");
         const workplaceRoot = SessionFiles.workplaceRoot(projectId, sessionId);
-        const liveEntries = await entryRepo.listEntryMetaUnderPrefix(workplaceRoot);
+        const liveEntries = await entryRepository.listEntryMetaUnderPrefix(workplaceRoot);
         const liveFiles = liveEntries.filter((entry) => entry.kind === "file");
         const entriesToRestore: Array<{ readonly path: string; readonly version: number }> = [];
         const removedPaths = new Set<string>();
@@ -303,11 +305,11 @@ export class RollbackFlow extends BaseManager {
                 }
             }
         }
-        const restoreOps = this.container.get("restorePathOps");
+        const restorePathOps = this.container.get("restorePathOps");
         let restored = 0;
         let deleted = 0;
         for (const item of entriesToRestore) {
-            const restoreResult = await restoreOps.restoreToRevision(tx, { logicalPath: item.path, version: item.version });
+            const restoreResult = await restorePathOps.restoreToRevision({ logicalPath: item.path, version: item.version });
             const outcome = TdbcTransaction.unwrapOrRollback(restoreResult);
             if (outcome === "restored") {
                 restored += 1;
@@ -316,7 +318,7 @@ export class RollbackFlow extends BaseManager {
             }
         }
         if (removedPaths.size > 0) {
-            const reset = await tx.get("vfsVersionManager").reset([], [...removedPaths]);
+            const reset = await this.container.get("vfsVersionManager").reset([], [...removedPaths]);
             TdbcTransaction.unwrapOrRollback(reset);
             deleted += removedPaths.size;
         }
@@ -337,7 +339,9 @@ export class RollbackFlow extends BaseManager {
 
         for (let attempt = 1; ; attempt++) {
             const planResult = await this.resolveRollbackPlan(sessionId, projectId, anchorMessageId);
-            if (!planResult.ok) return Result.err(planResult.error);
+            if (!planResult.ok) {
+                return Result.err(planResult.error);
+            }
             const plan = planResult.value;
 
             // S-13 护栏（CD-01 第 1 步放宽）：targetTree 为空意味着没有 baseline 快照
@@ -368,7 +372,9 @@ export class RollbackFlow extends BaseManager {
                 // 「当时无文件」处理（S-4），本就不存在版本行，不触发回补要求。
                 const pathsToDetect = [...plan.targetTree].filter(([, version]) => version > 0).map(([path]) => path);
                 const detected = await this.container.get("missingRevisions").findPointers({ targetTree: plan.targetTree, pathsToReconcile: pathsToDetect });
-                if (!detected.ok) return Result.err(detected.error);
+                if (!detected.ok) {
+                    return Result.err(detected.error);
+                }
                 const missing = detected.value;
                 // 检查点清单指向的版本已经不在（只会出现在老数据上）：按「文件回滚做不了」报错，
                 // 两端拿到它走已有的「只截断消息、不动文件」确认。
@@ -378,15 +384,14 @@ export class RollbackFlow extends BaseManager {
             }
 
             const txOutcome = await this.transactional(async (self) => {
-                const tx = self.container as unknown as TxScope;
                 self.probeIfEnabled("rollback.tx.begin", { attempt });
                 // 文件面乐观锁——事务刚开始、未写任何东西之前重读
                 // workplace 子树 MAX(version)，与 plan 阶段记录的快照对比。
-                // 这里必须用 tx 作用域的仓储——驱动事务持锁期间，只有 tx 面能安全
+                // 这里必须用事务内实例的仓储——驱动事务持锁期间，只有事务视图能安全
                 // 查询（外层 conn 会重入驱动的 mutex 死锁）。比对在 reconcile
                 // **之前**：reconcile 自己会发墓碑 / 回补版本行，先写再比会自误报。
-                const revisionRepo = tx.get(SqliteVfsRevisionRepository);
-                const currentMaxVersion = await revisionRepo.maxVersionUnderPrefix(...workplaceRange(projectId, sessionId));
+                const revisionRepository = self.container.get("vfsRevisionRepository");
+                const currentMaxVersion = await revisionRepository.maxVersionUnderPrefix(...workplaceRange(projectId, sessionId));
                 self.probeIfEnabled("rollback.tx.max-version-check", {
                     snapshot: plan.maxVersionSnapshot,
                     current: currentMaxVersion,
@@ -403,7 +408,7 @@ export class RollbackFlow extends BaseManager {
 
                 if (!options?.skipVfsReconcile) {
                     try {
-                        const reconcileStats = await self.reconcileVfsPaths(tx, plan);
+                        const reconcileStats = await self.reconcileVfsPaths(plan);
                         self.probeIfEnabled("rollback.tx.reconcile-done", {
                             restored: reconcileStats.restored,
                             deleted: reconcileStats.deleted,
@@ -423,8 +428,8 @@ export class RollbackFlow extends BaseManager {
                 // 新增一条（行数不变、id 漂移）」同理——逐 id 比对才能拦住。
                 // 必须在 reconcile 之后、truncate 之前：与 skipVfsReconcile **无关**
                 // （那条只跳 VFS reconcile，消息截断照跑）。
-                const txMessages = tx.get(SqliteMessageRepository);
-                const actualTailIds = await txMessages.listIdsAfterSeq(sessionId, plan.truncateAfterSeq);
+                const messageRepository = self.container.get("repos").get(SqliteMessageRepository);
+                const actualTailIds = await messageRepository.listIdsAfterSeq(sessionId, plan.truncateAfterSeq);
                 let sameTail = actualTailIds.length === plan.tailMessageIds.length;
                 for (let i = 0; sameTail && i < actualTailIds.length; i++) {
                     sameTail = actualTailIds[i] === plan.tailMessageIds[i];
@@ -439,8 +444,8 @@ export class RollbackFlow extends BaseManager {
                     }));
                 }
                 // 截断只删消息与检查点锚点；版本行与孤儿记录留待手动「数据清理」回收。
-                // 事务回调内必须经事务容器的 tx 取件（外层 this.repos.get 重入 mutex 死锁）。
-                await self.container.get("truncateTail").truncate(tx, {sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq});
+                // 事务回调内必须经事务内实例的容器取件（外层 this.repos.get 重入 mutex 死锁）。
+                await self.container.get("truncateTail").truncate({ sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq });
                 self.probeIfEnabled("rollback.tx.truncate-done", {
                     afterSeq: plan.truncateAfterSeq,
                     tailMessages: plan.tailMessageIds.length,

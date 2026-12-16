@@ -33,7 +33,6 @@ import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/se
 import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 const log = LogFactory.create("maintenance.purge-deleted");
 
@@ -45,8 +44,11 @@ const log = LogFactory.create("maintenance.purge-deleted");
  */
 // nm-style: keep-public — 变更点 34 搬入的公共清理体：session.service 的复制占位残留清理（cancelPlaceholder）与本任务的会话/项目清理共用，内联会复制三份。
 /** 会话数据公共五步清（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionDataPurge）。 */
-export class SessionDataPurge {
-    async clear(tx: TxRepositories, projectId: string, sessionId: string): Promise<void> {
+export class SessionDataPurge extends BaseManager {
+    protected readonly row = "sessionDataPurge";
+
+    async clear(projectId: string, sessionId: string): Promise<void> {
+        const tx = this.container.get("repos");
         await tx.get(SqliteMessageRepository).deleteBySession(sessionId);
         // 删锚点行 + 按会话路径前缀删 revision 行（收口在 deleteData）。
         await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForSession(sessionId);
@@ -74,6 +76,7 @@ export class PurgeDeletedSoft extends BaseManager {
      * 失败通道是日志 + 保留标记：单项事务失败记日志继续下一项，失败项保留软删
      * 标记等下次清理（原任务循环的 catch 语义改经 Result 失败分支承接，行为不变）。
      */
+    // nm-style: keep-public — 手动数据清理链（db-maintenance）经登记行单点调用 runAll（按字符串键调用，按名计数不可见）；内联会把多队列清理状态机搬进 db-maintenance。
     async runAll(): Promise<number> {
         let purged = 0;
 
@@ -101,12 +104,14 @@ export class PurgeDeletedSoft extends BaseManager {
             for (const session of sessions) {
                 handledSessions.add(session.id);
                 const cleared = await this.transactional(async (self) => {
-                    await self.container.get("sessionDataPurge").clear(self.container.get("repos"), session.projectId, session.id);
+                    await self.container.get("sessionDataPurge").clear(session.projectId, session.id);
                     // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
                     await self.container.get("repos").get(SessionRepository).delete(session.id);
                     return Result.ok(undefined);
                 });
-                if (!cleared.ok) log.warn("已删会话清理失败（下次清理重试）", { sessionId: session.id, error: cleared.error });
+                if (!cleared.ok) {
+                    log.warn("已删会话清理失败（下次清理重试）", { sessionId: session.id, error: cleared.error });
+                }
             }
             sessions = (await this.repos.get(SessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
         }
@@ -127,10 +132,12 @@ export class PurgeDeletedSoft extends BaseManager {
         while (pending.length > 0) {
             for (const session of pending) {
                 const cleared = await this.transactional(async (self) => {
-                    await self.container.get("sessionDataPurge").clear(self.container.get("repos"), projectId, session.id);
+                    await self.container.get("sessionDataPurge").clear(projectId, session.id);
                     return Result.ok(undefined);
                 });
-                if (!cleared.ok) return Result.err(cleared.error);
+                if (!cleared.ok) {
+                    return Result.err(cleared.error);
+                }
                 purgedSessions.add(session.id);
             }
             // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
@@ -140,7 +147,9 @@ export class PurgeDeletedSoft extends BaseManager {
         return this.transactional(async (self) => {
             const tx = self.container.get("repos");
             // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
-            if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) return Result.ok(0);
+            if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) {
+                return Result.ok(0);
+            }
             // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
             await tx.get(SqliteSessionRunStateRepository).deleteByProjectIds([projectId]);
             await tx.get(SessionRepository).deleteByProject(projectId);

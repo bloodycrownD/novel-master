@@ -23,7 +23,9 @@ export const ImportTargetChecks = {
         // 目录断言都在开事务前）。
         const repo = CoreContainer.get("repos").get(SqliteVfsEntryRepository);
         const existing = await repo.findByPath(directoryPath);
-        if (!existing.ok) return Result.err(existing.error);
+        if (!existing.ok) {
+            return Result.err(existing.error);
+        }
         if (existing.value != null && existing.value.entryKind === "file") {
             return Result.err(fileError(directoryPath));
         }

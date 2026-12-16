@@ -85,7 +85,9 @@ export const MutatingPathHeads = {
             // IS_DIRECTORY：路径有 directory 行（空目录也是真实目录），采集子树文件 head。
             if (read.error.key === "VFS_IS_DIRECTORY") {
                 const entries = await vfs.tree(path);
-                if (!entries.ok) return Result.err(entries.error);
+                if (!entries.ok) {
+                    return Result.err(entries.error);
+                }
                 snapshots.set(path, await captureDirectorySnapshot(vfs, path, entries.value));
                 continue;
             }

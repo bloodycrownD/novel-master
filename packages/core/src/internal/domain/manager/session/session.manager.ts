@@ -18,7 +18,6 @@ import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 
 const sessionNotFound = (id: string): AppError => new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id });
@@ -69,7 +68,10 @@ export class SessionManager extends BaseManager {
                     const titles = (await sessionRepository.listByProject(projectId)).map((session) => session.title);
                     const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null);
                     await sessionRepository.insert(session, JSON.stringify(binding));
-                    await self.container.get("sessionWorkspaceInit").initialize(self.container as unknown as TxScope, projectId, session.id, {clearCheckpoints: false});
+                    const initialized = await self.container.get("sessionWorkspaceInit").initialize(projectId, session.id, {clearCheckpoints: false});
+                    if (!initialized.ok) {
+                        return Result.err(initialized.error);
+                    }
                     return Result.ok(session);
                 });
             }

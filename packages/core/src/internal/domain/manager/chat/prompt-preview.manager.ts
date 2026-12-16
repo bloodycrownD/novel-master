@@ -68,13 +68,13 @@ export class PreviewThinkingContext {
     async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
         const { agentModelId, sessionModelId } = input;
         const enabledPref = await this.preferences.getThinkingContextEnabled();
-        if (!enabledPref.ok) return Result.err(enabledPref.error);
+        if (!enabledPref.ok) { return Result.err(enabledPref.error); }
         const enabled = enabledPref.value;
         const savedModelId = agentModelId ?? sessionModelId;
         let requestThinkingEnabled = true;
         if (savedModelId != null && savedModelId !== "") {
             const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId);
-            if (!saved.ok) return Result.err(saved.error);
+            if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value != null) {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
             }
@@ -97,11 +97,11 @@ export class PromptPreviewManager {
     async buildRealTurns(scope: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① resolveForProject（Err 并进本编排通道）。
         const resolvedAgent = await CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
-        if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
+        if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
         const definition = resolvedAgent.value.definition;
         // ② 会话提示词输入组装（预览不传 shouldBail）。
         const built = await this.sessionPromptInput.build(scope, definition);
-        if (!built.ok) return Result.err(built.error);
+        if (!built.ok) { return Result.err(built.error); }
         const bundle: SessionPromptInputBundle | null = built.value;
         if (bundle == null) {
             // 预览不传 shouldBail，弃权不可达——编程错误（error-matrix-final R3 后
@@ -117,7 +117,7 @@ export class PromptPreviewManager {
         let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
         if (previewToolNames.has(SKILL_TOOL_NAME)) {
             const effective = await this.skills.effectiveSkills(scope.projectId);
-            if (!effective.ok) return Result.err(effective.error);
+            if (!effective.ok) { return Result.err(effective.error); }
             skillsIndex = effective.value
                 .filter((s) => s.effective)
                 .map((s) => ({
@@ -129,13 +129,13 @@ export class PromptPreviewManager {
         }
         // ④ 会话智能体配置（思考档位会话覆盖读数）。
         const sessionConfig = await CoreContainer.get("sessions").getSessionAgentConfig(scope.sessionId);
-        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+        if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
         const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve({
             agentModelId: definition.model,
             sessionModelId: sessionConfig.value.modelId,
         });
-        if (!thinkingResult.ok) return Result.err(thinkingResult.error);
+        if (!thinkingResult.ok) { return Result.err(thinkingResult.error); }
         const thinking = thinkingResult.value;
         // ⑥ 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
         // 判定代码与 wire 侧同一段，两侧保留集合一致（T-PV2）。
@@ -148,7 +148,7 @@ export class PromptPreviewManager {
         const previewCtx: PromptRenderContext = skillsIndex != null ? { ...ctx, skillsIndex, messages: filteredMessages } : { ...ctx, messages: filteredMessages };
         // ⑦ structured turns。
         const turns = await CoreContainer.get("promptBuilder").previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
-        if (!turns.ok) return Result.err(turns.error);
+        if (!turns.ok) { return Result.err(turns.error); }
         return Result.ok(turns.value);
     }
 }

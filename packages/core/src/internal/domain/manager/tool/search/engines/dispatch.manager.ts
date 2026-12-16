@@ -49,9 +49,13 @@ export const SearchDispatch = {
    */
     async dispatch(p: SearchDispatchParams): Promise<Result<SearchResponse, AppError>> {
         const { resolved, query, options, params, signal } = p;
-        if (resolved.engine === "duckduckgo") return Duckduckgo.search({ resolved, query, options, signal });
+        if (resolved.engine === "duckduckgo") {
+            return Duckduckgo.search({ resolved, query, options, signal });
+        }
         const template = resolved.template;
-        if (template == null) return Result.err(SearchEngine.failed(`unknown search engine: ${resolved.engine} (no template resolved)`));
+        if (template == null) {
+            return Result.err(SearchEngine.failed(`unknown search engine: ${resolved.engine} (no template resolved)`));
+        }
         return TemplateEngine.run({ template, resolved, query, options, params, signal });
     },
 } as const;

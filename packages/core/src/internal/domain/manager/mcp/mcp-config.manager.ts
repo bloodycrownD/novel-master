@@ -37,10 +37,14 @@ const log = LogFactory.create("mcp.config");
 /** SKSP oauth 单键 JSON 的授权判定：缺失 / 非对象 / 损坏 JSON 按未授权（`tokens` 键即已授权，跨实例读回行为 T-M22 锁定）。 */
 const readAuthorized = async (secretStore: SecretStore, serverId: string): Promise<boolean> => {
     const raw = await secretStore.get(McpSecretRefs.oauth(serverId));
-    if (raw == null) return false;
+    if (raw == null) {
+        return false;
+    }
     try {
         const parsed: unknown = JSON.parse(raw);
-        if (parsed == null || typeof parsed !== "object") return false;
+        if (parsed == null || typeof parsed !== "object") {
+            return false;
+        }
         return (parsed as Record<string, unknown>).tokens != null;
     } catch {
         return false;
@@ -72,8 +76,12 @@ export class DefaultMcpConfigService {
     // nm-style: keep-local — 镜像刷新通道：prime/reload 与全部写路径复用，共享本类的两份镜像状态（同名计数看不到 this 引用）。
     private async refreshMirror(): Promise<Result<readonly McpServerConfig[], AppError>> {
         const [listed, disabled] = await Promise.all([this.configStore().list(), this.configStore().listDisabledTools()]);
-        if (!listed.ok) return Result.err(listed.error);
-        if (!disabled.ok) return Result.err(disabled.error);
+        if (!listed.ok) {
+            return Result.err(listed.error);
+        }
+        if (!disabled.ok) {
+            return Result.err(disabled.error);
+        }
         this.servers.current = listed.value;
         this.disabledTools.current = disabled.value;
         return Result.ok(listed.value);
@@ -82,10 +90,16 @@ export class DefaultMcpConfigService {
     // nm-style: keep-local — 写路径共用收尾（写成功 → 刷镜像；刷新失败按 prime 同款降级，不污染写结果；ids 为要作废连接缓存的 server）。
     private async flushAfterWrite<T>(write: () => Promise<Result<T, AppError>>, ids: readonly string[]): Promise<Result<T, AppError>> {
         const written = await write();
-        if (!written.ok) return written;
+        if (!written.ok) {
+            return written;
+        }
         const refreshed = await this.refreshMirror();
-        if (!refreshed.ok) log.warn(`MCP 配置读取失败，按空镜像降级: ${refreshed.error.message}`);
-        for (const id of ids) this.runtime.connectionManager.invalidate(id);
+        if (!refreshed.ok) {
+            log.warn(`MCP 配置读取失败，按空镜像降级: ${refreshed.error.message}`);
+        }
+        for (const id of ids) {
+            this.runtime.connectionManager.invalidate(id);
+        }
         return written;
     }
 
@@ -98,8 +112,12 @@ export class DefaultMcpConfigService {
     }
 
     buildSecretRef(kind: McpSecretRefKind, serverId: string): string {
-        if (kind === "bearer") return McpSecretRefs.bearer(serverId);
-        if (kind === "headers") return McpSecretRefs.headers(serverId);
+        if (kind === "bearer") {
+            return McpSecretRefs.bearer(serverId);
+        }
+        if (kind === "headers") {
+            return McpSecretRefs.headers(serverId);
+        }
         return McpSecretRefs.oauth(serverId);
     }
 
@@ -179,7 +197,9 @@ export class DefaultMcpConfigService {
     // nm-style: keep-public — 唯一生产调用方在 desktop IPC（handlers/mcp.ts 经服务消费），SKSP 容错解析与镜像读口都在 core 服务内，物理上无法内联。
     async oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>> {
         const configs = await this.configStore().list();
-        if (!configs.ok) return Result.err(configs.error);
+        if (!configs.ok) {
+            return Result.err(configs.error);
+        }
         // SKSP oauth 键的容错解析（缺失 / 损坏 JSON 按未授权）只对 oauth 鉴权的 server 展开。
         const states = await Promise.all(configs.value.filter((config) => config.auth.type === "oauth").map(async (config) => ({ serverId: config.id, authorized: await readAuthorized(this.secretStore, config.id) })));
         return Result.ok(states);
@@ -191,7 +211,9 @@ export class DefaultMcpConfigService {
 
     async prime(): Promise<void> {
         const read = await this.refreshMirror();
-        if (!read.ok) log.warn(`MCP 配置读取失败，按空镜像降级: ${read.error.message}`);
+        if (!read.ok) {
+            log.warn(`MCP 配置读取失败，按空镜像降级: ${read.error.message}`);
+        }
     }
 
     // nm-style: keep-public — 手动重读镜像的端口成员：生产调用方在 mobile（mcpConfigRepo 经服务消费），refreshMirror 共享本类两份镜像状态（同名计数看不到 this 引用），跨层薄门面保留。

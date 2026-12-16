@@ -21,8 +21,8 @@
  * @module domain/manager/chat/fork-copy-seeder
  */
 
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -32,7 +32,6 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { TxRepositories, TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import {Outcome, Completed} from "@/api/common/errors/outcome.js";
 
 type ForkCopySeedError = AppError;
@@ -55,7 +54,9 @@ interface SeedMessagesInput {
 }
 
 /** fork / 异步复制共用的播种入口（原 ForkCopySeeder 静态对象补成类，登记内部行 forkCopySeeder）。 */
-export class ForkCopySeeder {
+export class ForkCopySeeder extends BaseManager {
+    protected readonly row = "forkCopySeeder";
+
     /**
      * 在已开事务内、目标会话的 VFS 树（copyTree）落好之后调用。
      *
@@ -66,47 +67,54 @@ export class ForkCopySeeder {
      *
      * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
      */
-    async prepareTarget(tx: TxScope, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
-        const entries = tx.get(SqliteVfsEntryRepository);
-        const contentStore = tx.get(SqliteVfsContentStore);
-        const workplace = tx.get(SqliteWorkplaceRepository);
+    async prepareTarget(input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
+        return this.transactional(async (self) => {
+            const repositories = self.container.get("repos");
+            const entries = repositories.get(SqliteVfsEntryRepository);
+            const contentStore = repositories.get(SqliteVfsContentStore);
+            const workplace = repositories.get(SqliteWorkplaceRepository);
 
-        const { projectId, sourceSessionId, targetSessionId } = input;
-        // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
-        // revision 行、不进 record（fork 后回滚按 payload 恢复不得拨动会话 meta，
-        // 验收 prd.md:223）。copyTree 的 from/to 前缀（message/session 两调用点）
-        // 与本前缀同口径收窄。
-        const targetRoot = SessionFiles.workplaceRoot(projectId, targetSessionId);
+            const { projectId, sourceSessionId, targetSessionId } = input;
+            // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
+            // revision 行、不进 record（fork 后回滚按 payload 恢复不得拨动会话 meta，
+            // 验收 prd.md:223）。copyTree 的 from/to 前缀（message/session 两调用点）
+            // 与本前缀同口径收窄。
+            const targetRoot = SessionFiles.workplaceRoot(projectId, targetSessionId);
 
-        // 目标父链目录行：copyTree 的目录段跳过源根自身（relative 为空），目标
-        // workplace 根与会话根行不由复制建出——spec §3.1
-        // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
-        // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
-        // copyRules 之前，目录行是目标树的落址基础。
-        const ensured = await tx.get("vfsManager").ensureDir(targetRoot);
-        if (!ensured.ok) return Result.err(ensured.error);
-
-        // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
-        // 一次 IN 查询替代逐 head ensureBlob；缺失时保持与 ensureBlob 相同的报错语义。
-        const scanned = await entries.scanFileEntriesWithMeta(targetRoot);
-        if (!scanned.ok) return Result.err(scanned.error);
-        const hashes = [...new Set(scanned.value.map((m) => m.contentHash).filter((h): h is string => h != null))];
-        if (hashes.length > 0) {
-            const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
-            const missing = hashes.find((h) => !existingBlobs.has(h));
-            if (missing != null) {
-                return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${missing}` }));
+            // 目标父链目录行：copyTree 的目录段跳过源根自身（relative 为空），目标
+            // workplace 根与会话根行不由复制建出——spec §3.1
+            // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
+            // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
+            // copyRules 之前，目录行是目标树的落址基础。
+            const ensured = await self.container.get("vfsManager").ensureDir(targetRoot);
+            if (!ensured.ok) {
+                return Result.err(ensured.error);
             }
-        }
 
-        // 树拷贝不再记版本（版本只在用户保存与检查点捕获时产生），这里只负责规则前缀复制。
+            // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
+            // 一次 IN 查询替代逐 head ensureBlob；缺失时保持与 ensureBlob 相同的报错语义。
+            const scanned = await entries.scanFileEntriesWithMeta(targetRoot);
+            if (!scanned.ok) {
+                return Result.err(scanned.error);
+            }
+            const hashes = [...new Set(scanned.value.map((m) => m.contentHash).filter((h): h is string => h != null))];
+            if (hashes.length > 0) {
+                const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
+                const missing = hashes.find((h) => !existingBlobs.has(h));
+                if (missing != null) {
+                    return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${missing}` }));
+                }
+            }
 
-        // 同树前缀复制：源/目标会话 workplace 根之间按前缀改写复制规则行。
-        const copied = await workplace.copyRules(SessionFiles.workplaceRoot(projectId, sourceSessionId), targetRoot);
-        if (!copied.ok) {
-            return Result.err(copied.error);
-        }
-        return Result.ok(undefined);
+            // 树拷贝不再记版本（版本只在用户保存与检查点捕获时产生），这里只负责规则前缀复制。
+
+            // 同树前缀复制：源/目标会话 workplace 根之间按前缀改写复制规则行。
+            const copied = await workplace.copyRules(SessionFiles.workplaceRoot(projectId, sourceSessionId), targetRoot);
+            if (!copied.ok) {
+                return Result.err(copied.error);
+            }
+            return Result.ok(undefined);
+        });
     }
 
     /**
@@ -118,28 +126,33 @@ export class ForkCopySeeder {
      * completed 分支写进 Outcome，execute 整体回滚并把分支原样交还（不再借抛错驱动
      * 回滚——直接 return 只会落到调用方手里，不会让外层事务提交半批消息）。
      */
-    async seedMessages(tx: TxRepositories, input: SeedMessagesInput): Promise<Outcome<void>> {
-        const checkpoints = tx.get(SqliteMessageCheckpointRepository);
-        const messages = tx.get(SqliteMessageRepository);
+    async seedMessages(input: SeedMessagesInput): Promise<Outcome<void>> {
+        return this.transactionalOutcome(async (self) => {
+            const repositories = self.container.get("repos");
+            const checkpoints = repositories.get(SqliteMessageCheckpointRepository);
+            const messages = repositories.get(SqliteMessageRepository);
 
-        const { projectId, targetSessionId, messages: toInsert, hooks } = input;
-        if (toInsert.length === 0) {
+            const { projectId, targetSessionId, messages: toInsert, hooks } = input;
+            if (toInsert.length === 0) {
+                return new Completed(undefined);
+            }
+
+            // 失败与中断分支原样交还：execute 对非 completed 分支整体回滚，中断不再折损成
+            // 基础设施失败（cancelled/replaced 原样到达调用方）。
+            const inserted = await messages.batchInsert(toInsert, hooks);
+            if (inserted.kind !== "completed") {
+                return inserted;
+            }
+
+            const record = await self.container.get("sessionFiles").encodeRecord(projectId, targetSessionId);
+            if (record == null) {
+                return new Completed(undefined);
+            }
+            const createdAtMs = Date.now();
+            // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
+            // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
+            await checkpoints.seedCheckpoints(targetSessionId, toInsert, record, createdAtMs);
             return new Completed(undefined);
-        }
-
-        // 失败与中断分支原样交还：execute 对非 completed 分支整体回滚，中断不再折损成
-        // 基础设施失败（cancelled/replaced 原样到达调用方）。
-        const inserted = await messages.batchInsert(toInsert, hooks);
-        if (inserted.kind !== "completed") return inserted;
-
-        const record = await CoreContainer.get("sessionFiles").encodeRecordInTransaction(tx, projectId, targetSessionId);
-        if (record == null) {
-            return new Completed(undefined);
-        }
-        const createdAtMs = Date.now();
-        // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
-        // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
-        await checkpoints.seedCheckpoints(targetSessionId, toInsert, record, createdAtMs);
-        return new Completed(undefined);
+        });
     }
 }

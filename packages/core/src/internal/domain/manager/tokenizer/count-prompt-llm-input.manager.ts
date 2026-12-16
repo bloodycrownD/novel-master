@@ -64,7 +64,9 @@ export class PromptLlmInputCount {
         const family = TokenizerFamilyResolver.resolve(vendorModelId, override);
         // 4. 拼串：提示词 + tools 段同串（空 tools 拼接恒等；压缩评估必须传 tools 的约定见 port 注释）。
         const serializedResolved = await CoreContainer.get("promptBuilder").cliText(layout, ctx);
-        if (!serializedResolved.ok) return Result.err(serializedResolved.error);
+        if (!serializedResolved.ok) {
+            return Result.err(serializedResolved.error);
+        }
         const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
         // 5. L1 整串缓存（从两驱动的 count() 上移）：scope 四段身份 + 整串指纹；驱动
         // 内部查缓存一律传空 sessionId（键含内容指纹，跨会话共享安全；会话语义由读口层决定）。
@@ -95,7 +97,9 @@ export class PromptLlmInputCount {
             // nm-throw: keep — 本项目内部约定（C3 取消哨兵）：RN 驱动桥与家族计数器实现抛
             // TokenCountCancelledError，本 manager 原样穿透、不得吞成兜底；依赖方是 mobile
             // chat-prompt-tokens.service 的 instanceof catch（取消轮收场），SDK 不检查该型。
-            if (error instanceof TokenCountCancelledError) throw error;
+            if (error instanceof TokenCountCancelledError) {
+                throw error;
+            }
             reading = await (TokenizerRegistry.forFamily("heuristic", { model: counterModel, chunks }) ?? this.promptUsageApprox.approximationCounter()).countText(serialized);
         }
         // 口径归一（D5）：estimated 只在「该家族自己的真分词器」时为 false，此时 kind
@@ -126,7 +130,9 @@ export class PromptLlmInputCount {
         const vendorModelId = await this.resolveVendorModelIdFromSaved(savedModelId, params.resolveVendorModelId);
         const family = TokenizerFamilyResolver.resolve(vendorModelId, "auto");
         const serializedResolved = await CoreContainer.get("promptBuilder").cliText(layout, ctx);
-        if (!serializedResolved.ok) return Result.err(serializedResolved.error);
+        if (!serializedResolved.ok) {
+            return Result.err(serializedResolved.error);
+        }
         const reading = await this.promptUsageApprox.approximationCounter().countText(serializedResolved.value + TokenCountTools.serialize(params.tools));
         return Result.ok(pack(savedModelId, vendorModelId, family, reading.tokenCount, "heuristic", true));
     }

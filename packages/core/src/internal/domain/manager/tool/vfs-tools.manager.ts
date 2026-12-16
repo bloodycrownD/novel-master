@@ -96,7 +96,9 @@ export const FileTools = {
                 const offset = input.offset ?? 1;
                 const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
                 const raw = await ctx.vfs.read(input.path);
-                if (!raw.ok) return Result.err(raw.error);
+                if (!raw.ok) {
+                    return Result.err(raw.error);
+                }
                 const lines = raw.value.content.split("\n");
                 const totalLines = lines.length;
 
@@ -180,7 +182,9 @@ export const FileTools = {
                 // 入口只收完整绝对路径（统一路径模型删除「相对路径补 /」宽容入口，
                 // §3.6）：相对路径报 VFS_INVALID_PATH。
                 const resolved = Path.normalize(input.path.trim());
-                if (!resolved.ok) return Result.err(resolved.error);
+                if (!resolved.ok) {
+                    return Result.err(resolved.error);
+                }
                 const logicalPath = resolved.value;
                 // B-1：仅新建文件时补父链规则——编辑已有文件不得静默把存量无行目录翻成 rule_on。
                 // 未注入 workplace 时无补规则可谈，连探测也一并跳过（旧 ctx 的 vfs 可能没有 read）。
@@ -190,12 +194,18 @@ export const FileTools = {
                 if (ctx.workplace != null) {
                     const probe = await ctx.vfs.read(logicalPath);
                     if (!probe.ok) {
-                        if (AppErrorOps.is(probe.error, "VFS_NOT_FOUND")) isNewFile = true;
-                        else log.debug(`write 前探测 ${logicalPath} 失败，保守跳过补规则`, { error: probe.error });
+                        if (AppErrorOps.is(probe.error, "VFS_NOT_FOUND")) {
+                            isNewFile = true;
+                        }
+                        else {
+                            log.debug(`write 前探测 ${logicalPath} 失败，保守跳过补规则`, { error: probe.error });
+                        }
                     }
                 }
                 const result = await ctx.vfs.write(logicalPath, input.content);
-                if (!result.ok) return Result.err(result.error);
+                if (!result.ok) {
+                    return Result.err(result.error);
+                }
                 // 整文件 write 成功 → upsert file_cache full:{path}（edit 等不碰缓存）
                 await OverflowSink.upsertFileCacheAfterWrite(ctx, logicalPath, input.content);
                 // 仅新建：为各层祖先目录补默认目录规则（文件本身不是目录，只补父链）
@@ -238,7 +248,9 @@ export const FileTools = {
             }),
             async run(input, ctx) {
                 const edited = await ctx.vfs.edit(input.path, input.oldString, input.newString ?? "", input.options);
-                if (!edited.ok) return Result.err(edited.error);
+                if (!edited.ok) {
+                    return Result.err(edited.error);
+                }
                 return Result.ok(edited.value);
             },
         };
@@ -290,13 +302,19 @@ export const FileTools = {
             ]),
             async run(input, ctx) {
                 const parsed = FsCommand.parse(input);
-                if (!parsed.ok) return Result.err(parsed.error);
+                if (!parsed.ok) {
+                    return Result.err(parsed.error);
+                }
                 const result = await FsCommandOps.execute(ctx.vfs, parsed.value);
-                if (!result.ok) return Result.err(result.error);
+                if (!result.ok) {
+                    return Result.err(result.error);
+                }
                 // mkdir 成功后为新目录及其祖先补默认目录规则；其余子命令不碰
                 if (parsed.value.kind === "mkdir") {
                     const resolved = Path.normalize(parsed.value.path.trim());
-                    if (!resolved.ok) return Result.err(resolved.error);
+                    if (!resolved.ok) {
+                        return Result.err(resolved.error);
+                    }
                     await OverflowSink.ensureDirRulesForNewPath(ctx, resolved.value);
                 }
                 return result;
@@ -323,7 +341,9 @@ export const FileTools = {
             }),
             async run(input, ctx) {
                 const allPaths = await ctx.vfs.glob(input.pattern, input.options);
-                if (!allPaths.ok) return Result.err(allPaths.error);
+                if (!allPaths.ok) {
+                    return Result.err(allPaths.error);
+                }
                 const capped = ToolOutputLimits.capMatchList(allPaths.value, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
                 return Result.ok({
                     paths: capped.items,
@@ -372,7 +392,9 @@ export const FileTools = {
             }),
             async run(input, ctx) {
                 const rawMatches = await ctx.vfs.grep(input.pattern, input.options);
-                if (!rawMatches.ok) return Result.err(rawMatches.error);
+                if (!rawMatches.ok) {
+                    return Result.err(rawMatches.error);
+                }
                 const withTruncatedExcerpts = rawMatches.value.map((m) => ({
                     ...m,
                     excerpt: ToolOutputLimits.truncateLine(m.excerpt).line,

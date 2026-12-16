@@ -310,7 +310,9 @@ function buildMessageCards(message: ChatMessageData, results: ReadonlyMap<string
     }
     if (block.type === "tool_use") {
       const flushedCard = flushTextCard(textBuffer, (joined, first): PromptTurnCardData => ({ type: "text", id: cardId(message.id, first.index), role: message.role, body: joined }));
-      if (flushedCard != null) cards.push(flushedCard);
+      if (flushedCard != null) {
+          cards.push(flushedCard);
+      }
       textBuffer = [];
       const resultBlock = results.get(block.id);
       const ok = resultBlock !== undefined && ToolResultBlock.resolveOk(resultBlock);
@@ -348,7 +350,9 @@ function buildMessageCards(message: ChatMessageData, results: ReadonlyMap<string
         return;
       }
       const flushedCard = flushTextCard(textBuffer, (joined, first): PromptTurnCardData => ({ type: "text", id: cardId(message.id, first.index), role: message.role, body: joined }));
-      if (flushedCard != null) cards.push(flushedCard);
+      if (flushedCard != null) {
+          cards.push(flushedCard);
+      }
       textBuffer = [];
       cards.push({
         type: "thinking",
@@ -364,7 +368,9 @@ function buildMessageCards(message: ChatMessageData, results: ReadonlyMap<string
     }
   });
   const tailCard = flushTextCard(textBuffer, (joined, first): PromptTurnCardData => ({ type: "text", id: cardId(message.id, first.index), role: message.role, body: joined }));
-  if (tailCard != null) cards.push(tailCard);
+  if (tailCard != null) {
+      cards.push(tailCard);
+  }
   textBuffer = [];
 
   return cards;
@@ -567,7 +573,9 @@ export class PromptBuilder {
   // nm-style: keep-public — 预览轮聚合读口：promptPreview 服务与测试大量消费，独立切轮语义单元。
   async previewTurns(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewTurn[], AppError>> {
     const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
-    if (!assembled.ok) return Result.err(assembled.error);
+    if (!assembled.ok) {
+        return Result.err(assembled.error);
+    }
     const segments = assembled.value;
     const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessage.from(message).isUserInput()).map((message) => message.id));
     // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。

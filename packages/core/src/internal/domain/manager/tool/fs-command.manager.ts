@@ -83,34 +83,52 @@ export const FsCommandOps = {
                 let recursive = parsed.recursive;
                 if (!recursive) {
                     const read = await vfs.read(parsed.path);
-                    if (read.ok) recursive = false;
-                    else if (read.error.key === "VFS_IS_DIRECTORY") recursive = true;
-                    else if (read.error.key !== "VFS_NOT_FOUND") return Result.err(read.error);
+                    if (read.ok) {
+                        recursive = false;
+                    }
+                    else if (read.error.key === "VFS_IS_DIRECTORY") {
+                        recursive = true;
+                    }
+                    else if (read.error.key !== "VFS_NOT_FOUND") {
+                        return Result.err(read.error);
+                    }
                     else {
                         const entries = await vfs.tree(parsed.path);
-                        if (entries.ok) recursive = entries.value.length > 0;
-                        else if (entries.error.key !== "VFS_NOT_FOUND") return Result.err(entries.error);
+                        if (entries.ok) {
+                            recursive = entries.value.length > 0;
+                        }
+                        else if (entries.error.key !== "VFS_NOT_FOUND") {
+                            return Result.err(entries.error);
+                        }
                     }
                 }
                 const deleted = await vfs.rm(parsed.path, { recursive });
-                if (!deleted.ok) return Result.err(deleted.error);
+                if (!deleted.ok) {
+                    return Result.err(deleted.error);
+                }
                 return Result.ok({ ok: true as const });
             }
             case "rmdir": {
                 // WHY: rmdir maps to non-recursive delete — VFS rejects non-empty directories.
                 const deleted = await vfs.rm(parsed.path, { recursive: false });
-                if (!deleted.ok) return Result.err(deleted.error);
+                if (!deleted.ok) {
+                    return Result.err(deleted.error);
+                }
                 return Result.ok({ ok: true as const });
             }
             case "mv": {
                 const moved = await vfs.mv(parsed.from, parsed.to);
-                if (!moved.ok) return Result.err(moved.error);
+                if (!moved.ok) {
+                    return Result.err(moved.error);
+                }
                 return Result.ok({ ok: true as const });
             }
             case "cp": {
                 if (!parsed.recursive) {
                     const source = await vfs.read(parsed.from);
-                    if (!source.ok && source.error.key === "VFS_IS_DIRECTORY") return Result.err(source.error);
+                    if (!source.ok && source.error.key === "VFS_IS_DIRECTORY") {
+                        return Result.err(source.error);
+                    }
                     if (!source.ok && source.error.key === "VFS_NOT_FOUND") {
                         const tree = await vfs.tree(parsed.from);
                         if (tree.ok && tree.value.length > 0) {
@@ -119,17 +137,23 @@ export const FsCommandOps = {
                     }
                 }
                 const copied = await vfs.cp(parsed.from, parsed.to);
-                if (!copied.ok) return Result.err(copied.error);
+                if (!copied.ok) {
+                    return Result.err(copied.error);
+                }
                 return Result.ok({ ok: true as const });
             }
             case "mkdir": {
                 const made = await vfs.mkdir(parsed.path);
-                if (!made.ok) return Result.err(made.error);
+                if (!made.ok) {
+                    return Result.err(made.error);
+                }
                 return Result.ok({ ok: true as const });
             }
             case "ls": {
                 const entries = parsed.recursive ? await vfs.tree(parsed.dir) : await vfs.ls(parsed.dir);
-                if (!entries.ok) return Result.err(entries.error);
+                if (!entries.ok) {
+                    return Result.err(entries.error);
+                }
                 const lines = entries.value.map((entry) => `${entry.path}\t${entry.kind}`);
                 const capped = ToolOutputLimits.capUtf8Bytes(lines, TOOL_OUTPUT_MAX_BYTES);
                 const formattedEntries = capped.lines.map((line): { path: string; kind: VfsEntryKind } => {

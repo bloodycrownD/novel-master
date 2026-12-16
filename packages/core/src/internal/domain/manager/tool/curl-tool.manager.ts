@@ -94,8 +94,12 @@ type CurlPhaseErrorParams = {
  * 七期起取消/失败都沿 Result.err 返回值传播，不再 throw。
  */
 function curlPhaseError(p: CurlPhaseErrorParams): Result<never, AppError> {
-    if (!p.controller.signal.aborted) return Result.err(new AppError("TOOL_FAILED", {toolName: "curl", cause: p.e, detail: `Tool failed: curl`}));
-    if (p.parentSignal?.aborted === true) return Result.err(new AppError("TOOL_CANCELLED", {toolName: "curl"}));
+    if (!p.controller.signal.aborted) {
+        return Result.err(new AppError("TOOL_FAILED", {toolName: "curl", cause: p.e, detail: `Tool failed: curl`}));
+    }
+    if (p.parentSignal?.aborted === true) {
+        return Result.err(new AppError("TOOL_CANCELLED", {toolName: "curl"}));
+    }
     return Result.err(new AppError("TOOL_FAILED", {toolName: "curl", cause: new Error(`Request timed out after ${p.timeoutMs}ms: ${p.normalizedUrl}`), detail: `Tool failed: curl`}));
 }
 
@@ -170,7 +174,9 @@ export const curlTool: Tool<CurlToolInput, CurlToolOutput, CurlToolContext> = {
         // aborted 的 signal 注册 listener 不会补发回调（WHATWG 语义），不走
         // ToolRunner 兜底的直调入口（测试 / 未来装配点）会白占网络资源直到 timeoutMs。
         // 取消走返回值通道（七期）：沿 Result.err 返回，不再 throw。
-        if (ctx.signal?.aborted) return Result.err(new AppError("TOOL_CANCELLED", {toolName: "curl"}));
+        if (ctx.signal?.aborted) {
+            return Result.err(new AppError("TOOL_CANCELLED", {toolName: "curl"}));
+        }
         // 超时须包住 fetch + 正文读取整体：响应头到达不结束计时，
         // `text()` 下载正文阶段同样受 abort 约束，慢滴流不会无限挂起回合。
         const controller = new AbortController();

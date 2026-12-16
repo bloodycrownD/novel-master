@@ -58,19 +58,19 @@ const SKILL_ATTACH_MISSING_NOTE = "技能不存在或已删除";
 
 async function resolveWorkplaceStatus(path: string, runtime: AttachmentHydratorRuntime): Promise<WorkplaceDisplayStatus> {
     const raw = await runtime.sessionKkv.get(runtime.sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
-    if (raw == null || raw === "") return "full";
+    if (raw == null || raw === "") { return "full"; }
     const entries = RuleSnapshotCodec.parseJson(raw);
-    if (!entries.ok) return "full";
+    if (!entries.ok) { return "full"; }
     return entries.value.find((entry) => entry.path === path)?.status ?? "full";
 }
 
 function resolveAttachFileStatus(path: string, type: MessageAttachment["type"]): WorkplaceDisplayStatus {
-    if (type === "image" || Guards.isBinaryFilePath(path)) return "filename";
+    if (type === "image" || Guards.isBinaryFilePath(path)) { return "filename"; }
     return "full";
 }
 
 function isBinaryOrImageAttach(attachment: MessageAttachment): boolean {
-    if (attachment.type === "image" || attachment.type === "dir") return attachment.type === "image";
+    if (attachment.type === "image" || attachment.type === "dir") { return attachment.type === "image"; }
     const path = attachment.path ?? "";
     return Guards.isBinaryFilePath(path);
 }
@@ -115,24 +115,24 @@ function fileRefAction(p: FileRefActionParams): string {
 }
 
 function isOversizedAttach(attachment: MessageAttachment, plainLength: number, budget: AttachBudget): boolean {
-    if (attachment.source === "workplace") return false;
-    if (isBinaryOrImageAttach(attachment)) return false;
+    if (attachment.source === "workplace") { return false; }
+    if (isBinaryOrImageAttach(attachment)) { return false; }
     return !budget.tryConsume(plainLength);
 }
 
 /** attach 源 `filename` 档的正文占位文案；workplace 源保留目录规则的 `1|basename`。 */
 function attachBinaryNote(attachment: MessageAttachment, status: WorkplaceDisplayStatus): string | undefined {
-    if (attachment.source === "workplace") return undefined;
+    if (attachment.source === "workplace") { return undefined; }
     return status === "filename" ? BINARY_ATTACH_NOTE : undefined;
 }
 
 /** 旧 `<file>` / `<dir>` 外壳只剥一层；返回内层正文与是否命中。 */
 function unwrapLegacyBody(content: string, tag: "file" | "dir"): { body: string; wrapped: boolean } {
     const trimmed = content.trim();
-    if (!trimmed.startsWith(`<${tag} `) || !trimmed.endsWith(`</${tag}>`)) return { body: trimmed, wrapped: false };
+    if (!trimmed.startsWith(`<${tag} `) || !trimmed.endsWith(`</${tag}>`)) { return { body: trimmed, wrapped: false }; }
     const firstNl = trimmed.indexOf("\n");
     const lastNl = trimmed.lastIndexOf("\n");
-    if (firstNl >= 0 && lastNl > firstNl) return { body: trimmed.slice(firstNl + 1, lastNl), wrapped: true };
+    if (firstNl >= 0 && lastNl > firstNl) { return { body: trimmed.slice(firstNl + 1, lastNl), wrapped: true }; }
     const body = trimmed.replace(new RegExp(`^<${tag}\\b[^>]*>\\s*`, "i"), "").replace(new RegExp(`\\s*</${tag}>\\s*$`, "i"), "");
     return { body, wrapped: true };
 }
@@ -161,25 +161,25 @@ export class AttachmentHydrator {
     /** 对单条非 hidden 用户输入消息做附件 hydrate 与 wrap。 */
     /** nm-style: keep-local — 单条消息管线，状态全部来自 round 参数。 */
     async hydrateMessage(message: ChatMessageData, isLatestUser: boolean, round: AttachmentHydratorRound): Promise<ChatMessageData> {
-        if (message.hidden) return message;
+        if (message.hidden) { return message; }
         const effectiveExtraInfo = isLatestUser ? round.runtime.extraInfo : undefined;
         const attachments = message.attachments ?? [];
         const hasExtraInfo = typeof effectiveExtraInfo === "string" && effectiveExtraInfo.trim().length > 0;
-        if (attachments.length === 0 && !hasExtraInfo) return message;
+        if (attachments.length === 0 && !hasExtraInfo) { return message; }
 
         const hydrated = [...attachments];
         // 单条内固定 attach → workplace；保持落库数组序，只改各自内容。
         for (let i = 0; i < attachments.length; i++) {
             const attachment = attachments[i]!;
-            if (attachment.source === "attach") hydrated[i] = await this.hydrateAttach(attachment, round);
+            if (attachment.source === "attach") { hydrated[i] = await this.hydrateAttach(attachment, round); }
         }
         for (let i = 0; i < attachments.length; i++) {
             const attachment = attachments[i]!;
-            if (attachment.source !== "workplace") continue;
+            if (attachment.source !== "workplace") { continue; }
             const rawPath = attachment.path;
-            if (rawPath == null || rawPath === "") continue;
+            if (rawPath == null || rawPath === "") { continue; }
             const logicalPath = promptPathSeen.tryNormalize(rawPath);
-            if (logicalPath == null) continue;
+            if (logicalPath == null) { continue; }
             if (round.seen.has(logicalPath) || round.workplaceSeen.has(logicalPath)) {
                 hydrated[i] = { ...attachment, path: logicalPath, action: "workplaceChange", content: "" };
                 continue;
@@ -199,11 +199,11 @@ export class AttachmentHydrator {
     /** attach 源：目录每次树；文本首次全文 / 其后短提示；image/binary 不套短提示仍计 seen。 */
     /** nm-style: keep-local — attach 分派阶段，分支共享本对象的 seen/budget。 */
     private async hydrateAttach(attachment: MessageAttachment, round: AttachmentHydratorRound): Promise<MessageAttachment> {
-        if (attachment.action === "skillAttach") return this.hydrateSkill(attachment, round);
+        if (attachment.action === "skillAttach") { return this.hydrateSkill(attachment, round); }
         const rawPath = attachment.path;
-        if (rawPath == null || rawPath === "") return attachment;
+        if (rawPath == null || rawPath === "") { return attachment; }
         const logicalPath = promptPathSeen.tryNormalize(rawPath);
-        if (logicalPath == null) return attachment;
+        if (logicalPath == null) { return attachment; }
 
         if (attachment.type === "dir") {
             let out: MessageAttachment;
@@ -238,7 +238,7 @@ export class AttachmentHydrator {
 
         const alreadySeen = round.seen.has(logicalPath);
         round.seen.add(logicalPath);
-        if (isBinaryOrImageAttach(attachment)) return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round);
+        if (isBinaryOrImageAttach(attachment)) { return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round); }
         if (alreadySeen) {
             return {
                 ...attachment,
@@ -254,8 +254,8 @@ export class AttachmentHydrator {
     /** nm-style: keep-local — skillAttach 管线，读盘与 seen/budget 同属本对象。 */
     private async hydrateSkill(attachment: MessageAttachment, round: AttachmentHydratorRound): Promise<MessageAttachment> {
         const ref = attachment.skillName;
-        if (typeof ref !== "string" || ref === "") return attachment;
-        if (round.runtime.skills == null || round.runtime.projectId == null) return attachment;
+        if (typeof ref !== "string" || ref === "") { return attachment; }
+        if (round.runtime.skills == null || round.runtime.projectId == null) { return attachment; }
         const projectId = round.runtime.projectId;
         const skills = round.runtime.skills;
         round.skillSnapshot ??= (async () => {
@@ -313,18 +313,18 @@ export class AttachmentHydrator {
     private async hydrateFileFull(attachment: MessageAttachment, logicalPath: string, round: AttachmentHydratorRound): Promise<MessageAttachment> {
         const action = attachment.source === "workplace" ? ("workplaceChange" as const) : ("userAttach" as const);
         if (attachment.content != null) {
-            if (attachment.content.includes("<action "))
+            if (attachment.content.includes("<action ")) {
                 return {
                     ...attachment,
                     path: logicalPath,
                     action: attachment.action ?? action,
-                };
+                }; }
             const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, round.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
             const { body: fileBody, wrapped: wasLegacyFile } = unwrapLegacyBody(attachment.content, "file");
             let plainLength = fileBody.length;
             if (wasLegacyFile) {
                 plainLength = 0;
-                for (const line of fileBody.split("\n")) plainLength += line.replace(/^\d+\|/, "").length;
+                for (const line of fileBody.split("\n")) { plainLength += line.replace(/^\d+\|/, "").length; }
             }
             const oversized = isOversizedAttach(attachment, plainLength, round.budget);
             const noteText = attachBinaryNote(attachment, status);

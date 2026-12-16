@@ -73,7 +73,7 @@ export class AgentRunShared {
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
         const fromState = await this.state.getCurrentAgentId();
-        if (!fromState.ok) return Result.err(fromState.error);
+        if (!fromState.ok) { return Result.err(fromState.error); }
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
@@ -86,7 +86,7 @@ export class AgentRunShared {
     // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service）与 desktop 的 OrThrow 壳双端消费，是多消费方的跨层单一入口。
     async resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         const resolvedId = await this.resolveCurrentId(projectId);
-        if (!resolvedId.ok) return Result.err(resolvedId.error);
+        if (!resolvedId.ok) { return Result.err(resolvedId.error); }
         const agentId = resolvedId.value;
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
@@ -113,12 +113,12 @@ export class AgentRunShared {
     // nm-style: keep-public — resolve 语义族成员（api 门面 agent-parts.service 与 desktop OrThrow 壳双端消费），跨层单一入口保留。
     async resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
         const currentModel = await this.state.getCurrentModelId();
-        if (!currentModel.ok) return Result.err(currentModel.error);
+        if (!currentModel.ok) { return Result.err(currentModel.error); }
         const workspaceModelId = currentModel.value ?? "";
         let sessionModelId: string | undefined;
         if (sessionId != null && sessionId !== "") {
             const sessionConfig = await this.sessions.getSessionAgentConfig(sessionId);
-            if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+            if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
             // modelId 可选；空串归一化为 undefined（与 workspaceModelId 同约束）
             sessionModelId = sessionConfig.value.modelId || undefined;
         }

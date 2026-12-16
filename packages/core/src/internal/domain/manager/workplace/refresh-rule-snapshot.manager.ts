@@ -34,7 +34,9 @@ export const RuleSnapshot = {
     // nm-style: keep-public — 会话规则快照刷新入口：规则变更链与测试消费，evaluate→写快照→清 file_cache 三步不可拆。
     async refresh(sessionId: string, deps: RefreshRuleSnapshotDeps): Promise<Result<void, AppError>> {
         const view = await deps.workplace.evaluateRuleView(deps.workplaceRootPath);
-        if (!view.ok) return Result.err(view.error);
+        if (!view.ok) {
+            return Result.err(view.error);
+        }
         const sessionKkv = CoreContainer.get("sessionKkv");
         const entries = RuleSnapshotCodec.ruleViewToEntries(view.value);
         await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));

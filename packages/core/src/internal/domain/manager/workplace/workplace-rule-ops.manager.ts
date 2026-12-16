@@ -88,7 +88,9 @@ export const WorkplaceRuleOps = {
     async cycleFileInclusion(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly path: string; readonly currentMode: InclusionMode }): Promise<Result<InclusionMode, AppError>> {
         const next = VfsInclusionCycle.cycledFrom(p.currentMode);
         const saved = await p.workplace.setFileRule({path: p.path, inclusionMode: next});
-        if (!saved.ok) return Result.err(saved.error);
+        if (!saved.ok) {
+            return Result.err(saved.error);
+        }
         return Result.ok(next);
     },
 
@@ -99,7 +101,9 @@ export const WorkplaceRuleOps = {
             return Result.err(new AppError("WORKPLACE_ROOT_RULE_LOCKED", {descriptor: {key: "ui.vfs.root_rule_locked"}}));
         }
         const ruled = await p.workplace.setDirRule(p.rootPath, {dirPath: p.dirPath, ruleEnabled: nextEnabled});
-        if (!ruled.ok) return Result.err(ruled.error);
+        if (!ruled.ok) {
+            return Result.err(ruled.error);
+        }
         return Result.ok(nextEnabled);
     },
 
@@ -117,9 +121,13 @@ export const WorkplaceRuleOps = {
             // 前探测——执行后旧路径条目已消失，parent list 里查不到；查不到按「非目录」
             // 处理，不迁移规则。
             const parentDir = Path.dirname(p.oldPath);
-            if (!parentDir.ok) return Result.err(parentDir.error);
+            if (!parentDir.ok) {
+                return Result.err(parentDir.error);
+            }
             const siblings = await CoreContainer.get("vfsManager").ls(parentDir.value);
-            if (!siblings.ok) return Result.err(siblings.error);
+            if (!siblings.ok) {
+                return Result.err(siblings.error);
+            }
             isDir = siblings.value.find((e: VfsEntryMeta) => e.path === p.oldPath)?.kind === "directory";
         }
         const sessionCtx = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(p.oldPath) : null;
@@ -129,10 +137,14 @@ export const WorkplaceRuleOps = {
         } else {
             renamed = await CoreContainer.get("vfsManager").mv(p.oldPath, p.newPath);
         }
-        if (!renamed.ok) return Result.err(renamed.error);
+        if (!renamed.ok) {
+            return Result.err(renamed.error);
+        }
         if (isDir && p.workplace != null) {
             const migrated = await p.workplace.renameRules(p.oldPath, p.newPath);
-            if (!migrated.ok) return Result.err(migrated.error);
+            if (!migrated.ok) {
+                return Result.err(migrated.error);
+            }
         }
         return Result.ok(undefined);
     },

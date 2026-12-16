@@ -55,7 +55,9 @@ export class DefaultMessageRollbackService {
         // revision-aware 包装装配（source='rollback'：墓碑删除的版本行来源标记），
         // 事务回调内以 tx 现造。
         const rolled = await CoreContainer.get("rollbackFlow").toMessage({ sessionId, projectId, anchorMessageId, options });
-        if (!rolled.ok) return Result.err(rolled.error);
+        if (!rolled.ok) {
+            return Result.err(rolled.error);
+        }
 
         // 回滚成功后可见 prompt 变了：API 占用双删（进程内热层 + session KKV
         // 行）。经登记表内部行取无状态的 SessionKkvService（删除在

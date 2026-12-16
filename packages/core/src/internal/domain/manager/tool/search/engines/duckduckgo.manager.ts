@@ -83,7 +83,9 @@ export const Duckduckgo = {
             const attrs = match[1] ?? "";
             const classAttr = attrs.match(/\bclass\s*=\s*"([^"]*)"/);
       const tokens = (classAttr?.[1] ?? "").split(/\s+/);
-      if (tokens.includes(className)) return { attrs, innerHtml: match[2] ?? "" };
+      if (tokens.includes(className)) {
+          return { attrs, innerHtml: match[2] ?? "" };
+      }
     }
     return null;
   },
@@ -126,12 +128,16 @@ export const Duckduckgo = {
       } catch (e) {
         // 父级取消 → TOOL_CANCELLED 控制流码；其余 aborted 是 30s 计时器触发，
         // SearchEngine.timeoutError 保留超时失败语义（与 template-engine 同口径）。
-        if (parentAborted) return Result.err(new AppError("TOOL_CANCELLED", {toolName: "DuckDuckGo"}));
+        if (parentAborted) {
+            return Result.err(new AppError("TOOL_CANCELLED", {toolName: "DuckDuckGo"}));
+        }
         // 超时 / fetch 故障统一收 Result.err（timeoutError 产 TOOL_SEARCH_FAILED，message 原文保留）。
         return Result.err(SearchEngine.timeoutError(e, controller.signal.aborted, "DuckDuckGo", DUCKDUCKGO_TIMEOUT_MS));
       }
 
-      if (!response.ok) return Result.err(SearchEngine.failed(SearchEngine.apiErrorMessage("DuckDuckGo", response.status, await response.text())));
+      if (!response.ok) {
+          return Result.err(SearchEngine.failed(SearchEngine.apiErrorMessage("DuckDuckGo", response.status, await response.text())));
+      }
 
       const html = await response.text();
       // 按 `.result` 块分块（DOM `querySelectorAll(".result")` 的正则等价）：class token 含裸
@@ -145,19 +151,22 @@ export const Duckduckgo = {
         const classAttr = match[0].match(/\bclass\s*=\s*"([^"]*)"/);
                 const tokens = (classAttr?.[1] ?? "").split(/\s+/);
                 const tagStart = match.index ?? 0;
-                if (tokens.includes("result"))
+                if (tokens.includes("result")) {
                     blocks.push({
                         contentStart: tagStart + match[0].length,
                         tagStart,
                         isAd: tokens.includes("result--ad"),
                     });
+                }
             }
 
             const results: SearchResult[] = [];
             let parseableResults = 0;
             for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
                 const block = blocks[blockIndex]!;
-                if (block.isAd) continue;
+                if (block.isAd) {
+                    continue;
+                }
                 const blockHtml = html.slice(block.contentStart, blockIndex + 1 < blocks.length ? blocks[blockIndex + 1]!.tagStart : html.length);
                 const anchor = Duckduckgo.findAnchorByClass(blockHtml, "result__a");
                 const title = anchor == null ? "" : Duckduckgo.cleanAnchorText(anchor.innerHtml);
@@ -169,12 +178,16 @@ export const Duckduckgo = {
           try {
             const link = new URL(Text.decodeHtmlEntities(href), DUCKDUCKGO_SEARCH_URL);
             const target = new URL(link.searchParams.get("uddg") ?? link.href);
-            if (target.protocol === "http:" || target.protocol === "https:") resultUrl = target.href;
+            if (target.protocol === "http:" || target.protocol === "https:") {
+                resultUrl = target.href;
+            }
           } catch {
             resultUrl = null;
           }
         }
-        if (title.length === 0 || resultUrl == null) continue;
+        if (title.length === 0 || resultUrl == null) {
+            continue;
+        }
         // parseable 计数不受 maxResults 截断影响：改版 / 反爬拦截页（零可解析结果）判 invalid。
         parseableResults++;
         const snippetAnchor = Duckduckgo.findAnchorByClass(blockHtml, "result__snippet");
@@ -183,9 +196,13 @@ export const Duckduckgo = {
           url: resultUrl,
           snippet: snippetAnchor == null ? "" : Duckduckgo.cleanAnchorText(snippetAnchor.innerHtml),
         });
-        if (results.length >= numResults) break;
+        if (results.length >= numResults) {
+            break;
+        }
       }
-      if (parseableResults === 0) return Result.err(SearchEngine.failed("DuckDuckGo returned no parseable results (invalid response)"));
+      if (parseableResults === 0) {
+          return Result.err(SearchEngine.failed("DuckDuckGo returned no parseable results (invalid response)"));
+      }
       return Result.ok({ engine: "duckduckgo", results });
     } finally {
       clearTimeout(timer);

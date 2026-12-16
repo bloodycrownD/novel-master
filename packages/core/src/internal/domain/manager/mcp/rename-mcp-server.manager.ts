@@ -31,18 +31,26 @@ export const McpServerRename = {
             return saved.ok ? Result.ok({oauthMigrated: true}) : Result.err(saved.error);
         }
         const listed = await configStore.list();
-        if (!listed.ok) return Result.err(listed.error);
+        if (!listed.ok) {
+            return Result.err(listed.error);
+        }
         const previous = listed.value.find((server) => server.id === oldId);
         const outcome = await configStore.rename(oldId, config);
         // rename 失败（含新 ID 与别的 server 撞名的拒绝）没有动过配置，直接交回失败。
-        if (!outcome.ok) return Result.err(outcome.error);
+        if (!outcome.ok) {
+            return Result.err(outcome.error);
+        }
         try {
-            if (afterRename != null) await afterRename();
+            if (afterRename != null) {
+                await afterRename();
+            }
             return Result.ok(outcome.value);
         } catch (cause: unknown) {
             // 改名已成功而收尾失败：按旧配置改回旧 ID（previous == null 说明旧 ID
             // 本就不在配置里，无从回滚，只交回错因）。
-            if (previous != null) await configStore.rename(config.id, previous).catch(() => undefined);
+            if (previous != null) {
+                await configStore.rename(config.id, previous).catch(() => undefined);
+            }
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: cause instanceof Error ? cause.message : String(cause)}));
         }
     },

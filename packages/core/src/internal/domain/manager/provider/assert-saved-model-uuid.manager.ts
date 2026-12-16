@@ -33,7 +33,9 @@ export class SavedModelUuid {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${savedModelId}`, modelId: savedModelId }));
         }
         const saved = await this.repos.get(SqliteSavedModelRepository).findById(trimmed);
-        if (!saved.ok) return Result.err(saved.error);
+        if (!saved.ok) {
+            return Result.err(saved.error);
+        }
         if (saved.value == null) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
         }

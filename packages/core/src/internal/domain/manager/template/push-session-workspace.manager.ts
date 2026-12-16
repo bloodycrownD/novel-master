@@ -9,26 +9,36 @@
  * @module domain/manager/template/push-session-workspace
  */
 
-import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
-/** session 工作区推送回 project 模板的集合（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionWorkspacePush；tx 是调用方事务句柄，保持数据形参）。 */
-export class SessionWorkspacePush {
+/** session 工作区推送回 project 模板的集合（登记内部行 sessionWorkspacePush，事务内实例直接执行、事务外实例经 transactional 开事务后执行方法体）。 */
+export class SessionWorkspacePush extends BaseManager {
+    protected readonly row = "sessionWorkspacePush";
+
     /**
    * 用当前 session 工作区整树覆盖 project 模板（文件 + workplace 规则）。
    */
-    async push(tx: TxScope, projectId: string, sessionId: string): Promise<void> {
-        const worktree = tx.get(SqliteWorkplaceRepository);
-        const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
-        const toRoot = VfsRoots.projectWorkplace(projectId);
-        // 统一路径模型：同树前缀替换，规则表同树前缀复制。
-        const replaced = await tx.get("vfsTreeManager").replace({ from: fromRoot, to: toRoot });
-        // nm-throw: keep — 本函数是事务回调，契约返回 void：失败抛出即整个事务回滚。
-        if (!replaced.ok) throw replaced.error;
-        const ensured = await tx.get("vfsManager").ensureDir(toRoot);
-        // nm-throw: keep — 同上：失败抛出即整个事务回滚。
-        if (!ensured.ok) throw ensured.error;
-        await worktree.copyRules(fromRoot, toRoot);
+    async push(projectId: string, sessionId: string): Promise<Result<void, AppError>> {
+        return this.transactional(async (self) => {
+            const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
+            const toRoot = VfsRoots.projectWorkplace(projectId);
+            // 统一路径模型：同树前缀替换，规则表同树前缀复制。
+            const replaced = await self.container.get("vfsTreeManager").replace({ from: fromRoot, to: toRoot });
+            if (!replaced.ok) {
+                return Result.err(replaced.error);
+            }
+            const ensured = await self.container.get("vfsManager").ensureDir(toRoot);
+            if (!ensured.ok) {
+                return Result.err(ensured.error);
+            }
+            const copied = await self.container.get("workplaceRepository").copyRules(fromRoot, toRoot);
+            if (!copied.ok) {
+                return Result.err(copied.error);
+            }
+            return Result.ok(undefined);
+        });
     }
 }

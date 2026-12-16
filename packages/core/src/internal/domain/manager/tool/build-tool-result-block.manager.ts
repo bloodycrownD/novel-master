@@ -100,7 +100,9 @@ export const ToolResultBlock = {
                 } else if (Array.isArray(output.files)) {
                     parts.push(`${output.files.length} files`);
                 }
-                if (parts.length > 0) return parts.join(" · ");
+                if (parts.length > 0) {
+                    return parts.join(" · ");
+                }
             }
             if (output.action === "read") {
                 const returned = output.returnedLines;

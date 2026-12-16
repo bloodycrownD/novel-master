@@ -13,7 +13,6 @@ import { SerializationParseText } from "@/api/common/serialization/parse-text.js
 import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import { SmartSortPattern, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
@@ -38,15 +37,12 @@ export class SmartSortRuleManager extends BaseManager {
     /**
    * 取「当前连接上的」仓储。**全类唯一的仓储取得口**。
    *
-   * 记忆化由 `RepositoryManager` 的事务外取件口按连接承担（记下造那套取件口用的
-   * 连接，get 发现连接换了整批重造）：仓储每次现造都 new 一个
-   * `SqliteSmartSortRuleRepository`，而后者持有一份自己的 `SqlTemplateParser`
-   * （`astCache`，`infra/sql-template/parser.ts`）——parser 的缓存是**实例级**的，
-   * 不记忆化的话 `this.rules()` 每次都 new 会把既有缓存抵消掉。
-   *
-   * 跨 ≥2 次 repo 写调用的逻辑动作必须包一条 `this.repos.execute`，且事务回调内
-   * 一律 `tx.get(SqliteSmartSortRuleRepository)`——绝不裸调 `this.repos.get`（那拿的是
-   * 外连接，会死锁）。单语句入口不开事务。
+     * 记忆化由 `RepositoryManager` 的事务外取件口按连接承担（记下造那套取件口用的
+     * 模板，get 发现连接换了整批重造）：模板里的 SQL 解析结果缓存是**实例级**的，
+     * 不记忆化的话 `this.rules()` 每次都 new 会把既有缓存抵消掉。
+     *
+   * 跨 ≥2 次 repo 写调用的逻辑动作包一条 `this.transactional`，事务回调内一律经
+   * `self.container.get("repos")` 取事务连接的仓储；单语句入口不开事务。
    */
     private rules(): SmartSortRulePort {
         return this.container.get("repos").get(SqliteSmartSortRuleRepository);
@@ -58,10 +54,14 @@ export class SmartSortRuleManager extends BaseManager {
 
     async createRule(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>> {
         const parsedInput = SmartSortRuleSchema.parseCreateInput(input);
-        if (!parsedInput.ok) return Result.err(parsedInput.error);
+        if (!parsedInput.ok) {
+            return Result.err(parsedInput.error);
+        }
         const fields = parsedInput.value;
         const draft = SmartSortRuleCompiler.validateDraft(fields);
-        if (!draft.ok) return Result.err(draft.error);
+        if (!draft.ok) {
+            return Result.err(draft.error);
+        }
         // 用户规则 id 生成（时间戳 + 随机，避免与现存撞号）。
         let ruleId: string | null = null;
         for (let attempt = 0; attempt < 5; attempt++) {
@@ -71,7 +71,9 @@ export class SmartSortRuleManager extends BaseManager {
                 break;
             }
         }
-        if (ruleId == null) return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: "Failed to generate a unique rule id" }));
+        if (ruleId == null) {
+            return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: "Failed to generate a unique rule id" }));
+        }
         const now = Date.now();
         const sortOrder = await this.rules().nextSortOrder();
         const rule: SmartSortRule = {
@@ -92,10 +94,14 @@ export class SmartSortRuleManager extends BaseManager {
 
     async updateRule(ruleId: string, patch: UpdateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>> {
         const parsedInput = SmartSortRuleSchema.parseUpdateInput(patch);
-        if (!parsedInput.ok) return Result.err(parsedInput.error);
+        if (!parsedInput.ok) {
+            return Result.err(parsedInput.error);
+        }
         const parsed = parsedInput.value;
         const found = await this.getRule(ruleId);
-        if (!found.ok) return Result.err(found.error);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
         const existing = found.value;
         const merged = {
             name: parsed.name ?? existing.name,
@@ -104,7 +110,9 @@ export class SmartSortRuleManager extends BaseManager {
             captureKind: parsed.captureKind ?? existing.captureKind,
         };
         const draft = SmartSortRuleCompiler.validateDraft(merged, { ruleId });
-        if (!draft.ok) return Result.err(draft.error);
+        if (!draft.ok) {
+            return Result.err(draft.error);
+        }
         const updated: SmartSortRule = {
             ...existing,
             name: merged.name,
@@ -121,7 +129,9 @@ export class SmartSortRuleManager extends BaseManager {
 
     async deleteRule(ruleId: string): Promise<Result<void, AppError>> {
         const found = await this.getRule(ruleId);
-        if (!found.ok) return Result.err(found.error);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
         if (SmartSortRule.isBuiltinId(found.value.ruleId)) {
             return Result.err(new AppError("SMART_SORT_RULE_BUILTIN_PROTECTED", { detail: `Built-in rule cannot be deleted (disable it instead): ${ruleId}`, ruleId }));
         }
@@ -134,13 +144,15 @@ export class SmartSortRuleManager extends BaseManager {
         // 全量校验（存在 + 非 builtin）**留在事务外**：读多写零，进事务只是多持锁。
         for (const ruleId of ruleIds) {
             const found = await this.getRule(ruleId);
-            if (!found.ok) return Result.err(found.error);
+            if (!found.ok) {
+                return Result.err(found.error);
+            }
             if (SmartSortRule.isBuiltinId(found.value.ruleId)) {
                 return Result.err(new AppError("SMART_SORT_RULE_BUILTIN_PROTECTED", { detail: `Built-in rule cannot be deleted (disable it instead): ${ruleId}`, ruleId }));
             }
         }
         // 逐条 delete 包一条事务：中途失败不留半删状态。
-        // ⚠️ 事务内一律 `tx.get(SqliteSmartSortRuleRepository)`——经根连接写会撞 AsyncMutex 不可重入（挂起）。
+        // ⚠️ 事务内一律经回调的 `self.container.get("repos")` 取仓储（事务内实例绑定事务连接）。
         if (ruleIds.length === 0) {
             return Result.ok(undefined);
         }
@@ -155,7 +167,9 @@ export class SmartSortRuleManager extends BaseManager {
 
     async setEnabled(ruleId: string, enabled: boolean): Promise<Result<SmartSortRule, AppError>> {
         const found = await this.getRule(ruleId);
-        if (!found.ok) return Result.err(found.error);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
         const existing = found.value;
         if (existing.enabled === enabled) {
             return Result.ok(existing);
@@ -197,7 +211,9 @@ export class SmartSortRuleManager extends BaseManager {
             return Result.ok(undefined);
         });
         // nm-throw: keep — 本方法契约走异常通道（原回调 throw 冒泡同款）：failed 在事务 Outcome 边界原样转回异常，失败语义与错误码不变。
-        if (!out.ok) throw out.error;
+        if (!out.ok) {
+            throw out.error;
+        }
     }
 
     async moveRule(ruleId: string, to: SmartSortRuleMoveTarget): Promise<Result<SmartSortRule[], AppError>> {
@@ -228,7 +244,7 @@ export class SmartSortRuleManager extends BaseManager {
             // + 返回值所需的 listOrdered（返回「调完 renumber 后的有序列表」语义不变式）。
             return this.transactional(async (self) => {
                 const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
-                await self.renumberInTransaction(self.container.get("repos"), snapshot, ids);
+                await self.renumber(snapshot, ids);
                 return Result.ok(await rules.listOrdered());
             });
         }
@@ -249,7 +265,7 @@ export class SmartSortRuleManager extends BaseManager {
         }
         return this.transactional(async (self) => {
             const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
-            await self.renumberInTransaction(self.container.get("repos"), snapshot, orderedIds);
+            await self.renumber(snapshot, orderedIds);
             return Result.ok(await rules.listOrdered());
         });
     }
@@ -260,7 +276,9 @@ export class SmartSortRuleManager extends BaseManager {
 
     async importRules(raw: unknown): Promise<Result<SmartSortRule[], AppError>> {
         const doc = SmartSortRuleIo.decodeBundle(raw);
-        if (!doc.ok) return Result.err(doc.error);
+        if (!doc.ok) {
+            return Result.err(doc.error);
+        }
         const entities = SmartSortRuleIo.bundleRulesToEntities(doc.value, Date.now());
         const seen = new Set<string>();
         for (const entity of entities) {
@@ -269,7 +287,9 @@ export class SmartSortRuleManager extends BaseManager {
             }
             seen.add(entity.ruleId);
             const draft = SmartSortRuleCompiler.validateDraft(entity, { ruleId: entity.ruleId });
-            if (!draft.ok) return Result.err(draft.error);
+            if (!draft.ok) {
+                return Result.err(draft.error);
+            }
         }
         // 校验段**保持在事务外**（读多写零；放进事务只会多持锁，且撞号防御的位置不变）。
         // ⚠️ 替换式语义要求原子：deleteAll + N 条 insert 必须同生共死——
@@ -297,8 +317,7 @@ export class SmartSortRuleManager extends BaseManager {
         // 注：service 层用的是**普通 INSERT**（不是 bootstrap 的 INSERT OR IGNORE），
         // 所以失败即回滚后不会出现「内置规则永久缺失」。
         const out = await this.transactional(async (self) => {
-            const repos = self.container.get("repos");
-            const rules = repos.get(SqliteSmartSortRuleRepository);
+            const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
             for (const rule of snapshot) {
                 if (SmartSortRule.isBuiltinId(rule.ruleId)) {
                     await rules.delete(rule.ruleId);
@@ -322,11 +341,13 @@ export class SmartSortRuleManager extends BaseManager {
             // 显式重编号（D2）：builtin 按种子序恒在前、用户规则按删除前相对序紧随
             // 其后，恢复 sort_order 连续 1..N；不走 listOrdered() 兜底（见上方撞号说明）。
             const finalOrder = [...BUILTIN_SMART_SORT_RULE_ROWS.map((row) => row.ruleId), ...userIds];
-            await self.renumberInTransaction(repos, snapshot, finalOrder);
+            await self.renumber(snapshot, finalOrder);
             return Result.ok(undefined);
         });
         // nm-throw: keep — 本方法契约走异常通道（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-        if (!out.ok) throw out.error;
+        if (!out.ok) {
+            throw out.error;
+        }
     }
 
     /** nm-style: keep-public — SmartSortRuleService 端口方法；WorkplaceServiceFactory 懒加载 smart 规则的单点消费。 */
@@ -339,7 +360,9 @@ export class SmartSortRuleManager extends BaseManager {
                 continue;
             }
             const compiled = SmartSortRuleCompiler.compile(rule);
-            if (!compiled.ok) return Result.err(compiled.error);
+            if (!compiled.ok) {
+                return Result.err(compiled.error);
+            }
             out.push(compiled.value);
         }
         return Result.ok(out);
@@ -364,10 +387,14 @@ export class SmartSortRuleManager extends BaseManager {
      */
     async importYaml(text: string): Promise<Result<SmartSortImportOutcome, Error>> {
         const parsed = SerializationParseText.parse(text, "yaml");
-        if (!parsed.ok) return Result.err(Errors.normalizeSmartSortImport(parsed.error));
+        if (!parsed.ok) {
+            return Result.err(Errors.normalizeSmartSortImport(parsed.error));
+        }
         try {
             const imported = await this.importRules(parsed.value);
-            if (!imported.ok) return Result.err(Errors.normalizeSmartSortImport(imported.error));
+            if (!imported.ok) {
+                return Result.err(Errors.normalizeSmartSortImport(imported.error));
+            }
             return Result.ok({ count: imported.value.length });
         } catch (error) {
             return Result.err(Errors.normalizeSmartSortImport(error));
@@ -389,9 +416,9 @@ export class SmartSortRuleManager extends BaseManager {
 
     /**
    * 整表重编号（D2）：把 `orderedIds` 映射成 sortOrder 1..N，**一次批量 UPDATE** 落库
-   * （时间戳不刷，沿用既有语义）。只在事务里被调用（三个调用点全在 `repos.execute`
-   * 回调内），按「只留 InTransaction 一种」收口：仓储经回调取件口现取
-   * （`repos.get`——外连接的 `this.rules()` 在事务持有互斥锁期间会死锁）。
+   * （时间戳不刷，沿用既有语义）。只在事务里被调用（三个调用点全在 `this.transactional`
+   * 回调内，经回调给的 self 调用）；仓储经当前实例容器的取件口取，事务内实例拿到的是
+   * 绑事务连接的取件口。
    *
    * 两个参数缺一不可：
    * ① `current` —— 调用方在**事务外**读好的列表快照，本方法内部不再 `listOrdered()`
@@ -400,7 +427,7 @@ export class SmartSortRuleManager extends BaseManager {
    *
    * 只把「顺序确实会变」的行放进 pairs（未变动的行不进），由仓储按 200 对分片。
    */
-    private async renumberInTransaction(repos: TxRepositories, current: readonly SmartSortRule[], orderedIds: readonly string[]): Promise<void> {
+    private async renumber(current: readonly SmartSortRule[], orderedIds: readonly string[]): Promise<void> {
         const byId = new Map(current.map((r) => [r.ruleId, r]));
         const pairs = orderedIds
             .map((id, i) => {
@@ -410,7 +437,7 @@ export class SmartSortRuleManager extends BaseManager {
             .filter((p): p is { ruleId: string; sortOrder: number; previous: number } => p != null && p.previous !== p.sortOrder)
             .map((p) => ({ ruleId: p.ruleId, sortOrder: p.sortOrder }));
         if (pairs.length > 0) {
-            await repos.get(SqliteSmartSortRuleRepository).updateSortOrders(pairs);
+            await this.container.get("repos").get(SqliteSmartSortRuleRepository).updateSortOrders(pairs);
         }
     }
 }

@@ -65,23 +65,35 @@ export class VfsZipIoManager extends BaseManager {
    */
     async exportZipOfPaths(p: VfsExportZipOfPathsRequest): Promise<Result<Uint8Array, AppError>> {
         const baseResult = VfsZipPathCalculator.resolveDirectoryPath(p.baseDirectory);
-        if (!baseResult.ok) return Result.err(baseResult.error);
+        if (!baseResult.ok) {
+            return Result.err(baseResult.error);
+        }
         const base = baseResult.value;
         const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(base, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
-        if (!dirCheck.ok) return Result.err(dirCheck.error);
+        if (!dirCheck.ok) {
+            return Result.err(dirCheck.error);
+        }
         const zipFiles = new Map<string, string>();
         const directoryZipNames: string[] = [];
         const seenFiles = new Set<string>();
         const seenDirs = new Set<string>();
         for (const rawPath of p.paths) {
             const normalized = Path.normalize(rawPath);
-            if (!normalized.ok) return Result.err(normalized.error);
+            if (!normalized.ok) {
+                return Result.err(normalized.error);
+            }
             const existing = await this.container.get("vfsEntryRepository").findByPath(normalized.value);
-            if (!existing.ok) return Result.err(existing.error);
-            if (existing.value == null) continue;
+            if (!existing.ok) {
+                return Result.err(existing.error);
+            }
+            if (existing.value == null) {
+                continue;
+            }
             if (existing.value.entryKind === "file") {
                 const nameResult = VfsZipPathCalculator.entryNameRelativeToDirectory(normalized.value, base);
-                if (!nameResult.ok) return Result.err(nameResult.error);
+                if (!nameResult.ok) {
+                    return Result.err(nameResult.error);
+                }
                 if (nameResult.value.length > 0 && !seenFiles.has(nameResult.value)) {
                     seenFiles.add(nameResult.value);
                     zipFiles.set(nameResult.value, existing.value.content);
@@ -89,12 +101,18 @@ export class VfsZipIoManager extends BaseManager {
                 continue;
             }
             const rowsResult = await this.container.get("vfsEntryRepository").scanContents(normalized.value);
-            if (!rowsResult.ok) return Result.err(rowsResult.error);
+            if (!rowsResult.ok) {
+                return Result.err(rowsResult.error);
+            }
             for (const row of rowsResult.value) {
                 const entryNameResult = VfsZipPathCalculator.entryNameRelativeToDirectory(row.path, base);
-                if (!entryNameResult.ok) return Result.err(entryNameResult.error);
+                if (!entryNameResult.ok) {
+                    return Result.err(entryNameResult.error);
+                }
                 // 嵌套选中去重：目录扫描与单独选中的子文件撞相对路径时先到先得。
-                if (entryNameResult.value.length === 0 || seenFiles.has(entryNameResult.value)) continue;
+                if (entryNameResult.value.length === 0 || seenFiles.has(entryNameResult.value)) {
+                    continue;
+                }
                 seenFiles.add(entryNameResult.value);
                 zipFiles.set(entryNameResult.value, row.content);
             }
@@ -104,15 +122,21 @@ export class VfsZipIoManager extends BaseManager {
                     continue;
                 }
                 const directoryNameResult = VfsZipPathCalculator.directoryEntryNameRelativeToDirectory(entry.path, base);
-                if (!directoryNameResult.ok) return Result.err(directoryNameResult.error);
-                if (seenDirs.has(directoryNameResult.value)) continue;
+                if (!directoryNameResult.ok) {
+                    return Result.err(directoryNameResult.error);
+                }
+                if (seenDirs.has(directoryNameResult.value)) {
+                    continue;
+                }
                 seenDirs.add(directoryNameResult.value);
                 directoryZipNames.push(directoryNameResult.value);
             }
             // 选中目录自身的标记：单选（目录即基准）相对名为空、跳过，与目录导出一致；
             // 多选时目录名进包，选中的空目录由此保留目录标记条目。
             const selfNameResult = VfsZipPathCalculator.entryNameRelativeToDirectory(normalized.value, base);
-            if (!selfNameResult.ok) return Result.err(selfNameResult.error);
+            if (!selfNameResult.ok) {
+                return Result.err(selfNameResult.error);
+            }
             if (selfNameResult.value.length > 0 && !seenDirs.has(`${selfNameResult.value}/`)) {
                 seenDirs.add(`${selfNameResult.value}/`);
                 directoryZipNames.push(`${selfNameResult.value}/`);
@@ -129,20 +153,28 @@ export class VfsZipIoManager extends BaseManager {
             notConfirmed: () => new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (CLI --yes or mobile confirm dialog)" }),
             outsideLegalRoot: (directoryPath) => new AppError("VFS_INVALID_PATH", { path: directoryPath, detail: `ZIP import target must be within a legal root (meta/workplace/…): ${directoryPath}` }),
         });
-        if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
+        if (!directoryPathResult.ok) {
+            return Result.err(directoryPathResult.error);
+        }
         const directoryPath = directoryPathResult.value;
         const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(directoryPath, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
-        if (!dirCheck.ok) return Result.err(dirCheck.error);
+        if (!dirCheck.ok) {
+            return Result.err(dirCheck.error);
+        }
         // 会话上下文由 targetDir 前缀反推；规则补行按 targetDir 绝对路径直 upsert
         const session = VfsRoots.sessionContextOfPath(directoryPath);
 
         const parseStarted = Date.now();
         const rawEntriesResult = VfsZipParse.parse(zipBytes);
-        if (!rawEntriesResult.ok) return Result.err(rawEntriesResult.error);
+        if (!rawEntriesResult.ok) {
+            return Result.err(rawEntriesResult.error);
+        }
         VfsImportMetrics.parse({format: "zip", bytes: zipBytes.length, entries: rawEntriesResult.value.size, ms: Date.now() - parseStarted});
         // Phase A：路径/UTF-8/带域根前缀判定 — 任何 delete 之前
         const validated = VfsZipValidate.validateEntries(rawEntriesResult.value, directoryPath);
-        if (!validated.ok) return Result.err(validated.error);
+        if (!validated.ok) {
+            return Result.err(validated.error);
+        }
         const { files, directories } = validated.value;
         const fileEntries = [...files];
 
@@ -160,12 +192,18 @@ export class VfsZipIoManager extends BaseManager {
                     continue;
                 }
                 const parents = await self.container.get("vfsManager").ensureDir(logical);
-                if (!parents.ok) return Result.err(parents.error);
+                if (!parents.ok) {
+                    return Result.err(parents.error);
+                }
                 const existing = await repoTx.findByPath(logical);
-                if (!existing.ok) return Result.err(existing.error);
+                if (!existing.ok) {
+                    return Result.err(existing.error);
+                }
                 if (existing.value == null) {
                     const inserted = await repoTx.insertDirectory(logical);
-                    if (!inserted.ok) return Result.err(inserted.error);
+                    if (!inserted.ok) {
+                        return Result.err(inserted.error);
+                    }
                 } else if (existing.value.entryKind !== "directory") {
                     return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` }));
                 }
@@ -199,7 +237,7 @@ export class VfsZipIoManager extends BaseManager {
             let shardViaFastPath = false;
             const outcome = await this.transactional(async (self) => {
                 if (!slowShard) {
-                    const fast = await self.container.get("liveHeadRevisionSeedManager").insertFreshFilesBatchInTransaction({
+                    const fast = await self.container.get("liveHeadRevisionSeedManager").insertFreshFilesBatch({
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                     });
                     if (fast.ok && fast.value === "seeded") {
@@ -223,8 +261,10 @@ export class VfsZipIoManager extends BaseManager {
                         return Result.err(parent.error);
                     }
                     const ensured = await self.container.get("vfsManager").ensureDir(parent.value);
-                    if (!ensured.ok) return Result.err(ensured.error);
-                    await self.container.get("liveHeadRevisionSeedManager").insertFileSeedingInTransaction({ logicalPath: logical, content });
+                    if (!ensured.ok) {
+                        return Result.err(ensured.error);
+                    }
+                    await self.container.get("liveHeadRevisionSeedManager").insertFileSeeding({ logicalPath: logical, content });
                 }
                 return Result.ok(undefined);
             });
@@ -284,12 +324,18 @@ export class VfsZipIoManager extends BaseManager {
    */
     async exportZipArchive(p: {path: string; fallbackName?: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<{bytes: Uint8Array; fileName: string}, AppError>> {
         const dirResult = VfsZipPathCalculator.resolveDirectoryPath(p.path);
-        if (!dirResult.ok) return Result.err(dirResult.error);
+        if (!dirResult.ok) {
+            return Result.err(dirResult.error);
+        }
         const directoryPath = dirResult.value;
         const exported = await this.export({directoryPath});
-        if (!exported.ok) return Result.err(exported.error);
+        if (!exported.ok) {
+            return Result.err(exported.error);
+        }
         const archiveCheck = VfsZipArchiveChecker.assert(exported.value, p.assertDepth);
-        if (!archiveCheck.ok) return Result.err(archiveCheck.error);
+        if (!archiveCheck.ok) {
+            return Result.err(archiveCheck.error);
+        }
         const base = VfsZipPathCalculator.baseNameFromPath(directoryPath);
         const projectId = VfsRoots.projectIdOfPath(directoryPath);
         if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
@@ -315,11 +361,17 @@ export class VfsZipIoManager extends BaseManager {
    */
     async importZipArchive(p: {bytes: Uint8Array; targetPath: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<VfsZipImportOutcome, AppError>> {
         const archiveCheck = VfsZipArchiveChecker.assert(p.bytes, p.assertDepth);
-        if (!archiveCheck.ok) return Result.err(archiveCheck.error);
+        if (!archiveCheck.ok) {
+            return Result.err(archiveCheck.error);
+        }
         const dirResult = VfsZipPathCalculator.resolveDirectoryPath(p.targetPath);
-        if (!dirResult.ok) return Result.err(dirResult.error);
+        if (!dirResult.ok) {
+            return Result.err(dirResult.error);
+        }
         const imported = await this.import(p.bytes, {confirmed: true, directoryPath: dirResult.value});
-        if (!imported.ok) return Result.err(imported.error);
+        if (!imported.ok) {
+            return Result.err(imported.error);
+        }
         return Result.ok({kind: "done", written: imported.value.written, skipped: imported.value.skipped});
     }
 }

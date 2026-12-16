@@ -88,14 +88,18 @@ export class MaintenanceLongTasks {
     /** 备份导出（checkpoint → 拷贝 → 清三表）：Agent 运行中拒绝；取消沿 Outcome 上行。 */
     async exportBackup(destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.export);
-        if (busy != null) return new Failed(busy);
+        if (busy != null) {
+            return new Failed(busy);
+        }
         return this.inTaskScope("backup", opts, (checkpoint) => CoreContainer.get("databaseBackupExport").toPath(destPath, deps, checkpoint));
     }
 
     /** 备份导入整段事务（R10）：Agent 运行中拒绝；取消只落在入口检查点，替换段不可中断。 */
     async importBackupToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation } & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.import);
-        if (busy != null) return new Failed(busy);
+        if (busy != null) {
+            return new Failed(busy);
+        }
         const {srcPath, deps, validate, runId, cancel} = params;
         return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => CoreContainer.get("importDatabaseBackup").importToPath({srcPath, deps, validate, checkpoint}));
     }
@@ -103,13 +107,17 @@ export class MaintenanceLongTasks {
     /** 数据清理链（GC → checkpoint → VACUUM）：Agent 运行中拒绝；VACUUM 同步段不可中断，取消只落在入口检查点。 */
     async runMaintenance(opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.maintenance);
-        if (busy != null) return new Failed(busy);
+        if (busy != null) {
+            return new Failed(busy);
+        }
         return this.inTaskScope("dbmaint", opts, async () => (new Completed(await CoreContainer.get("dbMaintenance").runDatabaseMaintenance())));
     }
 
     /** Agent 运行守卫：isActive 即 AGENT_BUSY（键与触发条件不变，红线 R4；文案经核心 i18n descriptor）。 */
     private agentBusyError(messageKey: (typeof AGENT_BUSY_MESSAGE_KEYS)[keyof typeof AGENT_BUSY_MESSAGE_KEYS]): AppError | null {
-        if (!this.tracker.isActive()) return null;
+        if (!this.tracker.isActive()) {
+            return null;
+        }
         return new AppError("AGENT_BUSY", {descriptor: {key: messageKey}, detail: coreT({key: messageKey})});
     }
 
@@ -142,10 +150,14 @@ export class MaintenanceLongTasks {
         }
         try {
             const stopped = scope.checkpoint();
-            if (stopped != null) return stopped;
+            if (stopped != null) {
+                return stopped;
+            }
             return await doWork(() => scope.checkpoint());
         } finally {
-            if (key != null) this.registry.unregister(key, scope);
+            if (key != null) {
+                this.registry.unregister(key, scope);
+            }
             scope.dispose();
         }
     }

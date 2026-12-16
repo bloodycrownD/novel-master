@@ -42,7 +42,9 @@ export class ProviderManager {
     async list(): Promise<Result<ProviderListItem[], AppError>> {
         // 已知失败走返回值（六期门⑦）：storage 失败收 Result.err，决定权交给上层。
         const rows = await this.repos.get(SqliteProviderRepository).list();
-        if (!rows.ok) return Result.err(rows.error);
+        if (!rows.ok) {
+            return Result.err(rows.error);
+        }
         const { secretStore } = this;
         const items = await Promise.all(rows.value.map(async (p): Promise<ProviderListItem> => {
             // 已配置 = SKSP 存了 key，或 builtin_key 命中内置默认（原 ProviderApiKey.isConfigured 内联）。
@@ -54,7 +56,9 @@ export class ProviderManager {
 
     async get(id: string): Promise<Result<LlmProvider, AppError>> {
         const p = await this.repos.get(SqliteProviderRepository).findById(id);
-        if (!p.ok) return Result.err(p.error);
+        if (!p.ok) {
+            return Result.err(p.error);
+        }
         if (p.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
         }
@@ -63,7 +67,9 @@ export class ProviderManager {
 
     async create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
         const name = requireNonEmptyDisplayName(input.displayName);
-        if (!name.ok) return Result.err(name.error);
+        if (!name.ok) {
+            return Result.err(name.error);
+        }
         const displayName = name.value;
         const id = Random.uuid();
         const now = Date.now();
@@ -113,13 +119,17 @@ export class ProviderManager {
             },
         });
         const ran = await write.run();
-        if (!ran.ok) return Result.err(ran.error);
+        if (!ran.ok) {
+            return Result.err(ran.error);
+        }
         return Result.ok(provider);
     }
 
     async edit(id: string, patch: EditProviderPatch): Promise<Result<LlmProvider, AppError>> {
         const got = await this.get(id);
-        if (!got.ok) return Result.err(got.error);
+        if (!got.ok) {
+            return Result.err(got.error);
+        }
         const provider = got.value;
         if (provider.isBuiltin && patch.protocol !== undefined) {
             return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot change protocol of built-in provider: ${id}`, providerId: id }));
@@ -145,7 +155,9 @@ export class ProviderManager {
         }
 
         const displayNameResult = patch.displayName !== undefined ? requireNonEmptyDisplayName(patch.displayName, id) : Result.ok(provider.displayName);
-        if (!displayNameResult.ok) return Result.err(displayNameResult.error);
+        if (!displayNameResult.ok) {
+            return Result.err(displayNameResult.error);
+        }
         const displayName = displayNameResult.value;
         const updated: LlmProvider = {
             ...provider,
@@ -199,13 +211,17 @@ export class ProviderManager {
             },
         });
         const ran = await write.run();
-        if (!ran.ok) return Result.err(ran.error);
+        if (!ran.ok) {
+            return Result.err(ran.error);
+        }
         return Result.ok(updated);
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {
         const got = await this.get(id);
-        if (!got.ok) return Result.err(got.error);
+        if (!got.ok) {
+            return Result.err(got.error);
+        }
         const provider = got.value;
         if (provider.isBuiltin) {
             return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot delete built-in provider: ${id}`, providerId: id }));
@@ -215,10 +231,14 @@ export class ProviderManager {
         // 先把待删数据快照下来，失败时逆序恢复，保证不留半套。
         const ref = ProviderModel.resolveApiKeySecretRef(provider);
         const listedSuggestions = await this.kkvModelSuggestionRepository.listByProvider(id);
-        if (!listedSuggestions.ok) return Result.err(listedSuggestions.error);
+        if (!listedSuggestions.ok) {
+            return Result.err(listedSuggestions.error);
+        }
         const suggestions = listedSuggestions.value;
         const listedSavedModels = await this.repos.get(SqliteSavedModelRepository).listByProvider(id);
-        if (!listedSavedModels.ok) return Result.err(listedSavedModels.error);
+        if (!listedSavedModels.ok) {
+            return Result.err(listedSavedModels.error);
+        }
         const savedModels = listedSavedModels.value;
         const secretValue = await this.secretStore.get(ref);
 
@@ -240,7 +260,9 @@ export class ProviderManager {
             name: "delete-suggestions",
             execute: async () => {
                 const deleted = await this.kkvModelSuggestionRepository.deleteByProvider(id);
-                if (!deleted.ok) return deleted;
+                if (!deleted.ok) {
+                    return deleted;
+                }
                 return Result.ok(undefined);
             },
             rollback: async () => {
@@ -290,7 +312,9 @@ export class ProviderManager {
             },
         });
         const ran = await write.run();
-        if (!ran.ok) return Result.err(ran.error);
+        if (!ran.ok) {
+            return Result.err(ran.error);
+        }
         return Result.ok(undefined);
     }
 }

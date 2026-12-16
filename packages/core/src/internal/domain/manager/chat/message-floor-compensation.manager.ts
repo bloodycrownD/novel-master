@@ -55,7 +55,7 @@ export class MessageFloorOps {
         }
 
         const tailRead = await messages.listBySessionTail(sessionId, { limit: 1 });
-        if (tailRead.kind === "failed") return Result.err(tailRead.error);
+        if (tailRead.kind === "failed") { return Result.err(tailRead.error); }
         // 未注入 hooks：中断分支不可达，命中即不变量破坏（断言而非取消语义）。
         assert(tailRead.kind === "completed", "setMessageFloorAtMessage 未注入 hooks，tail 读取不应产生中断");
         const tail = tailRead.value;
@@ -73,13 +73,13 @@ export class MessageFloorOps {
                 execute: async () => {
                     const r = await messages.hideRange(sessionId, hidePrefix.fromSeq, hidePrefix.toSeq);
                     // 步骤已知失败沿 Result 回传（四期门⑦），协调器触发逆序补偿。
-                    if (!r.ok) return Result.err(r.error);
+                    if (!r.ok) { return Result.err(r.error); }
                     hiddenCount = r.value;
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     const r = await messages.showRange(sessionId, hidePrefix.fromSeq, hidePrefix.toSeq);
-                    if (!r.ok) return Result.err(r.error);
+                    if (!r.ok) { return Result.err(r.error); }
                     return Result.ok(undefined);
                 },
             });
@@ -89,13 +89,13 @@ export class MessageFloorOps {
                 name: "show-suffix",
                 execute: async () => {
                     const r = await messages.showRange(sessionId, showSuffix.fromSeq, showSuffix.toSeq);
-                    if (!r.ok) return Result.err(r.error);
+                    if (!r.ok) { return Result.err(r.error); }
                     shownCount = r.value;
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     const r = await messages.hideRange(sessionId, showSuffix.fromSeq, showSuffix.toSeq);
-                    if (!r.ok) return Result.err(r.error);
+                    if (!r.ok) { return Result.err(r.error); }
                     return Result.ok(undefined);
                 },
             });
@@ -123,7 +123,7 @@ export class MessageFloorOps {
             },
         });
         const ran = await write.run();
-        if (!ran.ok) return Result.err(ran.error);
+        if (!ran.ok) { return Result.err(ran.error); }
         // 置位后上下文范围变了：API 占用双删（进程内热层 + session KKV 行），
         // 否则重启后从 KKV 读回旧值，与置位后的可见 prompt 不符。
         await SessionApiPromptTokenEntry.invalidate(sessionKkv, sessionId);

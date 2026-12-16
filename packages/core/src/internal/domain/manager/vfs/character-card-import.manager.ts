@@ -62,11 +62,15 @@ export class CharacterCardImportManager extends BaseManager {
             notConfirmed: () => new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", {detail: "import requires explicit confirmation (CLI --yes or confirm dialog)"}),
             outsideLegalRoot: (directoryPath) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `character card import target must be within a legal root (meta/workplace/…): ${directoryPath}` }),
         });
-        if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
+        if (!directoryPathResult.ok) {
+            return Result.err(directoryPathResult.error);
+        }
         const directoryPath = directoryPathResult.value;
         // 业务 AppError 原形透传（不影响既有语义）。
         const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(directoryPath, (p) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${p}`}));
-        if (!dirCheck.ok) return Result.err(dirCheck.error);
+        if (!dirCheck.ok) {
+            return Result.err(dirCheck.error);
+        }
 
         // Phase A + 体积闸门：路径校验、逻辑路径拼装、条目/体积检查一次扫完；
         // 任何 delete 之前失败，保证零写库。
@@ -146,13 +150,19 @@ export class CharacterCardImportManager extends BaseManager {
             await self.container.get("vfsTreeManager").removeTree(directoryPath);
             if (directoryPath !== "/") {
                 const ensured = await self.container.get("vfsManager").ensureDir(directoryPath);
-                if (!ensured.ok) return Result.err(ensured.error);
+                if (!ensured.ok) {
+                    return Result.err(ensured.error);
+                }
                 const found = await repoTx.findByPath(directoryPath);
-                if (!found.ok) return Result.err(found.error);
+                if (!found.ok) {
+                    return Result.err(found.error);
+                }
                 const existing = found.value;
                 if (existing == null) {
                     const inserted = await repoTx.insertDirectory(directoryPath);
-                    if (!inserted.ok) return Result.err(inserted.error);
+                    if (!inserted.ok) {
+                        return Result.err(inserted.error);
+                    }
                 } else if (existing.entryKind !== "directory") {
                     return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`}));
                 }
@@ -168,7 +178,9 @@ export class CharacterCardImportManager extends BaseManager {
                 // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                 throw failure;
             }
-            if (AppErrorOps.is(failure) && failure.key !== "INFRA_UNEXPECTED_ERROR") return Result.err(failure);
+            if (AppErrorOps.is(failure) && failure.key !== "INFRA_UNEXPECTED_ERROR") {
+                return Result.err(failure);
+            }
             return Result.err(ImportFailure.create(failure));
         }
 
@@ -188,7 +200,7 @@ export class CharacterCardImportManager extends BaseManager {
             let shardViaFastPath = false;
             const outcome = await this.transactional(async (self) => {
                 if (!slowShard) {
-                    const fast = await self.container.get("liveHeadRevisionSeedManager").insertFreshFilesBatchInTransaction({
+                    const fast = await self.container.get("liveHeadRevisionSeedManager").insertFreshFilesBatch({
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
                     });
                     if (fast.ok && fast.value === "seeded") {
@@ -212,8 +224,10 @@ export class CharacterCardImportManager extends BaseManager {
                         return Result.err(parent.error);
                     }
                     const ensured = await self.container.get("vfsManager").ensureDir(parent.value);
-                    if (!ensured.ok) return Result.err(ensured.error);
-                    await self.container.get("liveHeadRevisionSeedManager").insertFileSeedingInTransaction({ logicalPath: logical, content });
+                    if (!ensured.ok) {
+                        return Result.err(ensured.error);
+                    }
+                    await self.container.get("liveHeadRevisionSeedManager").insertFileSeeding({ logicalPath: logical, content });
                 }
                 return Result.ok(undefined);
             });
@@ -233,7 +247,9 @@ export class CharacterCardImportManager extends BaseManager {
                     // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                     throw failure;
                 }
-                if (AppErrorOps.is(failure) && failure.key !== "INFRA_UNEXPECTED_ERROR") return Result.err(failure);
+                if (AppErrorOps.is(failure) && failure.key !== "INFRA_UNEXPECTED_ERROR") {
+                    return Result.err(failure);
+                }
                 return Result.err(ImportFailure.create(failure, committedShards, committedShards + 1));
             }
             // 片耗时在事务提交后立刻取：打点与下一片的自适应都只看写库，不含之后的让步。
@@ -283,7 +299,9 @@ export class CharacterCardImportManager extends BaseManager {
         }
         const parseStarted = Date.now();
         const parsed = CharacterCardToMdTree.parse(bytes);
-        if (!parsed.ok) return Result.err(parsed.error);
+        if (!parsed.ok) {
+            return Result.err(parsed.error);
+        }
         VfsImportMetrics.parse({format: "character-card", bytes: bytes.length, entries: parsed.value.size, ms: Date.now() - parseStarted});
         return this.import(parsed.value, options);
     }

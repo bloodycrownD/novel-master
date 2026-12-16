@@ -127,7 +127,9 @@ export class ImportDatabaseBackup {
             checked = SqliteBackupHeader.assert(await deps.readSourceHead(srcPath));
         }
         // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
-        if (!checked.ok) return new Failed(checked.error);
+        if (!checked.ok) {
+            return new Failed(checked.error);
+        }
 
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
@@ -142,7 +144,9 @@ export class ImportDatabaseBackup {
         deps.pauseReopen();
         try {
             const hit = checkpoint?.();
-            if (hit != null) return hit;
+            if (hit != null) {
+                return hit;
+            }
             await deps.closeConnection();
             if (dbExists) {
                 // 关连接之后才拷：WAL 下只有关闭（或 checkpoint）才会把 -wal 并回主文件。

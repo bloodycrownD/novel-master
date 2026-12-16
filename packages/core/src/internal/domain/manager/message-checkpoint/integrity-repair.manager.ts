@@ -143,7 +143,9 @@ export class IntegrityRepairRegistry {
     private async runByFilter(predicate: (op: IntegrityRepairOperation) => boolean): Promise<IntegrityRepairReport[]> {
         const reports: IntegrityRepairReport[] = [];
         for (const op of this.operations.values()) {
-            if (!predicate(op)) continue;
+            if (!predicate(op)) {
+                continue;
+            }
             reports.push(await IntegrityRepair.run(op));
         }
         return reports;

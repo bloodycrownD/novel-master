@@ -49,7 +49,7 @@ export class AgentProjectResolver {
     async resolve(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
         // 会话独立持有 agentId，去 registry 取 definition（两层解析）。
         const sessionConfig = await this.sessions.getSessionAgentConfig(sessionId);
-        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+        if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
         const agentId = sessionConfig.value.agentId;
         const definition = await this.agentRegistry.get(projectId, agentId);
         if (!definition.ok) {

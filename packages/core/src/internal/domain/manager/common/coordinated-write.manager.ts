@@ -55,7 +55,9 @@ const rollbackExecuted = async (executed: readonly WriteStep[], from: number, ro
     // 按注册逆序回滚已经成功执行的步骤。
     for (let i = from; i >= 0; i--) {
         const step = executed[i];
-        if (!step) continue;
+        if (!step) {
+            continue;
+        }
         try {
             const back = await step.rollback();
             if (!back.ok) {

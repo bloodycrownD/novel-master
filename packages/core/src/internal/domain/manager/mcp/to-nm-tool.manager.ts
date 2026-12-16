@@ -74,14 +74,20 @@ export const McpToolAdapter = {
                 const called = await deps.call(snapshot.toolName, input, ctx.signal ?? NEVER_ABORTED_SIGNAL);
                 // 取消是控制流不是失败：callTool 以 Interrupt 表达（spec §五随通道迁移更新）；
                 // MCP 无 replaced 生产者，与 cancelled 同收 TOOL_CANCELLED（穷尽处理）。
-                if ("kind" in called) return Result.err(new AppError("TOOL_CANCELLED", {toolName: name}));
-                if (!called.ok) return Result.err(new AppError("TOOL_FAILED", {toolName: name, cause: called.error, detail: `${prefix} ${called.error.detail}`}));
+                if ("kind" in called) {
+                    return Result.err(new AppError("TOOL_CANCELLED", {toolName: name}));
+                }
+                if (!called.ok) {
+                    return Result.err(new AppError("TOOL_FAILED", {toolName: name, cause: called.error, detail: `${prefix} ${called.error.detail}`}));
+                }
                 const payload = Guards.isRecord(called.value) ? called.value : {};
                 const rendered = McpToolResultRenderer.render(Array.isArray(payload.content) ? payload.content : []);
                 // 结果是 JSON 就整理成多行再交给模型（与 curl / search 的落盘同一口径），其余文本原样。
                 const text = Json.prettyJson(rendered, TOOL_RESULT_LINE_WIDTH) ?? rendered;
                 // isError: true 不抛异常：模型收到「失败 + 原文」，原文全量保留在 detail。
-                if (payload.isError === true) return Result.err(new AppError("TOOL_FAILED", {toolName: name, detail: `${prefix} ${text}`}));
+                if (payload.isError === true) {
+                    return Result.err(new AppError("TOOL_FAILED", {toolName: name, detail: `${prefix} ${text}`}));
+                }
                 const bytes = Encoding.utf8ByteLength(text);
                 if (bytes > TOOL_OUTPUT_MAX_BYTES) {
                     try {

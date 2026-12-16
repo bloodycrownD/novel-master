@@ -262,7 +262,7 @@ export class DefaultAgentRunner {
         // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
         // （STARTED 未发，入口壳补 FAILED('')）。
         const savedModelFound = await this.repos.get(SqliteSavedModelRepository).findById(options.savedModelId);
-        if (!savedModelFound.ok) return Result.err(savedModelFound.error);
+        if (!savedModelFound.ok) { return Result.err(savedModelFound.error); }
         if (savedModelFound.value == null || !savedModelFound.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: savedModelFound.value?.modelName ?? options.savedModelId }));
         }
@@ -341,7 +341,7 @@ export class DefaultAgentRunner {
                     const appended = await session.append("assistant", { blocks: [{ type: "text", text: `[生成失败] ${runError}` }] });
                     // nm-throw: keep — 失败消息落库失败不掩盖原始失败：喂同函数本地 catch 记
                     // 日志后继续发 FAILED（接住后唯一效果就是下方 catch 的 log.error）。
-                    if (!appended.ok) throw appended.error;
+                    if (!appended.ok) { throw appended.error; }
                 } catch (appendError) {
                     // 错误消息落库失败不掩盖原始错误：记日志后继续发 FAILED 并抛原错。
                     log.error("failure_message_append_failed", {
@@ -404,7 +404,7 @@ export class DefaultAgentRunner {
             let turnFiletree: string | undefined;
             if (wantsTree) {
                 const rendered = await wt.renderFileTree(wtRootPath);
-                if (!rendered.ok) return finishRunFailure(rendered.error);
+                if (!rendered.ok) { return finishRunFailure(rendered.error); }
                 turnFiletree = rendered.value;
             }
             for (let step = 0; step < maxSteps; step++) {
@@ -483,7 +483,7 @@ export class DefaultAgentRunner {
                     projectId,
                 };
                 const prepared = await CoreContainer.get("promptAssembler").prepare(visible, prepareRuntime);
-                if (!prepared.ok) return finishRunFailure(prepared.error);
+                if (!prepared.ok) { return finishRunFailure(prepared.error); }
                 visible = prepared.value;
                 if (signal?.aborted) {
                     await handleAbort("after_prepare_user_messages");
@@ -525,7 +525,7 @@ export class DefaultAgentRunner {
                     workplaceFingerprint: fingerprint,
                 };
                 const promptInputBuilt = await CoreContainer.get("promptBuilder").llmInput(options.definition.prompts, promptRenderCtx, { agentStepIndex: step });
-                if (!promptInputBuilt.ok) return finishRunFailure(promptInputBuilt.error);
+                if (!promptInputBuilt.ok) { return finishRunFailure(promptInputBuilt.error); }
                 const promptInput = promptInputBuilt.value;
 
                 if (persistMessages && compactionConditions != null) {
@@ -544,7 +544,7 @@ export class DefaultAgentRunner {
                         visibleMessageCount,
                     };
                     const evaluated = await compactionConditions!.shouldRequestCompaction(options.session, compactionEvaluation);
-                    if (!evaluated.ok) return finishRunFailure(evaluated.error);
+                    if (!evaluated.ok) { return finishRunFailure(evaluated.error); }
                     const shouldCompact = evaluated.value;
                     if (signal?.aborted) {
                         await handleAbort("after_compaction_eval");
@@ -560,7 +560,7 @@ export class DefaultAgentRunner {
                         const compaction = compactionMessages == null ? null : CoreContainer.get("compactionOps");
                         assert(compaction != null, "compaction requires messages");
                         const hiddenDepth = await compactionConditions!.getHideStartDepth();
-                        if (!hiddenDepth.ok) return finishRunFailure(hiddenDepth.error);
+                        if (!hiddenDepth.ok) { return finishRunFailure(hiddenDepth.error); }
                         const hideStartDepth = hiddenDepth.value;
                         await compaction.run({ sessionId, hideStartDepth });
                         stepCompactionEmitted = true;
@@ -622,7 +622,7 @@ export class DefaultAgentRunner {
                         // 每步 tool_use 查找源（可见-only；messages 行 + 本 run toolCtx.sessionId 推导，原 assembler 同款）。
                         const read = await CoreContainer.get("messages").listBySession(toolCtx.sessionId, { includeHidden: false });
                         // nm-throw: keep — Outcome→throw 转码：同 chat-agent-session 口径，交 runner 收口。
-                        if (read.kind === "failed") throw read.error;
+                        if (read.kind === "failed") { throw read.error; }
                         assert(read.kind === "completed", "listBySession 不应产生中断");
                         toolUseLookupMessages = read.value;
                     } else {
@@ -667,7 +667,7 @@ export class DefaultAgentRunner {
                         scope,
                     };
                     const requested = await this.modelRequests.request(options.savedModelId, "", requestOptions);
-                    if (!requested.ok) return finishRunFailure(requested.error);
+                    if (!requested.ok) { return finishRunFailure(requested.error); }
                     result = requested.value;
                 } catch (e: unknown) {
                     if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) {
@@ -744,7 +744,7 @@ export class DefaultAgentRunner {
                         usage: { ...result.usage, firstTokenMs, durationMs },
                     };
                     const appended = await session.append("assistant", assistantContent, assistantAppendOptions);
-                    if (!appended.ok) return finishRunFailure(appended.error);
+                    if (!appended.ok) { return finishRunFailure(appended.error); }
                     assistantMessage = appended.value;
                     assistantAppendedInRun = true;
                     if (publishRunLifecycle) {
@@ -785,7 +785,7 @@ export class DefaultAgentRunner {
                         const appended = await session.append("assistant", { blocks: [{ type: "text", text: "（本次生成无内容输出）" }] });
                         // nm-throw: keep — 占位落库失败不把成功 run 翻成 FAILED：喂同函数本地
                         // catch 记日志后照常收尾（接住后唯一效果就是下方 catch 的 log.error）。
-                        if (!appended.ok) throw appended.error;
+                        if (!appended.ok) { throw appended.error; }
                         assistantAppendedInRun = true;
                     } catch (appendError) {
                         // 占位落库失败不把成功 run 翻成 FAILED：记日志后照常收尾。
@@ -895,7 +895,7 @@ export class DefaultAgentRunner {
                     break;
                 }
                 const appendedResults = await session.append("user", { blocks: toolResults });
-                if (!appendedResults.ok) return finishRunFailure(appendedResults.error);
+                if (!appendedResults.ok) { return finishRunFailure(appendedResults.error); }
                 // chokepoint ②：tool_results 落库后回锚本 step 的 usage（锚点与
                 // usage 对齐到同一批可见消息——纯追加不失效基线，下一步评估走
                 // api 档零计数、锚点后增量由读口覆盖）。

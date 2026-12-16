@@ -72,7 +72,9 @@ export class UsageStatsAggregator {
 
     async getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>> {
         const range = this.resolveOptionalRange(filter.range);
-        if (!range.ok) return Result.err(range.error);
+        if (!range.ok) {
+            return Result.err(range.error);
+        }
         const { fromMs, toMs } = range.value;
         const row = await this.repos.get(SqliteUsageStatsRepository).aggregate({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
         return Result.ok({
@@ -94,7 +96,9 @@ export class UsageStatsAggregator {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.daily_buckets_range_required" } }));
         }
         const ms = this.resolveDayRangeMs(filter.range);
-        if (!ms.ok) return Result.err(ms.error);
+        if (!ms.ok) {
+            return Result.err(ms.error);
+        }
         const { fromMs, toMs } = ms.value;
         // 单条 GROUP BY 查询替代旧实现的逐日 N+1：strftime 的 localtime 与
         // JS Date 同用进程本地时区，DST 日按挂钟日归桶；整数除法截到秒不影响
@@ -108,7 +112,9 @@ export class UsageStatsAggregator {
         // 无数据日复用零值行，保证桶序列稠密且首尾闭区间含两端。
         const buckets: UsageStatsBucket[] = [];
         const from = parseDayLocalDate(filter.range.fromDay, "range.fromDay");
-        if (!from.ok) return Result.err(from.error);
+        if (!from.ok) {
+            return Result.err(from.error);
+        }
         for (let cursor = new Date(from.value.year, from.value.month, from.value.day); ; cursor = DateTime.addLocalDays(cursor, 1)) {
             // 本地日期键与 strftime 的 day_key 同构（年份补零 4 位防 <1000 年错位死循环）。
             const dayKey = DateTime.localDayKey(cursor);
@@ -121,7 +127,9 @@ export class UsageStatsAggregator {
 
     async getHourlyBuckets(dayLocalDate: string, filter: UsageStatsFilter): Promise<Result<UsageStatsBucket[], AppError>> {
         const parsedDay = parseDayLocalDate(dayLocalDate);
-        if (!parsedDay.ok) return Result.err(parsedDay.error);
+        if (!parsedDay.ok) {
+            return Result.err(parsedDay.error);
+        }
         const { year, month, day } = parsedDay.value;
         const buckets: UsageStatsBucket[] = [];
         for (let hour = 0; hour < 24; hour++) {
@@ -138,7 +146,9 @@ export class UsageStatsAggregator {
 
     async getModelBreakdown(filter: UsageStatsFilter): Promise<Result<UsageStatsModelRow[], AppError>> {
         const range = this.resolveOptionalRange(filter.range);
-        if (!range.ok) return Result.err(range.error);
+        if (!range.ok) {
+            return Result.err(range.error);
+        }
         const { fromMs, toMs } = range.value;
         const rows = await this.repos.get(SqliteUsageStatsRepository).modelBreakdown({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
         const mapped = rows.map((row) => ({
@@ -193,7 +203,9 @@ export class UsageStatsAggregator {
         }
         const offset = Math.max(0, Math.floor(page.offset));
         const range = this.resolveOptionalRange(filter.range);
-        if (!range.ok) return Result.err(range.error);
+        if (!range.ok) {
+            return Result.err(range.error);
+        }
         const { fromMs, toMs } = range.value;
         // total 与行集同用一组筛选谓词：range 缺省时两者都不含时间谓词（全历史）。
         const params: UsageStatsRequestPageParams = { fromMs, toMs, model: filter.model, providerId: filter.providerId, offset, limit };
@@ -271,7 +283,9 @@ export class UsageStatsAggregator {
                 continue;
             }
             for (const block of parsed.value.blocks) {
-                if (block.type === "tool_use") toolUseCount += 1;
+                if (block.type === "tool_use") {
+                    toolUseCount += 1;
+                }
             }
         }
         // 回填前复核：现算的数百毫秒里若发生失效
@@ -307,7 +321,9 @@ export class UsageStatsAggregator {
             const re = /^(\d{4})-(\d{2})-(\d{2})$/;
             for (const [name, day] of [["fromDay", range.fromDay], ["toDay", range.toDay]] as const) {
                 const m = re.exec(day);
-                if (m == null) return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 须为 YYYY-MM-DD 格式：${day}` }));
+                if (m == null) {
+                    return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 须为 YYYY-MM-DD 格式：${day}` }));
+                }
                 const y = Number(m[1]);
                 const mo = Number(m[2]);
                 const d = Number(m[3]);
@@ -322,58 +338,78 @@ export class UsageStatsAggregator {
         }
         const key = params.runId != null && params.runId !== "" ? ABORT_KEY.usageStats(params.runId) : null;
         const abortScope = AbortScopeFactory.create(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {});
-        if (key != null) this.registry.register(key, abortScope);
+        if (key != null) {
+            this.registry.register(key, abortScope);
+        }
         try {
             const entry = abortScope.checkpoint();
-            if (entry != null) return statsInterrupted(entry);
+            if (entry != null) {
+                return statsInterrupted(entry);
+            }
             switch (params.kind) {
                 case "summary": {
                     const summary = await this.getSummary(params.filter);
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return summary.ok ? new Completed(summary.value) : new Failed(summary.error);
                 }
                 case "daily": {
                     const buckets = await this.getDailyBuckets(params.filter);
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return buckets.ok ? new Completed(buckets.value) : new Failed(buckets.error);
                 }
                 case "hourly": {
                     const buckets = await this.getHourlyBuckets(params.dayLocalDate ?? "", params.filter);
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return buckets.ok ? new Completed(buckets.value) : new Failed(buckets.error);
                 }
                 case "modelBreakdown": {
                     const rows = await this.getModelBreakdown(params.filter);
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return rows.ok ? new Completed(rows.value) : new Failed(rows.error);
                 }
                 case "models": {
                     const models = await this.listModels();
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return new Completed(models);
                 }
                 case "requests": {
                     const page = await this.listRequestUsage(params.filter, { offset: params.offset ?? 0, limit: params.limit ?? 50 });
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return page.ok ? new Completed(page.value) : new Failed(page.error);
                 }
                 case "sessionDetail": {
                     const detail = await this.getSessionUsageDetail(params.sessionId ?? "");
                     const hit = abortScope.checkpoint();
-                    if (hit != null) return statsInterrupted(hit);
+                    if (hit != null) {
+                        return statsInterrupted(hit);
+                    }
                     return detail.ok ? new Completed(detail.value) : new Failed(detail.error);
                 }
             }
             // 穷尽性兜底：kind 联合全覆盖，到达即联合扩员未同步（编程错误形态，不入业务失败语义）。
             return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }));
         } finally {
-            if (key != null) this.registry.unregister(key, abortScope);
+            if (key != null) {
+                this.registry.unregister(key, abortScope);
+            }
             abortScope.dispose();
         }
     }
@@ -392,9 +428,13 @@ export class UsageStatsAggregator {
    */
     private resolveDayRangeMs(range: UsageStatsRange): Result<{ fromMs: number; toMs: number }, AppError> {
         const from = parseDayLocalDate(range.fromDay, "range.fromDay");
-        if (!from.ok) return Result.err(from.error);
+        if (!from.ok) {
+            return Result.err(from.error);
+        }
         const to = parseDayLocalDate(range.toDay, "range.toDay");
-        if (!to.ok) return Result.err(to.error);
+        if (!to.ok) {
+            return Result.err(to.error);
+        }
         const fromStart = new Date(from.value.year, from.value.month, from.value.day);
         const toStart = new Date(to.value.year, to.value.month, to.value.day);
         if (fromStart.getTime() > toStart.getTime()) {
@@ -412,7 +452,9 @@ export class UsageStatsAggregator {
             return Result.ok({ fromMs: null, toMs: null });
         }
         const ms = this.resolveDayRangeMs(range);
-        if (!ms.ok) return Result.err(ms.error);
+        if (!ms.ok) {
+            return Result.err(ms.error);
+        }
         return Result.ok(ms.value);
     }
 

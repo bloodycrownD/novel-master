@@ -102,13 +102,17 @@ ${availableSkills}
    */
     async run(input, ctx): Promise<Result<SkillToolLoadOutput, AppError>> {
         const skillsResult = ToolWiring.requireContext(ctx.skills, SKILL_TOOL_NAME, "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）");
-        if (!skillsResult.ok) return Result.err(skillsResult.error);
+        if (!skillsResult.ok) {
+            return Result.err(skillsResult.error);
+        }
         const skills = skillsResult.value;
         const service = skills.service;
         const name = input.name;
         // 缺 name 已由 schema 的 `min(1)` 拦下并报给模型；这条分支只防御
         // 「schema 与本函数脱节」，不是给模型看的常规路径。
-        if (name === undefined) return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: SKILL_TOOL_NAME, detail: "skill 内部校验不一致：schema 放行了缺 name 的调用" }));
+        if (name === undefined) {
+            return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: SKILL_TOOL_NAME, detail: "skill 内部校验不一致：schema 放行了缺 name 的调用" }));
+        }
         // 双名归一：展示名 → name；seen 与后续读取全部用归一后的
         // 身份 name，与 $ 引用的归一键同键。未命中统一报「技能不存在」。
         const resolved = EffectiveSkills.resolveRef(skills.effective, name);
@@ -117,7 +121,9 @@ ${availableSkills}
         }
         const skillId = resolved.name;
         const result = await service.readSkillFile(undefined, skillId, undefined, skills.projectId);
-        if (!result.ok) return Result.err(result.error);
+        if (!result.ok) {
+            return Result.err(result.error);
+        }
         // seen 共享（方向 A）：本请求提示词已注入该技能全文（$ 引用）→ 短提示
         if (skills.referencedNames?.has(skillId)) {
             return Result.ok({
@@ -145,7 +151,9 @@ ${availableSkills}
             replaced: cancelledToToolErr,
             failed: Result.err,
         });
-        if (!list.ok) return Result.err(list.error);
+        if (!list.ok) {
+            return Result.err(list.error);
+        }
         const files = list.value.find((entry) => entry.name === skillId)?.files.filter((f) => f !== "SKILL.md") ?? [];
         return Result.ok({
             action: "load",

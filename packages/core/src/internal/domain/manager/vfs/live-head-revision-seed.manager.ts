@@ -2,7 +2,7 @@
  * 导入快路径：批量插入文件后给它们各记一版。
  *
  * 只负责「把一批内容写成条目行」；版本行一律经 VfsVersionManager.record 追加（来源记 user：导入是用户触发的写入）。
- * 事务范围行：事务内实例经 scope.get("liveHeadRevisionSeedManager") 取，仓储自动绑定事务连接。
+ * 由调用方在事务里取实例后调用：经 scope.get("liveHeadRevisionSeedManager") 取事务内实例，仓储自动绑定事务连接。
  *
  * @module domain/manager/vfs/live-head-revision-seed.manager
  */
@@ -17,10 +17,10 @@ export class LiveHeadRevisionSeedManager extends BaseManager {
      * 分片批量快路径（zip / 角色卡整子树替换后的新树）：片内路径全部不存在时，
      * 「每文件 1 次 blob put + 1 条批量 INSERT entry」落条目行，再一次取号给全片记版本。
      *
-     * 片内有路径已存在时返回 ok("fallback")，调用方回退 {@link LiveHeadRevisionSeedManager.insertFileSeedingInTransaction}
+     * 片内有路径已存在时返回 ok("fallback")，调用方回退 {@link LiveHeadRevisionSeedManager.insertFileSeeding}
      * （它能覆盖已有文件）；批量执行中的失败回 `Result.err`，由调用方在事务回调里交入口回滚整片。
      */
-    async insertFreshFilesBatchInTransaction(p: { files: ReadonlyArray<{ readonly logicalPath: string; readonly content: string }> }): Promise<Result<"fallback" | "seeded", AppError>> {
+    async insertFreshFilesBatch(p: { files: ReadonlyArray<{ readonly logicalPath: string; readonly content: string }> }): Promise<Result<"fallback" | "seeded", AppError>> {
         const entryRepo = this.container.get("vfsEntryRepository");
         const contentStore = this.container.get("vfsContentStore");
         const existing = await entryRepo.findExistingPaths(p.files.map((file) => file.logicalPath));
@@ -64,7 +64,7 @@ export class LiveHeadRevisionSeedManager extends BaseManager {
     }
 
     /** 插入（或覆盖）一个文件并立刻记一版：zip / 角色卡的逐条回退路径。 */
-    async insertFileSeedingInTransaction(p: { logicalPath: string; content: string }): Promise<Result<{ version: number }, AppError>> {
+    async insertFileSeeding(p: { logicalPath: string; content: string }): Promise<Result<{ version: number }, AppError>> {
         const written = await this.container.get("vfsManager").write(p.logicalPath, p.content);
         if (!written.ok) {
             return Result.err(written.error);

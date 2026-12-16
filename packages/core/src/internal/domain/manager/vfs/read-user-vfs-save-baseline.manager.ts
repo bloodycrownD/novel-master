@@ -18,8 +18,12 @@ export const UserVfsSaveBaseline = {
    */
     async read(vfs: ReadVfsSaveBaselineReader, path: string): Promise<Result<string | null, AppError>> {
         const read = await vfs.read(path);
-        if (read.ok) return Result.ok(read.value.content);
-        if (read.error.key === "VFS_NOT_FOUND") return Result.ok(null);
+        if (read.ok) {
+            return Result.ok(read.value.content);
+        }
+        if (read.error.key === "VFS_NOT_FOUND") {
+            return Result.ok(null);
+        }
         return Result.err(read.error);
     },
 } as const;

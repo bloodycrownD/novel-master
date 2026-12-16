@@ -91,7 +91,7 @@ export class AgentRegistryManager {
             // PROVIDER_NOT_FOUND（get 链路不触密钥库，secretStore 无需注入）。
             getProvider: async (id) => {
                 const found = await this.repos.get(SqliteProviderRepository).findById(id);
-                if (!found.ok) return Result.err(found.error);
+                if (!found.ok) { return Result.err(found.error); }
                 if (found.value == null) {
                     return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
                 }
@@ -104,9 +104,9 @@ export class AgentRegistryManager {
         const ids: string[] = [];
         let hasGeneral = false;
         for (const entry of await this.list(projectId)) {
-            if (entry.kind !== "valid") continue;
+            if (entry.kind !== "valid") { continue; }
             // invalid 的 general 不进候选（空值回落跳过它退到下一个真实 agent）。
-            if (entry.fileName === GENERAL_AGENT_ID) hasGeneral = true;
+            if (entry.fileName === GENERAL_AGENT_ID) { hasGeneral = true; }
             ids.push(entry.fileName);
         }
         // general 固定首位（空值回落目标；缺失时首轮即被启动重种补回）。
@@ -128,8 +128,8 @@ export class AgentRegistryManager {
         // valid general 提到首位（管理页/候选的稳定次序），其余按文件名排序。
         const isGeneral = (e: AgentDefinitionEntry): boolean => e.kind === "valid" && e.fileName === GENERAL_AGENT_ID;
         return [...merged.filter(isGeneral), ...merged.filter((e) => !isGeneral(e)).sort((a, b) => {
-            if (a.fileName !== b.fileName) return a.fileName < b.fileName ? -1 : 1;
-            if (a.layer !== b.layer) return a.layer === "global" ? -1 : 1;
+            if (a.fileName !== b.fileName) { return a.fileName < b.fileName ? -1 : 1; }
+            if (a.layer !== b.layer) { return a.layer === "global" ? -1 : 1; }
             return 0;
         })];
     }
@@ -165,7 +165,7 @@ export class AgentRegistryManager {
             }
         }
         const validation = await AgentDefinitionValidator.validate(defaulted, this.builtinToolNames(), options);
-        if (!validation.ok) return validation;
+        if (!validation.ok) { return validation; }
         const trimmedName = defaulted.name.trim();
         if (trimmedName.length === 0) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", {detail: "agent name must not be empty"}));
@@ -173,15 +173,15 @@ export class AgentRegistryManager {
         // 撞名校验（同层口径）：全局层内其他 valid 文件同展示名即拒；项目层
         // 文件经文件工具直写、可绕过本门，运行时歧义由 task 查找兜底（§3.4）。
         for (const entry of await this.fileAgentDefinitionRepository().listEntries("global")) {
-            if (entry.kind !== "valid" || entry.fileName === agentId) continue;
+            if (entry.kind !== "valid" || entry.fileName === agentId) { continue; }
             if (entry.def.name.trim() === trimmedName) {
                 return Result.err(new AppError("AGENT_DUPLICATE_NAME", {descriptor: {key: "error.agent.duplicate_name"}}));
             }
         }
         const yaml = AgentYamlCodec.encode({...defaulted, name: trimmedName});
-        if (!yaml.ok) return Result.err(yaml.error);
+        if (!yaml.ok) { return Result.err(yaml.error); }
         const saved = await this.fileAgentDefinitionRepository().writeGlobal(agentId, yaml.value);
-        if (!saved.ok) return Result.err(saved.error);
+        if (!saved.ok) { return Result.err(saved.error); }
         return Result.ok(undefined);
     }
 
@@ -192,7 +192,7 @@ export class AgentRegistryManager {
         }
         const merged = Json.mergePatch(current, patch);
         const saved = await this.upsert(agentId, merged, options);
-        if (!saved.ok) return Result.err(saved.error);
+        if (!saved.ok) { return Result.err(saved.error); }
         return Result.ok(merged);
     }
 
@@ -208,7 +208,7 @@ export class AgentRegistryManager {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_not_deletable", params: {name: GENERAL_AGENT_ID}}}));
         }
         const removed = await this.fileAgentDefinitionRepository().deleteAt(layer, projectId, agentId);
-        if (!removed.ok) return Result.err(removed.error);
+        if (!removed.ok) { return Result.err(removed.error); }
         if (this.state) {
             const current = await this.state.getCurrentAgentId();
             if (current.ok && current.value === agentId) {
@@ -252,7 +252,7 @@ export class AgentRegistryManager {
             ...(params.mode != null ? { mode: params.mode } : {}),
         };
         const saved = await this.upsert(agentId, definition);
-        if (!saved.ok) return Result.err(saved.error);
+        if (!saved.ok) { return Result.err(saved.error); }
         return Result.ok({ agentId, definition });
     }
 
@@ -262,9 +262,9 @@ export class AgentRegistryManager {
    */
     async exportYaml(agentId: string): Promise<Result<{ yaml: string; fileName: string }, AppError>> {
         const def = await this.get(undefined, agentId);
-        if (!def.ok) return Result.err(def.error);
+        if (!def.ok) { return Result.err(def.error); }
         const encoded = AgentYamlCodec.encode(def.value);
-        if (!encoded.ok) return Result.err(encoded.error);
+        if (!encoded.ok) { return Result.err(encoded.error); }
         return Result.ok({ yaml: encoded.value, fileName: `${agentId}.agent.yaml` });
     }
 
@@ -274,12 +274,12 @@ export class AgentRegistryManager {
    */
     async importYaml(params: { agentId?: string; yaml: string }): Promise<Result<AgentDefinition, AppError>> {
         const decoded = AgentYamlCodec.decode(params.yaml);
-        if (!decoded.ok) return Result.err(decoded.error);
+        if (!decoded.ok) { return Result.err(decoded.error); }
         const def = decoded.value;
         const validation = await AgentDefinitionValidator.validate(def, this.builtinToolNames());
-        if (!validation.ok) return Result.err(validation.error);
+        if (!validation.ok) { return Result.err(validation.error); }
         const saved = await this.upsert(params.agentId ?? "", def);
-        if (!saved.ok) return Result.err(saved.error);
+        if (!saved.ok) { return Result.err(saved.error); }
         return Result.ok(def);
     }
 
@@ -294,7 +294,7 @@ export class AgentRegistryManager {
             let label = agentId;
             const def = await this.get(undefined, agentId);
             if (def.ok) {
-                if (def.value.mode === "subagent") continue;
+                if (def.value.mode === "subagent") { continue; }
                 label = def.value.name?.trim() || agentId;
             }
             rows.push({ agentId, label });
@@ -357,7 +357,7 @@ export class AgentRegistryManager {
         // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
         // R16 会话配置读取口：会话管理器每次现造（无内存状态，依赖自己的取值属性取行），与项目域 resolve 链共用同一语义源。
         const sessionConfig = await CoreContainer.get("sessionManager").getSessionAgentConfig(params.sessionId);
-        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+        if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
         // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——
         // 存在/已关闭（modelDisabled:true）/不存在（占位 label + modelDisabled:true）；报错只在执行落点。
@@ -365,13 +365,13 @@ export class AgentRegistryManager {
         let modelDisabled: boolean | undefined;
         if (savedModelId) {
             const saved = await this.modelInfo().getSavedById(savedModelId);
-            if (!saved.ok) return Result.err(saved.error);
+            if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value == null) {
                 modelLabel = coreT({key: "ui.provider.model_missing"});
                 modelDisabled = true;
             } else {
                 const provider = await this.modelInfo().getProvider(saved.value.providerId);
-                if (!provider.ok) return Result.err(provider.error);
+                if (!provider.ok) { return Result.err(provider.error); }
                 modelLabel = SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName);
                 modelDisabled = !saved.value.enabled;
             }

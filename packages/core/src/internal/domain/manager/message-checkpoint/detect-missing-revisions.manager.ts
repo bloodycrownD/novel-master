@@ -8,7 +8,7 @@
  * @module domain/manager/message-checkpoint/detect-missing-revisions
  */
 
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -19,8 +19,8 @@ import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/im
 export type FindMissingRevisionParams = {
     readonly targetTree: ReadonlyMap<string, number>;
     readonly pathsToReconcile: Iterable<string>;
-    /** 测试接缝：批量查询断言用假仓储类（D.2 测试钩子形态，构造只收连接）；生产缺省走行表仓储。 */
-    readonly revisionRepoClass?: new (conn: TdbcConnection) => VfsRevisionPort;
+    /** 测试接缝：批量查询断言用假仓储类（构造第一个参数收模板）；生产缺省走行表仓储。 */
+    readonly revisionRepoClass?: new (tdbcTemplate: TdbcTemplate) => VfsRevisionPort;
 };
 
 /** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类，登记内部行 missingRevisions——对象装配拍板②）。 */

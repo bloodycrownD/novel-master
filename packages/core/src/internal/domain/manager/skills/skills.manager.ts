@@ -16,7 +16,6 @@ import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
@@ -133,7 +132,9 @@ export class SkillsManager extends BaseManager {
         const domain: SkillDomain = scope === "global" ? "global" : "project";
         const root = this.skillRootOf(domain, scope === "global" ? undefined : scope.projectId);
         // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
-        if (!root.ok) return new Failed(root.error);
+        if (!root.ok) {
+            return new Failed(root.error);
+        }
         const vfs = this.vfs;
         const listed = await vfs.tree(root.value);
         let entries: VfsEntryMeta[];
@@ -174,7 +175,9 @@ export class SkillsManager extends BaseManager {
         for (const [name, files] of filesBySkill) {
             // 每个技能一条同步检查点：命中即收成中断，不返回半份清单。
             const hit = hooks?.checkpoint?.();
-            if (hit != null) return hit;
+            if (hit != null) {
+                return hit;
+            }
             // 读取 SKILL.md 解析 front matter，拼清单条目（读不到按无效处理）。
             let source: string | null = null;
             if (files.includes(SKILL_ENTRY_FILE)) {
@@ -236,8 +239,12 @@ export class SkillsManager extends BaseManager {
     async effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {
         // 四路并发；两份关闭名单不并集，判定按条目范围分走（EffectiveSkills.compute）。
         const [global, project, globalDisabled, projectDisabled] = await Promise.all([this.listSkills("global"), this.listSkills({ projectId }), this.register().listDisabledNames("global"), this.register().listDisabledNames(skillScopeKey({ projectId }))]);
-        if (global.kind === "failed") return Result.err(global.error);
-        if (project.kind === "failed") return Result.err(project.error);
+        if (global.kind === "failed") {
+            return Result.err(global.error);
+        }
+        if (project.kind === "failed") {
+            return Result.err(project.error);
+        }
         // 本方法不注入 hooks，listSkills 不会产生中断；命中说明调用链被改动（不变量破坏）。
         assert(global.kind === "completed" && project.kind === "completed", "effectiveSkills 不注入 hooks，listSkills 不应产生中断");
         return Result.ok(EffectiveSkills.compute({ global: global.value, project: project.value, globalDisabledNames: globalDisabled, projectDisabledNames: projectDisabled }));
@@ -255,7 +262,9 @@ export class SkillsManager extends BaseManager {
             return Result.err(new AppError("SKILL_INVALID_NAME", { descriptor: { key: "error.skill.invalid_name.slash" }, skillName: name }));
         }
         const rel = resolveSkillRelPath(name, path);
-        if (!rel.ok) return Result.err(rel.error);
+        if (!rel.ok) {
+            return Result.err(rel.error);
+        }
         const relPath = rel.value;
         let candidates: SkillDomain[];
         if (domain != null) {
@@ -267,7 +276,9 @@ export class SkillsManager extends BaseManager {
         }
         for (const candidate of candidates) {
             const rootRes = this.skillRootOf(candidate, projectId);
-            if (!rootRes.ok) return Result.err(rootRes.error);
+            if (!rootRes.ok) {
+                return Result.err(rootRes.error);
+            }
             const result = await this.vfs.read(`${rootRes.value}/${name}/${relPath}`);
             if (result.ok) {
                 return Result.ok({
@@ -306,18 +317,26 @@ export class SkillsManager extends BaseManager {
             return Result.err(new AppError("SKILL_MISSING_DOMAIN", { descriptor: { key: "error.skill.missing_domain", params: { skill_name: name } }, skillName: name }));
         }
         const nameOk = assertValidSkillName(name);
-        if (!nameOk.ok) return Result.err(nameOk.error);
+        if (!nameOk.ok) {
+            return Result.err(nameOk.error);
+        }
         const rel = resolveSkillRelPath(name, path);
-        if (!rel.ok) return Result.err(rel.error);
+        if (!rel.ok) {
+            return Result.err(rel.error);
+        }
         const rootRes = this.skillRootOf(domain, projectId);
-        if (!rootRes.ok) return Result.err(rootRes.error);
+        if (!rootRes.ok) {
+            return Result.err(rootRes.error);
+        }
         // D2②：内置保留名 + 该域目录不存在 = 新建，拒绝（目录已存在 = 编辑
         // 内置本体或历史副本，放行）。seed 通道带 builtinSeed 豁免首次种入；
         // 判定逻辑抽至 assertSkillNameNotReservedForCreate（ZIP 导入等第二条
         // 新建通道复用同一道门）。
         if (BUILTIN_SKILL_NAMES.has(name) && builtinSeed !== true) {
             const reserved = await this.assertSkillNameNotReservedForCreate(domain, name, projectId);
-            if (!reserved.ok) return Result.err(reserved.error);
+            if (!reserved.ok) {
+                return Result.err(reserved.error);
+            }
         }
         // write 对不存在的文件会自动补父目录——新建技能即向新目录写 SKILL.md。
         // 版本比对已从 VFS 底层移除：last-write-wins。
@@ -326,7 +345,9 @@ export class SkillsManager extends BaseManager {
             return Result.ok(undefined);
         }
         // 非「文件不存在」的写失败原样交回（只加工 VFS_NOT_FOUND）。
-        if (!AppErrorOps.is(written.error, "VFS_NOT_FOUND")) return Result.err(written.error);
+        if (!AppErrorOps.is(written.error, "VFS_NOT_FOUND")) {
+            return Result.err(written.error);
+        }
         // 写路径 NOT_FOUND 转可操作文案（原 toWriteNotFoundError 内联；read 侧同语义
         // 已内联进 readSkillFile）：edit/write 的域由调用方显式给，失败通常是「域选错」
         // 而非「技能不存在」——裸 VfsError 会把 `Path not found: /meta/skills/...` 抛给
@@ -361,7 +382,9 @@ export class SkillsManager extends BaseManager {
 
     async setDisabled(scope: SkillListScope, name: string, disabled: boolean): Promise<Result<void, AppError>> {
         const nameOk = assertValidSkillName(name);
-        if (!nameOk.ok) return Result.err(nameOk.error);
+        if (!nameOk.ok) {
+            return Result.err(nameOk.error);
+        }
         // project 域空 projectId 在构造 scopeKey 之前拦截：空串会拼出 scope_key='project:'
         // 脏行，而 purge 按真实 pid 清 scope，该脏行没有任何按 scope 的清理通道
         //（与 skillRootOfDomain 同款校验分层：skillScopeKey 保持纯构造）。
@@ -374,23 +397,32 @@ export class SkillsManager extends BaseManager {
 
     async deleteSkill(location: SkillLocation): Promise<Result<void, AppError>> {
         const nameOk = assertValidSkillName(location.name);
-        if (!nameOk.ok) return Result.err(nameOk.error);
+        if (!nameOk.ok) {
+            return Result.err(nameOk.error);
+        }
         // 内置名不可删门已拆：任何通道删除都不拦，内置技能
         // 删掉后由 seed 快路径「agent-config 目录缺失时补种」在下次启动兜回；
         // 新建门与改名门仍是管理页口径，不受此影响。
         // VFS 删除用技能目录绝对前缀；注册表行的 scopeKey 仍是 project:{pid} / 'global'。
         const rootRes = skillRootOfDomain(location.domain, location.projectId);
-        if (!rootRes.ok) return Result.err(rootRes.error);
+        if (!rootRes.ok) {
+            return Result.err(rootRes.error);
+        }
         const prefix = `${rootRes.value}/${location.name}`;
 
         // 存在性检查放事务外（避免错误被事务包装器包裹）。
         const dirOk = await this.assertSkillDirExists(prefix, rootRes.value);
-        if (!dirOk.ok) return Result.err(dirOk.error);
+        if (!dirOk.ok) {
+            return Result.err(dirOk.error);
+        }
 
         const removed = await this.transactional(async (self) => {
             // 整目录删 entry（内部行 vfsTreeManager 的事务内形态，仓储在体内经取件口取）；
             // 旧版本行是技能文件的文件历史，回收统一交手动数据清理。
-            await self.container.get("vfsTreeManager").removeTree(prefix);
+            const treeRemoved = await self.container.get("vfsTreeManager").removeTree(prefix);
+            if (!treeRemoved.ok) {
+                return Result.err(treeRemoved.error);
+            }
 
             // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
             // 否则会留下指向不存在技能的孤儿行。
@@ -405,7 +437,9 @@ export class SkillsManager extends BaseManager {
             }
             return Result.ok(undefined);
         });
-        if (!removed.ok) return removed;
+        if (!removed.ok) {
+            return removed;
+        }
 
         return Result.ok(undefined);
     }
@@ -435,7 +469,9 @@ export class SkillsManager extends BaseManager {
         // 校验链 1：技能名校验（仅提交 newName 时；同值提交校验无害）
         if (newName != null) {
             const nameOk = assertValidSkillName(newName);
-            if (!nameOk.ok) return Result.err(nameOk.error);
+            if (!nameOk.ok) {
+                return Result.err(nameOk.error);
+            }
         }
         // 校验链 1b：展示名字符校验（§3.4 保存校验①：不得含 `/`、空白与 `.` 开头）
         // 与查重（§3.4 保存校验②）：比对生效展示名（displayName 缺省回落
@@ -450,9 +486,13 @@ export class SkillsManager extends BaseManager {
                     return Result.err(new AppError("SKILL_INVALID_NAME", { descriptor: displayOk, skillName: location.name }));
                 }
                 const globalList = await this.listSkills("global");
-                if (globalList.kind === "failed") return Result.err(globalList.error);
+                if (globalList.kind === "failed") {
+                    return Result.err(globalList.error);
+                }
                 const projectList = location.projectId != null && location.projectId.length > 0 ? await this.listSkills({ projectId: location.projectId }) : new Completed([]);
-                if (projectList.kind === "failed") return Result.err(projectList.error);
+                if (projectList.kind === "failed") {
+                    return Result.err(projectList.error);
+                }
                 // 两处 listSkills 均不注入 hooks，cancelled/replaced 不可达（不变量破坏）。
                 assert(globalList.kind === "completed" && projectList.kind === "completed", "listSkills 不注入 hooks，不应产生中断");
                 const merged = EffectiveSkills.compute({ global: globalList.value, project: projectList.value, globalDisabledNames: [], projectDisabledNames: [] });
@@ -470,26 +510,31 @@ export class SkillsManager extends BaseManager {
         // 不存在（= 新建语义）拒；目录已存在（历史同名副本）由查重门接管
         if (renaming) {
             const reserved = await this.assertSkillNameNotReservedForCreate(location.domain, newName!, location.projectId);
-            if (!reserved.ok) return Result.err(reserved.error);
+            if (!reserved.ok) {
+                return Result.err(reserved.error);
+            }
         }
 
         // 技能目录绝对前缀；project 域 projectId 校验同源
         const rootRes = skillRootOfDomain(location.domain, location.projectId);
-        if (!rootRes.ok) return Result.err(rootRes.error);
+        if (!rootRes.ok) {
+            return Result.err(rootRes.error);
+        }
         const oldPrefix = `${rootRes.value}/${location.name}`;
         const newPrefix = renaming ? `${rootRes.value}/${newName}` : oldPrefix;
 
         // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
         const dirOk = await this.assertSkillDirExists(oldPrefix, rootRes.value);
-        if (!dirOk.ok) return Result.err(dirOk.error);
+        if (!dirOk.ok) {
+            return Result.err(dirOk.error);
+        }
 
         return this.transactional(async (self) => {
-            const repos = self.container.get("repos");
-            const register = repos.get(SqliteSkillRegisterRepository);
+            const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
             // 校验链 4：域内查重（事务内重查，收口 TOCTOU；目标目录=自身时
             // 是同值提交，不算撞名）
             if (renaming) {
-                const conflict = await self.skillDirExistsVia(repos, newPrefix);
+                const conflict = await self.skillDirExists(newPrefix);
                 if (conflict) {
                     return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: newName! } }, skillName: newName! }));
                 }
@@ -502,7 +547,9 @@ export class SkillsManager extends BaseManager {
             // mv 的目标存在检查由上一步事务内查重保证）
             if (renaming) {
                 const renamed = await vfs.mv(oldPrefix, newPrefix);
-                if (!renamed.ok) return Result.err(renamed.error);
+                if (!renamed.ok) {
+                    return Result.err(renamed.error);
+                }
             }
 
             // 校验链 6：front matter 同步——解析成功才重写（bump version +
@@ -519,7 +566,9 @@ export class SkillsManager extends BaseManager {
             if (source != null && SkillFrontMatter.parse(source).valid) {
                 const written = await vfs.write(entryPath, SkillFrontMatterValues.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
                 // 写失败必须回滚（目录已迁移，吞错会留半写状态）。
-                if (!written.ok) return Result.err(written.error);
+                if (!written.ok) {
+                    return Result.err(written.error);
+                }
             }
 
             // 校验链 7：注册表行迁移（仅改名时）——project 域迁本项目单行；
@@ -564,12 +613,18 @@ export class SkillsManager extends BaseManager {
    */
     async moveSkill(from: SkillLocation, to: SkillMoveTarget): Promise<Result<void, AppError>> {
         const nameOk = assertValidSkillName(from.name);
-        if (!nameOk.ok) return Result.err(nameOk.error);
+        if (!nameOk.ok) {
+            return Result.err(nameOk.error);
+        }
         // 两端根的 projectId 校验同源（project 域缺 projectId 返回 SKILL_MISSING_PROJECT_ID）
         const fromRoot = skillRootOfDomain(from.domain, from.projectId);
-        if (!fromRoot.ok) return Result.err(fromRoot.error);
+        if (!fromRoot.ok) {
+            return Result.err(fromRoot.error);
+        }
         const toRoot = skillRootOfDomain(to.domain, to.projectId);
-        if (!toRoot.ok) return Result.err(toRoot.error);
+        if (!toRoot.ok) {
+            return Result.err(toRoot.error);
+        }
         // 同范围（同域同项目）无路可搬：no-op 成功（目标查重会撞源自身，先行短路）
         if (from.domain === to.domain && (to.domain === "global" || from.projectId === to.projectId)) {
             return Result.ok(undefined);
@@ -579,12 +634,13 @@ export class SkillsManager extends BaseManager {
 
         // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
         const dirOk = await this.assertSkillDirExists(fromPrefix, fromRoot.value);
-        if (!dirOk.ok) return Result.err(dirOk.error);
+        if (!dirOk.ok) {
+            return Result.err(dirOk.error);
+        }
 
         return this.transactional(async (self) => {
-            const repos = self.container.get("repos");
             // 目标同名目录查重（事务内重查，收口 TOCTOU；updateSkillInfo 校验链 4 同形态）
-            const conflict = await self.skillDirExistsVia(repos, toPrefix);
+            const conflict = await self.skillDirExists(toPrefix);
             if (conflict) {
                 return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name }));
             }
@@ -593,15 +649,19 @@ export class SkillsManager extends BaseManager {
             // 不含技能目录自身——目录行由 renamePrefix 改写源目录行而来，先建
             // 会在下一步撞 vfs_entry.path UNIQUE）。
             const ensured = await self.container.get("vfsManager").ensureDir(toPrefix);
-            if (!ensured.ok) return Result.err(ensured.error);
+            if (!ensured.ok) {
+                return Result.err(ensured.error);
+            }
             // 事务内单树 vfs：从事务范围容器取事务内实例（绑定事务连接）；
             // mv 无目标存在检查，由上一步查重保证
             const vfs = self.container.get("vfsManager");
             const moved = await vfs.mv(fromPrefix, toPrefix);
-            if (!moved.ok) return Result.err(moved.error);
+            if (!moved.ok) {
+                return Result.err(moved.error);
+            }
             // 注册表行迁移：跨范围迁一行（enabled 随行带；目标范围已有行时
             // 保留目标行——moveRow 的撞行口径与 renameByName 一致）
-            const register = repos.get(SqliteSkillRegisterRepository);
+            const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
             await register.moveRow(skillScopeKey(from.domain === "global" ? "global" : { projectId: from.projectId! }), skillScopeKey(to.domain === "global" ? "global" : { projectId: to.projectId! }), from.name);
             return Result.ok(undefined);
         });
@@ -624,7 +684,9 @@ export class SkillsManager extends BaseManager {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
         }
         const dirPath = Path.join(VfsRoots.skillRoot(domain, projectId), name);
-        if (!dirPath.ok) return Result.err(dirPath.error);
+        if (!dirPath.ok) {
+            return Result.err(dirPath.error);
+        }
         const dirExists = await this.skillDirExists(dirPath.value);
         if (!dirExists) {
             return Result.err(new AppError("SKILL_BUILTIN_NAME_RESERVED", { descriptor: { key: "error.skill.builtin_name_reserved", params: { skill_name: name } }, skillName: name }));
@@ -632,15 +694,9 @@ export class SkillsManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在；事务外取件经 repos 行）。 */
+    /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在）。 */
     private async skillDirExists(prefix: string): Promise<boolean> {
-        return this.skillDirExistsVia(this.repos, prefix);
-    }
-
-    // nm-style: keep-local — 事务内外两形态共用的存在性判定本体（目录行或其下任一 entry 存在即视为存在）；
-    // 收取件口的委托形态照定稿标 @Transactional（事务外形态传 this.repos，事务内形态传回调给的 tx）。
-    private async skillDirExistsVia(repos: TxRepositories, prefix: string): Promise<boolean> {
-        const entries = await repos.get(SqliteVfsEntryRepository).listEntryMetaUnderPrefix(prefix);
+        const entries = await this.repos.get(SqliteVfsEntryRepository).listEntryMetaUnderPrefix(prefix);
         return entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`));
     }
 
@@ -655,7 +711,9 @@ export class SkillsManager extends BaseManager {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
         }
         const listed = await this.listSkills(scope);
-        if (listed.kind === "failed") return Result.err(listed.error);
+        if (listed.kind === "failed") {
+            return Result.err(listed.error);
+        }
         assert(listed.kind === "completed", "[invariant] listSkills without hooks cannot cancel");
         if (listed.value.some((entry) => entry.name === name)) {
             return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: name } }, skillName: name }));
@@ -676,22 +734,34 @@ export class SkillsManager extends BaseManager {
    */
     async importSkillZip(p: { domain: SkillDomain; projectId?: string; bytes: Uint8Array; name: string; displayName?: string; description: string }): Promise<Result<SkillImportOutcome, AppError>> {
         const dup = await this.assertSkillNameFreeForCreate(p.domain, p.name, p.projectId);
-        if (!dup.ok) return Result.err(dup.error);
+        if (!dup.ok) {
+            return Result.err(dup.error);
+        }
         const previewResult = SkillZip.preview(p.bytes);
-        if (!previewResult.ok) return Result.err(previewResult.error);
+        if (!previewResult.ok) {
+            return Result.err(previewResult.error);
+        }
         const preview = previewResult.value;
         if (preview.skillMd == null) {
             return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: "zip root has no SKILL.md" }));
         }
         // ZIP 是第二条新建通道（不经 writeSkillFile 的 D2② 门）：落盘前先过保留名校验，拒绝时不落盘（CR D-1）。
         const reserved = await this.assertSkillNameNotReservedForCreate(p.domain, p.name, p.projectId);
-        if (!reserved.ok) return Result.err(reserved.error);
+        if (!reserved.ok) {
+            return Result.err(reserved.error);
+        }
         const root = this.skillRootOf(p.domain, p.projectId);
-        if (!root.ok) return Result.err(root.error);
+        if (!root.ok) {
+            return Result.err(root.error);
+        }
         const dirPath = Path.join(root.value, p.name);
-        if (!dirPath.ok) return Result.err(dirPath.error);
+        if (!dirPath.ok) {
+            return Result.err(dirPath.error);
+        }
         const imported = await this.container.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
-        if (!imported.ok) return Result.err(imported.error);
+        if (!imported.ok) {
+            return Result.err(imported.error);
+        }
         const rewriteValues = {
             ...(preview.name !== p.name ? {name: p.name} : {}),
             ...(preview.description !== p.description ? {description: p.description} : {}),
@@ -699,7 +769,9 @@ export class SkillsManager extends BaseManager {
         };
         if (Object.keys(rewriteValues).length > 0) {
             const rewritten = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: SkillFrontMatterValues.rewrite(preview.skillMd, rewriteValues)});
-            if (!rewritten.ok) return Result.err(rewritten.error);
+            if (!rewritten.ok) {
+                return Result.err(rewritten.error);
+            }
         }
         return Result.ok({written: imported.value.written, skipped: imported.value.skipped});
     }
@@ -710,13 +782,17 @@ export class SkillsManager extends BaseManager {
    */
     async createSkillDoc(p: { domain: SkillDomain; projectId?: string; name: string; displayName?: string; description: string; bodyVariant?: SkillDocBodyVariant }): Promise<Result<SkillImportOutcome, AppError>> {
         const dup = await this.assertSkillNameFreeForCreate(p.domain, p.name, p.projectId);
-        if (!dup.ok) return Result.err(dup.error);
+        if (!dup.ok) {
+            return Result.err(dup.error);
+        }
         let doc = NewSkillDoc.build(p.name, p.description, p.bodyVariant ?? "desktop");
         if (p.displayName != null && p.displayName !== p.name) {
             doc = SkillFrontMatterValues.rewrite(doc, {displayName: p.displayName});
         }
         const written = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: doc});
-        if (!written.ok) return Result.err(written.error);
+        if (!written.ok) {
+            return Result.err(written.error);
+        }
         return Result.ok({written: 1, skipped: 0});
     }
     /** 技能目录不存在时返回 Err(SKILL_NOT_FOUND)（存在性判定与 writeSkillFile 新建拦截同源；调用点全在事务外）。 */

@@ -110,15 +110,21 @@ export class ManualCompactionManager {
         try {
             // 入口检查点：压缩还没动任何状态，取消零代价。
             const entry = abortScope.checkpoint();
-            if (entry != null) return interrupted(entry);
+            if (entry != null) {
+                return interrupted(entry);
+            }
             // 读深度失败：与抛错出口同收场（failed，UI 按「压缩链抛错」口径处理）。
             const hiddenDepth = await this.conditions.getHideStartDepth();
             // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
-            if (!hiddenDepth.ok) return new Failed(hiddenDepth.error);
+            if (!hiddenDepth.ok) {
+                return new Failed(hiddenDepth.error);
+            }
             // hide 前最后一道编排层检查点：hide → invalidate → KKV 清理整段不可
             // 中断（中途抛错会留下「消息已隐藏、缓存未清」的半应用态）。
             const beforeHide = abortScope.checkpoint();
-            if (beforeHide != null) return interrupted(beforeHide);
+            if (beforeHide != null) {
+                return interrupted(beforeHide);
+            }
             // hooks 穿透到压缩本体：desktop 现值——runCompaction 内部的入口与
             // 大读之后的 hide 前检查点共用同一 scope（desktop compaction.ts:93）。
             const hooks: LongTaskHooks = {checkpoint: () => abortScope.checkpoint()};
@@ -127,7 +133,9 @@ export class ManualCompactionManager {
             const result = await ops.run({sessionId, hideStartDepth: hiddenDepth.value, trigger: "manual", hooks});
             // hooks 命中时本体返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
             assert(result.cancelled !== true || abortScope.reason != null, "压缩本体报 cancelled 时 scope 必有 reason");
-            if (result.cancelled === true) return new Cancelled(abortScope.reason ?? "user-stop");
+            if (result.cancelled === true) {
+                return new Cancelled(abortScope.reason ?? "user-stop");
+            }
             // `result.ok` 是压缩本体自己的「明确返回失败」（不是 failed，保留
             // mobile onFailed(undefined) 的既有语义）。
             return new Completed({ok: result.ok});

@@ -85,7 +85,9 @@ export class PersistentPreferencesManager {
    */
     async getPreference(key: string): Promise<Result<string | undefined, AppError>> {
         const raw = await this.kkv.get(PREFERENCES_MODULE, key);
-        if (!raw.ok && !AppErrorOps.is(raw.error, "KKV_NOT_FOUND")) return Result.err(raw.error);
+        if (!raw.ok && !AppErrorOps.is(raw.error, "KKV_NOT_FOUND")) {
+            return Result.err(raw.error);
+        }
         return Result.ok(raw.ok ? raw.value : undefined);
     }
 
@@ -124,11 +126,16 @@ export class PersistentPreferencesManager {
     private async getBooleanPref(name: BooleanPrefName): Promise<Result<boolean, AppError>> {
         const { key, defaultValue } = BOOLEAN_PREFS[name];
         const raw = await this.getPreference(key);
-        if (!raw.ok) return Result.err(raw.error);
-        if (raw.value === undefined) return Result.ok(defaultValue);
+        if (!raw.ok) {
+            return Result.err(raw.error);
+        }
+        if (raw.value === undefined) {
+            return Result.ok(defaultValue);
+        }
         const parsed = Kkv.parseBoolean(raw.value);
-        if (parsed === null)
+        if (parsed === null) {
             return Result.err(new AppError("PREFERENCES_INVALID_VALUE", { detail: `Preference key "${key}" expected boolean, got: ${raw.value}`, key, expectedType: "boolean", actualValue: raw.value }));
+        }
         return Result.ok(parsed);
     }
 

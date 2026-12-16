@@ -135,23 +135,33 @@ interface SearchEngineState {
 
 /** 单引擎解析（key / baseUrl 就绪判据；未配置返回 null 不入链）。view 即 state.value，参数只收 state。 */
 const resolveOneEngine = async (state: SearchEngineState, deps: SearchConfigDeps, engineId: string): Promise<ResolvedEngineConfig | null> => {
-    if (engineId === DUCKDUCKGO_ENGINE_ID) return { engine: engineId };
+    if (engineId === DUCKDUCKGO_ENGINE_ID) {
+        return { engine: engineId };
+    }
     const template = SearchConfig.effectiveTemplate(state, engineId);
-    if (template == null) return null;
+    if (template == null) {
+        return null;
+    }
     // searxng 无密钥且 URL 是完整端点：URL 仍等于出厂示例实例地址时视为未配置，不入链
     // （与 readConfig 的 needsBaseUrl 同源判定）。
-    if (SearchConfig.isUnconfiguredSearxng(engineId, template)) return null;
+    if (SearchConfig.isUnconfiguredSearxng(engineId, template)) {
+        return null;
+    }
     let apiKey: string | undefined;
     if (SearchConfig.templateReferences(template, "apiKey")) {
         const stored = await deps.secretStore.get(SearchConfig.apiKeyRef(engineId));
-        if (stored == null || stored.length === 0) return null;
+        if (stored == null || stored.length === 0) {
+            return null;
+        }
         apiKey = stored;
     }
     let baseUrl: string | undefined;
     if (SearchConfig.templateReferences(template, "baseUrl")) {
         const stored = state.baseUrls[engineId];
         const normalized = stored == null ? null : SearchConfig.normalizeEngineBaseUrl(stored);
-        if (normalized == null) return null;
+        if (normalized == null) {
+            return null;
+        }
         baseUrl = normalized;
     }
     return {
@@ -168,7 +178,9 @@ const writeSearchKkv = (key: string, value: object): Promise<void> => Kkv.setJso
 /** 实例地址表写入：空 Map 走 deleteIfPresent 清键，否则整体覆盖。 */
 const writeEngineBaseUrls = async (baseUrls: Readonly<Record<string, string>>): Promise<Result<void, AppError>> => {
     const kkv = CoreContainer.get("kkv");
-    if (Object.keys(baseUrls).length === 0) return Kkv.deleteIfPresent(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS);
+    if (Object.keys(baseUrls).length === 0) {
+        return Kkv.deleteIfPresent(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS);
+    }
     await writeSearchKkv(KEY_ENGINE_BASE_URLS, baseUrls);
     return Result.ok(undefined);
 };
@@ -185,11 +197,17 @@ export const SearchConfig = {
    */
     normalizeEngineBaseUrl(value: string): string | null {
         const trimmed = value.trim();
-        if (trimmed.length === 0) return null;
+        if (trimmed.length === 0) {
+            return null;
+        }
         try {
             const url = new URL(trimmed);
-            if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-            if (url.username || url.password) return null;
+            if (url.protocol !== "http:" && url.protocol !== "https:") {
+                return null;
+            }
+            if (url.username || url.password) {
+                return null;
+            }
             url.pathname = url.pathname.replace(/\/+$/, "");
             url.search = "";
             url.hash = "";
@@ -201,7 +219,9 @@ export const SearchConfig = {
 
     /** JSON 解析（损坏值归一为 undefined；调用方按缺省语义处理）。 */
     parseJson(raw: string | undefined): unknown {
-        if (raw == null) return undefined;
+        if (raw == null) {
+            return undefined;
+        }
         const parsed = Json.parseText(raw);
         return parsed.ok ? parsed.value : undefined;
     },
@@ -212,7 +232,9 @@ export const SearchConfig = {
         const [orderRaw, enabledRaw] = await Promise.all([Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENABLED_ENGINES)]);
         const [customRaw, overridesRaw, baseUrlsRaw] = await Promise.all([Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_CUSTOM_ENGINES), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_PRESET_OVERRIDES), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS)]);
         for (const raw of [orderRaw, enabledRaw, customRaw, overridesRaw, baseUrlsRaw]) {
-            if (!raw.ok) return Result.err(raw.error);
+            if (!raw.ok) {
+                return Result.err(raw.error);
+            }
         }
         const [orderValue, enabledValue, customValue, overridesValue, baseUrlsValue] = [orderRaw, enabledRaw, customRaw, overridesRaw, baseUrlsRaw].map((raw) => (raw.ok ? raw.value : undefined));
 
@@ -221,10 +243,16 @@ export const SearchConfig = {
         const customEngines: CustomEngineDef[] = [];
         if (Array.isArray(parsedCustom)) {
             for (const item of parsedCustom) {
-                if (!Guards.isRecord(item) || typeof item.id !== "string" || !item.id.startsWith(CUSTOM_ENGINE_PREFIX)) continue;
-                if (customEngines.some((def) => def.id === item.id)) continue;
+                if (!Guards.isRecord(item) || typeof item.id !== "string" || !item.id.startsWith(CUSTOM_ENGINE_PREFIX)) {
+                    continue;
+                }
+                if (customEngines.some((def) => def.id === item.id)) {
+                    continue;
+                }
                 const template = SearchEngine.validateTemplate(item.template);
-                if (!template.ok) continue;
+                if (!template.ok) {
+                    continue;
+                }
                 const name = typeof item.name === "string" && item.name.trim().length > 0 ? item.name.trim() : template.value.name;
                 customEngines.push({
                     id: item.id,
@@ -241,11 +269,15 @@ export const SearchConfig = {
         const parsedOrder = SearchConfig.parseJson(orderValue);
         if (Array.isArray(parsedOrder)) {
             for (const item of parsedOrder) {
-                if (typeof item === "string" && knownIds.has(item) && !order.includes(item)) order.push(item);
+                if (typeof item === "string" && knownIds.has(item) && !order.includes(item)) {
+                    order.push(item);
+                }
             }
         }
         for (const engineId of DEFAULT_ENGINE_ORDER) {
-            if (knownIds.has(engineId) && !order.includes(engineId)) order.push(engineId);
+            if (knownIds.has(engineId) && !order.includes(engineId)) {
+                order.push(engineId);
+            }
         }
         for (const engineId of knownIds) {
             Arrays.pushIfAbsent(order, engineId);
@@ -254,10 +286,14 @@ export const SearchConfig = {
         // enabledEngines：dangling id 丢弃；键缺失 / 损坏回缺省（仅 DDG 启用）。
         const parsedEnabled = SearchConfig.parseJson(enabledValue);
         const enabled: string[] = [];
-        if (!Array.isArray(parsedEnabled)) enabled.push(...DEFAULT_ENABLED_ENGINES);
+        if (!Array.isArray(parsedEnabled)) {
+            enabled.push(...DEFAULT_ENABLED_ENGINES);
+        }
         else {
             for (const item of parsedEnabled) {
-                if (typeof item === "string" && knownIds.has(item) && !enabled.includes(item)) enabled.push(item);
+                if (typeof item === "string" && knownIds.has(item) && !enabled.includes(item)) {
+                    enabled.push(item);
+                }
             }
         }
 
@@ -267,7 +303,9 @@ export const SearchConfig = {
         if (Guards.isRecord(parsedOverrides)) {
             for (const engineId of PRESET_ENGINE_IDS) {
                 const value = parsedOverrides[engineId];
-                if (Guards.isRecord(value)) presetOverrides[engineId] = value as Partial<SearchEngineTemplate>;
+                if (Guards.isRecord(value)) {
+                    presetOverrides[engineId] = value as Partial<SearchEngineTemplate>;
+                }
             }
         }
 
@@ -276,9 +314,13 @@ export const SearchConfig = {
         const baseUrls: Record<string, string> = {};
         if (Guards.isRecord(parsedBaseUrls)) {
             for (const [engineId, value] of Object.entries(parsedBaseUrls)) {
-                if (typeof value !== "string") continue;
+                if (typeof value !== "string") {
+                    continue;
+                }
                 const normalized = SearchConfig.normalizeEngineBaseUrl(value);
-                if (normalized != null) baseUrls[engineId] = normalized;
+                if (normalized != null) {
+                    baseUrls[engineId] = normalized;
+                }
             }
         }
 
@@ -287,10 +329,14 @@ export const SearchConfig = {
 
     /** 引擎模板唯一查表点（预置 ∪ presetOverrides 浅合并 ∪ customEngines；DDG 无模板返回 undefined）。 */
     effectiveTemplate(state: SearchEngineState, engineId: string): SearchEngineTemplate | undefined {
-        if (engineId === DUCKDUCKGO_ENGINE_ID) return undefined;
+        if (engineId === DUCKDUCKGO_ENGINE_ID) {
+            return undefined;
+        }
         if (PRESET_ENGINE_IDS.includes(engineId)) {
             const preset = PRESET_TEMPLATES[engineId];
-            if (preset == null) return undefined;
+            if (preset == null) {
+                return undefined;
+            }
             const override = state.presetOverrides[engineId];
             return override == null ? preset : { ...preset, ...override };
         }
@@ -300,8 +346,12 @@ export const SearchConfig = {
     /** 模板是否引用某占位符（url / headers 值 / defaultBody 任一命中即需要该取值）。 */
     templateReferences(template: SearchEngineTemplate, placeholder: "apiKey" | "baseUrl"): boolean {
         const token = `{{${placeholder}}}`;
-        if (template.url.includes(token)) return true;
-        if (Object.values(template.headers).some((value) => value.includes(token))) return true;
+        if (template.url.includes(token)) {
+            return true;
+        }
+        if (Object.values(template.headers).some((value) => value.includes(token))) {
+            return true;
+        }
         return template.defaultBody?.includes(token) === true;
     },
 
@@ -319,7 +369,9 @@ export const SearchConfig = {
    */
     async read(deps: SearchConfigDeps): Promise<Result<SearchConfigPublic, AppError>> {
         const state = await SearchConfig.readEngineState();
-        if (!state.ok) return Result.err(state.error);
+        if (!state.ok) {
+            return Result.err(state.error);
+        }
         // 需 apiKey 的引擎：占位符判据与下面的 needsKey 同源（key 存在性一次并行探完）。
         const keyEngineIds = state.value.order.filter((engineId) => {
             const template = SearchConfig.effectiveTemplate(state.value, engineId);
@@ -351,15 +403,25 @@ export const SearchConfig = {
         });
         const canRun = engines
             .filter((engine) => {
-                if (!engine.enabled) return false;
-                if (engine.needsKey && !engine.hasKey) return false;
+                if (!engine.enabled) {
+                    return false;
+                }
+                if (engine.needsKey && !engine.hasKey) {
+                    return false;
+                }
                 // searxng 的「未配置」只看 URL 是否已改（needsBaseUrl），不看 baseUrl 凭据槽位。
-                if (engine.id === SEARXNG_ENGINE_ID) return !engine.needsBaseUrl;
+                if (engine.id === SEARXNG_ENGINE_ID) {
+                    return !engine.needsBaseUrl;
+                }
                 return !engine.needsBaseUrl || engine.baseUrl != null;
             })
             .map((engine) => engine.id);
         const presetOverrides: Record<string, boolean> = {};
-        for (const engineId of PRESET_ENGINE_IDS) if (state.value.presetOverrides[engineId] != null) presetOverrides[engineId] = true;
+        for (const engineId of PRESET_ENGINE_IDS) {
+            if (state.value.presetOverrides[engineId] != null) {
+            presetOverrides[engineId] = true;
+        }
+        }
         return Result.ok({
             engines,
             customEngines: state.value.customEngines,
@@ -383,31 +445,47 @@ export const SearchConfig = {
    */
     async resolveEngineChain(deps: SearchConfigDeps, inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>> {
         const state = await SearchConfig.readEngineState();
-        if (!state.ok) return Result.err(state.error);
+        if (!state.ok) {
+            return Result.err(state.error);
+        }
         const view = state.value;
 
         if (inputEngine != null) {
-            if (!view.order.includes(inputEngine)) return Result.err(SearchConfig.engineNotFound(inputEngine));
+            if (!view.order.includes(inputEngine)) {
+                return Result.err(SearchConfig.engineNotFound(inputEngine));
+            }
             const pinnedTried = view.enabled.includes(inputEngine);
             if (pinnedTried) {
                 const pinned = await resolveOneEngine(view, deps, inputEngine);
-                if (pinned != null) return Result.ok([pinned]);
+                if (pinned != null) {
+                    return Result.ok([pinned]);
+                }
             }
             const startIndex = view.order.indexOf(inputEngine);
             for (const engineId of view.order.slice(startIndex)) {
-                if (!view.enabled.includes(engineId)) continue;
-                if (engineId === inputEngine && pinnedTried) continue;
+                if (!view.enabled.includes(engineId)) {
+                    continue;
+                }
+                if (engineId === inputEngine && pinnedTried) {
+                    continue;
+                }
                 const resolved = await resolveOneEngine(view, deps, engineId);
-                if (resolved != null) return Result.ok([resolved]);
+                if (resolved != null) {
+                    return Result.ok([resolved]);
+                }
             }
             return Result.ok([]);
         }
 
         const chain: ResolvedEngineConfig[] = [];
         for (const engineId of view.order) {
-            if (!view.enabled.includes(engineId)) continue;
+            if (!view.enabled.includes(engineId)) {
+                continue;
+            }
             const resolved = await resolveOneEngine(view, deps, engineId);
-            if (resolved != null) chain.push(resolved);
+            if (resolved != null) {
+                chain.push(resolved);
+            }
         }
         return Result.ok(chain);
     },
@@ -419,16 +497,24 @@ export const SearchConfig = {
    */
     validateTemplateForSave(raw: unknown): Result<SearchEngineTemplate, AppError<"TOOL_SEARCH_TEMPLATE_INVALID">> {
         const validated = SearchEngine.validateTemplate(raw);
-        if (!validated.ok) return Result.err(validated.error);
-        if (CurlImport.findPlaintextSecrets(validated.value.paramHint).length === 0) return Result.ok(validated.value);
+        if (!validated.ok) {
+            return Result.err(validated.error);
+        }
+        if (CurlImport.findPlaintextSecrets(validated.value.paramHint).length === 0) {
+            return Result.ok(validated.value);
+        }
         return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: { key: "error.tool.search_secret_detected", params: { field: "paramHint" } } }));
     },
 
     /** 实例地址写入值归一：缺省 / 空白 = 清除（null）；非空非法 = err；合法 = 归一地址。 */
     normalizeBaseUrlForSave(baseUrl: string | undefined): Result<string | null, AppError<"TOOL_SEARCH_INVALID_ARGUMENT">> {
-        if (baseUrl == null || baseUrl.trim().length === 0) return Result.ok(null);
+        if (baseUrl == null || baseUrl.trim().length === 0) {
+            return Result.ok(null);
+        }
         const normalized = SearchConfig.normalizeEngineBaseUrl(baseUrl);
-        if (normalized != null) return Result.ok(normalized);
+        if (normalized != null) {
+            return Result.ok(normalized);
+        }
         return Result.err(new AppError("TOOL_SEARCH_INVALID_ARGUMENT", { descriptor: { key: "error.tool.search_searxng_base_url_invalid" } }));
     },
 
@@ -449,18 +535,27 @@ export const SearchConfig = {
             },
             async saveEngineKey(engineId, apiKey) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
-                if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
+                if (!state.value.order.includes(engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const trimmed = apiKey.trim();
-                if (trimmed.length === 0)
+                if (trimmed.length === 0) {
                     return Result.err(new AppError("TOOL_SEARCH_INVALID_ARGUMENT", { descriptor: {key: "error.tool.search_api_key_required"} }));
+                }
                 await secretStore.set(SearchConfig.apiKeyRef(engineId), trimmed);
                 return Result.ok(undefined);
             },
             async clearEngineKey(engineId) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
-                if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
+                if (!state.value.order.includes(engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 await secretStore.delete(SearchConfig.apiKeyRef(engineId));
                 return Result.ok(undefined);
             },
@@ -472,12 +567,15 @@ export const SearchConfig = {
              */
             async setEngineOrder(order) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
                 const knownIds = new Set(state.value.order);
                 const seen = new Set<string>();
                 for (const engineId of order) {
-                    if (!knownIds.has(engineId) || seen.has(engineId))
+                    if (!knownIds.has(engineId) || seen.has(engineId)) {
                         return Result.err(new AppError("TOOL_SEARCH_INVALID_ARGUMENT", { descriptor: {key: "error.tool.search_engine_order_invalid", params: {order: JSON.stringify(order)}} }));
+                    }
                     seen.add(engineId);
                 }
                 await writeSearchKkv(KEY_ENGINE_ORDER_V2, order);
@@ -485,40 +583,65 @@ export const SearchConfig = {
             },
             async setEnabled(engineId, on) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
-                if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
+                if (!state.value.order.includes(engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const enabled = on ? [...new Set([...state.value.enabled, engineId])] : state.value.enabled.filter((id) => id !== engineId);
                 await writeSearchKkv(KEY_ENABLED_ENGINES, enabled);
                 return Result.ok(undefined);
             },
             async setEngineBaseUrl(engineId, baseUrl) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
-                if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
+                if (!state.value.order.includes(engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const normalized = SearchConfig.normalizeBaseUrlForSave(baseUrl);
-                if (!normalized.ok) return Result.err(normalized.error);
+                if (!normalized.ok) {
+                    return Result.err(normalized.error);
+                }
                 const baseUrls = { ...state.value.baseUrls };
-                if (normalized.value == null) delete baseUrls[engineId];
-                else baseUrls[engineId] = normalized.value;
+                if (normalized.value == null) {
+                    delete baseUrls[engineId];
+                }
+                else {
+                    baseUrls[engineId] = normalized.value;
+                }
                 const written = await writeEngineBaseUrls(baseUrls);
-                if (!written.ok) return Result.err(written.error);
+                if (!written.ok) {
+                    return Result.err(written.error);
+                }
                 return Result.ok(undefined);
             },
             async createCustomEngine(input) {
                 const { def } = input;
-                if (!CUSTOM_ENGINE_ID_PATTERN.test(def.id))
+                if (!CUSTOM_ENGINE_ID_PATTERN.test(def.id)) {
                     return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: {key: "error.tool.search_template_invalid", params: {reason: `invalid custom engine id: ${def.id}`}} }));
+                }
                 const name = def.name.trim();
-                if (name.length === 0)
+                if (name.length === 0) {
                     return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: {key: "error.tool.search_template_invalid", params: {reason: "custom engine name is required"}} }));
+                }
                 const template = SearchConfig.validateTemplateForSave(def.template);
-                if (!template.ok) return Result.err(template.error);
+                if (!template.ok) {
+                    return Result.err(template.error);
+                }
                 const baseUrl = SearchConfig.normalizeBaseUrlForSave(input.baseUrl);
-                if (!baseUrl.ok) return Result.err(baseUrl.error);
+                if (!baseUrl.ok) {
+                    return Result.err(baseUrl.error);
+                }
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
-                if (state.value.customEngines.some((existing) => existing.id === def.id))
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
+                if (state.value.customEngines.some((existing) => existing.id === def.id)) {
                     return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: {key: "error.tool.search_template_invalid", params: {reason: `duplicate custom engine id: ${def.id}`}} }));
+                }
                 const apiKey = input.apiKey?.trim();
                 const customEngine: CustomEngineDef = {
                     id: def.id,
@@ -528,20 +651,30 @@ export const SearchConfig = {
                 };
                 await writeSearchKkv(KEY_CUSTOM_ENGINES, [...state.value.customEngines, customEngine]);
                 await writeSearchKkv(KEY_ENGINE_ORDER_V2, [...state.value.order, def.id]);
-                if (apiKey != null && apiKey.length > 0) await secretStore.set(SearchConfig.apiKeyRef(def.id), apiKey);
+                if (apiKey != null && apiKey.length > 0) {
+                    await secretStore.set(SearchConfig.apiKeyRef(def.id), apiKey);
+                }
                 if (baseUrl.value != null) {
                     const written = await writeEngineBaseUrls({ ...state.value.baseUrls, [def.id]: baseUrl.value });
-                    if (!written.ok) return Result.err(written.error);
+                    if (!written.ok) {
+                        return Result.err(written.error);
+                    }
                 }
                 return Result.ok(undefined);
             },
             async updateCustomEngine(engineId, input) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
                 const existing = state.value.customEngines.find((def) => def.id === engineId);
-                if (existing == null) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (existing == null) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const validated = input.template == null ? Result.ok(existing.template) : SearchConfig.validateTemplateForSave(input.template);
-                if (!validated.ok) return Result.err(validated.error);
+                if (!validated.ok) {
+                    return Result.err(validated.error);
+                }
                 const template = validated.value;
                 let name: string;
                 if (input.name != null) {
@@ -551,32 +684,49 @@ export const SearchConfig = {
                 } else {
                     name = template.name;
                 }
-                if (name.length === 0)
+                if (name.length === 0) {
                     return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: {key: "error.tool.search_template_invalid", params: {reason: "custom engine name is required"}} }));
+                }
                 // 地址校验必须在任何写入之前（保存路径失败不产生半写状态）。
                 const baseUrl = input.baseUrl == null ? undefined : SearchConfig.normalizeBaseUrlForSave(input.baseUrl);
-                if (baseUrl != null && !baseUrl.ok) return Result.err(baseUrl.error);
+                if (baseUrl != null && !baseUrl.ok) {
+                    return Result.err(baseUrl.error);
+                }
                 const apiKey = input.apiKey?.trim();
                 const updated: CustomEngineDef = { ...existing, name, template };
                 const updatedEngines = state.value.customEngines.map((def) => (def.id === engineId ? updated : def));
                 await writeSearchKkv(KEY_CUSTOM_ENGINES, updatedEngines);
                 if (apiKey != null) {
-                    if (apiKey.length === 0) await secretStore.delete(SearchConfig.apiKeyRef(engineId));
-                    else await secretStore.set(SearchConfig.apiKeyRef(engineId), apiKey);
+                    if (apiKey.length === 0) {
+                        await secretStore.delete(SearchConfig.apiKeyRef(engineId));
+                    }
+                    else {
+                        await secretStore.set(SearchConfig.apiKeyRef(engineId), apiKey);
+                    }
                 }
                 if (baseUrl != null) {
                     const baseUrls = { ...state.value.baseUrls };
-                    if (baseUrl.value == null) delete baseUrls[engineId];
-                    else baseUrls[engineId] = baseUrl.value;
+                    if (baseUrl.value == null) {
+                        delete baseUrls[engineId];
+                    }
+                    else {
+                        baseUrls[engineId] = baseUrl.value;
+                    }
                     const written = await writeEngineBaseUrls(baseUrls);
-                    if (!written.ok) return Result.err(written.error);
+                    if (!written.ok) {
+                        return Result.err(written.error);
+                    }
                 }
                 return Result.ok(undefined);
             },
             async deleteCustomEngine(engineId) {
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
-                if (!state.value.customEngines.some((def) => def.id === engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
+                if (!state.value.customEngines.some((def) => def.id === engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const remainingEngines = state.value.customEngines.filter((def) => def.id !== engineId);
                 const remainingOrder = state.value.order.filter((id) => id !== engineId);
                 const remainingEnabled = state.value.enabled.filter((id) => id !== engineId);
@@ -586,20 +736,28 @@ export const SearchConfig = {
                 const baseUrls = { ...state.value.baseUrls };
                 delete baseUrls[engineId];
                 const written = await writeEngineBaseUrls(baseUrls);
-                if (!written.ok) return Result.err(written.error);
+                if (!written.ok) {
+                    return Result.err(written.error);
+                }
                 await secretStore.delete(SearchConfig.apiKeyRef(engineId));
                 return Result.ok(undefined);
             },
             async updatePresetOverride(engineId, patch) {
-                if (!PRESET_ENGINE_IDS.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!PRESET_ENGINE_IDS.includes(engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
                 const template = SearchConfig.validateTemplateForSave({
                     ...PRESET_TEMPLATES[engineId],
                     ...state.value.presetOverrides[engineId],
                     ...patch,
                 });
-                if (!template.ok) return Result.err(template.error);
+                if (!template.ok) {
+                    return Result.err(template.error);
+                }
                 await writeSearchKkv(KEY_PRESET_OVERRIDES, {
                     ...state.value.presetOverrides,
                     [engineId]: template.value,
@@ -607,14 +765,20 @@ export const SearchConfig = {
                 return Result.ok(undefined);
             },
             async resetPresetOverride(engineId) {
-                if (!PRESET_ENGINE_IDS.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
+                if (!PRESET_ENGINE_IDS.includes(engineId)) {
+                    return Result.err(SearchConfig.engineNotFound(engineId));
+                }
                 const state = await SearchConfig.readEngineState();
-                if (!state.ok) return Result.err(state.error);
+                if (!state.ok) {
+                    return Result.err(state.error);
+                }
                 const overrides = { ...state.value.presetOverrides };
                 delete overrides[engineId];
                 if (Object.keys(overrides).length === 0) {
                     const deleted = await Kkv.deleteIfPresent(CoreContainer.get("kkv"), SEARCH_KKV_MODULE, KEY_PRESET_OVERRIDES);
-                    if (!deleted.ok) return Result.err(deleted.error);
+                    if (!deleted.ok) {
+                        return Result.err(deleted.error);
+                    }
                 } else {
                     await writeSearchKkv(KEY_PRESET_OVERRIDES, overrides);
                 }

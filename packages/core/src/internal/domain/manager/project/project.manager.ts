@@ -110,9 +110,13 @@ export class ProjectManager extends BaseManager {
                         // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
                         //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
                         const workplaceCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectWorkplace(project.id), to: VfsRoots.projectWorkplace(copy.id) });
-                        if (!workplaceCopied.ok) return Result.err(workplaceCopied.error);
+                        if (!workplaceCopied.ok) {
+                            return Result.err(workplaceCopied.error);
+                        }
                         const metaCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectMeta(project.id), to: VfsRoots.projectMeta(copy.id) });
-                        if (!metaCopied.ok) return Result.err(metaCopied.error);
+                        if (!metaCopied.ok) {
+                            return Result.err(metaCopied.error);
+                        }
                         await self.container.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
                         return Result.ok(copy);
                     }

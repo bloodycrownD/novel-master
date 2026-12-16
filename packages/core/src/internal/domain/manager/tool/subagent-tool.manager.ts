@@ -150,7 +150,9 @@ ${callableList}
     }),
     async run(input, ctx) {
         const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
-        if (!subagentResult.ok) return Result.err(subagentResult.error);
+        if (!subagentResult.ok) {
+            return Result.err(subagentResult.error);
+        }
         const subagent = subagentResult.value;
         // 双保险：depth >= 2 时拒绝（孙 agent 的回合名单本应已 deny task，见 AgentTools.resolveNames）。
         if (subagent.depth >= SUBAGENT_MAX_DEPTH) {
@@ -194,7 +196,9 @@ ${callableList}
         const filePaths = input.fileAttachment;
         if (filePaths != null && filePaths.length > 0) {
             const materialized = AttachmentScanner.fromPaths(filePaths);
-            if (!materialized.ok) return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `fileAttachment 路径非法：${materialized.error.message}` }));
+            if (!materialized.ok) {
+                return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `fileAttachment 路径非法：${materialized.error.message}` }));
+            }
             attachments = materialized.value;
         }
 
@@ -208,7 +212,9 @@ ${callableList}
         if (requestedSessionId.length > 0) {
             const sessionResult = await subagent.sessions.get(requestedSessionId);
             if (!sessionResult.ok) {
-                if (!AppErrorOps.is(sessionResult.error, "CHAT_NOT_FOUND")) return Result.err(sessionResult.error);
+                if (!AppErrorOps.is(sessionResult.error, "CHAT_NOT_FOUND")) {
+                    return Result.err(sessionResult.error);
+                }
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${resumeGuide()}` }));
             }
             // 归属：直接父口径。跨 project 的会话同样因父 id 不同被拒（一条判定覆盖两种）。
@@ -221,7 +227,9 @@ ${callableList}
             }
             // 历史软闸：子会话永不压缩，消息数线性增长，超限引导新开（spec D7）。
             const existingRead = await subagent.messages.listBySession(requestedSessionId);
-            if (existingRead.kind === "failed") return Result.err(existingRead.error);
+            if (existingRead.kind === "failed") {
+                return Result.err(existingRead.error);
+            }
             // 未注入 hooks，中断分支恒不可达；命中说明 MessageService 读口契约被破坏。
             assert(existingRead.kind === "completed", "task 续用历史读取未注入 hooks，不应产生中断");
             const existing = existingRead.value;
@@ -231,12 +239,16 @@ ${callableList}
             childSessionId = requestedSessionId;
         } else {
             const created = await subagent.createChildSession(title);
-            if (!created.ok) return Result.err(created.error);
+            if (!created.ok) {
+                return Result.err(created.error);
+            }
             childSessionId = created.value;
         }
 
         const resolvedModel = subagent.resolveChildModelId(def);
-        if (!resolvedModel.ok) return Result.err(resolvedModel.error);
+        if (!resolvedModel.ok) {
+            return Result.err(resolvedModel.error);
+        }
         const { savedModelId, workspaceModelId } = resolvedModel.value;
 
         const runInput = {
@@ -248,7 +260,9 @@ ${callableList}
             ...(attachments != null ? { attachments } : {}),
         };
         const runOutcome = await subagent.runChildAgent(def, childSessionId, runInput);
-        if (!runOutcome.ok) return Result.err(runOutcome.error);
+        if (!runOutcome.ok) {
+            return Result.err(runOutcome.error);
+        }
         const result = runOutcome.value;
 
         // AgentRunResult 不带文本，必须自己取末条 assistant text。
@@ -264,16 +278,22 @@ ${callableList}
         // 文本（走 [子代理未完成任务: …] 兜底），已由 subagent-tool-tail-read.test.ts
         // 的 T-SUB-TAIL3 钉成期望。
         const childMessagesRead = await subagent.messages.listBySessionTailOfRole(childSessionId, { role: "assistant", limit: 8 });
-        if (childMessagesRead.kind === "failed") return Result.err(childMessagesRead.error);
+        if (childMessagesRead.kind === "failed") {
+            return Result.err(childMessagesRead.error);
+        }
         // 未注入 hooks，中断分支恒不可达；命中说明 MessageService 读口契约被破坏。
         assert(childMessagesRead.kind === "completed", "task 尾读未注入 hooks，不应产生中断");
         const childMessages = childMessagesRead.value;
         let lastText: string | undefined;
         for (let i = childMessages.length - 1; i >= 0; i--) {
             const msg = childMessages[i]!;
-            if (msg.role !== "assistant") continue;
+            if (msg.role !== "assistant") {
+                continue;
+            }
             const textBlocks = msg.content.blocks.filter((b): b is TextBlock => b.type === "text");
-            if (textBlocks.length === 0) continue;
+            if (textBlocks.length === 0) {
+                continue;
+            }
             const joined = textBlocks.map((b) => b.text).join("");
             if (joined.length > 0) {
                 lastText = joined;

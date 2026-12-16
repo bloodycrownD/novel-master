@@ -74,10 +74,16 @@ export class CloudSyncFlowManager {
     /** 从云端拉取快照并导入（互斥 → 登记 → 协调器 pull → 换代时序 → 记账）。 */
     async pull(deps: CloudSyncCoordinatorDeps, options: PullOptions): Promise<Result<PullResult & { alreadyUpToDate?: boolean }, AppError>> {
         const local = await this.config.getConfig();
-        if (!local.ok) return Result.err(local.error);
-        if (!(await this.config.isConfigured())) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
+        if (!local.ok) {
+            return Result.err(local.error);
+        }
+        if (!(await this.config.isConfigured())) {
+            return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
+        }
 
-        if (this.syncBusy.isBusy()) return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
+        if (this.syncBusy.isBusy()) {
+            return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
+        }
         this.syncBusy.acquire();
         const abortScope = AbortScopeFactory.create();
         this.abortRegistry.register(ABORT_KEY.cloudSync("local"), abortScope);
@@ -90,7 +96,9 @@ export class CloudSyncFlowManager {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
             // 用合并 checkpoint（含调用方 checkpoint）——T-S15「入口前已 abort」的
             // caller 通道（旧 desktop RunScope 直传 scope 语义），不能只看任务作用域。
-            if (checkpoint() != null) throw AbortError.create();
+            if (checkpoint() != null) {
+                throw AbortError.create();
+            }
             const pulled = await this.buildCoordinator(deps).pull({ ...options, checkpoint });
             if (!pulled.ok) {
                 if (AppErrorOps.is(pulled.error, "CLOUD_SYNC_ALREADY_UP_TO_DATE")) {
@@ -112,7 +120,9 @@ export class CloudSyncFlowManager {
             if (result.databaseReplaced) {
                 // 先等重建完成，再记账：重建失败不掩盖原始错误（记账挂 .catch 的分支见下）。
                 // 记账走 deps 活引用（recordPatch）——重建后构造期 config 已拿旧代连接。
-                if (deps.onDatabaseReplaced != null) await deps.onDatabaseReplaced();
+                if (deps.onDatabaseReplaced != null) {
+                    await deps.onDatabaseReplaced();
+                }
                 await this.recordPatch(deps, { lastSyncedRev: result.rev, lastPullAt: now, lastPullResult: "success" });
             } else {
                 // 这条分支不换代（库没换、连接没关），记账直接走当前代。
@@ -143,10 +153,16 @@ export class CloudSyncFlowManager {
     /** 推送本机快照到云端（互斥 → 登记 → 协调器 push → 记账；不触发换代重建）。 */
     async push(deps: CloudSyncCoordinatorDeps, options: PushOptions): Promise<Result<{ rev: number }, AppError>> {
         const local = await this.config.getConfig();
-        if (!local.ok) return Result.err(local.error);
-        if (!(await this.config.isConfigured())) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
+        if (!local.ok) {
+            return Result.err(local.error);
+        }
+        if (!(await this.config.isConfigured())) {
+            return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
+        }
 
-        if (this.syncBusy.isBusy()) return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
+        if (this.syncBusy.isBusy()) {
+            return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
+        }
         this.syncBusy.acquire();
         const abortScope = AbortScopeFactory.create();
         this.abortRegistry.register(ABORT_KEY.cloudSync("local"), abortScope);
@@ -157,7 +173,9 @@ export class CloudSyncFlowManager {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
             // 用合并 checkpoint（含调用方 checkpoint）——T-S15「入口前已 abort」的
             // caller 通道，与 pull 同口径。
-            if (checkpoint() != null) throw AbortError.create();
+            if (checkpoint() != null) {
+                throw AbortError.create();
+            }
             const pushed = await this.buildCoordinator(deps).push({ ...options, checkpoint });
             if (!pushed.ok) {
                 // 明细记 pushed.error.message（同 pull：desktop「失败：<明细>」原文案的数据来源）。
@@ -184,13 +202,19 @@ export class CloudSyncFlowManager {
     /** 读取远端 rev（desktop getLocalStatus 内联段与 mobile readRemoteRev 小镜像并入）：head 不存在按 0 收；解析失败沿 `Result.err`（两端壳自行降级 undefined/0）。 */
     async readRemoteRev(): Promise<Result<number, AppError>> {
         const cfg = await this.config.getConfig();
-        if (!cfg.ok) return Result.err(cfg.error);
+        if (!cfg.ok) {
+            return Result.err(cfg.error);
+        }
         const built = await this.config.buildStorageConfig();
-        if (!built.ok) return Result.err(built.error);
+        if (!built.ok) {
+            return Result.err(built.error);
+        }
         const storage = this.cloudSyncStorage.createStorage(built.value);
         const key = CloudSyncPaths.statusKey(cfg.value.pathPrefix || "novel-master/sync/");
         const head = await storage.head(key);
-        if (!head.exists) return Result.ok(0);
+        if (!head.exists) {
+            return Result.ok(0);
+        }
         const { body } = await storage.get(key);
         let parsed: unknown;
         try {
@@ -199,7 +223,9 @@ export class CloudSyncFlowManager {
             return Result.err(new AppError("CLOUD_SYNC_INVALID_STATUS", { descriptor: { key: "error.cloud_sync.invalid_status.unparseable" } }, { cause: error }));
         }
         const validated = CloudSyncStatusParser.parse(parsed);
-        if (!validated.ok) return Result.err(validated.error);
+        if (!validated.ok) {
+            return Result.err(validated.error);
+        }
         return Result.ok(validated.value.rev);
     }
 }

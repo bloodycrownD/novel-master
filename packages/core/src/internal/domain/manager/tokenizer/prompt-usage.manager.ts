@@ -403,7 +403,9 @@ export class PromptUsageManager {
                 const sentinelInput = { ...params.ctx, workplaceDisplay: WP_SENTINEL };
                 const sentinelSerialized = await this.promptBuilder.cliText(params.layout, sentinelInput);
                 // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
-                if (!sentinelSerialized.ok) return new Failed(sentinelSerialized.error);
+                if (!sentinelSerialized.ok) {
+                    return new Failed(sentinelSerialized.error);
+                }
                 const sentinelText = sentinelSerialized.value + TokenCountTools.serialize(params.tools);
                 const tokenCount = wpEstimate + CjkAwareEstimate.estimate(sentinelText) - CjkAwareEstimate.estimate(WP_SENTINEL);
                 this.memo.remember(sessionId, memoKey!, {
@@ -420,7 +422,9 @@ export class PromptUsageManager {
             }
             const serializedResolved = await this.promptBuilder.cliText(params.layout, params.ctx);
             // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
-            if (!serializedResolved.ok) return new Failed(serializedResolved.error);
+            if (!serializedResolved.ok) {
+                return new Failed(serializedResolved.error);
+            }
             const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
             const cached = await this.lookupWholeCacheEntry(sessionId, params, serialized);
             if (cached != null) {
@@ -493,7 +497,9 @@ export class PromptUsageManager {
         // （读口签名必带 sessionId，两者冲突时以读口为准才是正确归属）。
         const local = await this.promptLlmInputCount.count({ ...params, sessionId });
         // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
-        if (!local.ok) return new Failed(local.error);
+        if (!local.ok) {
+            return new Failed(local.error);
+        }
         this.tokenChunkCache.advanceGeneration(sessionId, {
             persist: { sessionKkv },
             realRefresh: true,
@@ -544,7 +550,9 @@ export class PromptUsageManager {
     async estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>> {
         const deps = this.sessionDeps;
         // nm-throw: keep — 装配不变量破坏（本成员被调用前装配面必须 mountSessionDeps；装配缺失是装配代码写错，静默只会掩盖根因），按总纲走 AssertionError，不占产品码，依赖方兜底转码收口
-        if (deps == null) throw new AssertionError("PromptTokenUsage.estimateSession：会话读口依赖未挂载（装配缺失）");
+        if (deps == null) {
+            throw new AssertionError("PromptTokenUsage.estimateSession：会话读口依赖未挂载（装配缺失）");
+        }
         const { projectId, sessionId, preferEstimate, shouldBail } = params;
 
         // ① 会话提示词输入组装（R7 管理器；分段弃权判据透传，desktop buildAdapter 同款
@@ -559,9 +567,13 @@ export class PromptUsageManager {
             bundle = params.replay.bundle;
         } else {
             const built = await deps.sessionPromptInput.build({ projectId, sessionId }, undefined, shouldBail != null ? { shouldBail } : undefined);
-            if (!built.ok) return Result.err(built.error);
+            if (!built.ok) {
+                return Result.err(built.error);
+            }
             // build 分段弃权（run 在途）：沿 null 通道收口（error-matrix-final R3）。
-            if (built.value == null) return Result.ok(null);
+            if (built.value == null) {
+                return Result.ok(null);
+            }
             ({ definition, layout, ctx } = built.value);
             bundle = built.value;
         }
@@ -584,7 +596,9 @@ export class PromptUsageManager {
             savedModelId = params.replay.savedModelId;
         } else {
             const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
-            if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+            if (!sessionConfig.ok) {
+                return Result.err(sessionConfig.error);
+            }
             savedModelId = definition.model ?? sessionConfig.value.modelId;
         }
 
@@ -597,7 +611,9 @@ export class PromptUsageManager {
         // 无驱动注册（测试/未装配）回落字符折算地板。contextWindow 无模型即 undefined。
         if (!savedModelId) {
             const serialized = await this.promptBuilder.cliText(layout, ctx);
-            if (!serialized.ok) return Result.err(serialized.error);
+            if (!serialized.ok) {
+                return Result.err(serialized.error);
+            }
             const count = await this.approx.countFallback(serialized.value);
             return Result.ok({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local", savedModelId: undefined, bundle });
         }
@@ -605,7 +621,9 @@ export class PromptUsageManager {
         // ⑤ token counter override 解析（desktop/mobile 同款 TokenCounterMode 链：
         // saved model settings 的 per-model override，未知模型 "auto"）。
         const mode = await TokenCounterMode.resolveForModel(deps.providerModels, savedModelId);
-        if (!mode.ok) return Result.err(mode.error);
+        if (!mode.ok) {
+            return Result.err(mode.error);
+        }
 
         // ⑥ 完整读口（desktop countWithWarm / mobile resolve 段同参同 options）：
         // 传 sessionKkv 命中上次 completed run 落库的 API 占用（含跨重启），与压缩
@@ -629,7 +647,9 @@ export class PromptUsageManager {
         // ⑦ contextWindow 轻查询（desktop countWithWarm / mobile 同款；失败沿
         // Result 上行，resilient 收口降级）。
         const cw = await deps.providerModels.getContextWindow(savedModelId);
-        if (!cw.ok) return Result.err(cw.error);
+        if (!cw.ok) {
+            return Result.err(cw.error);
+        }
         return Result.ok({ tokenCount: result.tokenCount, estimated: result.estimated, counterKind: result.counterKind, contextWindow: cw.value ?? undefined, source: result.source, savedModelId, bundle });
     }
 
@@ -645,10 +665,16 @@ export class PromptUsageManager {
     async estimateSessionFallback(params: { projectId: string; sessionId: string }): Promise<Result<SessionTokenStats | null, AppError>> {
         const deps = this.sessionDeps;
         // nm-throw: keep — 装配不变量破坏（本成员被调用前装配面必须 mountSessionDeps；装配缺失是装配代码写错，静默只会掩盖根因），与 estimateSession 同款 AssertionError 通道
-        if (deps == null) throw new AssertionError("PromptTokenUsage.estimateSessionFallback：会话读口依赖未挂载（装配缺失）");
+        if (deps == null) {
+            throw new AssertionError("PromptTokenUsage.estimateSessionFallback：会话读口依赖未挂载（装配缺失）");
+        }
         const all = await deps.messages.listBySession(params.sessionId);
-        if (all.kind === "failed") return Result.err(all.error);
-        if (all.kind !== "completed") return Result.ok(null);
+        if (all.kind === "failed") {
+            return Result.err(all.error);
+        }
+        if (all.kind !== "completed") {
+            return Result.ok(null);
+        }
         // 消息级近似序列化（mobile loadFallback 同款口径）：可见消息逐条
         // `${role}: ${body}` 拼串、`\n\n` 连接——build 全链失败时的「仍可一用」
         // 退化口径，只统计可见消息正文、不做整串装配。
@@ -657,7 +683,9 @@ export class PromptUsageManager {
         // 模型身份探测（mobile 旧链逐字）：workspace 读失败整体 err（旧 loadFallback 同款），
         // build 失败/弃权容忍回 workspace 当前模型。
         const workspace = await deps.workspaceModel.getCurrentModelId();
-        if (!workspace.ok) return Result.err(workspace.error);
+        if (!workspace.ok) {
+            return Result.err(workspace.error);
+        }
         const workspaceModelId = workspace.value ?? "";
         let savedModelId: string | undefined;
         const built = await deps.sessionPromptInput.build({ projectId: params.projectId, sessionId: params.sessionId });

@@ -45,8 +45,12 @@ export const McpOAuthFactory = {
         // 联合收窄不穿 Result：守卫在闭包内判完，返回窄投影（url / authType）。
         const httpServer = async (serverId: string): Promise<Result<{ readonly url: string; readonly authType: McpAuthType }, AppError>> => {
             const config = deps.listServers().find((candidate) => candidate.id === serverId);
-            if (config == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
-            if (config.transport.type !== "http") return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${config.id} 不是 HTTP 传输，无法走 OAuth 授权` }));
+            if (config == null) {
+                return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
+            }
+            if (config.transport.type !== "http") {
+                return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${config.id} 不是 HTTP 传输，无法走 OAuth 授权` }));
+            }
             return Result.ok({ url: config.transport.url, authType: config.auth.type });
         };
         return {
@@ -58,12 +62,18 @@ export const McpOAuthFactory = {
              */
             async start(serverId: string, redirectUrl: string): Promise<Result<{ readonly authorizeUrl: string }, AppError>> {
                 const server = await httpServer(serverId);
-                if (!server.ok) return Result.err(server.error);
-                if (server.value.authType !== "oauth") return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
+                if (!server.ok) {
+                    return Result.err(server.error);
+                }
+                if (server.value.authType !== "oauth") {
+                    return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
+                }
                 const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth(serverId), secretStore, redirectUrl);
                 try {
                     const outcome = await auth(provider, { serverUrl: server.value.url, forceReauthorization: true, ...(deps.fetchFn == null ? {} : { fetchFn: deps.fetchFn }) });
-                    if (outcome !== "REDIRECT" || provider.authorizeUrl == null) return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `OAuth start 未产生授权跳转: ${outcome}` }));
+                    if (outcome !== "REDIRECT" || provider.authorizeUrl == null) {
+                        return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `OAuth start 未产生授权跳转: ${outcome}` }));
+                    }
                     return Result.ok({ authorizeUrl: provider.authorizeUrl });
                 } catch (error) {
                     return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `OAuth 授权发起失败: ${error instanceof Error ? error.message : String(error)}` }));
@@ -77,10 +87,14 @@ export const McpOAuthFactory = {
              */
             async handleCallback(serverId: string, callback: McpOAuthCallback): Promise<Result<void, AppError>> {
                 const server = await httpServer(serverId);
-                if (!server.ok) return Result.err(server.error);
+                if (!server.ok) {
+                    return Result.err(server.error);
+                }
                 const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth(serverId), secretStore);
                 const code = await provider.verifyCallback(callback);
-                if (!code.ok) return Result.err(code.error);
+                if (!code.ok) {
+                    return Result.err(code.error);
+                }
                 try {
                     await auth(provider, { serverUrl: server.value.url, authorizationCode: code.value, ...(deps.fetchFn == null ? {} : { fetchFn: deps.fetchFn }) });
                     return Result.ok(undefined);

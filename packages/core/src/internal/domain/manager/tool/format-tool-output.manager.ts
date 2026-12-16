@@ -323,7 +323,9 @@ export const ToolOutput = {
     formatErrorForLlm: (error: unknown): string => {
         // 取消是控制流信号不是错误（TOOL_CANCELLED）：文案不带 `Error:` 前缀，
         // ToolResultBlock.build 因此不产出 summary，UI 卡片不弹错误文案。
-        if (AppErrorOps.is(error, "TOOL_CANCELLED")) return "工具调用已取消";
+        if (AppErrorOps.is(error, "TOOL_CANCELLED")) {
+            return "工具调用已取消";
+        }
         let message: string;
         if (ErrorGuards.inDomain(error, "TOOL")) {
             if (error.key === "TOOL_INVALID_ARGUMENT" && error.details != null && "issues" in error.details) {

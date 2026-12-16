@@ -127,7 +127,9 @@ export class CompactionOps {
     async run(params: RunCompactionParams): Promise<RunCompactionResult> {
         // 入口检查点：压缩还没动任何状态，取消零代价。未注入 hooks 时恒不可达。
         const entryCancelled = cancelledResult(params.hooks);
-        if (entryCancelled != null) return entryCancelled;
+        if (entryCancelled != null) {
+            return entryCancelled;
+        }
 
         const startDepth = params.hideStartDepth ?? DEFAULT_HIDE_START_DEPTH;
         const slice: DepthSlice = { startDepth };
@@ -139,14 +141,20 @@ export class CompactionOps {
             const ids = DepthSlice.messageIds(visible, slice);
             // 错误通道迁移四期：切片失败不再借 throw 走下方 catch，直接按本函数
             // 既有失败形态返回（行为与原「抛出即被相邻 catch 吞成 ok:false」逐位等价）。
-            if (!ids.ok) return { ok: false };
+            if (!ids.ok) {
+                return { ok: false };
+            }
             if (ids.value.length > 0) {
                 const idSet = new Set(ids.value);
                 const minSeq = Math.min(...visible.filter((m) => idSet.has(m.id)).map((m) => m.seq));
                 // hooks 必须穿透到这次读：它是压缩路径最大的一次读，不传则整段对取消盲。
                 const fullRowsOutcome = await this.messages.listBySessionFromSeq(params.sessionId, minSeq, params.hooks);
-                if (fullRowsOutcome.kind === "failed") return { ok: false };
-                if (fullRowsOutcome.kind !== "completed") return { ok: false, cancelled: true };
+                if (fullRowsOutcome.kind === "failed") {
+                    return { ok: false };
+                }
+                if (fullRowsOutcome.kind !== "completed") {
+                    return { ok: false, cancelled: true };
+                }
                 const fullRows = fullRowsOutcome.value;
                 const fullById = new Map(fullRows.map((m) => [m.id, m]));
                 const mergedVisible = visible.map((m) => fullById.get(m.id) ?? m);
@@ -155,7 +163,9 @@ export class CompactionOps {
                     // hide 前最后一个检查点：从这里开始进入不可中断尾段（hide → token cache
                     // 失效 → KKV 清理），中途抛错会留下半应用态。
                     const hideCancelled = cancelledResult(params.hooks);
-                    if (hideCancelled != null) return hideCancelled;
+                    if (hideCancelled != null) {
+                        return hideCancelled;
+                    }
                     // 失败口径保持原样：只吞 throw（下方 catch → { ok:false }），Result.err 不翻转压缩结果。
                     await this.messages.hideRange(params.sessionId, range.fromSeq, range.toSeq);
                 }

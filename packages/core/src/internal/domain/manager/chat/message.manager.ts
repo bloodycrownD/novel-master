@@ -178,7 +178,7 @@ export class MessageManager extends BaseManager {
             }
             return Result.ok(undefined);
         });
-        if (!appended.ok) return Result.err(appended.error);
+        if (!appended.ok) { return Result.err(appended.error); }
         // 消息「增」不再失效 API 占用（统计优先口径）：
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
         // 同款），失效反而会让 run 起步的压缩评估与 chip 首帧跌回估算档（评估
@@ -206,10 +206,9 @@ export class MessageManager extends BaseManager {
         }
 
         const deleted = await this.transactional(async (self) => {
-            await self.container.get("messageDeletionChain").deleteInTransaction(self.container.get("repos"), { sessionId: message.sessionId, messageId: id });
-            return Result.ok(undefined);
+            return self.container.get("messageDeletionChain").delete({ sessionId: message.sessionId, messageId: id });
         });
-        if (!deleted.ok) return deleted;
+        if (!deleted.ok) { return deleted; }
         await this.invalidatePromptTokens(message.sessionId);
         await this.invalidateToolUseCount(message.sessionId);
         return Result.ok(undefined);
@@ -234,9 +233,9 @@ export class MessageManager extends BaseManager {
             }
             return Result.ok(undefined);
         });
-        if (!updateTx.ok) return Result.err(updateTx.error);
+        if (!updateTx.ok) { return Result.err(updateTx.error); }
         const message = await this.get(messageId);
-        if (!message.ok) return message;
+        if (!message.ok) { return message; }
         await this.invalidatePromptTokens(message.value.sessionId);
         await this.invalidateToolUseCount(message.value.sessionId);
         return Result.ok(message.value);
@@ -295,7 +294,7 @@ export class MessageManager extends BaseManager {
                 await messageRows.deleteBySession(sessionId);
                 return Result.ok(undefined);
             });
-            if (!cleared.ok) return cleared;
+            if (!cleared.ok) { return cleared; }
             await this.invalidatePromptTokens(sessionId);
             await this.invalidateToolUseCount(sessionId);
             return Result.ok(undefined);
@@ -310,10 +309,10 @@ export class MessageManager extends BaseManager {
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         const truncated = await this.transactional(async (self) => {
-            await self.container.get("truncateTail").truncate(self.container.get("repos"), { sessionId, afterSeq: anchor.seq });
+            await self.container.get("truncateTail").truncate({ sessionId, afterSeq: anchor.seq });
             return Result.ok(undefined);
         });
-        if (!truncated.ok) return truncated;
+        if (!truncated.ok) { return truncated; }
         await this.invalidatePromptTokens(sessionId);
         await this.invalidateToolUseCount(sessionId);
         return Result.ok(undefined);

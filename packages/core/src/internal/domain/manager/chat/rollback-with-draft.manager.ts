@@ -51,7 +51,7 @@ export class RollbackWithDraftManager {
         const anchorAttachments = anchor?.attachments ?? null;
         // b. 回滚事务：失败原样返回错误，草稿一律不动。
         const rolled = await this.rollback.rollbackToMessage(params.sessionId, params.projectId, params.messageId, params.options);
-        if (!rolled.ok) return rolled;
+        if (!rolled.ok) { return rolled; }
         // c. 成功后按锚点角色处理草稿存储（净结果 = 两端现状：保留未发送草稿 +
         //    反投影附件草稿并存 / rewind 清空）。
         if (params.mode === "rewind") {

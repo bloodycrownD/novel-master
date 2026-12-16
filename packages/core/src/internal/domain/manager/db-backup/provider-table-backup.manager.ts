@@ -15,8 +15,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { ProviderBackupSql } from "@/internal/generated/sql/provider/provider_backup.mapper.generated.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
@@ -25,8 +24,6 @@ import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 
 /** TDBC-backed provider-table backup orchestration manager. */
 export class ProviderTableBackupManager {
-    private readonly parser = new SqlTemplateParser();
-
     // nm-style: keep-public — 服务商三表快照导出原语：maintenance/db-backup 经登记行 providerTableBackupManager 调用，事务/连接参数由调用方上传。
     async dump(conn: TdbcConnection): Promise<ProviderTableSnapshot> {
         const repos = Transactional.scoped(conn);
@@ -47,14 +44,16 @@ export class ProviderTableBackupManager {
 
     // nm-style: keep-public — ATTACH 副本清空原语：导入替换事务经登记行调用，连接是调用时才知道的值。
     async scrubInDatabase(conn: TdbcConnection, attachPath: string, alias: string): Promise<void> {
-        await TdbcTemplate.execute(conn, this.parser, ProviderBackupSql.attachDatabase, { attachPath, alias });
+        const tdbcTemplate = new TdbcTemplate(conn);
+        await tdbcTemplate.execute(ProviderBackupSql.attachDatabase, { attachPath, alias });
         try {
             await this.scrubAll(conn, alias);
         } finally {
-            await TdbcTemplate.execute(conn, this.parser, ProviderBackupSql.detachDatabase, { alias });
+            await tdbcTemplate.execute(ProviderBackupSql.detachDatabase, { alias });
         }
     }
 
+    // nm-style: keep-public — 整库备份的恢复原语：导入链经登记行调用，连接是调用时才知道的值。
     async restore(conn: TdbcConnection, snapshot: ProviderTableSnapshot): Promise<void> {
         await Transactional.scoped(conn).runInTransaction(async (tx) => {
             // 先子后父清空（savedModel → provider → sksp，scrubAll 同序），再按先父后子写回。

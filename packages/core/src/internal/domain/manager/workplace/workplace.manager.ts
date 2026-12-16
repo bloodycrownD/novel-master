@@ -120,13 +120,17 @@ export class WorkplaceManager implements WorkplacePort {
 
     async setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.dirPath);
-        if (!resolved.ok) return Result.err(resolved.error);
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
+        }
         const dirPath = resolved.value;
         if (input.ruleEnabled === false && dirPath === rootPath) {
             return Result.err(new AppError("WORKPLACE_ROOT_RULE_LOCKED", { detail: "cannot disable rules on root directory" }));
         }
         const existingRule = await this.repos.get(SqliteWorkplaceRepository).findDirRule(dirPath);
-        if (!existingRule.ok) return Result.err(existingRule.error);
+        if (!existingRule.ok) {
+            return Result.err(existingRule.error);
+        }
         const existing = existingRule.value;
         // Any save without explicit --rule off enables rules (do not preserve prior rule_off).
         const rule: WorkplaceDirRule = {
@@ -139,16 +143,22 @@ export class WorkplaceManager implements WorkplacePort {
             fillPolicy: input.fillPolicy ?? existing?.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
         };
         const upserted = await this.repos.get(SqliteWorkplaceRepository).upsertDirRule(rule);
-        if (!upserted.ok) return Result.err(upserted.error);
+        if (!upserted.ok) {
+            return Result.err(upserted.error);
+        }
         return Result.ok(undefined);
     }
 
     async getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>> {
         const resolved = Path.normalize(dirPath);
-        if (!resolved.ok) return Result.err(resolved.error);
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
+        }
         const normalized = resolved.value;
         const rule = await this.repos.get(SqliteWorkplaceRepository).findDirRule(normalized);
-        if (!rule.ok) return Result.err(rule.error);
+        if (!rule.ok) {
+            return Result.err(rule.error);
+        }
         return Result.ok(rule.value ?? undefined);
     }
 
@@ -159,28 +169,42 @@ export class WorkplaceManager implements WorkplacePort {
 
     async setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.path);
-        if (!resolved.ok) return Result.err(resolved.error);
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
+        }
         const upserted = await this.repos.get(SqliteWorkplaceRepository).upsertFileRule({ path: resolved.value, inclusionMode: input.inclusionMode });
-        if (!upserted.ok) return Result.err(upserted.error);
+        if (!upserted.ok) {
+            return Result.err(upserted.error);
+        }
         return Result.ok(undefined);
     }
 
     // nm-style: keep-public — WorkplaceManager 删除规则原语：会话删除补偿链与测试失败注入消费，端口/管理器边界保留。
     async deleteRules(pathPrefix: string): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(pathPrefix);
-        if (!resolved.ok) return Result.err(resolved.error);
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
+        }
         const deleted = await this.repos.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(resolved.value);
-        if (!deleted.ok) return Result.err(deleted.error);
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
+        }
         return Result.ok(undefined);
     }
 
     async renameRules(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
         const oldResolved = Path.normalize(oldPrefix);
-        if (!oldResolved.ok) return Result.err(oldResolved.error);
+        if (!oldResolved.ok) {
+            return Result.err(oldResolved.error);
+        }
         const newResolved = Path.normalize(newPrefix);
-        if (!newResolved.ok) return Result.err(newResolved.error);
+        if (!newResolved.ok) {
+            return Result.err(newResolved.error);
+        }
         const renamed = await this.repos.get(SqliteWorkplaceRepository).renameRulesUnderPrefix(oldResolved.value, newResolved.value);
-        if (!renamed.ok) return Result.err(renamed.error);
+        if (!renamed.ok) {
+            return Result.err(renamed.error);
+        }
         return Result.ok(undefined);
     }
 
@@ -189,7 +213,9 @@ export class WorkplaceManager implements WorkplacePort {
         // 并发去重由 conn 级缓存 entry.inFlight 承接（升级为跨实例，语义等价于
         // 原实例级 liveViewInFlight 的合并行为）。
         const value = await this.evaluateCachedView(rootPath);
-        if (!value.ok) return Result.err(value.error);
+        if (!value.ok) {
+            return Result.err(value.error);
+        }
         return Result.ok({ listRows: value.value.view.rows, filetreeDisplay: value.value.filetreeDisplay });
     }
 
@@ -199,45 +225,61 @@ export class WorkplaceManager implements WorkplacePort {
     // 物化语义由 WorkplaceMaterializeEngine 单测与这里两处覆盖，实现内部函数保留为测试支持 API。
     async materializePersistBlock(rootPath: string): Promise<Result<WorkplacePersistBlock, AppError>> {
         const value = await this.evaluateCachedView(rootPath);
-        if (!value.ok) return Result.err(value.error);
+        if (!value.ok) {
+            return Result.err(value.error);
+        }
         // 缓存命中时复用缓存 ctx 的 mtimeByPath：mtime 变化必然改变 vfs 签名
         // 触发整条重算，读-改-写一致性不受损。
         const workplaceDisplay = await WorkplaceMaterializeEngine.materializeBlockFromView(value.value.view, value.value.ctx.mtimeByPath);
-        if (!workplaceDisplay.ok) return Result.err(workplaceDisplay.error);
+        if (!workplaceDisplay.ok) {
+            return Result.err(workplaceDisplay.error);
+        }
         return Result.ok({ workplaceDisplay: workplaceDisplay.value });
     }
 
     async evaluateRuleView(rootPath: string): Promise<Result<WorkplaceRuleView, AppError>> {
         const value = await this.evaluateCachedView(rootPath);
-        if (!value.ok) return Result.err(value.error);
+        if (!value.ok) {
+            return Result.err(value.error);
+        }
         return Result.ok(value.value.view);
     }
 
     async buildListRows(rootPath: string): Promise<Result<WorkplaceListRow[], AppError>> {
         const live = await this.materializeLiveView(rootPath);
-        if (!live.ok) return Result.err(live.error);
+        if (!live.ok) {
+            return Result.err(live.error);
+        }
         return Result.ok([...live.value.listRows]);
     }
 
     // nm-style: keep-public — WorkplacePort 端口契约方法（workplace.port.ts），mobile VfsListManager.reloadRows 单点消费；端口方法不能内联进调用方，内联等于删端口声明
     async listDir(rootPath: string, dir: string): Promise<Result<WorkplaceDirEntry[], AppError>> {
         const resolved = Path.normalize(dir);
-        if (!resolved.ok) return Result.err(resolved.error);
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
+        }
         const normalized = resolved.value;
         // 必填 relativePath 的参照点是 rootPath：子树之外（含 rootPath 的祖先）无法换算，入口即拒。
         if (!Path.hasPrefix(normalized, rootPath)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: normalized, detail: `Directory ${normalized} is outside workplace root ${rootPath}` }));
         }
         const value = await this.evaluateCachedView(rootPath);
-        if (!value.ok) return Result.err(value.error);
+        if (!value.ok) {
+            return Result.err(value.error);
+        }
         const { ctx, view } = value.value;
         const childPrefix = `${normalized}/`;
         const fileCountByDir = new Map<string, number>();
         let hasLiveChild = false;
         for (const file of ctx.fileSet) {
-            if (file.startsWith(childPrefix)) hasLiveChild = true;
+            if (file.startsWith(childPrefix)) {
+                hasLiveChild = true;
+            }
             const parent = Path.dirname(file);
-            if (!parent.ok) continue;
+            if (!parent.ok) {
+                continue;
+            }
             fileCountByDir.set(parent.value, (fileCountByDir.get(parent.value) ?? 0) + 1);
         }
         // 边界口径：根永远合法；文件行 → VFS_NOT_A_DIRECTORY；非真实目录行且前缀下
@@ -257,11 +299,17 @@ export class WorkplaceManager implements WorkplacePort {
         const entries: WorkplaceDirEntry[] = [];
         for (const row of view.rows) {
             const rowParent = Path.dirname(row.path);
-            if (row.path === normalized || !rowParent.ok || rowParent.value !== normalized) continue;
+            if (row.path === normalized || !rowParent.ok || rowParent.value !== normalized) {
+                continue;
+            }
             const relative = Path.relative(rootPath, row.path);
-            if (!relative.ok) return Result.err(relative.error);
+            if (!relative.ok) {
+                return Result.err(relative.error);
+            }
             if (row.kind === "dir") {
-                if (!ctx.dirPathSet.has(row.path)) continue;
+                if (!ctx.dirPathSet.has(row.path)) {
+                    continue;
+                }
                 entries.push({ kind: "dir", path: row.path, relativePath: relative.value, mtimeMs: ctx.dirMtimeByPath?.get(row.path) ?? 0, rule: ctx.dirRuleMap.get(row.path), fileCount: fileCountByDir.get(row.path) ?? 0 });
             } else {
                 entries.push({ kind: "file", path: row.path, relativePath: relative.value, mtimeMs: ctx.mtimeByPath.get(row.path) ?? 0, inclusionMode: row.inclusionMode, displayState: row.displayState });
@@ -277,7 +325,9 @@ export class WorkplaceManager implements WorkplacePort {
 
     async renderFileTree(rootPath: string): Promise<Result<string, AppError>> {
         const live = await this.materializeLiveView(rootPath);
-        if (!live.ok) return Result.err(live.error);
+        if (!live.ok) {
+            return Result.err(live.error);
+        }
         return Result.ok(live.value.filetreeDisplay);
     }
 
@@ -310,16 +360,22 @@ export class WorkplaceManager implements WorkplacePort {
             && entry.sigs.vfs === sigs.vfs && entry.sigs.rules === sigs.rules && entry.sigs.smartRules === sigs.smartRules) {
             return Result.ok({ ctx: entry.ctx, view: entry.view, filetreeDisplay: entry.filetreeDisplay });
         }
-        if (entry.inFlight != null) return entry.inFlight;
+        if (entry.inFlight != null) {
+            return entry.inFlight;
+        }
         const computing = this.computeFreshView(rootPath);
         entry.inFlight = computing;
         try {
             const value = await computing;
-            if (!value.ok) return Result.err(value.error);
+            if (!value.ok) {
+                return Result.err(value.error);
+            }
             this.workplaceViewCache.publish(cacheKey, sigs, value.value);
             return value;
         } finally {
-            if (entry.inFlight === computing) entry.inFlight = undefined;
+            if (entry.inFlight === computing) {
+                entry.inFlight = undefined;
+            }
         }
     }
 
@@ -342,14 +398,18 @@ export class WorkplaceManager implements WorkplacePort {
         const fileSet = new Set<string>();
         for (const row of fileMeta) {
             const resolved = Path.normalize(row.path);
-            if (!resolved.ok) return Result.err(resolved.error);
+            if (!resolved.ok) {
+                return Result.err(resolved.error);
+            }
             fileSet.add(resolved.value);
         }
         // VFS 中真实存在的目录行（normalize 后作判据；喂 allDirs 用同一份数据）
         const dirPathSet = new Set<string>();
         for (const dir of dirPaths) {
             const resolved = Path.normalize(dir);
-            if (!resolved.ok) return Result.err(resolved.error);
+            if (!resolved.ok) {
+                return Result.err(resolved.error);
+            }
             dirPathSet.add(resolved.value);
         }
         // 过滤幽灵规则路径：rename/删除残留的规则路径（VFS 目录行与文件都已不存在）若继续喂给
@@ -360,7 +420,9 @@ export class WorkplaceManager implements WorkplacePort {
         const files = [...fileSet];
         for (const raw of [...dirRules.map((r) => r.dirPath), ...fileRules.map((r) => r.path)]) {
             const resolved = Path.normalize(raw);
-            if (!resolved.ok) return Result.err(resolved.error);
+            if (!resolved.ok) {
+                return Result.err(resolved.error);
+            }
             const n = resolved.value;
             if (n === rootPath) {
                 keptPaths.push(raw);
@@ -369,7 +431,9 @@ export class WorkplaceManager implements WorkplacePort {
             const prefix = `${n}/`;
             const asDirKeep = dirRuleMap.has(n) && (dirPathSet.has(n) || files.some((f) => f.startsWith(prefix)));
             const asFileKeep = fileRuleMap.has(n) && fileSet.has(n);
-            if (asDirKeep || asFileKeep) keptPaths.push(raw);
+            if (asDirKeep || asFileKeep) {
+                keptPaths.push(raw);
+            }
         }
         const mtimeByPath = new Map<string, number>();
         for (const row of fileMeta) {
@@ -380,7 +444,9 @@ export class WorkplaceManager implements WorkplacePort {
             filePaths: [...fileSet],
             configuredPaths: keptPaths,
         });
-        if (!allDirs.ok) return Result.err(allDirs.error);
+        if (!allDirs.ok) {
+            return Result.err(allDirs.error);
+        }
         for (const dir of dirPathSet) {
             allDirs.value.add(dir);
         }
@@ -394,7 +460,9 @@ export class WorkplaceManager implements WorkplacePort {
         // created/updated 的 disabled-仍生效基线对齐），单条规则是否启用由编译
         // 结果决定（disabled 规则不参与编译），不在加载侧预过滤。
         const smartRules = [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await CoreContainer.get("smartSortRule").listCompiledRules() : undefined;
-        if (smartRules != null && !smartRules.ok) return Result.err(smartRules.error);
+        if (smartRules != null && !smartRules.ok) {
+            return Result.err(smartRules.error);
+        }
         const ctx: WorkplaceRuleContext = {
             dirRuleMap,
             fileRuleMap,
@@ -406,7 +474,9 @@ export class WorkplaceManager implements WorkplacePort {
             dirMtimeByPath,
         };
         const evaluated = WorkplaceRuleEngine.evaluateView(rootPath, ctx);
-        if (!evaluated.ok) return Result.err(evaluated.error);
+        if (!evaluated.ok) {
+            return Result.err(evaluated.error);
+        }
         const filetree = WorkplaceFileTree.renderForMacro({
             rootPath,
             allDirs: ctx.allDirs,
@@ -417,7 +487,9 @@ export class WorkplaceManager implements WorkplacePort {
             dirMtimeByPath: ctx.dirMtimeByPath,
             displayByPath: evaluated.value.displayByPath,
         });
-        if (!filetree.ok) return Result.err(filetree.error);
+        if (!filetree.ok) {
+            return Result.err(filetree.error);
+        }
         return Result.ok({ ctx, view: evaluated.value, filetreeDisplay: filetree.value });
     }
 }

@@ -44,7 +44,7 @@ export class ImportDirRuleEnsurer extends BaseManager {
         const { directoryPath } = p;
         const vfsRepo = this.container.get("vfsEntryRepository");
         // 测试缝 createWorkplaceRepo 替换事务内 workplace repo（故障注入），缺省取行取件口。
-        const workplaceRepo = this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(this.container.get("repos")) : this.container.get("workplaceRepository");
+        const workplaceRepo = this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo() : this.container.get("workplaceRepository");
         try {
             const normalizedPrefix = Path.normalize(directoryPath);
             if (!normalizedPrefix.ok) {

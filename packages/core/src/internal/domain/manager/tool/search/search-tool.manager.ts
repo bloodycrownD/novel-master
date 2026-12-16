@@ -95,7 +95,9 @@ type SearchToolOutput = SearchChainOutput | SearchOversizeOutput | string;
  */
 function buildChainErrorMessage(failureLines: readonly string[], untried: number): string {
     const parts = ["串行搜索链全部尝试失败：", ...failureLines];
-    if (untried > 0) parts.push(`链总预算 ${SEARCH_CHAIN_BUDGET_MS / 1000}s 已耗尽，剩余 ${untried} 个引擎未尝试。`);
+    if (untried > 0) {
+        parts.push(`链总预算 ${SEARCH_CHAIN_BUDGET_MS / 1000}s 已耗尽，剩余 ${untried} 个引擎未尝试。`);
+    }
     return parts.join("\n");
 }
 
@@ -127,9 +129,15 @@ export const searchTool: Tool<SearchToolInput, SearchToolOutput, BuiltinToolCont
         // 来自装配期快照（口径同串行链：enabled ∩ 配置完整，按 engineOrderV2 序）。
         const engineList = ctx.search?.engineSnapshot;
         let engineSection: string;
-        if (engineList == null) engineSection = "当前运行时未装配搜索能力，调用将不可用。";
-        else if (engineList.length === 0) engineSection = "当前没有可用的已启用引擎；如需联网检索，请到 设置 → 搜索配置 开启或配置引擎。";
-        else engineSection = engineList.map((engine) => `- ${engine.id}（${engine.name}）：${engine.paramHint}`).join("\n");
+        if (engineList == null) {
+            engineSection = "当前运行时未装配搜索能力，调用将不可用。";
+        }
+        else if (engineList.length === 0) {
+            engineSection = "当前没有可用的已启用引擎；如需联网检索，请到 设置 → 搜索配置 开启或配置引擎。";
+        }
+        else {
+            engineSection = engineList.map((engine) => `- ${engine.id}（${engine.name}）：${engine.paramHint}`).join("\n");
+        }
         return `联网搜索：按当前配置的搜索引擎串行检索网页，结果以 JSON 文本返回（提取引擎响应中的结果数组，字段原样保留），适用于写作资料查找、事实核验与背景考据。
 
 入参：
@@ -173,9 +181,13 @@ ${engineSection}
         // 不可用则沿序顺位回落）；链空是合法常态（全关）→ 中性配置指引提示
         //（成功输出、非错误）。无效引擎名沿 Result.err 接力（四期门⑦）。
         const chainResult = await search.resolveEngineChain(input.engine);
-        if (!chainResult.ok) return Result.err(chainResult.error);
+        if (!chainResult.ok) {
+            return Result.err(chainResult.error);
+        }
         const chain = chainResult.value;
-        if (chain.length === 0) return Result.ok(SEARCH_NOT_CONFIGURED_MESSAGE);
+        if (chain.length === 0) {
+            return Result.ok(SEARCH_NOT_CONFIGURED_MESSAGE);
+        }
 
         // 搜索词在 params 里（各家字段名不同：q / query / search_query）；模板占位符
         // 替换与 DuckDuckGo 兜底共用该值。条数同理：count / max_results 归一后只喂
@@ -189,7 +201,9 @@ ${engineSection}
                 break;
             }
         }
-        if (query.length === 0) return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error("params 缺少搜索词：请传 q / query / search_query 之一（字段名随引擎，见描述里的逐引擎参数说明）"), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
+        if (query.length === 0) {
+            return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error("params 缺少搜索词：请传 q / query / search_query 之一（字段名随引擎，见描述里的逐引擎参数说明）"), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
+        }
         const rawCount = params.count ?? params.max_results ?? params.maxResults;
         const maxResults = SearchEngine.normalizeMaxResults(typeof rawCount === "number" ? rawCount : undefined);
 
@@ -209,16 +223,22 @@ ${engineSection}
             // 用户取消（点停止 / 回合中断）：在途 fetch 已被 signal abort，这里再兜底
             // 拦一道，避免取消后仍去尝试链上剩余引擎。取消走返回值通道（七期），
             // 不再 throw——runner 收成取消 outcome。
-            if (signal?.aborted === true) return Result.err(new AppError("TOOL_CANCELLED", {toolName: SEARCH_TOOL_NAME}));
+            if (signal?.aborted === true) {
+                return Result.err(new AppError("TOOL_CANCELLED", {toolName: SEARCH_TOOL_NAME}));
+            }
             // 链总预算：每引擎尝试前检查剩余额度，耗尽即带已收集错误返回
             //（首引擎前 elapsed 为 0，不会误拦）。
-            if (Date.now() - startedAt >= SEARCH_CHAIN_BUDGET_MS) return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error(buildChainErrorMessage(failureLines, candidates.length - i)), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
+            if (Date.now() - startedAt >= SEARCH_CHAIN_BUDGET_MS) {
+                return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error(buildChainErrorMessage(failureLines, candidates.length - i)), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
+            }
             try {
                 const response = await SearchDispatch.dispatch({ resolved: entry, query, options: { maxResults }, params, signal });
                 if (!response.ok) {
                     // 引擎已知失败（四期门⑦沿 Result 回来）：取消重判后记降级行，
                     // 尝试链中下一个引擎（钉死时仅一员，自然止）；取消沿 Result.err 返回。
-                    if (ctx.signal?.aborted === true) return Result.err(new AppError("TOOL_CANCELLED", {toolName: SEARCH_TOOL_NAME}));
+                    if (ctx.signal?.aborted === true) {
+                        return Result.err(new AppError("TOOL_CANCELLED", {toolName: SEARCH_TOOL_NAME}));
+                    }
                     recordEngineFailure(entry, response.error, failureLines, attemptParts);
                     continue;
                 }
@@ -229,7 +249,9 @@ ${engineSection}
             } catch (e) {
                 // 未知异常（非 abort 的 fetch 错误 / 编程错误）：取消重判 + 同口收编为降级行；
                 // 取消沿 Result.err 返回，不再 throw。
-                if (ctx.signal?.aborted === true) return Result.err(new AppError("TOOL_CANCELLED", {toolName: SEARCH_TOOL_NAME}));
+                if (ctx.signal?.aborted === true) {
+                    return Result.err(new AppError("TOOL_CANCELLED", {toolName: SEARCH_TOOL_NAME}));
+                }
                 recordEngineFailure(entry, e, failureLines, attemptParts);
                 // 循环继续：尝试链中下一个引擎（钉死时仅一员，自然止）。
             }

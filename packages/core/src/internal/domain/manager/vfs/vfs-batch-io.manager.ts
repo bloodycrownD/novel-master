@@ -30,13 +30,17 @@ function emptyReport(skipped: string[] = [], failed: BatchApplyReport["failed"] 
  */
 function exportRelativePath(childLogical: string, anchorLogical: string, selectionCount: number): Result<string, AppError> {
     const underResult = VfsBatchPathCalculator.relativePathUnderAnchor(childLogical, anchorLogical);
-    if (!underResult.ok) return Result.err(underResult.error);
+    if (!underResult.ok) {
+        return Result.err(underResult.error);
+    }
     const under = underResult.value;
     if (selectionCount <= 1) {
         return Result.ok(under);
     }
     const anchorResult = Path.normalize(anchorLogical);
-    if (!anchorResult.ok) return anchorResult;
+    if (!anchorResult.ok) {
+        return anchorResult;
+    }
     const anchorPath = anchorResult.value;
     const rootName = anchorPath === "/" ? "" : anchorPath.slice(anchorPath.lastIndexOf("/") + 1);
     if (rootName.length === 0) {
@@ -60,7 +64,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
     // nm-style: keep-public — VfsIoPort 端口方法，由 DefaultVfsIoService 跨层转调，单点引用不等于可内联。
     async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
         const resolvedTarget = Path.normalize(targetDir);
-        if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
+        if (!resolvedTarget.ok) {
+            return Result.err(resolvedTarget.error);
+        }
         const target = resolvedTarget.value;
         // 六根白名单：targetDir 必须落在六个合法根之一内。
         // nm-style: keep-branch — 入口白名单守卫（存量），本轮仅随组件改名同步引用。
@@ -103,7 +109,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
             }
             if (typeConflict != null) {
                 const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, rel);
-                if (!logicalResult.ok) return Result.err(logicalResult.error);
+                if (!logicalResult.ok) {
+                    return Result.err(logicalResult.error);
+                }
                 typeConflicts.push({ logicalPath: logicalResult.value, message: typeConflict });
                 continue;
             }
@@ -111,7 +119,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
 
             if (entry.kind === "directory") {
                 const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, rel);
-                if (!logicalResult.ok) return Result.err(logicalResult.error);
+                if (!logicalResult.ok) {
+                    return Result.err(logicalResult.error);
+                }
                 const logical = logicalResult.value;
                 if (!seenLogical.has(logical)) {
                     seenLogical.add(logical);
@@ -130,7 +140,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
             }
 
             const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, rel);
-            if (!logicalResult.ok) return Result.err(logicalResult.error);
+            if (!logicalResult.ok) {
+                return Result.err(logicalResult.error);
+            }
             const logical = logicalResult.value;
             if (seenLogical.has(logical)) {
                 continue;
@@ -138,7 +150,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
             seenLogical.add(logical);
 
             const existing = await this.container.get("vfsEntryRepository").findByPath(logical);
-            if (!existing.ok) return Result.err(existing.error);
+            if (!existing.ok) {
+                return Result.err(existing.error);
+            }
             if (existing.value != null && existing.value.entryKind === "file") {
                 conflicts.push({ logicalPath: logical, reason: "exists" });
             }
@@ -163,7 +177,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
         }
 
         const resolvedTarget = Path.normalize(targetDir);
-        if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
+        if (!resolvedTarget.ok) {
+            return Result.err(resolvedTarget.error);
+        }
         const target = resolvedTarget.value;
         // 六根白名单：与 plan 同口径，防绕过 plan 直调 apply。
         // nm-style: keep-branch — 入口白名单守卫（存量），本轮仅随组件改名同步引用。
@@ -185,13 +201,19 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
                 const repoTx = self.container.get("vfsEntryRepository");
                 for (const dirLogical of plan.mkdirPaths) {
                     const ensured = await self.container.get("vfsManager").ensureDir(dirLogical);
-                    if (!ensured.ok) return Result.err(ensured.error);
+                    if (!ensured.ok) {
+                        return Result.err(ensured.error);
+                    }
                     const found = await repoTx.findByPath(dirLogical);
-                    if (!found.ok) return Result.err(found.error);
+                    if (!found.ok) {
+                        return Result.err(found.error);
+                    }
                     const existing = found.value;
                     if (existing == null) {
                         const inserted = await repoTx.insertDirectory(dirLogical);
-                        if (!inserted.ok) return Result.err(inserted.error);
+                        if (!inserted.ok) {
+                            return Result.err(inserted.error);
+                        }
                     } else if (existing.entryKind === "file") {
                         return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical }));
                     }
@@ -217,7 +239,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
                 const outcome = await this.transactional(async (self) => {
                     for (const write of shard) {
                         const joined = VfsBatchPathCalculator.joinTargetLogicalPath(target, write.relativePath);
-                        if (!joined.ok) return Result.err(joined.error);
+                        if (!joined.ok) {
+                            return Result.err(joined.error);
+                        }
                         const logical = joined.value;
                         if (this.testHook?.throwOnWriteLogical === logical) {
                             // 测试钩子：注入未知失败让本片整体回滚，失败 message 进批次报告（message 经 AppError detail 原样保留）；这是注入点而非业务错误，不纳入 AppError 口径。
@@ -231,9 +255,13 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
                             return Result.err(parent.error);
                         }
                         const ensured = await self.container.get("vfsManager").ensureDir(parent.value);
-                        if (!ensured.ok) return Result.err(ensured.error);
+                        if (!ensured.ok) {
+                            return Result.err(ensured.error);
+                        }
                         const written = await self.container.get("vfsManager").write(logical, write.content);
-                        if (!written.ok) return Result.err(written.error);
+                        if (!written.ok) {
+                            return Result.err(written.error);
+                        }
                         shardWritten.push(logical);
                     }
                     return Result.ok(undefined);
@@ -314,7 +342,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
         }
 
         const resolvedTarget = Path.normalize(targetDir);
-        if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
+        if (!resolvedTarget.ok) {
+            return Result.err(resolvedTarget.error);
+        }
         const target = resolvedTarget.value;
         // 六根白名单：与 plan / apply 同口径。
         // nm-style: keep-branch — 入口白名单守卫（存量），本轮仅随组件改名同步引用。
@@ -328,7 +358,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
             try {
                 const made = await writer.mkdir(dirLogical);
                 // 已知失败沿 Result 到达（错误通道迁移七期），与未知异常同落 Report.failed。
-                if (!made.ok) failed.push({ path: dirLogical, message: made.error.message });
+                if (!made.ok) {
+                    failed.push({ path: dirLogical, message: made.error.message });
+                }
             } catch (error) {
                 const message = error instanceof Error ? error.message : "mkdir failed";
                 failed.push({ path: dirLogical, message });
@@ -392,21 +424,29 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
 
         for (const raw of logicalPaths) {
             const resolved = Path.normalize(raw);
-            if (!resolved.ok) return Result.err(resolved.error);
+            if (!resolved.ok) {
+                return Result.err(resolved.error);
+            }
             const logical = resolved.value;
             const existing = await this.container.get("vfsEntryRepository").findByPath(logical);
-            if (!existing.ok) return Result.err(existing.error);
+            if (!existing.ok) {
+                return Result.err(existing.error);
+            }
 
             if (existing.value != null && existing.value.entryKind === "file") {
                 // 锚点取**父目录**：多选时带一层父目录名，避免同名文件（中文工程常见
                 // 「同名卷章」）被 `seenFileRels` 静默丢弃。单选时与旧的 basename 形态一致。
                 // ⚠️ 锚点绝不能用 `logical` 自身：`VfsBatchPathCalculator.relativePathUnderAnchor(p, p)` 按定义返回空串，调用方会整个跳过。
                 const anchorPathResult = Path.normalize(logical);
-                if (!anchorPathResult.ok) return Result.err(anchorPathResult.error);
+                if (!anchorPathResult.ok) {
+                    return Result.err(anchorPathResult.error);
+                }
                 const anchorPath = anchorPathResult.value;
                 const anchorI = anchorPath.lastIndexOf("/");
                 const fileRelResult = exportRelativePath(logical, anchorI <= 0 ? "/" : anchorPath.slice(0, anchorI), selectionCount);
-                if (!fileRelResult.ok) return Result.err(fileRelResult.error);
+                if (!fileRelResult.ok) {
+                    return Result.err(fileRelResult.error);
+                }
                 const fileRel = fileRelResult.value;
                 if (fileRel.length > 0 && !seenFileRels.has(fileRel)) {
                     seenFileRels.add(fileRel);
@@ -423,12 +463,16 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
 
             // 目录或隐式前缀：递归文件 + 显式空目录
             const rowsResult = await this.container.get("vfsEntryRepository").scanContents(logical);
-            if (!rowsResult.ok) return Result.err(rowsResult.error);
+            if (!rowsResult.ok) {
+                return Result.err(rowsResult.error);
+            }
             const rows = rowsResult.value;
             for (const row of rows) {
                 const childLogical = row.path;
                 const relResult = exportRelativePath(childLogical, logical, selectionCount);
-                if (!relResult.ok) return Result.err(relResult.error);
+                if (!relResult.ok) {
+                    return Result.err(relResult.error);
+                }
                 const rel = relResult.value;
                 if (rel.length === 0) {
                     continue;
@@ -451,7 +495,9 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
                 }
                 const childLogical = entry.path;
                 const relResult = exportRelativePath(childLogical, logical, selectionCount);
-                if (!relResult.ok) return Result.err(relResult.error);
+                if (!relResult.ok) {
+                    return Result.err(relResult.error);
+                }
                 const rel = relResult.value;
                 if (rel.length === 0 || seenDirRels.has(rel)) {
                     continue;

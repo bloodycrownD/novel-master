@@ -12,7 +12,6 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /**
  * Default template pull: replace session subtree from project template.
@@ -20,7 +19,7 @@ import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.por
 export class TemplatePullManager extends BaseManager {
     protected readonly row = "templatePullManager";
 
-    /** 依赖构造参数改取值属性（对象装配拍板②）：开事务与取仓储经内部行 repos（红线「管理器不碰连接」）。 */
+    /** 依赖构造参数改取值属性（对象装配拍板②）：取仓储经内部行 repos（红线「管理器不碰连接」）；工作区事务由 sessionWorkspaceInit / sessionWorkspacePush 自持。 */
     private get repos() { return this.container.get("repos"); }
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
@@ -30,13 +29,10 @@ export class TemplatePullManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const pulled = await this.transactional(async (self) => {
-            await self.container.get("sessionWorkspaceInit").initialize(self.container as unknown as TxScope, session.projectId, sessionId, {
-                clearCheckpoints: true,
-            });
-            return Result.ok(undefined);
-        });
-        if (!pulled.ok) return Result.err(pulled.error);
+        const initialized = await this.container.get("sessionWorkspaceInit").initialize(session.projectId, sessionId, { clearCheckpoints: true });
+        if (!initialized.ok) {
+            return Result.err(initialized.error);
+        }
         // 模板拉取是 session scope 的整树覆盖（文件正文/路径树/规则快照全变），
         // 与角色卡 / ZIP 导入同族，必须对齐 prompt 缓存：rule_snapshot + file_cache
         // 两域清空 + 失效 prompt token cache + toolUseCount 哨兵。
@@ -56,11 +52,10 @@ export class TemplatePullManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const pushed = await this.transactional(async (self) => {
-            await self.container.get("sessionWorkspacePush").push(self.container as unknown as TxScope, session.projectId, sessionId);
-            return Result.ok(undefined);
-        });
-        if (!pushed.ok) return Result.err(pushed.error);
+        const pushed = await this.container.get("sessionWorkspacePush").push(session.projectId, sessionId);
+        if (!pushed.ok) {
+            return Result.err(pushed.error);
+        }
         return Result.ok(undefined);
     }
 }

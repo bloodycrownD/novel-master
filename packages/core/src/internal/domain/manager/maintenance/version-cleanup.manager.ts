@@ -88,7 +88,9 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
                 return Result.ok(undefined);
             });
             // nm-throw: keep — 本任务契约走异常通道（runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-            if (!out.ok) throw out.error;
+            if (!out.ok) {
+                throw out.error;
+            }
             purged += chunk.length;
             batch += 1;
             await onProgress?.({ batch, purged });

@@ -70,7 +70,9 @@ export class SkillRegisterGc extends BaseManager {
                 return Result.ok(undefined);
             });
             // nm-throw: keep — 本方法契约走异常通道（db-maintenance 清理链吞错兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-            if (!out.ok) throw out.error;
+            if (!out.ok) {
+                throw out.error;
+            }
         }
     }
 }

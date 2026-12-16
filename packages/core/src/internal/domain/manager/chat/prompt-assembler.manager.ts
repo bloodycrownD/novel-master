@@ -73,9 +73,9 @@ export class PromptAssembler {
         // 可见历史里 assistant 已通过 skill 工具 load 过的技能预填 seen：
         // load 的全文以 tool_result 留在可见历史，后续 `$` 引用走短提示。
         for (const message of messages) {
-            if (message.role !== "assistant" || message.hidden) continue;
+            if (message.role !== "assistant" || message.hidden) { continue; }
             for (const block of message.content.blocks) {
-                if (block.type !== "tool_use" || block.name !== SKILL_TOOL_NAME) continue;
+                if (block.type !== "tool_use" || block.name !== SKILL_TOOL_NAME) { continue; }
                 if (block.input?.action === "load" && typeof block.input?.name === "string" && block.input.name !== "") {
                     seen.add(AttachmentScanner.skillKey(block.input.name));
                 }

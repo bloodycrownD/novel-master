@@ -101,7 +101,9 @@ export const BuiltinTools = {
             registry.register(McpToolAdapter.toNmTool(entry, {call: (toolName, args, signal) => CoreContainer.get("mcp").connectionManager.callTool(entry.serverId, toolName, args, signal)}));
             registered.push(name);
         }
-        if (duplicates.length > 0) log.warn("重复的工具名只注册了第一个", {duplicates: duplicates.sort()});
+        if (duplicates.length > 0) {
+            log.warn("重复的工具名只注册了第一个", {duplicates: duplicates.sort()});
+        }
         return registered;
     },
 } as const;

@@ -73,10 +73,10 @@ export class SessionPromptInputManager {
             resolved = definition;
         } else {
             const resolvedAgent = await CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
-            if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
+            if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
             resolved = resolvedAgent.value.definition;
         }
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
+        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
 
         // 只拉可见消息（SQL 层滤 hidden）：chip 的 prompt 组装只消费可见历史，
         // 大会话里 hidden（压缩/置位产物）往往占多数，全量拉回并逐条解压正文
@@ -85,10 +85,10 @@ export class SessionPromptInputManager {
         // 边界就死，不必等整份可见历史 parse 完；中断返回 null 哨兵。
         const readOptions = shouldBail == null ? undefined : { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
         const visibleRead = await this.messages.listBySession(scope.sessionId, { includeHidden: false }, readOptions);
-        if (visibleRead.kind === "failed") return Result.err(visibleRead.error);
-        if (visibleRead.kind !== "completed") return Result.ok(null);
+        if (visibleRead.kind === "failed") { return Result.err(visibleRead.error); }
+        if (visibleRead.kind !== "completed") { return Result.ok(null); }
         const visibleMessages = visibleRead.value;
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
+        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
         const wtRootPath = VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId);
         const wt = this.workplaceManager;
         const vfs = this.vfs;
@@ -111,7 +111,7 @@ export class SessionPromptInputManager {
             return Result.ok(null);
         }
         const { workplaceDisplay, files: workplaceFiles, prefixPaths, visiblePaths, fingerprint } = assembled.value;
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
+        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
         const prepareRuntime = {
             sessionId: scope.sessionId,
             sessionKkv: this.sessionKkv,
@@ -127,9 +127,9 @@ export class SessionPromptInputManager {
             projectId: scope.projectId,
         };
         const prepared = await CoreContainer.get("promptAssembler").prepare(visibleMessages, prepareRuntime);
-        if (!prepared.ok) return Result.err(prepared.error);
+        if (!prepared.ok) { return Result.err(prepared.error); }
         const messages = prepared.value;
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
+        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
         const ctx: PromptRenderContext = {
             workplaceDisplay,
             messages,
@@ -140,7 +140,7 @@ export class SessionPromptInputManager {
         };
         // 预览与 token 计数默认 agentStepIndex 为 0，含 once dynamic 块。
         const built = await CoreContainer.get("promptBuilder").llmInput(resolved.prompts, ctx);
-        if (!built.ok) return Result.err(built.error);
+        if (!built.ok) { return Result.err(built.error); }
         return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
     }
 }

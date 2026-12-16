@@ -41,7 +41,9 @@ const TOOL_PASSTHROUGH_KEYS = new Set(["TOOL_NOT_FOUND", "TOOL_INVALID_ARGUMENT"
 function normalizeToolFailure(name: string, e: unknown): AppError {
     // 工具内部抛的 ToolError 族 AppError（5 码，key 在 name 上、code 是数字）直通；
     // 用形状判定：跨 duplicate module 实例（src / dist）instanceof 会漏。
-    if (typeof e === "object" && e !== null && typeof (e as { name?: unknown }).name === "string" && TOOL_PASSTHROUGH_KEYS.has((e as { name: string }).name) && typeof (e as { code?: unknown }).code === "number") return e as AppError;
+    if (typeof e === "object" && e !== null && typeof (e as { name?: unknown }).name === "string" && TOOL_PASSTHROUGH_KEYS.has((e as { name: string }).name) && typeof (e as { code?: unknown }).code === "number") { 
+        return e as AppError;
+    }
     return new AppError("TOOL_FAILED", {toolName: name, cause: e, detail: `Tool failed: ${name}`});
 }
 
@@ -116,7 +118,9 @@ export class ToolRunner<Ctx = unknown> {
             // call 尽快返回取消 Err，不会阻止已启动的 work——写类工具副作用照常落盘；
             // runParallel 的 worker 在 abort 后仍会从队列取下一个 call，靠这一道保证
             // abort 后不再发起新的 tool.run。
-            if (signal?.aborted) return Result.err(new AppError("TOOL_CANCELLED", {toolName: name}));
+            if (signal?.aborted) {
+                return Result.err(new AppError("TOOL_CANCELLED", {toolName: name}));
+            }
             // 回合取消竞速（所有工具共用的兜底）：用户点停止 / 回合中断时 signal
             // abort，这里立即返回取消，**不依赖工具自身监听**——否则 waiting 中的
             // 回合会被慢工具（curl / search 等长请求）占住线程、停止按钮点不动。
@@ -131,7 +135,9 @@ export class ToolRunner<Ctx = unknown> {
             // 归一化出口（TOOL_* 直通、其余包 TOOL_FAILED），已知失败沿 Result.err
             // 接力（五期门⑦）；工具返回的 TOOL_CANCELLED 与在途竞速的取消同样沿
             // Result.err 回来（七期：取消统一走返回值通道）。
-            if (!out.ok) return Result.err(normalizeToolFailure(name, out.error));
+            if (!out.ok) {
+                return Result.err(normalizeToolFailure(name, out.error));
+            }
 
             if ("inputSchema" in tool && tool.outputSchema) {
                 const parsedOut = tool.outputSchema.safeParse(out.value);
@@ -180,7 +186,9 @@ export class ToolRunner<Ctx = unknown> {
             while (true) {
                 const index = cursor.current;
                 cursor.current += 1;
-                if (index >= calls.length) return;
+                if (index >= calls.length) {
+                    return;
+                }
                 const call = calls[index]!;
                 const paths = FsCommandOps.classifyMutatingToolCall(call.name, call.input).paths;
                 let release: (() => void) | undefined;

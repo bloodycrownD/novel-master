@@ -113,7 +113,9 @@ export const WorkplaceRuleEngine = {
 
         const rows: WorkplaceRuleRow[] = [];
         const walked = WorkplaceRuleEngine.walkDir({ rootPath, ctx, dirPath: rootPath, rows, displayByPath, planByDir });
-        if (!walked.ok) return Result.err(walked.error);
+        if (!walked.ok) {
+            return Result.err(walked.error);
+        }
         return Result.ok({ rows, displayByPath });
     },
 
@@ -147,11 +149,15 @@ export const WorkplaceRuleEngine = {
         const dirRule = ctx.dirRuleMap.get(dirPath) ?? null;
 
         const children = WorkplaceTree.directChildDirs(dirPath, ctx.allDirs);
-        if (!children.ok) return Result.err(children.error);
+        if (!children.ok) {
+            return Result.err(children.error);
+        }
         const subdirs = WorkplaceEval.sortDirPaths(children.value, dirRule, { smartRules: ctx.smartRules, dirMtimeByPath: ctx.dirMtimeByPath });
         for (const sub of subdirs) {
             const walked = WorkplaceRuleEngine.walkDir({ ...p, dirPath: sub });
-            if (!walked.ok) return Result.err(walked.error);
+            if (!walked.ok) {
+                return Result.err(walked.error);
+            }
         }
 
         const sortedFiles = planByDir.get(dirPath)?.sortedFiles ?? [];
