@@ -10,7 +10,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import type { Session } from '@novel-master/core/model/session';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {SessionsService} from '@/lib/service/sessions';
+import type {SessionService} from '@/api/session/session.service';
 
 /** 成员有任何增减才算变（集合内容相等即不变）。 */
 function setsDiffer(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -26,7 +26,7 @@ function setsDiffer(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 export type UseSessionListParams = {
-    service: SessionsService;
+    service: SessionService;
     projectId: string | undefined;
 };
 
@@ -48,7 +48,7 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
             setSessions([]);
             return Result.ok(undefined);
         }
-        const listed = await service.list(projectId);
+        const listed = await service.listByProject(projectId);
         if (listed.ok) {
             setSessions(listed.value);
             return Result.ok(undefined);

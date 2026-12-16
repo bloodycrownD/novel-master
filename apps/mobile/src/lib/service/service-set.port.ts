@@ -27,9 +27,7 @@ import type {FileHistoryRepositoryPort} from '@/lib/repository/file-history/port
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/maintenance.port';
 import type {McpConfigRepositoryPort} from '@/lib/repository/mcp-config/port/mcp-config.port';
-import type {ProjectPort} from '@/lib/repository/project/port/project.port';
 import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.port';
-import type {SessionPort} from '@/lib/repository/session/port/session.port';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 import type {UserVfsTurnRepositoryPort} from '@/lib/repository/vfs/port/user-vfs-turn.port';
@@ -48,13 +46,13 @@ import type {PromptPreviewService} from './chat/port/prompt-preview.port';
 import type {SessionPromptInputService} from './chat/port/session-prompt-input.port';
 import type {SessionsApi} from './chat/port/sessions-api.port';
 import type {SessionStreamUnitManager} from './chat/port/session-stream-unit-manager.port';
-import type {SessionsService} from './sessions/port/sessions.port';
+import type {SessionService} from '@/api/session/session.service';
 import type {ChatConfigService} from './chat-config/port/chat-config.port';
 import type {CloudSyncService} from './cloud-sync/port/cloud-sync.port';
 import type {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinator';
 import type {McpService} from './mcp/port/mcp.port';
 import type {ProjectComposerStatusService} from './projects/port/project-composer-status.port';
-import type {ProjectsService} from './projects/port/projects.port';
+import type {ProjectService} from '@/api/project/project.service';
 import type {ProvidersService} from './providers/port/providers.port';
 import type {ScopeService} from './scope/port/scope.port';
 import type {SearchService} from './search/port/search.port';
@@ -67,6 +65,7 @@ import type {UsageStatsDomainService} from './usage-stats/port/usage-stats.port'
 import type {WorkplaceBlockService} from './vfs/port/workplace-block.port';
 import type {UserVfsTurnService} from './vfs/port/user-vfs-turn.port';
 import type {VfsEntryService} from './vfs/port/vfs-entry.port';
+import type {VfsService} from '@/api/vfs/vfs.service';
 import type {VfsListService} from './vfs/port/vfs-list.port';
 import type {VfsRepositoryService} from './vfs/port/vfs-repository.port';
 import type {FileHistoryService} from './files/port/file-history.port';
@@ -97,7 +96,6 @@ export type MobileEntryRows =
     | 'messageCheckpoint'
     | 'eventBus'
     | 'notifications'
-    | 'vfs'
     | 'vfsIo'
     | 'workplace'
     | 'providerModels'
@@ -110,7 +108,6 @@ export type MobileEntryRows =
     | 'compactionRun'
     | 'compactionConditions'
     | 'chatParts'
-    | 'vfsParts'
     | 'workplaceOps'
     | 'sessionStreamUnitManager'
     | 'tokenEstimatorFactory'
@@ -190,11 +187,10 @@ export interface ServiceRows {
     readonly promptPreview: PromptPreviewService;
     /** 会话提示词输入组装：可见消息 + worktree/VFS 上下文 → LLM 输入（real prompt / token count 共用）。 */
     readonly sessionPromptInput: SessionPromptInputService;
-    // chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）；sessionLifecycle 行随 B10 合并删除（删除流清场进 SessionsService.remove，SERVICE_ROW_NAMES 41→40 由 guards 线随改）
-    /** 会话管理唯一出口：repo 直用 + manager 五口薄闭包（remove 内联全量清场）；构造期绑定行（spread pick，§3.2 ◆）。 */
-    readonly chatSessions: SessionsService;
-    /** 项目侧边栏唯一出口：项目仓储直用（六个方法一行转调）。 */
-    readonly chatProjects: ProjectsService;
+    /** 会话服务：核心包会话端口的手机端实现，加复制拦截、运行状态与清单变更通知。 */
+    readonly sessionService: SessionService;
+    /** 项目服务：核心包项目端口的手机端实现，加清单变更通知。 */
+    readonly projectService: ProjectService;
     /** Composer 状态条投影：core 单例薄委托（字面量保留，§2.4）。 */
     /** Composer 状态条投影管理器（类 ProjectComposerStatusManager 的实例；投影编排逻辑本体，projectComposerStatus 行改薄壳转调，vfs/scope 域服务消费，同层依赖整改②）。 */
     readonly projectComposerStatusManager: ProjectComposerStatusManager;
@@ -228,6 +224,8 @@ export interface ServiceRows {
     readonly vfsApi: VfsRepositoryService;
     /** 文件条目写操作编排：删除 / 改名 / 新建 / 批量移动与 workplace 规则切换（workplace 归属用可空根路径 workplaceRootPath，§5.2）。 */
     readonly vfsEntries: VfsEntryService;
+    /** 文件树服务：新建文件 / 新建目录 / 删除条目（会话通道或直接落盘）。 */
+    readonly vfsService: VfsService;
     /** 文件列表装配流程：有工作区走一次 listDir，无工作区退化为 vfs.list + orphan 排序。 */
     readonly vfsList: VfsListService;
     /** 会话 scope 用户 VFS 操作编排：经 core userVfsTurn 执行的新建/改名/保存（写盘即时）。 */
@@ -235,11 +233,7 @@ export interface ServiceRows {
     // C1 首批仓储行：uiPrefRepository / appearancePrefRepository / projectRepository / sessionRepository / documentIoRepository / fileIoRepository 全为类行（行体 new，对象装配拍板①）
     /** 每代新 store（UiPrefRepository 类实例，kkv 经类内取值属性取核心行 kkv）；行体 new（原构造期绑定随 deps 退役）。 */
     readonly uiPrefRepository: UiPrefStore;
-    /** 项目端口适配器（core projects/sessions 行 → ProjectPort；依赖经类内取值属性现取）。 */
-    readonly projectRepository: ProjectPort;
-    /** 会话端口适配器（core sessions 行 → SessionPort；依赖经类内取值属性现取）。 */
-    readonly sessionRepository: SessionPort;
-    /** VFS 仓储类（core vfs / conn / workplace / workplaceOps / vfsParts 经类内取值属性现取）。 */
+    /** VFS 仓储类（core vfs / conn / workplace / workplaceOps / vfs 经类内取值属性现取）。 */
     readonly vfsRepository: VfsPort;
     /** VFS 导入导出仓储类（core vfsIo 行 + documentIoRepository / fileIoRepository 两行经类内取值属性现取）。 */
     readonly vfsIoRepository: VfsIoPort;
@@ -270,7 +264,7 @@ export interface ServiceRows {
     readonly mcpConfigRepository: McpConfigRepositoryPort;
     /** 文件历史仓储（core fileHistory 绑定面逐成员转调；fileHistory 行通道，spec §3.2 #15）。 */
     readonly fileHistoryRepository: FileHistoryRepositoryPort;
-    /** userVfsTurn 仓储（core 会话通道 + vfsParts 残余，core userVfsTurn / vfs / vfsParts 经类内取值属性现取；vfsEntries/files/userVfsTurnManager/workplaceBlock 的会话通道口）。 */
+    /** userVfsTurn 仓储（core 会话通道 + vfs 残余，core userVfsTurn / vfs / vfs 经类内取值属性现取；vfsEntries/files/userVfsTurnManager/workplaceBlock 的会话通道口）。 */
     readonly userVfsTurnRepository: UserVfsTurnRepositoryPort;
     /** core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；session-stream-unit-manager/messages 的核心 run 通道）。 */
     readonly runRepository: AgentTurnService;

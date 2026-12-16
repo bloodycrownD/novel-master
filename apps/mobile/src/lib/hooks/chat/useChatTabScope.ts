@@ -95,8 +95,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     // 服务实例经登记表取（render body 现取，不缓存进 useMemo/useRef——hook 换代纪律）；
     // 重建（retry）后 install 清行缓存，下次渲染拿到新一代实例，与原 useMemo([runtime])
     // 的随代重建语义一致。
-    const sessionsService = Container.get('chatSessions');
-    const projectsService = Container.get('chatProjects');
+    const sessionsService = Container.get('sessionService');
+    const projectsService = Container.get('projectService');
     const sessionList = useSessionList({service: sessionsService, projectId});
     const sessionActions = useSessionActions({
         service: sessionsService,

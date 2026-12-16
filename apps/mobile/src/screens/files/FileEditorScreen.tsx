@@ -135,7 +135,7 @@ export function FileEditorScreen() {
         setSaving(true);
         try {
             if (sessionId != null && Container.get('files').unifiedToolTurnEnabled()) {
-                const saved = await Container.get('files').sessionSaveFile({sessionId, path, content, lastKnownContent: savedContent});
+                const saved = await Container.get('files').sessionSaveFile({sessionId, path, content});
                 if (!saved.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                     return;

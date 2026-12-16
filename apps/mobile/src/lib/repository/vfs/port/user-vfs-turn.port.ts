@@ -1,8 +1,8 @@
-/** userVfsTurnRepository 仓储的契约：core userVfsTurn 会话通道 + vfsParts 保存基线残余的包装，实现见 ../impl/user-vfs-turn.repository.ts。 */
+/** userVfsTurnRepository 仓储的契约：core userVfsTurn 会话通道 + vfs 保存基线残余的包装，实现见 ../impl/user-vfs-turn.repository.ts。 */
 import type {UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
 
-/** 会话 scope 保存的参数（core UserVfsSaveOpParams 的本地结构化镜像，出口不再转出）。 */
-export type UserVfsSaveOpParams = {readonly baseline: string | null; readonly path: string; readonly fileContentAtSave: string; readonly replaceAll?: boolean};
+/** 会话 scope 保存的入参：路径和保存后的全文（core UserVfsSaveParams 的本地镜像）。 */
+export type UserVfsSaveOpParams = {readonly path: string; readonly fileContentAtSave: string; readonly replaceAll?: boolean};
 import type {AppError, Result} from '@novel-master/core/common';
 
 export interface UserVfsTurnRepositoryPort {
@@ -22,6 +22,4 @@ export interface UserVfsTurnRepositoryPort {
     resetSessionCache(params: {sessionId: string}): Promise<Result<void, AppError>>;
     /** 会话写入通道（unified tool turn）是否启用：core 开关读口（方案 #16）。 */
     isUnifiedToolTurnEnabled(): boolean;
-    /** 读用户 VFS 保存基线（vfsParts 残余经仓储；vfs 实例由仓储取值属性现建）。 */
-    readUserVfsSaveBaseline(path: string): Promise<Result<string | null, AppError>>;
 }

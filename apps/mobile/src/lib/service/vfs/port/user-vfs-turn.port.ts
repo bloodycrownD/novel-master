@@ -21,8 +21,6 @@ export type SessionSaveFileParams = {
     readonly sessionId: string;
     readonly path: string;
     readonly content: string;
-    /** 外部漂移检测基线：与 userVfsTurn 基线不一致时打 external_drift_detected 日志。 */
-    readonly lastKnownContent?: string | null;
 };
 
 /** 会话 scope 重命名的参数对象。 */

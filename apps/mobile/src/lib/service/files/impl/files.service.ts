@@ -20,8 +20,8 @@ export class FilesService implements FilesPort {
 
     // nm-style: keep-public — 会话保存唯一出口：写通道经 userVfsTurnManager 行同参透传（FileEditorScreen 消费）
     /** 会话 scope：保存文件经 userVfsTurn（含锚点 diff 与外部漂移检测）。 */
-    sessionSaveFile(p: {sessionId: string; path: string; content: string; lastKnownContent?: string | null}): Promise<Result<void, unknown>> {
-        return this.userVfsTurnManager.sessionSaveFile({sessionId: p.sessionId, path: p.path, content: p.content, lastKnownContent: p.lastKnownContent});
+    sessionSaveFile(p: {sessionId: string; path: string; content: string}): Promise<Result<void, unknown>> {
+        return this.userVfsTurnManager.sessionSaveFile({sessionId: p.sessionId, path: p.path, content: p.content});
     }
 
     /** 选 zip + 拷入缓存 + 读字节 + 归档检查（技能表单页导入预检用）；用户取消返回 null。 */

@@ -1,13 +1,11 @@
 /**
- * 文件条目的写操作编排服务：删除 / 改名 / 新建 / 批量移动（保护路径校验、自交与
- * 祖先拦截、规则迁移、批次末 composer 状态刷新）与 workplace 规则切换。R4 七方法
- * 缩壳（spec R4 定名）：规则族逐方法一行转调 vfsRepository（core WorkplaceRuleOps 编排），
- * 会话通道经 userVfsTurnManager 行、补偿删除经 userVfsTurnRepository 行。会话通道适配器
- * 的 unknown→AppError 断言：core executeOp 失败通道运行时装的就是 AppError（与
- * executeSessionOp 现状透传一致）。端口面见 `../port/vfs-entry.port.ts`。
+ * 文件条目写操作编排服务：删除 / 改名 / 新建 / 批量移动（保护路径校验、自交与祖先拦截、规则迁移、
+ * 批次末 composer 状态刷新）与 workplace 规则切换。直接落盘走手机端文件树服务 `VfsService`（薄转发），
+ * 规则族一行转调 vfsRepository（core WorkplaceRuleOps 编排），会话通道经 userVfsTurnManager 行。
+ * 端口面见 `../port/vfs-entry.port.ts`。
  */
 import {AppError, Result} from '@novel-master/core/common';
-import {type InclusionMode} from '@novel-master/core/model/workplace';
+import type {InclusionMode} from '@novel-master/core/model/workplace';
 import {Container} from '@/lib/container';
 import type {SessionRenameChannel} from '@/lib/repository/vfs/port/vfs.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -17,8 +15,9 @@ import type {CreateEntryParams, DeleteEntryParams, MoveBatchParams, RenameEntryP
 export class VfsEntryManager implements VfsEntryService {
     private get workplace() { return Container.get('workplace'); }
     private get vfsRepository() { return Container.get('vfsRepository'); }
-    private get userVfsTurnManager() { return Container.get('userVfsTurnManager'); }
+    private get vfsService() { return Container.get('vfsService'); }
     private get userVfsTurnRepository() { return Container.get('userVfsTurnRepository'); }
+    private get userVfsTurnManager() { return Container.get('userVfsTurnManager'); }
 
     /** 会话通道 rename 适配器：mobile 的 sessionRenameFile（unknown 错误通道）转 core SessionRenameChannel 形态。 */
     private sessionRenameChannel(): SessionRenameChannel {
@@ -29,21 +28,33 @@ export class VfsEntryManager implements VfsEntryService {
     }
 
     /**
-   * 删除。非会话通道把 cleanupRules 传进 core：规则清理与删除落在同一事务，清理
-   * 失败整个事务回滚（删除失败 → 调用方既有失败提示，列表不变）。userVfsTurn 写入
-   * 通道经核心 deleteEntryWithRulesCleanup 补偿编排（删后补 deleteRules 一体），
-   * 成功后补一次状态条投影。
-   */
+     * 删除。规则跟着条目走，删除时一并清掉，失败整个操作失败（调用方既有失败提示，列表不变）。
+     * 会话通道经核心的会话删除通道（删后补清规则），成功后补一次状态条投影。
+     */
     async deleteEntry(p: DeleteEntryParams): Promise<Result<void, unknown>> {
-        const {path} = p;
         const recursive = p.recursive ?? true;
-        const sessionId = p.sessionId;
-        if (p.useUserVfsTurn && sessionId != null) {
-            const deleted = await this.userVfsTurnRepository.deleteEntryWithRulesCleanup({sessionId, path, recursive});
-            if (deleted.ok) await this.userVfsTurnManager.refreshComposerStatus(sessionId);
+        if (p.useUserVfsTurn && p.sessionId != null) {
+            const deleted = await this.userVfsTurnRepository.deleteEntryWithRulesCleanup({sessionId: p.sessionId, path: p.path, recursive});
+            if (deleted.ok) await this.userVfsTurnManager.refreshComposerStatus(p.sessionId);
             return deleted;
         }
-        return this.vfsRepository.deleteEntry(path, {recursive, cleanupRules: true});
+        return this.vfsService.rm(p.path, {recursive});
+    }
+
+    createFile(p: CreateEntryParams): Promise<Result<void, unknown>> {
+        return p.useUserVfsTurn && p.sessionId != null ? this.userVfsTurnManager.sessionCreateFile(p.sessionId, p.path) : this.vfsService.write(p.path, "");
+    }
+
+    /** 新建目录；workplace 在场时随建默认目录规则（规则写失败不拦截建目录，失败由列表刷新呈现）。 */
+    async createDirectory(p: CreateEntryParams): Promise<Result<void, unknown>> {
+        const created = p.useUserVfsTurn && p.sessionId != null ? await this.userVfsTurnManager.sessionCreateDirectory(p.sessionId, p.path) : await this.vfsService.mkdir(p.path);
+        if (!created.ok) {
+            return created;
+        }
+        if (p.workplaceRootPath != null && p.dirRule != null) {
+            await this.vfsRepository.setDefaultDirRule({workplace: this.workplace, rootPath: p.workplaceRootPath, dirRule: p.dirRule});
+        }
+        return Result.ok(undefined);
     }
 
     /**
@@ -60,33 +71,8 @@ export class VfsEntryManager implements VfsEntryService {
         });
     }
 
-    async createFile(p: CreateEntryParams): Promise<Result<void, unknown>> {
-        const {sessionId, useUserVfsTurn, path} = p;
-        if (useUserVfsTurn && sessionId != null) {
-            return this.userVfsTurnManager.sessionCreateFile(sessionId, path);
-        }
-        return this.vfsRepository.createFile(path);
-    }
-
-    /** 新建目录：workplace 在场时随建默认规则（Core merge 语义，表单由调用方映射）。 */
-    async createDirectory(p: CreateEntryParams): Promise<Result<void, unknown>> {
-        const {workplaceRootPath, sessionId, useUserVfsTurn, path, dirRule} = p;
-        if (useUserVfsTurn && sessionId != null) {
-            const created = await this.userVfsTurnManager.sessionCreateDirectory(sessionId, path);
-            if (!created.ok) return created;
-        } else {
-            const created = await this.vfsRepository.createDirectory(path);
-            if (!created.ok) return created;
-        }
-        if (workplaceRootPath != null && dirRule != null) {
-            // 规则写失败不拦截建目录（与既有行为一致：失败由列表刷新呈现）。
-            await this.vfsRepository.setDefaultDirRule({workplace: this.workplace, rootPath: workplaceRootPath, dirRule});
-        }
-        return Result.ok(undefined);
-    }
-
     /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
-    // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
+    // nm-style: keep-public — vfs-file.manager 集成测试以此为断言（fake workplace），锁名
     cycleFileInclusion(workplaceRootPath: string, path: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
         return this.vfsRepository.cycleFileInclusion({workplace: this.workplace, path, currentMode});
     }

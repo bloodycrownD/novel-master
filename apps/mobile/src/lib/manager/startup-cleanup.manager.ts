@@ -10,7 +10,7 @@ import {LogFactory} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import {AppImagePaths} from '@/lib/utils/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
-import type {SessionPort} from '@/lib/repository/session/port/session.port';
+import type {SessionService} from '@/api/session/session.service';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 const log = LogFactory.create('projects.startup-cleanup');
@@ -21,12 +21,12 @@ const PROJECT_ICON_EMOJI_KEY_PREFIX = 'projectIconEmoji.';
 /**
  * 启动收尾管理器（登记行 startupCleanupManager，行体 = new 本类；原模块级静态对象
  * 随对象装配拍板②补成类）：sessions / appUi / fileIo 三个依赖改类内取值属性
- * （登记行 sessionRepository / uiPref / fileIoRepository，调用时才查登记表），run() 只收无参调用。
+ * （登记行 sessionService / uiPref / fileIoRepository，调用时才查登记表），run() 只收无参调用。
  */
 export class StartupCleanupManager {
-    /** 会话仓储（登记行 sessionRepository）：中断复制续做读口。 */
-    private get sessions(): Pick<SessionPort, 'resumeCopies'> {
-        return Container.get('sessionRepository');
+    /** 会话服务：中断的复制续做口。 */
+    private get sessions(): Pick<SessionService, 'resumeCopies'> {
+        return Container.get('sessionService');
     }
 
     /** UI 偏好仓储（登记行 uiPrefRepository）：项目图标 emoji 键扫尾。 */

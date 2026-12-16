@@ -1,4 +1,4 @@
-/** VFS 仓储的契约：带加工口 + core 规则快照刷新（conn 形态）+ R4 规则族包装，实现见 ../impl/vfs.repository.ts。 */
+/** VFS 规则操作在手机端的仓储契约：R4 规则族包装 + 规则快照刷新。文件树的读写不经过仓储，走 `api/vfs/vfs.service.ts`。实现见 `../impl/vfs.repository.ts`。 */
 import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {InclusionMode, SetDirRuleInput} from '@novel-master/core/model/workplace';
@@ -46,11 +46,6 @@ export type MoveEntriesBatchReport = {
 };
 
 export interface VfsPort {
-    /** VFS 删除；options.cleanupRules 传入时 workplace 规则清理与删除落在 core 同一事务。 */
-    deleteEntry: (path: string, options?: {recursive?: boolean; cleanupRules?: boolean}) => Promise<Result<void, unknown>>;
-    /** 新建文件：core 的 VfsParts.createEntryFile 失败靠 throw，这里 catch 收进 Result.err。 */
-    createFile: (path: string, content?: string) => Promise<Result<void, unknown>>;
-    createDirectory: (path: string) => Promise<Result<void, unknown>>;
     /** 规则保存后：RuleSnapshot.refresh（evaluate→写 canon→clear file_cache）；conn 与 workplace(rootPath) 经 deps 现取。 */
     refreshRuleSnapshot: (p: {readonly sessionId: string; readonly rootPath: string}) => Promise<Result<void, AppError>>;
     /** 下一纳入态（auto→show→hide 循环；菜单「下一步」文案与写规则同一来源）。 */

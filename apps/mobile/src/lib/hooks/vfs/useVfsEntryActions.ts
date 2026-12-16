@@ -248,10 +248,8 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         try {
                             const renamed = await Container.get('vfsEntries').renameEntry({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, oldPath: menuPath, newPath, isDir: menuRow.kind === 'dir', notify: showToast});
                             if (!renamed.ok) {
-                                // WHY: 重命名失败的文案统一走 core formatVfsErrorForUser
-                                // 的 code 文案表（ALREADY_EXISTS → 名称不能重复），与
-                                // desktop 收敛到同一份映射，不再本地分支。
-                                showToast(FormatError.formatVfsForUser(renamed.error), {kind: 'error'});
+                                // 重命名失败的文案由 core 的文件树文案表给出（ALREADY_EXISTS → 名称不能重复），与 desktop 同一份映射。
+                                showToast(FormatError.format(renamed.error), {kind: 'error'});
                                 return;
                             }
                             if (menuRow.kind === 'dir' && (currentPath === menuPath || currentPath.startsWith(`${menuPath}/`))) {
@@ -259,7 +257,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                             }
                             await reloadVfsListOnly();
                         } catch (err) {
-                            showToast(FormatError.formatVfsForUser(err), {kind: 'error'});
+                            showToast(FormatError.format(err), {kind: 'error'});
                         }
                     },
                 });

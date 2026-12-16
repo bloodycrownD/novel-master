@@ -62,13 +62,10 @@ export class UserVfsTurnManager implements UserVfsTurnService {
         return this.executeSessionOp(sessionId, () => this.userVfsTurnRepository.rename(sessionId, oldPath, newPath), options);
     }
 
-    /** 会话 scope：保存文件经 userVfsTurnRepository（含锚点 diff；core 合一 save，no-op 返回 null）。基线读取经仓储现建单树 VFS。 */
+    /** 会话 scope：保存文件经 userVfsTurnRepository（core 的保存通道自己读保存前的内容并算差异，内容没变化返回 null）。 */
     // nm-style: keep-public — vfs-file.manager.test.ts / file-editor-screen.test.tsx 直接 import 与断言，测试锁名
     async sessionSaveFile(p: SessionSaveFileParams): Promise<Result<void, unknown>> {
         const {sessionId, path, content} = p;
-        const baselineResult = await this.userVfsTurnRepository.readUserVfsSaveBaseline(path);
-        if (!baselineResult.ok) return Result.err(baselineResult.error);
-        const baseline = baselineResult.value;
-        return this.executeSessionOp(sessionId, () => this.userVfsTurnRepository.save(sessionId, {baseline, path, fileContentAtSave: content}));
+        return this.executeSessionOp(sessionId, () => this.userVfsTurnRepository.save(sessionId, {path, fileContentAtSave: content}));
     }
 }

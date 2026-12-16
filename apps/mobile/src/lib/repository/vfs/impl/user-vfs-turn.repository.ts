@@ -1,7 +1,7 @@
 /**
- * userVfsTurnRepository 仓储实现：core userVfsTurn 会话操作与 vfsParts 保存基线的
+ * userVfsTurnRepository 仓储实现：core userVfsTurn 会话操作与 vfs 保存基线的
  * 手机端包装层（spec §3.2 #13）。core 实例经取值属性现取（核心行 userVfsTurn /
- * vfs / vfsParts），方法体现取，不持 runtime。
+ * vfs / vfs），方法体现取，不持 runtime。
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {UserVfsTurnExecuteResult, UserVfsTurnService as CoreUserVfsTurnService} from '@novel-master/core/service/chat';
@@ -14,11 +14,6 @@ export class UserVfsTurnRepository implements UserVfsTurnRepository {
     /** core userVfsTurn 会话操作端口实例（核心行 userVfsTurn；isUnifiedToolTurnEnabled 已随 §一表 31 进核心服务面，直接用 core 端口类型）。 */
     private get UserVfsTurnCoreService(): CoreUserVfsTurnService {
         return CoreServices.get('userVfsTurnService');
-    }
-
-    /** VFS 带依赖零件（核心常驻行 vfsParts）：保存基线读取（基线读取的单树 VFS 由 core 实现经取件口自取）。 */
-    private get VfsPartsCoreService(): CoreRows['vfsService'] {
-        return CoreServices.get('vfsService');
     }
 
     async createFile(sessionId: string, path: string, content = ''): Promise<UserVfsTurnExecuteResult> {
@@ -54,10 +49,5 @@ export class UserVfsTurnRepository implements UserVfsTurnRepository {
     /** 会话写入通道开关读口（方案 #16）：core 服务面成员，逐字透传。 */
     isUnifiedToolTurnEnabled(): boolean {
         return this.UserVfsTurnCoreService.isUnifiedToolTurnEnabled();
-    }
-
-    /** vfsParts 残余经仓储：基线读取的单树 VFS 由 core 实现经取件口自取。 */
-    async readUserVfsSaveBaseline(path: string): Promise<Result<string | null, AppError>> {
-        return this.VfsPartsCoreService.readUserVfsSaveBaseline(path);
     }
 }

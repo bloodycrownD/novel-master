@@ -26,8 +26,8 @@ export interface VfsServiceHandle {
     mkdir(path: string): Promise<Result<void, AppError>>;
     read(path: string): Promise<Result<VfsReadResult, AppError>>;
     write(path: string, content: string): Promise<Result<{version: number}, AppError>>;
-    /** 删除路径（文件单删，目录按 `recursive` 整树删；`cleanupRules` 时规则清理与删除同事务）。 */
-    delete(path: string, options?: {recursive?: boolean; cleanupRules?: boolean}): Promise<Result<void, AppError>>;
+    /** 删除路径（文件单删，目录按 `recursive` 整树删；规则跟着条目一并清掉）。 */
+    delete(path: string, options?: {recursive?: boolean}): Promise<Result<void, AppError>>;
     /** 单文件重命名/移动（同目录改名 = rename，跨目录移动 = rename + 前缀变更）。 */
     renamePath(from: string, to: string, options?: {overwrite?: boolean}): Promise<Result<void, AppError>>;
     /** 目录前缀批量重命名（含目录行自身与所有子孙）。 */
@@ -61,7 +61,7 @@ export interface WorkplaceHandle {
 export interface FilesService {
     // nm-style: keep-public — 形参收缩后的会话保存出口：runtime/vfs 改经 holder 取（FileEditorScreen 消费，不再传 core 对象）
     /** 会话 scope：保存文件经 userVfsTurn（含锚点 diff 与外部漂移检测）。 */
-    sessionSaveFile(p: {sessionId: string; path: string; content: string; lastKnownContent?: string | null}): Promise<Result<void, unknown>>;
+    sessionSaveFile(p: {sessionId: string; path: string; content: string}): Promise<Result<void, unknown>>;
     /** 选 zip + 拷入缓存 + 读字节 + 归档检查（技能表单页导入预检用）；用户取消返回 null。 */
     pickBytes(): Promise<Result<PickedImportBytes | null, AppError>>;
     // nm-style: keep-public — 边界薄委托：界面拿不到 runtime，这里是 VFS 通道的唯一手机端出口（FileEditorScreen / GlobalTemplateScreen 消费）

@@ -28,7 +28,7 @@ lib/repository/
 ## 怎么用
 
 - **各层（hook / manager / service / shell）**：只认登记表（`lib/container/index.ts` / `service-set.port.ts` 的 ServiceRows 仓储行），按行取用；impl 的 deps 经行体 `get.pick(...)` 懒解析（spec service-composition §3/§6）。
-- **仓储类型**一律从各功能 `port/` 取：`ProjectPort`、`ImportBytesParams`……仓储行的类型在 `service-set.port.ts` 的 ServiceRows 直接声明（`RepositorySet` 已随 `port/repositories.port.ts` 删除退役）。
+- **仓储类型**一律从各功能 `port/` 取：`ImportBytesParams`……仓储行的类型在 `service-set.port.ts` 的 ServiceRows 直接声明（`RepositorySet` 已随 `port/repositories.port.ts` 删除退役）。
 - **带状态的 project / session**：工厂收 deps 对象 `{projects}` / `{projects, sessions}`，registry 两行以 `get.pick(...)` 供 deps——成员在方法体读取那一刻才查表，换代（`Container.install` 清行缓存）后自然拿新值。
 - **手机本地偏好的键名常量**在 `ui-pref/app-ui-keys.ts`（`APP_UI_KEY_*` / `APP_UI_DEFAULTS`）：它是带运行时值的数据契约，`port/` 放不下，所以与 port|impl 同级住在功能目录根部；`UiPrefStore`（`ui-pref/port/ui-pref.port.ts`）是「一个 KKV 偏好口」的类型，需要它的服务以参数收它，不自己 create（类型经 `service-set.port.ts` 根枢纽 re-export）。
 - **单测**：登记表不依赖旧 `Repositories.provide`（已随 C5 删除退役），`jest.mock('@/lib/repository/<功能>/impl/xxx.repository')` 照常生效。

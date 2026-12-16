@@ -142,10 +142,6 @@ export const MobileRuntimeFactory = {
             messageTranscriptEffects,
             sessionFs: CoreServices.get('sessionFsService'),
             messageCheckpoint: CoreServices.get('messageCheckpoint'),
-            // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
-            // 发墓碑），与 desktop runtime 同款装配。vfs 是登记函数行，取到的是「造的
-            // 函数」本体，每次调用现造（原箭头函数每次现造的语义不变）。
-            vfs: CoreServices.get('vfs'),
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，runtime.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
             vfsIo: () => CoreServices.get('vfsIoService'),
             workplace,
@@ -163,7 +159,6 @@ export const MobileRuntimeFactory = {
             // 核心行表新增公开行透传（字段名 = 行名，对象装配）：界面层经手机端登记表
             // Container.get 同名条目取（见 runtime.port 字段注释；三行都是常驻行）。
             chatParts: CoreServices.get('chatPartsService'),
-            vfsParts: CoreServices.get('vfsService'),
             workplaceOps: CoreServices.get('workplaceOpsService'),
         });
     },

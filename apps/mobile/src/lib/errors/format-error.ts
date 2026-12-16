@@ -6,7 +6,7 @@
  * mobile 无该分支（T-A4 镜像门对此条豁免）。本函数只产文案字符串，不产 code。
  */
 import {TdbcError} from '@novel-master/core/driver/tdbc';
-import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
+import {AppErrorOps, ErrorGuards, type AppError} from '@novel-master/core/common';
 import {Errors} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -16,9 +16,9 @@ function read(error: Error): unknown {
 }
 
 export const FormatError = {
-    /** VFS 错误码 → 展示 descriptor → 中文 string；descriptor 经手机端 vfsApi 服务行现取（该行转调 core vfsParts 行，壳形态不变）。 */
-    formatVfsForUser(error: unknown): string {
-        return coreT(Container.get('vfsApi').formatErrorForUser(error));
+    /** 文件树错误 → 给用户看的提示（core 的文案函数给出文案键与参数，这里翻成当前语言）。 */
+    formatVfsForUser(error: AppError): string {
+        return coreT(Errors.vfsMessageForUser(error));
     },
 
     /** Formats an error for on-screen display; unwraps known Core error types. */

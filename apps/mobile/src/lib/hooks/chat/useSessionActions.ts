@@ -9,10 +9,10 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {coreT} from '@/lib/utils/i18n/core';
-import type {SessionsService} from '@/lib/service/sessions';
+import type {SessionService} from '@/api/session/session.service';
 
 export type UseSessionActionsParams = {
-    service: SessionsService;
+    service: SessionService;
     projectId: string | undefined;
     sessions: Session[];
     currentSessionId: string | undefined;
@@ -108,7 +108,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             return;
         }
         setDeleteIds(null);
-        const removed = await service.remove(ids);
+        const removed = await service.delete(ids);
         if (!removed.ok) {
             if (removed.error.key === 'SESSION_BUSY') {
                 const busyId = typeof removed.error.details?.id === 'string' ? removed.error.details.id : undefined;
