@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SqlTemplateParser  } from "../../../src/internal/infra/sql-template/index.js";
 import type { TdbcConnection, Row } from "../../../src/api/driver/tdbc.js";
-import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/template-helper.js";
+import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 describe("template-helper", () => {
     const parser = new SqlTemplateParser();

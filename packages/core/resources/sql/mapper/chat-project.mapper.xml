@@ -7,7 +7,7 @@
     （src/infra/sql-template/generated/），repo 内只留引用。
   - <sql id="selectColumns"> 经 <include ref> 展开，生成物里每条语句都是完整字面量；
     base repository 的 findById / delete 同样只在此定义（子类传生成物语句键执行）。
-  - INSERT 的 ? 占位符写死，不用程序生成——列清单改动时必须同步占位符数量。
+  - INSERT 用 #{...} 命名参数，键由仓储的 insertParams 对象给出。
 -->
 <mapper namespace="chat_project">
 
@@ -56,10 +56,10 @@
     UPDATE chat_project SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
   </update>
 
-  <!-- 4 个 ? 与 selectColumns 顺序一一对应；base repository 走原始 execute，占位符按位置绑定。 -->
+  <!-- 4 个命名参数与 selectColumns 顺序一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_project (<include ref="selectColumns"/>)
-    VALUES (?, ?, ?, ?)
+    VALUES (#{id}, #{name}, #{createdAtMs}, #{updatedAtMs})
   </insert>
 
   <!-- 带 agent_config_json 的插入：命名参数，列顺序 = selectColumns 的 4 列 + agent_config_json。 -->

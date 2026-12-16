@@ -1,5 +1,5 @@
 /**
- * SQLite implementation of {@link VfsEntryPort} via SqlTemplateParser.
+ * SQLite implementation of {@link VfsEntryPort} (TdbcTemplate-backed).
  *
  * 统一路径形态：全库一棵树、path 全局唯一；点查 / parent 等值列目录 /
  * 含根自身等值分支的范围子树三类语句；parent_path 不作调用方参数，insert / revive /
@@ -11,11 +11,10 @@
  * @module domain/repo/vfs/sqlite-vfs-entry.repository
  */
 
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
+import { BaseRepository } from "../../common/base.repository.js";
 import { Coerce } from "@/api/common/coerce.js";
 import { Path } from "@/api/common/path.js";
 import { SqliteVfsContentStore, StoredContent } from "./sqlite-vfs-content-store.repository.js";
@@ -36,18 +35,18 @@ type VfsEntryMetaRow = { path: string; entry_kind: string; mtime_ms: number; hea
 /**
  * TDBC-backed vfs_entry repository（正文经 ContentStore）。
  */
-export class SqliteVfsEntryRepository implements VfsEntryPort {
-    private readonly parser = new SqlTemplateParser();
+export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntryPort {
     private readonly contentStore: VfsContentStore;
 
-    constructor(private readonly conn: TdbcConnection, contentStore?: VfsContentStore) {
-        this.contentStore = contentStore ?? new SqliteVfsContentStore(conn);
+    constructor(tdbcTemplate: TdbcTemplate, contentStore?: VfsContentStore) {
+        super(tdbcTemplate);
+        this.contentStore = contentStore ?? new SqliteVfsContentStore(tdbcTemplate);
     }
 
     async findEntryHeader(path: string): Promise<Result<(VfsEntryMeta & { readonly contentHash: string | null }) | null, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
-        const rows = await TdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number; head_version: number; rule_json: string | null; content_hash: string | null }>(this.conn, this.parser, VfsEntrySql.findByPath, { path: resolved.value });
+        const rows = await this.tdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number; head_version: number; rule_json: string | null; content_hash: string | null }>(VfsEntrySql.findByPath, { path: resolved.value });
         if (rows.length === 0) return Result.ok(null);
         const row = rows[0]!;
         return Result.ok({ path: String(row.path), kind: row.entry_kind === "directory" ? "directory" : "file", mtimeMs: Number(row.mtime_ms), version: Number(row.head_version), ruleJson: Coerce.nullableText(row.rule_json), contentHash: Coerce.nullableText(row.content_hash) });
@@ -58,7 +57,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        const rows = await TdbcTemplate.query(this.conn, this.parser, VfsEntrySql.findByPath, { path: normalized });
+        const rows = await this.tdbcTemplate.query(VfsEntrySql.findByPath, { path: normalized });
         if (rows.length === 0) {
             return Result.ok(null);
         }
@@ -81,11 +80,12 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         });
     }
 
+    /** nm-style: keep-public — 实现 VfsEntryPort.findContentHash 端口方法；内联会把点查 SQL 搬进调用层。 */
     async findContentHash(path: string): Promise<Result<string | null, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        const rows = await TdbcTemplate.query<{ content_hash: string | null; entry_kind: string; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.findContentHash, { path: normalized });
+        const rows = await this.tdbcTemplate.query<{ content_hash: string | null; entry_kind: string; mtime_ms: number }>(VfsEntrySql.findContentHash, { path: normalized });
         if (rows.length === 0) {
             return Result.ok(null);
         }
@@ -112,7 +112,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const chunkSize = 200;
         for (let offset = 0; offset < normalized.length; offset += chunkSize) {
             const chunk = normalized.slice(offset, offset + chunkSize);
-            const rows = await TdbcTemplate.query<{ path: string; content_hash: string | null; entry_kind: string }>(this.conn, this.parser, VfsEntrySql.findContentHashesByPaths, { paths: chunk });
+            const rows = await this.tdbcTemplate.query<{ path: string; content_hash: string | null; entry_kind: string }>(VfsEntrySql.findContentHashesByPaths, { paths: chunk });
             for (const row of rows) {
                 const path = String(row.path);
                 if (row.entry_kind === "directory") {
@@ -137,7 +137,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const normalized = resolved.value;
         // 只取长度不解正文：新表无 content 列，正文全部经 content_hash 走 ContentStore；
         // mtime 随点查行带回供占位块渲染真实时间（CR-1：避免 1970 假时间戳入提示词）
-        const rows = await TdbcTemplate.query<{ content_hash: string | null; entry_kind: string; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.findContentHash, { path: normalized });
+        const rows = await this.tdbcTemplate.query<{ content_hash: string | null; entry_kind: string; mtime_ms: number }>(VfsEntrySql.findContentHash, { path: normalized });
         if (rows.length === 0) {
             return Result.ok(null);
         }
@@ -151,7 +151,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         if (contentHash == null || contentHash.length === 0) {
             return Result.ok(null);
         }
-        const blobRows = await TdbcTemplate.query<{ byte_len: number }>(this.conn, this.parser, VfsContentStoreSql.findContentSizeByPathBlobBytes, { contentHash });
+        const blobRows = await this.tdbcTemplate.query<{ byte_len: number }>(VfsContentStoreSql.findContentSizeByPathBlobBytes, { contentHash });
         if (blobRows.length === 0) {
             return Result.ok(null);
         }
@@ -173,7 +173,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const normalized = resolved.value;
         const mtimeMs = Date.now();
         const version = 1;
-        await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.insertFileEntry, { path: normalized, contentHash, headVersion: version, mtimeMs });
+        await this.tdbcTemplate.execute(VfsEntrySql.insertFileEntry, { path: normalized, contentHash, headVersion: version, mtimeMs });
         return Result.ok({ version });
     }
 
@@ -183,7 +183,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const normalized = resolved.value;
         const mtimeMs = Date.now();
         const contentHash = await this.contentStore.put(content);
-        await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.insertFileEntry, { path: normalized, contentHash, headVersion: version, mtimeMs });
+        await this.tdbcTemplate.execute(VfsEntrySql.insertFileEntry, { path: normalized, contentHash, headVersion: version, mtimeMs });
         return Result.ok({ version });
     }
 
@@ -192,7 +192,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
         const mtimeMs = Date.now();
-        await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.insertDirectoryEntry, { path: normalized, mtimeMs });
+        await this.tdbcTemplate.execute(VfsEntrySql.insertDirectoryEntry, { path: normalized, mtimeMs });
         return Result.ok(undefined);
     }
 
@@ -203,7 +203,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const resolved = Path.normalize(input.path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.reviveEntryAtPath, {
+        await this.tdbcTemplate.execute(VfsEntrySql.reviveEntryAtPath, {
             path: normalized,
             contentHash: input.contentHash,
             headVersion: input.headVersion,
@@ -223,12 +223,12 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const normalized = resolved.value;
         const mtimeMs = Date.now();
 
-        const result = await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.updateHead, { path: normalized, contentHash, headVersion: nextVersion, mtimeMs });
+        const result = await this.tdbcTemplate.execute(VfsEntrySql.updateHead, { path: normalized, contentHash, headVersion: nextVersion, mtimeMs });
         if (result.changes === 0) {
             return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` }));
         }
 
-        const rows = await TdbcTemplate.query<{ head_version: number }>(this.conn, this.parser, VfsEntrySql.selectHeadVersionByPath, { path: normalized });
+        const rows = await this.tdbcTemplate.query<{ head_version: number }>(VfsEntrySql.selectHeadVersionByPath, { path: normalized });
         return Result.ok({ version: Number(rows[0]!.head_version) });
     }
 
@@ -237,10 +237,10 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        const existing = await TdbcTemplate.query<{ head_version: number }>(this.conn, this.parser, VfsEntrySql.selectHeadVersionByPath, { path: normalized });
+        const existing = await this.tdbcTemplate.query<{ head_version: number }>(VfsEntrySql.selectHeadVersionByPath, { path: normalized });
 
         if (existing.length > 0) {
-            await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.updateHead, {
+            await this.tdbcTemplate.execute(VfsEntrySql.updateHead, {
                 path: normalized,
                 contentHash: input.contentHash,
                 headVersion: input.version,
@@ -249,7 +249,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
             return Result.ok(undefined);
         }
 
-        await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.insertFileEntry, {
+        await this.tdbcTemplate.execute(VfsEntrySql.insertFileEntry, {
             path: normalized,
             contentHash: input.contentHash,
             headVersion: input.version,
@@ -263,12 +263,12 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        const existing = await TdbcTemplate.query<{ head_version: number }>(this.conn, this.parser, VfsEntrySql.selectHeadVersionByPath, { path: normalized });
+        const existing = await this.tdbcTemplate.query<{ head_version: number }>(VfsEntrySql.selectHeadVersionByPath, { path: normalized });
         if (existing.length > 0) {
-            await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.updateContentHashAndMtime, { path: normalized, contentHash: input.contentHash, mtimeMs: input.mtimeMs });
+            await this.tdbcTemplate.execute(VfsEntrySql.updateContentHashAndMtime, { path: normalized, contentHash: input.contentHash, mtimeMs: input.mtimeMs });
             return Result.ok(undefined);
         }
-        await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.insertFileEntry, { path: normalized, contentHash: input.contentHash, headVersion: 0, mtimeMs: input.mtimeMs });
+        await this.tdbcTemplate.execute(VfsEntrySql.insertFileEntry, { path: normalized, contentHash: input.contentHash, headVersion: 0, mtimeMs: input.mtimeMs });
         return Result.ok(undefined);
     }
 
@@ -279,19 +279,19 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const rangeEnd = subtreeRangeEnd(normalized);
 
         if (!options.recursive) {
-            const childRows = await TdbcTemplate.query(this.conn, this.parser, VfsEntrySql.deleteChildProbe, { rootPath: normalized, rangeEnd });
+            const childRows = await this.tdbcTemplate.query(VfsEntrySql.deleteChildProbe, { rootPath: normalized, rangeEnd });
             if (childRows.length > 0) {
                 return Result.err(new AppError("VFS_DIRECTORY_NOT_EMPTY", { path: normalized, detail: `Directory not empty: ${normalized}` }));
             }
 
-            const result = await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.deleteExact, { path: normalized });
+            const result = await this.tdbcTemplate.execute(VfsEntrySql.deleteExact, { path: normalized });
             if (result.changes === 0) {
                 return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` }));
             }
             return Result.ok(result.changes);
         }
 
-        const result = await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.deleteSubtree, { rootPath: normalized, rangeEnd });
+        const result = await this.tdbcTemplate.execute(VfsEntrySql.deleteSubtree, { rootPath: normalized, rangeEnd });
         if (result.changes === 0) {
             return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` }));
         }
@@ -320,23 +320,23 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
 
     /** nm-style: keep-public — 实现 VfsEntryPort.listAllPaths 端口方法；内联会把查询 SQL 搬进调用层。 */
     async listAllPaths(): Promise<string[]> {
-        const rows = await TdbcTemplate.query<{ path: string; entry_kind: string }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: "/", rangeEnd: subtreeRangeEnd("/") });
+        const rows = await this.tdbcTemplate.query<{ path: string; entry_kind: string }>(VfsEntrySql.listSubtree, { rootPath: "/", rangeEnd: subtreeRangeEnd("/") });
         return rows.filter((row) => row.entry_kind === "file").map((row) => String(row.path));
     }
 
     async listDirectoryPathsUnderPrefix(pathPrefix: string): Promise<string[]> {
         const base = Path.stripTrailingSlash(pathPrefix);
-        const rows = await TdbcTemplate.query<{ path: string }>(this.conn, this.parser, VfsEntrySql.listDirectoryPathsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        const rows = await this.tdbcTemplate.query<{ path: string }>(VfsEntrySql.listDirectoryPathsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return rows.map((row) => String(row.path));
     }
 
     async listEntryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<VfsEntryMeta>> {
         const base = Path.stripTrailingSlash(pathPrefix);
-        return this.toEntryMeta(await TdbcTemplate.query<VfsEntryMetaRow>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) }));
+        return this.toEntryMeta(await this.tdbcTemplate.query<VfsEntryMetaRow>(VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) }));
     }
 
     async listEntryMetaByParent(parentPath: string): Promise<ReadonlyArray<VfsEntryMeta>> {
-        return this.toEntryMeta(await TdbcTemplate.query<VfsEntryMetaRow>(this.conn, this.parser, VfsEntrySql.listByParent, { parentPath }));
+        return this.toEntryMeta(await this.tdbcTemplate.query<VfsEntryMetaRow>(VfsEntrySql.listByParent, { parentPath }));
     }
 
     private toEntryMeta(rows: ReadonlyArray<VfsEntryMetaRow>): VfsEntryMeta[] {
@@ -346,14 +346,14 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
     async updateRuleJson(path: string, ruleJson: string | null): Promise<Result<boolean, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
-        const changed = await TdbcTemplate.execute(this.conn, this.parser, VfsEntrySql.updateRuleJson, { path: resolved.value, ruleJson });
+        const changed = await this.tdbcTemplate.execute(VfsEntrySql.updateRuleJson, { path: resolved.value, ruleJson });
         return Result.ok(changed.changes > 0);
     }
 
     /** nm-style: keep-public — 实现 VfsEntryPort.listDirectoryMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
     async listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>> {
         const base = Path.stripTrailingSlash(pathPrefix);
-        const rows = await TdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        const rows = await this.tdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return rows.filter((row) => row.entry_kind === "directory").map((row) => ({
             path: String(row.path),
             mtimeMs: Number(row.mtime_ms),
@@ -363,7 +363,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
     /** nm-style: keep-public — 实现 VfsEntryPort.listFileMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
     async listFileMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>> {
         const base = Path.stripTrailingSlash(pathPrefix);
-        const rows = await TdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        const rows = await this.tdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return rows.filter((row) => row.entry_kind === "file").map((row) => ({
             path: String(row.path),
             mtimeMs: Number(row.mtime_ms),
@@ -372,7 +372,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
 
     /** nm-style: keep-public — 实现 VfsEntryPort.computeEntrySignature 端口方法；内联会把聚合签名 SQL 搬进调用层。 */
     async computeEntrySignature(): Promise<string> {
-        const rows = await TdbcTemplate.query<{ path: string; head_version: number; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: "/", rangeEnd: subtreeRangeEnd("/") });
+        const rows = await this.tdbcTemplate.query<{ path: string; head_version: number; mtime_ms: number }>(VfsEntrySql.listSubtree, { rootPath: "/", rangeEnd: subtreeRangeEnd("/") });
         // 全树有序聚合签名（原 SQL 的 count + group_concat 形态的应用层等价）：
         // listSubtree 按 path 排序使拼接顺序确定；不过滤 entry_kind（mkdir 空目录
         // 也必须改变签名）；count 天然隔离拼接歧义（不同行数的集合必不同串）。
@@ -382,7 +382,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
 
     async listFileHeadsUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ entryId: number; path: string; headVersion: number; mtimeMs: number }>> {
         const base = Path.stripTrailingSlash(pathPrefix);
-        const rows = await TdbcTemplate.query<{ entry_id: number; path: string; head_version: number; mtime_ms: number }>(this.conn, this.parser, VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        const rows = await this.tdbcTemplate.query<{ entry_id: number; path: string; head_version: number; mtime_ms: number }>(VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return rows.map((row) => ({
             entryId: Number(row.entry_id),
             path: String(row.path),
@@ -396,7 +396,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const resolved = Path.normalize(pathPrefix ?? "/");
         if (!resolved.ok) return Result.err(resolved.error);
         const base = resolved.value;
-        const rows = await TdbcTemplate.query<{ entry_id: number; path: string; content_hash: string | null }>(this.conn, this.parser, VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        const rows = await this.tdbcTemplate.query<{ entry_id: number; path: string; content_hash: string | null }>(VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return this.resolveScanRows(rows);
     }
 
@@ -405,7 +405,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const resolved = Path.normalize(pathPrefix ?? "/");
         if (!resolved.ok) return Result.err(resolved.error);
         const base = resolved.value;
-        const rows = await TdbcTemplate.query<{ entry_id: number; path: string; content_hash: string | null; head_version: number; mtime_ms: number; rule_json: string | null }>(this.conn, this.parser, VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        const rows = await this.tdbcTemplate.query<{ entry_id: number; path: string; content_hash: string | null; head_version: number; mtime_ms: number; rule_json: string | null }>(VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return Result.ok(rows.map((r) => ({
             entryId: r.entry_id,
             path: r.path,
@@ -431,7 +431,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         const chunkSize = 200;
         for (let offset = 0; offset < normalized.length; offset += chunkSize) {
             const chunk = normalized.slice(offset, offset + chunkSize);
-            const rows = await TdbcTemplate.query<{ path: string }>(this.conn, this.parser, VfsEntrySql.findExistingPaths, { paths: chunk });
+            const rows = await this.tdbcTemplate.query<{ path: string }>(VfsEntrySql.findExistingPaths, { paths: chunk });
             for (const row of rows) {
                 result.add(String(row.path));
             }
@@ -450,7 +450,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
             // contentHash、headVersion（调用方显式传入：导入快路径传全局号、树拷贝传占位 1）、mtimeMs、ruleJson。
             paramsList.push([resolved.value, resolved.value, resolved.value, resolved.value, resolved.value, e.contentHash, e.headVersion, e.mtimeMs, e.ruleJson ?? null]);
         }
-        await this.conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, paramsList);
+        await this.tdbcTemplate.batch(VfsEntrySql.batchInsertFileEntriesWithHash, {}, paramsList);
         return Result.ok(undefined);
     }
 
@@ -464,7 +464,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
             if (!resolved.ok) return Result.err(resolved.error);
             paramsList.push([resolved.value, resolved.value, resolved.value, resolved.value, resolved.value, now, ruleJsonByPath?.get(resolved.value) ?? null]);
         }
-        await this.conn.batch(VfsEntrySql.batchInsertDirectoryEntries, paramsList);
+        await this.tdbcTemplate.batch(VfsEntrySql.batchInsertDirectoryEntries, {}, paramsList);
         return Result.ok(undefined);
     }
 
@@ -518,8 +518,7 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
         if (!newResolved.ok) return Result.err(newResolved.error);
         const oldNorm = oldResolved.value;
         const newNorm = newResolved.value;
-        const parser = this.parser;
-        const result = await TdbcTemplate.execute(this.conn, parser, VfsEntrySql.renamePath, { oldPath: oldNorm, newPath: newNorm });
+        const result = await this.tdbcTemplate.execute(VfsEntrySql.renamePath, { oldPath: oldNorm, newPath: newNorm });
         if (result.changes === 0) {
             return Result.err(new AppError("VFS_NOT_FOUND", { path: oldNorm, detail: `Path not found: ${oldNorm}` }));
         }
@@ -530,14 +529,13 @@ export class SqliteVfsEntryRepository implements VfsEntryPort {
     async renamePrefixInScope(oldPrefix: string, newPrefix: string): Promise<void> {
         const oldBase = Path.stripTrailingSlash(oldPrefix);
         const newBase = Path.stripTrailingSlash(newPrefix);
-        const parser = this.parser;
         // 目录前缀重命名：把 `oldBase/...` 整体替换成 `newBase/...`，含 oldBase 自身
         // （范围下界即根自身等值分支）。必须用「剥定长前缀 + 拼新前缀」的定点写法
         // （substr），**不能用 REPLACE**：REPLACE 替换整串中出现的所有匹配，子树内部
         // 再出现一次同名目录时深层那一段会被二次替换（/a → /a_新 且子树含
         // a/sub/a/notes.md ⇒ 错成 a_新/sub/a_新/notes.md），文件被静默搬到磁盘上
         // 不存在的路径，用户再也点不到。parent_path 与 path 在同一条 UPDATE 内派生。
-        const result = await TdbcTemplate.execute(this.conn, parser, VfsEntrySql.renamePrefix, { oldPrefix: oldBase, newPrefix: newBase, rangeEnd: subtreeRangeEnd(oldBase) });
+        const result = await this.tdbcTemplate.execute(VfsEntrySql.renamePrefix, { oldPrefix: oldBase, newPrefix: newBase, rangeEnd: subtreeRangeEnd(oldBase) });
         if (result.changes === 0) {
             // 子项与目录根都不存在（幽灵路径）时维持 NOT_FOUND。允许空目录（无子项）：
             // 根自身被本条 UPDATE 改到新路径即算成功，不能再按旧路径 SELECT 复核——

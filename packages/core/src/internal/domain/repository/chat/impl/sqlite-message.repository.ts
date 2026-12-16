@@ -4,9 +4,8 @@
  * @module domain/repo/chat/sqlite-message.repository
  */
 
-import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import type { Row } from "@/api/driver/tdbc.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { Coerce } from "@/api/common/coerce.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
@@ -28,37 +27,38 @@ import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 
 /**
- * 把 ChatMessageData 摊平成与 {@link MESSAGE_INSERT_COLUMNS} 列顺序对齐的参数数组。
+ * 把 ChatMessageData 摊平成与 insertColumns 列顺序对齐的参数对象。
  *
+ * 对象键顺序即列顺序：insert 走命名参数，batchInsert 的 Object.values 依赖此顺序。
  * 消息正文只写明文一种形态：content_json 直存 blocks JSON，content_encoding /
  * content_blob 两列保留在 INSERT 列清单里但恒绑 NULL（读路径只认 content_json）。
  */
-function toMessageParams(message: ChatMessageData): unknown[] {
+function toMessageParams(message: ChatMessageData): Record<string, unknown> {
     const attachmentsJson = message.attachments == null || message.attachments.length === 0 ? null : JSON.stringify(message.attachments);
-    return [
-        message.id,
-        message.sessionId,
-        message.seq,
-        message.role,
-        JSON.stringify(message.content),
-        null,
-        null,
-        message.provider,
-        message.providerId ?? null,
-        message.raw == null ? null : JSON.stringify(message.raw),
-        message.createdAtMs,
+    return {
+        id: message.id,
+        sessionId: message.sessionId,
+        seq: message.seq,
+        role: message.role,
+        contentJson: JSON.stringify(message.content),
+        contentEncoding: null,
+        contentBlob: null,
+        provider: message.provider,
+        providerId: message.providerId ?? null,
+        rawJson: message.raw == null ? null : JSON.stringify(message.raw),
+        createdAtMs: message.createdAtMs,
         // Convert boolean to integer: true = 1, false = 0
-        message.hidden ? 1 : 0,
+        hidden: message.hidden ? 1 : 0,
         attachmentsJson,
-        message.usage?.promptTokens ?? null,
-        message.usage?.completionTokens ?? null,
-        message.usage?.totalTokens ?? null,
-        message.usage?.cacheReadTokens ?? null,
-        message.usage?.cacheCreationTokens ?? null,
-        message.modelName ?? null,
-        message.usage?.firstTokenMs ?? null,
-        message.usage?.durationMs ?? null,
-    ];
+        promptTokens: message.usage?.promptTokens ?? null,
+        completionTokens: message.usage?.completionTokens ?? null,
+        totalTokens: message.usage?.totalTokens ?? null,
+        cacheReadTokens: message.usage?.cacheReadTokens ?? null,
+        cacheCreationTokens: message.usage?.cacheCreationTokens ?? null,
+        modelName: message.modelName ?? null,
+        firstTokenMs: message.usage?.firstTokenMs ?? null,
+        durationMs: message.usage?.durationMs ?? null,
+    };
 }
 
 /** 存储行损坏：把底层解析失败收成可区分的 `CHAT_MESSAGE_CORRUPT`。 */
@@ -147,7 +147,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
     private static readonly BATCH_PARAM_BUILD_CHUNK = 200;
 
     /**
-   * @param conn - 数据库连接。
+   * @param tdbcTemplate - 绑定连接的 SQL 模板。
    * @param yieldFn - 列表行解析（rowToMessage 含 content_json JSON.parse）的
    *   片间让步函数（rollback-large-jank Step 2）：缺省不传 → 直通同步 map，
    *   与现状逐字节等价（desktop/cli/测试零影响）；传入 → 行解析按片（每片
@@ -155,8 +155,8 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
    *   JS 线程变成单个长任务。core 只声明函数类型，由装配方注入具体实现
    *   （mobile 传 createQuantumYield(16)），不反向依赖 RN 模块。
    */
-    constructor(conn: TdbcConnection, yieldFn?: () => Promise<void>) {
-        super(conn, {
+    constructor(tdbcTemplate: TdbcTemplate, yieldFn?: () => Promise<void>) {
+        super(tdbcTemplate, {
             findByIdSql: ChatMessageSql.findById,
             insertSql: ChatMessageSql.insert,
             deleteSql: ChatMessageSql.delete,
@@ -203,12 +203,12 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 大会话（数千条、hidden 占多数）的 UI 读口（token chip 的 prompt 组装
         // 只消费可见历史）因此不必把不可见行的正文字节取回来，也省掉逐行
         // parse content_json（读路径只有明文一种形态）。
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySession, { sessionId, includeHidden: options?.includeHidden });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySession, { sessionId, includeHidden: options?.includeHidden });
         return this.mapRows(rows, hooks);
     }
 
     async listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionFromSeq, { sessionId, fromSeq });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySessionFromSeq, { sessionId, fromSeq });
         return this.mapRows(rows, hooks);
     }
 
@@ -217,7 +217,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 与 listBySessionFromSeq 对称：这边收上界。SQL 里**只**加 seq 上界，
         // 不加 AND hidden = 0（fork 要保留 hidden 状态）。
         // 走 mapRows 保住 yieldFn 分片让步（mobile 上大结果集退化成单次长任务）。
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionUpToSeq, { sessionId, maxSeq });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySessionUpToSeq, { sessionId, maxSeq });
         return this.mapRows(rows, hooks);
     }
 
@@ -225,7 +225,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // role 在子查询里过滤：limit 只数该 role 的行，夹在中间的 tool_result
         // （role=user）不占配额。外层再包一层 ORDER BY seq ASC 保持升序返回。
         const clampedLimit = Math.max(1, Math.floor(limit));
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionTailOfRole, { sessionId, role, limit: clampedLimit });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySessionTailOfRole, { sessionId, role, limit: clampedLimit });
         return this.mapRows(rows, hooks);
     }
 
@@ -235,7 +235,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // （hidden 行也要在列，否则漏删 checkpoint = 孤儿行）。
         // 读口只要 id 单素材；写事务内被调用的性质不变（message.service.ts 的
         // truncateAfter 空锚分支），仍刻意不走 mapRows 的分片 yieldFn。
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listIdsBySession, { sessionId });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listIdsBySession, { sessionId });
         return rows.map((row) => String(row.id));
     }
 
@@ -243,13 +243,13 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 头投影：只取 id/seq/role/hidden/created_at_ms——不选 content 列即不取
         // 正文字节（读路径只有明文一种形态，不选列连 parse 都省；大会话上这曾是
         // 秒级全量 parse 的主源之一）。
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listMessageHeadersBySession, { sessionId });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listMessageHeadersBySession, { sessionId });
         return rows.map(rowToHeader);
     }
 
     /** nm-style: keep-public — message.port.ts 声明的端口读口；backfill 族 ops（createBackfillBaselineOps）单点经端口消费。 */
     async countBySession(sessionId: string): Promise<number> {
-        const rows = await TdbcTemplate.query<{ n: number }>(this.conn, this.parser, ChatMessageSql.countBySession, { sessionId });
+        const rows = await this.tdbcTemplate.query<{ n: number }>(ChatMessageSql.countBySession, { sessionId });
         // COUNT(*) 恒返回一行；SQLite 下 COUNT 结果是 INTEGER，Number() 安全。
         return Number(rows[0]!.n);
     }
@@ -260,24 +260,24 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 不取正文字节——会话导入 / 复制 /
         // 首次回填时 offset 可能是 0 或很旧，全量取正文一次调用就把全会话拉回来了。
         const clampedOffset = Math.max(0, Math.floor(offset));
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionOffset, { sessionId, offset: clampedOffset });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySessionOffset, { sessionId, offset: clampedOffset });
         return rows.map(rowToHeader);
     }
 
     async listBySessionTail(sessionId: string, limit: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
         const clampedLimit = Math.max(1, Math.floor(limit));
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionTail, { sessionId, limit: clampedLimit });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySessionTail, { sessionId, limit: clampedLimit });
         return this.mapRows(rows, hooks);
     }
 
     async listBySessionPage(sessionId: string, limit: number, beforeSeq?: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
         const clampedLimit = Math.max(1, Math.floor(limit));
-        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionPage, { sessionId, beforeSeq: beforeSeq ?? null, limit: clampedLimit });
+        const rows = await this.tdbcTemplate.query(ChatMessageSql.listBySessionPage, { sessionId, beforeSeq: beforeSeq ?? null, limit: clampedLimit });
         return this.mapRows(rows, hooks);
     }
 
     async nextSeq(sessionId: string): Promise<number> {
-        const rows = await TdbcTemplate.query<{ max_seq: number | null }>(this.conn, this.parser, ChatMessageSql.nextSeq, { sessionId });
+        const rows = await this.tdbcTemplate.query<{ max_seq: number | null }>(ChatMessageSql.nextSeq, { sessionId });
         const maxSeq = rows[0]?.max_seq;
         return maxSeq == null ? 1 : Number(maxSeq) + 1;
     }
@@ -289,7 +289,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // 一起置 NULL。存量压缩行改写后仍要清掉旧 blob，避免后续迁移 / 人工排查
         // 把同一行看成双形态。反例由 test/chat/message-plaintext-write.test.ts 的
         // T-MP1 锁死。
-        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.updateContent, { id, json: JSON.stringify(content) });
+        const result = await this.tdbcTemplate.execute(ChatMessageSql.updateContent, { id, json: JSON.stringify(content) });
         return result.changes > 0;
     }
 
@@ -304,14 +304,6 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         const entryHit = hooks?.checkpoint?.();
         if (entryHit != null) return entryHit;
         // 参数按片构造、按片下发：峰值内存 O(片大小)。
-        // this.conn 可能是根连接（测试直调）也可能是事务句柄（生产 fork/copy 在
-        // 外层事务内调 batchInsert：session.service 的 copy、message.service 的
-        // fork 都在 conn.transaction(...) 里用 tx 句柄建 repo）——嵌套
-        // transaction 抛 NESTED_TRANSACTION，必须运行时判定而非静态假设，故走
-        // runInTransactionOrConn（兜底边界见该函数注释：只针对 conn.transaction()
-        // 入口抛出的嵌套码，fn 内部若将来自行抛该码会被误判重跑）。
-        // 独占窗口不新增：生产路径的连接本就被外层事务独占整段；根连接路径
-        // （测试直调）等价地包一层小事务，原子性不变。
         // 让步语义照旧：mobile 注入 createQuantumYield 时真正让出事件循环，
         // desktop/CLI/测试缺省注入时退化为一次 microtask 让步（与构造器注入的
         // mapRows 共用同一个 yieldFn，装配端只注入一处）。
@@ -324,22 +316,20 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         const chunkSize = SqliteMessageRepository.BATCH_PARAM_BUILD_CHUNK;
         let interrupt: Interrupt | null = null;
         try {
-            await TdbcTransaction.runInTransactionOrConn(this.conn, async (c) => {
-                for (let start = 0; start < messages.length; start += chunkSize) {
-                    const end = Math.min(start + chunkSize, messages.length);
-                    const parameters = messages.slice(start, end).map(toMessageParams);
-                    await c.batch(ChatMessageSql.insert, parameters);
-                    // 分片边界（紧挨既有 yieldFn 之前）：先同步判停，命中即抛出触发回滚。
-                    const hit = hooks?.checkpoint?.();
-                    if (hit != null) {
-                        interrupt = hit;
-                        // nm-throw: keep — 与 better-sqlite3 的边界：其事务只在回调抛异常时整体回滚，不认 Result/Outcome 返回值；
-                        // 中断以 throw 触发回滚不留半写批，interrupt 台账在出口转回 Outcome。
-                        throw AbortError.create();
-                    }
-                    await this.yieldFn?.();
+            for (let start = 0; start < messages.length; start += chunkSize) {
+                const end = Math.min(start + chunkSize, messages.length);
+                const parameters = messages.slice(start, end).map((message) => Object.values(toMessageParams(message)));
+                await this.tdbcTemplate.batch(ChatMessageSql.batchInsert, {}, parameters);
+                // 分片边界（紧挨既有 yieldFn 之前）：先同步判停，命中即抛出触发回滚。
+                const hit = hooks?.checkpoint?.();
+                if (hit != null) {
+                    interrupt = hit;
+                    // nm-throw: keep — 与 better-sqlite3 的边界：其事务只在回调抛异常时整体回滚，不认 Result/Outcome 返回值；
+                    // 中断以 throw 触发回滚不留半写批，interrupt 台账在出口转回 Outcome。
+                    throw AbortError.create();
                 }
-            });
+                await this.yieldFn?.();
+            }
             return new Completed(undefined);
         } catch (error) {
             // 取消不是错误：AbortError 只是事务回滚的载体，转回 Outcome 中断分支。
@@ -351,22 +341,22 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
     }
 
     async deleteBySession(sessionId: string): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteBySession, { sessionId });
+        await this.tdbcTemplate.execute(ChatMessageSql.deleteBySession, { sessionId });
     }
 
     /** nm-style: keep-public — message.port.ts 声明的端口写口；truncate-tail-in-transaction 经端口消费。 */
     async deleteAfterSeq(sessionId: string, afterSeq: number): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteAfterSeq, { sessionId, afterSeq });
+        await this.tdbcTemplate.execute(ChatMessageSql.deleteAfterSeq, { sessionId, afterSeq });
     }
 
     /** nm-style: keep-public — MessagePort 端口读口；回滚 tail 截断的 checkpoint 清理消费。 */
     async listIdsAfterSeq(sessionId: string, afterSeq: number): Promise<string[]> {
-        const rows = await TdbcTemplate.query<{ id: string }>(this.conn, this.parser, ChatMessageSql.listIdsAfterSeq, { sessionId, afterSeq });
+        const rows = await this.tdbcTemplate.query<{ id: string }>(ChatMessageSql.listIdsAfterSeq, { sessionId, afterSeq });
         return rows.map((row) => String(row.id));
     }
 
     async updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<number> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.updateHiddenRange, { sessionId, fromSeq, toSeq, hidden: hidden ? 1 : 0, prevHidden: hidden ? 0 : 1 });
+        const result = await this.tdbcTemplate.execute(ChatMessageSql.updateHiddenRange, { sessionId, fromSeq, toSeq, hidden: hidden ? 1 : 0, prevHidden: hidden ? 0 : 1 });
         return result.changes;
     }
 }

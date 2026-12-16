@@ -4,16 +4,14 @@
  * @module domain/repo/provider/sqlite-saved-model.repository
  */
 
-import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import type { Row } from "@/api/driver/tdbc.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { assert } from "@/api/common/assert.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import { BaseRepository } from "../../common/base.repository.js";
 import type { SavedModelPort } from "../port/saved-model.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
@@ -35,13 +33,9 @@ function rowToSaved(row: Row): Result<SavedModel, AppError> {
 }
 
 /** TDBC-backed saved model repository. */
-export class SqliteSavedModelRepository implements SavedModelPort {
-    private readonly parser = new SqlTemplateParser();
-
-    constructor(private readonly conn: TdbcConnection) {}
-
+export class SqliteSavedModelRepository extends BaseRepository implements SavedModelPort {
     async listByProvider(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, LlmSavedModelSql.listByProvider, { providerId });
+        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.listByProvider, { providerId });
         const out: SavedModel[] = [];
         for (const row of rows) {
             const saved = rowToSaved(row);
@@ -52,13 +46,13 @@ export class SqliteSavedModelRepository implements SavedModelPort {
     }
 
     async findById(id: string): Promise<Result<SavedModel | null, AppError>> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, LlmSavedModelSql.findById, { id });
+        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.findById, { id });
         if (rows.length === 0) return Result.ok(null);
         return rowToSaved(rows[0]!);
     }
 
     async insert(model: SavedModel): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.insert, {
+        await this.tdbcTemplate.execute(LlmSavedModelSql.insert, {
             id: model.id,
             providerId: model.providerId,
             vendorModelId: model.vendorModelId,
@@ -73,7 +67,7 @@ export class SqliteSavedModelRepository implements SavedModelPort {
     // nm-style: keep-public — SavedModelPort 端口方法（saved-model.port 声明）：DefaultProviderModelService 的 editSaved / setEnabled / updateSettings 经端口读-改-写回写，仓储单测直锁整行回写语义。
     /** ⚠️ 整行回写：调用方必须先读过实体再改（读-改-写），否则 enabled 会被打回默认值。 */
     async updateById(model: SavedModel): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.updateById, {
+        await this.tdbcTemplate.execute(LlmSavedModelSql.updateById, {
             id: model.id,
             modelName: model.modelName,
             settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(model.settings)),
@@ -84,22 +78,22 @@ export class SqliteSavedModelRepository implements SavedModelPort {
 
     /** nm-style: keep-public — 实现 SavedModelPort 端口，由 service 经接口注入调用。 */
     async deleteById(id: string): Promise<boolean> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.deleteById, { id });
+        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteById, { id });
         return result.changes > 0;
     }
 
     async deleteByProvider(providerId: string): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.deleteByProvider, { providerId });
+        await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByProvider, { providerId });
     }
 
-    /** 整表读出全量行（数据库备份导出 dump 半边；自 provider-table-snapshot 逐字搬入）。 */
+    /** 整表读出全量行（数据库备份导出 dump 半边）。 */
     async dumpBackupRows(): Promise<Row[]> {
-        return TdbcTemplate.query(this.conn, this.parser, LlmSavedModelSql.dumpBackupRows, {});
+        return this.tdbcTemplate.query(LlmSavedModelSql.dumpBackupRows, {});
     }
 
     /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
     async scrubBackupRows(alias?: string): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.scrubBackupRows, { alias });
+        await this.tdbcTemplate.execute(LlmSavedModelSql.scrubBackupRows, { alias });
     }
 
     /** nm-style: keep-public — SavedModelPort 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
@@ -108,16 +102,13 @@ export class SqliteSavedModelRepository implements SavedModelPort {
         // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
         // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
         // 的列打一条日志不静默，落值走目标表 DEFAULT。
-        const tableColumns = new Set((await TdbcTemplate.query<{ name: string }>(this.conn, this.parser, LlmSavedModelSql.backupRestoreColumns, {})).map((r) => r.name));
+        const tableColumns = new Set((await this.tdbcTemplate.query<{ name: string }>(LlmSavedModelSql.backupRestoreColumns, {})).map((r) => r.name));
         const columns = Object.keys(rows[0]!).filter((column) => {
             if (tableColumns.has(column)) return true;
             log.warn("restore 丢弃目标表不认识的列", { table: "llm_saved_model", column });
             return false;
         });
-        const parsed = this.parser.parse(LlmSavedModelSql.backupRestoreRows, { columns });
-        // 模板文本是生成物常量，解析失败只有生成物与运行时引擎不匹配才可达：编程错误走 assert 通道。
-        assert(parsed.ok, "llm_saved_model.backupRestoreRows 模板解析失败（生成物损坏）");
         const parametersList = rows.map((row) => columns.map((column) => row[column] ?? null));
-        await this.conn.batch(parsed.value.sql, parametersList);
+        await this.tdbcTemplate.batch(LlmSavedModelSql.backupRestoreRows, { columns }, parametersList);
     }
 }

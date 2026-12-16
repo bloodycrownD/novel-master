@@ -13,8 +13,7 @@
  */
 
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
@@ -33,14 +32,15 @@ import type { MigrationStats } from "./migration-stats.js";
 export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
     // nm-style: keep-public — spec §6.1 步骤 8 的独立 IO 管线阶段（读表清洗 → YAML → 统一写入口落盘 → 表退役），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async materialize(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats): Promise<void> {
+    async materialize(tx: TdbcConnection, stats: MigrationStats): Promise<void> {
         // 统一写入口（vfs 行）只认取件口；迁移体握的是迁移事务的裸连接，
         // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造，contentStore
         // 走 SqliteVfsEntryRepository 的同连接缺省，与原显式传参同一取法）。
+        const tdbcTemplate = new TdbcTemplate(tx);
         const txRepos: TxRepositories = {
             get: (ctor, ...rest) => {
-                // 迁移体内的仓储都按「连接 + 无其余参数」构造；条件类型 rest 经 unknown 桥接（repository-manager.scopedTo 同款）。
-                return new ctor(tx, ...(rest as unknown as never[])) as never;
+                // 条件类型 rest 经 unknown 桥接（repository-manager.scopedTo 同款）。
+                return new ctor(tdbcTemplate, ...(rest as unknown as never[])) as never;
             },
         };
         // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
@@ -58,9 +58,11 @@ export const AgentMaterializer = {
         const write = async (path: string, content: string): Promise<void> => {
             const written = await vfs.write(path, content);
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；解包成 throw 是回滚契约，返 Result 只是把解包挪到事务回调顶层。
-            if (!written.ok) throw written.error;
+            if (!written.ok) {
+                throw written.error;
+            }
         };
-        const rows = await TdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listAgentRows, {});
+        const rows = await tdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
             const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);
             // 布局校验上移（裁决 I）：schema 只做结构 strip/parse，解析成功后在这里显式
@@ -90,10 +92,14 @@ export const AgentMaterializer = {
                     };
                 }
             }
-            if (cleaned !== decoded.value) stats.agentToolPolicyCleaned += 1;
+            if (cleaned !== decoded.value) {
+                stats.agentToolPolicyCleaned += 1;
+            }
             const yaml = AgentYamlCodec.encode(cleaned);
             // nm-throw: keep — 同 write：迁移体异常即事务回滚信号（spec §6.1），编码失败不可解释。
-            if (!yaml.ok) throw yaml.error;
+            if (!yaml.ok) {
+                throw yaml.error;
+            }
             await write(`/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
             stats.agentFilesWritten += 1;
         }
@@ -101,10 +107,12 @@ export const AgentMaterializer = {
         // 本次覆盖为出厂内容（真机库无该 id 行，防御口径）。
         const generalYaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
         // nm-throw: keep — 同 write：迁移体异常即事务回滚信号（spec §6.1），出厂定义编码失败不可解释。
-        if (!generalYaml.ok) throw generalYaml.error;
+        if (!generalYaml.ok) {
+            throw generalYaml.error;
+        }
         await write("/meta/agents/general.yaml", generalYaml.value);
         stats.agentFilesWritten += 1;
         stats.agentVersionsAdded = (await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion()) - versionBefore;
-        await TdbcTemplate.execute(tx, parser, DROP_AGENT_DEFINITION_TABLE_SQL, {});
+        await tdbcTemplate.execute(DROP_AGENT_DEFINITION_TABLE_SQL, {});
     },
 } as const;

@@ -9,13 +9,13 @@
  */
 
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import type { TdbcTemplate } from "../logic/tdbc-template.js";
 
-/** 能进本入口的仓储构造器：第一个参数是连接，由取件口给；其余构造参数调用方跟在类后面传。 */
-export type RepositoryConstructor = new (conn: TdbcConnection, ...rest: never[]) => unknown;
+/** 能进本入口的仓储构造器：第一个参数收绑定连接（或事务连接）的模板；其余构造参数调用方跟在类后面传。 */
+export type RepositoryConstructor = new (dependency: TdbcTemplate, ...rest: never[]) => unknown;
 
-/** 仓储构造里除连接外的其余参数。 */
-export type RepositoryRestArgs<C extends RepositoryConstructor> = ConstructorParameters<C> extends [TdbcConnection, ...infer Rest] ? Rest : never;
+/** 仓储构造里除第一个参数（模板）外的其余参数。 */
+export type RepositoryRestArgs<C extends RepositoryConstructor> = ConstructorParameters<C> extends [unknown, ...infer Rest] ? Rest : never;
 
 /** 按仓储类取件的取件口。只有 get，没有 execute。 */
 export interface TxRepositories {

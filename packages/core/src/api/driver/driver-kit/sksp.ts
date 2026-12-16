@@ -19,8 +19,7 @@
  */
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { TdbcTemplate } from "../../../internal/infra/tdbc/logic/template-helper.js";
-import { SqlTemplateParser } from "../../../internal/infra/sql-template/index.js";
+import { TdbcTemplate } from "../../../internal/infra/tdbc/logic/tdbc-template.js";
 import { SkspSql } from "@/internal/generated/sql/sksp/sksp.mapper.generated.js";
 import { SkspError, type SecretStore, type SkspCryptoStrategy } from "@/api/driver/sksp.js";
 import { SkspRefAssert } from "@/internal/domain/model/sksp/sksp-error.js";
@@ -30,13 +29,12 @@ import { SkspRefAssert } from "@/internal/domain/model/sksp/sksp-error.js";
  * 子类只要传一个 {@link SkspCryptoStrategy} 进来，就拿到了完整的 SecretStore。
  */
 export abstract class BaseSqliteSecretStore implements SecretStore {
-    private readonly parser = new SqlTemplateParser();
 
     constructor(protected readonly conn: TdbcConnection, protected readonly strategy: SkspCryptoStrategy) {}
 
     async get(ref: string): Promise<string | null> {
         SkspRefAssert.validRef(ref);
-        const rows = await TdbcTemplate.query(this.conn, this.parser, SkspSql.get, { ref });
+        const rows = await new TdbcTemplate(this.conn).query(SkspSql.get, { ref });
         if (rows.length === 0) {
             return null;
         }
@@ -50,7 +48,7 @@ export abstract class BaseSqliteSecretStore implements SecretStore {
 
     async has(ref: string): Promise<boolean> {
         SkspRefAssert.validRef(ref);
-        const rows = await TdbcTemplate.query(this.conn, this.parser, SkspSql.has, { ref });
+        const rows = await new TdbcTemplate(this.conn).query(SkspSql.has, { ref });
         return rows.length > 0;
     }
 
@@ -59,12 +57,12 @@ export abstract class BaseSqliteSecretStore implements SecretStore {
         // strategy 返回的 iv 允许为 null（Windows DPAPI），模板 `#{iv}` 原样绑定。
         const { ciphertext, iv } = await this.strategy.encrypt(ref, plain);
         const now = Date.now();
-        await TdbcTemplate.execute(this.conn, this.parser, SkspSql.set, { ref, ciphertext, iv, algo: this.strategy.algo, updatedAtMs: now });
+        await new TdbcTemplate(this.conn).execute(SkspSql.set, { ref, ciphertext, iv, algo: this.strategy.algo, updatedAtMs: now });
     }
 
     async delete(ref: string): Promise<boolean> {
         SkspRefAssert.validRef(ref);
-        const result = await TdbcTemplate.execute(this.conn, this.parser, SkspSql.delete, { ref });
+        const result = await new TdbcTemplate(this.conn).execute(SkspSql.delete, { ref });
         return result.changes > 0;
     }
 }

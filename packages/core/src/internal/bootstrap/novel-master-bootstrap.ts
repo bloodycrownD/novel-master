@@ -17,8 +17,7 @@
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
@@ -101,7 +100,7 @@ export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
 
 /**
  * 对齐期补建的幂等索引与版本号写语句（DDL 通道豁免 mapper 的既有形态：migration-ddl.ts /
- * schema-migrations-table 同款——`*_SQL` 常量 + TdbcTemplate.execute 下发，语句文本逐字不变）。
+ * schema-migrations-table 同款——`*_SQL` 常量经 TdbcTemplate 下发，语句文本逐字不变）。
  * idx_chat_session_parent 与 schema-column-alignments.ts 的 afterAdd 同文：分属启动与
  * 对齐两条通道，共享常量会造装配循环 import，各留一份。
  */
@@ -178,6 +177,7 @@ const BASELINE_TOO_OLD_MESSAGE: CoreMessageDescriptor = {
    */
 // nm-style: keep-bare — 拆对象成员后的源级导出，供 baseline 测试直调（启动加载对外只留 init）。
 export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<void, AppError>> {
+    const tdbcTemplate = new TdbcTemplate(tx);
         await SchemaMigrationsTable.ensure(tx);
         const applied = await SchemaMigrationsTable.listAppliedIds(tx);
 
@@ -187,56 +187,69 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
     // 若只依赖它来判老库形态，这类库会一路走到慢路径 DDL 的
     // `CREATE INDEX idx_vfs_entry_content_hash ON vfs_entry(content_hash)` 裸炸
     // `no such column`，把本应给出的升级提示顶掉。故单列此探测。
-    const parser = new SqlTemplateParser();
-    const contentHashProbeTables = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeTable, { tableName: "vfs_entry" });
+    const contentHashProbeTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "vfs_entry" });
     if (contentHashProbeTables.length > 0) {
-        const contentHashProbeCols = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeVfsEntryColumns, {});
-        if (!contentHashProbeCols.some((c) => c.name === "content_hash")) return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        const contentHashProbeCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeVfsEntryColumns, {});
+        if (!contentHashProbeCols.some((c) => c.name === "content_hash")) {
+            return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        }
     }
 
-    if (BASELINE_MIGRATION_IDS.some((id) => applied.has(id))) return Result.ok(undefined);
+    if (BASELINE_MIGRATION_IDS.some((id) => applied.has(id))) {
+        return Result.ok(undefined);
+    }
 
     // 任一 legacy 形态命中即视为未升级到最低支持版本。
     // `llm_saved_model` 无 `id` 列 → 常见老库尚未走 saved-model-identity-v1。
-    const savedModelTables = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeTable, { tableName: "llm_saved_model" });
+    const savedModelTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "llm_saved_model" });
     if (savedModelTables.length > 0) {
-        const savedModelCols = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeSavedModelColumns, {});
-        if (!new Set(savedModelCols.map((c) => c.name)).has("id")) return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        const savedModelCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeSavedModelColumns, {});
+        if (!new Set(savedModelCols.map((c) => c.name)).has("id")) {
+            return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        }
     }
 
     // 存在 `worktree_*` 规则表 → 未走 rename-worktree-tables-to-workplace-v1。
-    const worktreeRuleRows = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeWorktreeRuleTable, {});
-    if (worktreeRuleRows.length > 0) return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+    const worktreeRuleRows = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeWorktreeRuleTable, {});
+    if (worktreeRuleRows.length > 0) {
+        return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+    }
 
     // `vfs_entry` 存在但 `entry_id` 不是主键（旧形态 pk 是 `path`）→ 未走 vfs-entry-id-redesign-v1。判据与原迁移自身的探测一致。
-    const vfsEntryTables = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeTable, { tableName: "vfs_entry" });
+    const vfsEntryTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "vfs_entry" });
     if (vfsEntryTables.length > 0) {
-        const vfsEntryCols = await TdbcTemplate.query<{ name: string; pk: number }>(tx, parser, BootstrapProbeSql.probeVfsEntryPkColumns, {});
+        const vfsEntryCols = await tdbcTemplate.query<{ name: string; pk: number }>(BootstrapProbeSql.probeVfsEntryPkColumns, {});
         const entryId = vfsEntryCols.find((c) => c.name === "entry_id");
-        if (!(entryId != null && entryId.pk > 0)) return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        if (!(entryId != null && entryId.pk > 0)) {
+            return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        }
     }
 
     // `chat_session` 存在但缺 `agent_config_json` 列 → 未走 session-agent-config-v2（该迁移/DDL 在 v1.4.21 前后引入此列）。
-    const chatSessionTables = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeTable, { tableName: "chat_session" });
+    const chatSessionTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "chat_session" });
     if (chatSessionTables.length > 0) {
-        const chatSessionCols = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeChatSessionColumns, {});
-        if (!chatSessionCols.some((c) => c.name === "agent_config_json")) return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        const chatSessionCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeChatSessionColumns, {});
+        if (!chatSessionCols.some((c) => c.name === "agent_config_json")) {
+            return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        }
     }
 
     // `vfs_revision` 存在但未切 WITHOUT ROWID（table-constraints-v1b 的独有形态变化，canonical DDL 之外没有别处会改它）
     // → 未走 table-constraints-v1b（< v1.4.28）。判据与原迁移自身的探测一致；查询异常/空结果的保守方向是 false（新装路径不触发）。
-    const vfsRevisionRows = await TdbcTemplate.query<{ sql: string | null }>(tx, parser, BootstrapProbeSql.probeTableCreateSql, { tableName: "vfs_revision" });
+    const vfsRevisionRows = await tdbcTemplate.query<{ sql: string | null }>(BootstrapProbeSql.probeTableCreateSql, { tableName: "vfs_revision" });
     if (vfsRevisionRows.length > 0 && vfsRevisionRows[0]?.sql != null && !/WITHOUT\s+ROWID/i.test(String(vfsRevisionRows[0]?.sql ?? ""))) {
         return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
     }
 
     // `chat_project` 存在且 `agent_config_json` 有非 NULL 残留 → 未走 project-agent-config-cleanup-v1（该功能已下线，新库不会再写入非 NULL）。
-    const chatProjectTables = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeTable, { tableName: "chat_project" });
+    const chatProjectTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "chat_project" });
     if (chatProjectTables.length > 0) {
-        const chatProjectCols = await TdbcTemplate.query<{ name: string }>(tx, parser, BootstrapProbeSql.probeChatProjectColumns, {});
+        const chatProjectCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeChatProjectColumns, {});
         if (chatProjectCols.some((c) => c.name === "agent_config_json")) {
-            const chatProjectRows = await TdbcTemplate.query<{ cnt: number }>(tx, parser, BootstrapProbeSql.countChatProjectAgentConfigResidue, {});
-            if (Number(chatProjectRows[0]?.cnt ?? 0) > 0) return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+            const chatProjectRows = await tdbcTemplate.query<{ cnt: number }>(BootstrapProbeSql.countChatProjectAgentConfigResidue, {});
+            if (Number(chatProjectRows[0]?.cnt ?? 0) > 0) {
+                return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+            }
         }
     }
         return Result.ok(undefined);
@@ -264,13 +277,13 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
 export const NovelMasterBootstrap = {
     async init(conn: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
         decodedContentCache.clear();
-        const parser = new SqlTemplateParser();
         // 必须在事务外、快路径提前返回之前：事务内切 WAL 会报错；busy_timeout 是
         // 连接级属性不持久，每次打开都要设（WAL 是库文件的持久属性，开过一次即保持）。
         await conn.execute("PRAGMA busy_timeout = 5000");
         await conn.execute("PRAGMA journal_mode = WAL");
         await conn.transaction(async (tx) => {
-            const bootRows = await TdbcTemplate.query<{ user_version: number }>(tx, parser, BootstrapProbeSql.probeUserVersion, {});
+            const tdbcTemplate = new TdbcTemplate(tx);
+            const bootRows = await tdbcTemplate.query<{ user_version: number }>(BootstrapProbeSql.probeUserVersion, {});
             if (Number(bootRows[0]?.user_version ?? 0) >= SCHEMA_BOOT_VERSION) {
                 // 快路径：表结构已与当前 DDL/列对齐合同一致，跳过数十次 CREATE/PRAGMA。
                 TdbcTransaction.unwrapOrRollback(await assertMinimumBaseline(tx));
@@ -294,19 +307,19 @@ export const NovelMasterBootstrap = {
             // parent_session_id 索引不能放在 DDL 里——老库升级路径下 DDL 阶段该列还没被
             // ALIGN 加上，CREATE INDEX 会炸。这里在 ALIGN 之后幂等建一次，保证新老库都有。
             // DDL 通道豁免（schema.generated / schema-migrations 同款）：对齐期补建索引不进 mapper。
-            await TdbcTemplate.execute(tx, parser, CREATE_CHAT_SESSION_PARENT_INDEX_SQL, {});
+            await tdbcTemplate.execute(CREATE_CHAT_SESSION_PARENT_INDEX_SQL, {});
             // 统一路径三服务索引同口径：canonical DDL 不含它们——老库
             // 慢路径 DDL 阶段 parent_path 与 vfs_revision.path 两列尚不存在，建索引会炸整个
             // 事务。老库由 vfs-unified-path-v1 迁移体重建表后立即建出（收口点语句随之成为
             // no-op）；这里幂等补齐新装库与迁移库。idx_vfs_entry_content_hash 是 blob 触发器
             // DELETE/UPDATE 守卫子查询的部分索引（随旧表 DROP 消失故同批重建）。
-            await TdbcTemplate.execute(tx, parser, CREATE_VFS_ENTRY_PARENT_INDEX_SQL, {});
-            await TdbcTemplate.execute(tx, parser, CREATE_VFS_REVISION_PATH_INDEX_SQL, {});
-            await TdbcTemplate.execute(tx, parser, CREATE_VFS_ENTRY_CONTENT_HASH_INDEX_SQL, {});
+            await tdbcTemplate.execute(CREATE_VFS_ENTRY_PARENT_INDEX_SQL, {});
+            await tdbcTemplate.execute(CREATE_VFS_REVISION_PATH_INDEX_SQL, {});
+            await tdbcTemplate.execute(CREATE_VFS_ENTRY_CONTENT_HASH_INDEX_SQL, {});
             await seedRootEntry(tx);
             await BuiltinProviders.seed(tx);
             await BuiltinSmartSortRules.seed(tx);
-            await TdbcTemplate.execute(tx, parser, SET_SCHEMA_USER_VERSION_SQL, {});
+            await tdbcTemplate.execute(SET_SCHEMA_USER_VERSION_SQL, {});
         });
 
         // 内置技能 seed 挂事务之后的公共路径（快/慢两分支共用本出口；放事务内
@@ -315,7 +328,9 @@ export const NovelMasterBootstrap = {
         // 都要记：`Result.err` 是域内已知失败（技能读/写），throw 是 SQL 级未知异常。
         try {
             const seeded = await BuiltinSkills.seed(conn);
-            if (!seeded.ok) log.warn("内置技能种入失败（不阻断启动，下次启动重试）", { error: seeded.error });
+            if (!seeded.ok) {
+                log.warn("内置技能种入失败（不阻断启动，下次启动重试）", { error: seeded.error });
+            }
         } catch (error) {
             log.warn("内置技能种入失败（不阻断启动，下次启动重试）", { error });
         }
@@ -324,7 +339,9 @@ export const NovelMasterBootstrap = {
         // 失败仅记日志不阻断启动，下次启动幂等重试。
         try {
             const seeded = await BuiltinGeneralAgent.seed(conn);
-            if (!seeded.ok) log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error: seeded.error });
+            if (!seeded.ok) {
+                log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error: seeded.error });
+            }
         } catch (error) {
             log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error });
         }
@@ -350,10 +367,10 @@ export const NovelMasterBootstrap = {
      */
 // nm-style: keep-bare — 拆对象成员后的源级导出（init 事务内自调用，测试可直调）。
 export async function seedRootEntry(tx: TdbcConnection): Promise<void> {
-        const parser = new SqlTemplateParser();
+        const tdbcTemplate = new TdbcTemplate(tx);
         const now = Date.now();
-        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedRootDir, { mtimeMs: now });
-        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedMetaDir, { mtimeMs: now });
-        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedWorkplaceDir, { mtimeMs: now });
-        await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.seedProjectsDir, { mtimeMs: now });
+        await tdbcTemplate.execute(BootstrapProbeSql.seedRootDir, { mtimeMs: now });
+        await tdbcTemplate.execute(BootstrapProbeSql.seedMetaDir, { mtimeMs: now });
+        await tdbcTemplate.execute(BootstrapProbeSql.seedWorkplaceDir, { mtimeMs: now });
+        await tdbcTemplate.execute(BootstrapProbeSql.seedProjectsDir, { mtimeMs: now });
 }

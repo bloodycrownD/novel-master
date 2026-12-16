@@ -13,8 +13,7 @@
  */
 
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { CheckpointPayload, type CheckpointPayloadEntry } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
@@ -57,7 +56,6 @@ export interface AnchorBuildStat {
 /** 单表搬行（dir / file 两组列集不同，语句与统计分开；流程同构）的入参。 */
 interface RuleTableParams {
     readonly tx: TdbcConnection;
-    readonly parser: SqlTemplateParser;
     readonly stats: MigrationStats;
     readonly kind: "dir" | "file";
 }
@@ -68,29 +66,33 @@ type RulePathMapper = (scopeKey: string, logicalPath: string) => { path: string 
 export const LegacyTableRebuild = {
     /** 步骤 3：重建 vfs_revision（全局 PK + path 列 + idx_vfs_revision_path）。 */
     // nm-style: keep-public — spec §6.1 步骤 3 的独立 IO 管线阶段，index.ts 编排层单点调用是架构分层（十二步各自成文件），不是可内联的薄包装。
-    async rebuildRevisions(tx: TdbcConnection, parser: SqlTemplateParser): Promise<void> {
-        await TdbcTemplate.execute(tx, parser, CREATE_REVISION_NEW_TABLE_SQL, {});
+    async rebuildRevisions(tx: TdbcConnection): Promise<void> {
+        const tdbcTemplate = new TdbcTemplate(tx);
+        await tdbcTemplate.execute(CREATE_REVISION_NEW_TABLE_SQL, {});
         // source 统一填 'user'：存量无来源信息（spec 步骤 3）。搬行按 rev_map 保留集。
-        await TdbcTemplate.execute(tx, parser, VfsUnifiedPathMigrationSql.copyRevisionsFromMap, {});
+        await tdbcTemplate.execute(VfsUnifiedPathMigrationSql.copyRevisionsFromMap, {});
         // 旧 blob 触发器（挂在旧 vfs_revision 上）随 DROP 自动消失——搬行期间新表无触发器
         //（契约①），重建挪到步骤 4 两表改名都完成之后（契约②，S-2）。
-        await TdbcTemplate.execute(tx, parser, DROP_OLD_REVISION_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, RENAME_REVISION_NEW_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, CREATE_REVISION_PATH_INDEX_SQL, {});
+        await tdbcTemplate.execute(DROP_OLD_REVISION_TABLE_SQL, {});
+        await tdbcTemplate.execute(RENAME_REVISION_NEW_TABLE_SQL, {});
+        await tdbcTemplate.execute(CREATE_REVISION_PATH_INDEX_SQL, {});
     },
 
     /** 步骤 4：重建 vfs_entry（绝对路径 + parent_path 派生 + 目录补种 + head 换新号
      * + 三条服务索引 + 三个 blob 触发器重建）。 */
     // nm-style: keep-public — spec §6.1 步骤 4 的独立 IO 管线阶段（搬行 + 目录补种 + 触发器时序契约），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async rebuildEntries(tx: TdbcConnection, parser: SqlTemplateParser, revMap: RevisionMapResult, stats: MigrationStats): Promise<void> {
-        await TdbcTemplate.execute(tx, parser, CREATE_ENTRY_NEW_TABLE_SQL, {});
-        const oldRows = await TdbcTemplate.query<{ entryId: number; scopeKey: string; domainPath: string; entryKind: string; contentHash: string | null; headVersion: number; mtimeMs: number }>(tx, parser, VfsUnifiedPathMigrationSql.listLegacyEntries, {});
+    async rebuildEntries(tx: TdbcConnection, revMap: RevisionMapResult, stats: MigrationStats): Promise<void> {
+        const tdbcTemplate = new TdbcTemplate(tx);
+        await tdbcTemplate.execute(CREATE_ENTRY_NEW_TABLE_SQL, {});
+        const oldRows = await tdbcTemplate.query<{ entryId: number; scopeKey: string; domainPath: string; entryKind: string; contentHash: string | null; headVersion: number; mtimeMs: number }>(VfsUnifiedPathMigrationSql.listLegacyEntries, {});
         const insertRows: Array<readonly unknown[]> = [];
         const movedDirPaths = new Set<string>();
         for (const row of oldRows) {
             const mappedPath = LegacyPathMapping.map(String(row.scopeKey), String(row.domainPath));
             const isDirectory = String(row.entryKind) === "directory";
-            if (isDirectory) movedDirPaths.add(mappedPath);
+            if (isDirectory) {
+                movedDirPaths.add(mappedPath);
+            }
             let headVersion = 0;
             if (!isDirectory) {
                 // head 换算：正常映射 → 悬空补头（该 entry 现存最大新号）→ 无历史置 0
@@ -102,7 +104,9 @@ export const LegacyTableRebuild = {
                 } else {
                     let repaired = 0;
                     for (const entry of revMap.map.get(Number(row.entryId))?.values() ?? []) {
-                        if (entry.newVersion > repaired) repaired = entry.newVersion;
+                        if (entry.newVersion > repaired) {
+                            repaired = entry.newVersion;
+                        }
                     }
                     if (repaired > 0) {
                         headVersion = repaired;
@@ -121,7 +125,7 @@ export const LegacyTableRebuild = {
                 Number(row.mtimeMs),
             ]);
         }
-        await TdbcTemplate.insertMultiValues(tx, parser, VfsUnifiedPathMigrationSql.insertLegacyEntryRows, insertRows);
+        await tdbcTemplate.insertMultiValues(VfsUnifiedPathMigrationSql.insertLegacyEntryRows, insertRows);
 
         // 补种缺失目录行：根行 `/` + `/meta` `/workplace` `/projects` + `/meta/agents`
         //（步骤 8 的落盘目标；写链的 ensureParentDirs 幂等建同款行，这里预算进补种集
@@ -132,18 +136,20 @@ export const LegacyTableRebuild = {
             let cursor = LegacyPathMapping.parent(path);
             while (cursor !== "") {
                 dirPaths.add(cursor);
-                if (cursor === "/") break;
+                if (cursor === "/") {
+                    break;
+                }
                 cursor = LegacyPathMapping.parent(cursor);
             }
         }
-        for (const row of await TdbcTemplate.query<{ id: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listProjectIds, {})) {
+        for (const row of await tdbcTemplate.query<{ id: SqlValue }>(VfsUnifiedPathMigrationSql.listProjectIds, {})) {
             const pid = String(row.id);
             dirPaths.add(`/projects/${pid}`);
             dirPaths.add(`/projects/${pid}/meta`);
             dirPaths.add(`/projects/${pid}/workplace`);
             dirPaths.add(`/projects/${pid}/sessions`);
         }
-        for (const [sid, pid] of await LegacyReader.sessionProjects(tx, parser)) {
+        for (const [sid, pid] of await LegacyReader.sessionProjects(tx)) {
             const root = `/projects/${pid}/sessions/${sid}`;
             dirPaths.add(root);
             dirPaths.add(`${root}/meta`);
@@ -157,28 +163,29 @@ export const LegacyTableRebuild = {
         // 种子目录行与目录搬入行的 mtime 兜底（种子行无展示语义，列 NOT NULL 仅为满足 DDL）。
         const mtime = Date.now();
         const dirRows: Array<readonly unknown[]> = [...dirPaths].map((path) => [path, LegacyPathMapping.parent(path), mtime]);
-        await TdbcTemplate.insertMultiValues(tx, parser, VfsUnifiedPathMigrationSql.insertDirectoryRows, dirRows);
+        await tdbcTemplate.insertMultiValues(VfsUnifiedPathMigrationSql.insertDirectoryRows, dirRows);
 
-        await TdbcTemplate.execute(tx, parser, DROP_OLD_ENTRY_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, RENAME_ENTRY_NEW_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, CREATE_ENTRY_PARENT_INDEX_SQL, {});
-        await TdbcTemplate.execute(tx, parser, CREATE_ENTRY_CONTENT_HASH_INDEX_SQL, {});
+        await tdbcTemplate.execute(DROP_OLD_ENTRY_TABLE_SQL, {});
+        await tdbcTemplate.execute(RENAME_ENTRY_NEW_TABLE_SQL, {});
+        await tdbcTemplate.execute(CREATE_ENTRY_PARENT_INDEX_SQL, {});
+        await tdbcTemplate.execute(CREATE_ENTRY_CONTENT_HASH_INDEX_SQL, {});
         // 三个 blob 触发器按新表名重建（契约②：两表改名都完成之后、步骤 7/8 写入之前；
         // 语句与 canonical DDL 逐字同源——此节点上触发器必然不存在（随旧表消失），
         // IF NOT EXISTS 保留是与 canonical 同源可对照）。
-        await TdbcTemplate.execute(tx, parser, CREATE_BLOB_INSERT_TRIGGER_SQL, {});
-        await TdbcTemplate.execute(tx, parser, CREATE_BLOB_DELETE_TRIGGER_SQL, {});
-        await TdbcTemplate.execute(tx, parser, CREATE_BLOB_UPDATE_TRIGGER_SQL, {});
+        await tdbcTemplate.execute(CREATE_BLOB_INSERT_TRIGGER_SQL, {});
+        await tdbcTemplate.execute(CREATE_BLOB_DELETE_TRIGGER_SQL, {});
+        await tdbcTemplate.execute(CREATE_BLOB_UPDATE_TRIGGER_SQL, {});
     },
 
     /** 步骤 5：重建检查点（锚点表补 record_hash + 指针行聚合落 payload + 删指针表）。 */
     // nm-style: keep-public — spec §6.1 步骤 5 的独立 IO 管线阶段（锚点聚合 + payload 落库），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async rebuildCheckpoints(tx: TdbcConnection, parser: SqlTemplateParser, revMap: RevisionMapResult, stats: MigrationStats): Promise<AnchorBuildStat[]> {
-        const sessionProjects = await LegacyReader.sessionProjects(tx, parser);
+    async rebuildCheckpoints(tx: TdbcConnection, revMap: RevisionMapResult, stats: MigrationStats): Promise<AnchorBuildStat[]> {
+        const tdbcTemplate = new TdbcTemplate(tx);
+        const sessionProjects = await LegacyReader.sessionProjects(tx);
         // 逐锚点聚合指针行 → (相对路径, 新版本)。entry 在 → rev_map.path 去锚点会话
         // workplace 根前缀；entry 已删（孤儿保留版）→ 指针自身快照换算（去前导 /，
         // /tmp 已随统一映射成 workplace/tmp）。
-        const pointers = await TdbcTemplate.query<{ sessionId: string; messageId: string; entryId: number; version: number; snapshot: string | null }>(tx, parser, VfsUnifiedPathMigrationSql.listLegacyPointers, {});
+        const pointers = await tdbcTemplate.query<{ sessionId: string; messageId: string; entryId: number; version: number; snapshot: string | null }>(VfsUnifiedPathMigrationSql.listLegacyPointers, {});
         stats.oldPointerRows = pointers.length;
         const byAnchor = new Map<string, { entries: CheckpointPayloadEntry[]; removed: number }>();
         for (const row of pointers) {
@@ -201,8 +208,11 @@ export const LegacyTableRebuild = {
             const mapped = revMap.map.get(entryId)?.get(oldVersion);
             if (mapped == null) {
                 // 孤儿已被步骤 2 丢弃：会话行已删补不出 pid（S-10）或快照 NULL。
-                if (pid == null) stats.pointerDroppedSessionGone += 1;
-                else stats.pointerDroppedOrphan += 1;
+                if (pid == null) {
+                    stats.pointerDroppedSessionGone += 1;
+                } else {
+                    stats.pointerDroppedOrphan += 1;
+                }
                 bucket.removed += 1;
                 continue;
             }
@@ -213,16 +223,24 @@ export const LegacyTableRebuild = {
             // 统一映射落在快照语义内）。
             let relPath: string | null = null;
             if (revMap.orphanKeys.has(key)) {
-                if (row.snapshot != null) relPath = String(row.snapshot).replace(/^\//, "");
+                if (row.snapshot != null) {
+                    relPath = String(row.snapshot).replace(/^\//, "");
+                }
             } else if (pid != null) {
                 const root = LegacyPathMapping.map(`session:${pid}:${sessionId}`, "");
-                if (mapped.path.startsWith(`${root}/`)) relPath = mapped.path.slice(root.length + 1);
+                if (mapped.path.startsWith(`${root}/`)) {
+                    relPath = mapped.path.slice(root.length + 1);
+                }
                 if (relPath == null) {
                     const sessionSegment = `/sessions/${sessionId}/workplace/`;
                     const at = mapped.path.indexOf(sessionSegment);
-                    if (at >= 0) relPath = mapped.path.slice(at + sessionSegment.length);
+                    if (at >= 0) {
+                        relPath = mapped.path.slice(at + sessionSegment.length);
+                    }
                 }
-                if (relPath == null && row.snapshot != null) relPath = String(row.snapshot).replace(/^\//, "");
+                if (relPath == null && row.snapshot != null) {
+                    relPath = String(row.snapshot).replace(/^\//, "");
+                }
             }
             if (relPath == null) {
                 stats.pointerDroppedSessionGone += 1;
@@ -234,8 +252,8 @@ export const LegacyTableRebuild = {
 
         // 锚点表自身先重建（旧表无 record_hash 列）；checkpoint_record 由 canonical DDL
         // 对老库/新装库都已建出，此处直接 INSERT OR IGNORE。
-        await TdbcTemplate.execute(tx, parser, CREATE_CHECKPOINT_NEW_TABLE_SQL, {});
-        const anchors = await TdbcTemplate.query<{ sessionId: string; messageId: string; createdAtMs: number }>(tx, parser, VfsUnifiedPathMigrationSql.listLegacyAnchors, {});
+        await tdbcTemplate.execute(CREATE_CHECKPOINT_NEW_TABLE_SQL, {});
+        const anchors = await tdbcTemplate.query<{ sessionId: string; messageId: string; createdAtMs: number }>(VfsUnifiedPathMigrationSql.listLegacyAnchors, {});
         stats.oldAnchorRows = anchors.length;
         const anchorStats: AnchorBuildStat[] = [];
         const insertRows: Array<readonly unknown[]> = [];
@@ -244,23 +262,23 @@ export const LegacyTableRebuild = {
             const bucket = byAnchor.get(`${sessionId}\u0000${String(anchor.messageId)}`) ?? { entries: [], removed: 0 };
             const record = CheckpointPayload.encode(bucket.entries);
             // 同一棵树只存一份记录：payload 全同的锚点共享 record 行。
-            await TdbcTemplate.execute(tx, parser, VfsUnifiedPathMigrationSql.insertCheckpointRecord, { recordHash: record.recordHash, payload: record.payload });
+            await tdbcTemplate.execute(VfsUnifiedPathMigrationSql.insertCheckpointRecord, { recordHash: record.recordHash, payload: record.payload });
             insertRows.push([sessionId, String(anchor.messageId), Number(anchor.createdAtMs), record.recordHash]);
             anchorStats.push({ sessionId, messageId: String(anchor.messageId), oldCount: bucket.entries.length + bucket.removed, removed: bucket.removed });
         }
-        await TdbcTemplate.insertMultiValues(tx, parser, VfsUnifiedPathMigrationSql.insertAnchorRows, insertRows);
-        await TdbcTemplate.execute(tx, parser, DROP_OLD_CHECKPOINT_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, RENAME_CHECKPOINT_NEW_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, DROP_POINTER_TABLE_SQL, {});
+        await tdbcTemplate.insertMultiValues(VfsUnifiedPathMigrationSql.insertAnchorRows, insertRows);
+        await tdbcTemplate.execute(DROP_OLD_CHECKPOINT_TABLE_SQL, {});
+        await tdbcTemplate.execute(RENAME_CHECKPOINT_NEW_TABLE_SQL, {});
+        await tdbcTemplate.execute(DROP_POINTER_TABLE_SQL, {});
         return anchorStats;
     },
 
     /** 步骤 6：重建规则表（(scope_key, logical_path) → dir_path / path；join 不中丢弃计数）。 */
     // nm-style: keep-public — spec §6.1 步骤 6 的独立 IO 管线阶段（两规则表搬行 + 旧口径会话键补 pid），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async rebuildRules(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats): Promise<void> {
+    async rebuildRules(tx: TdbcConnection, stats: MigrationStats): Promise<void> {
         const projectIds = new Set<string>();
-        for (const row of await TdbcTemplate.query<{ id: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listProjectIds, {})) projectIds.add(String(row.id));
-        const sessionProjects = await LegacyReader.sessionProjects(tx, parser);
+        for (const row of await new TdbcTemplate(tx).query<{ id: SqlValue }>(VfsUnifiedPathMigrationSql.listProjectIds, {})) projectIds.add(String(row.id));
+        const sessionProjects = await LegacyReader.sessionProjects(tx);
 
         // 规则行的 logical_path 与 VFS 域内树行同形态（global/project/session 域是域内
         // 相对路径如 /正文，两 meta 域自带 /meta 段）——映射与步骤 2 同口径。project-meta
@@ -269,47 +287,60 @@ export const LegacyTableRebuild = {
         // 规则表的会话键缺 pid（workplace-scope 旧口径 session:{sid}）：JOIN chat_session 补。
         const mapRulePath: RulePathMapper = (scopeKey: string, logicalPath: string) => {
             const suffix = logicalPath === "/" ? "" : logicalPath;
-            if (scopeKey === "global") return { path: `/workplace${suffix}`, droppedBy: null };
-            if (scopeKey === "global:meta") return { path: logicalPath, droppedBy: null };
+            if (scopeKey === "global") {
+                return { path: `/workplace${suffix}`, droppedBy: null };
+            }
+            if (scopeKey === "global:meta") {
+                return { path: logicalPath, droppedBy: null };
+            }
             const projectMeta = scopeKey.match(/^project:([^:]+):meta$/);
             if (projectMeta) {
-                if (!projectIds.has(projectMeta[1]!)) return { path: null, droppedBy: "project" };
+                if (!projectIds.has(projectMeta[1]!)) {
+                    return { path: null, droppedBy: "project" };
+                }
                 return { path: `/projects/${projectMeta[1]!}${logicalPath}`, droppedBy: null };
             }
             const project = scopeKey.match(/^project:([^:]+)$/);
             if (project) {
-                if (!projectIds.has(project[1]!)) return { path: null, droppedBy: "project" };
+                if (!projectIds.has(project[1]!)) {
+                    return { path: null, droppedBy: "project" };
+                }
                 return { path: `/projects/${project[1]!}/workplace${suffix}`, droppedBy: null };
             }
             const session = scopeKey.match(/^session:([^:]+)$/);
             if (session) {
                 const pid = sessionProjects.get(session[1]!);
-                if (pid == null) return { path: null, droppedBy: "session" };
+                if (pid == null) {
+                    return { path: null, droppedBy: "session" };
+                }
                 return { path: `/projects/${pid}/sessions/${session[1]!}/workplace${suffix}`, droppedBy: null };
             }
             const sessionPrefixed = scopeKey.match(/^session:([^:]+):([^:]+)$/);
-            if (sessionPrefixed) return { path: `/projects/${sessionPrefixed[1]!}/sessions/${sessionPrefixed[2]!}/workplace${suffix}`, droppedBy: null };
+            if (sessionPrefixed) {
+                return { path: `/projects/${sessionPrefixed[1]!}/sessions/${sessionPrefixed[2]!}/workplace${suffix}`, droppedBy: null };
+            }
             // nm-throw: keep — 迁移 fail-fast 契约：未知规则 scope_key 形态不可解释，抛错回滚停在旧状态（spec §6.1 步骤 6）。
             throw new Error(`[vfs-unified-path-v1] 不可识别的规则 scope_key: ${scopeKey}（path=${logicalPath}）`);
         };
 
-        await LegacyTableRebuild.ruleTable({ tx, parser, stats, kind: "dir" }, mapRulePath);
-        await LegacyTableRebuild.ruleTable({ tx, parser, stats, kind: "file" }, mapRulePath);
+        await LegacyTableRebuild.ruleTable({ tx,  stats, kind: "dir" }, mapRulePath);
+        await LegacyTableRebuild.ruleTable({ tx,  stats, kind: "file" }, mapRulePath);
     },
 
     /** 单表搬行（dir / file 两组列集不同，语句与统计分开；流程同构）。 */
-    async ruleTable({ tx, parser, stats, kind }: RuleTableParams, mapRulePath: RulePathMapper): Promise<void> {
+    async ruleTable({ tx,  stats, kind }: RuleTableParams, mapRulePath: RulePathMapper): Promise<void> {
+        const tdbcTemplate = new TdbcTemplate(tx);
         const isDir = kind === "dir";
         if (isDir) {
-            stats.oldDirRuleRows = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countDirRuleRows);
-            await TdbcTemplate.execute(tx, parser, CREATE_DIR_RULE_NEW_TABLE_SQL, {});
+            stats.oldDirRuleRows = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countDirRuleRows);
+            await tdbcTemplate.execute(CREATE_DIR_RULE_NEW_TABLE_SQL, {});
         } else {
-            stats.oldFileRuleRows = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countFileRuleRows);
-            await TdbcTemplate.execute(tx, parser, CREATE_FILE_RULE_NEW_TABLE_SQL, {});
+            stats.oldFileRuleRows = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countFileRuleRows);
+            await tdbcTemplate.execute(CREATE_FILE_RULE_NEW_TABLE_SQL, {});
         }
         const insertRows: Array<readonly unknown[]> = [];
         if (isDir) {
-            const rows = await TdbcTemplate.query<{ scopeKey: string; logicalPath: string; ruleEnabled: SqlValue; sortField: SqlValue; sortOrder: SqlValue; headCount: SqlValue; tailCount: SqlValue; fillPolicy: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listDirRuleRows, {});
+            const rows = await tdbcTemplate.query<{ scopeKey: string; logicalPath: string; ruleEnabled: SqlValue; sortField: SqlValue; sortOrder: SqlValue; headCount: SqlValue; tailCount: SqlValue; fillPolicy: SqlValue }>(VfsUnifiedPathMigrationSql.listDirRuleRows, {});
             for (const row of rows) {
                 const mapped = mapRulePath(String(row.scopeKey), String(row.logicalPath));
                 if (mapped.path == null) {
@@ -319,7 +350,7 @@ export const LegacyTableRebuild = {
                 insertRows.push([mapped.path, Number(row.ruleEnabled), String(row.sortField), String(row.sortOrder), Number(row.headCount), Number(row.tailCount), String(row.fillPolicy)]);
             }
         } else {
-            const rows = await TdbcTemplate.query<{ scopeKey: string; logicalPath: string; inclusionMode: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listFileRuleRows, {});
+            const rows = await tdbcTemplate.query<{ scopeKey: string; logicalPath: string; inclusionMode: SqlValue }>(VfsUnifiedPathMigrationSql.listFileRuleRows, {});
             for (const row of rows) {
                 const mapped = mapRulePath(String(row.scopeKey), String(row.logicalPath));
                 if (mapped.path == null) {
@@ -329,14 +360,17 @@ export const LegacyTableRebuild = {
                 insertRows.push([mapped.path, String(row.inclusionMode)]);
             }
         }
-        await TdbcTemplate.insertMultiValues(tx, parser, isDir ? VfsUnifiedPathMigrationSql.insertDirRuleRows : VfsUnifiedPathMigrationSql.insertFileRuleRows, insertRows);
-        await TdbcTemplate.execute(tx, parser, isDir ? DROP_OLD_DIR_RULE_TABLE_SQL : DROP_OLD_FILE_RULE_TABLE_SQL, {});
-        await TdbcTemplate.execute(tx, parser, isDir ? RENAME_DIR_RULE_NEW_TABLE_SQL : RENAME_FILE_RULE_NEW_TABLE_SQL, {});
+        await tdbcTemplate.insertMultiValues(isDir ? VfsUnifiedPathMigrationSql.insertDirRuleRows : VfsUnifiedPathMigrationSql.insertFileRuleRows, insertRows);
+        await tdbcTemplate.execute(isDir ? DROP_OLD_DIR_RULE_TABLE_SQL : DROP_OLD_FILE_RULE_TABLE_SQL, {});
+        await tdbcTemplate.execute(isDir ? RENAME_DIR_RULE_NEW_TABLE_SQL : RENAME_FILE_RULE_NEW_TABLE_SQL, {});
     },
 
     /** join 不中的规则行丢弃计数（project / session 两类，差额可解释）。 */
     countDrop(stats: MigrationStats, droppedBy: "project" | "session" | null): void {
-        if (droppedBy === "project") stats.ruleDroppedProjectGone += 1;
-        else stats.ruleDroppedSessionGone += 1;
+        if (droppedBy === "project") {
+            stats.ruleDroppedProjectGone += 1;
+        } else {
+            stats.ruleDroppedSessionGone += 1;
+        }
     },
 } as const;

@@ -12,6 +12,7 @@
  */
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
@@ -28,7 +29,7 @@ export const GENERAL_AGENT_FILE_PATH = "/meta/agents/general.yaml";
 export const BuiltinGeneralAgent = {
     /** nm-style: keep-public — 唯一生产调用点在 novel-master-bootstrap.ts 启动段，测试直接引用种子行为。 */
     async seed(conn: TdbcConnection): Promise<Result<void, AppError>> {
-        const entryRepo = new SqliteVfsEntryRepository(conn);
+        const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(conn));
         const found = await entryRepo.findByPath(GENERAL_AGENT_FILE_PATH);
         // entry 行存在即不种（含解析失败的坏文件——内容不设防，重种只兜「文件没了」
         // 这一种断裂，坏文件走 registry 的 invalid 降级）。
@@ -38,9 +39,13 @@ export const BuiltinGeneralAgent = {
         // 补种走统一写入口（行 vfsManager 直取实例）。
         const vfs = CoreContainer.get("vfsManager");
         const yaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
-        if (!yaml.ok) return Result.err(yaml.error);
+        if (!yaml.ok) {
+            return Result.err(yaml.error);
+        }
         const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value);
-        if (!written.ok) return Result.err(written.error);
+        if (!written.ok) {
+            return Result.err(written.error);
+        }
         log.info("缺失的 general.yaml 已按出厂定义补种");
         return Result.ok(undefined);
     },

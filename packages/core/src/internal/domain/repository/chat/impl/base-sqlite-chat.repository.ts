@@ -9,9 +9,9 @@
  * @module domain/repo/chat/base-sqlite-chat-repository
  */
 
-import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import type { Row } from "@/api/driver/tdbc.js";
+import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
+import { BaseRepository } from "../../common/base.repository.js";
 
 /** 子类差异部分：三条 mapper 生成物语句键与两组行/参数映射。 */
 type SqliteChatRepositoryOptions<TEntity> = {
@@ -19,19 +19,19 @@ type SqliteChatRepositoryOptions<TEntity> = {
     insertSql: string;
     deleteSql: string;
     entityFromRow: (row: Row) => TEntity;
-    insertParams: (entity: TEntity) => readonly unknown[];
+    insertParams: (entity: TEntity) => Record<string, unknown>;
 };
 
 /** `chat_*` 表共用的按 id 读 / 写 / 删。 */
-export abstract class BaseSqliteChatRepository<TEntity> {
-    protected readonly parser = new SqlTemplateParser();
+export abstract class BaseSqliteChatRepository<TEntity> extends BaseRepository {
     private readonly findByIdSql: string;
     private readonly insertSql: string;
     private readonly deleteSql: string;
     private readonly entityFromRow: (row: Row) => TEntity;
-    private readonly insertParams: (entity: TEntity) => readonly unknown[];
+    private readonly insertParams: (entity: TEntity) => Record<string, unknown>;
 
-    constructor(protected readonly conn: TdbcConnection, options: SqliteChatRepositoryOptions<TEntity>) {
+    constructor(tdbcTemplate: TdbcTemplate, options: SqliteChatRepositoryOptions<TEntity>) {
+        super(tdbcTemplate);
         this.findByIdSql = options.findByIdSql;
         this.insertSql = options.insertSql;
         this.deleteSql = options.deleteSql;
@@ -40,16 +40,16 @@ export abstract class BaseSqliteChatRepository<TEntity> {
     }
 
     async findById(id: string): Promise<TEntity | null> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, this.findByIdSql, { id });
+        const rows = await this.tdbcTemplate.query(this.findByIdSql, { id });
         return rows.length === 0 ? null : this.entityFromRow(rows[0]!);
     }
 
     async insert(entity: TEntity): Promise<void> {
-        await this.conn.execute(this.insertSql, this.insertParams(entity));
+        await this.tdbcTemplate.execute(this.insertSql, this.insertParams(entity));
     }
 
     async delete(id: string): Promise<boolean> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, this.deleteSql, { id });
+        const result = await this.tdbcTemplate.execute(this.deleteSql, { id });
         return result.changes > 0;
     }
 }

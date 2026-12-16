@@ -8,19 +8,24 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import { TdbcTemplate } from "./tdbc-template.js";
 import type { RepositoryConstructor, RepositoryManagerPort, RepositoryRestArgs, TxRepositories } from "../ports/repository-manager.port.js";
 
-/** 绑一条连接的按类取件口：零参构造的仓储每条取件口各一份实例（回调内缓存，只活到回调结束），带其余构造参数的每次现取。事务范围容器、当代连接的取件口、调用方指定连接的取件口都经它造。 */
+/** 绑定一条连接（或事务连接）的模板上的按类取件口：仓储构造器的第一个参数一律是这个模板；带其余构造参数的每次现取一份。 */
 export const Repositories = {
-    on(owner: TdbcConnection): TxRepositories {
+    on(owner: TdbcTemplate): TxRepositories {
         const made = new Map<RepositoryConstructor, unknown>();
         return {
             get: (ctor, ...rest) => {
+                const dependency = owner;
+                const target = ctor as unknown as new (dependency: never, ...rest: never[]) => unknown;
                 // rest 是按该构造器自己的剩余参数表提取的（RepositoryRestArgs<C>），条件类型展开直不过构造签名的 never[]，按 TS 提示经 unknown 桥接（编译期断言，运行时同一调用）。
-                if (rest.length > 0) return new ctor(owner, ...(rest as unknown as never[])) as never;
+                if (rest.length > 0) {
+                    return new target(dependency as never, ...(rest as unknown as never[])) as never;
+                }
                 let repo = made.get(ctor);
                 if (repo === undefined) {
-                    repo = new ctor(owner);
+                    repo = new target(dependency as never);
                     made.set(ctor, repo);
                 }
                 return repo as never;
@@ -42,7 +47,7 @@ export class RepositoryManager implements RepositoryManagerPort {
     get<C extends RepositoryConstructor>(ctor: C, ...rest: RepositoryRestArgs<C>): InstanceType<C> {
         const conn = this.conn;
         if (this.outside?.conn !== conn) {
-            this.outside = { conn, repos: Repositories.on(conn) };
+            this.outside = { conn, repos: Repositories.on(new TdbcTemplate(conn)) };
         }
         return this.outside.repos.get(ctor, ...rest);
     }

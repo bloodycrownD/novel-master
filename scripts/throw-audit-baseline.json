@@ -1462,7 +1462,7 @@
       "disposition": "KEEP",
       "reason": "本项目约定：同上，建连边界以 reject 上抛 INVALID_URL，调用方按 await/try-catch 消费。"
     },
-    "packages/core/src/internal/infra/tdbc/logic/template-helper.ts#throw parsed.error;": {
+    "packages/core/src/internal/infra/tdbc/logic/tdbc-template.ts#throw parsed.error;": {
       "form": "T1",
       "line": 70,
       "disposition": "KEEP",

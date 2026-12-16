@@ -24,7 +24,7 @@ import {  describe, it  } from "node:test";
 import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
-import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { SqlTemplateParser } from "../../src/internal/infra/sql-template/index.js";
 import { VfsEntrySql } from "../../src/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import {

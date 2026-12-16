@@ -105,7 +105,7 @@ import { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollb
 import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
 import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
-import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
+import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
 import { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 import { CompositeSecretStore, EnvSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
@@ -159,6 +159,7 @@ import { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/op
 import { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import { tdbcTemplateRow } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
@@ -183,6 +184,7 @@ export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["a
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
 export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
+    "tdbcTemplate",
     "projectManager",
     "projectRepository",
     "sessionRepository",
@@ -200,19 +202,29 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "workplaceRepository",
     "sessionManager",
     "messageManager",
+    "forkCopySeeder",
     "messageForkOps",
     "messageTranscriptEffectsManager",
     "sessionCopyOps",
+    "messageDeletionChain",
     "messageCheckpointManager",
+    "checkpointCapture",
     "rollbackFlow",
+    "directoryChain",
+    "restorePathOps",
+    "sessionFiles",
+    "truncateTail",
     "userVfsTurnManager",
     "skillsManager",
     "smartSortRuleManager",
     "templatePullManager",
+    "sessionWorkspaceInit",
+    "sessionWorkspacePush",
     "characterCardImportManager",
     "vfsBatchIoManager",
     "vfsZipIoManager",
     "purgeDeletedSoft",
+    "sessionDataPurge",
     "skillRegisterGc",
     "versionCleanup",
 ];
@@ -598,6 +610,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 有状态对象成为内部行。非常驻行：providerModels 行一代一份 → 原实例内 memo 一代一份，
     // 行缓存同代语义一致。
     providerModelsAbortRegistry: () => new AbortRegistry(),
+
+    // 内部行：连接绑定的 SQL 模板对象——总容器取 conn 条目造；事务范围容器按 openScoped 的 fromConnection 标记造绑事务连接的实例；仓储行的模板分支从这里取。
+    tdbcTemplate: tdbcTemplateRow,
 
     // 内部行（方案红线「管理器不碰连接」，事务入口迁移六片）：事务入口 RepositoryManager
     //（项目删除方案 §1 定稿写法，构造改对象装配拍板②的零参取值属性形态）——管理器开事务

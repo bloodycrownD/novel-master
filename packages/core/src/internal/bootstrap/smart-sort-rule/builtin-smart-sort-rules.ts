@@ -14,8 +14,7 @@
  * @module bootstrap/smart-sort-rule/builtin-smart-sort-rules
  */
 
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { SmartSortRuleSql } from "@/internal/generated/sql/smart-sort-rule/smart_sort_rule.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
@@ -31,10 +30,9 @@ export const BuiltinSmartSortRules = {
    * 域内没有可判失败，故不套 `Result`。
    */
     async seed(conn: TdbcConnection): Promise<void> {
-        const parser = new SqlTemplateParser();
         const now = Date.now();
         for (const row of BUILTIN_SMART_SORT_RULE_ROWS) {
-            await TdbcTemplate.execute(conn, parser, SmartSortRuleSql.insertBuiltinRule, { ruleId: row.ruleId, name: row.name, pattern: row.pattern, flags: row.flags, captureKind: row.captureKind, description: row.description, sortOrder: row.sortOrder, createdAtMs: now, updatedAtMs: now });
+            await new TdbcTemplate(conn).execute(SmartSortRuleSql.insertBuiltinRule, { ruleId: row.ruleId, name: row.name, pattern: row.pattern, flags: row.flags, captureKind: row.captureKind, description: row.description, sortOrder: row.sortOrder, createdAtMs: now, updatedAtMs: now });
         }
     },
 } as const;

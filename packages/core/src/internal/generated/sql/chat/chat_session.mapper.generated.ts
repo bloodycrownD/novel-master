@@ -74,7 +74,7 @@ export const ChatSessionSql = {
     touchUpdatedAt: `UPDATE chat_session SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
 `,
     insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{copyStatus}, #{copySourceSessionId}, #{copySourceSeq}, #{agentConfigJson})
 `,
     findById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
     FROM chat_session
@@ -118,7 +118,7 @@ export const ChatSessionSqlParams = {
     getSessionAgentConfig: ["id"],
     setSessionAgentConfig: ["agentConfigJson", "updatedAtMs", "id"],
     touchUpdatedAt: ["updatedAtMs", "id"],
-    insert: [],
+    insert: ["id", "projectId", "title", "parentSessionId", "createdAtMs", "updatedAtMs", "deletedAtMs", "copyStatus", "copySourceSessionId", "copySourceSeq", "agentConfigJson"],
     findById: ["id"],
     delete: ["id"],
     listAgentConfigs: [],

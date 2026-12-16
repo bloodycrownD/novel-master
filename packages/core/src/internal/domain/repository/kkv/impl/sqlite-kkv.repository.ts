@@ -1,31 +1,25 @@
 /**
- * SQLite KKV repository using SqlTemplateParser.
+ * TDBC 模板驱动的 `kkv_entry` 仓储。
  *
  * @module domain/repo/kkv/sqlite-kkv.repository
  */
 
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { BaseRepository } from "../../common/base.repository.js";
 import type { KkvEntry } from "../../../model/kkv/kkv-entry.js";
 import type { KkvPort } from "../port/kkv.port.js";
 
 /**
  * TDBC-backed `kkv_entry` repository.
  */
-export class SqliteKkvRepository implements KkvPort {
-    private readonly parser = new SqlTemplateParser();
-
-    constructor(private readonly conn: TdbcConnection) {}
-
+export class SqliteKkvRepository extends BaseRepository implements KkvPort {
     async listKeys(module: string): Promise<string[]> {
-        const rows = await TdbcTemplate.query<{ key: string }>(this.conn, this.parser, KkvSql.listKeysByModule, { module });
+        const rows = await this.tdbcTemplate.query<{ key: string }>(KkvSql.listKeysByModule, { module });
         return rows.map((row) => String(row.key));
     }
 
     async get(module: string, key: string): Promise<KkvEntry | null> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, KkvSql.getByKey, { module, key });
+        const rows = await this.tdbcTemplate.query(KkvSql.getByKey, { module, key });
         if (rows.length === 0) {
             return null;
         }
@@ -34,11 +28,11 @@ export class SqliteKkvRepository implements KkvPort {
     }
 
     async set(module: string, key: string, value: string): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, KkvSql.upsert, { module, key, value });
+        await this.tdbcTemplate.execute(KkvSql.upsert, { module, key, value });
     }
 
     async delete(module: string, key: string): Promise<boolean> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, KkvSql.deleteByKey, { module, key });
+        const result = await this.tdbcTemplate.execute(KkvSql.deleteByKey, { module, key });
         return result.changes > 0;
     }
 }

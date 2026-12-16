@@ -77,11 +77,20 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
         return this.getEntry(name) as TSet[K];
     }
 
-    /** 造一个事务内实例（事务范围容器按行名取范围行时用，RepositoryManager.execute 的回调里）：不缓存、不进条目；行不在范围名单里返回 undefined。仓储行（repositoryRow 造的）用事务连接 new 一个；别的行按行表现造，取件口经 bindContainer 换成调用方给的事务范围容器，实例没有 bindContainer 是装配错误（AssertionError）。 */
+    /** 造一个事务内实例（事务范围容器按行名取范围行时用，RepositoryManager.execute 的回调里）：不缓存、不进条目；行不在范围名单里返回 undefined。连接绑定行（fromConnection 标记）用事务连接造实例；仓储行（repositoryRow 造的）按构造分支用 conn 或 tdbcTemplate 行造；别的行按行表现造，取件口经 bindContainer 换成调用方给的事务范围容器，实例没有 bindContainer 是装配错误（AssertionError）。 */
     openScoped<K extends keyof TSet>(name: K, container: { get(name: PropertyKey): unknown }, conn: unknown): TSet[K] | undefined {
         if (!this.scopeKeys.has(name)) return undefined;
-        const repository = (this.rows[name] as { readonly repository?: new (conn: never) => unknown } | undefined)?.repository;
-        if (repository != null) return new repository(conn as never) as TSet[K];
+        const row = this.rows[name] as { readonly repository?: new (dependency: never) => unknown; readonly fromConnection?: (conn: unknown) => unknown } | undefined;
+        // nm-style: keep-branch — 连接绑定行、仓储行各自早退，未命中继续走一般范围行的 bindContainer 路径。
+        if (row?.fromConnection != null) {
+            return row.fromConnection(conn) as TSet[K];
+        }
+        // nm-style: keep-branch — 仓储行分派完毕即返回，未命中继续走一般范围行的 bindContainer 路径。
+        if (row?.repository != null) {
+            const dependency = container.get("tdbcTemplate");
+            const target = row.repository as unknown as new (dependency: never) => unknown;
+            return new target(dependency as never) as TSet[K];
+        }
         const made: unknown = this.callRow(name, this.accessor);
         if ((typeof made === "object" || typeof made === "function") && made !== null && "bindContainer" in made) {
             (made as { bindContainer(container: { get(name: PropertyKey): unknown }): void }).bindContainer(container);

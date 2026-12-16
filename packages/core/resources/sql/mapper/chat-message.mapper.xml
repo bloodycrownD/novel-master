@@ -18,7 +18,7 @@
 
   <sql id="headerColumns">id, session_id, seq, role, hidden, created_at_ms</sql>
 
-  <!-- 写侧 21 列：比读投影多 content_encoding / content_blob 两个存量兼容列（恒绑 NULL）。列顺序与 toMessageParams 一一对应，改一处必须同步另一处。 -->
+  <!-- 写侧 21 列：比读投影多 content_encoding / content_blob 两个存量兼容列（恒绑 NULL）。列顺序与 toMessageParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
   <sql id="insertColumns">id, session_id, seq, role, content_json, content_encoding, content_blob, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
 
   <select id="listBySession">
@@ -100,8 +100,14 @@
     SELECT id FROM chat_message WHERE session_id = #{sessionId} AND seq &gt; #{afterSeq}
   </select>
 
-  <!-- 21 个 ? 与 insert_columns 顺序一一对应（写侧恒绑 NULL 的两列含内）。 -->
+  <!-- 21 个命名参数与 insertColumns 顺序一一对应（写侧恒绑 NULL 的两列含内）。 -->
   <insert id="insert">
+    INSERT INTO chat_message (<include ref="insertColumns"/>)
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{contentEncoding}, #{contentBlob}, #{provider}, #{providerId}, #{rawJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs})
+  </insert>
+
+  <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：21 个 ? 与 insertColumns 顺序一一对应。 -->
+  <insert id="batchInsert">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>

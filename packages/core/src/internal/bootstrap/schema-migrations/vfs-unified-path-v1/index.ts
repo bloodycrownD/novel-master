@@ -25,8 +25,7 @@
  */
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration } from "../schema-migration.types.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -48,9 +47,9 @@ export const VfsUnifiedPathV1: SchemaMigration = {
     id: "vfs-unified-path-v1",
     // nm-style: keep-public — SchemaMigration 注册表契约方法：迁移框架按注册表统一调度 up，单点生产调用是注册表结构使然，不是可内联的薄包装。
     async up(tx: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
-        const parser = new SqlTemplateParser();
+        const tdbcTemplate = new TdbcTemplate(tx);
         // 前置自检：无 scope_key 列 = 新装库 / 已迁移（重跑），no-op 直接返回（可重入）。
-        const scopeKeyCols = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countScopeKeyColumns);
+        const scopeKeyCols = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countScopeKeyColumns);
         if (scopeKeyCols === 0) {
             log.error("自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op");
             return;
@@ -58,55 +57,55 @@ export const VfsUnifiedPathV1: SchemaMigration = {
         // 步骤通知：只供测试注入（hooks 由 bootstrap 调用方传入），生产为 no-op。
         const notifyStep = hooks?.onStep;
         const stats = MigrationStats.empty();
-        const contentStore = new SqliteVfsContentStore(tx);
+        const contentStore = new SqliteVfsContentStore(tdbcTemplate);
         log.error("开始执行统一路径迁移（旧五域形态已探明）");
 
         // 步骤 1 + 2：前置断言（content 死列全空）→ 基线计数 → rev_map 构建。
         notifyStep?.("1");
-        const { revMap } = await LegacyReader.read(tx, parser, stats);
+        const { revMap } = await LegacyReader.read(tx,  stats);
 
         // 步骤 3：重建 vfs_revision（全局 PK + path 列 + idx_vfs_revision_path）。
         notifyStep?.("3");
-        await LegacyTableRebuild.rebuildRevisions(tx, parser);
+        await LegacyTableRebuild.rebuildRevisions(tx);
 
         // 步骤 4：重建 vfs_entry（绝对路径 + 目录补种 + head 换号 + 三索引 + 三触发器）。
         notifyStep?.("4");
-        await LegacyTableRebuild.rebuildEntries(tx, parser, revMap, stats);
+        await LegacyTableRebuild.rebuildEntries(tx,  revMap, stats);
 
         // 步骤 5：重建检查点（锚点表 + payload + 删指针表）。
         notifyStep?.("5");
-        const anchorStats = await LegacyTableRebuild.rebuildCheckpoints(tx, parser, revMap, stats);
+        const anchorStats = await LegacyTableRebuild.rebuildCheckpoints(tx,  revMap, stats);
 
         // 步骤 6：重建规则表。
         notifyStep?.("6");
-        await LegacyTableRebuild.rebuildRules(tx, parser, stats);
+        await LegacyTableRebuild.rebuildRules(tx,  stats);
 
         // 步骤 7：技能名迁移（随机 name + displayName + 前缀改名 + 负清单改写）。
         notifyStep?.("7");
-        await SkillRenamer.migrate(tx, parser, stats);
+        await SkillRenamer.migrate(tx,  stats);
 
         // 步骤 8：智能体定义文件化（tools 清洗 → YAML → 统一写入口 → DROP 表）。
         notifyStep?.("8");
-        await AgentMaterializer.materialize(tx, parser, stats);
+        await AgentMaterializer.materialize(tx,  stats);
 
         // 步骤 9：打包抽回（T-MIG3 的注入点——hook 在本步开头抛错验证事务回滚）。
         notifyStep?.("9");
-        await ContentReconciler.unpackPacks(tx, parser, contentStore, stats);
+        await ContentReconciler.unpackPacks(tx,  contentStore, stats);
 
         // 步骤 10：blob 计数重算与无引用 blob 清理。
         notifyStep?.("10");
-        await ContentReconciler.reconcileBlobs(tx, parser, stats);
+        await ContentReconciler.reconcileBlobs(tx,  stats);
 
         // 步骤 11：清缓存与杂项（file_cache 键含旧相对路径，重建成本为一次重读自愈；
         // skill_disabled_rule 不重建，冗余索引必须显式 DROP）。
         notifyStep?.("11");
-        await TdbcTemplate.execute(tx, parser, VfsUnifiedPathMigrationSql.clearFileCacheRows, {});
-        await TdbcTemplate.execute(tx, parser, DROP_SKILL_DISABLED_SCOPE_INDEX_SQL, {});
+        await tdbcTemplate.execute(VfsUnifiedPathMigrationSql.clearFileCacheRows, {});
+        await tdbcTemplate.execute(DROP_SKILL_DISABLED_SCOPE_INDEX_SQL, {});
 
         // 步骤 12：事务内一致性校验（差额可解释制），收尾删 rev_map 临时表。
         notifyStep?.("12");
-        await ConsistencyVerifier.verify(tx, parser, stats, anchorStats);
-        await TdbcTemplate.execute(tx, parser, DROP_REV_MAP_TABLE_SQL, {});
+        await ConsistencyVerifier.verify(tx,  stats, anchorStats);
+        await tdbcTemplate.execute(DROP_REV_MAP_TABLE_SQL, {});
         log.error(MigrationStats.summarize(stats));
     },
 };

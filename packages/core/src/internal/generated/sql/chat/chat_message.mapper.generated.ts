@@ -62,6 +62,9 @@ export const ChatMessageSql = {
     listIdsAfterSeq: `SELECT id FROM chat_message WHERE session_id = #{sessionId} AND seq > #{afterSeq}
 `,
     insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, content_encoding, content_blob, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms)
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{contentEncoding}, #{contentBlob}, #{provider}, #{providerId}, #{rawJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs})
+`,
+    batchInsert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, content_encoding, content_blob, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
     findById: `SELECT id, session_id, seq, role, content_json, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms
@@ -110,7 +113,8 @@ export const ChatMessageSqlParams = {
     listBySessionPage: ["sessionId", "beforeSeq", "limit"],
     nextSeq: ["sessionId"],
     listIdsAfterSeq: ["sessionId", "afterSeq"],
-    insert: [],
+    insert: ["id", "sessionId", "seq", "role", "contentJson", "contentEncoding", "contentBlob", "provider", "providerId", "rawJson", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs"],
+    batchInsert: [],
     findById: ["id"],
     delete: ["id"],
     updateContent: ["json", "id"],

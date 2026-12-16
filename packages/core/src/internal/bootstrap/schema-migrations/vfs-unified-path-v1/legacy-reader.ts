@@ -11,8 +11,7 @@
 
 import { assert } from "@/api/common/assert.js";
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import { CREATE_REV_MAP_TABLE_SQL } from "./migration-ddl.js";
@@ -33,30 +32,34 @@ export interface LegacyBaseline {
 export const LegacyReader = {
     /** 步骤 1 + 步骤 2：前置断言 → 基线计数 → rev_map 构建。 */
     // nm-style: keep-public — spec §6.1 步骤 1+2 的独立 IO 管线阶段，index.ts 编排层单点调用是架构分层（十二步各自成文件），不是可内联的薄包装。
-    async read(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats): Promise<LegacyBaseline> {
+    async read(tx: TdbcConnection, stats: MigrationStats): Promise<LegacyBaseline> {
         // 步骤 1：content 死列必须全空（explore-store 实测前提；非 0 说明存在未知写入
         // 路径，fail-fast 停在旧状态——这是迁移体唯一的无条件 fail-fast 数据面）。
-        const contentResidue = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countEntryContentResidue);
+        const contentResidue = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countEntryContentResidue);
         assert(contentResidue === 0, `[步骤1] vfs_entry.content 死列存在 ${contentResidue} 行非 NULL 残留（未知写入路径，fail-fast）`);
-        for (const row of await TdbcTemplate.query<{ kind: string; n: number }>(tx, parser, VfsUnifiedPathMigrationSql.countEntryRowsByKind, {})) {
-            if (row.kind === "file") stats.oldFileRows = Number(row.n);
-            if (row.kind === "directory") stats.oldDirectoryRows = Number(row.n);
+        for (const row of await new TdbcTemplate(tx).query<{ kind: string; n: number }>(VfsUnifiedPathMigrationSql.countEntryRowsByKind, {})) {
+            if (row.kind === "file") {
+                stats.oldFileRows = Number(row.n);
+            }
+            if (row.kind === "directory") {
+                stats.oldDirectoryRows = Number(row.n);
+            }
         }
-        stats.oldRevisionRows = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countRevisionRows);
+        stats.oldRevisionRows = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countRevisionRows);
 
         // 步骤 2：rev_map（版本重编号 + 路径统一映射 + 孤儿清洗）。
-        const revMap = await LegacyReader.buildRevisionMap(tx, parser, stats);
+        const revMap = await LegacyReader.buildRevisionMap(tx,  stats);
         return { stats, revMap };
     },
 
     /** chat_session 的 id → project_id 全量（补 pid 与拼会话根用，多处以同值复用）。 */
-    async sessionProjects(tx: TdbcConnection, parser: SqlTemplateParser): Promise<Map<string, string>> {
-        const rows = await TdbcTemplate.query<{ id: SqlValue; projectId: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listSessionProjects, {});
+    async sessionProjects(tx: TdbcConnection): Promise<Map<string, string>> {
+        const rows = await new TdbcTemplate(tx).query<{ id: SqlValue; projectId: SqlValue }>(VfsUnifiedPathMigrationSql.listSessionProjects, {});
         return new Map(rows.map((row) => [String(row.id), String(row.projectId)]));
     },
 
-    async countBy(tx: TdbcConnection, parser: SqlTemplateParser, template: string, params: Record<string, unknown> = {}): Promise<number> {
-        const rows = await TdbcTemplate.query<{ n: number }>(tx, parser, template, params);
+    async countBy(tx: TdbcConnection, template: string, params: Record<string, unknown> = {}): Promise<number> {
+        const rows = await new TdbcTemplate(tx).query<{ n: number }>(template, params);
         return Number(rows[0]?.n ?? 0);
     },
 
@@ -66,15 +69,16 @@ export const LegacyReader = {
      * 其余（无指针 / 快照 NULL / 锚点会话行已删）丢弃并分项计数。
      */
     // nm-style: keep-public — 步骤 2 的独立 IO 管线（rev_map 时间序发号 + 孤儿三类清洗状态机），read 主链的单点委托是管线分层，不是可内联的薄包装。
-    async buildRevisionMap(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats): Promise<RevisionMapResult> {
-        await TdbcTemplate.execute(tx, parser, CREATE_REV_MAP_TABLE_SQL, {});
+    async buildRevisionMap(tx: TdbcConnection, stats: MigrationStats): Promise<RevisionMapResult> {
+        const tdbcTemplate = new TdbcTemplate(tx);
+        await tdbcTemplate.execute(CREATE_REV_MAP_TABLE_SQL, {});
         const map: RevisionMapResult["map"] = new Map();
         const existingRevisions = new Set<string>();
         const orphanKeys = new Set<string>();
-        const sessionProjects = await LegacyReader.sessionProjects(tx, parser);
+        const sessionProjects = await LegacyReader.sessionProjects(tx);
 
         // ① 在册版本（entry 行在）：path 按域映射换算成统一目标路径。
-        const live = await TdbcTemplate.query<{ entryId: number; version: number; mtimeMs: number; scopeKey: string; domainPath: string }>(tx, parser, VfsUnifiedPathMigrationSql.listLiveRevisionsForMap, {});
+        const live = await tdbcTemplate.query<{ entryId: number; version: number; mtimeMs: number; scopeKey: string; domainPath: string }>(VfsUnifiedPathMigrationSql.listLiveRevisionsForMap, {});
         const pending: Array<{ entryId: number; oldVersion: number; mtimeMs: number; path: string }> = live.map((row) => ({
             entryId: Number(row.entryId),
             oldVersion: Number(row.version),
@@ -86,7 +90,7 @@ export const LegacyReader = {
         // ② 孤儿版本：指针行按 (session_id, message_id) 定序取第一条快照入选（M3-18：
         // 多锚点不同快照时定序依据与入选条目记日志；检查点 payload 反解按各指针自身的
         // 快照换算、不依赖 rev_map.path 单值）。
-        const orphans = await TdbcTemplate.query<{ entryId: number; version: number; mtimeMs: number }>(tx, parser, VfsUnifiedPathMigrationSql.listOrphanRevisions, {});
+        const orphans = await tdbcTemplate.query<{ entryId: number; version: number; mtimeMs: number }>(VfsUnifiedPathMigrationSql.listOrphanRevisions, {});
         const orphanIds = new Set<string>();
         for (const row of orphans) {
             const key = `${Number(row.entryId)}:${Number(row.version)}`;
@@ -95,10 +99,12 @@ export const LegacyReader = {
             existingRevisions.add(key);
         }
         const orphanSnapshot = new Map<string, { sessionRoot: string | null; snapshot: string | null; sessionGone: boolean }>();
-        const pointers = await TdbcTemplate.query<{ entryId: number; version: number; snapshot: string | null; sessionId: string }>(tx, parser, VfsUnifiedPathMigrationSql.listOrphanPointersOrdered, {});
+        const pointers = await tdbcTemplate.query<{ entryId: number; version: number; snapshot: string | null; sessionId: string }>(VfsUnifiedPathMigrationSql.listOrphanPointersOrdered, {});
         for (const row of pointers) {
             const key = `${Number(row.entryId)}:${Number(row.version)}`;
-            if (!orphanIds.has(key)) continue;
+            if (!orphanIds.has(key)) {
+                continue;
+            }
             const sid = String(row.sessionId);
             const pid = sessionProjects.get(sid);
             if (pid == null) {
@@ -109,7 +115,9 @@ export const LegacyReader = {
             const sessionRoot = LegacyPathMapping.map(`session:${pid}:${sid}`, "");
             const found = orphanSnapshot.get(key);
             if (found != null) {
-                if (found.snapshot != null && row.snapshot != null && String(row.snapshot) !== found.snapshot) stats.orphanSnapshotConflicts += 1;
+                if (found.snapshot != null && row.snapshot != null && String(row.snapshot) !== found.snapshot) {
+                    stats.orphanSnapshotConflicts += 1;
+                }
                 continue;
             }
             orphanSnapshot.set(key, { sessionRoot, snapshot: row.snapshot == null ? null : String(row.snapshot), sessionGone: false });
@@ -146,12 +154,14 @@ export const LegacyReader = {
         let nextVersion = 1;
         for (const item of pending) {
             const entry: { oldVersion: number; newVersion: number; path: string } = { oldVersion: item.oldVersion, newVersion: nextVersion++, path: item.path };
-            if (!map.has(item.entryId)) map.set(item.entryId, new Map());
+            if (!map.has(item.entryId)) {
+                map.set(item.entryId, new Map());
+            }
             map.get(item.entryId)!.set(item.oldVersion, entry);
             rows.push([item.entryId, item.oldVersion, entry.newVersion, entry.path]);
         }
         stats.revMapRows = rows.length;
-        await TdbcTemplate.insertMultiValues(tx, parser, VfsUnifiedPathMigrationSql.insertRevMapRows, rows);
+        await tdbcTemplate.insertMultiValues(VfsUnifiedPathMigrationSql.insertRevMapRows, rows);
         return { map, existingRevisions, orphanKeys };
     },
 } as const;

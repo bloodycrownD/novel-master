@@ -1,29 +1,23 @@
 /**
- * SQLite 用量账本仓储（SqlTemplateParser）。
+ * SQLite 用量账本仓储。
  *
  * @module domain/repo/usage/sqlite-usage-record.repository
  */
 
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
+import { BaseRepository } from "../../common/base.repository.js";
 import type { UsageRecordPort } from "../port/usage-record.port.js";
 import { UsageRecordSql } from "@/internal/generated/sql/usage/usage_record.mapper.generated.js";
 
 /**
- * 基于 TDBC 的 `usage_record` 仓储。
+ * 基于 TDBC 模板的 `usage_record` 仓储。
  *
  * 只实现 INSERT：账本行只增不删（删除链不碰本表，接口层也不暴露删除口）。
- * 构造参数可为根连接或事务连接——写入点与消息 INSERT 同事务落库时由调用方
- * 传入事务句柄（`conn.transaction` 的 tx）。
+ * 基类持有绑定当前连接（或事务连接）的模板——写入点与消息 INSERT 同事务落库时，
+ * 仓储管理器按事务连接现造实例。
  */
-export class SqliteUsageRecordRepository implements UsageRecordPort {
-    private readonly parser = new SqlTemplateParser();
-
-    constructor(private readonly conn: TdbcConnection) {}
-
+export class SqliteUsageRecordRepository extends BaseRepository implements UsageRecordPort {
     async insert(record: UsageRecordInsert): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, UsageRecordSql.insert, { ...record });
+        await this.tdbcTemplate.execute(UsageRecordSql.insert, { ...record });
     }
 }

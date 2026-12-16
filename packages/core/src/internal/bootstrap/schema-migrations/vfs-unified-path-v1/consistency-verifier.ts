@@ -18,8 +18,7 @@
 
 import { assert } from "@/api/common/assert.js";
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { LegacyReader } from "./legacy-reader.js";
@@ -29,37 +28,37 @@ import type { MigrationStats } from "./migration-stats.js";
 export const ConsistencyVerifier = {
     /** 步骤 12 主流程。 */
     // nm-style: keep-public — spec §6.1 步骤 12 的独立校验管线（五项对账任一不可解释即抛错回滚），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async verify(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats, anchorStats: readonly AnchorBuildStat[]): Promise<void> {
+    async verify(tx: TdbcConnection, stats: MigrationStats, anchorStats: readonly AnchorBuildStat[]): Promise<void> {
         // ① 行数对账。
-        const fileRows = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countFileRows);
+        const fileRows = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countFileRows);
         assert(fileRows === stats.oldFileRows + stats.agentFilesWritten, `[校验①] 文件行数 ${fileRows} ≠ 旧文件行 ${stats.oldFileRows} + 智能体落盘 ${stats.agentFilesWritten}`);
-        const dirRows = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countDirectoryRows);
+        const dirRows = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countDirectoryRows);
         assert(dirRows === stats.expectedDirectoryRows, `[校验①] 目录行数 ${dirRows} ≠ 搬入目录 ${stats.oldDirectoryRows} ∪ 补种集（期望 ${stats.expectedDirectoryRows}）`);
-        const revisionRows = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countRevisionRows);
+        const revisionRows = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countRevisionRows);
         assert(revisionRows === stats.revMapRows + stats.skillVersionsAdded + stats.agentVersionsAdded, `[校验①] 版本行数 ${revisionRows} ≠ rev_map ${stats.revMapRows} + 技能新增 ${stats.skillVersionsAdded} + 智能体新增 ${stats.agentVersionsAdded}`);
 
         // ② 正文可读性（NULL 分支理论上被 CHECK 拦、双写防呆）。
-        const activeMissing = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countActiveMissingBlob);
+        const activeMissing = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countActiveMissingBlob);
         assert(activeMissing === 0, `[校验②] active 且 blob 缺失 ${activeMissing} 行（正文已丢失或步骤 9 抽回失败）`);
 
         // ③ head 一致性（悬空补头与置 0 的行数已在 stats 分项，终态口径在此闭合）。
-        const headBroken = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countBrokenHeads);
+        const headBroken = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countBrokenHeads);
         assert(headBroken === 0, `[校验③] head_version ≠ 0 且 revision 缺失或 path 错位的文件行 ${headBroken} 行`);
-        const headZeroFiles = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countZeroHeadFiles);
+        const headZeroFiles = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countZeroHeadFiles);
         assert(headZeroFiles === stats.fileRowWithoutHistory, `[校验③] head_version=0 文件行 ${headZeroFiles} ≠ 无任何 revision 的文件行 ${stats.fileRowWithoutHistory}`);
 
         // ④ 逐锚点对账。
         for (const anchor of anchorStats) {
-            const rows = await TdbcTemplate.query<{ payload: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.findAnchorRecordPayload, { sessionId: anchor.sessionId, messageId: anchor.messageId });
+            const rows = await new TdbcTemplate(tx).query<{ payload: SqlValue }>(VfsUnifiedPathMigrationSql.findAnchorRecordPayload, { sessionId: anchor.sessionId, messageId: anchor.messageId });
             const payload = rows[0]?.payload == null ? "" : String(rows[0].payload);
             const entryCount = CheckpointPayload.decode(payload).length;
             assert(entryCount >= anchor.oldCount - anchor.removed, `[校验④] 锚点 ${anchor.sessionId}/${anchor.messageId} 条目 ${entryCount} < 旧指针 ${anchor.oldCount} − 剔除 ${anchor.removed}`);
         }
 
         // ⑤ 规则表行数对账（join 不中的孤儿行已丢弃，差额可解释）。
-        const dirRules = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countDirRuleRows);
+        const dirRules = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countDirRuleRows);
         assert(dirRules >= stats.oldDirRuleRows - stats.ruleDroppedProjectGone - stats.ruleDroppedSessionGone, `[校验⑤] dir_rule 行数 ${dirRules} 与迁移前 ${stats.oldDirRuleRows} − 丢弃差额不符`);
-        const fileRules = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countFileRuleRows);
+        const fileRules = await LegacyReader.countBy(tx,  VfsUnifiedPathMigrationSql.countFileRuleRows);
         assert(fileRules >= stats.oldFileRuleRows - stats.ruleDroppedProjectGone - stats.ruleDroppedSessionGone, `[校验⑤] file_rule 行数 ${fileRules} 与迁移前 ${stats.oldFileRuleRows} − 丢弃差额不符`);
     },
 } as const;

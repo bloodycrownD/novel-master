@@ -5,12 +5,10 @@
  */
 
 import { LogFactory } from "@/api/common/log/logger.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 
-const parser = new SqlTemplateParser();
 const log = LogFactory.create("bootstrap.schema-align");
 
 /** 老库升版补列后的幂等建索引（与 novel-master-bootstrap.ts 的启动通道同文：共享常量会造
@@ -48,7 +46,7 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         addColumnSql: "ALTER TABLE chat_session ADD COLUMN parent_session_id TEXT NULL",
         afterAdd: async (tx) => {
             // 老库升版补列后建索引（新库由 bootstrap 末尾的幂等步骤建）。
-            await TdbcTemplate.execute(tx, parser, CREATE_CHAT_SESSION_PARENT_INDEX_SQL, {});
+            await new TdbcTemplate(tx).execute(CREATE_CHAT_SESSION_PARENT_INDEX_SQL, {});
         },
     },
     {
@@ -113,9 +111,10 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "rule_json",
         addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN rule_json TEXT NULL",
         afterAdd: async (tx) => {
-            await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.alignVfsEntryRuleJsonFromDirRule, {});
-            await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.alignVfsEntryRuleJsonFromFileRule, {});
-            const count = async (sql: string) => Number((await TdbcTemplate.query<{ cnt: number }>(tx, parser, sql, {}))[0]?.cnt ?? 0);
+            const tdbcTemplate = new TdbcTemplate(tx);
+            await tdbcTemplate.execute(BootstrapProbeSql.alignVfsEntryRuleJsonFromDirRule, {});
+            await tdbcTemplate.execute(BootstrapProbeSql.alignVfsEntryRuleJsonFromFileRule, {});
+            const count = async (sql: string) => Number((await tdbcTemplate.query<{ cnt: number }>(sql, {}))[0]?.cnt ?? 0);
             log.warn(`vfs_entry.rule_json 回填：旧目录规则 ${await count(BootstrapProbeSql.countDirRuleRows)} 条、旧文件规则 ${await count(BootstrapProbeSql.countFileRuleRows)} 条，条目行上写入 ${await count(BootstrapProbeSql.countVfsEntryRuleJsonRows)} 条`);
         },
     },
@@ -161,7 +160,7 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "head_version",
         addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN head_version INTEGER NOT NULL DEFAULT 1",
         afterAdd: async (tx) => {
-            await TdbcTemplate.execute(tx, parser, BootstrapProbeSql.alignVfsEntryHeadVersion, {});
+            await new TdbcTemplate(tx).execute(BootstrapProbeSql.alignVfsEntryHeadVersion, {});
         },
     },
     {

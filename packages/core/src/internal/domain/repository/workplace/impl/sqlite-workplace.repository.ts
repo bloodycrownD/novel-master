@@ -8,9 +8,9 @@
  * @module domain/repo/workplace/sqlite-workplace.repository
  */
 
-import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import type { Row } from "@/api/driver/tdbc.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
+import { BaseRepository } from "../../common/base.repository.js";
 import { Path } from "@/api/common/path.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -41,14 +41,10 @@ function rowToFileRule(row: Row): WorkplaceFileRule {
 /**
  * TDBC-backed workplace configuration repository.
  */
-export class SqliteWorkplaceRepository implements WorkplaceRepository {
-    private readonly parser = new SqlTemplateParser();
-
-    constructor(private readonly conn: TdbcConnection) {}
-
+export class SqliteWorkplaceRepository extends BaseRepository implements WorkplaceRepository {
     /** nm-style: keep-public — 实现 WorkplaceRepository.upsertDirRule 端口方法；内联会把 upsert SQL 搬进调用层。 */
     async upsertDirRule(rule: WorkplaceDirRule): Promise<Result<void, AppError>> {
-        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceDirRuleSql.upsertDirRule, {
+        await this.tdbcTemplate.execute(WorkplaceDirRuleSql.upsertDirRule, {
             dirPath: rule.dirPath,
             ruleEnabled: rule.ruleEnabled ? 1 : 0,
             sortField: rule.sortField,
@@ -62,7 +58,7 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
 
     /** nm-style: keep-public — 实现 WorkplaceRepository.upsertFileRule 端口方法；内联会把 upsert SQL 搬进调用层。 */
     async upsertFileRule(rule: WorkplaceFileRule): Promise<Result<void, AppError>> {
-        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceFileRuleSql.upsertFileRule, {
+        await this.tdbcTemplate.execute(WorkplaceFileRuleSql.upsertFileRule, {
             path: rule.path,
             inclusionMode: rule.inclusionMode,
         });
@@ -79,7 +75,7 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
         // 位置占位符 SQL（和本 worktree 其它 batch 实现一致），一次 conn.batch 提交全部行。
         // 注意：列清单与单条 upsertDirRule 共用 mapper 的 insertColumns 片段，ON CONFLICT 子句两处同步。
         const paramsList: unknown[][] = rules.map((rule) => [rule.dirPath, rule.ruleEnabled ? 1 : 0, rule.sortField, rule.sortOrder, rule.headCount, rule.tailCount, rule.fillPolicy]);
-        await this.conn.batch(WorkplaceDirRuleSql.batchUpsertDirRules, paramsList);
+        await this.tdbcTemplate.batch(WorkplaceDirRuleSql.batchUpsertDirRules, {}, paramsList);
         return Result.ok(undefined);
     }
 
@@ -90,22 +86,22 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
         }
         // SQL 与单条 upsertFileRule 共用 mapper 的 insertColumns 片段。
         const paramsList: unknown[][] = rules.map((rule) => [rule.path, rule.inclusionMode]);
-        await this.conn.batch(WorkplaceFileRuleSql.batchUpsertFileRules, paramsList);
+        await this.tdbcTemplate.batch(WorkplaceFileRuleSql.batchUpsertFileRules, {}, paramsList);
         return Result.ok(undefined);
     }
 
     async listDirRulesUnderPrefix(rootPath: string): Promise<WorkplaceDirRule[]> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, WorkplaceDirRuleSql.listDirRulesUnderPrefix, { rootPath, rangeEnd: Path.subtreeRangeEnd(rootPath) });
+        const rows = await this.tdbcTemplate.query(WorkplaceDirRuleSql.listDirRulesUnderPrefix, { rootPath, rangeEnd: Path.subtreeRangeEnd(rootPath) });
         return rows.map(rowToDirRule);
     }
 
     async listFileRulesUnderPrefix(rootPath: string): Promise<WorkplaceFileRule[]> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, WorkplaceFileRuleSql.listFileRulesUnderPrefix, { rootPath, rangeEnd: Path.subtreeRangeEnd(rootPath) });
+        const rows = await this.tdbcTemplate.query(WorkplaceFileRuleSql.listFileRulesUnderPrefix, { rootPath, rangeEnd: Path.subtreeRangeEnd(rootPath) });
         return rows.map(rowToFileRule);
     }
 
     async findDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | null, AppError>> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, WorkplaceDirRuleSql.findDirRule, { dirPath });
+        const rows = await this.tdbcTemplate.query(WorkplaceDirRuleSql.findDirRule, { dirPath });
         if (rows.length === 0) {
             return Result.ok(null);
         }
@@ -114,7 +110,7 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
 
     /** nm-style: keep-public — 实现 WorkplaceRepository.findFileRule 端口方法；生产零调用，但端口契约仍在且端口文件不在本轮范围，测试经端口直接覆盖。 */
     async findFileRule(path: string): Promise<Result<WorkplaceFileRule | null, AppError>> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, WorkplaceFileRuleSql.findFileRule, { path });
+        const rows = await this.tdbcTemplate.query(WorkplaceFileRuleSql.findFileRule, { path });
         if (rows.length === 0) {
             return Result.ok(null);
         }
@@ -143,8 +139,8 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
    */
     async deleteRulesUnderPrefix(prefix: string): Promise<Result<void, AppError>> {
         const rangeEnd = Path.subtreeRangeEnd(prefix);
-        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceDirRuleSql.deleteRulesUnderPrefix, { rootPath: prefix, rangeEnd });
-        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceFileRuleSql.deleteRulesUnderPrefix, { rootPath: prefix, rangeEnd });
+        await this.tdbcTemplate.execute(WorkplaceDirRuleSql.deleteRulesUnderPrefix, { rootPath: prefix, rangeEnd });
+        await this.tdbcTemplate.execute(WorkplaceFileRuleSql.deleteRulesUnderPrefix, { rootPath: prefix, rangeEnd });
         return Result.ok(undefined);
     }
 
@@ -152,10 +148,11 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
     async renameRulesUnderPrefix(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
         // 两条 UPDATE 放进同一事务，避免 dir_rule 成功而 file_rule 失败时留下半套状态。
         // 注意：TDBC 事务不可嵌套——调用方若已身处事务需复用外层 tx，不可经本方法。
-        await this.conn.transaction(async (tx) => {
+        await this.tdbcTemplate.conn.transaction(async (tx) => {
+            const txTemplate = new TdbcTemplate(tx);
             const rangeEnd = Path.subtreeRangeEnd(oldPrefix);
-            await TdbcTemplate.execute(tx, this.parser, WorkplaceDirRuleSql.renameRulesUnderPrefix, { oldBase: oldPrefix, newBase: newPrefix, rangeEnd });
-            await TdbcTemplate.execute(tx, this.parser, WorkplaceFileRuleSql.renameRulesUnderPrefix, { oldBase: oldPrefix, newBase: newPrefix, rangeEnd });
+            await txTemplate.execute(WorkplaceDirRuleSql.renameRulesUnderPrefix, { oldBase: oldPrefix, newBase: newPrefix, rangeEnd });
+            await txTemplate.execute(WorkplaceFileRuleSql.renameRulesUnderPrefix, { oldBase: oldPrefix, newBase: newPrefix, rangeEnd });
         });
         return Result.ok(undefined);
     }

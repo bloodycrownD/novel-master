@@ -18,6 +18,6 @@ export type RegistryAccessor<TSet> = {
 /** 行工厂签名：行表强类型之外的查表面（rowMap 与测试访问函数用）。 */
 export type RegistryRow<TSet, K extends keyof TSet> = (get: RegistryAccessor<TSet>) => TSet[K];
 
-/** 仓储行：实例 = new 仓储类(conn 行)。与别的行是同一个工厂形态，只是多带上仓储类——事务范围容器造事务内实例时不走工厂，改用事务连接现造。 */
-export const repositoryRow = <C extends new (conn: never) => InstanceType<C>>(repository: C): (<TSet extends { readonly conn: ConstructorParameters<C>[0] }>(get: RegistryAccessor<TSet>) => InstanceType<C>) & { readonly repository: C } =>
-    Object.assign(<TSet extends { readonly conn: ConstructorParameters<C>[0] }>(get: RegistryAccessor<TSet>): InstanceType<C> => new repository(get("conn")), { repository });
+/** 仓储行工厂：实例 = new 仓储类(依赖)；依赖取 tdbcTemplate 行——总容器里绑普通连接，事务范围容器里绑事务连接。 */
+export const repositoryRow = <C extends new (dependency: never) => InstanceType<C>>(repository: C): (<TSet extends { readonly tdbcTemplate: unknown }>(get: RegistryAccessor<TSet>) => InstanceType<C>) & { readonly repository: C } =>
+    Object.assign(<TSet extends { readonly tdbcTemplate: unknown }>(get: RegistryAccessor<TSet>): InstanceType<C> => new repository(get("tdbcTemplate") as never), { repository });

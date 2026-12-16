@@ -75,7 +75,7 @@ import type { SessionApiPromptTokenCache } from "@/internal/domain/manager/token
 import type { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
 import type { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import type { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
-import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
+import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
 import type { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 import type { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
@@ -127,6 +127,7 @@ import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-
 import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { AgentDefinitionPort } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { ModelSuggestionPort } from "@/internal/domain/repository/provider/port/model-suggestion.port.js";
@@ -257,6 +258,8 @@ export interface CoreRows {
 export interface CoreContainerRows {
     /** 内部会话键值服务（类 SqliteSessionKkv，端口适配器；应用取不到）。 */
     readonly sessionKkv: SessionKkvPort;
+    /** 连接绑定的 SQL 模板对象（总容器绑 conn 条目；事务范围容器造绑事务连接的实例，登记在 CORE_SCOPE_KEYS）。 */
+    readonly tdbcTemplate: TdbcTemplate;
     /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。类型写实现类 ChatAnnotateDraftStoreImpl（类名带 Impl 后缀避开存储名单守卫）。 */
     readonly chatAnnotateDraftStore: ChatAnnotateDraftStoreImpl;
     /** 压缩执行服务（常驻内部行：原模块级单例 DefaultCompactionRunService，两参 runCompaction 兼容面）。 */

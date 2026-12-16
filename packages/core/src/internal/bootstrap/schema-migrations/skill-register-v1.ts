@@ -12,15 +12,14 @@
  *
  * 搬行不用无 LIMIT 的整表 INSERT SELECT（quick-sqlite async execute 对它会永久
  * pending）——读全量后走
- * `TdbcTemplate.insertMultiValues` 分块批量插（本表行数极小：负清单只有被关过的
+ * `TdbcTemplate` 的 `insertMultiValues` 分块批量插（本表行数极小：负清单只有被关过的
  * 技能）。迁移不写任何扫描派生值，行集跟上现实由首次 listSkills 对账负责（spec §5）。
  *
  * @module bootstrap/schema-migrations/skill-register-v1
  */
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SkillRegisterMigrationSql } from "@/internal/generated/migration/skill_register_migration.mapper.generated.js";
@@ -35,10 +34,10 @@ export const SkillRegisterV1: SchemaMigration = {
     id: "skill-register-v1",
     // nm-style: keep-public — SchemaMigration 注册表契约方法：迁移框架按注册表统一调度 up，单点生产调用是注册表结构使然，不是可内联的薄包装。
     async up(tx: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
-        const parser = new SqlTemplateParser();
+        const tdbcTemplate = new TdbcTemplate(tx);
         // 步骤 0 自检 no-op：旧表不存在（新装库 / 已迁移 / 重入）直接返回。
         // 查询异常/空结果的保守方向：表不存在才跳过，存在就继续（误判 true 会漏搬）。
-        const oldTables = await TdbcTemplate.query<{ n: number }>(tx, parser, SkillRegisterMigrationSql.countOldTable, {});
+        const oldTables = await tdbcTemplate.query<{ n: number }>(SkillRegisterMigrationSql.countOldTable, {});
         if (Number(oldTables[0]?.n ?? 0) === 0) {
             log.error("自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op");
             return;
@@ -46,17 +45,19 @@ export const SkillRegisterV1: SchemaMigration = {
         // 步骤通知：只供测试注入（hooks 由 bootstrap 调用方传入），生产为 no-op。
         hooks?.onStep?.("1");
         // 搬行：读旧表全量 → 批量插注册表（enabled 列恒绑 0；INSERT OR IGNORE 兜重复执行）。
-        const oldRows = await TdbcTemplate.query<{ scopeKey: string; skillName: string }>(tx, parser, SkillRegisterMigrationSql.listOldDisabledRows, {});
-        await TdbcTemplate.insertMultiValues(tx, parser, SkillRegisterMigrationSql.insertRegisterRows, oldRows.map((row) => [String(row.scopeKey), String(row.skillName), 0]));
+        const oldRows = await tdbcTemplate.query<{ scopeKey: string; skillName: string }>(SkillRegisterMigrationSql.listOldDisabledRows, {});
+        await tdbcTemplate.insertMultiValues(SkillRegisterMigrationSql.insertRegisterRows, oldRows.map((row) => [String(row.scopeKey), String(row.skillName), 0]));
         // DROP 前置核对（不可省）：两数不等即抛错——整个 bootstrap 事务回滚、迁移登记
         // 不落库。搬行若被 INSERT OR IGNORE 静默吞掉部分行，DROP 后无任何补救。
-        const oldCount = Number((await TdbcTemplate.query<{ n: number }>(tx, parser, SkillRegisterMigrationSql.countOldRows, {}))[0]?.n ?? 0);
-        const registerCount = Number((await TdbcTemplate.query<{ n: number }>(tx, parser, SkillRegisterMigrationSql.countRegisterRows, {}))[0]?.n ?? 0);
+        const oldCount = Number((await tdbcTemplate.query<{ n: number }>(SkillRegisterMigrationSql.countOldRows, {}))[0]?.n ?? 0);
+        const registerCount = Number((await tdbcTemplate.query<{ n: number }>(SkillRegisterMigrationSql.countRegisterRows, {}))[0]?.n ?? 0);
         // nm-throw: keep — 迁移 fail-fast 契约：搬行对账不等不可解释，抛错回滚停在旧状态（spec §10.3 步骤 4）。
-        if (oldCount !== registerCount) throw new Error(`[skill-register-v1] 搬行对账不等：旧表 ${oldCount} 行，skill_register ${registerCount} 行——DROP 前中止并回滚`);
+        if (oldCount !== registerCount) {
+            throw new Error(`[skill-register-v1] 搬行对账不等：旧表 ${oldCount} 行，skill_register ${registerCount} 行——DROP 前中止并回滚`);
+        }
         // DROP 旧表：不可逆点在核对之后（老库升级路径 vfs-unified-path-v1 步骤 11 的
         // 冗余索引 DROP 已先行完成，顺序由 SCHEMA_MIGRATIONS 数组序保证）。
-        await TdbcTemplate.execute(tx, parser, DROP_SKILL_DISABLED_TABLE_SQL, {});
+        await tdbcTemplate.execute(DROP_SKILL_DISABLED_TABLE_SQL, {});
         log.error(`migration moved ${registerCount} disabled row(s) into skill_register and dropped skill_disabled_rule`);
     },
 };

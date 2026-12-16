@@ -4,10 +4,9 @@
  * @module domain/repo/smart-sort-rule/sqlite-smart-sort-rule.repository
  */
 
-import type { TdbcConnection, Row } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import type { Row } from "@/api/driver/tdbc.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import { BaseRepository } from "../../common/base.repository.js";
 import type { SmartSortRulePort } from "../port/smart-sort-rule.port.js";
 import { SmartSortRuleSql } from "@/internal/generated/sql/smart-sort-rule/smart_sort_rule.mapper.generated.js";
 
@@ -28,19 +27,15 @@ function rowToRule(row: Row): SmartSortRule {
 }
 
 /** TDBC-backed smart sort rule repository. */
-export class SqliteSmartSortRuleRepository implements SmartSortRulePort {
-    private readonly parser = new SqlTemplateParser();
-
-    constructor(private readonly conn: TdbcConnection) {}
-
+export class SqliteSmartSortRuleRepository extends BaseRepository implements SmartSortRulePort {
     // nm-style: keep-public — SmartSortRulePort 端口方法（smart-sort-rule.port 声明）：SmartSortRuleService 经 rules() 端口读口多处调用（11 处），workplace 工厂 smartRuleRows 亦经端口消费。
     async listOrdered(): Promise<SmartSortRule[]> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, SmartSortRuleSql.listOrdered, {});
+        const rows = await this.tdbcTemplate.query(SmartSortRuleSql.listOrdered, {});
         return rows.map(rowToRule);
     }
 
     async find(ruleId: string): Promise<SmartSortRule | null> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, SmartSortRuleSql.find, { ruleId });
+        const rows = await this.tdbcTemplate.query(SmartSortRuleSql.find, { ruleId });
         if (rows.length === 0) {
             return null;
         }
@@ -48,7 +43,7 @@ export class SqliteSmartSortRuleRepository implements SmartSortRulePort {
     }
 
     async insert(rule: SmartSortRule): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.insert, {
+        await this.tdbcTemplate.execute(SmartSortRuleSql.insert, {
             ruleId: rule.ruleId,
             name: rule.name,
             pattern: rule.pattern,
@@ -63,7 +58,7 @@ export class SqliteSmartSortRuleRepository implements SmartSortRulePort {
     }
 
     async update(rule: SmartSortRule): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.update, {
+        await this.tdbcTemplate.execute(SmartSortRuleSql.update, {
             ruleId: rule.ruleId,
             name: rule.name,
             pattern: rule.pattern,
@@ -93,22 +88,22 @@ export class SqliteSmartSortRuleRepository implements SmartSortRulePort {
         for (let start = 0; start < pairs.length; start += chunkSize) {
             // mapper 的 <foreach> 按占位符**出现顺序**逐个绑定：CASE 里先绑每对的
             // ruleId/sortOrder，WHERE 的 IN 再绑一遍 ruleId。
-            await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.updateSortOrders, { pairs: pairs.slice(start, start + chunkSize) });
+            await this.tdbcTemplate.execute(SmartSortRuleSql.updateSortOrders, { pairs: pairs.slice(start, start + chunkSize) });
         }
     }
 
     async delete(ruleId: string): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.delete, { ruleId });
+        await this.tdbcTemplate.execute(SmartSortRuleSql.delete, { ruleId });
     }
 
     /** nm-style: keep-public — 实现 SmartSortRulePort.deleteAll 端口方法；内联会把删除 SQL 搬进调用层。 */
     async deleteAll(): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, SmartSortRuleSql.deleteAll, {});
+        await this.tdbcTemplate.execute(SmartSortRuleSql.deleteAll, {});
     }
 
     /** nm-style: keep-public — 实现 SmartSortRulePort.nextSortOrder 端口方法；内联会把 MAX 查询 SQL 搬进调用层。 */
     async nextSortOrder(): Promise<number> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, SmartSortRuleSql.nextSortOrder, {});
+        const rows = await this.tdbcTemplate.query(SmartSortRuleSql.nextSortOrder, {});
         const max = Number(rows[0]?.max_sort ?? 0);
         return max + 1;
     }

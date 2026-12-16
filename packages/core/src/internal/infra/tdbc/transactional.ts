@@ -19,6 +19,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
 import type { ConnectionRepositories, RepositoryConstructor, TxRepositories, TxScope } from "./ports/repository-manager.port.js";
 import { Repositories } from "./logic/repository-manager.js";
+import { TdbcTemplate } from "./logic/tdbc-template.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 
 /** 入口自用的回滚信号（不许漏到调用方）：驱动事务只认抛错回滚——事务回调的返回值会被事务包装层无视，非 completed 分支包在信号里抛出驱动 ROLLBACK；execute 的 catch 沿驱动包出来的 cause 链把信号解出，分支原样交还。 */
@@ -47,7 +48,7 @@ class TxScopeImpl {
 
     /** txConn 是事务连接：仓储行的事务内实例用它 new。 */
     constructor(private readonly txConn: TdbcConnection) {
-        this.repos = Repositories.on(txConn);
+        this.repos = Repositories.on(new TdbcTemplate(txConn));
         // 编译期断言：byName 按行名给对应行值，泛型签名留在 Pickup["get"] 上。
         this.container = { get: ((name: RowName) => this.byName(name)) as Pickup["get"] };
         this.inTxRepos = {
@@ -104,8 +105,8 @@ export const Transactional = {
     /** 绑定调用方给的连接的取件口（备份编排：导出主连接 / 导入链 live 与整库替换后的短命连接——都不是当代条目，取件与开事务按这条连接走）。短命连接不留缓存，按仓储类每次现取；事务用驱动级回调（抛错回滚、正常返回提交），区别于当代连接上 Outcome 收口的 execute。 */
     scoped(conn: TdbcConnection): ConnectionRepositories {
         return {
-            get: (ctor, ...rest) => Repositories.on(conn).get(ctor, ...rest),
-            runInTransaction: fn => conn.transaction(tx => fn(Repositories.on(tx))),
+            get: (ctor, ...rest) => Repositories.on(new TdbcTemplate(conn)).get(ctor, ...rest),
+            runInTransaction: fn => conn.transaction(tx => fn(Repositories.on(new TdbcTemplate(tx)))),
         };
     },
 };

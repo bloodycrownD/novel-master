@@ -3,7 +3,7 @@
  *
  * **DDL 不进 mapper xml**（bootstrap-probe.mapper.xml 头注的平台豁免：CREATE/DROP/
  * ALTER 语句通道与 schema.generated / schema-migrations-table 同款），但执行一律经
- * `TdbcTemplate.execute`（模板层负责语句解析与无参下发，迁移体内不裸拿连接调 execute）。
+ * `TdbcTemplate` 实例的 `execute`（模板层负责语句解析与无参下发，迁移体内不裸拿连接调 execute）。
  * 常量名走 `*_SQL` 后缀契约：多行 SQL 文本按关键字引导换行是合法排版（nm-code-style
  * R5 豁免通道，CREATE 不在其内容关键字清单里，靠名字豁免）。
  *

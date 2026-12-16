@@ -23,8 +23,7 @@
  * @module bootstrap/skills/seed-builtin-skills
  */
 
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -173,8 +172,7 @@ export const BuiltinSkills = {
    * nm-style: keep-public — 唯一生产调用点在 novel-master-bootstrap.ts，测试直接引用 seed 行为。
    */
     async seed(conn: TdbcConnection): Promise<Result<void, AppError>> {
-        const parser = new SqlTemplateParser();
-        const ledgerRows = await TdbcTemplate.query<{ value: string }>(conn, parser, KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
+        const ledgerRows = await new TdbcTemplate(conn).query<{ value: string }>(KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
         // manager 依赖已收进类内取值属性（对象装配拍板②）：repos / 单树 VFS 经
         // 内部行取，构造无参（§5.4：SkillsServiceFactory.createManager 撤公开成员，
@@ -202,7 +200,7 @@ export const BuiltinSkills = {
         if (!written.ok) {
             return Result.err(written.error);
         }
-        await TdbcTemplate.execute(conn, parser, KkvSql.upsert, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY, value: String(AGENT_CONFIG_SEED_VERSION) });
+        await new TdbcTemplate(conn).execute(KkvSql.upsert, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY, value: String(AGENT_CONFIG_SEED_VERSION) });
         return Result.ok(undefined);
     },
 } as const;

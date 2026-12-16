@@ -4,11 +4,10 @@
  * @module domain/repo/vfs/sqlite-vfs-content-store
  */
 
-import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
+import type { SqlValue } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { Hash } from "@/api/common/hash.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "../../../component/common/zlib-codec.js";
 import { decodedContentCache } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
@@ -36,13 +35,11 @@ const CONTENT_GETMANY_CHUNK_SIZE = 500;
  * 两表兜底。
  */
 export class SqliteVfsContentStore implements VfsContentStore {
-    private readonly parser = new SqlTemplateParser();
-
-    constructor(private readonly conn: TdbcConnection) {}
+    constructor(private readonly tdbcTemplate: TdbcTemplate) {}
 
     async put(plain: string): Promise<string> {
         const contentHash = Hash.sha256Hex(plain);
-        const existing = await TdbcTemplate.query<{ content_hash: string }>(this.conn, this.parser, VfsContentStoreSql.putSelectExisting, { contentHash });
+        const existing = await this.tdbcTemplate.query<{ content_hash: string }>(VfsContentStoreSql.putSelectExisting, { contentHash });
         if (existing.length > 0) {
             // 同 hash 复用已有行，不改 encoding / bytes：存量行可能是 `zlib-b64`
             // 文本形态，读侧认得了就没必要为省空间顺手改写。
@@ -52,7 +49,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
         const utf8 = new TextEncoder().encode(plain);
         const compressed = ZlibCodec.compress(utf8);
         const bytes = ZlibCodec.tightBytes(compressed);
-        await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.putInsert, {
+        await this.tdbcTemplate.execute(VfsContentStoreSql.putInsert, {
             contentHash,
             encoding: VFS_CONTENT_ENCODING_ZLIB,
             bytes,
@@ -73,7 +70,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
         if (cached != null) {
             return Result.ok(cached);
         }
-        const rows = await TdbcTemplate.query<{ encoding: string; bytes: SqlValue }>(this.conn, this.parser, VfsContentStoreSql.get, { contentHash });
+        const rows = await this.tdbcTemplate.query<{ encoding: string; bytes: SqlValue }>(VfsContentStoreSql.get, { contentHash });
         if (rows.length > 0) {
             // blob 命中走原路径（热路径零改动），member 行不参与。
             const row = rows[0]!;
@@ -114,7 +111,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
         }
         for (let offset = 0; offset < toLoad.length; offset += CONTENT_GETMANY_CHUNK_SIZE) {
             const chunk = toLoad.slice(offset, offset + CONTENT_GETMANY_CHUNK_SIZE);
-            const rows = await TdbcTemplate.query<{ content_hash: string; encoding: string; bytes: SqlValue }>(this.conn, this.parser, VfsContentStoreSql.getMany, { hashes: chunk });
+            const rows = await this.tdbcTemplate.query<{ content_hash: string; encoding: string; bytes: SqlValue }>(VfsContentStoreSql.getMany, { hashes: chunk });
             for (const row of rows) {
                 const encoding = String(row.encoding);
                 const compressed = ZlibCodec.decodeCompressedBytes(encoding, row.bytes, "vfs_content_blob.bytes");
@@ -140,6 +137,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
    * 越过老版 SQLite 的 999 变量上限（`SQLITE_MAX_VARIABLE_NUMBER` 在 3.32 前默认
    * 999，Android 系统 SQLite 到 API 31 仍是 3.28 一线），老 Android 机型必踩。
    */
+    /** nm-style: keep-public — 实现 VfsContentStore.findExistingBlobHashes 端口方法；内联会把分块查询 SQL 搬进调用层。 */
     async findExistingBlobHashes(hashes: ReadonlyArray<string>): Promise<Set<string>> {
         const result = new Set<string>();
         if (hashes.length === 0) {
@@ -161,7 +159,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
             //
             // foreach 展开出单份 chunk 的 ? 占位符，绑参收敛成一份 `[...chunk]`；
             // 结果进 Set 天然去重，用 UNION ALL 免排序开销。
-            const rows = await TdbcTemplate.query<{ content_hash: string }>(this.conn, this.parser, VfsContentStoreSql.findExistingBlobHashes, { hashes: chunk });
+            const rows = await this.tdbcTemplate.query<{ content_hash: string }>(VfsContentStoreSql.findExistingBlobHashes, { hashes: chunk });
             for (const row of rows) {
                 result.add(String(row.content_hash));
             }
@@ -169,10 +167,11 @@ export class SqliteVfsContentStore implements VfsContentStore {
         return result;
     }
 
+    /** nm-style: keep-public — 实现 VfsContentStore.ensureBlob 端口方法；内联会把兜底写路径与 NOT_FOUND 契约搬进调用层。 */
     async ensureBlob(contentHash: string, fallbackPlain: string | null): Promise<string> {
         // 与 findExistingBlobHashes 同口径：member 命中也算「已存在」，直接返回不
         // 走 put（否则会把已打包 hash 误判缺失，fallback 为 null 时误抛）。
-        const existing = await TdbcTemplate.query<{ content_hash: string }>(this.conn, this.parser, VfsContentStoreSql.ensureBlob, { contentHash });
+        const existing = await this.tdbcTemplate.query<{ content_hash: string }>(VfsContentStoreSql.ensureBlob, { contentHash });
         if (existing.length > 0) {
             return contentHash;
         }
@@ -200,7 +199,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
         // 避免 NOT IN 遇 NULL 的语义陷阱（NULL 会让整个 NOT IN 结果为空）。
         // pack 两表已删除，孤儿 member / 空 pack 清扫
         // 不复存在。
-        const blobResult = await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.gcBlobs, {});
+        const blobResult = await this.tdbcTemplate.execute(VfsContentStoreSql.gcBlobs, {});
         return blobResult.changes;
     }
 }

@@ -5,8 +5,7 @@
  */
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
-import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { LlmProviderSql } from "@/internal/generated/sql/provider/llm_provider.mapper.generated.js";
 import { BUILTIN_PROVIDER_ROWS } from "@/internal/domain/model/provider/builtin-providers.js";
 
@@ -21,11 +20,10 @@ export const BuiltinProviders = {
    * throw 是事务回滚的唯一通道；域内没有可判失败，故不套 `Result`。
    */
     async seed(conn: TdbcConnection): Promise<void> {
-        const parser = new SqlTemplateParser();
         const now = Date.now();
         for (const row of BUILTIN_PROVIDER_ROWS) {
             const params = { id: row.id, builtinKey: row.key, protocol: row.protocol, baseUrl: row.baseUrl, displayName: row.displayName, now };
-            await TdbcTemplate.execute(conn, parser, LlmProviderSql.seedBuiltin, params);
+            await new TdbcTemplate(conn).execute(LlmProviderSql.seedBuiltin, params);
         }
     },
 } as const;
