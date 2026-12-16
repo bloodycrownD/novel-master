@@ -77,10 +77,29 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
   project、session 两个已经照此做完；其余实现的 `Sqlite` 前缀**未统一，待逐个服务清**。
 - 模型名不带 `Chat` 前缀（`Project`、`Session`），服务实例的类型叫 `XxxService`，管理器叫 `XxxManager`，
   行名 `xxxManager`。
+- **行名写全**：行名 = 类名首字母小写，服务行也一样——`DefaultVfsService` 的行叫 `vfsService`，不缩写成 `vfs`
+  （短名看不出取出来的是哪一层的东西）。存量里 `projects`、`sessions`、`kkv`、`smartSortRule` 这类服务行的短名
+  **未统一，待逐个服务清**。
 - 服务类用**方法**，不用「属性存一个箭头函数」（`readonly list: Port['list'] = id => …` 这种）。（已落脚本）
   方法有名字、签名就在眼前，不用去端口文件里查这个属性是什么类型；入参的类型写在参数上。
-- 迁一个服务是核心包和两端一起迁：核心包的进 `api/service/<域>`，手机端的进
-  `apps/mobile/src/lib/service/<域>/`（`index.ts` + `port/` + `impl/`）。只迁核心包不算迁完。
+- 迁一个服务是核心包和两端一起迁。只迁核心包不算迁完。
+- **手机端的新规范（负责人 2026-12-17 定）：一个功能只有一个服务，不要再分仓储 / 管理器 / 服务三层。**
+  手机端的仓储和管理器没有自己的职责（仓储只是一行转调核心包），只有手机端才做的事才留在服务里：
+  选通道（会话内还是直接落盘）、文案和提示、手机端自己的内存状态。形状：一个文件
+  `apps/mobile/src/api/<功能>/<功能>.service.ts`，一个类，`implements` 核心包导出的端口类型，不写端口文件、
+  不写 `index.ts`；手机端多出来的成员直接加在类上。服务里用 `CoreServices.get('行名')` 取核心包的服务，
+  不经过手机端仓储。仍然登记进 `Container`，行名 = 类名首字母小写。
+  **适用范围：只用于重写过的功能（project、session、vfs）；`lib` 里其余功能不重写，保持原样。**
+  注意手机端的 `src/api` 是「访问核心包」的那一层，和核心包的 `api`（对外暴露）不是一回事。
+  例：文件树 `apps/mobile/src/api/vfs/vfs.service.ts` 直接实现核心包的 `VfsService`，十三个方法逐个薄转发。
+
+### 1.6 模型层只放数据，行为不放进去 —— 未落脚本
+
+- `api/model` 下只放数据类型和常量。带行为的东西不放：错误 → 文案的翻译归 `api/common/errors`
+  （收进现成的 `Errors` 对象，当一个成员），校验、映射、计算归 `internal/domain/component`。
+- 无状态的纯函数不写顶层裸 `export function`，归 object namespace（`nm-code-style` §5.3、§9.7）；
+  错误文案并入已有的 `Errors`，不另起一个函数。只有一个函数时也一样。
+  例：`formatVfsErrorForUser` 曾被放在 `api/model/vfs` 下、写成裸函数 → 应是 `Errors.vfsMessageForUser(error)`。
 
 ---
 
@@ -300,6 +319,8 @@ return Result.ok(validated.value);
 | 版本记录入口写成 `recordInTransaction(repos, { path, contentHash, status, source, mtimeMs })`：仓储当参数传，还把管理器自己查得到的 contentHash / mtimeMs 让调用方传进来 | 管理器方法只收调用方才知道的东西（路径、意图）；查得到的事实自己查；事务里的依赖从事务容器取，不传 repos | 3.10 |
 | `mkdir` 加了「已存在视为成功」的选项替调用方吞掉「已存在」；`write` 加了「跳过文件名校验」让导入绕过校验 | 操作方法该报错就报错，不加「视为成功」「跳过校验」的选项；幂等由调用方自己认错误码，或用专门的 ensure | 3.7 |
 | `copyProject` 只是为了躲开分支嵌套才抽出来的，没有任何独立含义 | 没有自己名字和含义的抽取就内联 | 3.2 |
+| 文件树服务 `DefaultVfsService` 登记成行 `vfs` | 行名写全：服务行也叫 `vfsService` | 1.5 |
+| 把文件树错误的文案翻译写成裸函数 `formatVfsErrorForUser`，放进 `api/model/vfs` | 模型只放数据；错误文案归 `api/common/errors` 的 `Errors`，当对象成员 | 1.6 |
 
 ---
 
