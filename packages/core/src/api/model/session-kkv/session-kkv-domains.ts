@@ -14,14 +14,6 @@ export const SESSION_KKV_DOMAIN_FILE_CACHE = "file_cache" as const;
 export const SESSION_KKV_DOMAIN_USER_VFS_PENDING = "user_vfs_pending" as const;
 
 /**
- * backfill 扫描游标域：记录上次扫描确认无空窗时的消息总数。
- *
- * 仅由 core 的 backfill 判定读写；任何删除消息的事务都必须清掉本域
- * （「发生删除即清游标」，seq 复用防线），残留只会导致一次保守回退全量。
- */
-export const SESSION_KKV_DOMAIN_BACKFILL_CURSOR = "backfill_cursor" as const;
-
-/**
  * 流式指标域：「上次生成」冻结的末值速率快照（JSON，见
  * `domain/format/stream-final-rate`）。
  *
@@ -114,9 +106,6 @@ export const RULE_SNAPSHOT_CANON_KEY = "canon" as const;
 
 /** user_vfs_pending 域单键：FIFO 队列 JSON。 */
 export const USER_VFS_PENDING_QUEUE_KEY = "queue" as const;
-
-/** backfill_cursor 域单键：上次确认无空窗时的消息总数（十进制字符串）。 */
-export const BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY = "lastScannedCount" as const;
 
 /**
  * 兼容转发：`WorkplaceDisplayStatus` 的知识属于 workplace，类型本体已下沉

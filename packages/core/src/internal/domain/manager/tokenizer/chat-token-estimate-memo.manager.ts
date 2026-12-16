@@ -83,14 +83,14 @@ const workplaceEstimateByFp = new Map<string, number>();
  */
 export class ChatTokenEstimateMemo {
     /** 指纹估读命中；miss 返回 null（调用方现算并回填）。 */
-    // nm-style: keep-local — workplaceEstimateByFp 的读口，与回填成对维护该表的不变量
+    // nm-style: keep-public — workplace 估算缓存读口：与 remember 成对，token 估算链消费。
     lookupWorkplaceEstimateByFingerprint(fingerprint: string): number | null {
         return workplaceEstimateByFp.get(fingerprint) ?? null;
     }
 
     /** 回填指纹估读（覆盖式）。容量上界：指纹随文件 mtime 演进，旧条目不再被
    * 查询——按 64 条 LRU 式截断（超限删最旧插入序），防长会话漂移累积。 */
-    // nm-style: keep-local — workplaceEstimateByFp 的写口，负责 64 条容量上界不变量
+    // nm-style: keep-public — workplace 估算缓存写口：与 lookup 成对，token 估算链消费。
     rememberWorkplaceEstimateByFingerprint(fingerprint: string, estimate: number): void {
         if (!workplaceEstimateByFp.has(fingerprint) && workplaceEstimateByFp.size >= 64) {
             const oldest = workplaceEstimateByFp.keys().next().value;
@@ -158,8 +158,8 @@ export class ChatTokenEstimateMemo {
    * workplace 前缀）；「同长度异内容」的编辑是病理边界——估读标签短暂陈旧，
    * 下一次消息事件自愈，可接受（与旧指纹 memo 同款取舍，见模块头）。
    *
-   * nm-style: keep-local — 尾戳三段（数量/末 seq/长度和）是「同键 ⇒ 产物同值」的判定契约
    */
+    // nm-style: keep-public — 消息指纹戳计算读口：token 估算链与测试消费，独立计算单元。
     stampMessages(messages: readonly ChatMessageData[]): string {
         let lenSum = 0;
         let lastSeq = 0;

@@ -245,6 +245,7 @@ export class PromptWholeCache {
             warnText: "promptWhole KKV 读取失败，按无种子处理",
             parse: parsePersistPayload,
             // 「行存在但坏」时同步清掉该会话的持久化表（在撤销登记之前，时序原样）。
+            // nm-style: keep-public — KKV 读种子解析失败回调：失败时同步清掉该会话持久化表（在撤销登记之前），与 SeedOnceKkv.read 配对。
             onParseFailure: () => this.persistedItems.delete(sessionId),
         });
         if (items == null) {

@@ -1,32 +1,36 @@
 /**
- * 检查点 capture 事务（message-checkpoint.service.capture 的事务体收口）。
- *
- * @remarks `SessionFiles.encodeRecord` 移入事务内执行，持锁扫描避免并发 capture
- * 捕获陈旧 head；扫描谓词 `entry_kind='file'` 已在 mapper 语句内（目录行不入
- * payload），空树不建点语义保留。
+ * 检查点 capture 事务：先给这次范围内的文件各记一版（来源 agent），再把版本号写进清单。
  *
  * @module domain/manager/message-checkpoint/checkpoint-capture
  */
 
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
-/** 检查点 capture 事务操作（原 CheckpointCapture 对象字面量补成类，登记内部行 checkpointCapture——对象装配拍板②）。 */
+/** 检查点 capture 事务操作（登记内部行 checkpointCapture）。 */
 export class CheckpointCapture {
-    /** 扫描会话文件并写入检查点树（只含文件，不含空目录）。 */
-    async captureInTransaction(tx: TxRepositories, params: { readonly sessionId: string; readonly projectId: string; readonly messageId: string }): Promise<void> {
-        // 扫描在事务内调：sessionFiles 行的事务内形态持回调取件口扫描，
-        // 避免并发 capture 读到未提交的 head（V8）。
-        // 事务回调内必须经回调传入的 tx 取件（tx.get）——外层 this.repos.get 会撞
-        // 驱动层 AsyncMutex 不可重入（tdbc 驱动 mutex 语义），那是死锁不是报错。
+    /** 给范围内文件记版本并写入检查点树（只含文件，不含空目录）。 */
+    // nm-style: keep-public — capture 事务体：MessageCheckpointManager.capture 在事务回调内调用。
+    async captureInTransaction(tx: TxScope, params: { readonly sessionId: string; readonly projectId: string; readonly messageId: string }): Promise<Result<void, AppError>> {
         const checkpointRepo = tx.get(SqliteMessageCheckpointRepository);
+        const entryRepo = tx.get(SqliteVfsEntryRepository);
         const { sessionId, projectId, messageId } = params;
-        const record = await CoreContainer.get("sessionFiles").encodeRecordInTransaction(tx, projectId, sessionId);
-        if (record == null) {
-            return;
+        const heads = await entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
+        if (heads.length > 0) {
+            const recorded = await tx.get("vfsVersionManager").record(heads.map((head) => head.path), "agent", "valid");
+            if (!recorded.ok) {
+                return Result.err(recorded.error);
+            }
         }
-
-        await checkpointRepo.insertCheckpoint({ sessionId, messageId, createdAtMs: Date.now(), record });
+        const record = await CoreContainer.get("sessionFiles").encodeRecordInTransaction(tx, projectId, sessionId);
+        if (record != null) {
+            await checkpointRepo.insertCheckpoint({ sessionId, messageId, createdAtMs: Date.now(), record });
+        }
+        return Result.ok(undefined);
     }
 }

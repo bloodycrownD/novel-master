@@ -13,9 +13,8 @@
 import {AppError} from "@/api/common/errors/app-error.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type {Result} from "@/api/common/errors/either.js";
-import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/api/driver/tdbc.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** scrub 导出副本时 ATTACH 的别名（两端逐字一致）。 */
 const EXPORT_ATTACH_ALIAS = "export_db";
@@ -58,6 +57,7 @@ export class DatabaseBackupExport {
         // 不许出现在管理器里；import 链 getLiveConnection 同款注入口径）。
         const conn = await deps.getConnection();
         const checkpointed = await deps.checkpointDatabase(conn);
+        // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
         if (!checkpointed.ok) {
             return new Failed(checkpointed.error);
         }

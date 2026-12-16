@@ -24,13 +24,16 @@
  */
 
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+
+/** 落盘用的 VFS 写窄切片。 */
+type OverflowSinkVfs = Pick<VfsManager, "write">;
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { ImportDirRules } from "@/internal/domain/component/vfs/import-dir-rules.js";
+import { ImportDirRulesCalculator } from "@/internal/domain/component/vfs/import-dir-rules-calculator.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Encoding } from "@/api/common/encoding.js";
 import { Json } from "@/api/common/json.js";
@@ -62,7 +65,7 @@ interface WorkplaceRuleSink {
 export interface OverflowSinkContext {
     readonly projectId: string;
     readonly sessionId: string;
-    readonly vfs: Pick<VfsPort, "write">;
+    readonly vfs: OverflowSinkVfs;
     /** 可选：落盘 / write 成功后 upsert `file_cache` `full:{path}`。 */
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
     /** 可选：为新建目录链补默认目录规则行（见 {@link WorkplaceRuleSink}）。 */
@@ -175,7 +178,7 @@ export const OverflowSink = {
    * 无 `workplace` 注入时跳过（旧测试 ctx / 未装配运行时）。
    *
    * write / mkdir 工具（vfs-tools）与 sink 落盘共用；求差 / 规范化内核与
-   * 导入链路共享（ImportDirRules.missingDirs），写入在本管理器按清单顺序
+   * 导入链路共享（ImportDirRulesCalculator.missingDirs），写入在本管理器按清单顺序
    * 逐层 `setDirRule`（缺省字段即默认启用）。
    */
     async ensureDirRulesForNewPath(ctx: OverflowSinkContext, dirPath: string): Promise<void> {
@@ -193,7 +196,7 @@ export const OverflowSink = {
                 chain.push(current);
             }
             const existing = new Set((await ctx.workplace.listDirRules(ctx.workplaceRootPath)).map((rule) => rule.dirPath));
-            const missing = ImportDirRules.missingDirs(chain, existing);
+            const missing = ImportDirRulesCalculator.missingDirs(chain, existing);
             if (!missing.ok) {
                 log.debug(`补目录规则失败（${dirPath}）`, { error: missing.error });
                 return;

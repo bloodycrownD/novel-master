@@ -17,10 +17,9 @@
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
 import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
-import type { RestorePathError, RestorePathOutcome, RestorePathPrefetch } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { assert } from "@/api/common/assert.js";
 import { Path } from "@/api/common/path.js";
 import type { MessagePort } from "@/internal/domain/repo/chat/port/message.port.js";
@@ -28,21 +27,17 @@ import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { ErrorMessage } from "@/api/common/i18n/error-message.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** 回滚可选参数。 */
 export type RollbackOptions = {
     /** 跳过 VFS reconcile，仅截断 tail 消息与 checkpoint。 */
     readonly skipVfsReconcile?: boolean;
-    /** 对缺失 revision 的 path 用 live head 回补后再 reconcile。 */
-    readonly revisionHeadBackfill?: boolean;
 };
 
 /**
@@ -113,39 +108,24 @@ function workplaceRange(projectId: string, sessionId: string): readonly [string,
 
 /**
  * 回滚族操作对象（规格 §8.2 B10：运行时元组收成类，对象字面量补成类——对象装配
- * 拍板②）：事务入口与回滚装配项（探针 / 片间让步）用的时候才经 CoreContainer 取，
+ * 拍板②）：事务入口与回滚装配项（探针 / 片间让步）用的时候才经容器取，
  * 类不存连接、仓储与装配字段；plan 段只读仓储经 repos 行按类取。
  */
-export class RollbackFlow {
+export class RollbackFlow extends BaseManager {
+    protected readonly row = "rollbackFlow";
+
     /** 事务入口（plan 段只读通道与段 2 事务入口，内部行 repos）。 */
-    private get repos() { return CoreContainer.get("repos"); }
-
-    /** session-fs 回滚链装配项（登记表 sessionFsOptions 条目；未装 = 现状行为）。 */
-    private get sessionFsOptions() { return CoreContainer.get("sessionFsOptions"); }
-
-    /** plan 拉取列表行解析的片间让步（登记表 yieldFn 条目，与 messages 行同一让步源；未装 = undefined → 直通同步 map）。 */
-    private get yieldFn() { return CoreContainer.get("yieldFn"); }
-
-    /** 回滚前缺失 revision 检测（内部行 missingRevisions）。 */
-    private get missingRevisions() { return CoreContainer.get("missingRevisions"); }
+    private get repos() { return this.container.get("repos"); }
 
     /** 回滚 target 树解析（内部行 rollbackTargetTree）。 */
-    private get rollbackTargetTree() { return CoreContainer.get("rollbackTargetTree"); }
+    private get rollbackTargetTree() { return this.container.get("rollbackTargetTree"); }
 
-    /** 共享 tail 截断事务体（内部行 truncateTail）。 */
-    private get truncateTail() { return CoreContainer.get("truncateTail"); }
-
-    /** checkpoint 缺失 revision 回补（内部行 backfillMissingRevision）。 */
-    private get backfillMissingRevision() { return CoreContainer.get("backfillMissingRevision"); }
-
-    /** 事务内 VFS（内部行 rollbackVfs，函数行现造零参实例；RevisionAwareVfsManager / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
-    private get rollbackVfs() { return CoreContainer.get("rollbackVfs"); }
 
     /**
      * 回滚链分段打点探针（从 sessionFsOptions 条目派生；未注入（默认）时所有探针点零开销）。
      */
     private probe(): RollbackProbe | undefined {
-        return this.sessionFsOptions?.probe;
+        return this.container.get("sessionFsOptions")?.probe;
     }
 
     /** 探针 helper：未注入时直接返回（detail 已在调用点求值——量小的标量，大对象计算由调用方自行包在本 helper 之外）。 */
@@ -164,7 +144,7 @@ export class RollbackFlow {
         // plan 段只读通道经 repos 行按类取（messageRepo 带登记表 yieldFn 条目的片间让步——
         // 手机 16ms 量子让步、桌面 setTimeout(0) 宏任务让步，与 messages 行同一让步源；
         // 构造的其余参数跟在类后面传——事务入口统一口径）。
-        const messageRepo: MessagePort = this.repos.get(SqliteMessageRepository, this.yieldFn);
+        const messageRepo: MessagePort = this.repos.get(SqliteMessageRepository, this.container.get("yieldFn"));
         const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
         const revisionRepo = this.repos.get(SqliteVfsRevisionRepository);
         const probe = this.probe();
@@ -280,135 +260,67 @@ export class RollbackFlow {
      *
      * nm-style: keep-local — 事务内独立 IO 管线（单次 live 扫描 + 先删后恢复的顺序不变量），内联进重试循环会把状态机拆散。
      */
-    private async reconcileVfsPaths(tx: TxRepositories, plan: RollbackPlan, useRevisionHeadBackfill: boolean): Promise<VfsReconcileStats> {
+    private async reconcileVfsPaths(tx: TxScope, plan: RollbackPlan): Promise<VfsReconcileStats> {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
-        // 统一路径模型：单树服务 + 绝对路径。
-        // source='rollback'：回滚删除 targetTree 外 live 文件（含 S-4 的「当时无文件」
-        // 墓碑删除）发 source='rollback' 的墓碑版本行——删除也是版本（§3.2），在文件
-        // 历史可见；「回滚恢复不产生版本」特指把指针拨回的那一半。
-        // 事务内 VFS 走 revision-aware 包装（实现 VfsPort 端口的写路径权威），实例经
-        // 内部行 rollbackVfs 取（构造零参、无状态）；VFS 变更走事务内形态（事务外形态
-        // 会在回调内再用事务外取法取仓储，死锁），墓碑删除逐调用传 source "rollback"。
-        const vfs = this.rollbackVfs();
-        // 事务回调内必须经回调传入的 tx 取件（tx.get）——外层 this.repos.get 在事务持有连接互斥锁
-        // 期间不可用（tdbc 驱动 mutex 语义），那是死锁不是报错。
         const entryRepo = tx.get(SqliteVfsEntryRepository);
-        const revisionRepo = tx.get(SqliteVfsRevisionRepository);
-        // 事务内单次 live 扫描（workplace 子树）。删集合与恢复短路共用
-        // 这一份快照——不复用 plan 段读数（两个时刻的树，短路的依据可能在事务里早已
-        // 不成立），也不做第二次扫描（回滚过程对工作区的扫描保持一遍）。
-        const liveHeadRows = await CoreContainer.get("sessionFiles").listHeadsInTransaction(tx, projectId, sessionId);
-        // 「需删除路径」在事务内用上面这份 live 快照重算——不新增第二次 live 扫描。
-        // 与 toMessage 的空树护栏（S-13）同口径：rewind 分支在 targetTree 为空
-        // 时拿不到任何删除（这一路是漏删而非误删，误删由空树护栏兜住）——**两处门口径
-        // 必须同改**，只放宽护栏会让 undo_send 侧反过来多删。extraTailDeletePaths（plan
-        // 段由 tail 记录反解出的 targetTree 外绝对路径）同样过 live 判定——间隙里已被
-        // 删掉的文件没有「物」可删，delete 的 NOT_FOUND 容忍分支会跳过。
-        const pathsNeedDelete = new Set<string>();
+        const workplaceRoot = SessionFiles.workplaceRoot(projectId, sessionId);
+        const liveEntries = await entryRepo.listEntryMetaUnderPrefix(workplaceRoot);
+        const liveFiles = liveEntries.filter((entry) => entry.kind === "file");
+        const entriesToRestore: Array<{ readonly path: string; readonly version: number }> = [];
+        const removedPaths = new Set<string>();
+        for (const [logicalPath, version] of targetTree) {
+            if (version > 0) {
+                entriesToRestore.push({ path: logicalPath, version });
+            } else {
+                removedPaths.add(logicalPath);
+            }
+        }
         if (hasDirectTargetTree) {
-            for (const { path } of liveHeadRows) {
-                if (!targetTree.has(path)) {
-                    pathsNeedDelete.add(path);
+            for (const entry of liveFiles) {
+                if (!targetTree.has(entry.path)) {
+                    removedPaths.add(entry.path);
                 }
             }
             for (const logicalPath of tailDerivedDeletePaths) {
                 if (!targetTree.has(logicalPath)) {
-                    pathsNeedDelete.add(logicalPath);
+                    removedPaths.add(logicalPath);
+                }
+            }
+            const neededDirs = new Set<string>([workplaceRoot]);
+            for (const item of entriesToRestore) {
+                let current = Path.dirname(item.path);
+                while (current.ok && current.value !== "/" && Path.hasPrefix(current.value, workplaceRoot)) {
+                    neededDirs.add(current.value);
+                    if (current.value === workplaceRoot) {
+                        break;
+                    }
+                    current = Path.dirname(current.value);
+                }
+            }
+            for (const entry of liveEntries) {
+                if (entry.kind === "directory" && entry.path !== workplaceRoot && !neededDirs.has(entry.path)) {
+                    removedPaths.add(entry.path);
                 }
             }
         }
-        const liveHeadByPath = new Map(liveHeadRows.map((head) => [head.path, head.headVersion]));
-
-        // 需写盘路径的 revision meta 批量预取（按 (path, version) 组对，统一路径 +
-        // 全局发号寻址键；version=0 条目无版本行，不进批查）与 live hash 预取。
-        const reconcilePairs: Array<{ path: string; version: number }> = [];
-        for (const [logicalPath, version] of targetTree) {
-            if (version > 0) {
-                reconcilePairs.push({ path: logicalPath, version });
-            }
-        }
-        const revisionMetaByKey = await revisionRepo.findMetasByPathVersions(reconcilePairs);
-        const liveHashes = await entryRepo.findContentHashesByPaths([...new Set(reconcilePairs.map((pair) => pair.path))]);
-        const liveHashByPath = TdbcTransaction.unwrapOrRollback(liveHashes);
-        const restorePrefetch: RestorePathPrefetch = { liveHashByPath };
-        const prefetch: RestorePathPrefetch = { liveHashByPath, revisionMetaByKey };
-        // backfill 会 append 新 revision 使 meta 变化，沿用 prefetch 的 revisionMetaByKey
-        // 会有 stale prefetch——此处有意不放 revisionMetaByKey，由 restoreOps.restoreToRevision
-        // 逐条 findMetaByPathAndVersion 查最新 meta，不并入 prefetch。
-        const prefetchForRestore = useRevisionHeadBackfill ? restorePrefetch : prefetch;
-        // restore 操作对象取内部行 restorePathOps（构造参数整改：构造函数清空）；仓储与
-        // content store 在其方法体里经本回调的 tx 取件口按类取，循环内只传取件口、VFS 通道与定位参数。
-        const restoreOps = CoreContainer.get("restorePathOps");
-
-        let skippedSameVersion = 0;
-        let skippedSameContentHash = 0;
+        const restoreOps = this.container.get("restorePathOps");
         let restored = 0;
         let deleted = 0;
-
-        // 先清 targetTree 外的 live 路径，再做写盘恢复：rename 后回滚（快照语义）
-        // 时旧路径在恢复集合（复活 entry）、现路径在删集合（墓碑 entry）——先删现
-        // 路径才能按旧路径复活，反序会撞路径唯一约束。普通场景两个集合不相交，
-        // 顺序无影响。
-        for (const logicalPath of pathsNeedDelete) {
-            const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
-            // NOT_FOUND 等于已删（幂等）；其它已知失败升级为 throw——本方法是 @Transactional
-            // 事务复用方法，内部失败以抛错交由外层 execute 入口收口回滚，解包字收口在 unwrapOrRollback。
-            if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
-                TdbcTransaction.unwrapOrRollback(removed);
-            }
-            deleted++;
-        }
-
-        for (const [logicalPath, version] of targetTree) {
-            if (version === 0) {
-                // head_version=0 的记录条目按「当时无文件」处理——live 有
-                // 该文件则以 source='rollback' 写墓碑删除，live 也没有则 no-op。
-                // live head 同为 0（无版本的文件行）时两态一致，同样 no-op。
-                if ((liveHeadByPath.get(logicalPath) ?? 0) > 0) {
-                    const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
-                    if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
-                        TdbcTransaction.unwrapOrRollback(removed);
-                    }
-                    deleted++;
-                }
-                continue;
-            }
-            let restoreResult: Result<RestorePathOutcome, RestorePathError>;
-            if (useRevisionHeadBackfill) {
-                // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore（回补也免）。
-                if (liveHeadByPath.get(logicalPath) === version) {
-                    restoreResult = Result.ok("skipped_same_version");
-                } else {
-                    // 回补占位行：(path, version) 行缺才补；entry 存在性由 backfillIfNeededInTransaction 内部
-                    // 探测（file 行 → active 补 live hash，否则补 deleted 墓碑），不再有 entryId 门。
-                    const backfilled = await this.backfillMissingRevision.backfillIfNeededInTransaction(tx, { logicalPath, targetVersion: version });
-                    if (backfilled.ok) {
-                        restoreResult = await restoreOps.restoreToRevision(tx, vfs, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
-                    } else {
-                        restoreResult = Result.err(backfilled.error);
-                    }
-                }
-            } else {
-                restoreResult = await restoreOps.restoreToRevision(tx, vfs, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
-            }
+        for (const item of entriesToRestore) {
+            const restoreResult = await restoreOps.restoreToRevision(tx, { logicalPath: item.path, version: item.version });
             const outcome = TdbcTransaction.unwrapOrRollback(restoreResult);
-            if (outcome === "skipped_same_version") {
-                skippedSameVersion++;
-            } else if (outcome === "skipped_same_content_hash") {
-                skippedSameContentHash++;
+            if (outcome === "restored") {
+                restored += 1;
             } else if (outcome === "deleted") {
-                deleted++;
-            } else {
-                restored++;
+                deleted += 1;
             }
         }
-
-        return {
-            skippedSameVersion,
-            skippedSameContentHash,
-            restored,
-            deleted,
-        };
+        if (removedPaths.size > 0) {
+            const reset = await tx.get("vfsVersionManager").reset([], [...removedPaths]);
+            TdbcTransaction.unwrapOrRollback(reset);
+            deleted += removedPaths.size;
+        }
+        return { skippedSameVersion: 0, skippedSameContentHash: 0, restored, deleted };
     }
 
     /**
@@ -438,7 +350,7 @@ export class RollbackFlow {
             // 仅 live 树非空时才有破坏力：会话本身无文件时删无可删，正常放行，
             // 回滚表现为纯截断。skipVfsReconcile 只截断消息、不碰文件，放行。
             if (!options?.skipVfsReconcile && plan.targetTree.size === 0) {
-                const liveHeads = await CoreContainer.get("sessionFiles").listHeads(projectId, sessionId);
+                const liveHeads = await this.container.get("sessionFiles").listHeads(projectId, sessionId);
                 if (liveHeads.length > 0) {
                     // undo_send 无 baseline：双 messageKey（rewind / undo_send）走 descriptor 通道（translator 无 select）。
                     let descriptor: { key: "error.session_fs.rollback_undo_send_empty_target.rewind" | "error.session_fs.rollback_undo_send_empty_target.undo_send" };
@@ -455,18 +367,19 @@ export class RollbackFlow {
                 // 缺失 revision 检测只对 version>0 的目标条目做：version=0 的条目按
                 // 「当时无文件」处理（S-4），本就不存在版本行，不触发回补要求。
                 const pathsToDetect = [...plan.targetTree].filter(([, version]) => version > 0).map(([path]) => path);
-                const detected = await this.missingRevisions.findPointers({ targetTree: plan.targetTree, pathsToReconcile: pathsToDetect });
+                const detected = await this.container.get("missingRevisions").findPointers({ targetTree: plan.targetTree, pathsToReconcile: pathsToDetect });
                 if (!detected.ok) return Result.err(detected.error);
                 const missing = detected.value;
-                if (missing.length > 0 && !options?.revisionHeadBackfill) {
-                    // details 保留 camelCase 数组（RollbackErrorGuards.readRevisionBackfillMissingPaths / IPC 提取消费），模板参数才 join 成串。
-                    const descriptor = { key: "error.session_fs.rollback_revision_backfill_required", params: { missing_logical_paths: missing.join(", ") } } as const;
-                    return Result.err(new AppError("SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED", { descriptor, missingLogicalPaths: missing, sessionId, messageId: anchorMessageId }));
+                // 检查点清单指向的版本已经不在（只会出现在老数据上）：按「文件回滚做不了」报错，
+                // 两端拿到它走已有的「只截断消息、不动文件」确认。
+                if (missing.length > 0) {
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { sessionId, messageId: anchorMessageId, logicalPath: missing.join(", ") }));
                 }
             }
 
-            const txOutcome = await Transactional.execute(async (tx) => {
-                this.probeIfEnabled("rollback.tx.begin", { attempt });
+            const txOutcome = await this.transactional(async (self) => {
+                const tx = self.container as unknown as TxScope;
+                self.probeIfEnabled("rollback.tx.begin", { attempt });
                 // 文件面乐观锁——事务刚开始、未写任何东西之前重读
                 // workplace 子树 MAX(version)，与 plan 阶段记录的快照对比。
                 // 这里必须用 tx 作用域的仓储——驱动事务持锁期间，只有 tx 面能安全
@@ -474,13 +387,12 @@ export class RollbackFlow {
                 // **之前**：reconcile 自己会发墓碑 / 回补版本行，先写再比会自误报。
                 const revisionRepo = tx.get(SqliteVfsRevisionRepository);
                 const currentMaxVersion = await revisionRepo.maxVersionUnderPrefix(...workplaceRange(projectId, sessionId));
-                this.probeIfEnabled("rollback.tx.max-version-check", {
+                self.probeIfEnabled("rollback.tx.max-version-check", {
                     snapshot: plan.maxVersionSnapshot,
                     current: currentMaxVersion,
                 });
                 if (currentMaxVersion !== plan.maxVersionSnapshot) {
-                    // 乐观锁冲突写 failed Outcome：execute 整体回滚并原样交还。
-                    return new Failed(new AppError("SESSION_FS_ROLLBACK_CONFLICT", {
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_CONFLICT", {
                         descriptor: { key: "error.session_fs.rollback_conflict", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } },
                         expectedMessageCount: plan.maxVersionSnapshot,
                         actualMessageCount: currentMaxVersion,
@@ -491,8 +403,8 @@ export class RollbackFlow {
 
                 if (!options?.skipVfsReconcile) {
                     try {
-                        const reconcileStats = await this.reconcileVfsPaths(tx, plan, options?.revisionHeadBackfill === true);
-                        this.probeIfEnabled("rollback.tx.reconcile-done", {
+                        const reconcileStats = await self.reconcileVfsPaths(tx, plan);
+                        self.probeIfEnabled("rollback.tx.reconcile-done", {
                             restored: reconcileStats.restored,
                             deleted: reconcileStats.deleted,
                             skipped: reconcileStats.skippedSameVersion + reconcileStats.skippedSameContentHash,
@@ -501,8 +413,8 @@ export class RollbackFlow {
                         // {detail} 取嵌套 descriptor（ErrorMessage.userOf 命中时），否则退回 message 文本（spec G2 组合站点）
                         const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
                         // {detail} 可能是嵌套 descriptor（ErrorMessage.userOf 命中时），translator 递归渲染——走 descriptor 参数通道。
-                        // reconcile 管线的失败写 failed Outcome 整体回滚（reconcileVfsPaths 本体的抛错回滚契约不变，异常由 execute 入口收口）。
-                        return new Failed(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }));
+                        // reconcile 管线的失败写 err 整体回滚（reconcileVfsPaths 本体的抛错回滚契约不变，异常由事务入口收口）。
+                        return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }));
                     }
                 }
                 // CD-01 第 4 步 · tailIds 断言：TruncateTail.truncate 只吃 afterSeq、
@@ -518,8 +430,7 @@ export class RollbackFlow {
                     sameTail = actualTailIds[i] === plan.tailMessageIds[i];
                 }
                 if (!sameTail) {
-                    // tail 漂移写 failed Outcome 整体回滚（消息面冲突，不进重试循环）。
-                    return new Failed(new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", {
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", {
                         descriptor: { key: "error.session_fs.rollback_tail_drift", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } },
                         expectedMessageCount: plan.tailMessageIds.length,
                         actualMessageCount: actualTailIds.length,
@@ -527,23 +438,22 @@ export class RollbackFlow {
                         messageId: anchorMessageId,
                     }));
                 }
-                // 截断只删消息与检查点锚点；版本行的回收交提交后安排的清理任务
-                // （service 提交后的 Maintenance.schedule 承载）。
-                // 事务回调内必须经回调传入的 tx 取件（外层 this.repos.get 重入 mutex 死锁）。
-                await this.truncateTail.truncate(tx, {sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq});
-                this.probeIfEnabled("rollback.tx.truncate-done", {
+                // 截断只删消息与检查点锚点；版本行与孤儿记录留待手动「数据清理」回收。
+                // 事务回调内必须经事务容器的 tx 取件（外层 this.repos.get 重入 mutex 死锁）。
+                await self.container.get("truncateTail").truncate(tx, {sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq});
+                self.probeIfEnabled("rollback.tx.truncate-done", {
                     afterSeq: plan.truncateAfterSeq,
                     tailMessages: plan.tailMessageIds.length,
                 });
-                return new Completed(undefined);
+                return Result.ok(undefined);
             });
             // 成败分流：仅乐观锁冲突才重试；其他错误（护栏、backfill required、vfs restore
             // failed、tail drift）直接向上——tail drift 是消息面冲突，重试会重新
             // 解析 plan、把用户新发的 tail 消息吸收进截断集合，那正是这条断言
             // 要防的静默截断，所以它不进重试循环。
-            // failed 的 AppError 已由入口沿 cause 链解包（驱动把事务体内抛出物包成
+            // 失败 AppError 已由入口沿 cause 链解包（驱动把事务体内抛出物包成
             // TdbcError 的包装不再外漏，T-SC11b / T-RB-FP-R3 / T-RB-FP-R4 的判定随入口收口）。
-            if (txOutcome.kind === "failed") {
+            if (!txOutcome.ok) {
                 const conflict = txOutcome.error.key === "SESSION_FS_ROLLBACK_CONFLICT";
                 if (!conflict || attempt >= ROLLBACK_OPTIMISTIC_RETRY_LIMIT) {
                     // 事务失败原样上回 Result 通道：解出 AppError 还原业务错误码；未知抛出物
@@ -552,10 +462,6 @@ export class RollbackFlow {
                 }
                 // 冲突重试前不再做其他事——重新 resolveRollbackPlan 会拉到最新的消息列表。
                 continue;
-            }
-            if (txOutcome.kind !== "completed") {
-                // 回调不产生中断分支（VFS/截断管线无可取消 hooks），cancelled/replaced 到不了这里；命中即回调契约被改动。
-                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `transaction callback produced interrupt branch: ${txOutcome.kind}` }));
             }
             this.probeIfEnabled("rollback.tx.commit", { attempt });
             // 成功 → 跳出重试循环。

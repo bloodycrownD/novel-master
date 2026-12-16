@@ -44,15 +44,7 @@ import { BuiltinProviders } from "./provider/seed-builtin-providers.js";
 import { BuiltinSmartSortRules } from "./smart-sort-rule/builtin-smart-sort-rules.js";
 import { BuiltinSkills } from "./skills/seed-builtin-skills.js";
 import { BuiltinGeneralAgent } from "./agent/seed-general-agent.js";
-// bootstrap 是核心层的组装根：内置维护任务在下方启动维护段就地显式装配（先查
-// registeredIds 再逐个 register，重复启动幂等），不用 import 副作用；维护任务依赖链上
-// 的模块一律直引 maintenance-registry.js，避免组装层反向卷入循环 import。
-import { Maintenance } from "@/internal/domain/manager/maintenance/index.js";
-import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
-import { CheckpointBackfillTask } from "@/internal/domain/manager/maintenance/checkpoint-backfill.manager.js";
-import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
-import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
-import { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
+// bootstrap 是核心层的组装根：启动时只跑补检查点缺口的自愈任务（下方启动段），不用 import 副作用。
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";
@@ -318,7 +310,7 @@ export const NovelMasterBootstrap = {
         });
 
         // 内置技能 seed 挂事务之后的公共路径（快/慢两分支共用本出口；放事务内
-        // 会与 createSkillsService 内部基于外层 conn 的 VfsPort 装配嵌套冲突）。
+        // 会与 createSkillsService 内部基于外层 conn 的 VfsManager 装配嵌套冲突）。
         // 种入属可选内容——失败仅记日志不阻断启动，下次启动幂等重试。两条失败通道
         // 都要记：`Result.err` 是域内已知失败（技能读/写），throw 是 SQL 级未知异常。
         try {
@@ -337,26 +329,8 @@ export const NovelMasterBootstrap = {
             log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error });
         }
 
-        // 启动维护段：显式装配五个内置任务（驱动注册之后、任何
-        // Maintenance.schedule / runAllAtStartup 之前，重复调用幂等），再挂
-        // Maintenance.runAllAtStartup——五个内置任务（version-cleanup / blob-gc /
-        // file-cache-gc / checkpoint-record-gc / checkpoint-backfill）
-        // 各执行一次，承接上次运行途中被中断的工作；单任务失败只记日志不阻断启动，
-        // 任务全部幂等，下次启动重试。purge-deleted 已退役（项目删除/复制整改 §4：
-        // 重启不再自动清，软删数据由手动清理链经内部行 purgeDeletedSoft 显式清）。
-        try {
-            // 就地装配五个内置任务（幂等）：已登记的任务跳过，重复启动不重复注册。
-            // 任务 id 与保留上限的现读都在任务实例上（id 是实例属性；version-cleanup
-            // 的「读偏好 + parse」口径已内联进任务类内 run，对象装配拍板②）。
-            const registered = new Set(Maintenance.registeredIds());
-            for (const Task of [BlobGcTask, FileCacheGcTask, CheckpointRecordGcTask, CheckpointBackfillTask, VersionCleanupTask]) {
-                const task = new Task();
-                if (!registered.has(task.id)) Maintenance.register(task);
-            }
-            await Maintenance.runAllAtStartup();
-        } catch (error) {
-            log.warn("启动维护任务执行失败（不阻断启动，下次启动重试）", { error });
-        }
+        // 清理类任务（blob-gc / version-cleanup / file-cache-gc / checkpoint-record-gc）不在启动时跑，
+        // 也不在写入后定时跑——不看数据量的话清了也白清，统一由用户在「数据配置 → 数据清理」里手动触发。
     },
 } as const;
 

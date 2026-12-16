@@ -281,6 +281,7 @@ const ESCAPED_LINE_PREFIX = /(^|\\n) *\d+\|/g;
  * 这些块的 `content` 恒为行号正文，而 dirTree（`├── …` 前缀）、binary / 超限降级
  * 文案、grep 的 `path:line:col:` 都构不成 `^ *\d+\|`，不会误伤。
  */
+// nm-style: keep-public — 附件行号前缀剥离是独立解析步骤，正则口径注释随函数保留；单点调用不拆散卡片构建分支。
 function stripAttachmentContentLinePrefix(text: string): string {
   if (!text.includes('"content":')) {
     return text;
@@ -463,6 +464,7 @@ export class PromptBuilder {
    * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 双段；
    * `skillsIndex` 非空时计入 persist 前缀（技能索引合成消息 1 条）。
    */
+  // nm-style: keep-public — PromptBuilder 对外预览/装配读口之一：promptPreview 服务与 token 链消费，测试直接覆盖。
   zones(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
     const agentStepIndex = resolveAgentStepIndex(options);
     const injectWorkplace = AgentPromptLayout.hasWorkplace(layout) && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
@@ -527,6 +529,7 @@ export class PromptBuilder {
   }
 
   /** 构建有序预览分段（每段一张卡片）。 */
+  // nm-style: keep-public — 预览分段读口：promptPreview 服务与测试消费（与 previewTurns 成对）。
   async previewSegments(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewSegment[], AppError>> {
     const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
     if (!assembled.ok) {
@@ -561,6 +564,7 @@ export class PromptBuilder {
    * workplace / skills 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
    * hidden 消息已在 assembly 链上过滤，这里不再处理。
    */
+  // nm-style: keep-public — 预览轮聚合读口：promptPreview 服务与测试大量消费，独立切轮语义单元。
   async previewTurns(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewTurn[], AppError>> {
     const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
     if (!assembled.ok) return Result.err(assembled.error);

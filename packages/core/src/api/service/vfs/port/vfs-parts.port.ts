@@ -11,7 +11,7 @@
  * @module api/service/vfs/port/vfs-parts.port
  */
 
-import type { VfsEntryNameValidation } from "@/internal/domain/component/vfs/validate-entry-name.js";
+import type { VfsEntryNameValidation } from "@/internal/domain/component/vfs/vfs-entry-name-checker.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
@@ -29,10 +29,10 @@ export interface VfsPartsService {
     /** 新建目录（同 createEntryFile 的错误通道）。 */
     createEntryDirectory(dirPath: string): Promise<void>;
 
-    /** 删除条目（recursive / cleanupRules 选项原样透传）。 */
-    deleteEntry(path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<void>;
+    /** 删除条目（recursive 选项原样透传；规则清理已随条目删除链移除）。 */
+    deleteEntry(path: string, options?: { recursive?: boolean }): Promise<void>;
 
-    /** 条目名（路径末段）校验（§一表 26；`EntryNameValidator.validate` 转调，descriptor 形态）。 */
+    /** 条目名（路径末段）校验（§一表 26；`VfsEntryNameChecker.validate` 转调，descriptor 形态）。 */
     validateEntryName(name: string): VfsEntryNameValidation;
 
     /** 终端用户可见 VFS 错误文案 descriptor（§一表 27；`VfsErrorForUser.format` 转调，两端翻译壳保留）。 */

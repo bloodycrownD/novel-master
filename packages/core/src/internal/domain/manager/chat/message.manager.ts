@@ -18,26 +18,22 @@ import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteUsageRecordRepository } from "@/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { UsageRecord } from "@/internal/domain/component/usage/build-usage-record.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("chat.message");
 
-/** {@link DefaultMessageManager.append} 的可选列。 */
+/** {@link MessageManager.append} 的可选列。 */
 export type MessageAppendOptions = {
     provider?: string | null;
     /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
@@ -54,13 +50,13 @@ export type MessageAppendOptions = {
 /**
  * Message manager with monotonic `seq` and fork support.
  */
-export class DefaultMessageManager {
-    private get repos() { return CoreContainer.get("repos"); }
+export class MessageManager extends BaseManager {
+    protected readonly row = "messageManager";
 
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
+    private get repos() { return this.container.get("repos"); }
 
-    /** fork 状态机（内部行 messageForkOps，无状态）。 */
-    private get messageForkOps() { return CoreContainer.get("messageForkOps"); }
+    private get sessionKkv() { return this.container.get("sessionKkv"); }
+
 
     /**
    * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
@@ -95,31 +91,31 @@ export class DefaultMessageManager {
     }
 
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySession(sessionId, options, hooks);
+        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySession(sessionId, options, hooks);
     }
 
     listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]> {
-        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listMessageHeadersBySession(sessionId);
+        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listMessageHeadersBySession(sessionId);
     }
 
     listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionFromSeq(sessionId, fromSeq, hooks);
+        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionFromSeq(sessionId, fromSeq, hooks);
     }
 
     listBySessionTail(sessionId: string, options: { limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionTail(sessionId, options.limit, hooks);
+        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionTail(sessionId, options.limit, hooks);
     }
 
     listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
+        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
     }
 
     listBySessionPage(sessionId: string, options: { limit: number; beforeSeq?: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
+        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
     }
 
     async get(id: string): Promise<Result<ChatMessageData, AppError>> {
-        const message = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).findById(id);
+        const message = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
         if (message == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
@@ -141,7 +137,7 @@ export class DefaultMessageManager {
         }
         const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
-        const seq = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).nextSeq(sessionId);
+        const seq = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(sessionId);
         const createdAtMs = Date.now();
         // New messages are visible by default
         const message: ChatMessageData = {
@@ -169,21 +165,19 @@ export class DefaultMessageManager {
         // 事务内必须用回调给的 tx 取件（tx.get）：this.repos.get 在事务持有
         // 连接互斥锁期间会死锁（tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
         const usageRecord = UsageRecord.buildFromMessage(message);
-        // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包
-        // INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
-        const appended = Outcome.toResult(await Transactional.execute(async (tx) => {
-            const messageRows = tx.get(SqliteMessageRepository);
-            const sessions = tx.get(SessionRepository);
+        const appended = await this.transactional(async (self) => {
+            const messageRows = self.container.get("repos").get(SqliteMessageRepository);
+            const sessions = self.container.get("repos").get(SessionRepository);
             if (usageRecord == null) {
                 await messageRows.insert(message);
                 await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
             } else {
                 await messageRows.insert(message);
-                await tx.get(SqliteUsageRecordRepository).insert(usageRecord);
+                await self.container.get("repos").get(SqliteUsageRecordRepository).insert(usageRecord);
                 await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
             }
-            return new Completed(undefined);
-        }));
+            return Result.ok(undefined);
+        });
         if (!appended.ok) return Result.err(appended.error);
         // 消息「增」不再失效 API 占用（统计优先口径）：
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
@@ -201,7 +195,7 @@ export class DefaultMessageManager {
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {
-        const message = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).findById(id);
+        const message = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
         if (message == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
@@ -211,14 +205,11 @@ export class DefaultMessageManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${message.sessionId}`, kind: "session", id: message.sessionId }));
         }
 
-        const deleted = Outcome.toResult(await Transactional.execute(async (tx) => {
-            await CoreContainer.get("messageDeletionChain").deleteInTransaction(tx, { sessionId: message.sessionId, messageId: id });
-            return new Completed(undefined);
-        }));
+        const deleted = await this.transactional(async (self) => {
+            await self.container.get("messageDeletionChain").deleteInTransaction(self.container.get("repos"), { sessionId: message.sessionId, messageId: id });
+            return Result.ok(undefined);
+        });
         if (!deleted.ok) return deleted;
-        // 提交后安排清理（§3.5 安排点②）：被删锚点释放的版本行交 version-cleanup
-        // 现算回收，孤儿 record 交 checkpoint-record-gc。
-        Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
         await this.invalidatePromptTokens(message.sessionId);
         await this.invalidateToolUseCount(message.sessionId);
         return Result.ok(undefined);
@@ -231,19 +222,18 @@ export class DefaultMessageManager {
         }
         // 正文替换收进事务（行缺失即回滚、不留半写状态）。序列化与压缩编码都
         // 下沉到 repository（port 签名为 MessageContent 对象）。
-        // 回调内已知失败写 failed Outcome：execute 对非 completed 分支整体回滚并原样交还。
-        const updateTx = Outcome.toResult(await Transactional.execute(async (tx) => {
-            const messages = tx.get(SqliteMessageRepository);
+        const updateTx = await this.transactional(async (self) => {
+            const messages = self.container.get("repos").get(SqliteMessageRepository);
             const existing = await messages.findById(messageId);
             if (existing == null) {
-                return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
             }
             const updated = await messages.updateContent(messageId, parsedContent.value);
             if (!updated) {
-                return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
             }
-            return new Completed(undefined);
-        }));
+            return Result.ok(undefined);
+        });
         if (!updateTx.ok) return Result.err(updateTx.error);
         const message = await this.get(messageId);
         if (!message.ok) return message;
@@ -254,7 +244,7 @@ export class DefaultMessageManager {
 
     /** nm-style: keep-public — 门面转调方法（runtime.messages 跨端契约）；fork 状态机权威在 message-fork.manager。 */
     fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>> {
-        return this.messageForkOps.fork({ sessionId, upToMessageId, hooks });
+        return this.container.get("messageForkOps").fork({ sessionId, upToMessageId, hooks });
     }
 
     async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
@@ -263,7 +253,7 @@ export class DefaultMessageManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const count = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
+        const count = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
         if (count > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
@@ -276,7 +266,7 @@ export class DefaultMessageManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const count = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
+        const count = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
         if (count > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
@@ -296,26 +286,22 @@ export class DefaultMessageManager {
             // 消息会被 deleteBySession 删掉、但它的 checkpoint 不在 ids 里 ⇒ 孤儿
             // checkpoint。产出的 ids 就是要删的写集合，按「产出写集合的读必须留在
             // 事务内」处理。
-            const cleared = Outcome.toResult(await Transactional.execute(async (tx) => {
-                const messageRows = tx.get(SqliteMessageRepository);
+            const cleared = await this.transactional(async (self) => {
+                const messageRows = self.container.get("repos").get(SqliteMessageRepository);
                 const ids = await messageRows.listIdsBySession(sessionId);
                 if (ids.length > 0) {
-                    // 发生删除即清 backfill 游标（清空重聊场景 seq 全量复用，防线同 delete）。
-                    await tx.get(SqliteSessionKkvRepository).clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
-                    await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
+                    await self.container.get("repos").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
                 }
                 await messageRows.deleteBySession(sessionId);
-                return new Completed(undefined);
-            }));
+                return Result.ok(undefined);
+            });
             if (!cleared.ok) return cleared;
-            // 清空整 session 也删了全部锚点：提交后安排清理（安排点②）。
-            Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
             await this.invalidatePromptTokens(sessionId);
             await this.invalidateToolUseCount(sessionId);
             return Result.ok(undefined);
         }
 
-        const anchor = await this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn")).findById(afterMessageId);
+        const anchor = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(afterMessageId);
         if (anchor == null || anchor.sessionId !== sessionId) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${afterMessageId}`, kind: "message", id: afterMessageId, sessionId, messageId: afterMessageId }));
         }
@@ -323,13 +309,11 @@ export class DefaultMessageManager {
         // tail 截断核心与回滚 / 批量删共用 `TruncateTail.truncate`：删除链、backfill
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
-        const truncated = Outcome.toResult(await Transactional.execute(async (tx) => {
-            await CoreContainer.get("truncateTail").truncate(tx, { sessionId, afterSeq: anchor.seq });
-            return new Completed(undefined);
-        }));
+        const truncated = await this.transactional(async (self) => {
+            await self.container.get("truncateTail").truncate(self.container.get("repos"), { sessionId, afterSeq: anchor.seq });
+            return Result.ok(undefined);
+        });
         if (!truncated.ok) return truncated;
-        // tail 截断删了锚点行：提交后安排清理（安排点②）。
-        Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
         await this.invalidatePromptTokens(sessionId);
         await this.invalidateToolUseCount(sessionId);
         return Result.ok(undefined);

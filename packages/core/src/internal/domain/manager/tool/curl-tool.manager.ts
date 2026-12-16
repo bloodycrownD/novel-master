@@ -34,7 +34,10 @@ import { Encoding } from "@/api/common/encoding.js";
 import { Text } from "@/api/common/text.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+
+/** curl 落盘用的 VFS 写窄切片。 */
+type CurlToolVfs = Pick<VfsManager, "write">;
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CURL_DEFAULT_TIMEOUT_SECONDS, CURL_INPUT_SCHEMA, CURL_MAX_RESPONSE_BYTES, type CurlToolInput, type CurlToolOutput } from "../../component/tool/curl-tool-schema.js";
@@ -58,7 +61,7 @@ interface CurlToolWorkplaceSlice {
 export interface CurlToolContext {
     readonly projectId: string;
     readonly sessionId: string;
-    readonly vfs: Pick<VfsPort, "write">;
+    readonly vfs: CurlToolVfs;
     /** 可选：超预算落盘后 upsert `file_cache`（经 OverflowSink）。 */
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
     /** 可选：落盘目录链补默认目录规则（经 OverflowSink）。 */

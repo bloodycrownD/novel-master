@@ -4,8 +4,8 @@
  * @module domain/manager/vfs/character-card-import
  */
 
-import {Maintenance} from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import {SqliteVfsEntryRepository} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { Path } from "@/api/common/path.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type {MdTree} from "@/internal/domain/model/character-card/character-card.js";
 import {CharacterCardToMdTree} from "@/internal/domain/component/character-card/character-card-to-md-tree.js";
 import {
@@ -18,25 +18,17 @@ import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/either.js";
 import {Encoding} from "@/api/common/encoding.js";
 import {Concurrency} from "@/api/common/concurrency.js";
-import {CoreContainer} from "@/api/registry/core-container.js";
-import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target-context.js";
+import {ImportTargetContextChecker} from "@/internal/domain/component/vfs/import-target-context-checker.js";
 import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
-import {VfsZipPath} from "@/internal/domain/component/vfs/vfs-zip-path.js";
-import {SqliteMessageRepository} from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {
-    SqliteMessageCheckpointRepository
-} from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {SqliteSessionKkvRepository} from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import {VfsZipPathCalculator} from "@/internal/domain/component/vfs/vfs-zip-path-calculator.js";
 import {SessionPromptCaches} from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk.js";
+import {VfsImportChunkCalculator, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk-calculator.js";
 import {VfsImportMetrics} from "@/internal/domain/manager/vfs/vfs-import-metrics.manager.js";
 import type {VfsIoTestHook} from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import {ImportFailure} from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import {LogFactory} from "@/api/common/log/logger.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("vfs.character-card-import");
 const WINDOWS_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
@@ -51,24 +43,22 @@ type CardImportOptions = {
 };
 
 /** 内部协作对象：不再直接对外（VfsIoPort 统一入口），旧方法签名保持。 */
-export class CharacterCardImportManager {
+export class CharacterCardImportManager extends BaseManager {
+    protected readonly row = "characterCardImportManager";
+
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
-    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreContainer 取
-    // 内部行；事务回调内的仓储一律以回调给的 tx 取件
+    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经容器取
+    // 内部行；事务回调内的仓储一律以事务容器的取件口取
     //（外层连接在事务持有连接互斥锁期间不可用，tdbc 驱动 mutex 语义）。
     // 构造参数整改：构造函数清空，登记内部行 characterCardImportManager——测试缝
     // testHook 与 baseline 回填开关经可选条目取值属性取（生产不装：hook undefined、
     // 开关缺省开启，与原构造 options 缺省口径一致）。
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
-
     /** 导入测试缝（可选条目 vfsIoTestHook；生产未装 = undefined，测试经登记表 register 注入）。 */
-    private get testHook(): CharacterCardImportTestHook | undefined { return CoreContainer.get("vfsIoTestHook"); }
+    private get testHook(): CharacterCardImportTestHook | undefined { return this.container.get("vfsIoTestHook"); }
 
-    /** baseline 回填开关（可选条目 vfsIoBackfillBaseline；未装按缺省开启——原构造 options 缺省口径）。 */
-    private get backfillBaselineOption(): boolean | undefined { return CoreContainer.get("vfsIoBackfillBaseline"); }
 
     async import(tree: MdTree, options: CardImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
-        const directoryPathResult = ImportTargetContext.resolveDirectory(options, {
+        const directoryPathResult = ImportTargetContextChecker.resolveDirectory(options, {
             notConfirmed: () => new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", {detail: "import requires explicit confirmation (CLI --yes or confirm dialog)"}),
             outsideLegalRoot: (directoryPath) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `character card import target must be within a legal root (meta/workplace/…): ${directoryPath}` }),
         });
@@ -107,7 +97,7 @@ export class CharacterCardImportManager {
                 }
             }
 
-            const logicalResult = VfsZipPath.logicalFromEntryRelativeToDirectory(relativePath, directoryPath);
+            const logicalResult = VfsZipPathCalculator.logicalFromEntryRelativeToDirectory(relativePath, directoryPath);
             if (!logicalResult.ok) {
                 return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: logicalResult.error.message}));
             }
@@ -150,28 +140,27 @@ export class CharacterCardImportManager {
         const fileEntries = [...files];
 
         // 段 B0（独立短事务）：删旧子树 + 目标目录行。
-        const outcome = await Transactional.execute(async (tx) => {
-            const repoTx = tx.get(SqliteVfsEntryRepository);
+        const outcome = await this.transactional(async (self) => {
+            const repoTx = self.container.get("vfsEntryRepository");
             this.testHook?.onBeforeDeletePrefix?.();
-            await CoreContainer.get("vfsTreeCopyManager").deletePrefixInTransaction(tx, directoryPath);
+            await self.container.get("vfsTreeManager").removeTree(directoryPath);
             if (directoryPath !== "/") {
-                // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, `${directoryPath}/__vfs_card_placeholder`);
-                if (!ensured.ok) return new Failed(ensured.error);
+                const ensured = await self.container.get("vfsManager").ensureDir(directoryPath);
+                if (!ensured.ok) return Result.err(ensured.error);
                 const found = await repoTx.findByPath(directoryPath);
-                if (!found.ok) return new Failed(found.error);
+                if (!found.ok) return Result.err(found.error);
                 const existing = found.value;
                 if (existing == null) {
                     const inserted = await repoTx.insertDirectory(directoryPath);
-                    if (!inserted.ok) return new Failed(inserted.error);
+                    if (!inserted.ok) return Result.err(inserted.error);
                 } else if (existing.entryKind !== "directory") {
-                    return new Failed(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`}));
+                    return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`}));
                 }
             }
-            return new Completed(undefined);
+            return Result.ok(undefined);
         });
-        if (outcome.kind !== "completed") {
-            const failure = outcome.kind === "failed" ? outcome.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unexpected transaction outcome: ${outcome.kind}` });
+        if (!outcome.ok) {
+            const failure = outcome.error;
             // 测试钩子裸 Error（非域注入）维持直抛——测试按 instanceof Error 断言回滚；
             // AppError 原形进 Result.err（业务失败走返回值通道），其余（事务入口包的
             // INFRA，原错误挂 cause）包成 VFS_IMPORT_FAILED。
@@ -183,16 +172,11 @@ export class CharacterCardImportManager {
             return Result.err(ImportFailure.create(failure));
         }
 
-        // 段 B0 提交后安排清理（§3.5 安排点①，replaceSubtree 替换链，与 ZIP 导入同款）：
-        // 被替换掉的旧 blob 交 blob-gc 兜底回收，被替换路径挤出的无引用旧版本交
-        // version-cleanup 现算回收。
-        Maintenance.schedule("blob-gc", "version-cleanup");
-
         // 段 B1..Bk：每片 ≤200 个文件的独立短事务，片大小按上一片实测耗时自适应（预算 50ms）；
         // 补偿挂在**片失败的内层**（测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
         // 只挂外层 catch 会被绕过）。
         let committedShards = 0;
-        const shards = VfsImportChunk.chunkAdaptive(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
+        const shards = VfsImportChunkCalculator.chunkAdaptive(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
         let shardStarted = Date.now();
         let lastShardMs = 0;
         for (let step = shards.next(); !step.done; step = shards.next(lastShardMs)) {
@@ -202,21 +186,18 @@ export class CharacterCardImportManager {
             //（throwOnInsertLogical 挂在逐条循环里，含注入路径的片必须落到那里）。
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
             let shardViaFastPath = false;
-            const outcome = await Transactional.execute(async (tx) => {
+            const outcome = await this.transactional(async (self) => {
                 if (!slowShard) {
-                    const fast = await CoreContainer.get("liveHeadRevisionSeedManager").insertFreshFilesBatchInTransaction(tx, {
-                        targetDir: directoryPath,
+                    const fast = await self.container.get("liveHeadRevisionSeedManager").insertFreshFilesBatchInTransaction({
                         files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
-                        source: "import",
                     });
                     if (fast.ok && fast.value === "seeded") {
                         this.testHook?.onFastPath?.();
                         shardViaFastPath = true;
-                        return new Completed(undefined);
+                        return Result.ok(undefined);
                     }
                     if (!fast.ok) {
-                        // 事务回调只写 Outcome 分支（事务写法定稿④）：快路径写失败按 failed 分支返回，入口回滚整片。
-                        return new Failed(fast.error);
+                        return Result.err(fast.error);
                     }
                     // fallback：片内出现已存在 entry → 落到下面的逐条路径
                 }
@@ -224,26 +205,29 @@ export class CharacterCardImportManager {
                     if (this.testHook?.throwOnInsertLogical === logical) {
                         // 测试钩子：注入未知失败让本片整体回滚（message 经 AppError detail 原样保留，测试按 instanceof Error 断言回滚）；这是注入点而非业务错误，不纳入 AppError 口径。
                         // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
-                        return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }));
+                        return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }));
                     }
-                    // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, logical);
-                    if (!ensured.ok) return new Failed(ensured.error);
-                    await CoreContainer.get("liveHeadRevisionSeedManager").insertFileSeedingInTransaction(tx, { logicalPath: logical, content, source: "import" });
+                    const parent = Path.dirname(logical);
+                    if (!parent.ok) {
+                        return Result.err(parent.error);
+                    }
+                    const ensured = await self.container.get("vfsManager").ensureDir(parent.value);
+                    if (!ensured.ok) return Result.err(ensured.error);
+                    await self.container.get("liveHeadRevisionSeedManager").insertFileSeedingInTransaction({ logicalPath: logical, content });
                 }
-                return new Completed(undefined);
+                return Result.ok(undefined);
             });
-            if (outcome.kind !== "completed") {
+            if (!outcome.ok) {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态，跑在**独立事务**里；
-                // 半途版本行的回收交 version-cleanup。
-                const compensated = await Transactional.execute(async (tx) => {
-                    await CoreContainer.get("vfsTreeCopyManager").deletePrefixInTransaction(tx, directoryPath);
-                    return new Completed(undefined);
+                // 半途版本行的回收交手动数据清理。
+                const compensated = await this.transactional(async (self) => {
+                    await self.container.get("vfsTreeManager").removeTree(directoryPath);
+                    return Result.ok(undefined);
                 });
-                if (compensated.kind === "failed") {
+                if (!compensated.ok) {
                     log.warn("import compensation failed", {error: compensated.error});
                 }
-                const failure = outcome.kind === "failed" ? outcome.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unexpected transaction outcome: ${outcome.kind}` });
+                const failure = outcome.error;
                 // 钩子直抛优先于包装与透传（用例断言原始 message）。
                 if (failure.message === "test import failure") {
                     // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
@@ -262,42 +246,16 @@ export class CharacterCardImportManager {
 
         // 段 R（独立短事务）：补目录规则默认行 —— 必须**晚于全部片提交**
         // （目录全集靠 `listDirectoryPathsUnderPrefix` 在调用时现扫）。
-        const dirRules = await Transactional.execute(async (tx) => {
-            // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会撞
-            // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。仓储在
-            // importDirRuleEnsurer 行的体内经取件口取。
-            await CoreContainer.get("importDirRuleEnsurer").ensureInTransaction(tx, { directoryPath });
-            return new Completed(undefined);
+        const dirRules = await this.transactional(async (self) => {
+            await self.container.get("importDirRuleEnsurer").ensure({ directoryPath });
+            return Result.ok(undefined);
         });
-        if (dirRules.kind === "failed") {
+        if (!dirRules.ok) {
             log.warn("import dir rules failed", {error: dirRules.error});
         }
 
-        // 段 C（独立短事务，只装补写语句）：session 目录导入完成后，给没有
-        // checkpoint 的 message 补 baseline 快照，让回滚有正确的基线可对齐。
-        if ((this.backfillBaselineOption ?? true) && session != null) {
-            const backfilled = await Transactional.execute(async (tx) => {
-                // ops 取内部行 backfillBaselineOps（构造参数整改：构造函数清空），段 C 这条
-                // 事务的通道全部按回调 tx 取件组装进 deps 逐方法上传；
-                // sessionKkv 在 backfill 路径不被读取，带上即可、零行为差异。
-                await CoreContainer.get("backfillBaselineOps").backfill({
-                    entryRepo: tx.get(SqliteVfsEntryRepository),
-                    messageRepo: tx.get(SqliteMessageRepository),
-                    checkpointRepo: tx.get(SqliteMessageCheckpointRepository),
-                    sessionKkv: tx.get(SqliteSessionKkvRepository),
-                    projectId: session.projectId,
-                    sessionId: session.sessionId,
-                });
-                return new Completed(undefined);
-            });
-            if (backfilled.kind === "failed") {
-                // best-effort：与紧邻的 clearSessionPromptCaches 同一口径，不包进 IMPORT_FAILED。
-                log.warn("baseline checkpoint backfill failed", {error: backfilled.error});
-            }
-        }
-
         // 事务成功提交后再对齐提示词缓存；helper 自吞错（best-effort），不影响导入结果。
-        if (this.sessionKkv && session != null) {
+        if (this.container.get("sessionKkv") && session != null) {
             await SessionPromptCaches.clear(session.sessionId);
         }
         return Result.ok({written: files.size, skipped: 0});

@@ -201,12 +201,10 @@ export const ErrorCodes = {
 
     // 116 SESSION_FS 001-999。
     SESSION_FS_RESTORE_REVISION_MISSING: {code: 116001, desc: "restore revision missing", messageKey: "error.session_fs.restore_revision_missing"},
-    SESSION_FS_INVALID_ROLLBACK_OPTIONS: {code: 116002, desc: "invalid rollback option combination", messageKey: "error.session_fs.invalid_rollback_options"},
     SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND: {code: 116003, desc: "rollback message not found", messageKey: "error.session_fs.rollback_message_not_found"},
     SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH: {code: 116004, desc: "rollback message session mismatch", messageKey: "error.session_fs.rollback_message_session_mismatch"},
     SESSION_FS_ROLLBACK_NO_CHECKPOINT: {code: 116005, desc: "rollback checkpoint missing", messageKey: "error.session_fs.rollback_no_checkpoint"},
     SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED: {code: 116006, desc: "rollback vfs restore failed", messageKey: "error.session_fs.vfs_restore_failed"},
-    SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED: {code: 116007, desc: "rollback revision backfill required", messageKey: "error.session_fs.rollback_revision_backfill_required"},
     SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET: {code: 116008, desc: "rollback undo_send empty target"},
     SESSION_FS_ROLLBACK_CONFLICT: {code: 116009, desc: "rollback optimistic-lock conflict", messageKey: "error.session_fs.rollback_conflict"},
     SESSION_FS_ROLLBACK_TAIL_DRIFT: {code: 116010, desc: "rollback tail drift", messageKey: "error.session_fs.rollback_tail_drift"},

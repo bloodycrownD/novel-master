@@ -3,7 +3,7 @@
  * assemble 常驻前缀与 prepare hydrate 共用，避免双份平行实现。
  *
  * 读取侧降级：cache miss 后先轻量探测 content
- * 大小（`vfs.findContentSize`，不读正文），超过单文件闸门的文件不进全文
+ * 大小（版本管理器 stat，不读整篇正文口径沿用版本正文长度），超过单文件闸门的文件不进全文
  * 读取、不写 file_cache，直接返回占位内容——保证误导入巨型角色卡的存量
  * 用户重启后 workplace 前缀组装不会整读毒数据触发原生 OOM（崩溃循环）。
  *
@@ -14,23 +14,13 @@
  */
 
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
-import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
-import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
+import { CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
-/**
- * cache 回填消费的 VFS 读窄切片（WorkplaceManager 依赖的 VfsPort 两成员；就地定义，
- * workplace 域不引 vfs 域——R3 账上无 manager:workplace → manager:vfs 边；
- * 完整 VfsPort 与受限包装实例都结构满足本切片）。
- */
-export interface VfsReadSlice {
-    findContentSize(path: string): Promise<Result<VfsContentSize | null, AppError>>;
-    read(path: string): Promise<Result<VfsReadResult, AppError>>;
-}
+/** cache 回填消费的 VFS 读窄切片（只读正文；版本探测走版本管理器）。 */
+export type VfsReadSlice = Pick<VfsManager, "read">;
 
 export type LoadOrFillFileCacheDeps = {
     readonly sessionId: string;
@@ -106,7 +96,7 @@ export const FileCache = {
    * 让该 path 在本会话余下所有轮次都渲染成 `(missing)`，且再也不会自愈。
    * 这与同域「超大文件占位符不写 cache」的既有决策自相矛盾。
    *
-   * filename 档会做一次轻量 meta 探测（`vfs.findContentSize`，不读正文）拿真实
+   * filename 档会做一次 meta 探测（版本管理器 stat 取当前版本大小与时间）拿真实
    * `mtimeMs`，避免组装时把 `1970-01-01` 假时间戳写进常驻提示词。
    */
     // nm-style: keep-public — 「cache 命中即返回、miss 回填」是 file_cache 域的读策略契约：生产入口在 chat 域 attachment-hydrator（跨域唯一读入口，assemble 路径走 fillFromVfs 是另一条「已自行查过 cache」的管线）；内联会把本域读策略搬进 chat 域调用点，14 处测试也以它为入口验证命中/回填/降级语义。
@@ -151,12 +141,11 @@ export const FileCache = {
         // 轻量 meta 探测提到 status 判断之外：filename 档也需要它拿真实 mtimeMs
         // （否则组装时渲染出 1970 假时间戳）。探测失败 / null 一律保守放行原路径。
         let probe: FileMetaProbe = { placeholder: null, mtimeMs: undefined };
-        const size = await deps.vfs.findContentSize(deps.path);
-        if (size.ok && size.value != null) {
-            // 压缩侧长度按 4× 折算为明文字符数的估计值（标注「约」）
-            const limit = size.value.kind === "inlineChars" ? CHARACTER_CARD_MAX_SINGLE_FILE_BYTES : CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES;
-            const chars = size.value.kind === "inlineChars" ? size.value.size : size.value.size * 4;
-            probe = { placeholder: size.value.size > limit ? { body: `（文件过大，已跳过，约 ${chars} 字符）`, mtimeMs: size.value.mtimeMs } : null, mtimeMs: size.value.mtimeMs };
+        const stat = await CoreContainer.get("vfsVersionManager").stat(deps.path);
+        if (stat.ok && stat.value.size != null) {
+            const size = stat.value.size;
+            const mtimeMs = stat.value.current.mtimeMs;
+            probe = { placeholder: size > CHARACTER_CARD_MAX_SINGLE_FILE_BYTES ? { body: `（文件过大，已跳过，约 ${size} 字符）`, mtimeMs } : null, mtimeMs };
         }
 
         // ⚠️ 超限占位分支**只对非 filename 档生效**（既有语义不变）：filename 档渲染的是

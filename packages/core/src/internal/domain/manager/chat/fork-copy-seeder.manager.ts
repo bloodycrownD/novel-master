@@ -31,10 +31,9 @@ import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Completed } from "@/api/common/errors/outcome.js";
+import type { TxRepositories, TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import {Outcome, Completed} from "@/api/common/errors/outcome.js";
 
 type ForkCopySeedError = AppError;
 
@@ -67,7 +66,7 @@ export class ForkCopySeeder {
      *
      * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
      */
-    async prepareTarget(tx: TxRepositories, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
+    async prepareTarget(tx: TxScope, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
         const entries = tx.get(SqliteVfsEntryRepository);
         const contentStore = tx.get(SqliteVfsContentStore);
         const workplace = tx.get(SqliteWorkplaceRepository);
@@ -84,7 +83,7 @@ export class ForkCopySeeder {
         // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
         // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
         // copyRules 之前，目录行是目标树的落址基础。
-        const ensured = await CoreContainer.get("parentDirs").ensureDirInTransaction(tx, targetRoot);
+        const ensured = await tx.get("vfsManager").ensureDir(targetRoot);
         if (!ensured.ok) return Result.err(ensured.error);
 
         // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
@@ -100,13 +99,7 @@ export class ForkCopySeeder {
             }
         }
 
-        // 全局发号播种：为每个目标文件新建 revision 行（path = 目标会话新路径、
-        // content_hash 复用源 blob）并把 entry head 重指向全局号。播种取内部行
-        // liveHeadRevisionSeedManager（blob 存在性已在上面自验过，不重复 ensure）。
-        const seeded = await CoreContainer.get("liveHeadRevisionSeedManager").seedUnderPrefixInTransaction(tx, { pathPrefix: targetRoot, source: "system" });
-        if (!seeded.ok) {
-            return Result.err(seeded.error);
-        }
+        // 树拷贝不再记版本（版本只在用户保存与检查点捕获时产生），这里只负责规则前缀复制。
 
         // 同树前缀复制：源/目标会话 workplace 根之间按前缀改写复制规则行。
         const copied = await workplace.copyRules(SessionFiles.workplaceRoot(projectId, sourceSessionId), targetRoot);

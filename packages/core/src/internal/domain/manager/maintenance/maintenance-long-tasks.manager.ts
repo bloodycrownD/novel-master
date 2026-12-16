@@ -18,7 +18,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
@@ -28,7 +28,6 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abor
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model.manager 同款先例）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
@@ -81,6 +80,7 @@ export class MaintenanceLongTasks {
     }
 
     /** 取消在途的数据清理（kind `dbmaint`）：对未登记 runId 静默 no-op。 */
+    // nm-style: keep-public — 数据清理取消成员：服务层 cancelDbMaintenance 转发调用，与 runMaintenance 共用同份取消登记表。
     cancelDbMaintenance(runId: string): void {
         this.registry.abort(ABORT_KEY.dbMaintenance(runId));
     }

@@ -110,6 +110,7 @@ export class AgentRunShared {
    * 五期门⑦：state / sessions 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，
    * 由 turn loop（mapResolveError）/ 调用端点收口。
    */
+    // nm-style: keep-public — resolve 语义族成员（api 门面 agent-parts.service 与 desktop OrThrow 壳双端消费），跨层单一入口保留。
     async resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
         const currentModel = await this.state.getCurrentModelId();
         if (!currentModel.ok) return Result.err(currentModel.error);

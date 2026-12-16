@@ -83,13 +83,13 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
         const repository = (this.rows[name] as { readonly repository?: new (conn: never) => unknown } | undefined)?.repository;
         if (repository != null) return new repository(conn as never) as TSet[K];
         const made: unknown = this.callRow(name, this.accessor);
-        if (typeof made !== "object" || made === null || !("bindContainer" in made)) {
-            // nm-throw: keep — 不变量破坏：范围名单里的行必须实现 ScopeAware，装配错了才可达
-            throw new AssertionError(`范围行 ${String(name)} 的实例没有 bindContainer：进范围名单的行必须实现 ScopeAware`);
+        if ((typeof made === "object" || typeof made === "function") && made !== null && "bindContainer" in made) {
+            (made as { bindContainer(container: { get(name: PropertyKey): unknown }): void }).bindContainer(container);
+            // made 经上面的对象检查，类型上仍是 unknown：这里断回行类型（与 getEntry 同一口径）。
+            return made as TSet[K];
         }
-        (made as { bindContainer(container: { get(name: PropertyKey): unknown }): void }).bindContainer(container);
-        // made 经上面的对象检查，类型上仍是 unknown：这里断回行类型（与 getEntry 同一口径）。
-        return made as TSet[K];
+        // nm-throw: keep — 不变量破坏：范围名单里的行必须实现 ScopeAware，装配错了才可达
+        throw new AssertionError(`范围行 ${String(name)} 的实例没有 bindContainer：进范围名单的行必须实现 ScopeAware`);
     }
 
     // nm-style: keep-public — 方案点名的测试钩子（核心行表 T-R5/T-R6 遍历用，手机端 __rowEntries 的委托目标），生产零消费是设计目标

@@ -11,7 +11,7 @@
  * @module errors/guards
  */
 
-import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { DOMAIN_RANGES, type ErrorDomain } from "@/api/common/errors/domain.js";
 
 /**
@@ -59,7 +59,7 @@ export const ErrorGuards = {
         while (typeof cur === "object" && cur !== null && !visited.has(cur)) {
             visited.add(cur);
             if (AppErrorOps.is(cur)) return cur;
-            cur = (cur as { cause?: unknown }).cause;
+            cur = (cur as {cause?: unknown}).cause;
         }
         return undefined;
     },

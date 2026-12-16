@@ -12,11 +12,10 @@ import { RuleSnapshotCodec, type WorkplaceDisplayStatus } from "@/internal/domai
 import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
 import { type RuleSnapshotEntry } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { Path } from "@/api/common/path.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { VfsReadSlice } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
+import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。

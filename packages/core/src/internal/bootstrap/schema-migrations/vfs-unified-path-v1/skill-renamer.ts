@@ -10,7 +10,7 @@
  * 前缀改写同批）——这是迁移期数据映射，与运行期「改名断历史」语义无关；只改 entry
  * 不改 revision，步骤 12 ③「head 指向的 revision path 与 entry.path 一致」必炸。
  * frontmatter 改写后的 SKILL.md **经统一写入口落盘**（content_store.put + 全局发号
- * + revision 行 `source='system'`）并推进 entry.head_version / content_hash——不发
+ * + revision 行 `source='user'`）并推进 entry.head_version / content_hash——不发
  * 新版本只改 entry 会造出「entry.content_hash ≠ head revision.content_hash」的新
  * 模型从未有过的形态；新增版本行数计入迁移日志供校验 ① 另账。
  *
@@ -30,6 +30,8 @@ import { LegacyPackCodec } from "./legacy-pack-codec.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import type { Pickup } from "@/api/registry/core-container.js";
+import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import type { MigrationStats } from "./migration-stats.js";
@@ -106,7 +108,7 @@ export const SkillRenamer = {
         }
 
         // 执行改名：entry 双列前缀改写（含根自身等值分支）+ revision 子树 path 同批改写。
-        // 统一写入口（writeWithRevision 行）只认取件口：迁移体握的是迁移事务的裸连接，
+        // 统一写入口（vfs 行）只认取件口：迁移体握的是迁移事务的裸连接，
         // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造）。
         const txRepos: TxRepositories = {
             get: (ctor, ...rest) => {
@@ -114,6 +116,17 @@ export const SkillRenamer = {
                 return new ctor(tx, ...(rest as unknown as never[])) as never;
             },
         };
+        // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
+        const txContainer: Pickup = {
+            get: ((name: keyof CoreSet) => {
+                if (name !== "repos") {
+                    const scoped = CoreContainer.openScoped(name, txContainer, tx);
+                    return scoped ?? CoreContainer.get(name);
+                }
+                return txRepos;
+            }) as Pickup["get"],
+        };
+        const vfs = CoreContainer.openScoped("vfsManager", txContainer, tx)!;
         const entryRepo = new SqliteVfsEntryRepository(tx, contentStore);
         for (const dir of skillDirs) {
             const newName = renameMap.get(dir.oldName);
@@ -125,11 +138,11 @@ export const SkillRenamer = {
             // renamePrefixInScope 的失败契约是 reject（幽灵路径 NOT_FOUND），直接 await。
             await entryRepo.renamePrefixInScope(dir.oldPath, newRoot);
             stats.skillRenames += 1;
-            // frontmatter 改写经统一写入口落盘（source='system'）并推进 entry.head_version /
+            // frontmatter 改写经统一写入口落盘并推进 entry.head_version /
             // content_hash（统一写入口自洽，head 有 revision 行）。
             const doc = rewrittenDocs.get(dir.oldPath);
             if (doc == null) continue;
-            const written = await CoreContainer.get("writeWithRevision").writeInTransaction(txRepos, { path: `${newRoot}/SKILL.md`, content: doc, source: "system" });
+            const written = await vfs.write(`${newRoot}/SKILL.md`, doc);
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；写入口失败解包成 throw 是回滚契约。
             if (!written.ok) throw written.error;
             stats.skillVersionsAdded += 1;

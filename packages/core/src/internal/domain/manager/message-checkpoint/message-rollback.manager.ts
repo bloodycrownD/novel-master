@@ -13,7 +13,6 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("message-checkpoint.rollback");
@@ -52,10 +51,6 @@ export class DefaultMessageRollbackService {
    * nm-style: keep-public — MessageRollbackService 端口方法：sessionFs 行体注入与 session-fs.service 门面各一处生产消费（与 capture 同款跨层唯一入口），方法体承载回滚事务边界与提交后收口。
    */
     async rollbackToMessage(sessionId: string, projectId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
-        // 回滚选项互斥（跳过 VFS reconcile 与缺失回补同开没有合法语义）：入参校验失败走返回值（错误通道迁移五期）。
-        if (options?.skipVfsReconcile && options?.revisionHeadBackfill) {
-            return Result.err(new AppError("SESSION_FS_INVALID_ROLLBACK_OPTIONS", { descriptor: { key: "error.session_fs.invalid_rollback_options" } }));
-        }
         // 重试循环 + 事务体在内部行 rollbackFlow（RollbackFlow）；事务内 VFS 用
         // revision-aware 包装装配（source='rollback'：墓碑删除的版本行来源标记），
         // 事务回调内以 tx 现造。
@@ -74,12 +69,7 @@ export class DefaultMessageRollbackService {
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }
-        // 提交后安排清理（§3.5 安排点②）：被撤销轮次的版本行交
-        // version-cleanup 现算引用后收走，被删锚点释放的孤儿 record 交
-        // checkpoint-record-gc。fire-and-forget：不 await、不阻塞
-        // rollbackToMessage resolve；放在失效 await 之后排队，避免清理先占连接把
-        // 失效挂点挡在后面。
-        Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
+        // 被撤销轮次的版本行与被删锚点释放的孤儿 record 留待手动「数据清理」回收。
         const probe = this.sessionFsOptions?.probe;
         if (probe != null) {
             probe("rollback.done", { sessionId });

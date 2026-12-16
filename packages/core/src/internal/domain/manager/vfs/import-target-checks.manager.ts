@@ -1,6 +1,6 @@
 /**
  * 导入目标目录的只读断言（要走 repo IO，放 manager 层；纯路径校验在
- * component/vfs/import-target-context.ts）。card 与 zip 两条导入链共享。
+ * component/vfs/import-target-context-checker.ts）。card 与 zip 两条导入链共享。
  *
  * @module domain/manager/vfs/import-target-checks
  */

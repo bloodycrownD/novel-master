@@ -10,14 +10,14 @@
  * 保留上限 run 时每次现读（原装配点注入的「读偏好 + parse」口径逐字内联进 run，
  * novel-master-bootstrap 装配段同款：偏好值落在 nm-preferences KKV 模块、直读
  * 仓储，未设置即 undefined 回落默认；设置改动当轮生效）；挑选算法（纯段）在
- * `domain/component/vfs/version-retention`。
+ * `domain/component/vfs/vfs-version-retention-calculator`。
  *
  * 现算路线：不加「版本 → 检查点」反向索引，清理时只解「存活锚点 DISTINCT
  * record_hash」对应的记录（去重后数量有限，解析是毫秒级字符串操作）。
  * blob 回收由 vfs_revision 上的触发器在删行时接管，本任务不碰 blob。
  *
  * 风险 4 双保险：候选现算与逐批删除之间其他写事务可插队（候选在批间让步时被
- * resetHeadToVersion 拨回 head、或被新锚点引用），因此每批的删除语句
+ * 回滚强制回退、或被新锚点引用），因此每批的删除语句
  * （deleteByVersions）在 SQL 层按同一 version 单键口径再验一次「非当前版本 ∧
  * 不被存活锚点引用」——本任务的集合计算只是第一道闸，误删无第二道兜底的事
  * 不会发生。
@@ -25,27 +25,28 @@
  * @module domain/manager/maintenance/version-cleanup
  */
 
-import { VersionRetention } from "@/internal/domain/component/vfs/version-retention.js";
+import { VfsVersionRetentionCalculator } from "@/internal/domain/component/vfs/vfs-version-retention-calculator.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsRevisionPort } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
 import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed } from "@/api/common/errors/outcome.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /**
  * version-cleanup 任务（原 createVersionCleanupTask 工厂补成类，对象装配
  * 红线「不许工厂函数造对象」）：保留上限 run 时每次现读（见模块头注释）。
  * 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。
  */
-export class VersionCleanupTask implements MaintenanceTask {
+export class VersionCleanup extends BaseManager implements MaintenanceTask {
+    protected readonly row = "versionCleanup";
+
     readonly id = "version-cleanup" as const;
 
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return this.container.get("repos"); }
 
     async run({ batchBudget, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
         // 保留上限现读（原装配点注入的「读偏好 + parse」口径逐字内联，novel-master-bootstrap
@@ -76,18 +77,18 @@ export class VersionCleanupTask implements MaintenanceTask {
             checkpointRepo.listVersionsReferencedByAliveAnchors(),
             revisionRepo.listAllPathVersions(),
         ]);
-        const victims = VersionRetention.collectExcessVersions(rows, currentVersions, referencedVersions, limit);
+        const victims = VfsVersionRetentionCalculator.collectExcessVersions(rows, currentVersions, referencedVersions, limit);
         let purged = 0;
         let batch = 0;
         for (let offset = 0; offset < victims.length; offset += batchBudget) {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
-            const out = await Transactional.execute(async (tx) => {
-                await tx.get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
-                return new Completed(undefined);
+            const out = await this.transactional(async (self) => {
+                await self.container.get("repos").get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
+                return Result.ok(undefined);
             });
-            // nm-throw: keep — 本任务契约走异常通道（schedule / runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-            if (out.kind === "failed") throw out.error;
+            // nm-throw: keep — 本任务契约走异常通道（runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+            if (!out.ok) throw out.error;
             purged += chunk.length;
             batch += 1;
             await onProgress?.({ batch, purged });

@@ -24,7 +24,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { assert } from "@/api/common/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -32,7 +32,6 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { Result } from "@/api/common/errors/either.js";
-import { Cancelled, Completed, Failed, Replaced } from "@/api/common/errors/outcome.js";
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
 export type ManualCompactionCancelParams = {
@@ -114,6 +113,7 @@ export class ManualCompactionManager {
             if (entry != null) return interrupted(entry);
             // 读深度失败：与抛错出口同收场（failed，UI 按「压缩链抛错」口径处理）。
             const hiddenDepth = await this.conditions.getHideStartDepth();
+            // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
             if (!hiddenDepth.ok) return new Failed(hiddenDepth.error);
             // hide 前最后一道编排层检查点：hide → invalidate → KKV 清理整段不可
             // 中断（中途抛错会留下「消息已隐藏、缓存未清」的半应用态）。

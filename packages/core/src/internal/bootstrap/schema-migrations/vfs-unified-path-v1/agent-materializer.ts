@@ -1,7 +1,7 @@
 /**
  * `vfs-unified-path-v1` 的智能体定义文件化（步骤 8）：读 `agent_definition` 全部行
  * → 清洗 tools.allow / tools.deny 中对退役 `"agent"` 工具名的引用 → YAML 编码 →
- * **经统一写入口落盘**（`WriteWithRevision` 同款：content_store.put + 全局发号 +
+ * **经统一写入口落盘**（与 `VfsManager.write` 同款：content_store.put + 全局发号 +
  * revision 行，否则步骤 12 的 head 校验即炸）写 `/meta/agents/{agent_id}.yaml` →
  * 同法写 `/meta/agents/general.yaml`（内容 = 出厂定义）→ 删 `agent_definition` 表。
  *
@@ -23,6 +23,8 @@ import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-defin
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import type { Pickup } from "@/api/registry/core-container.js";
+import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
@@ -32,7 +34,7 @@ export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
     // nm-style: keep-public — spec §6.1 步骤 8 的独立 IO 管线阶段（读表清洗 → YAML → 统一写入口落盘 → 表退役），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async materialize(tx: TdbcConnection, parser: SqlTemplateParser, stats: MigrationStats): Promise<void> {
-        // 统一写入口（writeWithRevision 行）只认取件口；迁移体握的是迁移事务的裸连接，
+        // 统一写入口（vfs 行）只认取件口；迁移体握的是迁移事务的裸连接，
         // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造，contentStore
         // 走 SqliteVfsEntryRepository 的同连接缺省，与原显式传参同一取法）。
         const txRepos: TxRepositories = {
@@ -41,9 +43,20 @@ export const AgentMaterializer = {
                 return new ctor(tx, ...(rest as unknown as never[])) as never;
             },
         };
+        // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
+        const txContainer: Pickup = {
+            get: ((name: keyof CoreSet) => {
+                if (name !== "repos") {
+                    const scoped = CoreContainer.openScoped(name, txContainer, tx);
+                    return scoped ?? CoreContainer.get(name);
+                }
+                return txRepos;
+            }) as Pickup["get"],
+        };
+        const vfs = CoreContainer.openScoped("vfsManager", txContainer, tx)!;
         const versionBefore = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
         const write = async (path: string, content: string): Promise<void> => {
-            const written = await CoreContainer.get("writeWithRevision").writeInTransaction(txRepos, { path, content, source: "system" });
+            const written = await vfs.write(path, content);
             // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；解包成 throw 是回滚契约，返 Result 只是把解包挪到事务回调顶层。
             if (!written.ok) throw written.error;
         };

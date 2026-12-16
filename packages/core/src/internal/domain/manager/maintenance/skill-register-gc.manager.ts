@@ -16,18 +16,19 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed } from "@/api/common/errors/outcome.js";
+import { Result } from "@/api/common/errors/either.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /**
  * 清一轮孤儿行（db-maintenance 手动链调用；原对象字面量补成类，对象装配
  * 「对象字面量补成类」口径，登记内部行 skillRegisterGc；开事务与取仓储经
  * 内部行 repos——红线「管理器不碰连接」，事务入口迁移）。
  */
-export class SkillRegisterGc {
+export class SkillRegisterGc extends BaseManager {
+    protected readonly row = "skillRegisterGc";
+
     /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return this.container.get("repos"); }
 
     // nm-style: keep-public — 孤儿行清理是技能注册表域的维护逻辑（scope 换算、目录探测都跟
     // skill_register 数据模型走），按域归属住独立 manager；db-maintenance 是清理链编排层
@@ -52,7 +53,7 @@ export class SkillRegisterGc {
                 }
             }
             if (prefix != null) {
-                const entries = await entryRepo.listEntriesUnderPrefix(prefix);
+                const entries = await entryRepo.listEntryMetaUnderPrefix(prefix);
                 if (entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`))) {
                     continue;
                 }
@@ -61,15 +62,15 @@ export class SkillRegisterGc {
         }
         // 注册表行数极小（只有被拨过开关的技能有行）：单事务批量删。
         if (victims.length > 0) {
-            const out = await Transactional.execute(async (tx) => {
-                const register = tx.get(SqliteSkillRegisterRepository);
+            const out = await this.transactional(async (self) => {
+                const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
                 for (const victim of victims) {
                     await register.removeRow(victim.scopeKey, victim.skillName);
                 }
-                return new Completed(undefined);
+                return Result.ok(undefined);
             });
             // nm-throw: keep — 本方法契约走异常通道（db-maintenance 清理链吞错兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-            if (out.kind === "failed") throw out.error;
+            if (!out.ok) throw out.error;
         }
     }
 }

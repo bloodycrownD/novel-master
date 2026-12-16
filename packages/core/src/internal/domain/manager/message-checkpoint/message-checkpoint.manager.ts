@@ -1,15 +1,14 @@
 /**
- * Default {@link DefaultMessageCheckpointService} implementation.
+ * Default {@link MessageCheckpointManager} implementation.
  *
  * @module domain/manager/message-checkpoint/message-checkpoint
  */
 
-import { CoreContainer } from "@/api/registry/core-container.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed } from "@/api/common/errors/outcome.js";
 
 /**
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
@@ -17,11 +16,8 @@ import { Completed } from "@/api/common/errors/outcome.js";
  * 对象装配拍板②③：无依赖构造参数，事务入口经取值属性 repos（内部行）用的时候
  * 才取，类不存连接 / 仓储字段；事务回调内用回调传入的 tx 取件（内部行 checkpointCapture）。
  */
-export class DefaultMessageCheckpointService {
-    private get repos() { return CoreContainer.get("repos"); }
-
-    /** capture 事务操作（内部行 checkpointCapture，原 CheckpointCapture 对象字面量补成类）。 */
-    private get checkpointCapture() { return CoreContainer.get("checkpointCapture"); }
+export class MessageCheckpointManager extends BaseManager {
+    protected readonly row = "messageCheckpointManager";
 
     /**
    * capture 事务（扫描持锁 + 建点）在 {@link CheckpointCapture.captureInTransaction}。
@@ -29,23 +25,18 @@ export class DefaultMessageCheckpointService {
    * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
-        const out = await Transactional.execute(async (tx) => {
-            await this.checkpointCapture.captureInTransaction(tx, { sessionId, projectId, messageId });
-            return new Completed(undefined);
+        const out = await this.transactional(async (self) => {
+            const tx = self.container as unknown as TxScope;
+            const captured = await self.container.get("checkpointCapture").captureInTransaction(tx, { sessionId, projectId, messageId });
+            if (!captured.ok) {
+                return Result.err(captured.error);
+            }
+            return Result.ok(undefined);
         });
         // nm-throw: keep — 端口方法承诺 void，事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-        if (out.kind === "failed") throw out.error;
+        if (!out.ok) throw out.error;
     }
 
-    /**
-   * backfill 三段式（段 0 短路判定 + 段 1 定位空窗 + 段 2 短事务补写）在
-   * {@link BackfillRunner.run}。
-   *
-   * nm-style: keep-public — MessageCheckpointService 端口方法；run-agent-turn 发送编排单点消费。
-   */
-    async backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void> {
-        await CoreContainer.get("backfillRunner").run({ sessionId, projectId, scope });
-    }
 
     /**
    * {@link release} 的默认实现：经 repos 取 checkpoint 仓储删行。
@@ -55,15 +46,7 @@ export class DefaultMessageCheckpointService {
    * 也不会抛错。
    */
     async release(sessionId: string, messageId: string): Promise<void> {
-        await this.repos.get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
-    }
-
-    isRevisionBackfillRequired(error: unknown): boolean {
-        return RollbackErrorGuards.isRevisionBackfillRequired(error);
-    }
-
-    readRevisionBackfillMissingPaths(error: unknown): readonly string[] {
-        return RollbackErrorGuards.readRevisionBackfillMissingPaths(error);
+        await this.container.get("repos").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
     }
 
     isVfsDegradable(error: unknown): boolean {

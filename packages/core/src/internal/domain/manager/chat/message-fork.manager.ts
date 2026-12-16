@@ -12,22 +12,21 @@
 import { Random } from "@/api/common/random.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { Session } from "@/api/model/session/session.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
 import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
+import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /** fork 状态机（repos 行 + 事务外仓储：校验与上界读在事务外，依赖经取值属性取）。 */
-export class MessageForkOps {
-    private get repos() { return CoreContainer.get("repos"); }
+export class MessageForkOps extends BaseManager {
+    protected readonly row = "messageForkOps";
 
-    private get forkCopySeeder() { return CoreContainer.get("forkCopySeeder"); }
+    private get repos() { return this.container.get("repos"); }
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -38,7 +37,7 @@ export class MessageForkOps {
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<Session>> {
         const { sessionId, upToMessageId, hooks } = params;
         const sessions = this.repos.get(SessionRepository);
-        const messages = this.repos.get(SqliteMessageRepository, CoreContainer.get("yieldFn"));
+        const messages = this.repos.get(SqliteMessageRepository, this.container.get("yieldFn"));
         const source = await sessions.findById(sessionId);
         if (source == null) {
             return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
@@ -69,8 +68,8 @@ export class MessageForkOps {
         const projectSessions = await sessions.listAllByProject([source.projectId]);
         const forkBaseTitle = source.title?.trim() || "会话";
         const forkTitle = NumberedTitle.next(projectSessions.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
-        const forkTransaction = Transactional.execute(async (tx) => {
-            const txSessions = tx.get(SessionRepository);
+        const forkTransaction = this.transactionalOutcome(async (self) => {
+            const txSessions = self.container.get("repos").get(SessionRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: ChatMessageData[] = all;
@@ -81,22 +80,22 @@ export class MessageForkOps {
             // NULL 静默跳过；service 层 getSessionAgentConfig 对 NULL 会抛且不在本事务上。
             await txSessions.insert(forked, await txSessions.getSessionAgentConfig(source.id));
             // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
-            // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeCopyManager，仓储在方法体内经取件口取。
-            const copyOptions = { hooks };
-            const vfsCopied = await CoreContainer.get("vfsTreeCopyManager").copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
-            if (vfsCopied.kind === "failed") return new Failed(vfsCopied.error);
-            if (vfsCopied.kind !== "completed") return vfsCopied;
+            // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeManager，仓储在方法体内经取件口取。
+            const vfsCopied = await self.container.get("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(source.projectId, source.id), to: SessionFiles.workplaceRoot(source.projectId, forked.id) });
+            // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
+            if (!vfsCopied.ok) return new Failed(vfsCopied.error);
 
             // seed 的 Err 分支写成 failed Outcome 整体回滚；seedMessages 的 failed 与
             // 中断分支原样透传（execute 对非 completed 分支整体回滚并原样交还）。
-            const prepared = await this.forkCopySeeder.prepareTarget(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id });
+            const prepared = await self.container.get("forkCopySeeder").prepareTarget(self.container as unknown as TxScope, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id });
+            // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
             if (!prepared.ok) return new Failed(prepared.error);
 
             let seq = 1;
             // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
             // Preserve hidden state when forking。
             const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
-            const seeded = await this.forkCopySeeder.seedMessages(tx, { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks });
+            const seeded = await self.container.get("forkCopySeeder").seedMessages(self.container.get("repos"), { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks });
             if (seeded.kind === "failed") return new Failed(seeded.error);
             if (seeded.kind !== "completed") return seeded;
             return new Completed(forked);

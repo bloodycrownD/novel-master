@@ -9,8 +9,7 @@
  * @module domain/manager/template/push-session-workspace
  */
 
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
@@ -19,12 +18,17 @@ export class SessionWorkspacePush {
     /**
    * 用当前 session 工作区整树覆盖 project 模板（文件 + workplace 规则）。
    */
-    async push(tx: TxRepositories, projectId: string, sessionId: string): Promise<void> {
+    async push(tx: TxScope, projectId: string, sessionId: string): Promise<void> {
         const worktree = tx.get(SqliteWorkplaceRepository);
         const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         const toRoot = VfsRoots.projectWorkplace(projectId);
-        // 统一路径模型：同树前缀替换，规则表同树前缀复制。树拷贝取内部行 vfsTreeCopyManager，仓储在方法体内经取件口取。
-        await CoreContainer.get("vfsTreeCopyManager").replaceSubtreeInTransaction(tx, { from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot } });
+        // 统一路径模型：同树前缀替换，规则表同树前缀复制。
+        const replaced = await tx.get("vfsTreeManager").replace({ from: fromRoot, to: toRoot });
+        // nm-throw: keep — 本函数是事务回调，契约返回 void：失败抛出即整个事务回滚。
+        if (!replaced.ok) throw replaced.error;
+        const ensured = await tx.get("vfsManager").ensureDir(toRoot);
+        // nm-throw: keep — 同上：失败抛出即整个事务回滚。
+        if (!ensured.ok) throw ensured.error;
         await worktree.copyRules(fromRoot, toRoot);
     }
 }

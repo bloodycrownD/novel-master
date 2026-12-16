@@ -70,7 +70,7 @@ export const LegacyTableRebuild = {
     // nm-style: keep-public — spec §6.1 步骤 3 的独立 IO 管线阶段，index.ts 编排层单点调用是架构分层（十二步各自成文件），不是可内联的薄包装。
     async rebuildRevisions(tx: TdbcConnection, parser: SqlTemplateParser): Promise<void> {
         await TdbcTemplate.execute(tx, parser, CREATE_REVISION_NEW_TABLE_SQL, {});
-        // source 统一填 'system'：存量无来源信息（spec 步骤 3）。搬行按 rev_map 保留集。
+        // source 统一填 'user'：存量无来源信息（spec 步骤 3）。搬行按 rev_map 保留集。
         await TdbcTemplate.execute(tx, parser, VfsUnifiedPathMigrationSql.copyRevisionsFromMap, {});
         // 旧 blob 触发器（挂在旧 vfs_revision 上）随 DROP 自动消失——搬行期间新表无触发器
         //（契约①），重建挪到步骤 4 两表改名都完成之后（契约②，S-2）。

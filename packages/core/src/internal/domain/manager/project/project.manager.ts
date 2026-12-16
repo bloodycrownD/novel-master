@@ -3,13 +3,11 @@
  * list / get / rename 逐字搬入；原 ProjectLifecycle 静态对象补成类，登记内部行
  * projectManager）。
  *
- * 事务体写在 Transactional.execute 的回调里，回调收到事务范围容器：仓储和管理器都按行名取
- * （`scope.get("projectRepository")`、`scope.get("parentDirs")`，行都在范围名单 CORE_SCOPE_KEYS
- * 里）——事务内实例的取件口是范围容器，它取到的仓储绑在事务连接上，所以方法签名里不带事务
- * 参数，同一个方法在事务内实例上跑落进事务、在事务外实例上跑是普通语句。回调返回 Outcome
- * 分支不抛错——域失败写成 failed 分支整体回滚，基础设施异常由 execute 入口沿 cause 链
- * 解包收成 failed 并包 INFRA_UNEXPECTED_ERROR。整树拷贝与 live head revision 播种暂未进
- * 范围名单，仍按参数收事务范围容器当仓储取件口。
+ * 事务体写在 BaseManager.transactional 的回调里，回调收到的 self 绑在事务范围容器上：仓储和管理器
+ * 都经 `self.container` 按行名取（行都在范围名单 CORE_SCOPE_KEYS 里）——事务内实例取到的仓储
+ * 绑在事务连接上，所以方法签名里不带事务参数，同一个方法在事务内实例上跑落进事务、在事务外
+ * 实例上跑是普通语句。回调返回 Result：域失败写成 err 分支整体回滚，基础设施异常由事务入口沿
+ * cause 链解包收成失败并包 INFRA_UNEXPECTED_ERROR。
  *
  * 本管理器只返回事实、不碰事件总线：新建、复制、删除的事件由 api/service/project 的服务在拿到成功结果后发布。
  * 删除只标记，数据留待手动清理。复制防重是本管理器的在途集合，事务结束（成败都算）后解除——
@@ -21,22 +19,12 @@
 import { Project } from "@/api/model/project/project.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Outcome } from "@/api/common/errors/outcome.js";
-import { VfsTreeCopyManager } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import type { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
-import { ManagerBase } from "@/internal/domain/manager/common/manager-base.manager.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
-export class ProjectManager extends ManagerBase {
-
-    /** 整树拷贝（内部行 vfsTreeCopyManager，取件口参数化）。 */
-    private get vfsTreeCopyManager(): VfsTreeCopyManager { return this.container.get("vfsTreeCopyManager"); }
-
-    /** live head revision 播种（内部行 liveHeadRevisionSeedManager，取件口参数化）。 */
-    private get liveHeadRevisionSeedManager(): LiveHeadRevisionSeedManager { return this.container.get("liveHeadRevisionSeedManager"); }
+export class ProjectManager extends BaseManager {
+    protected readonly row = "projectManager";
 
     /** 复制在途的项目 id：同一项目在途时再复制返回 PROJECT_BUSY_COPYING。 */
     private readonly copyingIds = new Set<string>();
@@ -49,11 +37,16 @@ export class ProjectManager extends ManagerBase {
             // 项目行与 VFS 三级同构目录行同一事务：目录行此前要等首个会话的
             // SessionWorkspaceInit（含父链）或首次写文件才建出，只建项目不建会话时
             // 文件浏览器列 /projects 看不到它。
-            return Outcome.toResult(await Transactional.execute(async (scope) => {
-                await scope.get("projectRepository").insert(project);
-                const dirs = await scope.get("parentDirs").ensureDirs(VfsRoots.projectDirs(project.id));
-                return dirs.ok ? new Completed(project) : new Failed(dirs.error);
-            }));
+            return this.transactional(async (self) => {
+                await self.container.get("projectRepository").insert(project);
+                for (const dir of VfsRoots.projectDirs(project.id)) {
+                    const ensured = await self.container.get("vfsManager").ensureDir(dir);
+                    if (!ensured.ok) {
+                        return Result.err(ensured.error);
+                    }
+                }
+                return Result.ok(project);
+            });
         }
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "project name must not be empty" }));
     }
@@ -64,10 +57,10 @@ export class ProjectManager extends ManagerBase {
     async deleteByIds(ids: readonly string[]): Promise<Result<string[], AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length !== 0) {
-            return Outcome.toResult(await Transactional.execute(async (scope) => {
-                const projectRepository = scope.get("projectRepository");
-                const sessionRepository = scope.get("sessionRepository");
-                const sessionRunStateRepository = scope.get("sessionRunStateRepository");
+            return this.transactional(async (self) => {
+                const projectRepository = self.container.get("projectRepository");
+                const sessionRepository = self.container.get("sessionRepository");
+                const sessionRunStateRepository = self.container.get("sessionRunStateRepository");
 
                 if (await projectRepository.countAlive(unique) === unique.length) {
                     if (await sessionRunStateRepository.countActiveByProjectIds(unique) === 0) {
@@ -76,12 +69,12 @@ export class ProjectManager extends ManagerBase {
                         await sessionRunStateRepository.deleteByProjectIds(unique);
                         // 一次查出这几个项目下全部会话（含子会话、含已软删行）。
                         const sessionIds = (await sessionRepository.listAllByProject(unique)).map((session) => session.id);
-                        return new Completed(sessionIds);
+                        return Result.ok(sessionIds);
                     }
-                    return new Failed(new AppError("PROJECT_BUSY"));
+                    return Result.err(new AppError("PROJECT_BUSY"));
                 }
-                return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${unique.join(",")}`, kind: "project", id: unique.join(",") }));
-            }));
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${unique.join(",")}`, kind: "project", id: unique.join(",") }));
+            });
         }
         return Result.ok([]);
     }
@@ -99,26 +92,32 @@ export class ProjectManager extends ManagerBase {
                 // agent config 在事务外读（绑根连接的仓储不能带进事务）。
                 const agentConfigJson = await projectRepository.getAgentConfig(id);
                 // 副本行带上源项目的 agent config，建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
-                const copied = Outcome.toResult(await Transactional.execute(async (scope) => {
-                    const scopedProjectRepository = scope.get("projectRepository");
+                const copied = await this.transactional(async (self) => {
+                    const scopedProjectRepository = self.container.get("projectRepository");
                     // 副本名「原名_N」：取第一个未被占用的序号。
                     const copy = new Project(NumberedTitle.next((await scopedProjectRepository.list()).map((p) => p.name), project.name));
                     await scopedProjectRepository.insert(copy, agentConfigJson);
                     // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
                     // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
-                    const dirs = await scope.get("parentDirs").ensureDirs(VfsRoots.projectDirs(copy.id));
-                    if (dirs.ok) {
+                    let dirsReady: Result<void, AppError> = Result.ok(undefined);
+                    for (const dir of VfsRoots.projectDirs(copy.id)) {
+                        dirsReady = await self.container.get("vfsManager").ensureDir(dir);
+                        if (!dirsReady.ok) {
+                            break;
+                        }
+                    }
+                    if (dirsReady.ok) {
                         // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
                         //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
-                        await this.vfsTreeCopyManager.copyTreeInTransaction(scope, { from: { pathPrefix: VfsRoots.projectWorkplace(project.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) } });
-                        await this.vfsTreeCopyManager.copyTreeInTransaction(scope, { from: { pathPrefix: VfsRoots.projectMeta(project.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) } });
-                        await scope.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
-                        await this.liveHeadRevisionSeedManager.seedUnderPrefixInTransaction(scope, { pathPrefix: VfsRoots.projectWorkplace(copy.id), source: "system" });
-                        await this.liveHeadRevisionSeedManager.seedUnderPrefixInTransaction(scope, { pathPrefix: VfsRoots.projectMeta(copy.id), source: "system" });
-                        return new Completed(copy);
+                        const workplaceCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectWorkplace(project.id), to: VfsRoots.projectWorkplace(copy.id) });
+                        if (!workplaceCopied.ok) return Result.err(workplaceCopied.error);
+                        const metaCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectMeta(project.id), to: VfsRoots.projectMeta(copy.id) });
+                        if (!metaCopied.ok) return Result.err(metaCopied.error);
+                        await self.container.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
+                        return Result.ok(copy);
                     }
-                    return new Failed(dirs.error);
-                }));
+                    return Result.err(dirsReady.error);
+                });
                 return copied;
             }
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));

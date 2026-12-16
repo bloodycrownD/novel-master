@@ -6,14 +6,17 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+
+/** 只读口窄切片。 */
+type ReadVfsSaveBaselineReader = Pick<VfsManager, "read">;
 
 export const UserVfsSaveBaseline = {
     /**
    * 保存映射用的 baseline：读盘当前内容；新文件（NOT_FOUND）返回 null，
    * 其余失败进 `Result.err`。
    */
-    async read(vfs: VfsPort, path: string): Promise<Result<string | null, AppError>> {
+    async read(vfs: ReadVfsSaveBaselineReader, path: string): Promise<Result<string | null, AppError>> {
         const read = await vfs.read(path);
         if (read.ok) return Result.ok(read.value.content);
         if (read.error.key === "VFS_NOT_FOUND") return Result.ok(null);

@@ -35,11 +35,10 @@ import type {
     UsageStatsRequestRow,
     UsageStatsSummary,
 } from "@/internal/domain/model/chat/usage-stats.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { Cancelled, Completed, Failed, Replaced } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("chat.usage-stats");
 
@@ -300,6 +299,7 @@ export class UsageStatsAggregator {
    * 一组检查点，单条 SQL 本身是不可中断窗口）。取消/替换沿 `Outcome` 出，
    * 各读口的业务失败沿 `failed{error}`。
    */
+    // nm-style: keep-public — UsageStatsService 端口方法，外部服务经聚合器单点消费；统计查询多 kind 编排。
     async queryStats(params: UsageStatsQueryParams): Promise<Outcome<UsageStatsQueryData>> {
         const range = params.filter.range;
         if (range != null) {
@@ -379,6 +379,7 @@ export class UsageStatsAggregator {
     }
 
     /** 取消在途统计查询（kind `stats`）：对未登记 runId 静默 no-op。 */
+    // nm-style: keep-public — 取消登记入口：与 queryStats 配对的取消成员，由服务层转发调用。
     cancelStats(runId: string): void {
         this.registry.abort(ABORT_KEY.usageStats(runId));
     }

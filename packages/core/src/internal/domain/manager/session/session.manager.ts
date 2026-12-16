@@ -1,7 +1,7 @@
 /**
  * 会话管理器：会话的增删改查、复制占位、智能体配置。
  *
- * 事务只经 Transactional.execute 开，回调里从范围容器按行名取仓储（`scope.get("sessionRepository")`），
+ * 事务只经 BaseManager.transactional 开，回调里从事务实例的容器按行名取仓储（`self.container.get("sessionRepository")`），
  * 取到的仓储绑在事务连接上，所以方法签名里不带事务参数。本类没有实例字段，事务内外的实例行为一致。
  * 本管理器只返回事实、不碰事件总线：新建、删除、复制占位的事件由服务层在拿到成功结果后发布。
  *
@@ -14,34 +14,27 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Outcome, Completed, Failed } from "@/api/common/errors/outcome.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
-import { ManagerBase } from "@/internal/domain/manager/common/manager-base.manager.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 
 const sessionNotFound = (id: string): AppError => new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id });
 
-export class SessionManager extends ManagerBase {
+export class SessionManager extends BaseManager {
+    protected readonly row = "sessionManager";
 
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
     private get state() { return this.container.get("state"); }
 
-    /** agentId 缺失时回落 registry 第一个 agent（general 首位，按项目合并两层；缺省仅全局层）。 */
-    private get agentRegistry() { return this.container.get("agentRegistry"); }
-
-    private get sessionKkv() { return this.container.get("sessionKkv"); }
-
-    /** 异步复制状态机（内部行 sessionCopyOps：单飞槽一代一套）。 */
-    private get sessionCopyOps(): SessionCopyOps { return this.container.get("sessionCopyOps"); }
 
     async listByProject(projectId: string): Promise<Result<Session[], AppError>> {
         return Result.ok(await this.container.get("sessionRepository").listByProject(projectId));
     }
 
+    // nm-style: keep-public — 会话树读口：服务层单点调用、测试 10 处消费，按父会话列子会话的公开入口。
     async listByParentSession(parentSessionId: string): Promise<Result<Session[], AppError>> {
         const sessionRepository = this.container.get("sessionRepository");
         return await sessionRepository.findById(parentSessionId) == null ? Result.err(sessionNotFound(parentSessionId)) : Result.ok(await sessionRepository.listByParentSession(parentSessionId));
@@ -56,41 +49,33 @@ export class SessionManager extends ManagerBase {
     async create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>> {
         const project = await this.container.get("projectRepository").findById(projectId);
         if (project != null) {
-            const binding = await this.resolveWorkspaceBinding(projectId);
-            if (!binding.ok) {
-                return Result.err(binding.error);
+            // 新会话落库用的智能体绑定：workspace 当前的 agentId + modelId。state / agentRegistry 走另一套表，所以放在事务外读。
+            const currentAgentId = await this.state.getCurrentAgentId();
+            if (!currentAgentId.ok) {
+                return Result.err(currentAgentId.error);
             }
-            return Outcome.toResult(await Transactional.execute(async (scope) => {
-                const sessionRepository = scope.get("sessionRepository");
-                // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
-                // 去重编号（NumberedTitle 按项目内现有命名取首个未占用号）；未传时按显式 title 原样落库。
-                const titles = (await sessionRepository.listByProject(projectId)).map((session) => session.title);
-                const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null);
-                await sessionRepository.insert(session, JSON.stringify(binding.value));
-                await scope.get("sessionWorkspaceInit").initialize(scope, projectId, session.id, {clearCheckpoints: false});
-                return new Completed(session);
-            }));
+            const currentModelId = await this.state.getCurrentModelId();
+            if (!currentModelId.ok) {
+                return Result.err(currentModelId.error);
+            }
+            // 首项固定 general（valid 文件）；general 缺失/损坏时回落到下一个真实 agent，由 registry 的合并清单保证。
+            const agentId = currentAgentId.value || (await this.container.get("agentRegistry").listAgentIds(projectId))[0];
+            if (agentId) {
+                const binding = currentModelId.value ? { agentId, modelId: currentModelId.value } : { agentId };
+                return this.transactional(async (self) => {
+                    const sessionRepository = self.container.get("sessionRepository");
+                    // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
+                    // 去重编号（NumberedTitle 按项目内现有命名取首个未占用号）；未传时按显式 title 原样落库。
+                    const titles = (await sessionRepository.listByProject(projectId)).map((session) => session.title);
+                    const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null);
+                    await sessionRepository.insert(session, JSON.stringify(binding));
+                    await self.container.get("sessionWorkspaceInit").initialize(self.container as unknown as TxScope, projectId, session.id, {clearCheckpoints: false});
+                    return Result.ok(session);
+                });
+            }
+            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.session_create_agent_missing" } }));
         }
         return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
-    }
-
-    /** 新会话落库用的智能体绑定：workspace 当前的 agentId + modelId。state / agentRegistry 走另一套表，所以放在事务外读。 */
-    private async resolveWorkspaceBinding(projectId: string): Promise<Result<SessionAgentConfig, AppError>> {
-        const currentAgentId = await this.state.getCurrentAgentId();
-        if (currentAgentId.ok) {
-            const currentModelId = await this.state.getCurrentModelId();
-            if (currentModelId.ok) {
-                // 首项固定 general（valid 文件）；general 缺失/损坏时回落到下一个真实 agent，由 registry 的合并清单保证。
-                const agentId = currentAgentId.value || (await this.agentRegistry.listAgentIds(projectId))[0];
-                if (agentId) {
-                    const modelId = currentModelId.value;
-                    return Result.ok(modelId ? { agentId, modelId } : { agentId });
-                }
-                return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.session_create_agent_missing" } }));
-            }
-            return Result.err(currentModelId.error);
-        }
-        return Result.err(currentAgentId.error);
     }
 
     // nm-style: keep-public — runtime-slice 端口声明的管理器方法：run-agent-turn 发送编排两处经 Pick 窄切片建子会话，测试经接口大量消费。
@@ -131,9 +116,9 @@ export class SessionManager extends ManagerBase {
     async delete(ids: readonly string[]): Promise<Result<SessionRef[], AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length !== 0) {
-            return Outcome.toResult(await Transactional.execute(async (scope) => {
-                const sessionRepository = scope.get("sessionRepository");
-                const sessionRunStateRepository = scope.get("sessionRunStateRepository");
+            return this.transactional(async (self) => {
+                const sessionRepository = self.container.get("sessionRepository");
+                const sessionRunStateRepository = self.container.get("sessionRunStateRepository");
                 if (await sessionRepository.countAlive(unique) === unique.length) {
                     // 整树展开（不过滤已删行）：从根出发逐层取子会话。
                     const treeIds: string[] = [];
@@ -154,23 +139,23 @@ export class SessionManager extends ManagerBase {
                                 tree.push({ sessionId: row.id, projectId: row.projectId });
                             }
                         }
-                        return new Completed(tree);
+                        return Result.ok(tree);
                     }
-                    return new Failed(new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId }));
+                    return Result.err(new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId }));
                 }
-                return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") }));
-            }));
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") }));
+            });
         }
         return Result.ok([]);
     }
 
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return this.container.get("templatePullService").pullSessionTemplate(sessionId);
+        return this.container.get("templatePullManager").pullSessionTemplate(sessionId);
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return this.container.get("templatePullService").pushSessionTemplate(sessionId);
+        return this.container.get("templatePullManager").pushSessionTemplate(sessionId);
     }
 
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
@@ -203,7 +188,7 @@ export class SessionManager extends ManagerBase {
             return Result.err(sessionNotFound(id));
         }
         if (validated.value.agentId !== existing.value.agentConfig?.agentId || validated.value.modelId !== existing.value.agentConfig?.modelId) {
-            await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, id);
+            await SessionApiPromptTokenEntry.invalidate(this.container.get("sessionKkv"), id);
         }
         return Result.ok(validated.value);
     }
@@ -228,15 +213,15 @@ export class SessionManager extends ManagerBase {
         const boundarySeq = (await this.container.get("repos").get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(src.id)) - 1;
         const titles = (await sessionRepository.listByProject(src.projectId)).map((session) => session.title);
         const placeholder = new Session(src.projectId, src.title == null ? null : NumberedTitle.next(titles, src.title), null, { copyStatus: "copying", copySourceSessionId: src.id, copySourceSeq: boundarySeq });
-        return Outcome.toResult(await Transactional.execute(async (scope) => {
-            const scopedSessionRepository = scope.get("sessionRepository");
+        return this.transactional(async (self) => {
+            const scopedSessionRepository = self.container.get("sessionRepository");
             await scopedSessionRepository.insert(placeholder, await scopedSessionRepository.getSessionAgentConfig(src.id));
-            return new Completed(placeholder);
-        }));
+            return Result.ok(placeholder);
+        });
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；异步复制状态机权威在 session-copy-machine 的 ops。 */
     resumeCopies(): Promise<Result<void, AppError>> {
-        return this.sessionCopyOps.resume();
+        return this.container.get("sessionCopyOps").resume();
     }
 }

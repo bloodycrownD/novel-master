@@ -2,8 +2,8 @@
  * VFS 导入导出统一能力契约：按 format 分支的 import/export + 批量 ingest/export 协议
  * + R3 的 zip 归档两成员（管理器层的原子能力接口）。
  *
- * 自原 `internal/domain/model/vfs/vfs-io-service.ts` 逐字搬入：实现方是 manager/vfs
- * 的三个协作管理器（VfsZipIoManager / VfsBatchIoManager / CharacterCardImportManager，
+ * 实现方是 manager/vfs 的三个协作管理器
+ *（VfsZipIoManager / VfsBatchIoManager / CharacterCardImportManager，
  * 经 `Pick<VfsIoPort,…>` 切片实现各自成员），服务侧 `api/service/vfs/impl/vfs-io.service`
  * 的 DefaultVfsIoService 是对它们的分支门面（服务 = 管理器的薄封装编排）；对外的
  * 稳定端口 `api/service/vfs/port/vfs-io.port.ts` 自本文件整面转出，既有导入路径不变。

@@ -5,7 +5,7 @@
  */
 
 import { attachmentPath } from "@/internal/domain/component/chat/message/attachment-path.js";
-import { UserVfsSaveMapping } from "@/internal/domain/component/vfs/user-vfs-save-mapping.js";
+import { UserVfsSaveMappingCalculator } from "@/internal/domain/component/vfs/user-vfs-save-mapping-calculator.js";
 import type { UserVfsTurnOp, UserVfsTurnToolSpec } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 
 /** 工具 ID 自增序号（模块内 holder，对象管理）。 */
@@ -34,8 +34,9 @@ export class UserVfsTurnOps {
     }
 
     /** 构建删除操作 op。 */
+    // nm-style: keep-public — 会话 VFS turn op 构造器：UserVfsTurnManager 经登记行 userVfsTurnOps 调用、测试逐操作断言；方法名即操作类型。
     buildDelete(path: string, recursive = true): UserVfsTurnOp {
-        const actionXml = UserVfsSaveMapping.buildSimpleActionXml("delete", {
+        const actionXml = UserVfsSaveMappingCalculator.buildSimpleActionXml("delete", {
             path,
             ...(recursive ? { recursive: "true" } : {}),
         });
@@ -44,8 +45,9 @@ export class UserVfsTurnOps {
     }
 
     /** 构建新建目录操作 op。 */
+    // nm-style: keep-public — 会话 VFS turn op 构造器：UserVfsTurnManager 经登记行 userVfsTurnOps 调用、测试逐操作断言；方法名即操作类型。
     buildMkdir(path: string): UserVfsTurnOp {
-        const actionXml = UserVfsSaveMapping.buildSimpleActionXml("mkdir", { path });
+        const actionXml = UserVfsSaveMappingCalculator.buildSimpleActionXml("mkdir", { path });
         const [id] = this.allocToolIds(1, "mkdir");
         return this.toOp(actionXml, [{ id, name: "fs", input: { action: "mkdir", path } }]);
     }
@@ -54,16 +56,18 @@ export class UserVfsTurnOps {
    * 构建重命名/移动操作 op。
    * 同目录 → `<action name="rename">`；跨目录 → `name="move"`；VFS 仍 `mv`。
    */
+    // nm-style: keep-public — 会话 VFS turn op 构造器：UserVfsTurnManager 经登记行 userVfsTurnOps 调用、测试逐操作断言；方法名即操作类型。
     buildRename(from: string, to: string): UserVfsTurnOp {
         const kind = attachmentPath.actionBetween(from, to);
-        const actionXml = UserVfsSaveMapping.buildSimpleActionXml(kind, { from, to });
+        const actionXml = UserVfsSaveMappingCalculator.buildSimpleActionXml(kind, { from, to });
         const [id] = this.allocToolIds(1, kind);
         return this.toOp(actionXml, [{ id, name: "fs", input: { action: "mv", from, to } }]);
     }
 
     /** 构建新建文件（write）操作 op。 */
+    // nm-style: keep-public — 会话 VFS turn op 构造器：UserVfsTurnManager 经登记行 userVfsTurnOps 调用、测试逐操作断言；方法名即操作类型。
     buildCreateFile(path: string, content = ""): UserVfsTurnOp {
-        const actionXml = UserVfsSaveMapping.buildWriteActionXml(path, "new-file", content);
+        const actionXml = UserVfsSaveMappingCalculator.buildWriteActionXml(path, "new-file", content);
         const [id] = this.allocToolIds(1, "create");
         return this.toOp(actionXml, [{ id, name: "write", input: { path, content } }]);
     }
@@ -71,15 +75,16 @@ export class UserVfsTurnOps {
     /**
    * 构建保存编辑操作 op；内容无变化时返回 `null`（no-op）。
    */
+    // nm-style: keep-public — 会话 VFS turn op 构造器：UserVfsTurnManager 经登记行 userVfsTurnOps 调用、测试逐操作断言；方法名即操作类型。
     buildSave(p: UserVfsSaveOpParams): UserVfsTurnOp | null {
-        const mapped = UserVfsSaveMapping.mapToToolUses(p);
+        const mapped = UserVfsSaveMappingCalculator.mapToToolUses(p);
 
         if (mapped.kind === "noop") {
             return null;
         }
 
         if (mapped.kind === "write") {
-            const actionXml = UserVfsSaveMapping.buildWriteActionXml(mapped.path, mapped.reason ?? "anchor-not-unique", mapped.content);
+            const actionXml = UserVfsSaveMappingCalculator.buildWriteActionXml(mapped.path, mapped.reason ?? "anchor-not-unique", mapped.content);
             const [id] = this.allocToolIds(1, "write");
             const writeInput: Record<string, unknown> = {
                 path: mapped.path,
@@ -88,7 +93,7 @@ export class UserVfsTurnOps {
             return this.toOp(actionXml, [{ id, name: "write", input: writeInput }]);
         }
 
-        const actionXml = UserVfsSaveMapping.buildEditActionXml(mapped.path, mapped.editHunks);
+        const actionXml = UserVfsSaveMappingCalculator.buildEditActionXml(mapped.path, mapped.editHunks);
         const ids = this.allocToolIds(mapped.toolUses.length, "edit");
         const tools = mapped.toolUses.map((toolUse, index) => ({
             id: ids[index]!,

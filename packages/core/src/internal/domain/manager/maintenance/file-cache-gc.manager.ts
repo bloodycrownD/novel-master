@@ -10,11 +10,11 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
-import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
+import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 
 /**
  * file-cache-gc 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，
- * VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。事务入口（红线「管理器
+ * VersionCleanup 同款；由 bootstrap 装配点现造登记）。事务入口（红线「管理器
  * 不碰连接」）：删除语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，
  * 手动数据清理链（db-maintenance）与本任务调同一条。
  */

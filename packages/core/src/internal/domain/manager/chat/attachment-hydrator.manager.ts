@@ -9,7 +9,10 @@ import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, type Workpla
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+
+/** hydrate 链的 VFS 读窄切片。 */
+type HydratorVfs = Pick<VfsManager, "ls" | "read">;
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
@@ -44,7 +47,7 @@ import { UserMessageFormatter } from "../../component/chat/prompt/user-message-f
 export interface AttachmentHydratorRuntime {
     readonly sessionId: string;
     readonly sessionKkv: SessionKkvService;
-    readonly vfs: VfsPort;
+    readonly vfs: HydratorVfs;
     readonly extraInfo?: string;
     readonly skills?: HydratorSkillServiceSlice;
     readonly projectId?: string;
@@ -220,7 +223,7 @@ export class AttachmentHydrator {
                 // 目录树取数在管理器侧完成（render 只收已取到的条目）：list Err（目录
                 // 不存在）按空清单传入，渲染仍输出根行，便于 prompt 侧感知路径。
                 const root = DirAttachTreeRenderer.normalizeRoot(logicalPath);
-                const listed = await round.runtime.vfs.list(root, {recursive: false});
+                const listed = await round.runtime.vfs.ls(root);
                 const tree = DirAttachTreeRenderer.render({rootDir: root, entries: listed.ok ? listed.value : []});
                 out = {
                     ...attachment,

@@ -14,7 +14,7 @@ import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-l
 import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
 import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
+import { VfsZipPathCalculator } from "@/internal/domain/component/vfs/vfs-zip-path-calculator.js";
 import type {
     BatchApplyOptions,
     BatchApplyReport,
@@ -36,13 +36,13 @@ export class DefaultVfsIoService implements VfsIoPort {
     // 构造参数整改：构造函数清空（行表 vfsIo 行体拍平成 () => new DefaultVfsIoService()）。
     // 三个协作管理器改经内部行取（vfsZipIoManager / characterCardImportManager /
     // vfsBatchIoManager，各类构造零参自取依赖）；测试缝 testHook 与 baseline 回填开关
-    // 随管理器经可选条目 vfsIoTestHook / vfsIoBackfillBaseline 自取，本类不再中转。
+    // 随管理器经可选条目 vfsIoTestHook 自取，本类不再中转。
     private get zip(): VfsZipIoManager { return CoreContainer.get("vfsZipIoManager"); }
     private get card(): CharacterCardImportManager { return CoreContainer.get("characterCardImportManager"); }
     private get batch(): VfsBatchIoManager { return CoreContainer.get("vfsBatchIoManager"); }
 
     async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {
-        const dirResult = VfsZipPath.resolveDirectoryPath(req.targetDir);
+        const dirResult = VfsZipPathCalculator.resolveDirectoryPath(req.targetDir);
         if (!dirResult.ok) return Result.err(dirResult.error);
         // 单文件：plan → 有冲突且未确认回 needs-confirm{unit:'file'}；report.failed 非空回 err。
         if (req.format === "file") {

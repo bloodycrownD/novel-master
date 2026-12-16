@@ -16,6 +16,11 @@ import type { SqliteProjectRepository } from "@/internal/domain/repo/project/imp
 import type { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
+import type { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
@@ -38,7 +43,7 @@ import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-asse
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
-import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import type { MessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
@@ -49,7 +54,6 @@ import type { RollbackWithDraftManager } from "@/internal/domain/manager/chat/ro
 import type { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import type { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import type { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
 import type { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
@@ -72,7 +76,6 @@ import type { CheckpointCapture } from "@/internal/domain/manager/message-checkp
 import type { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import type { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
 import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
-import type { BackfillMissingRevision } from "@/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
 import type { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 import type { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
@@ -81,7 +84,7 @@ import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-mai
 import type { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
-import type { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import type { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import type { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import type { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import type { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
@@ -91,7 +94,6 @@ import type { CompactionRunService } from "@/api/service/compaction-conditions/p
 import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
 import type { SessionKkvPort } from "@/api/common/session-kkv.js";
 import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
-import type { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.service.js";
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsPartsService } from "@/api/service/vfs/port/vfs-parts.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
@@ -130,23 +132,18 @@ import type { AgentDefinitionPort } from "@/internal/domain/repo/agent/port/agen
 import type { ModelSuggestionPort } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
-import type { RevisionAwareVfsManager } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { VfsTreeCopyManager } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import type { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
-import type { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import type { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
+import type { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
 import type { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import type { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
-import type { VfsMoveManager } from "@/internal/domain/manager/vfs/vfs-move.manager.js";
 import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
-import type { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import type { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
-import type { ReviveDeletedEntryOps } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
 import type { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
 import type { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import type { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
@@ -167,7 +164,7 @@ import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import type { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import type { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import type { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
-import type { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
+import type { TemplatePullManager } from "@/internal/domain/manager/template/template-pull.manager.js";
 
 /** 条目（两端组装根 `install` 时给）：可选条目（标注 ?）没装时读作 undefined，由行体按有无选用；其余条目没装是装配错误。 */
 export interface CoreEntries {
@@ -187,8 +184,6 @@ export interface CoreEntries {
     readonly agentTurnExtras?: { readonly secretStore: SecretStore; readonly streamRegistry: AgentStreamRegistryImpl };
     /** VFS 导入链测试缝（可选条目，构造参数整改）：生产不装 = undefined；测试经 register 注入（zip / 批量 / 角色卡三管理器共用一个 VfsIoTestHook，各类按自身 Pick 切片消费）。 */
     readonly vfsIoTestHook?: VfsIoTestHook;
-    /** VFS 导入完成后的 baseline 回填开关（可选条目，构造参数整改）：生产不装 = 缺省开启。 */
-    readonly vfsIoBackfillBaseline?: boolean;
 }
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
@@ -222,16 +217,14 @@ export interface CoreRows {
     readonly chatPresentation: ChatPresentationService;
     readonly messageTranscriptEffects: MessageTranscriptEffectsService;
     readonly userVfsTurn: UserVfsTurnService;
-    readonly messageCheckpoint: MessageCheckpointService;
+    readonly messageCheckpointManager: MessageCheckpointService;
     readonly messageRollback: MessageRollbackService;
     readonly sessionFs: SessionFsService;
     readonly sessionRunState: SessionRunStateService;
-    /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例（同 vfsIo 口径）；inner 单树管理器经取值属性取内部行 vfsManager。 */
-    readonly vfs: () => RevisionAwareVfsManager;
+    /** 单树 VFS 管理器（直取行：行缓存实例，事务范围容器按行名现造事务内实例）。 */
+    readonly vfsManager: VfsManager;
     /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
     readonly vfsIo: DefaultVfsIoService;
-    /** 文件历史绑定面：conn 在 FileHistoryView 内经取值属性取当代连接，方法即 FileHistory 同一函数。 */
-    readonly fileHistory: FileHistoryView;
     readonly skills: SkillService;
     /** 无参真行（负责人追加定稿「不做按参数现造的行」）：rootPath 是每个用到它的方法的首个参数，调用方逐方法上传。类型按产物写门面类：WorkplaceService 接口含 listDirRules / renderFileTree 两个只有管理器才有的成员，门面类有意不实现（与桌面契约字段同款）。 */
     readonly workplace: DefaultWorkplaceService;
@@ -280,6 +273,11 @@ export interface CoreContainerRows {
     readonly sessionRepository: SessionRepository;
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
+    readonly vfsEntryRepository: SqliteVfsEntryRepository;
+    readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
+    readonly vfsContentStore: SqliteVfsContentStore;
+    readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
+    readonly workplaceRepository: SqliteWorkplaceRepository;
     /** 消息删除链事务体（原 MessageDeletionChain 静态对象补成类）。 */
     readonly messageDeletionChain: MessageDeletionChain;
     /** 发送链区间扫描编排（原 ComposerSendScan 静态对象补成类）。 */
@@ -297,7 +295,7 @@ export interface CoreContainerRows {
     // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
     // 行名 = 类名的小驼峰（Default 前缀按 DefaultPersistentState → persistentState 先例去除）——
     /** 消息管理器（MessageService 沉没宿主；messageRuntime / message 服务门面与 MessageFloorOps 共用）。 */
-    readonly messageManager: DefaultMessageManager;
+    readonly messageManager: MessageManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentRegistry 共用）。 */
     readonly sessionManager: SessionManager;
     /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */
@@ -314,7 +312,7 @@ export interface CoreContainerRows {
     readonly rollbackWithDraftManager: RollbackWithDraftManager;
     /** 消息置位楼层 ops（messageTranscriptEffectsManager 的 hide/show 补偿编排）。 */
     readonly messageFloorOps: MessageFloorOps;
-    /** 会话分叉状态机（DefaultMessageManager.fork 的收口本体）。 */
+    /** 会话分叉状态机（MessageManager.fork 的收口本体）。 */
     readonly messageForkOps: MessageForkOps;
     /** R9 聊天链接点击意图三步编排（chatParts 行的路由本体）。 */
     readonly chatLinkRouter: ChatLinkRouter;
@@ -366,30 +364,19 @@ export interface CoreContainerRows {
     readonly rollbackTargetTree: RollbackTargetTree;
     /** 共享 tail 截断事务体（原 TruncateTail 对象字面量补成类）。 */
     readonly truncateTail: TruncateTail;
-    /** checkpoint 缺失 revision 回补（原 BackfillMissingRevision 对象字面量补成类）。 */
-    readonly backfillMissingRevision: BackfillMissingRevision;
     /** 回滚 restore 前父目录链重建（原 DirectoryChain 对象字面量补成类）。 */
     readonly directoryChain: DirectoryChain;
-    /** backfill 三段式编排（messageCheckpoint 行 backfillMissingBaselines 的本体；「取值属性只许取件」片新增）。 */
-    readonly backfillRunner: BackfillRunner;
     /** 回滚族操作对象（messageRollback 行 rollbackToMessage 的状态机本体；「取值属性只许取件」片新增）。 */
     readonly rollbackFlow: RollbackFlow;
     /** 会话 workplace 子树的 live file heads 与路径换算（检查点 capture / 回滚恢复共用）。 */
     readonly sessionFiles: SessionFiles;
-    /** rollback reconcile 的事务内 VFS（RevisionAwareVfsManager）。行体「返回造实例的函数」（同 vfs 行口径）：构造零参、实例无状态，版本行 source 是写/删方法的方法参数（restore 链的墓碑删除由调用点传 "rollback"）——manager/message-checkpoint 不直接 import manager/vfs 类（方向守卫 R3），实例经本行取。 */
-    readonly rollbackVfs: () => RevisionAwareVfsManager;
-    /** 单树 VFS 管理器（manager/vfs 域内部行，vfs / rollbackVfs 行的 inner；「管理器全部托管」——生产代码不 new 管理器类，一律经本行取）。 */
-    readonly vfsManager: VfsManager;
-    /** 单树 VFS 树复制（fork / 会话复制的 workplace 子树前缀拷贝与整前缀删除；同上「管理器全部托管」）。 */
-    readonly vfsTreeCopyManager: VfsTreeCopyManager;
-    /** 父目录链补建（统一路径模型下逐级建真实目录行；ensure 事务内外双形态）。 */
-    readonly parentDirs: ParentDirs;
-    /** 写文件 + 全局发号 append revision 的共享写路径（批量 ingest 与 RevisionAwareVfsManager 写路径的本体；事务内形态）。 */
-    readonly writeWithRevision: WriteWithRevision;
-    /** live head 版本播种（replaceSubtree 链：ZIP / 角色卡 / 项目复制与模板拉取）。 */
+    /** 单树 VFS 树操作（整树拷贝 / 替换 / 前缀删除）。 */
+    readonly vfsTreeManager: VfsTreeManager;
+    /** VFS 版本管理器（版本记录唯一入口、版本查询、还原、指针拨回、物理删除）。 */
+    readonly vfsVersionManager: VfsVersionManager;
+    /** 父目录链补建（统一路径模型下逐级建真实目录行；容器感知，事务内外同一方法）。 */
+    /** live head 版本播种（ZIP / 角色卡导入快路径）。 */
     readonly liveHeadRevisionSeedManager: LiveHeadRevisionSeedManager;
-    /** VFS 路径移动编排管理器（fs 工具 mv 分支与 workplace 改名编排；行名随调用面既定名 vfsMove，类名 VfsMoveManager）。 */
-    readonly vfsMove: VfsMoveManager;
     /** 导入目录规则补行编排（角色卡 / ZIP 导入的新增目录统一补默认启用规则行）。 */
     readonly importDirRuleEnsurer: ImportDirRuleEnsurer;
     // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
@@ -402,7 +389,7 @@ export interface CoreContainerRows {
     /** blob 回收任务（blob-gc；项目删除/复制整改 §4 由 bootstrap 装配点现造改登记行，手动清理链逐个调 run）。 */
     readonly blobGc: BlobGcTask;
     /** 版本清理任务（version-cleanup；同 blobGc 口径改登记行）。 */
-    readonly versionCleanup: VersionCleanupTask;
+    readonly versionCleanup: VersionCleanup;
     /** 检查点记录回收任务（checkpoint-record-gc；同 blobGc 口径改登记行）。 */
     readonly checkpointRecordGc: CheckpointRecordGcTask;
     /** 会话数据公共五步清（原 SessionDataPurge 对象字面量补成类；purgeDeletedSoft 与 chat 复制链共用）。 */
@@ -441,7 +428,7 @@ export interface CoreContainerRows {
     /** 智能排序规则管理器（smartSortRule 行实现宿主）。 */
     readonly smartSortRuleManager: SmartSortRuleManager;
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
-    readonly templatePullService: DefaultTemplatePullService;
+    readonly templatePullManager: TemplatePullManager;
     /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly providerModelsAbortRegistry: AbortRegistryPort;
     /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistory / prompt 行先例）。 */
@@ -468,13 +455,9 @@ export interface CoreContainerRows {
     readonly toolRunner: ToolRunner<BuiltinToolContext>;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
     readonly attachmentHydrator: AttachmentHydrator;
-    /** 回填族操作对象（message-checkpoint/backfill-baseline-checkpoints.manager；读写通道与会话定位由调用方逐方法上传同一份 BackfillBaselineDeps）。 */
-    readonly backfillBaselineOps: BackfillBaselineOps;
     /** 回滚单路径恢复操作对象（message-checkpoint/restore-path.manager；事务通道由 rollback-flow 在事务回调内按 tx 取件组装、逐方法上传）。 */
     readonly restorePathOps: RestorePathOps;
-    /** 已删 entry 复活操作对象（message-checkpoint/revive-deleted-entry.manager；同上逐方法上传）。 */
-    readonly reviveDeletedEntryOps: ReviveDeletedEntryOps;
-    /** 角色卡导入管理器（vfs/character-card-import.manager；测试缝经可选条目 vfsIoTestHook / vfsIoBackfillBaseline 取值属性自取）。 */
+    /** 角色卡导入管理器（vfs/character-card-import.manager；测试缝经可选条目 vfsIoTestHook 取值属性自取）。 */
     readonly characterCardImportManager: CharacterCardImportManager;
     /** 批量导入协议管理器（vfs/vfs-batch-io.manager；测试缝同上）。 */
     readonly vfsBatchIoManager: VfsBatchIoManager;

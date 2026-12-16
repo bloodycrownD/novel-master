@@ -9,5 +9,4 @@
  * @module domain/manager/maintenance
  */
 
-export { Maintenance } from "../../../infra/task-scheduler/maintenance-registry.js";
-export type { MaintenanceProgress, MaintenanceRunContext, MaintenanceTask, MaintenanceTaskId } from "../../../infra/task-scheduler/maintenance-registry.js";
+export type { MaintenanceProgress, MaintenanceRunContext, MaintenanceTask, MaintenanceTaskId } from "../../../infra/task-scheduler/maintenance-task.js";

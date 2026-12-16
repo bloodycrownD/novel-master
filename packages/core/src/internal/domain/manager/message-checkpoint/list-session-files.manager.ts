@@ -52,13 +52,16 @@ export class SessionFiles {
    * Scans the session workplace subtree for file entries（entry_kind='file' 谓词在
    * mapper 语句内，目录行不入结果；excludes empty directories）。事务外形态。
    */
+    // nm-style: keep-public — D.1 三方法形态的公开腿：事务外调用方经内部行 repos 取件口消费，与事务内腿成对保留。
     async listHeads(projectId: string, sessionId: string): Promise<SessionFileHead[]> {
         return this.listHeadsVia(this.repos, projectId, sessionId);
     }
 
     /** 事务内形态：capture / 回滚 / fork 播种等事务回调调用方经回调取件口取仓储。 */
+    // nm-style: keep-public — D.1 三方法形态的事务内腿：调用方在回调里传 tx 取件口，与公开腿成对保留。
     async listHeadsInTransaction(repos: TxRepositories, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
-        return this.listHeadsVia(repos, projectId, sessionId);
+        const heads = this.listHeadsVia(repos, projectId, sessionId);
+        return heads;
     }
 
     /** 两形态共用体：取件那行在体内取（D.1 第 3 条 Via）。 */
@@ -76,13 +79,16 @@ export class SessionFiles {
    *
    * @returns 空树返回 `null`（capture 空树不建点、backfill 不算「确认无空窗」）。
    */
+    // nm-style: keep-public — D.1 三方法形态的公开腿：事务外 backfill / 导入链消费，与事务内腿成对保留。
     async encodeRecord(projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
         return this.encodeRecordVia(this.repos, projectId, sessionId);
     }
 
     /** 事务内形态：capture / fork 播种等事务回调调用方经回调取件口取仓储。 */
+    // nm-style: keep-public — D.1 三方法形态的事务内腿：capture / fork 播种在回调里传 tx 取件口。
     async encodeRecordInTransaction(repos: TxRepositories, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
-        return this.encodeRecordVia(repos, projectId, sessionId);
+        const record = this.encodeRecordVia(repos, projectId, sessionId);
+        return record;
     }
 
     /** 两形态共用体：取件那行在体内取（D.1 第 3 条 Via）。 */

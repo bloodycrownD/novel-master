@@ -7,7 +7,7 @@
  * @module domain/manager/message-checkpoint/truncate-tail-in-transaction
  */
 
-import { SESSION_KKV_COMPOSER_STATUS_DOMAINS, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
@@ -31,7 +31,7 @@ export class TruncateTail {
    *
    * 1. 子查询列出 seq > afterSeq 的 tail → deleteCheckpointsForMessages（只删锚点行）
    * 2. messages.deleteAfterSeq(sessionId, afterSeq)
-   * 3. 若 tail 非空 → 清 backfill 游标（seq 复用防线）+ 清空 Composer 无叉 chip 对应 kkv 域
+   * 3. 若 tail 非空 → 清空 Composer 无叉 chip 对应 kkv 域
    *
    * 事务写法定稿：`tx: TxRepositories` 由方法直收（标注与事务取件口参数成对），
    * 三个仓储在方法体里经取件口按类取——调用方用事务回调给的 tx 现造传入的旧形态
@@ -58,9 +58,6 @@ export class TruncateTail {
         await messageRepo.deleteAfterSeq(sessionId, afterSeq);
 
         if (tailIds.length > 0) {
-            // 发生删除即清 backfill 游标（seq 复用防线）：tail 删除后新消息会复用被删
-            // 的 seq，残留游标按行数圈段会错位——清掉让下次判定回退全量自愈。
-            await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
             for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
                 await sessionKkv.clearDomain(sessionId, domain);
             }

@@ -10,9 +10,9 @@
  * 清理体全貌＝ 删 checkpoint 锚点行 + 按会话/项目路径前缀删
  * vfs_revision 行（范围含根自身、上界按后继公式；整体删除不走保留上限，blob 由
  * 触发器接管回收）+ 按前缀删 vfs_entry 行（messages / kkv / workplace 各步不变）。
- * 末尾双 GC 兜底语义保留（标记与清理之间被杀的项）：队列清空后仍安排
- * blob-gc / file-cache-gc，并同批安排 version-cleanup / checkpoint-record-gc
- * （安排点②含 purge 链，G-2——锚点行没了，孤儿 record 必须有人接手）。
+ * 末尾双 GC 兜底语义保留（标记与清理之间被杀的项）：手动清理链
+ * （runDatabaseMaintenance）在 purge 之后紧接着跑 file-cache / blob / version /
+ * checkpoint-record GC（锚点行没了，孤儿 record 必须有人接手，G-2）。
  *
  * @module domain/manager/maintenance/purge-deleted
  */
@@ -21,7 +21,6 @@ import { Path } from "@/api/common/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Outcome } from "@/api/common/errors/outcome.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
@@ -33,11 +32,8 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { Completed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("maintenance.purge-deleted");
 
@@ -66,9 +62,11 @@ export class SessionDataPurge {
 }
 
 /** 软删数据清理体（原 PurgeDeletedTask 退役：自动触发点全删、不再登记进调度器，改登记内部行 purgeDeletedSoft 供手动清理链与测试显式调）。 */
-export class PurgeDeletedSoft {
+export class PurgeDeletedSoft extends BaseManager {
+    protected readonly row = "purgeDeletedSoft";
+
     /** 事务入口（红线「管理器不碰连接」）：取仓储与开事务经内部行 repos。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return this.container.get("repos"); }
 
     /**
      * 清一遍全部已软删项目与会话，返回删掉的项目数。
@@ -102,21 +100,17 @@ export class PurgeDeletedSoft {
         while (sessions.length > 0) {
             for (const session of sessions) {
                 handledSessions.add(session.id);
-                const cleared = Outcome.toResult(await Transactional.execute(async (tx) => {
-                    await CoreContainer.get("sessionDataPurge").clear(tx, session.projectId, session.id);
+                const cleared = await this.transactional(async (self) => {
+                    await self.container.get("sessionDataPurge").clear(self.container.get("repos"), session.projectId, session.id);
                     // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
-                    await tx.get(SessionRepository).delete(session.id);
-                    return new Completed(undefined);
-                }));
+                    await self.container.get("repos").get(SessionRepository).delete(session.id);
+                    return Result.ok(undefined);
+                });
                 if (!cleared.ok) log.warn("已删会话清理失败（下次清理重试）", { sessionId: session.id, error: cleared.error });
             }
             sessions = (await this.repos.get(SessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
         }
 
-        // 队列清空后的兜底安排：双 GC（标记与清理之间被杀的项只剩这里能回收）
-        // + version-cleanup / checkpoint-record-gc（锚点行没了，孤儿 record 与
-        // 无引用版本必须有人接手，G-2）。
-        Maintenance.schedule("blob-gc", "file-cache-gc", "version-cleanup", "checkpoint-record-gc");
         return purged;
     }
 
@@ -132,10 +126,10 @@ export class PurgeDeletedSoft {
         let pending = await this.repos.get(SessionRepository).listAllByProject([projectId]);
         while (pending.length > 0) {
             for (const session of pending) {
-                const cleared = Outcome.toResult(await Transactional.execute(async (tx) => {
-                    await CoreContainer.get("sessionDataPurge").clear(tx, projectId, session.id);
-                    return new Completed(undefined);
-                }));
+                const cleared = await this.transactional(async (self) => {
+                    await self.container.get("sessionDataPurge").clear(self.container.get("repos"), projectId, session.id);
+                    return Result.ok(undefined);
+                });
                 if (!cleared.ok) return Result.err(cleared.error);
                 purgedSessions.add(session.id);
             }
@@ -143,9 +137,10 @@ export class PurgeDeletedSoft {
             pending = (await this.repos.get(SessionRepository).listAllByProject([projectId])).filter((s) => !purgedSessions.has(s.id));
         }
 
-        return Outcome.toResult(await Transactional.execute(async (tx) => {
+        return this.transactional(async (self) => {
+            const tx = self.container.get("repos");
             // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
-            if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) return new Completed(0);
+            if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) return Result.ok(0);
             // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
             await tx.get(SqliteSessionRunStateRepository).deleteByProjectIds([projectId]);
             await tx.get(SessionRepository).deleteByProject(projectId);
@@ -165,7 +160,7 @@ export class PurgeDeletedSoft {
             await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
             // workplace 规则行按项目子树前缀清理（会话级规则已随上面逐会话清掉）。
             await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
-            return new Completed(await tx.get(SqliteProjectRepository).delete(projectId) ? 1 : 0);
-        }));
+            return Result.ok(await tx.get(SqliteProjectRepository).delete(projectId) ? 1 : 0);
+        });
     }
 }

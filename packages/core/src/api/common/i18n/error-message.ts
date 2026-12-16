@@ -18,10 +18,9 @@ import { CORE_MESSAGE_KEYS, type CoreMessageDescriptor, type CoreMessageKey } fr
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set<string>(CORE_MESSAGE_KEYS);
 
-const USER_VISIBLE_APP_CODES = ["AGENT_DUPLICATE_NAME", "SESSION_FS_INVALID_ROLLBACK_OPTIONS"] as const satisfies readonly ErrorKey[];
+const USER_VISIBLE_APP_CODES = ["AGENT_DUPLICATE_NAME"] as const satisfies readonly ErrorKey[];
 const APP_CODE_TO_MESSAGE: Readonly<Record<string, CoreMessageKey>> = {
     AGENT_DUPLICATE_NAME: "error.agent.duplicate_name",
-    SESSION_FS_INVALID_ROLLBACK_OPTIONS: "error.session_fs.invalid_rollback_options",
 } as const satisfies Record<(typeof USER_VISIBLE_APP_CODES)[number], CoreMessageKey>;
 
 /**

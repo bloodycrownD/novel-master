@@ -27,6 +27,7 @@ import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 export class ProviderTableBackupManager {
     private readonly parser = new SqlTemplateParser();
 
+    // nm-style: keep-public — 服务商三表快照导出原语：maintenance/db-backup 经登记行 providerTableBackupManager 调用，事务/连接参数由调用方上传。
     async dump(conn: TdbcConnection): Promise<ProviderTableSnapshot> {
         const repos = Transactional.scoped(conn);
         const sksp = repos.get(SqliteSkspSecretsRepository);
@@ -44,6 +45,7 @@ export class ProviderTableBackupManager {
         await this.scrubAll(conn);
     }
 
+    // nm-style: keep-public — ATTACH 副本清空原语：导入替换事务经登记行调用，连接是调用时才知道的值。
     async scrubInDatabase(conn: TdbcConnection, attachPath: string, alias: string): Promise<void> {
         await TdbcTemplate.execute(conn, this.parser, ProviderBackupSql.attachDatabase, { attachPath, alias });
         try {

@@ -25,5 +25,5 @@ export type VfsIoTestHook = {
    * @internal 替换事务内 workplace repo（故障注入：让补规则行语句真失败）。
    * 缺省时用 tx.get(SqliteWorkplaceRepository)。
    */
-    readonly createWorkplaceRepo?: (repos: TxRepositories) => WorkplaceRepository;
+    readonly createWorkplaceRepo?: (tx: TxRepositories) => WorkplaceRepository;
 };

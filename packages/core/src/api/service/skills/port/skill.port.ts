@@ -24,7 +24,7 @@ export type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills
 /**
  * 技能应用服务。
  *
- * @remarks 读写经单树 VfsPort 落 `vfs_entry`（两域绝对前缀
+ * @remarks 读写经单树 VfsManager 落 `vfs_entry`（两域绝对前缀
  * `/meta/skills/{name}/` 与 `/projects/{pid}/meta/skills/{name}/`）；
  * 启停状态读写技能注册表 `skill_register`——纯「范围 + 技能名 → 是否启用」
  * 的开关表，只在用户拨开关时写入（无行 = 启用），与目录清单没有一致性
@@ -74,7 +74,7 @@ export interface SkillService {
    * 目录已存在（内置本体 / 历史副本）的编辑放行；seed 通道传
    * `builtinSeed: true` 豁免新建拦截。
    */
-    writeSkillFile(p: SkillWriteParams): Promise<Result<{ version: number }, AppError>>;
+    writeSkillFile(p: SkillWriteParams): Promise<Result<void, AppError>>;
 
     /**
    * 新建语义的内置保留名校验（D2② 门独立暴露，供 ZIP 导入等不经

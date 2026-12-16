@@ -32,15 +32,9 @@ import type {
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import {AgentVfsManager} from "@/internal/domain/manager/vfs/agent-vfs.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
-import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
-import {RestrictVfs} from "@/internal/domain/component/vfs/restrict-vfs.js";
-import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js"
-import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsListPortOptions } from "@/api/model/vfs/vfs-reading.js"
-import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js"
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import {Path} from "@/api/common/path.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
 import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
@@ -82,6 +76,7 @@ import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/sess
 const log = LogFactory.create("agent.turn");
 const searchLog = LogFactory.create("tool.search");
 
+// nm-style: keep-tmp-rule — 文件名 run-agent-turn 的 run 是动作词，导出是装配函数与类型，不为文件名另造假导出。
 /** 子代理模型解析结果（与 `BuiltinToolSubagentContext.resolveChildModelId` 的返回形状一致）。 */
 type ChildModelIds = {
     readonly savedModelId: string;
@@ -160,6 +155,7 @@ export async function assembleSearchToolContext(store: AgentTurnSearchConfig): P
         });
     }
     return {
+        // nm-style: keep-public — 保留 store 方法调用的 this 绑定语义，不作为纯转手删除。
         resolveEngineChain: (inputEngine) => store.resolveEngineChain(inputEngine),
         engineSnapshot,
     };
@@ -177,116 +173,6 @@ export function applySearchToolAvailability(toolNames: Set<string>, searchCtx: B
     if (searchCtx != null && searchCtx.engineSnapshot.length === 0) {
         toolNames.delete(SEARCH_TOOL_NAME);
     }
-}
-
-/** delete 的 options 类型从端口派生（ruleScope 形态跟随端口，不直接引过渡符号）。 */
-type VfsDeleteOptions = Parameters<VfsPort["delete"]>[1];
-
-/**
- * 把一个 raw 单树 VFS 服务限制在允许前缀集合内（主 / 子两个装配点共用的
- * ctx.vfs 换装工厂；每次 agent run 各造一份包装——inner 与 allowedPaths 都是
- * 这一次运行才知道的值，没有依赖、没有业务编排，不属于登记表）。
- *
- * 可见性判定与读结果过滤在 component/vfs 的 RestrictVfs 纯闸（spec §3.3
- * 「可见性过滤是唯一实现点」）；本工厂只做异步编排：单路径先过闸拿到放行
- * 路径再转调 inner，list/glob/grep 取到条目后按过滤函数收窄再返回。产物
- * 照旧作为 ctx.vfs 满足单树服务接口被文件工具消费；访问控制测试
- * （test/vfs/agent-access-control.test.ts）经本工厂装配被过滤视图锁语义。
- */
-// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function restrictVfs(inner: VfsPort, allowedPaths: readonly string[]): VfsPort {
-    return {
-        async list(dir: string, options?: VfsListPortOptions): Promise<Result<VfsListEntry[], AppError>> {
-            const dirRes = RestrictVfs.requireVisible(allowedPaths, dir);
-            if (!dirRes.ok) return Result.err(dirRes.error);
-            const entries = await inner.list(dirRes.value, options);
-            if (!entries.ok) return entries;
-            // 条目过滤（spec §3.3 目录行过滤细则）：目录行宽口径（父链可见），文件行按前缀严格过滤。
-            return Result.ok(RestrictVfs.filterListEntries(allowedPaths, entries.value));
-        },
-        // 纯换算不涉可见性：直接走 `Path.relative`（与 inner 实现同口径）。
-        relativePath(path: string, base: string): Result<string, AppError> {
-            return Path.relative(base, path);
-        },
-        async mkdir(path: string): Promise<Result<void, AppError>> {
-            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.mkdir(pathRes.value);
-        },
-        async read(path: string): Promise<Result<VfsReadResult, AppError>> {
-            const pathRes = RestrictVfs.requireVisible(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.read(pathRes.value);
-        },
-        async findContentSize(path: string): Promise<Result<VfsContentSize | null, AppError>> {
-            const pathRes = RestrictVfs.requireVisible(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.findContentSize(pathRes.value);
-        },
-        async write(path: string, content: string): Promise<Result<{ version: number }, AppError>> {
-            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.write(pathRes.value, content);
-        },
-        async replace(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ version: number; replacements: number }, AppError>> {
-            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.replace(pathRes.value, oldString, newString, options);
-        },
-        async glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>> {
-            let cwd = options?.cwd;
-            if (cwd != null) {
-                const cwdRes = RestrictVfs.requireVisible(allowedPaths, cwd);
-                if (!cwdRes.ok) return Result.err(cwdRes.error);
-                cwd = cwdRes.value;
-            }
-            const paths = await inner.glob(pattern, cwd == null ? options : {...options, cwd});
-            if (!paths.ok) return paths;
-            // glob 结果含目录行（`**/*` 同样匹配目录），按单路径宽口径过滤。
-            return Result.ok(RestrictVfs.filterGlobPaths(allowedPaths, paths.value));
-        },
-        async grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>> {
-            let nextOptions = options;
-            if (options?.pathPrefix != null) {
-                const prefixRes = RestrictVfs.requireVisible(allowedPaths, options.pathPrefix);
-                if (!prefixRes.ok) return Result.err(prefixRes.error);
-                nextOptions = {...options, pathPrefix: prefixRes.value};
-            }
-            const matches = await inner.grep(pattern, nextOptions);
-            if (!matches.ok) return matches;
-            // 命中行都来自文件内容，按文件行严格口径过滤。
-            return Result.ok(RestrictVfs.filterGrepMatches(allowedPaths, matches.value));
-        },
-        async delete(path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
-            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.delete(pathRes.value, options);
-        },
-        async resetHeadToVersion(path: string, version: number): Promise<Result<void, AppError>> {
-            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.resetHeadToVersion(pathRes.value, version);
-        },
-        async hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
-            const pathRes = RestrictVfs.requireOwn(allowedPaths, path);
-            if (!pathRes.ok) return Result.err(pathRes.error);
-            return inner.hardDelete(pathRes.value, options);
-        },
-        async renamePath(from: string, to: string, options?: { overwrite?: boolean }): Promise<Result<void, AppError>> {
-            const fromRes = RestrictVfs.requireOwn(allowedPaths, from);
-            if (!fromRes.ok) return Result.err(fromRes.error);
-            const toRes = RestrictVfs.requireOwn(allowedPaths, to);
-            if (!toRes.ok) return Result.err(toRes.error);
-            return inner.renamePath(fromRes.value, toRes.value, options);
-        },
-        async renamePrefix(oldDir: string, newDir: string): Promise<Result<void, AppError>> {
-            const fromRes = RestrictVfs.requireOwn(allowedPaths, oldDir);
-            if (!fromRes.ok) return Result.err(fromRes.error);
-            const toRes = RestrictVfs.requireOwn(allowedPaths, newDir);
-            if (!toRes.ok) return Result.err(toRes.error);
-            return inner.renamePrefix(fromRes.value, toRes.value);
-        },
-    };
 }
 
 /**
@@ -405,10 +291,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     private get messages() { return CoreContainer.get("messages"); }
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
-    private get messageCheckpoint(): { backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>; capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreContainer.get("messageCheckpoint"); }
+    private get messageCheckpoint(): { capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreContainer.get("messageCheckpointManager"); }
     private get eventBus() { return CoreContainer.get("eventBus"); }
-    /** 单树 VFS：vfs 是函数行，行值本身即桌面现状 sessionVfs 的造树函数。 */
-    private get vfs() { return CoreContainer.get("vfs"); }
+    /** 单树 VFS（内部行 vfsManager 直取实例）。 */
+    private get vfs() { return CoreContainer.get("vfsManager"); }
     /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
     private get skills() { return CoreContainer.get("skills"); }
     // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
@@ -683,7 +569,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
         // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）。
-        const vfs = restrictVfs(this.vfs(), allowedPaths);
+        const vfs = new AgentVfsManager(allowedPaths);
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -742,6 +628,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 agentRegistry: this.agentRegistryManager,
                 messages: this.messages,
                 sessions: this.sessions,
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
                 createChildSession: async (title: string): Promise<Result<string, AppError>> => {
                     const grandchild = await this.sessions.createSubSession(childSessionId, parentProjectId, title);
                     if (!grandchild.ok) return Result.err(grandchild.error);
@@ -757,8 +644,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // 子会话（注意**不是**根父 parentSessionId——工作区归属才是根父口径）。
                 parentSessionId: childSessionId,
                 // 并发软闸与主装配点同款（缺 registry 保守拒绝）。
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
                 isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
                 // 孙 agent pin → 父子 agent 的 savedModelId（四期门⑦：已知失败沿 Result 回传）。
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
                 resolveChildModelId: (grandchildDef: AgentDefinition): Result<ChildModelIds, AppError> => {
                     return resolveChildModel(grandchildDef, opts.savedModelId, opts.workspaceModelId, "error.agent.grandchild_model_missing");
                 },
@@ -994,8 +883,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 行为与 spec 的两段式等价：前奏抛错不发 onRunFailed、runner 期抛错发
         // onRunFailed 且不补发 FAILED('')。子 run 侧（runChildAgent）有同款包装。
         try {
-            // 检查点⓪：backfill **之前**的第一道。
-            //
+            // 检查点⓪：backfill 之前的旧检查点位置（消息未落库前的第一道停止观察点）。
             // 命中它意味着「这次发送根本没发生」——用户消息尚未 append、没有
             // checkpoint、没有任何落库痕迹。这与 ①② 的语义差一档：①② 停在一段已经
             // 追加了用户消息的链上，停止不改变「本次发送已发生」的事实（undo_send 可
@@ -1013,14 +901,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 this.publishPreludeRunFinished(scope);
                 return Result.ok(entryCancelled);
             }
-
-            // 每轮发送开头都尝试 backfill 一下历史空窗消息。新消息
-            // 在源头就有 baseline 了，但旧会话里可能还留着没有 checkpoint 的历史消息——
-            // 这里幂等地补齐，确保 undo_send 始终能找到可回滚点。已有 checkpoint 的消息不动。
-            stage = "backfill-baseline-checkpoints";
-            // 传根 scope：这段扫描是大会话上秒级的第一站，
-            // 用户在这段窗口按停止时在扫描循环内提前退出，而不是被逼着等它跑完。
-            await this.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
             stage = "resolve-agent";
             const definition = (await mapResolveError(() => CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId))).definition;
@@ -1119,7 +999,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 上游划词创建草稿时只传了 renderStart/renderEnd，没填 startLine/endLine，
             // 这里在落库前用 VFS 读源文本 + originalText 反查，补上精确行号
             // 给模型读附件时多一个「第 N 行」的位置提示；匹配不到或读盘失败就静默跳过。
-            const annotateVfs = this.vfs();
+            const annotateVfs = this.vfs;
             const annotatePending = annotateDrafts.map(async (draft) => {
                 if (draft.startLine != null && draft.endLine != null) {
                     return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
@@ -1289,9 +1169,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }));
 
             // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
-            // vfs 换装 restrictVfs（component/vfs 零件，主闸），ToolPathPolicy 以同一集合做第二道。
-            const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
-            const vfs = restrictVfs(this.vfs(), allowedPaths);
+            // vfs 换装 AgentVfsManager（主闸），ToolPathPolicy 以同一集合做第二道。
+            const allowedPaths = AgentVfsManager.sessionAllowedPaths(scope.projectId, scope.sessionId);
+            const vfs = new AgentVfsManager(allowedPaths);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
             const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
                 depth: 0,
@@ -1357,7 +1237,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     agentRegistry: this.agentRegistryManager,
                     messages: this.messages,
                     sessions: this.sessions,
-                    createChildSession: async (title: string): Promise<Result<string, AppError>> => {
+                    // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                createChildSession: async (title: string): Promise<Result<string, AppError>> => {
                         const child = await this.sessions.createSubSession(scope.sessionId, scope.projectId, title);
                         if (!child.ok) return Result.err(child.error);
                         this.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
@@ -1373,9 +1254,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     // 并发软闸（spec D6）：绑 agentAbortRegistry.has；**缺 registry 保守拒绝续用**
                     // （?? true）——宁可让模型新开，也不要在无并发信息时赌一把。
                     // 真正的硬互斥在 runChildAgent 内的 tryRegister claim（spec D5）。
-                    isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
+                    // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
                     // 子 agent pin → 父 savedModelId（四期门⑦：已知失败沿 Result 回传给 task 工具）。
-                    resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => {
+                    // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => {
                         return resolveChildModel(def, savedModelId, workspaceModelId, "error.agent.subagent_model_missing");
                     },
                     // 根父会话 id：子 agent 的 VFS / 工作区归属指向它（嵌套时孙 agent 也指向根父，不指向中间子会话）。
@@ -1395,7 +1278,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     parentSignal,
                     callableAgents: callable,
                 },
-                // A-14 path policy：与 vfs 的 restrictVfs 同一集合——
+                // A-14 path policy：与 AgentVfsManager 同一集合——
                 // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
                 allowedPaths,
             };

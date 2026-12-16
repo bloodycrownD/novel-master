@@ -7,12 +7,14 @@
  * @module domain/manager/chat/user-vfs-turn
  */
 
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
 import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
+import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import { Path } from "@/api/common/path.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
@@ -23,7 +25,9 @@ import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-u
 import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
-export class UserVfsTurnManager {
+export class UserVfsTurnManager extends BaseManager {
+    protected readonly row = "userVfsTurnManager";
+
     private get repos() { return CoreContainer.get("repos"); }
 
     /** 会话级 KKV（resetSessionCache 清场用）。 */
@@ -52,8 +56,8 @@ export class UserVfsTurnManager {
 
         // 工具上下文装配（原装配面 resolveToolCtx 闭包内联）：核心内部链按 create-workplace-service 同一装配式内部直构管理器。
         const toolCtx: BuiltinToolContext = {
-            // 统一路径模型：单树服务 + 全部绝对路径（经 vfs 行现造，红线「管理器不碰连接」——连接在行体内消化，行缓存的是造实例的函数，每次调用现造）。
-            vfs: CoreContainer.get("vfs")(),
+            // 统一路径模型：单树服务 + 全部绝对路径（行 vfsManager 直取实例）。
+            vfs: CoreContainer.get("vfsManager"),
             projectId: session.projectId,
             sessionId,
             sessionKkv: this.sessionKkv,
@@ -105,9 +109,7 @@ export class UserVfsTurnManager {
                     }
                 }
             }
-            // 补偿链提交后安排清理（§3.5 安排点①）：restore/hardDelete 挤出的无引用
-            // 版本交 version-cleanup 现算回收，blob 残留交 blob-gc 兜底。
-            Maintenance.schedule("version-cleanup", "blob-gc");
+            // 补偿链挤出的无引用版本与 blob 残留留待手动「数据清理」回收。
             if (restoreErrors.length > 0) {
                 return {
                     ok: false,
@@ -139,7 +141,58 @@ export class UserVfsTurnManager {
 
     async save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null> {
         const op = this.userVfsTurnOps.buildSave(p);
-        return op == null ? null : this.executeOp(sessionId, op);
+        if (op != null) {
+            const session = await this.repos.get(SessionRepository).findById(sessionId);
+            if (session != null) {
+                const saved = await this.transactional(async (self) => {
+                    const vfs = self.container.get("vfsManager");
+                    for (const tool of op.tools) {
+                        const input = tool.input as { path?: unknown; content?: unknown; oldString?: unknown; newString?: unknown; options?: { replaceAll?: boolean } };
+                        const path = String(input.path ?? "");
+                        if (tool.name === "write") {
+                            const written = await vfs.write(path, String(input.content ?? ""));
+                            if (!written.ok) {
+                                return Result.err(written.error);
+                            }
+                            continue;
+                        }
+                        if (tool.name === "edit") {
+                            const edited = await vfs.edit(path, String(input.oldString ?? ""), String(input.newString ?? ""), input.options);
+                            if (!edited.ok) {
+                                return Result.err(edited.error);
+                            }
+                            continue;
+                        }
+                        return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `unsupported save tool: ${tool.name}` }));
+                    }
+                    const recorded = await self.container.get("vfsVersionManager").record([p.path], "user", "valid");
+                    if (!recorded.ok) {
+                        return Result.err(recorded.error);
+                    }
+                    return Result.ok(undefined);
+                });
+                if (saved.ok) {
+                    const writeTool = op.tools.find((tool) => tool.name === "write");
+                    if (writeTool != null) {
+                        const input = writeTool.input as { path?: string; content?: string };
+                        const path = String(input.path ?? p.path);
+                        const content = String(input.content ?? p.fileContentAtSave);
+                        const sideCtx = { projectId: session.projectId, sessionId, vfs: CoreContainer.get("vfsManager"), sessionKkv: this.sessionKkv, workplace: this.workplaceManager, workplaceRootPath: VfsRoots.sessionWorkplace(session.projectId, sessionId) };
+                        await OverflowSink.upsertFileCacheAfterWrite(sideCtx, path, content);
+                        if (p.baseline == null) {
+                            const parent = Path.dirname(path);
+                            if (parent.ok) {
+                                await OverflowSink.ensureDirRulesForNewPath(sideCtx, parent.value);
+                            }
+                        }
+                    }
+                    return { ok: true };
+                }
+                return { ok: false, error: saved.error };
+            }
+            return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
+        }
+        return null;
     }
 
     async delete(sessionId: string, path: string, recursive = true): Promise<UserVfsTurnExecuteResult> {
@@ -148,7 +201,7 @@ export class UserVfsTurnManager {
 
     /**
    * R4 会话通道删除补偿编排（desktop vfs.ts remove 与 mobile vfs-entry.deleteEntry
-   * 的合并单源）：userVfsTurn 写入通道不经 VfsPort.delete 的事务，规则清理在
+   * 的合并单源）：userVfsTurn 写入通道不经 VfsManager.rm 的事务，规则清理在
    * 删除后执行——删后补 deleteRules，失败沿 `Result.err` 回传（删除已生效，
    * 两端各自决定报错 / 仅提示，错误文案映射保留在端上）。错误通道如实透传
    * executeOp 的 unknown 形态（与原两端返回一致）。
@@ -189,7 +242,9 @@ export class UserVfsTurnManager {
     }
 
     /** §一表 31：统一 tool turn 旗标读口（快照 / 环境变量 / 默认值优先级在旗标单例内）。 */
+    // nm-style: keep-public — 桌面 IPC 与手机服务经 core 服务/仓储端口消费的跨层读口，旗标优先级在旗标单例内。
     isUnifiedToolTurnEnabled(): boolean {
-        return userVfsUnifiedToolTurnFlag.isEnabled();
+        const enabled = userVfsUnifiedToolTurnFlag.isEnabled();
+        return enabled;
     }
 }

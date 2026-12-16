@@ -20,7 +20,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { LogFactory } from "@/api/common/log/index.js";
@@ -30,7 +30,6 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { ProviderBackupTableName, ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import { SqliteBackupHeader } from "@/internal/infra/db-backup/sqlite-backup-header.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("core.maintenance.import");
 
@@ -127,6 +126,7 @@ export class ImportDatabaseBackup {
         } else {
             checked = SqliteBackupHeader.assert(await deps.readSourceHead(srcPath));
         }
+        // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
         if (!checked.ok) return new Failed(checked.error);
 
         const dbPath = await deps.resolveDbPath();

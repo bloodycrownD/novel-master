@@ -86,6 +86,7 @@ export class SessionRunUnitManager {
     }
 
     /** 该会话当前登记是否 starting|running（端上 isActiveUnit / hasActiveRun 的核心对应）。 */
+    // nm-style: keep-public — 运行态活跃判定读口：agent run 服务与手机仓储经 runUnitManager 消费。
     isRunStateActive(sessionId: string): boolean {
         const status = this.statuses.get(sessionId);
         return status === "starting" || status === "running";

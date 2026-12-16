@@ -25,6 +25,7 @@ export class SessionRunStateManager {
      * 清空，仅保留 metrics 字段（覆盖 starting/running 行，终态子类型由
      * runtime 内存状态机负责，持久层统一存 `settled`）。
      */
+    // nm-style: keep-public — 会话运行态落库收口：run 生命周期与测试消费，独立状态迁移单元。
     async settle(input: SessionRunStateSettleInput): Promise<void> {
         await this.repos.get(SqliteSessionRunStateRepository).upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null});
     }

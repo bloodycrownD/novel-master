@@ -4,7 +4,7 @@
  * general 落文件后，空值回落按**文件名**定位 `general.yaml`：文件被用户/智能体
  * 经文件工具或管理页删除（fs rm 不经过 registry 的不可删门）后，回落链断了——
  * 启动时若文件缺失则按 {@link DEFAULT_SUBAGENT_DEFINITION} 经统一写入口重种
- * （content_store.put + 全局发号 + revision 行，source='system'），与
+ * （统一写入口；版本只在保存与检查点捕获时记），与
  * seed-builtin-skills 的「agent-config 目录缺失时补种」同型自愈。文件存在时
  * 不校验内容（内容不设防是有意行为，§3.4）——损坏文件走 invalid 降级，不在这里重写。
  *
@@ -35,13 +35,11 @@ export const BuiltinGeneralAgent = {
         if (found.ok && found.value != null) {
             return Result.ok(undefined);
         }
-        // 补种走 revision-aware 写路径（「管理器全部托管」：构造零参实例经 vfs 函数行现造，
-        // 短事务经内部行 repos）；版本行 source 是 write 的方法参数（不再随实例装配定），
-        // 补种通道传 "system"。
-        const vfs = CoreContainer.get("vfs")();
+        // 补种走统一写入口（行 vfsManager 直取实例）。
+        const vfs = CoreContainer.get("vfsManager");
         const yaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
         if (!yaml.ok) return Result.err(yaml.error);
-        const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value, "system");
+        const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value);
         if (!written.ok) return Result.err(written.error);
         log.info("缺失的 general.yaml 已按出厂定义补种");
         return Result.ok(undefined);

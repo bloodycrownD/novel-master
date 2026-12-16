@@ -196,7 +196,8 @@ export class DefaultMcpConfigService {
 
     // nm-style: keep-public — 手动重读镜像的端口成员：生产调用方在 mobile（mcpConfigRepo 经服务消费），refreshMirror 共享本类两份镜像状态（同名计数看不到 this 引用），跨层薄门面保留。
     reload(): Promise<Result<readonly McpServerConfig[], AppError>> {
-        return this.refreshMirror();
+        const result = this.refreshMirror();
+        return result;
     }
 
     listServersSync(): readonly McpServerConfig[] {

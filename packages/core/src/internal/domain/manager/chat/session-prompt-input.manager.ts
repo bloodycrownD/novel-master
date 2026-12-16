@@ -20,7 +20,7 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
@@ -47,8 +47,8 @@ export class SessionPromptInputManager {
     /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
-    /** 单树 VFS 读口（vfs 行：行体造的函数，每次现造）。 */
-    private get vfs(): () => VfsPort { return CoreContainer.get("vfs"); }
+    /** 单树 VFS 读口（vfsManager 行）。 */
+    private get vfs(): VfsManager { return CoreContainer.get("vfsManager"); }
 
     /** workplace 管理器（内部行 workplaceManager：组装链依赖完整端口面直用管理器，门面没有 listDirRules；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
     private get workplaceManager(): WorkplacePort { return CoreContainer.get("workplaceManager"); }
@@ -91,7 +91,7 @@ export class SessionPromptInputManager {
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
         const wtRootPath = VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId);
         const wt = this.workplaceManager;
-        const vfs = this.vfs();
+        const vfs = this.vfs;
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：
         // run 起步后本刷新在第一个文件边界就死；中止沿 Outcome.cancelled/replaced

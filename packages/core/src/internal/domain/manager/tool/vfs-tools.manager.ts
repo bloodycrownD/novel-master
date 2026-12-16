@@ -1,5 +1,5 @@
 /**
- * Builtin workspace file tools backed by {@link VfsPort}.
+ * Builtin workspace file tools backed by VfsManager.
  *
  * 工具名契约（FILE_TOOL_NAMES 族 + 突变谓词）在 `domain/model/tool/file-tool-names`；
  * write 落盘后的配套动作（file_cache upsert + 目录规则补写）在
@@ -58,7 +58,7 @@ export const FileTools = {
    * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
    *
    * @remarks
-   * Visibility and access rules come from the injected `VfsPort` instance
+   * Visibility and access rules come from the injected `AgentVfsManager` / `VfsManager` instance
    * (global / project / session scope). Mutations append revisions via the revision-aware wrapper.
    * 已知失败走返回值通道（四期门⑦）：工具闭包内 `Result` 失败 `return r` 接力，tool-runner 框架级统一收口。
    */
@@ -156,7 +156,7 @@ export const FileTools = {
             },
         };
 
-        const write: Tool<{ path: string; content: string }, { version: number }, BuiltinToolContext> = {
+        const write: Tool<{ path: string; content: string }, Record<string, never>, BuiltinToolContext> = {
             name: "write",
             description: () => `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
 
@@ -172,7 +172,7 @@ export const FileTools = {
                 path: z.string().min(1).describe("目标文件的完整绝对路径；不存在则创建"),
                 content: z.string().describe("写入后的完整文件内容（UTF-8 文本）"),
             }),
-            outputSchema: z.object({ version: z.number().int() }),
+            outputSchema: z.object({}),
             async run(input, ctx) {
                 // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新
                 // 版本（read 后再 write 校验版本对 LLM 无意义，纯增加往返）。各端
@@ -203,7 +203,7 @@ export const FileTools = {
                     const slash = logicalPath.lastIndexOf("/");
                     await OverflowSink.ensureDirRulesForNewPath(ctx, slash <= 0 ? "/" : logicalPath.slice(0, slash));
                 }
-                return Result.ok(result.value);
+                return Result.ok({});
             },
         };
 
@@ -214,7 +214,7 @@ export const FileTools = {
                 newString?: string;
                 options?: { replaceAll?: boolean };
             },
-            { version: number; replacements: number },
+            { replacements: number },
             BuiltinToolContext
         > = {
             name: "edit",
@@ -234,13 +234,12 @@ export const FileTools = {
                 options: z.object({ replaceAll: z.boolean().optional().describe("true 时替换所有匹配项；默认 false 且要求唯一匹配") }).optional().describe("高级选项"),
             }),
             outputSchema: z.object({
-                version: z.number().int(),
                 replacements: z.number().int(),
             }),
             async run(input, ctx) {
-                const replaced = await ctx.vfs.replace(input.path, input.oldString, input.newString ?? "", input.options);
-                if (!replaced.ok) return Result.err(replaced.error);
-                return Result.ok(replaced.value);
+                const edited = await ctx.vfs.edit(input.path, input.oldString, input.newString ?? "", input.options);
+                if (!edited.ok) return Result.err(edited.error);
+                return Result.ok(edited.value);
             },
         };
 

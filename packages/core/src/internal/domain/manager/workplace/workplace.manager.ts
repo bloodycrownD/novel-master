@@ -165,6 +165,7 @@ export class WorkplaceManager implements WorkplacePort {
         return Result.ok(undefined);
     }
 
+    // nm-style: keep-public — WorkplaceManager 删除规则原语：会话删除补偿链与测试失败注入消费，端口/管理器边界保留。
     async deleteRules(pathPrefix: string): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(pathPrefix);
         if (!resolved.ok) return Result.err(resolved.error);

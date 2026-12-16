@@ -31,6 +31,7 @@ export const RuleSnapshot = {
    * deps 不再收 conn：会话 KKV 是登记表内部行（对象装配拍板②），经 CoreContainer
    * 取值属性取当代实例（原 createSessionKkvService 现构随工厂退役删除）。
    */
+    // nm-style: keep-public — 会话规则快照刷新入口：规则变更链与测试消费，evaluate→写快照→清 file_cache 三步不可拆。
     async refresh(sessionId: string, deps: RefreshRuleSnapshotDeps): Promise<Result<void, AppError>> {
         const view = await deps.workplace.evaluateRuleView(deps.workplaceRootPath);
         if (!view.ok) return Result.err(view.error);

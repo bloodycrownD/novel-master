@@ -9,12 +9,10 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Errors } from "@/api/common/errors.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Outcome } from "@/api/common/errors/outcome.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
 import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
 import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
@@ -27,7 +25,6 @@ import { type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/
 import type { SmartSortRulePort } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** {@link SmartSortRuleManager.importYaml} 的成功载荷：本次替换式导入的规则条数。 */
 export interface SmartSortImportOutcome {
@@ -35,9 +32,8 @@ export interface SmartSortImportOutcome {
 }
 
 /** Smart sort rule manager backed by the smart_sort_rule table. */
-export class SmartSortRuleManager {
-    /** 事务入口（红线「管理器不碰连接」）：开事务经 execute，取仓储经 get。 */
-    private get repos() { return CoreContainer.get("repos"); }
+export class SmartSortRuleManager extends BaseManager {
+    protected readonly row = "smartSortRuleManager";
 
     /**
    * 取「当前连接上的」仓储。**全类唯一的仓储取得口**。
@@ -53,7 +49,7 @@ export class SmartSortRuleManager {
    * 外连接，会死锁）。单语句入口不开事务。
    */
     private rules(): SmartSortRulePort {
-        return this.repos.get(SqliteSmartSortRuleRepository);
+        return this.container.get("repos").get(SqliteSmartSortRuleRepository);
     }
 
     async listRules(): Promise<SmartSortRule[]> {
@@ -148,13 +144,13 @@ export class SmartSortRuleManager {
         if (ruleIds.length === 0) {
             return Result.ok(undefined);
         }
-        return Outcome.toResult(await Transactional.execute(async (tx) => {
-            const rules = tx.get(SqliteSmartSortRuleRepository);
+        return this.transactional(async (self) => {
+            const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
             for (const ruleId of ruleIds) {
                 await rules.delete(ruleId);
             }
-            return new Completed(undefined);
-        }));
+            return Result.ok(undefined);
+        });
     }
 
     async setEnabled(ruleId: string, enabled: boolean): Promise<Result<SmartSortRule, AppError>> {
@@ -182,12 +178,12 @@ export class SmartSortRuleManager {
         // ⚠️ 这里**内联** find+update 而不调 `this.setEnabled`：后者内部走
         // `this.rules()` 拿的是**根连接**，在事务回调里经根连接写会撞 AsyncMutex
         // 不可重入 ⇒ 永久挂起（死锁），不是「事务外写、等于没包」。
-        const out = await Transactional.execute(async (tx) => {
-            const rules = tx.get(SqliteSmartSortRuleRepository);
+        const out = await this.transactional(async (self) => {
+            const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
             for (const ruleId of ruleIds) {
                 const existing = await rules.find(ruleId);
                 if (existing == null) {
-                    return new Failed(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `Rule not found: ${ruleId}`, ruleId }));
+                    return Result.err(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `Rule not found: ${ruleId}`, ruleId }));
                 }
                 if (existing.enabled === enabled) {
                     continue;
@@ -198,10 +194,10 @@ export class SmartSortRuleManager {
                     updatedAtMs: Date.now(),
                 });
             }
-            return new Completed(undefined);
+            return Result.ok(undefined);
         });
         // nm-throw: keep — 本方法契约走异常通道（原回调 throw 冒泡同款）：failed 在事务 Outcome 边界原样转回异常，失败语义与错误码不变。
-        if (out.kind === "failed") throw out.error;
+        if (!out.ok) throw out.error;
     }
 
     async moveRule(ruleId: string, to: SmartSortRuleMoveTarget): Promise<Result<SmartSortRule[], AppError>> {
@@ -230,11 +226,11 @@ export class SmartSortRuleManager {
             ids.splice(target, 0, ruleId);
             // 幂等 move 的守卫（target === from 时不发任何写）不变；事务内只做 renumber
             // + 返回值所需的 listOrdered（返回「调完 renumber 后的有序列表」语义不变式）。
-            return Outcome.toResult(await Transactional.execute(async (tx) => {
-                const rules = tx.get(SqliteSmartSortRuleRepository);
-                await this.renumberInTransaction(tx, snapshot, ids);
-                return new Completed(await rules.listOrdered());
-            }));
+            return this.transactional(async (self) => {
+                const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
+                await self.renumberInTransaction(self.container.get("repos"), snapshot, ids);
+                return Result.ok(await rules.listOrdered());
+            });
         }
         return Result.ok(await this.rules().listOrdered());
     }
@@ -251,11 +247,11 @@ export class SmartSortRuleManager {
         if (orderedIds.length !== existingIds.size || [...orderedIds].some((id) => !existingIds.has(id))) {
             return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: "orderedIds must cover exactly the full rule set" }));
         }
-        return Outcome.toResult(await Transactional.execute(async (tx) => {
-            const rules = tx.get(SqliteSmartSortRuleRepository);
-            await this.renumberInTransaction(tx, snapshot, orderedIds);
-            return new Completed(await rules.listOrdered());
-        }));
+        return this.transactional(async (self) => {
+            const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
+            await self.renumberInTransaction(self.container.get("repos"), snapshot, orderedIds);
+            return Result.ok(await rules.listOrdered());
+        });
     }
 
     async exportRules(): Promise<SmartSortRuleBundleDocument> {
@@ -278,14 +274,14 @@ export class SmartSortRuleManager {
         // 校验段**保持在事务外**（读多写零；放进事务只会多持锁，且撞号防御的位置不变）。
         // ⚠️ 替换式语义要求原子：deleteAll + N 条 insert 必须同生共死——
         // 旧形态中途失败 ⇒ 用户**全部**规则已被抹掉且不回滚，排序静默退化为自然序。
-        return Outcome.toResult(await Transactional.execute(async (tx) => {
-            const rules = tx.get(SqliteSmartSortRuleRepository);
+        return this.transactional(async (self) => {
+            const rules = self.container.get("repos").get(SqliteSmartSortRuleRepository);
             await rules.deleteAll();
             for (const entity of entities) {
                 await rules.insert(entity);
             }
-            return new Completed(await rules.listOrdered());
-        }));
+            return Result.ok(await rules.listOrdered());
+        });
     }
 
     async resetDefaults(): Promise<void> {
@@ -300,8 +296,9 @@ export class SmartSortRuleManager {
         // 「builtin 已删但没重灌」的残局。
         // 注：service 层用的是**普通 INSERT**（不是 bootstrap 的 INSERT OR IGNORE），
         // 所以失败即回滚后不会出现「内置规则永久缺失」。
-        const out = await Transactional.execute(async (tx) => {
-            const rules = tx.get(SqliteSmartSortRuleRepository);
+        const out = await this.transactional(async (self) => {
+            const repos = self.container.get("repos");
+            const rules = repos.get(SqliteSmartSortRuleRepository);
             for (const rule of snapshot) {
                 if (SmartSortRule.isBuiltinId(rule.ruleId)) {
                     await rules.delete(rule.ruleId);
@@ -325,11 +322,11 @@ export class SmartSortRuleManager {
             // 显式重编号（D2）：builtin 按种子序恒在前、用户规则按删除前相对序紧随
             // 其后，恢复 sort_order 连续 1..N；不走 listOrdered() 兜底（见上方撞号说明）。
             const finalOrder = [...BUILTIN_SMART_SORT_RULE_ROWS.map((row) => row.ruleId), ...userIds];
-            await this.renumberInTransaction(tx, snapshot, finalOrder);
-            return new Completed(undefined);
+            await self.renumberInTransaction(repos, snapshot, finalOrder);
+            return Result.ok(undefined);
         });
         // nm-throw: keep — 本方法契约走异常通道（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-        if (out.kind === "failed") throw out.error;
+        if (!out.ok) throw out.error;
     }
 
     /** nm-style: keep-public — SmartSortRuleService 端口方法；WorkplaceServiceFactory 懒加载 smart 规则的单点消费。 */

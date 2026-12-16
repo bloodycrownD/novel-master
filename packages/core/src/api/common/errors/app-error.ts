@@ -131,7 +131,6 @@ export interface ErrorParamsMap {
     SESSION_FS_ROLLBACK_NO_CHECKPOINT: { readonly messageId?: string; readonly sessionId?: string };
     SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED: { readonly sessionId?: string; readonly messageId?: string; readonly logicalPath?: string };
     SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET: { readonly sessionId?: string; readonly messageId?: string };
-    SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED: { readonly missingLogicalPaths: readonly string[]; readonly sessionId?: string; readonly messageId?: string };
     SESSION_FS_ROLLBACK_CONFLICT: { readonly expectedMessageCount: number; readonly actualMessageCount: number; readonly sessionId?: string; readonly messageId?: string };
     SESSION_FS_ROLLBACK_TAIL_DRIFT: { readonly expectedMessageCount: number; readonly actualMessageCount: number; readonly sessionId?: string; readonly messageId?: string };
     PROMPT_INVALID_YAML: { readonly offset?: number };

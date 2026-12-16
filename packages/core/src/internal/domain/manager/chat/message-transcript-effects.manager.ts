@@ -7,39 +7,31 @@
 
 import { Result } from "@/api/common/errors/either.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed } from "@/api/common/errors/outcome.js";
 
 /** 消息 tail 截断 / 置位的统一副作用管理器。 */
-export class MessageTranscriptEffectsManager {
+export class MessageTranscriptEffectsManager extends BaseManager {
+    protected readonly row = "messageTranscriptEffectsManager";
 
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
-
-    /** hide/show 补偿编排（内部行 messageFloorOps，无状态）。 */
-    private get floorOps() { return CoreContainer.get("messageFloorOps"); }
-
-    /** tail 截断：事务内 truncate + 清理安排 + prompt 占用双删失效。 */
+    /** tail 截断：事务内 truncate + prompt 占用双删失效。 */
+    // nm-style: keep-public — MessageTranscriptEffectsService 端口方法，服务逐方法转调；事务边界无法内联进服务层。
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
-        // 截断只删消息与检查点锚点，
-        // 版本行回收交删锚点链提交后的清理安排（安排点②）。
-        const out = await Transactional.execute(async (tx) => {
-            await CoreContainer.get("truncateTail").truncate(tx, { sessionId, afterSeq });
-            return new Completed(undefined);
+        // 截断只删消息与检查点锚点，版本行与孤儿记录留待手动「数据清理」回收。
+        const out = await this.transactional(async (self) => {
+            await self.container.get("truncateTail").truncate(self.container.get("repos"), { sessionId, afterSeq });
+            return Result.ok(undefined);
         });
         // nm-throw: keep — 方法签名承诺 void（服务逐方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-        if (out.kind === "failed") throw out.error;
-        Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
+        if (!out.ok) throw out.error;
         // 与 MessageService.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
         // 双删（进程内热层 + session KKV 行），否则陈旧占用会继续参与阈值判定。
-        await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, sessionId);
+        await SessionApiPromptTokenEntry.invalidate(this.container.get("sessionKkv"), sessionId);
     }
 
     /** hide 前缀 + show 后缀；不 truncate；不 capture worktree 块。 */
     async setMessageFloorAtMessage(_projectId: string, sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
-        return this.floorOps.apply({ sessionId, messageId });
+        return this.container.get("messageFloorOps").apply({ sessionId, messageId });
     }
 }

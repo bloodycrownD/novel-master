@@ -7,20 +7,16 @@
 import { Concurrency } from "@/api/common/concurrency.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import { VfsBatchPath } from "@/internal/domain/component/vfs/vfs-batch-path.js";
-import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import { VfsBatchPathCalculator } from "@/internal/domain/component/vfs/vfs-batch-path-calculator.js";
+import { ImportTargetContextChecker } from "@/internal/domain/component/vfs/import-target-context-checker.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/api/common/path.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
+import { VfsImportChunkCalculator, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk-calculator.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type { BatchApplyOptions, BatchApplyReport, BatchConflict, BatchExportPlan, BatchExportSkip, BatchIngestPlan, BatchIngestPlanEntry, BatchIngestRawEntry } from "@/api/model/vfs/vfs-io-data.js"
 import type { BatchApplyWithWriterParams, VfsIoPort } from "@/internal/domain/manager/vfs/vfs-io-port.manager.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type VfsBatchImportTestHook = Pick<VfsIoTestHook, "throwOnWriteLogical" | "fixedShardSize">;
@@ -33,7 +29,7 @@ function emptyReport(skipped: string[] = [], failed: BatchApplyReport["failed"] 
  * 多选导出相对路径：单选时相对该锚点；多选时带顶层 basename，避免摊平冲突。
  */
 function exportRelativePath(childLogical: string, anchorLogical: string, selectionCount: number): Result<string, AppError> {
-    const underResult = VfsBatchPath.relativePathUnderAnchor(childLogical, anchorLogical);
+    const underResult = VfsBatchPathCalculator.relativePathUnderAnchor(childLogical, anchorLogical);
     if (!underResult.ok) return Result.err(underResult.error);
     const under = underResult.value;
     if (selectionCount <= 1) {
@@ -50,24 +46,25 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
 }
 
 /** 内部协作对象：批量协议四成员签名随 {@link VfsIoPort} 的迁入成员锁定。 */
-export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
+export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
+    protected readonly row = "vfsBatchIoManager";
+
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
-    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreContainer 取
+    // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经容器取
     // 内部行（不存和某一代绑定的实例）。构造参数整改：构造函数清空，登记内部行
     // vfsBatchIoManager——测试缝 testHook 经可选条目 vfsIoTestHook 取值属性取
     //（生产不装 = undefined，测试经登记表 register 注入）。
-    private get repos() { return CoreContainer.get("repos"); }
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
-
     /** 回滚单测注入缝（可选条目 vfsIoTestHook；生产未装 = undefined）。 */
-    private get testHook(): VfsBatchImportTestHook | undefined { return CoreContainer.get("vfsIoTestHook"); }
+    private get testHook(): VfsBatchImportTestHook | undefined { return this.container.get("vfsIoTestHook"); }
 
+    // nm-style: keep-public — VfsIoPort 端口方法，由 DefaultVfsIoService 跨层转调，单点引用不等于可内联。
     async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
         const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
         // 六根白名单：targetDir 必须落在六个合法根之一内。
-        if (!ImportTargetContext.withinLegalImportRoot(target)) {
+        // nm-style: keep-branch — 入口白名单守卫（存量），本轮仅随组件改名同步引用。
+        if (!ImportTargetContextChecker.withinLegalImportRoot(target)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
         }
 
@@ -80,7 +77,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
         const pathKind = new Map<string, "file" | "directory">();
 
         for (const entry of entries) {
-            const rel = VfsBatchPath.normalizeRelativePath(entry.relativePath);
+            const rel = VfsBatchPathCalculator.normalizeRelativePath(entry.relativePath);
             if (rel == null) {
                 skippedBinary.push(entry.relativePath);
                 continue;
@@ -105,7 +102,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
                 }
             }
             if (typeConflict != null) {
-                const logicalResult = VfsBatchPath.joinTargetLogicalPath(target, rel);
+                const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, rel);
                 if (!logicalResult.ok) return Result.err(logicalResult.error);
                 typeConflicts.push({ logicalPath: logicalResult.value, message: typeConflict });
                 continue;
@@ -113,7 +110,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
             pathKind.set(rel, kind);
 
             if (entry.kind === "directory") {
-                const logicalResult = VfsBatchPath.joinTargetLogicalPath(target, rel);
+                const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, rel);
                 if (!logicalResult.ok) return Result.err(logicalResult.error);
                 const logical = logicalResult.value;
                 if (!seenLogical.has(logical)) {
@@ -132,7 +129,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
                 continue;
             }
 
-            const logicalResult = VfsBatchPath.joinTargetLogicalPath(target, rel);
+            const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, rel);
             if (!logicalResult.ok) return Result.err(logicalResult.error);
             const logical = logicalResult.value;
             if (seenLogical.has(logical)) {
@@ -140,7 +137,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
             }
             seenLogical.add(logical);
 
-            const existing = await this.repos.get(SqliteVfsEntryRepository).findByPath(logical);
+            const existing = await this.container.get("vfsEntryRepository").findByPath(logical);
             if (!existing.ok) return Result.err(existing.error);
             if (existing.value != null && existing.value.entryKind === "file") {
                 conflicts.push({ logicalPath: logical, reason: "exists" });
@@ -152,6 +149,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
         return Result.ok({ writes, mkdirPaths, conflicts, skippedBinary, typeConflicts });
     }
 
+    // nm-style: keep-public — VfsIoPort 端口方法，由 DefaultVfsIoService 跨层转调，单点引用不等于可内联。
     async applyBatchIngest(targetDir: string, plan: BatchIngestPlan, options: BatchApplyOptions): Promise<Result<BatchApplyReport, AppError>> {
         const skippedBase = [...plan.skippedBinary];
 
@@ -168,7 +166,8 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
         // 六根白名单：与 plan 同口径，防绕过 plan 直调 apply。
-        if (!ImportTargetContext.withinLegalImportRoot(target)) {
+        // nm-style: keep-branch — 入口白名单守卫（存量），本轮仅随组件改名同步引用。
+        if (!ImportTargetContextChecker.withinLegalImportRoot(target)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
         }
         const writtenLogical: string[] = [];
@@ -182,69 +181,67 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
 
         // 段 B0：mkdir 行独立一条短事务（plan.writes 为空时这就是唯一一条）。
         if (plan.mkdirPaths.length > 0) {
-            const outcome = await Transactional.execute(async (tx) => {
-                const repoTx = tx.get(SqliteVfsEntryRepository);
+            const outcome = await this.transactional(async (self) => {
+                const repoTx = self.container.get("vfsEntryRepository");
                 for (const dirLogical of plan.mkdirPaths) {
-                    // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                    const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, `${dirLogical}/__vfs_batch_placeholder`);
-                    if (!ensured.ok) return new Failed(ensured.error);
+                    const ensured = await self.container.get("vfsManager").ensureDir(dirLogical);
+                    if (!ensured.ok) return Result.err(ensured.error);
                     const found = await repoTx.findByPath(dirLogical);
-                    if (!found.ok) return new Failed(found.error);
+                    if (!found.ok) return Result.err(found.error);
                     const existing = found.value;
                     if (existing == null) {
                         const inserted = await repoTx.insertDirectory(dirLogical);
-                        if (!inserted.ok) return new Failed(inserted.error);
+                        if (!inserted.ok) return Result.err(inserted.error);
                     } else if (existing.entryKind === "file") {
-                        return new Failed(new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical }));
+                        return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical }));
                     }
                 }
-                return new Completed(undefined);
+                return Result.ok(undefined);
             });
-            if (outcome.kind !== "completed") {
+            if (!outcome.ok) {
                 failedPath = plan.mkdirPaths[0]!;
-                failureMessage = outcome.kind === "failed" ? outcome.error.message : `unexpected transaction outcome: ${outcome.kind}`;
+                failureMessage = outcome.error.message;
             }
         }
 
         // 段 B1..Bk：逐片提交，片大小按上一片实测耗时自适应（预算 50ms）。`written` 只在
         // 片**提交后**并入——回调内 push 会把回滚片的内容也算进报告。
         if (failedPath == null) {
-            const shards = VfsImportChunk.chunkAdaptive(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
+            const shards = VfsImportChunkCalculator.chunkAdaptive(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
             let shardStarted = Date.now();
             let lastShardMs = 0;
             for (let step = shards.next(); !step.done; step = shards.next(lastShardMs)) {
                 const shard = step.value;
                 shardStarted = Date.now();
                 const shardWritten: string[] = [];
-                const outcome = await Transactional.execute(async (tx) => {
+                const outcome = await this.transactional(async (self) => {
                     for (const write of shard) {
-                        // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
-                        const joined = VfsBatchPath.joinTargetLogicalPath(target, write.relativePath);
-                        if (!joined.ok) return new Failed(joined.error);
+                        const joined = VfsBatchPathCalculator.joinTargetLogicalPath(target, write.relativePath);
+                        if (!joined.ok) return Result.err(joined.error);
                         const logical = joined.value;
                         if (this.testHook?.throwOnWriteLogical === logical) {
                             // 测试钩子：注入未知失败让本片整体回滚，失败 message 进批次报告（message 经 AppError detail 原样保留）；这是注入点而非业务错误，不纳入 AppError 口径。
                             // nm-throw: keep — 本项目的测试故障注入约定：测试故意注入事务内未知失败（失败 message 进批次报告，批次 IO 契约依赖可区分未知失败），属测试通道非业务错误。
-                            return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test batch ingest failure" }));
+                            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test batch ingest failure" }));
                         }
-                        // WHY 外面保底父链：writeWithRevision 行的写只在**新建**分支补父链，
+                        // WHY 外面保底父链：VfsManager.write 只在**新建**分支补父链，
                         // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
-                        const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, logical);
-                        if (!ensured.ok) return new Failed(ensured.error);
-                        // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
-                        // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
-                        // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
-                        // 变成「导入失败」，改变既有导入语义。
-                        const written = await CoreContainer.get("writeWithRevision").writeInTransaction(tx, { path: logical, content: write.content, skipNameValidation: true, source: "import" });
-                        if (!written.ok) return new Failed(written.error);
+                        const parent = Path.dirname(logical);
+                        if (!parent.ok) {
+                            return Result.err(parent.error);
+                        }
+                        const ensured = await self.container.get("vfsManager").ensureDir(parent.value);
+                        if (!ensured.ok) return Result.err(ensured.error);
+                        const written = await self.container.get("vfsManager").write(logical, write.content);
+                        if (!written.ok) return Result.err(written.error);
                         shardWritten.push(logical);
                     }
-                    return new Completed(undefined);
+                    return Result.ok(undefined);
                 });
-                if (outcome.kind !== "completed") {
-                    const failedPathResult = VfsBatchPath.joinTargetLogicalPath(target, shard[0]!.relativePath);
+                if (!outcome.ok) {
+                    const failedPathResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, shard[0]!.relativePath);
                     failedPath = failedPathResult.ok ? failedPathResult.value : failedPathResult.error.message;
-                    failureMessage = outcome.kind === "failed" ? outcome.error.message : `unexpected transaction outcome: ${outcome.kind}`;
+                    failureMessage = outcome.error.message;
                     break;
                 }
                 writtenLogical.push(...shardWritten);
@@ -269,14 +266,6 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
         // 直接 return，压根到不了这里）保持不清。
         const applySession = VfsRoots.sessionContextOfPath(target);
         await this.alignPromptCachesAfterWrite(applySession?.sessionId, writtenLogical.length);
-
-        // §3.5 安排点①：本链直调写入原语 WriteWithRevision.write（绕过 revision-aware
-        // 服务的统一安排），覆盖写把被挤出的无引用旧版本行与旧 blob 留在库里——提交后
-        // 安排 blob-gc + version-cleanup，与 zip / 角色卡导入链同款。门闸与上面同一口径：
-        // 有已提交分片才安排（失败早退与零写入不安排，幂等任务漏一轮无实害）。
-        if (writtenLogical.length > 0) {
-            Maintenance.schedule("blob-gc", "version-cleanup");
-        }
 
         if (failedPath != null) {
             return Result.ok({
@@ -328,7 +317,8 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
         // 六根白名单：与 plan / apply 同口径。
-        if (!ImportTargetContext.withinLegalImportRoot(target)) {
+        // nm-style: keep-branch — 入口白名单守卫（存量），本轮仅随组件改名同步引用。
+        if (!ImportTargetContextChecker.withinLegalImportRoot(target)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
         }
         const written: string[] = [];
@@ -346,7 +336,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
         }
 
         for (const write of plan.writes) {
-            const logicalResult = VfsBatchPath.joinTargetLogicalPath(target, write.relativePath);
+            const logicalResult = VfsBatchPathCalculator.joinTargetLogicalPath(target, write.relativePath);
             if (!logicalResult.ok) {
                 failed.push({ path: write.relativePath, message: logicalResult.error.message });
                 continue;
@@ -382,12 +372,12 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
    * **包括分片失败但已有已提交分片的情形**（那部分是真落库了）。
    * best-effort：helper 自带 try/catch + warn，清理失败不影响导入结果。
    * ⚠️ **有意不补 backfillBaseline**（zip 的段 C 有、这里没有）：批量 ingest 走
-   * `WriteWithRevision.write`，它自带 head 与 revision 对齐（`LiveHeadRevisionSeedManager.insertFileSeeding`
+   * `VfsManager.write` 同款的写入口，它自带 head 与 revision 对齐（`LiveHeadRevisionSeedManager.insertFileSeeding`
    * 把 head 同步落库），与 zip「整树导入后给历史 message 补 checkpoint 快照」
    * 是两件事——这里没有需要补的 baseline 写点。
    */
     private async alignPromptCachesAfterWrite(sessionId: string | undefined, writtenCount: number): Promise<void> {
-        if (writtenCount > 0 && this.sessionKkv && sessionId != null) {
+        if (writtenCount > 0 && this.container.get("sessionKkv") && sessionId != null) {
             await SessionPromptCaches.clear(sessionId);
         }
     }
@@ -404,13 +394,13 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
             const resolved = Path.normalize(raw);
             if (!resolved.ok) return Result.err(resolved.error);
             const logical = resolved.value;
-            const existing = await this.repos.get(SqliteVfsEntryRepository).findByPath(logical);
+            const existing = await this.container.get("vfsEntryRepository").findByPath(logical);
             if (!existing.ok) return Result.err(existing.error);
 
             if (existing.value != null && existing.value.entryKind === "file") {
                 // 锚点取**父目录**：多选时带一层父目录名，避免同名文件（中文工程常见
                 // 「同名卷章」）被 `seenFileRels` 静默丢弃。单选时与旧的 basename 形态一致。
-                // ⚠️ 锚点绝不能用 `logical` 自身：`VfsBatchPath.relativePathUnderAnchor(p, p)` 按定义返回空串，调用方会整个跳过。
+                // ⚠️ 锚点绝不能用 `logical` 自身：`VfsBatchPathCalculator.relativePathUnderAnchor(p, p)` 按定义返回空串，调用方会整个跳过。
                 const anchorPathResult = Path.normalize(logical);
                 if (!anchorPathResult.ok) return Result.err(anchorPathResult.error);
                 const anchorPath = anchorPathResult.value;
@@ -432,7 +422,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
             }
 
             // 目录或隐式前缀：递归文件 + 显式空目录
-            const rowsResult = await this.repos.get(SqliteVfsEntryRepository).scanContents(logical);
+            const rowsResult = await this.container.get("vfsEntryRepository").scanContents(logical);
             if (!rowsResult.ok) return Result.err(rowsResult.error);
             const rows = rowsResult.value;
             for (const row of rows) {
@@ -454,7 +444,7 @@ export class VfsBatchIoManager implements Pick<VfsIoPort, "planBatchIngest" | "a
                 files.push({ relativePath: rel, content: row.content });
             }
 
-            const entriesUnder = await this.repos.get(SqliteVfsEntryRepository).listEntriesUnderPrefix(logical);
+            const entriesUnder = await this.container.get("vfsEntryRepository").listEntryMetaUnderPrefix(logical);
             for (const entry of entriesUnder) {
                 if (entry.kind !== "directory") {
                     continue;

@@ -1,7 +1,7 @@
 /**
  * DefaultSkillService：两域技能读写 / 合并视图 / 启停 / 复制删除。
  *
- * 文件读写走单树 VfsPort（两域绝对前缀 `/meta/skills/{name}/` 与
+ * 文件读写走单树 VfsManager（两域绝对前缀 `/meta/skills/{name}/` 与
  * `/projects/{pid}/meta/skills/{name}/`），整目录删除走 repo 层
  * `sweepRevisionsUnderScope`（同 project copy 的装配），启停状态走
  * `skill_register` 注册表 repository——纯「范围 + 技能名 → 是否启用」的
@@ -12,12 +12,10 @@
  * @module domain/manager/skills/skills.manager
  */
 
-import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
+import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
@@ -25,7 +23,7 @@ import { LogFactory } from "@/api/common/log/logger.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
-import { Outcome } from "@/api/common/errors/outcome.js";
+import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
@@ -45,7 +43,6 @@ import { SkillName } from "@/api/model/skills/skill-name.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { SkillRegisterPort } from "@/internal/domain/repo/skills/port/skill-register.port.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 const log = LogFactory.create("skills");
 
@@ -102,17 +99,19 @@ function assertValidSkillName(name: string): Result<void, AppError> {
 }
 
 /** writeSkillFile 的返回通道（端口契约）。 */
-type WriteSkillResult = Promise<Result<{ version: number }, AppError>>;
+type WriteSkillResult = Promise<Result<void, AppError>>;
 
 /**
  * Default {@link SkillService}。
  */
-export class SkillsManager {
-    /** 事务入口（红线「管理器不碰连接」）：开事务经 execute（回调返回 Outcome、不许 throw），事务外取仓储经 get；单树 VFS 经 vfs 函数行现造（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
-    private get repos() { return CoreContainer.get("repos"); }
+export class SkillsManager extends BaseManager {
+    protected readonly row = "skillsManager";
 
-    /** 单树 VFS（vfs 行缓存的是造实例的函数，本类取函数、调用点现造——行语义同 vfsIo）。 */
-    private get vfs() { return CoreContainer.get("vfs"); }
+    /** 事务入口（红线「管理器不碰连接」）：开事务经 BaseManager.transactional，事务外取仓储经 get；单树 VFS 取 vfsManager 行（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
+    private get repos() { return this.container.get("repos"); }
+
+    /** 单树 VFS（vfsManager 行）。 */
+    private get vfs() { return this.container.get("vfsManager"); }
 
     /** 技能注册表仓储（经 repos 行按类取，事务外取件；同 SmartSortRuleManager.rules 先例收私有方法）。 */
     private register(): SkillRegisterPort {
@@ -133,10 +132,11 @@ export class SkillsManager {
     async listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>> {
         const domain: SkillDomain = scope === "global" ? "global" : "project";
         const root = this.skillRootOf(domain, scope === "global" ? undefined : scope.projectId);
+        // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
         if (!root.ok) return new Failed(root.error);
-        const vfs = this.vfs();
-        const listed = await vfs.list(root.value, { recursive: true });
-        let entries: VfsListEntry[];
+        const vfs = this.vfs;
+        const listed = await vfs.tree(root.value);
+        let entries: VfsEntryMeta[];
         if (listed.ok) {
             entries = listed.value;
         } else if (AppErrorOps.is(listed.error, "VFS_NOT_FOUND")) {
@@ -268,7 +268,7 @@ export class SkillsManager {
         for (const candidate of candidates) {
             const rootRes = this.skillRootOf(candidate, projectId);
             if (!rootRes.ok) return Result.err(rootRes.error);
-            const result = await this.vfs().read(`${rootRes.value}/${name}/${relPath}`);
+            const result = await this.vfs.read(`${rootRes.value}/${name}/${relPath}`);
             if (result.ok) {
                 return Result.ok({
                     domain: candidate,
@@ -292,7 +292,7 @@ export class SkillsManager {
             const otherRoot = otherDomain === "project" && (projectId == null || projectId.length === 0) ? null : this.skillRootOf(otherDomain, projectId);
             let exists: boolean | null = null;
             if (otherRoot?.ok) {
-                exists = (await this.vfs().read(`${otherRoot.value}/${name}/${relPath}`)).ok;
+                exists = (await this.vfs.read(`${otherRoot.value}/${name}/${relPath}`)).ok;
             }
             const hint = exists === false ? { key: "error.skill.not_found_in_domain_hint.read_neither_domain", params: { other_domain: otherDomain } } : { key: "error.skill.not_found_in_domain_hint.read_other_domain", params: { other_domain: otherDomain } };
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found_in_domain", params: { name, domain, path: relPath, hint } }, skillName: name, path: relPath, domain }));
@@ -321,9 +321,9 @@ export class SkillsManager {
         }
         // write 对不存在的文件会自动补父目录——新建技能即向新目录写 SKILL.md。
         // 版本比对已从 VFS 底层移除：last-write-wins。
-        const written = await this.vfs().write(`${rootRes.value}/${name}/${rel.value}`, content);
+        const written = await this.vfs.write(`${rootRes.value}/${name}/${rel.value}`, content);
         if (written.ok) {
-            return Result.ok(written.value);
+            return Result.ok(undefined);
         }
         // 非「文件不存在」的写失败原样交回（只加工 VFS_NOT_FOUND）。
         if (!AppErrorOps.is(written.error, "VFS_NOT_FOUND")) return Result.err(written.error);
@@ -342,7 +342,7 @@ export class SkillsManager {
             // 错误通道迁移四期适配：vfs.read 已改返回 Result、不再以 throw 报 NOT_FOUND——
             // 旧的 try/catch 判定会永远走 return true（探测恒真），错误提示「切另一域」。
             const otherRoot = this.skillRootOf(otherDomain, projectId);
-            exists = otherRoot.ok ? (await this.vfs().read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
+            exists = otherRoot.ok ? (await this.vfs.read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
         }
         // 写失败文案必须带命中域与另一域存在性（hint 嵌套 descriptor，spec G1.4）：
         // 裸 VFS 的 `Path not found: /meta/skills/...` 既认不出是域选错，也无从知道
@@ -387,29 +387,26 @@ export class SkillsManager {
         const dirOk = await this.assertSkillDirExists(prefix, rootRes.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
-        const removed = Outcome.toResult(await Transactional.execute(async (tx) => {
-            // 整目录删 entry（内部行 vfsTreeCopyManager 的事务内形态，仓储在体内经取件口取）；
-            // 旧版本行是技能文件的文件历史，回收统一交 version-cleanup。
-            await CoreContainer.get("vfsTreeCopyManager").deletePrefixInTransaction(tx, prefix);
+        const removed = await this.transactional(async (self) => {
+            // 整目录删 entry（内部行 vfsTreeManager 的事务内形态，仓储在体内经取件口取）；
+            // 旧版本行是技能文件的文件历史，回收统一交手动数据清理。
+            await self.container.get("vfsTreeManager").removeTree(prefix);
 
             // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
             // 否则会留下指向不存在技能的孤儿行。
-            const register = tx.get(SqliteSkillRegisterRepository);
+            const register = self.container.get("repos").get(SqliteSkillRegisterRepository);
             if (location.domain === "project") {
                 if (location.projectId == null || location.projectId.length === 0) {
-                    return new Failed(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
+                    return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
                 }
                 await register.removeRow(skillScopeKey({ projectId: location.projectId }), location.name);
             } else {
                 await register.removeAllScopesByName(location.name);
             }
-            return new Completed(undefined);
-        }));
+            return Result.ok(undefined);
+        });
         if (!removed.ok) return removed;
 
-        // 事务提交后安排清理（§3.5 安排点①，deletePrefix 删除链）：被删技能目录的
-        // 旧 blob 由 blob-gc 兜底回收，被删 entry 挤出的无引用版本交 version-cleanup。
-        Maintenance.schedule("blob-gc", "version-cleanup");
         return Result.ok(undefined);
     }
 
@@ -486,30 +483,26 @@ export class SkillsManager {
         const dirOk = await this.assertSkillDirExists(oldPrefix, rootRes.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
-        // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包 INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
-        return Outcome.toResult(await Transactional.execute(async (tx) => {
-            const register = tx.get(SqliteSkillRegisterRepository);
+        return this.transactional(async (self) => {
+            const repos = self.container.get("repos");
+            const register = repos.get(SqliteSkillRegisterRepository);
             // 校验链 4：域内查重（事务内重查，收口 TOCTOU；目标目录=自身时
             // 是同值提交，不算撞名）
             if (renaming) {
-                const conflict = await this.skillDirExistsInTransaction(tx, newPrefix);
+                const conflict = await self.skillDirExistsVia(repos, newPrefix);
                 if (conflict) {
-                    return new Failed(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: newName! } }, skillName: newName! }));
+                    return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: newName! } }, skillName: newName! }));
                 }
             }
 
-            // 事务内单树 vfs：经 vfs 函数行现造零参实例（构造不再收仓储——事务回调里
-            // 只许用回调给的 tx）；VFS 变更走事务内形态（writeInTransaction /
-            // renamePrefixInTransaction / readInTransaction——事务外形态会在回调内再
-            // 用事务外取法取仓储，死锁）。
-            const vfs = this.vfs();
+            // 事务内单树 vfs：从事务范围容器取事务内实例（绑定事务连接）。
+            const vfs = self.container.get("vfsManager");
 
             // 校验链 5：目录迁移（entry_id / revision 历史自动跟随；
-            // renamePrefix 无目标存在检查，由上一步事务内查重保证）
+            // mv 的目标存在检查由上一步事务内查重保证）
             if (renaming) {
-                const renamed = await vfs.renamePrefixInTransaction(tx, oldPrefix, newPrefix);
-                // 回调内已知失败写 failed Outcome：execute 对非 completed 分支整体回滚并原样交还。
-                if (!renamed.ok) return new Failed(renamed.error);
+                const renamed = await vfs.mv(oldPrefix, newPrefix);
+                if (!renamed.ok) return Result.err(renamed.error);
             }
 
             // 校验链 6：front matter 同步——解析成功才重写（bump version +
@@ -517,17 +510,16 @@ export class SkillsManager {
             // 「治好」无效技能的行为歧义
             const entryPath = `${newPrefix}/${SKILL_ENTRY_FILE}`;
             let source: string | null = null;
-            const entryRead = await vfs.readInTransaction(tx, entryPath);
+            const entryRead = await vfs.read(entryPath);
             if (entryRead.ok) {
                 source = entryRead.value.content;
             } else if (!AppErrorOps.is(entryRead.error, "VFS_NOT_FOUND")) {
-                // 非 NOT_FOUND 的读取失败：写 failed Outcome 整体回滚（execute 原样交还）。
-                return new Failed(entryRead.error);
+                return Result.err(entryRead.error);
             }
             if (source != null && SkillFrontMatter.parse(source).valid) {
-                const written = await vfs.writeInTransaction(tx, entryPath, SkillFrontMatterValues.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
-                // 写失败必须回滚（renamePrefix 已迁移目录，吞错会留半写状态）。
-                if (!written.ok) return new Failed(written.error);
+                const written = await vfs.write(entryPath, SkillFrontMatterValues.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
+                // 写失败必须回滚（目录已迁移，吞错会留半写状态）。
+                if (!written.ok) return Result.err(written.error);
             }
 
             // 校验链 7：注册表行迁移（仅改名时）——project 域迁本项目单行；
@@ -542,8 +534,8 @@ export class SkillsManager {
                     await register.renameByName(null, location.name, newName!);
                 }
             }
-            return new Completed(undefined);
-        }));
+            return Result.ok(undefined);
+        });
     }
 
     /**
@@ -589,33 +581,30 @@ export class SkillsManager {
         const dirOk = await this.assertSkillDirExists(fromPrefix, fromRoot.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
-        // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包 INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
-        return Outcome.toResult(await Transactional.execute(async (tx) => {
+        return this.transactional(async (self) => {
+            const repos = self.container.get("repos");
             // 目标同名目录查重（事务内重查，收口 TOCTOU；updateSkillInfo 校验链 4 同形态）
-            const conflict = await this.skillDirExistsInTransaction(tx, toPrefix);
+            const conflict = await self.skillDirExistsVia(repos, toPrefix);
             if (conflict) {
-                return new Failed(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name }));
+                return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name }));
             }
             // 目标技能根可能尚无目录行（该项目还没建过技能）：统一路径模型下
             // 每层都是真实目录行，搬移前把目标父链落成目录行（ensure 只补父链、
             // 不含技能目录自身——目录行由 renamePrefix 改写源目录行而来，先建
-            // 会在下一步撞 vfs_entry.path UNIQUE）
-            const ensured = await CoreContainer.get("parentDirs").ensureInTransaction(tx, toPrefix);
-            if (!ensured.ok) return new Failed(ensured.error);
-            // 事务内单树 vfs：经 vfs 函数行现造零参实例（构造不再收仓储——事务回调里
-            // 只许用回调给的 tx）；目录迁移走事务内形态 renamePrefixInTransaction
-            //（事务外形态会在回调内再用事务外取法取仓储，死锁）——无目标存在检查，
-            // 由上一步查重保证
-            const vfs = this.vfs();
-            const moved = await vfs.renamePrefixInTransaction(tx, fromPrefix, toPrefix);
-            // 回调内已知失败写 failed Outcome：execute 对非 completed 分支整体回滚并原样交还。
-            if (!moved.ok) return new Failed(moved.error);
+            // 会在下一步撞 vfs_entry.path UNIQUE）。
+            const ensured = await self.container.get("vfsManager").ensureDir(toPrefix);
+            if (!ensured.ok) return Result.err(ensured.error);
+            // 事务内单树 vfs：从事务范围容器取事务内实例（绑定事务连接）；
+            // mv 无目标存在检查，由上一步查重保证
+            const vfs = self.container.get("vfsManager");
+            const moved = await vfs.mv(fromPrefix, toPrefix);
+            if (!moved.ok) return Result.err(moved.error);
             // 注册表行迁移：跨范围迁一行（enabled 随行带；目标范围已有行时
             // 保留目标行——moveRow 的撞行口径与 renameByName 一致）
-            const register = tx.get(SqliteSkillRegisterRepository);
+            const register = repos.get(SqliteSkillRegisterRepository);
             await register.moveRow(skillScopeKey(from.domain === "global" ? "global" : { projectId: from.projectId! }), skillScopeKey(to.domain === "global" ? "global" : { projectId: to.projectId! }), from.name);
-            return new Completed(undefined);
-        }));
+            return Result.ok(undefined);
+        });
     }
 
     /**
@@ -648,18 +637,10 @@ export class SkillsManager {
         return this.skillDirExistsVia(this.repos, prefix);
     }
 
-    /**
-   * 事务内形态（updateSkillInfo 域内查重 / moveSkill 目标查重）：取件口只许回调
-   * 给的 tx——事务回调里再走事务外取法（this.repos.get）会撞连接互斥锁死锁。
-   */
-    private async skillDirExistsInTransaction(repos: TxRepositories, prefix: string): Promise<boolean> {
-        return this.skillDirExistsVia(repos, prefix);
-    }
-
     // nm-style: keep-local — 事务内外两形态共用的存在性判定本体（目录行或其下任一 entry 存在即视为存在）；
     // 收取件口的委托形态照定稿标 @Transactional（事务外形态传 this.repos，事务内形态传回调给的 tx）。
     private async skillDirExistsVia(repos: TxRepositories, prefix: string): Promise<boolean> {
-        const entries = await repos.get(SqliteVfsEntryRepository).listEntriesUnderPrefix(prefix);
+        const entries = await repos.get(SqliteVfsEntryRepository).listEntryMetaUnderPrefix(prefix);
         return entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`));
     }
 
@@ -709,7 +690,7 @@ export class SkillsManager {
         if (!root.ok) return Result.err(root.error);
         const dirPath = Path.join(root.value, p.name);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const imported = await CoreContainer.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
+        const imported = await this.container.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
         if (!imported.ok) return Result.err(imported.error);
         const rewriteValues = {
             ...(preview.name !== p.name ? {name: p.name} : {}),

@@ -43,7 +43,7 @@ import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenize
 import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
@@ -55,7 +55,6 @@ import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stat
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { Completed, Failed, Replaced } from "@/api/common/errors/outcome.js";
 
 export type { ResolvedPromptTokens };
 
@@ -109,6 +108,7 @@ export const TokenCounterMode = {
    * Returns saved model token counter mode, or `"auto"` when model is unknown;
    * 读口失败沿 `Result.err` 透传（五期门⑦）。
    */
+    // nm-style: keep-public — token counter 模式解析规则集合成员：唯一生产消费方 PromptUsageManager 与测试消费。
     async resolveForModel(providerModels: TokenCounterModeReader, savedModelId: string | null | undefined): TokenCounterModeResult {
         if (savedModelId == null || savedModelId === "") {
             return Result.ok("auto");
@@ -402,6 +402,7 @@ export class PromptUsageManager {
                 const WP_SENTINEL = "W";
                 const sentinelInput = { ...params.ctx, workplaceDisplay: WP_SENTINEL };
                 const sentinelSerialized = await this.promptBuilder.cliText(params.layout, sentinelInput);
+                // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
                 if (!sentinelSerialized.ok) return new Failed(sentinelSerialized.error);
                 const sentinelText = sentinelSerialized.value + TokenCountTools.serialize(params.tools);
                 const tokenCount = wpEstimate + CjkAwareEstimate.estimate(sentinelText) - CjkAwareEstimate.estimate(WP_SENTINEL);
@@ -418,6 +419,7 @@ export class PromptUsageManager {
                     });
             }
             const serializedResolved = await this.promptBuilder.cliText(params.layout, params.ctx);
+            // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
             if (!serializedResolved.ok) return new Failed(serializedResolved.error);
             const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
             const cached = await this.lookupWholeCacheEntry(sessionId, params, serialized);
@@ -490,6 +492,7 @@ export class PromptUsageManager {
         // params 后覆盖 sessionId 一项，调用方显式传的值本就以本读口实参为准
         // （读口签名必带 sessionId，两者冲突时以读口为准才是正确归属）。
         const local = await this.promptLlmInputCount.count({ ...params, sessionId });
+        // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
         if (!local.ok) return new Failed(local.error);
         this.tokenChunkCache.advanceGeneration(sessionId, {
             persist: { sessionKkv },

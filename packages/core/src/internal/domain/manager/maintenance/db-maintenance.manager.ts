@@ -38,6 +38,7 @@ export class DbMaintenance implements DbMaintenanceService {
    * 软删数据」**——删除只做标记、数据留到用户手动点「数据清理」才真删，
    * 启动链若带上清理步就把「重启不再自动清」打破了（方案 §4）。
    */
+    // nm-style: keep-public — 启动维护链本体：bootstrap/测试消费，与手动链路分开的公开入口。
     async runStartupChain(): Promise<DatabaseMaintenanceResult> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
@@ -76,6 +77,7 @@ export class DbMaintenance implements DbMaintenanceService {
    * 原生拒绝事务内 VACUUM，包 transaction 反而制造误用面），也不得与其它
    * 语句组合进批量执行——每步单独 await，出错即中止并透传错误。
    */
+    // nm-style: keep-public — 手动「数据清理」链本体：MaintenanceLongTasks 经登记行 dbMaintenance 单点调用，事务边界无法内联。
     async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
@@ -132,6 +134,7 @@ export class DbMaintenance implements DbMaintenanceService {
    *
    * @returns 实际执行的维护结果；已跑过时返回 null（表示本进程跳过）。
    */
+    // nm-style: keep-public — 启动维护链进程级闩锁入口：测试与启动装配消费，保留公开方法。
     async runStartupOnce(): Promise<DatabaseMaintenanceResult | null> {
         if (startupMaintenanceBusy.isBusy()) {
             return null;

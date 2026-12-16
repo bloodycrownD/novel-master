@@ -39,7 +39,7 @@ import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 
 /** 一次 agent 对话回合的定位（项目 + 会话）。 */
@@ -155,12 +155,11 @@ export type AgentTurnSearchConfig = {
 };
 
 /**
- * 检查点写口（签名照抄 message-checkpoint 域 MessageCheckpointService，只收 agent 链用到的三成员）：
+ * 检查点写口（签名照抄 message-checkpoint 域 MessageCheckpointService，只收 agent 链用到的两成员）：
  * 为的是不跨域直引别域 port（架构守卫规则①）。
  */
 type AgentTurnCheckpointOps = {
     capture(sessionId: string, projectId: string, messageId: string): Promise<void>;
-    backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>;
     release(sessionId: string, messageId: string): Promise<void>;
 };
 
@@ -208,7 +207,7 @@ export interface AgentTurnDeps {
      */
     readonly sessions: AgentTurnSessions;
     readonly messages: AgentTurnMessages;
-    readonly messageCheckpoint: AgentTurnCheckpointOps;
+    readonly messageCheckpointManager: AgentTurnCheckpointOps;
     readonly modelRequests: AgentTurnModelRequests;
     readonly eventBus: SimpleEventBus;
     /**
@@ -226,7 +225,7 @@ export interface AgentTurnDeps {
     readonly compactionConditionEvaluator: CompactionConditionEvaluator;
 
     /** 单树 VFS（统一路径模型唯一服务）：会话/项目/meta 全部走同一棵树。 */
-    vfs(): VfsPort;
+    vfs(): VfsManager;
 
     /**
      * 技能服务惰性工厂（skill 工具用）。三端 runtime 均已暴露；

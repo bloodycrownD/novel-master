@@ -10,18 +10,18 @@
 import { SessionRepository } from "@/internal/domain/repo/session/impl/session.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import { Transactional } from "@/internal/infra/tdbc/transactional.js";
-import { Completed } from "@/api/common/errors/outcome.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import type { TxScope } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 /**
  * Default template pull: replace session subtree from project template.
  */
-export class DefaultTemplatePullService {
+export class TemplatePullManager extends BaseManager {
+    protected readonly row = "templatePullManager";
+
     /** 依赖构造参数改取值属性（对象装配拍板②）：开事务与取仓储经内部行 repos（红线「管理器不碰连接」）。 */
-    private get repos() { return CoreContainer.get("repos"); }
+    private get repos() { return this.container.get("repos"); }
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
@@ -30,17 +30,13 @@ export class DefaultTemplatePullService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const pulled = await Transactional.execute(async (tx) => {
-            await CoreContainer.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
+        const pulled = await this.transactional(async (self) => {
+            await self.container.get("sessionWorkspaceInit").initialize(self.container as unknown as TxScope, session.projectId, sessionId, {
                 clearCheckpoints: true,
             });
-            return new Completed(undefined);
+            return Result.ok(undefined);
         });
-        if (pulled.kind === "failed") return Result.err(pulled.error);
-        // 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的旧 blob
-        // 交 blob-gc，被替换路径挤出的无引用旧版本交 version-cleanup（pull 的
-        // deleteData 已按会话前缀删过 revision，这里是兜底与 entry 挤出版本的收口）。
-        Maintenance.schedule("blob-gc", "version-cleanup");
+        if (!pulled.ok) return Result.err(pulled.error);
         // 模板拉取是 session scope 的整树覆盖（文件正文/路径树/规则快照全变），
         // 与角色卡 / ZIP 导入同族，必须对齐 prompt 缓存：rule_snapshot + file_cache
         // 两域清空 + 失效 prompt token cache + toolUseCount 哨兵。
@@ -60,13 +56,11 @@ export class DefaultTemplatePullService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const pushed = await Transactional.execute(async (tx) => {
-            await CoreContainer.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
-            return new Completed(undefined);
+        const pushed = await this.transactional(async (self) => {
+            await self.container.get("sessionWorkspacePush").push(self.container as unknown as TxScope, session.projectId, sessionId);
+            return Result.ok(undefined);
         });
-        if (pushed.kind === "failed") return Result.err(pushed.error);
-        // 提交后安排清理（安排点①：push 的 replaceSubtree 同款）。
-        Maintenance.schedule("blob-gc", "version-cleanup");
+        if (!pushed.ok) return Result.err(pushed.error);
         return Result.ok(undefined);
     }
 }

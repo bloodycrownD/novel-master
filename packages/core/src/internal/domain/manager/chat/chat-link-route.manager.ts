@@ -26,12 +26,12 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** R9 链接路由编排器（探测原语统一为 list 单层列举比对 basename）。 */
 export class ChatLinkRouter {
-    /** 本进程会话树服务（与 runtime 契约 `vfs()` 同引用；探测只读 list 单层列举）。 */
-    private get sessionVfs(): () => VfsPort { return CoreContainer.get("vfs"); }
+    /** 本进程会话树服务（与 runtime 契约同源；探测只读 list 单层列举）。 */
+    private get sessionVfs(): VfsManager { return CoreContainer.get("vfsManager"); }
 
     /**
    * 解析链接点击意图：http 外跳 → 识别 → 候选根探测。
@@ -58,7 +58,7 @@ export class ChatLinkRouter {
         //    按未命中续探。父目录取核心层 Path.dirname（根返回自身）；父目录不存在
         //    时 list 走 `Result.err`，一律按不存在处理。仅 kind === "file" 命中
         //    （目录目标 no-op）。
-        const vfs = this.sessionVfs();
+        const vfs = this.sessionVfs;
         for (const level of params.levels) {
             // 单层级的 workplace 根推导（基线现行为逐字：缺层级前置条件 → null = 跳过该层）。
             let root: string | null;
@@ -80,7 +80,7 @@ export class ChatLinkRouter {
             if (!parentDir.ok) {
                 continue;
             }
-            const listed = await vfs.list(parentDir.value);
+            const listed = await vfs.ls(parentDir.value);
             if (!listed.ok) {
                 continue;
             }
