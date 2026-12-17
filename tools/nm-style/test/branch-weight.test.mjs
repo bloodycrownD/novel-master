@@ -140,3 +140,34 @@ test("T-BW10 从磁盘读取的内容与内存构造判定一致；全仓扫描�
     assert.equal(branchSitesOfText(file, readFileSync(file, "utf8"))[0]?.form, "guard");
     assert.equal(typeof scanBranchWeight, "function");
 });
+
+// T-BW13~T-BW16：长三元（负责人 2026-12-16 定：长三元改成 if）。
+const LONG_ARM = "Result.ok({kind, enabled: rule.enabled, sortField: rule.sortField, sortOrder: rule.sortOrder, headCount: rule.headCount, tailCount: rule.tailCount, fillPolicy: rule.fillPolicy, other: rule.other})";
+const LONG_ONE_LINE = `function f(rule: unknown): unknown {\n    return rule.kind === "directory" ? ${LONG_ARM} : {kind: "file", other: rule.other, inclusionMode: "auto", more: 1, tail: 2};\n}\n`;
+const LONG_WRAPPED = `function f(rule: unknown): unknown {\n    return rule.kind === "directory"\n        ? Result.ok(rule)\n        : Result.err(rule);\n}\n`;
+const SHORT_TERNARY = `function f(flag: boolean): number {\n    return flag ? 1 : 2;\n}\n`;
+const LONG_INIT = `function f(rule: unknown): unknown {\n    const text = rule.kind === "directory" ? JSON.stringify({enabled: rule.enabled, sort: {field: rule.sortField, order: rule.sortOrder}, take: {head: rule.headCount, tail: rule.tailCount}}) : JSON.stringify({inclusion: rule.inclusionMode, other: rule.other, third: rule.third});\n    return text;\n}\n`;
+const WIDE_PAIR = `function f(a: string, b: string): string {\n    if (a === "x") {\n        return b + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";\n    }\n    return b + "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";\n}\n`;
+
+test("T-BW13 单行超过 160 列的 return 三元 → long-ternary", () => {
+    const findings = scan(LONG_ONE_LINE);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].form, "long-ternary");
+    assert.equal(findings[0].bodyLines, 1);
+    assert.equal(findings[0].key.includes("#ternary#"), true);
+});
+
+test("T-BW14 折成多行的三元 → long-ternary；变量初始化里的长三元同样收", () => {
+    assert.equal(scan(LONG_WRAPPED)[0]?.form, "long-ternary");
+    assert.equal(scan(LONG_WRAPPED)[0]?.bodyLines, 3);
+    assert.equal(scan(LONG_INIT).map((s) => s.form).join(","), "long-ternary");
+});
+
+test("T-BW15 短三元不收；带 keep-branch 注释的长三元不收", () => {
+    assert.equal(scan(SHORT_TERNARY).length, 0);
+    assert.equal(scan(LONG_ONE_LINE.replace("    return rule.kind", "    // nm-style: keep-branch — 测试豁免\n    return rule.kind")).length, 0);
+});
+
+test("T-BW16 两边各一条 return 但拼成三元会超宽：不报 ternary（写出来就是长三元）", () => {
+    assert.equal(scan(WIDE_PAIR).length, 0);
+});

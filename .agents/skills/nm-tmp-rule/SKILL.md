@@ -203,6 +203,8 @@ return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "project name 
 // 两边都短：三元
 return project != null && !(await projectRepository.isDeleted(id)) ? Result.ok(project) : Result.err(notFound);
 ```
+
+**长三元改成 `if`（负责人 2026-12-16 定）**：三元只留给短的取舍——两边是一个名字、一个字面量这种。`return`、变量初始化、赋值里的三元写成一行超过 160 列，或者要折成多行才放得下，就不写三元，写 `if / else`。上面那条「两边都只有一条短 `return` 就写三元」只在这种写法放得下一行时才成立；拼出来会超宽的两条 `return` 保持 `if`，或者把长的主体放进肯定条件的 `if`。门禁 `npm run check:branch` 认这种长三元（形态 `long-ternary`），存量在基线里只降不升。
 单语句的 `if` 也带花括号。存量在 `scripts/branch-baseline.json`，只许降不许升；豁免写
 `// nm-style: keep-branch — 理由`。
 

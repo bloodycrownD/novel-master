@@ -1000,7 +1000,7 @@ function runBranch(argv: string[]): number {
         }
     }
 
-    console.log(`== nm-style branch ==（单分支 if 长短放置 ${sites.length} 站点；长内容进 if、短的放外面、两边都短用三元）`);
+    console.log(`== nm-style branch ==（分支写法 ${sites.length} 站点；长内容进 if、短的放外面、两边都短用三元、长三元改 if）`);
     const byForm = new Map<string, number>();
     for (const site of sites) byForm.set(site.form, (byForm.get(site.form) ?? 0) + 1);
     console.log(`形态：${[...byForm.entries()].sort().map(([f, n]) => `${f}=${n}`).join(" ")}`);
@@ -1010,8 +1010,8 @@ function runBranch(argv: string[]): number {
         console.log(`新增=${cmp.added.length}（基线消失=${cmp.dropped.length}，清理改善）`);
         if (cmp.dropped.length > 0) for (const key of cmp.dropped) console.log(`  [已清理] ${key}`);
         if (cmp.added.length > 0) {
-            console.log(`\n[未登记的长短倒挂] ${cmp.added.length} 处——guard：长的主体进肯定条件的 if、短的返回放最后；ternary：两边都只有一条 return，写成 return cond ? a : b; 确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填）后重建基线`);
-            for (const site of cmp.added) console.log(`  ${site.form}  ${site.file}:${site.line}  (if 体 ${site.bodyLines} 行 / 其后 ${site.restLines} 行)  ${site.header}`);
+            console.log(`\n[未登记的分支写法] ${cmp.added.length} 处——guard：长的主体进肯定条件的 if、短的返回放最后；ternary：两边都只有一条 return，写成 return cond ? a : b; long-ternary：三元太长或折了行，改成 if / else。确需保留的在语句上方加 nm-style: keep-branch 注释（理由必填）后重建基线`);
+            for (const site of cmp.added) console.log(`  ${site.form}  ${site.file}:${site.line}  ${site.form === "long-ternary" ? `(${site.bodyLines} 行)` : `(if 体 ${site.bodyLines} 行 / 其后 ${site.restLines} 行)`}  ${site.header}`);
             console.log(`\nbranch: FIND（新增 ${cmp.added.length} 处）（基线 ${baselinePath}）`);
             return 1;
         }

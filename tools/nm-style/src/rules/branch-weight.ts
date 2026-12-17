@@ -6,7 +6,10 @@
  *   - `guard`（守卫倒挂）：if 体里只有 return / throw，而后面的代码比 if 体长——短的占了 if、
  *     长的留在外面。应改成肯定条件 `if (!cond) { …长的… }`，短的返回放到最后；
  *   - `ternary`（该用三元）：if 体只有一条 return，后面也只剩一条 return——两边都短，
- *     应写成 `return cond ? a : b;`。
+ *     应写成 `return cond ? a : b;`。写出来会超过 LONG_TERNARY_COLUMNS 的不算短，不报。
+ *   - `long-ternary`（长三元，负责人 2026-12-16 定）：return / 变量初始化 / 赋值里的三元，写成一行会超过
+ *     LONG_TERNARY_COLUMNS，或者已经折成多行——应改成 if / else。短的二元取舍（两边都是一个名字、
+ *     一个字面量）保留三元。
  * 行数 = 首行到末行（注释与空行算在内，它们也是读的人要扫过去的行）；「后面的代码」以同一
  * 语句块里 if 之后到块尾为界，且最后一条必须是 return / throw（否则后面那段不是一个分支，
  * 无从对调：`if (busy) return err; this.add(id);` 不算）。
@@ -37,19 +40,19 @@ import { throwAuditFiles } from "./throw-audit.js";
 
 // ---------- 公开类型 ----------
 
-export type BranchForm = "guard" | "ternary";
+export type BranchForm = "guard" | "ternary" | "long-ternary";
 
 export interface BranchSite {
     form: BranchForm;
     /** 仓根相对 posix 路径。 */
     file: string;
     line: number;
-    /** if 头原文（空白归一）——报告用，不进键。 */
+    /** if 头或长三元所在行的原文（空白归一）——报告用，不进键。 */
     header: string;
-    /** if 体行数与其后那段的行数（guard 的报告用）。 */
+    /** if 体行数与其后那段的行数（guard 的报告用；ternary / long-ternary 填实际行数，其余为 0）。 */
     bodyLines: number;
     restLines: number;
-    /** 站点键：`${file}#${条件原文空白归一}`。 */
+    /** 站点键：guard / ternary 是 `${file}#${条件原文空白归一}`，long-ternary 是 `${file}#ternary#${整条语句原文空白归一}`。 */
     key: string;
 }
 
@@ -80,6 +83,9 @@ export interface BranchGateResult {
 /** 以 return / throw 结束流程的语句。 */
 /** 「两边都短」的行数上限：if 体与其后那段各不超过这么多行才算该用三元。 */
 const SHORT_LINES = 3;
+
+/** 一行三元超过这个列数就算长（长三元改 if）；return cond ? a : b 的整行按这个量。 */
+export const LONG_TERNARY_COLUMNS = 160;
 
 function isTerminal(statement: ts.Statement): boolean {
     return ts.isReturnStatement(statement) || ts.isThrowStatement(statement);
@@ -136,6 +142,27 @@ function isErrorPassThrough(node: ts.IfStatement): boolean {
     return returned.getText() === failed;
 }
 
+/**
+ * return / 变量初始化 / 赋值最外层的三元是不是长的：所在语句折了行，或一行超过 LONG_TERNARY_COLUMNS。
+ */
+function judgeLongTernary(sourceFile: ts.SourceFile, statement: ts.Statement, file: string): BranchSite | null {
+    let ternary: ts.ConditionalExpression | undefined;
+    if (ts.isReturnStatement(statement) && statement.expression != null && ts.isConditionalExpression(statement.expression)) {
+        ternary = statement.expression;
+    } else if (ts.isVariableStatement(statement)) {
+        const init = statement.declarationList.declarations[0]?.initializer;
+        ternary = init != null && ts.isConditionalExpression(init) ? init : undefined;
+    } else if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) && statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isConditionalExpression(statement.expression.right)) {
+        ternary = statement.expression.right;
+    }
+    if (ternary == null) return null;
+    const text = statement.getText(sourceFile);
+    const lines = text.split(/\r?\n/);
+    if (lines.length === 1 && sourceFile.text.split(/\r?\n/)[sourceFile.getLineAndCharacterOfPosition(statement.getStart(sourceFile)).line].length <= LONG_TERNARY_COLUMNS) return null;
+    const line = sourceFile.getLineAndCharacterOfPosition(statement.getStart(sourceFile)).line + 1;
+    return { form: "long-ternary", file, line, header: lines[0].trim().slice(0, 120), bodyLines: lines.length, restLines: 0, key: `${file}#ternary#${text.replace(/\s+/g, " ")}` };
+}
+
 /** 一个不带 else 的 if 与它后面同层的剩余语句比长短；合规或不在收编范围返回 null。prev 是同层紧挨着它的前一条语句。 */
 function judge(sourceFile: ts.SourceFile, node: ts.IfStatement, prev: ts.Statement | undefined, rest: readonly ts.Statement[], file: string): BranchSite | null {
     if (node.elseStatement != null || isErrorPassThrough(node)) return null;
@@ -157,7 +184,10 @@ function judge(sourceFile: ts.SourceFile, node: ts.IfStatement, prev: ts.Stateme
     };
     // 两边都短才算该用三元：各不超过 SHORT_LINES 行（折行的长 return 不算短，交给下面的长短比对）。
     const shortReturnPair = ts.isReturnStatement(body[0]) && rest.length === 1 && ts.isReturnStatement(last) && base.bodyLines <= SHORT_LINES && base.restLines <= SHORT_LINES;
-    if (shortReturnPair) return { form: "ternary", ...base };
+    if (shortReturnPair) {
+        const joined = `${node.expression.getText(sourceFile)} ? ${body[0].getText(sourceFile)} : ${last.getText(sourceFile)}`.replace(/\s+/g, " ");
+        return joined.length <= LONG_TERNARY_COLUMNS - 12 ? { form: "ternary", ...base } : null;
+    }
     return base.restLines > base.bodyLines ? { form: "guard", ...base } : null;
 }
 
@@ -176,10 +206,14 @@ export function branchSitesOfText(file: string, text: string): BranchSite[] {
         if (ts.isBlock(node) || ts.isSourceFile(node)) {
             const statements = node.statements;
             statements.forEach((statement, index) => {
-                if (ts.isIfStatement(statement) && !isExempt(sourceFile, statement)) {
+                if (isExempt(sourceFile, statement)) return;
+                if (ts.isIfStatement(statement)) {
                     const site = judge(sourceFile, statement, statements[index - 1], statements.slice(index + 1), file);
                     if (site != null) sites.push(site);
+                    return;
                 }
+                const longTernary = judgeLongTernary(sourceFile, statement, file);
+                if (longTernary != null) sites.push(longTernary);
             });
         }
         ts.forEachChild(node, collect);
