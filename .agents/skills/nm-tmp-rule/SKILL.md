@@ -101,6 +101,30 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
   错误文案并入已有的 `Errors`，不另起一个函数。只有一个函数时也一样。
   例：`formatVfsErrorForUser` 曾被放在 `api/model/vfs` 下、写成裸函数 → 应是 `Errors.vfsMessageForUser(error)`。
 
+### 1.7 组件文件名带功能后缀 —— 未落脚本
+
+`internal/domain/component` 下的文件名是「<对象>.<功能>.ts」：前面说它服务哪个对象（领域的缩写或名字），后面一个名词
+说明这个组件**是什么**。组件是有明确功能的零件——计算器、校验器、组装器、编解码器这类——后缀就是它的功能，
+这也是 DDD 里对组件的定位。不起「helpers」「utils」「types」这种看不出功能的名字，也不用动词开头
+（`build-…`、`parse-…`、`validate-…`）——动词是方法的事，文件名要说这个零件是什么。
+（负责人 2026-12-18 定）
+
+常见的功能后缀，新增先从这里面挑，确实都不贴切再加新的并写进这里：
+
+| 后缀 | 干什么 | 例子 |
+| --- | --- | --- |
+| `calculator` | 按输入算出一个结果，不碰外部 | `vfs-grep-calculator.ts` |
+| `validator` | 判断输入合不合法，返回结论 | `vfs-entry-name.validator.ts` |
+| `codec` | 两种形态互转（对象与文本、线格式） | `agent-yaml-codec.ts`、`attachment-xml-codec.ts` |
+| `builder` | 把几样东西组装成一个成品 | — |
+| `parser` | 把文本读成结构 | — |
+| `formatter` | 把数据排成给人看的形状 | `user-message-formatter.ts` |
+| `scanner` | 过一遍输入收集信息 | `attachment-scanner.ts` |
+| `policy` | 回答「许不许」的规则 | `composer-send-policy.ts` |
+
+对象名写全，不缩写。例：`vfs-grep-calculator.ts`（给文件树做内容搜索的计算器）。
+
+
 ---
 
 ## 2. 事务怎么写
@@ -323,6 +347,7 @@ return Result.ok(validated.value);
 | `copyProject` 只是为了躲开分支嵌套才抽出来的，没有任何独立含义 | 没有自己名字和含义的抽取就内联 | 3.2 |
 | 文件树服务 `DefaultVfsService` 登记成行 `vfs` | 行名写全：服务行也叫 `vfsService` | 1.5 |
 | 把文件树错误的文案翻译写成裸函数 `formatVfsErrorForUser`，放进 `api/model/vfs` | 模型只放数据；错误文案归 `api/common/errors` 的 `Errors`，当对象成员 | 1.6 |
+| 组件文件起名 `agent-run-lifecycle-helpers.ts`、`vfs-zip-validate.ts`：一个看不出功能，一个用动词开头 | 文件名是「<对象>.<功能>.ts」，后缀说明这个组件是什么 | 1.7 |
 
 ---
 
