@@ -122,3 +122,7 @@ export { createTranslator, type MessageLike } from "./i18n/index.js";
 export type { MessageCatalog } from "./i18n.js";
 export { CORE_CATALOGS } from "./i18n/index.js";
 export { ErrorMessage } from "./i18n/index.js";
+
+// —— 工作区规则评估与展示派生（纯计算）——
+export { WorkplaceEval } from "./workplace-eval.js";
+export { WorkplaceLabels } from "./workplace-labels.js";

@@ -11,7 +11,7 @@
 
 import { Hash } from "@/api/common/hash.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "@/internal/domain/component/common/zlib-codec.js";
-import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
@@ -38,7 +38,7 @@ export const FileCacheBlobCodec = {
    * nm-style: keep-public — 「先哈希查存在、未命中才压缩」的两段式 blob 共享协议由 hashPayload / compressBodyForBlob 成对承载（中间隔着仓储的 blob 存在性检查），内联任一半都会把贵操作压缩的省略不变量搬进仓储。
    */
     hashPayload(value: string): HashedFileCachePayload | null {
-        const payload = RuleSnapshotCodec.parseFileCachePayload(value);
+        const payload = FileCacheCodec.parseFileCachePayload(value);
         if (!payload.ok) {
             return null;
         }
@@ -71,7 +71,7 @@ export const FileCacheBlobCodec = {
    * 将 blob 行解出 body 明文。
    *
    * @remarks 失败返回 `Err`（不支持的 encoding / 解压失败 / 字节形态异常）；
-   * repository 按 miss 自愈返回 null（上层 RuleSnapshotCodec.parseFileCachePayload 当 miss
+   * repository 按 miss 自愈返回 null（上层 FileCacheCodec.parseFileCachePayload 当 miss
    * 重读，复用既有容错链路）。
    */
     decodeBlobBody(encoding: string, bytes: unknown): Result<string, FileCacheBlobError> {

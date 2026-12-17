@@ -52,8 +52,6 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
     readonly workplaceSeenPaths?: readonly string[];
     /** 宏展开所需的当前时间（默认取 new Date()）。 */
     readonly now?: Date;
-    /** `{{$filetree}}` 实时渲染的会话工作区根（渲染侧经内部行 workplaceManager 现取管理器；服务不再绑定根）。 */
-    readonly workplaceRootPath?: string;
     /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于实时渲染。 */
     readonly filetree?: string;
 }

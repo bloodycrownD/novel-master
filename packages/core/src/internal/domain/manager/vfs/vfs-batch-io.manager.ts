@@ -11,7 +11,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsBatchPathCalculator } from "@/internal/domain/component/vfs/vfs-batch-path-calculator.js";
 import { ImportTargetContextChecker } from "@/internal/domain/component/vfs/import-target-context-checker.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import { SessionPromptCaches } from "@/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import { Path } from "@/api/common/path.js";
 import { VfsImportChunkCalculator, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk-calculator.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
@@ -389,7 +389,7 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
 
         // 与 applyBatchIngest 同一门闸（收敛到 alignPromptCachesAfterWrite，口径改一处即可）。
         // WHY 这里也必须自己清：这条链（session + user-vfs-turn 统一工具轮）自身不清缓存
-        // ——vfs write 工具反而会 upsert 单条 file_cache，不清 rule_snapshot、不失效
+        // ——vfs write 工具反而会 upsert 单条 file_cache、不失效
         // token cache，所以「上层已保证一致性」不成立。
         await this.alignPromptCachesAfterWrite(sessionId, written.length);
 
@@ -397,7 +397,7 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
     }
 
     /**
-   * 写入后对齐 session 提示词缓存（`rule_snapshot` + `file_cache` 两域 + token/用量）。
+   * 写入后对齐 session 提示词缓存（`file_cache` 域 + token/用量）。
    *
    * 口径「有成功写入才清」——`writtenCount === 0` 是**零写入**早退（typeConflicts /
    * 冲突未确认 / 同片失败），没写成东西不该让会话提示词缓存失效；非空则清，

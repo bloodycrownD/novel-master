@@ -61,7 +61,17 @@ export const UserVfsTurns = {
                     resolvedName = attachmentPath.actionBetween(from, to);
                 }
             }
-            const path = resolvedName === "rename" || resolvedName === "move" ? `${Coerce.string(params.from)}→${Coerce.string(params.to)}` : Coerce.string(params.path);
+            const batchPaths = Array.isArray(params.paths) ? params.paths.map((path) => Coerce.string(path)).filter((path) => path !== "") : [];
+            let path: string;
+            if (resolvedName === "rename" || resolvedName === "move") {
+                if (batchPaths.length > 0) {
+                    path = `${batchPaths.join("、")}→${Coerce.string(params.to)}`;
+                } else {
+                    path = `${Coerce.string(params.from)}→${Coerce.string(params.to)}`;
+                }
+            } else {
+                path = Coerce.string(params.path);
+            }
             const hunks: ParsedUserVfsEditHunk[] = resolvedName === "edit" ? [{index: "1", old: Coerce.string(params.oldString), new: Coerce.string(params.newString)}] : [];
             return {
                 name: resolvedName,

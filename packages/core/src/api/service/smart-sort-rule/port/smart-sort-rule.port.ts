@@ -5,7 +5,7 @@
  * @module api/service/smart-sort-rule/port/smart-sort-rule.port
  */
 
-import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
+import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";

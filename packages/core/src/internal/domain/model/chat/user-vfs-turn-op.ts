@@ -21,9 +21,16 @@ export interface UserVfsTurnOp {
     readonly tools: readonly UserVfsTurnToolSpec[];
 }
 
+/** 批量移动执行成功后的计数：移成功几条、跳过几条（目标里已有同名条目或源不存在）、移成功的原路径。 */
+export interface UserVfsTurnBatchMoveSummary {
+    readonly moved: number;
+    readonly skipped: number;
+    readonly movedPaths: readonly string[];
+}
+
 /** `executeOp` 执行结果。 */
 export type UserVfsTurnExecuteResult =
-    | { readonly ok: true }
+    | { readonly ok: true; readonly batchMove?: UserVfsTurnBatchMoveSummary }
     | {
             readonly ok: false;
             readonly error: unknown;

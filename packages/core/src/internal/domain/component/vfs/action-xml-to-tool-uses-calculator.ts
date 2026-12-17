@@ -38,9 +38,15 @@ export const ActionXmlToolUsesCalculator = {
                     results.push({ name: "fs", input: { action: "rm", path: Coerce.string(params.path), recursive: params.recursive === true || params.recursive === "true" } });
                     break;
                 case "rename":
-                case "move":
+                case "move": {
+                    if (action.name === "move" && Array.isArray(params.paths)) {
+                        const paths = params.paths.map((path) => Coerce.string(path)).filter((path) => path !== "");
+                        results.push({ name: "fs", input: { action: "mv", paths, to: Coerce.string(params.to) } });
+                        break;
+                    }
                     results.push({ name: "fs", input: { action: "mv", from: Coerce.string(params.from), to: Coerce.string(params.to) } });
                     break;
+                }
             }
         }
         return results;

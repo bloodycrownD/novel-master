@@ -12,20 +12,20 @@
  * 行为口径：
  * 1. 按 `hideStartDepth` 构造 open-ended depth slice，调用 hide-message；
  * 2. 失效该会话的 prompt token 进程内缓存（可见 prompt 变了，API 占用必须丢）；
- * 3. `trigger: "manual"` 时额外清 `rule_snapshot` + `file_cache` 两域。
+ * 3. `trigger: "manual"` 时额外清 `file_cache` 域。
  *
- * **自动压缩（`trigger` 缺省 / `"auto"`）不清这两域**：这两个域按内容寻址、
+ * **自动压缩（`trigger` 缺省 / `"auto"`）不清该域**：file_cache 按内容寻址、
  * 与消息可见性正交；更重要的是自动压缩发生在 agent 回合**中段**，回合快照
  * 语义要求前缀回合内冻结（`loadOrFillFileCache` 命中无条件返回），中途清缓存
  * 反而破坏该不变量。
  *
- * **手动压缩（`trigger: "manual"`）清两域**：手动压缩是用户主动的重整意图，
+ * **手动压缩（`trigger: "manual"`）清该域**：手动压缩是用户主动的重整意图，
  * 语义等价于「手动调整工作区规则后的完整刷新」——清域后下一次拼提示词（发送
  * 或预览）时 workplace 块按当前工作区重评估（新文件进清单、正文重读）。
  * 清域**失败只吞错 + `console.warn`**（不上抛）：`file_cache` 是纯加速层，
  * 清不掉最多让下一次组装多读一次 VFS，不能把「压缩成功」翻成「压缩失败」。
  * 用户主动的「重置」语义（置位 setMessageFloorAtMessage、导入缓存对齐）仍清
- * 这两域，不受影响。
+ * 该域，不受影响。
  *
  * @module domain/manager/compaction-conditions/run-compaction
  */
@@ -35,7 +35,7 @@ import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-m
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
@@ -74,8 +74,8 @@ export interface RunCompactionParams {
     /**
    * 压缩触发来源，缺省按 `"auto"`（既有调用零改动）。
    *
-   * `"manual"`：成功路径额外清 `rule_snapshot` + `file_cache`（workplace 完整
-   * 刷新，吞错 warn）；`"auto"`：两域保留（回合内前缀冻结，见模块头注释）。
+   * `"manual"`：成功路径额外清 `file_cache`（workplace 完整刷新，吞错 warn）；
+   * `"auto"`：该域保留（回合内前缀冻结，见模块头注释）。
    */
     readonly trigger?: CompactionTrigger;
     /**
@@ -118,11 +118,11 @@ export class CompactionOps {
 
     /**
    * 执行一次压缩：hide-message → 失效 prompt token cache →（仅 `trigger:"manual"`）
-   * 清 `rule_snapshot` + `file_cache` 两域（见模块头注释）。
+   * 清 `file_cache` 域（见模块头注释）。
    *
    * hide-message 抛异常时返回 `{ ok: false }`，不向上传播——与旧编排器
    * `emit()` 在 result.ok 为 false 时跳过 kkv 清理的语义一致（异常路径下不清缓存）。
-   * 该早 return 结构天然保证「manual 场景 hide 失败 → 两域不清」。
+   * 该早 return 结构天然保证「manual 场景 hide 失败 → file_cache 不清」。
    */
     async run(params: RunCompactionParams): Promise<RunCompactionResult> {
         // 入口检查点：压缩还没动任何状态，取消零代价。未注入 hooks 时恒不可达。
@@ -180,24 +180,20 @@ export class CompactionOps {
         // 压缩后可见 prompt 变了：API 占用双删（进程内热层 + session KKV 行）。
         // 落库值若残留，重启后会按 api 口径参与阈值判定（跳掉 heuristic 安全
         // 系数），陈旧值会放大误判，所以这里必须连 KKV 行一起清。
-        // rule_snapshot / file_cache 自动压缩不清、仅 manual 清——见模块头注释。
+        // file_cache 自动压缩不清、仅 manual 清——见模块头注释。
         await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, params.sessionId);
 
-        // 手动压缩：清 workplace 两域，让下一次拼提示词时按当前工作区完整刷新
+        // 手动压缩：清 workplace 文件缓存，让下一次拼提示词时按当前工作区完整刷新
         // （新文件进清单、正文重读）。失败只吞错 + warn——file_cache 是纯加速层，
         // 清不掉最多多读一次 VFS，不能把「压缩成功」翻成「压缩失败」。
-        // 两域各自独立 try：rule_snapshot 清失败不能拦住 file_cache 的清空，
-        // 否则快照已重评估而正文缓存命中旧正文，静默沿用旧内容。
         if ((params.trigger ?? "auto") === "manual") {
-            for (const domain of [SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_FILE_CACHE]) {
-                try {
-                    const cleared = await this.sessionKkv.clearDomain(params.sessionId, domain);
-                    if (!cleared.ok) {
-                        log.warn(`手动压缩后 best-effort 清空 ${domain} 失败（session=${params.sessionId}）`, { error: cleared.error });
-                    }
-                } catch (error) {
-                    log.warn(`手动压缩后 best-effort 清空 ${domain} 失败（session=${params.sessionId}）`, { error });
+            try {
+                const cleared = await this.sessionKkv.clearDomain(params.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+                if (!cleared.ok) {
+                    log.warn(`手动压缩后 best-effort 清空 file_cache 失败（session=${params.sessionId}）`, { error: cleared.error });
                 }
+            } catch (error) {
+                log.warn(`手动压缩后 best-effort 清空 file_cache 失败（session=${params.sessionId}）`, { error });
             }
         }
 

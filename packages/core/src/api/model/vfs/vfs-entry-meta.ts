@@ -8,7 +8,7 @@
  */
 
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
-import type { FillPolicy, InclusionMode, SortField, SortOrder } from "@/api/model/workplace/workplace-types.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder } from "@/api/model/workplace/workplace.js";
 
 /** 条目种类：文件或目录。 */
 export type VfsEntryKind = "file" | "directory";
@@ -42,6 +42,14 @@ export interface VfsEntryMeta {
     readonly version: number;
     /** 条目上的规则。解释成显示文字是调用方的事。 */
     readonly rule: VfsEntryRule;
+}
+
+/** 批量移动的结果：移成功几条、跳过几条（目标里已有同名条目或源不存在）。 */
+export interface VfsBatchMoveOutcome {
+    readonly moved: number;
+    readonly skipped: number;
+    /** 移成功的那些条目的原路径，顺序和入参一致。 */
+    readonly movedPaths: readonly string[];
 }
 
 /** 改元信息时可以给的字段：给了的覆盖，没给的不动。种类和路径不由这里改。 */

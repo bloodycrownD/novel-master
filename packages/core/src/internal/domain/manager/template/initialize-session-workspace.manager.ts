@@ -55,16 +55,11 @@ export class SessionWorkspaceInit extends BaseManager {
             // 目录行建树：删目标前缀会抹掉 to 前缀行（含子树根自身）、整树拷贝的目录段跳过源根自身——项目
             // workplace / 会话根 / 会话 workplace 的行在替换之后补齐（ensureDir 含父链：
             // /projects/{pid} 与 sessions 层随链建出；已有行跳过，pull 重入幂等）。
-            // 不补则新装库建项目/会话后文件面板逐级导航 NOT_FOUND（spec §3.1 各级真实目录行）。
             for (const root of [fromRoot, toRoot]) {
                 const ensured = await self.container.get("vfsManager").ensureDir(root);
                 if (!ensured.ok) {
                     return Result.err(ensured.error);
                 }
-            }
-            const copied = await self.container.get("workplaceRepository").copyRules(fromRoot, toRoot);
-            if (!copied.ok) {
-                return Result.err(copied.error);
             }
             return Result.ok(undefined);
         });

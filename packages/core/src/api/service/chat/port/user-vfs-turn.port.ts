@@ -25,7 +25,7 @@ export type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 /**
  * 用户 VFS 操作编排：即时 ToolRunner 执行（写盘 + 失败回滚 restore）。
  *
- * 五个会话操作方法（createFile/mkdir/rename/save/delete）在实现内合一
+ * 会话操作方法（createFile/mkdir/rename/moveBatch/save/delete）在实现内合一
  * 「build op + executeSessionOp」两步——参数与原两步一致（layer-exports-plan
  * §4-93）；allocToolIds 与 save mapping 逐位不变。
  */
@@ -47,6 +47,9 @@ export interface UserVfsTurnService {
     /** 重命名/移动（同目录 rename、跨目录 move、VFS mv）：参数同原 buildRename 两步。 */
     rename(sessionId: string, from: string, to: string): Promise<UserVfsTurnExecuteResult>;
 
+    /** 批量移动：一次会话操作、一个 fs 工具调用、一个事务；目标已有同名条目或源不存在的跳过。 */
+    moveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<UserVfsTurnExecuteResult>;
+
     /**
    * 保存用户编辑的文件：保存前的磁盘内容由保存通道自己读，按差异决定整体重写还是局部替换。
    * 内容无变化（no-op）返回 `null`，调用方跳过执行与后续刷新（与原 buildSave
@@ -58,16 +61,7 @@ export interface UserVfsTurnService {
     delete(sessionId: string, path: string, recursive?: boolean): Promise<UserVfsTurnExecuteResult>;
 
     /**
-   * R4 会话通道删除补偿编排（desktop vfs remove 与 mobile vfs-entry.deleteEntry
-   * 的合并单源）：合成 tool 删除后补 deleteRules；失败沿 `Result.err` 回传
-   * （删除已生效，报错 / 仅提示的映射留在两端；错误通道如实透传 executeOp 的
-   * unknown 形态）。
-   */
-    deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>>;
-
-    /**
-   * R4/§3.2 会话缓存清场：清会话规则快照 / 文件缓存域（sessionKkv 整会话清）；
-   * composer 状态条刷新等端上投影由调用方自理。
+   * 会话缓存清场：清会话 file_cache 域；composer 状态条刷新等端上投影由调用方自理。
    */
     resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>>;
 

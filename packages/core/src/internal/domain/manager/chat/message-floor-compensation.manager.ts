@@ -5,8 +5,8 @@
  *
  * 四步跨资源写（hideRange / showRange / clearDomain×2）底下没有真正的数据库
  * 事务可用（messages 与 kkv 各自独立），用 `CoordinatedWrite` 的补偿式回滚：
- * hide/show 的补偿是反向 range 操作，恢复可见性计数一致；rule_snapshot /
- * file_cache 是纯缓存，清空后无法精确重建，按 best-effort no-op 处理。
+ * hide/show 的补偿是反向 range 操作，恢复可见性计数一致；file_cache 是纯缓存，
+ * 清空后无法精确重建，按 best-effort no-op 处理。
  *
  * @module domain/manager/chat/message-floor-compensation
  */
@@ -16,7 +16,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 
 /** 消息置位操作结果。 */
 export interface SetMessageFloorResult {
@@ -31,7 +31,7 @@ export class MessageFloorOps {
 
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
-    /** 置位楼层：锚点之前 hide、锚点起 show，随同清 rule_snapshot / file_cache，成功后失效 API prompt 占用。 */
+    /** 置位楼层：锚点之前 hide、锚点起 show，随同清 file_cache，成功后失效 API prompt 占用。 */
     async apply(params: { readonly sessionId: string; readonly messageId: string }): Promise<Result<SetMessageFloorResult, AppError>> {
         const { sessionId, messageId } = params;
         const messages = this.messages;
@@ -100,18 +100,6 @@ export class MessageFloorOps {
                 },
             });
         }
-        write.register({
-            name: "clear-rule-snapshot",
-            execute: async () => {
-                const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
-                if (!cleared.ok) { return Result.err(cleared.error); }
-                return Result.ok(undefined);
-            },
-            rollback: async () => {
-                // rule_snapshot 是缓存快照，清空后无法重建原值；丢失只触发下次重算，不影响一致性。
-                return Result.ok(undefined);
-            },
-        });
         write.register({
             name: "clear-file-cache",
             execute: async () => {

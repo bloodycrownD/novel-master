@@ -22,8 +22,7 @@ import type { VfsExportRequest, VfsExportZipOfPathsRequest, VfsImportOutcome, Vf
 /** session 通道批量 apply 参数对象（>4 参收口，{@link VfsIoPort.applyBatchIngestWithWriter}）。 */
 export type BatchApplyWithWriterParams = {
     /**
-   * ⚠️ 会话通道必传：导入成功后清空该会话的提示词缓存（`rule_snapshot` +
-   * `file_cache`）。scope 维度删除后以 sessionId 承载，
+   * ⚠️ 会话通道必传：导入成功后清空该会话的提示词缓存（`file_cache`）。scope 维度删除后以 sessionId 承载，
    * 按 targetDir 路径前缀判 session。
    */
     readonly sessionId?: string;

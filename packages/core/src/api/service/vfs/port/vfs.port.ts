@@ -4,7 +4,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 
@@ -18,7 +18,10 @@ export interface VfsService {
     mkdir(path: string): Promise<Result<void, AppError>>;
     ensureDir(path: string): Promise<Result<void, AppError>>;
     rm(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
+    /** 移动一个条目到目标路径。 */
     mv(from: string, to: string): Promise<Result<void, AppError>>;
+    /** 把一批条目移进目标目录；目标里已有同名条目或源不存在的计入 skipped，其它失败整批回滚。 */
+    mv(paths: readonly string[], targetDir: string): Promise<Result<VfsBatchMoveOutcome, AppError>>;
     cp(from: string, to: string): Promise<Result<void, AppError>>;
     glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>>;
     grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>>;

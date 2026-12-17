@@ -7,19 +7,19 @@
 import { Path } from "@/api/common/path.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { DisplayState, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
-import { WorkplaceEval, type WorkplaceFileSortMeta } from "./workplace-eval.js";
-import type { CompiledSmartSortRule } from "./smart-sort.js";
-import { WorkplaceLabels } from "./workplace-labels.js";
-import { WorkplaceTree } from "./workplace-tree.js";
+import type { VfsEntryRule } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { DisplayState } from "@/api/model/workplace/workplace.js";
+import { WorkplaceEval } from "@/api/common/workplace-eval.js";
+import type { CompiledSmartSortRule, WorkplaceFileSortMeta } from "@/api/model/workplace/workplace.js";
+import { WorkplaceLabels } from "@/api/common/workplace-labels.js";
+import { WorkplaceTree } from "@/api/common/workplace-tree.js";
 
-/** nm-style: keep-public — 导出函数签名类型；declaration 构建要求导出，脚本不统计签名内类型引用。 */
 export interface RenderWorkplaceFileTreeParams {
     /** 工作区根绝对路径（树头标签取其末段，如 `/projects/{pid}/sessions/{sid}/workplace` → `workplace`）。 */
     readonly rootPath: string;
     readonly allDirs: ReadonlySet<string>;
     readonly fileSet: ReadonlySet<string>;
-    readonly dirRuleMap: ReadonlyMap<string, WorkplaceDirRule>;
+    readonly dirRuleMap: ReadonlyMap<string, VfsEntryRule>;
     readonly mtimeByPath: ReadonlyMap<string, number>;
     /** 预编译智能排序规则（spec D4）；缺省时 smart 退化为自然排序。 */
     readonly smartRules?: readonly CompiledSmartSortRule[];

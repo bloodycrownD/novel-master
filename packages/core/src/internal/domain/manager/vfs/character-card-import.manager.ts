@@ -23,7 +23,7 @@ import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-ch
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPathCalculator} from "@/internal/domain/component/vfs/vfs-zip-path-calculator.js";
-import {SessionPromptCaches} from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import {SessionPromptCaches} from "@/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import {VfsImportChunkCalculator, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk-calculator.js";
 import {VfsImportMetrics} from "@/internal/domain/manager/vfs/vfs-import-metrics.manager.js";
 import type {VfsIoTestHook} from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
@@ -34,7 +34,7 @@ const log = LogFactory.create("vfs.character-card-import");
 const WINDOWS_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
 
 /** @internal 导入事务回滚单测钩子；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
-export type CharacterCardImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
+export type CharacterCardImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath">;
 
 /** 角色卡导入内部选项。 */
 type CardImportOptions = {

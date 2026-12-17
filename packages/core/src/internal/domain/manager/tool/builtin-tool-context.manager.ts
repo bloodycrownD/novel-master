@@ -19,7 +19,6 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -47,13 +46,6 @@ interface SubagentSessionsSlice {
 interface SkillToolServiceSlice {
     listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
     readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
-}
-
-/** 文件工具消费的 workplace 窄切片（WorkplaceManager 三成员；就地定义，tool 域不引 workplace 域——R3 账上无 manager:tool → manager:workplace 边）。 */
-interface BuiltinToolWorkplaceSlice {
-    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
-    getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
-    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
 }
 
 /** `runChildAgent` 透传给子 agent run 的解析后模型信息。 */
@@ -249,17 +241,7 @@ export type BuiltinToolContext = {
    */
     readonly skills?: BuiltinToolSkillsContext;
     /**
-   * 可选：仅 `write`（新建文件时）/ `fs(mkdir)` 读取——新建路径时为各层
-   * 祖先目录补默认目录规则（无 `workplace_dir_rule` 行的目录会被判
-   * rule_off，新目录默认应启用规则）；编辑已有文件不补，不融存量状态。
-   * 未注入时跳过，行为向后兼容。规则读写按 {@link workplaceRootPath} 上传
-   * （workplace 服务不再绑定根）。
-   */
-    readonly workplace?: BuiltinToolWorkplaceSlice;
-    /** 可选：与 {@link workplace} 成对注入的会话工作区根（listDirRules / setDirRule 的取数与根锁边界）。 */
-    readonly workplaceRootPath?: string;
-    /**
-   * 可选：仅 `search` 工具读取。未注入时（CLI 无 kkv、旧测试 mock）
+     * 可选：仅 `search` 工具读取。未注入时（CLI 无 kkv、旧测试 mock）
    * search 的 run 抛 ToolError（FAILED），工具对 LLM 仍可见，
    * description 走中性「未装配搜索能力」文案（不承诺「返回配置指引」）。
    *

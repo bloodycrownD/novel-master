@@ -52,25 +52,31 @@ export class VfsTreeManager extends BaseManager {
         const directoryTargets: Array<{ readonly path: string; readonly ruleJson: string | null }> = [];
         const fileTargets: Array<{ readonly targetPath: string; readonly sourcePath: string; readonly mtimeMs: number; readonly ruleJson: string | null }> = [];
         for (const meta of entries.value) {
+            let targetPath: string;
             if (meta.path === from) {
-                continue;
-            }
-            const relative = Path.relative(from, meta.path);
-            if (!relative.ok) {
-                return Result.err(relative.error);
-            }
-            if (relative.value.length === 0) {
-                continue;
-            }
-            const mapped = p.mapPath ? p.mapPath(relative.value) : relative.value;
-            const targetJoin = Path.join(to, mapped);
-            if (!targetJoin.ok) {
-                return Result.err(targetJoin.error);
+                if (meta.kind !== "directory") {
+                    continue;
+                }
+                targetPath = to;
+            } else {
+                const relative = Path.relative(from, meta.path);
+                if (!relative.ok) {
+                    return Result.err(relative.error);
+                }
+                if (relative.value.length === 0) {
+                    continue;
+                }
+                const mapped = p.mapPath ? p.mapPath(relative.value) : relative.value;
+                const targetJoin = Path.join(to, mapped);
+                if (!targetJoin.ok) {
+                    return Result.err(targetJoin.error);
+                }
+                targetPath = targetJoin.value;
             }
             if (meta.kind === "directory") {
-                directoryTargets.push({ path: targetJoin.value, ruleJson: VfsRuleCodec.serialize(meta.rule) });
+                directoryTargets.push({ path: targetPath, ruleJson: VfsRuleCodec.serialize(meta.rule) });
             } else {
-                fileTargets.push({ targetPath: targetJoin.value, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: VfsRuleCodec.serialize(meta.rule) });
+                fileTargets.push({ targetPath, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: VfsRuleCodec.serialize(meta.rule) });
             }
         }
 

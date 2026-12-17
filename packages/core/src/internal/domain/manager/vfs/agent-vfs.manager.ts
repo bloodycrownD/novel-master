@@ -14,7 +14,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
@@ -136,7 +136,24 @@ export class AgentVfsManager {
         return this.inner.rm(resolved.value, { ...options, source: "agent" });
     }
 
-    async mv(from: string, to: string): Promise<Result<void, AppError>> {
+    async mv(from: string, to: string): Promise<Result<void, AppError>>;
+    async mv(paths: readonly string[], targetDir: string): Promise<Result<VfsBatchMoveOutcome, AppError>>;
+    async mv(from: string | readonly string[], to: string): Promise<Result<void | VfsBatchMoveOutcome, AppError>> {
+        if (typeof from !== "string") {
+            const resolvedPaths: string[] = [];
+            for (const source of from) {
+                const sourceResolved = this.require(source, "write");
+                if (!sourceResolved.ok) {
+                    return Result.err(sourceResolved.error);
+                }
+                resolvedPaths.push(sourceResolved.value);
+            }
+            const toResolved = this.require(to, "write");
+            if (!toResolved.ok) {
+                return Result.err(toResolved.error);
+            }
+            return this.inner.mv(resolvedPaths, toResolved.value);
+        }
         const fromResolved = this.require(from, "write");
         if (!fromResolved.ok) {
             return Result.err(fromResolved.error);

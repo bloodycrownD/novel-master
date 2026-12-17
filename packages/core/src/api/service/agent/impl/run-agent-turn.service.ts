@@ -11,7 +11,7 @@
  * ## 契约
  * - App `attachments` 入参仅 `source===attach` 生效；误传的 `user_ops` 预览一律丢弃；
  *   `@` 扫描仍由 Core 合并；禁止 composer status 原样当 payload。
- * - workplace 不再走附件通道：规则变更靠 `refreshRuleSnapshot` + 常驻前缀 S0 注入。
+ * - workplace 不再走附件通道：每轮按条目规则直接评估，常驻前缀 S0 注入。
  * - `hasInput` / `shouldAppendNewUser`：正文 / attach / annotateDrafts。
  * - 有 `annotateDrafts` 时本轮视 `allowResumeWithoutInput` 为 false（禁空续跑 re-append）。
  * - annotate 附件 **concat** 追加，禁止 `mergeAttachmentsByPath` / path 去重。
@@ -34,7 +34,6 @@ import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js"
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {AgentVfsManager} from "@/internal/domain/manager/vfs/agent-vfs.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
-import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
 import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
@@ -69,7 +68,6 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
-import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
@@ -314,12 +312,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
     private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreContainer.get("agentRegistryManager"); }
-
-    // —— workplace 管理器（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
-    // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
-    // （对象装配拍板②，smart 规则统一走 smartSortRule 行间取）；管理器经内部行
-    // workplaceManager 取，rootPath 是每个用到它的方法的首个参数，装配点随 ctx 上传 ——
-    private get workplaceManager(): WorkplacePort { return CoreContainer.get("workplaceManager"); }
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
@@ -577,7 +569,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
-        // =自身（rule_snapshot / file_cache 存子 session 自己的 KKV，仅快照隔离）。
+        // =自身（file_cache 存子 session 自己的 KKV，仅缓存隔离）。
         const session = new ChatAgentSession(childSessionId, parentSessionId);
 
         // task 工具的 prompt 作为子 session 的第一条 user 消息落库，
@@ -616,10 +608,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 子回合的取消信号（由父 scope 派生）：取消竞速 + 长请求 abort。
             signal: childAbortScope.signal,
             sessionKkv: this.sessionKkv,
-            // 目录规则默认启用：子 agent 与父共享同一工作区（上面 vfs 同归属根父会话），
-            // 补规则也写父工作区的 workplace_dir_rule。
-            workplace: this.workplaceManager,
-            workplaceRootPath: VfsRoots.sessionWorkplace(parentProjectId, parentSessionId),
             // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
             ...(skillsCtx != null ? {skills: skillsCtx} : {}),
             // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + search 可用性的产物。
@@ -1232,9 +1220,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // curl / search 还把它透传给 fetch，让在途请求同步 abort。
                 signal: parentSignal,
                 sessionKkv: this.sessionKkv,
-                // 目录规则默认启用：write / mkdir 新路径时按本会话工作区补默认 workplace_dir_rule 行。
-                workplace: this.workplaceManager,
-                workplaceRootPath: VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId),
                 // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
                 // search 工具读取：闭包绑定 searchConfig 行 + 装配期 readConfig 拼

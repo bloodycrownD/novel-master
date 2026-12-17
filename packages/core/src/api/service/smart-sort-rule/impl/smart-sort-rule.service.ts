@@ -13,7 +13,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
+import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

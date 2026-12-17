@@ -2,8 +2,7 @@
  * Builtin workspace file tools backed by VfsManager.
  *
  * 工具名契约（FILE_TOOL_NAMES 族 + 突变谓词）在 `domain/model/tool/file-tool-names`；
- * write 落盘后的配套动作（file_cache upsert + 目录规则补写）在
- * `domain/manager/tool/overflow-sink.manager`。
+ * write 落盘后的 file_cache upsert 在 `domain/manager/tool/overflow-sink.manager`。
  *
  * @module domain/manager/tool/vfs-tools
  */
@@ -16,13 +15,10 @@ import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 import { FsCommand, type FsCommandResult } from "../../component/command/fs-command.js";
 import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../component/tool/tool-output-limits.js";
-import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { OverflowSink } from "./overflow-sink.manager.js";
 import { Path } from "@/api/common/path.js";
-import { LogFactory } from "@/api/common/log/logger.js";
-
-const log = LogFactory.create("tool.vfs");
 
 type ReadToolOutput = {
     readonly path: string;
@@ -186,33 +182,12 @@ export const FileTools = {
                     return Result.err(resolved.error);
                 }
                 const logicalPath = resolved.value;
-                // B-1：仅新建文件时补父链规则——编辑已有文件不得静默把存量无行目录翻成 rule_on。
-                // 未注入 workplace 时无补规则可谈，连探测也一并跳过（旧 ctx 的 vfs 可能没有 read）。
-                // 探测原语用 vfs.read：NOT_FOUND → 新建；其余结果（读到内容、撞目录行、探测自身出错）
-                // 一律保守视作「已存在」跳过补规则——宁可少补、不可误翻存量。
-                let isNewFile = false;
-                if (ctx.workplace != null) {
-                    const probe = await ctx.vfs.read(logicalPath);
-                    if (!probe.ok) {
-                        if (AppErrorOps.is(probe.error, "VFS_NOT_FOUND")) {
-                            isNewFile = true;
-                        }
-                        else {
-                            log.debug(`write 前探测 ${logicalPath} 失败，保守跳过补规则`, { error: probe.error });
-                        }
-                    }
-                }
                 const result = await ctx.vfs.write(logicalPath, input.content);
                 if (!result.ok) {
                     return Result.err(result.error);
                 }
                 // 整文件 write 成功 → upsert file_cache full:{path}（edit 等不碰缓存）
                 await OverflowSink.upsertFileCacheAfterWrite(ctx, logicalPath, input.content);
-                // 仅新建：为各层祖先目录补默认目录规则（文件本身不是目录，只补父链）
-                if (isNewFile) {
-                    const slash = logicalPath.lastIndexOf("/");
-                    await OverflowSink.ensureDirRulesForNewPath(ctx, slash <= 0 ? "/" : logicalPath.slice(0, slash));
-                }
                 return Result.ok({});
             },
         };
@@ -260,6 +235,7 @@ export const FileTools = {
                 action: "ls" | "rm" | "rmdir" | "mv" | "cp" | "mkdir";
                 path?: string;
                 from?: string;
+                paths?: string[];
                 to?: string;
                 recursive?: boolean;
             },
@@ -273,22 +249,24 @@ export const FileTools = {
 - ls：列目录；path 省略时列树根；recursive=true 递归列出
 - rm：删文件或目录；recursive=true 强制递归删目录（不传时若目标是目录也会自动递归删）
 - rmdir：删空目录
-- mv：移动或重命名；需 from + to
+- mv：移动或重命名；单条用 from + to，批量移动用 paths（源路径列表）+ to（目标目录），目标已有同名条目或源不存在的跳过
 - cp：复制文件或目录；需 from + to；recursive=true 递归复制目录
 - mkdir：创建目录
 
 参数说明：
 - action：必填，上述子命令之一
 - path：ls / rm / rmdir / mkdir 的目标绝对路径
-- from / to：mv / cp 的源与目标绝对路径
+- from / to：单条 mv / cp 的源与目标绝对路径；批量 mv 时 to 是目标目录
+- paths：mv 批量移动的源路径列表
 - recursive：ls / rm / cp 的递归标记
 
 路径可以是任意字符串（含空格、中文等），不需要担心 shell 转义。与 read/write/edit 区别：fs 管路径级操作（增删移复制、列目录）；改文件内容用 write/edit。`,
             inputSchema: z.object({
                 action: z.enum(["ls", "rm", "rmdir", "mv", "cp", "mkdir"]).describe("子命令，决定本次操作类型"),
                 path: z.string().optional().describe("ls / rm / rmdir / mkdir 的目标完整绝对路径；ls 省略时列树根"),
-                from: z.string().optional().describe("mv / cp 的源完整绝对路径"),
-                to: z.string().optional().describe("mv / cp 的目标完整绝对路径"),
+                from: z.string().optional().describe("单条 mv / cp 的源完整绝对路径"),
+                paths: z.array(z.string().min(1)).optional().describe("mv 批量移动的源完整绝对路径列表；与 to（目标目录）搭配"),
+                to: z.string().optional().describe("mv / cp 的目标完整绝对路径；mv 批量时为目标目录"),
                 recursive: z.boolean().optional().describe("ls / rm / cp 的递归标记"),
             }),
             outputSchema: z.union([
@@ -308,14 +286,6 @@ export const FileTools = {
                 const result = await FsCommandOps.execute(ctx.vfs, parsed.value);
                 if (!result.ok) {
                     return Result.err(result.error);
-                }
-                // mkdir 成功后为新目录及其祖先补默认目录规则；其余子命令不碰
-                if (parsed.value.kind === "mkdir") {
-                    const resolved = Path.normalize(parsed.value.path.trim());
-                    if (!resolved.ok) {
-                        return Result.err(resolved.error);
-                    }
-                    await OverflowSink.ensureDirRulesForNewPath(ctx, resolved.value);
                 }
                 return result;
             },

@@ -11,7 +11,7 @@
  * - 读路径（fs `ls` 的 `path`、glob `options.cwd`、grep `options.pathPrefix`、
  *   task `fileAttachment`）走宽口径——自身命中任一前缀 ∪ 是任一前缀的祖先链
  *   （主闸 `AgentVfsManager` 的 read 口径同款），父链目录放行保导航链；
- * - 突变路径（write/edit 的 `path`、fs rm/rmdir/mkdir/mv/cp 的 `path`/`from`/`to`）
+ * - 突变路径（write/edit 的 `path`、fs rm/rmdir/mkdir/mv/cp 的 `path`/`from`/`to`/`paths`）
  *   走严格口径 {@link isMutationPathAllowed}——只认自身命中前缀。fs rm 对目录
  *   自动递归删除，祖先目录在 inner 没有「目录冲突」可兜，宽口径放行会让
  *   `rm /projects` 删穿兄弟会话与项目整树。
@@ -36,7 +36,7 @@ const PATH_FIELDS = ["path", "from", "to"] as const;
  * 指定的文件路径」，漏抽就等于开了个只设防一次的旁路：`allowedPaths` 一旦打开，
  * 附件面就成了唯一不校验的入口。
  */
-const PATH_ARRAY_FIELDS = ["fileAttachment"] as const;
+const PATH_ARRAY_FIELDS = ["fileAttachment", "paths"] as const;
 
 /**
  * 约定：tool input 的 `options` 对象里这些字段是路径（glob 的搜索根、
@@ -212,6 +212,14 @@ export const ToolPathPolicy = {
                 const v = rec[key];
                 if (typeof v === "string" && v.length > 0 && !ToolPathPolicy.isMutationPathAllowed(v, allowedPaths)) {
                     return v;
+                }
+            }
+            const batchPaths = rec.paths;
+            if (Array.isArray(batchPaths)) {
+                for (const value of batchPaths) {
+                    if (typeof value === "string" && value.length > 0 && !ToolPathPolicy.isMutationPathAllowed(value, allowedPaths)) {
+                        return value;
+                    }
                 }
             }
         }

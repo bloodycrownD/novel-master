@@ -64,8 +64,8 @@ interface ChatAgentSessionAppendOptions {
  *
  * workplaceScopeSessionId 决定规则评估与 workplace 服务的 scope：主 session 等于
  * 自身；子 session 指向父 session（子 agent 在父 session 工作区工作）。
- * kkvScopeSessionId 决定 rule_snapshot / file_cache 的 KKV 归属：永远等于自身
- * sessionId（子会话仅做规则快照隔离）。runChildAgent 装配子 agent 时显式传入
+ * kkvScopeSessionId 决定 file_cache 的 KKV 归属：永远等于自身
+ * sessionId（子会话仅做文件缓存隔离）。runChildAgent 装配子 agent 时显式传入
  * parentSessionId 作为第二位位置参数，第三位走默认值（= childSessionId）。
  */
 export class ChatAgentSession {

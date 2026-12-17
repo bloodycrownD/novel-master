@@ -149,10 +149,10 @@ import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-f
 import { SessionRunStateServiceImpl } from "@/api/service/session-run-state/impl/session-run-state.service.js";
 import { SkillsService } from "@/api/service/skills/impl/skills.service.js";
 import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
-import { DefaultWorkplaceOpsService } from "@/api/service/workplace/impl/workplace-ops.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
 import { DefaultVfsMetaService } from "@/api/service/vfs/impl/vfs-meta.service.js";
+import { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.service.js";
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
@@ -172,7 +172,6 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
@@ -181,7 +180,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "workplaceOpsService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "promptAssembleService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryView", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "promptAssembleService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -202,7 +201,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsRevisionRepository",
     "vfsContentStore",
     "messageCheckpointRepository",
-    "workplaceRepository",
+    "workplaceManager",
     "sessionManager",
     "messageManager",
     "forkCopySeeder",
@@ -361,7 +360,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
     vfsContentStore: repositoryRow(SqliteVfsContentStore),
     messageCheckpointRepository: repositoryRow(SqliteMessageCheckpointRepository),
-    workplaceRepository: repositoryRow(SqliteWorkplaceRepository),
     messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
     forkCopySeeder: () => new ForkCopySeeder(),
@@ -490,27 +488,18 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 常驻行：无状态，install 换代不清缓存。
     vfsService: () => new DefaultVfsService(),
     vfsMetaService: () => new DefaultVfsMetaService(),
+    fileHistoryView: () => new FileHistoryView(),
 
     // 来自 SkillsServiceFactory.create（api/factory/skills/create-skills-service.ts）；
     // 管理器装配收进 SkillsManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，
     // 对象装配拍板②），SkillsService 经 manager 取值属性零参现造，行体只剩 new
     skillsService: () => new SkillsService(),
 
-    // 来自 WorkplaceServiceFactory.create（api/factory/workplace/create-workplace-service.ts）：
-    // 负责人追加定稿「不做按参数现造的行」：原「缓存按根现造函数」的函数行改无参真行
-    // （行名改 workplace），rootPath 是 DefaultWorkplaceService / WorkplaceManager 每个
-    // 用到它的方法的首个参数，由调用方逐方法上传；conn / 两个仓储 / smart 规则两 provider 收进
-    // WorkplaceManager 类内取值属性（对象装配拍板②：conn 经 CoreContainer 取当代条目、
-    // smart 规则统一走 SmartSortRuleService.listCompiledRules 行间取，与管理页/CLI 同源）。
+    // 工作区服务：基于条目规则的计算（评估视图、目录列表、展示文本与排序 / 标签零件）。
     workplaceService: () => new DefaultWorkplaceService(),
     // 内部行：WorkplaceManager（核心内部链 run-agent-turn / session-prompt-input /
     // agent-runner 直用管理器，不走应用侧门面）。非常驻行（一行一代）。
     workplaceManager: () => new WorkplaceManager(),
-
-    // 方案行表「新增（公开）」：原 api/service/workplace/impl/workplace-ops.service.ts 的模块级
-    // 单例改行（单例导出随装配改造删除）；实现是转调 WorkplaceEval / WorkplaceLabels /
-    // RuleSnapshot / WorkplaceRuleOps 本体的薄类。常驻行：与今天的进程级单例一致。
-    workplaceOpsService: () => new DefaultWorkplaceOpsService(),
 
     // 来自 createPromptUsage（api/factory/tokenizer/create-prompt-usage-service.ts）
     // 本行零依赖，0 参函数可赋 RegistryRow 单行签名（引擎按 row(accessor) 调用）——同手机端 fileHistoryRepo 代理行先例。

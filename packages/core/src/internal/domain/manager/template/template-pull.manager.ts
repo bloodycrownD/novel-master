@@ -10,7 +10,7 @@
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import { SessionPromptCaches } from "@/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /**
@@ -37,8 +37,8 @@ export class TemplatePullManager extends BaseManager {
         if (!initialized.ok) {
             return Result.err(initialized.error);
         }
-        // 模板拉取是 session scope 的整树覆盖（文件正文/路径树/规则快照全变），
-        // 与角色卡 / ZIP 导入同族，必须对齐 prompt 缓存：rule_snapshot + file_cache
+        // 模板拉取是 session scope 的整树覆盖（文件正文/路径树/规则全变），
+        // 与角色卡 / ZIP 导入同族，必须对齐 prompt 缓存：清 file_cache
         // 两域清空 + 失效 prompt token cache + toolUseCount 哨兵。
         // 不清的话 file_cache 读口命中即无条件返回、不校验 mtime，agent 的
         // <workplace> 前缀会继续注入已被替换掉的旧正文。

@@ -1,6 +1,6 @@
 /**
- * fork / 异步复制共用：全局发号播种目标会话版本行、复制 workplace 规则
- * （prepareTarget）；消息批量插入 + 同树 checkpoint 播种（seedMessages）。
+ * fork / 异步复制共用：全局发号播种目标会话版本行（prepareTarget）；
+ * 消息批量插入 + 同树 checkpoint 播种（seedMessages）。
  *
  * 统一路径 + 全局发号形态：fork/copy 的版本行唯一执行主体是 prepareTarget
  * ——目标会话每个文件走统一全局发号入口新建 revision 行，
@@ -26,7 +26,6 @@ import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
@@ -63,7 +62,7 @@ export class ForkCopySeeder extends BaseManager {
      * 全局发号播种契约：目标会话每个文件的版本行按统一全局发号入口
      * 新建（content_hash 复制树已复用的源 blob，blob 触发器自动计数），entry head
      * 重指向全局号；record 引用这批新号由 {@link ForkCopySeeder.seedMessages} 播种时现读。内部顺序
-     * 钉死：验 blob 存在性 → seedUnderPrefix（全局发号播种）→ 会话 workplace 规则前缀复制（copyRules）。
+     * 钉死：验 blob 存在性 → seedUnderPrefix（全局发号播种）；规则随 vfsTreeManager.copy 落在条目行上。
      *
      * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
      */
@@ -72,20 +71,16 @@ export class ForkCopySeeder extends BaseManager {
             const repositories = self.container.get("repositoryManager");
             const entries = repositories.get(SqliteVfsEntryRepository);
             const contentStore = repositories.get(SqliteVfsContentStore);
-            const workplace = repositories.get(SqliteWorkplaceRepository);
 
-            const { projectId, sourceSessionId, targetSessionId } = input;
+            const { projectId, targetSessionId } = input;
             // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
             // revision 行、不进 record（fork 后回滚按 payload 恢复不得拨动会话 meta，
             // 验收 prd.md:223）。copyTree 的 from/to 前缀（message/session 两调用点）
             // 与本前缀同口径收窄。
             const targetRoot = SessionFiles.workplaceRoot(projectId, targetSessionId);
 
-            // 目标父链目录行：copyTree 的目录段跳过源根自身（relative 为空），目标
-            // workplace 根与会话根行不由复制建出——spec §3.1
-            // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
-            // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
-            // copyRules 之前，目录行是目标树的落址基础。
+            // 目标父链目录行：整树拷贝给新建目标根带上源根规则，这里补齐各级真实目录行
+            //（幂等）；置于验 blob / seedUnderPrefix 之前，目录行是目标树的落址基础。
             const ensured = await self.container.get("vfsManager").ensureDir(targetRoot);
             if (!ensured.ok) {
                 return Result.err(ensured.error);
@@ -109,13 +104,7 @@ export class ForkCopySeeder extends BaseManager {
                 }
             }
 
-            // 树拷贝不再记版本（版本只在用户保存与检查点捕获时产生），这里只负责规则前缀复制。
-
-            // 同树前缀复制：源/目标会话 workplace 根之间按前缀改写复制规则行。
-            const copied = await workplace.copyRules(SessionFiles.workplaceRoot(projectId, sourceSessionId), targetRoot);
-            if (!copied.ok) {
-                return Result.err(copied.error);
-            }
+            // 树拷贝不再记版本（版本只在用户保存与检查点捕获时产生）；条目规则随树拷贝直接落行。
             return Result.ok(undefined);
         });
     }

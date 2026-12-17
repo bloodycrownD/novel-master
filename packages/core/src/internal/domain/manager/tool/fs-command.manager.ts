@@ -123,6 +123,13 @@ export const FsCommandOps = {
                 }
                 return Result.ok({ ok: true as const });
             }
+            case "mvBatch": {
+                const moved = await vfs.mv(parsed.paths, parsed.targetDir);
+                if (!moved.ok) {
+                    return Result.err(moved.error);
+                }
+                return Result.ok({ ok: true as const, moved: moved.value.moved, skipped: moved.value.skipped, movedPaths: [...moved.value.movedPaths] });
+            }
             case "cp": {
                 if (!parsed.recursive) {
                     const source = await vfs.read(parsed.from);

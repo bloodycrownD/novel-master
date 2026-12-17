@@ -18,6 +18,7 @@ export type ParsedFsCommand =
     | { readonly kind: "rm"; readonly path: string; readonly recursive: boolean }
     | { readonly kind: "rmdir"; readonly path: string }
     | { readonly kind: "mv"; readonly from: string; readonly to: string }
+    | { readonly kind: "mvBatch"; readonly paths: readonly string[]; readonly targetDir: string }
     | {
             readonly kind: "cp";
             readonly from: string;
@@ -40,13 +41,15 @@ export type FsCommandClassification = {
  *
  * - `action`：子命令；`ls` / `rm` / `rmdir` / `mv` / `cp` / `mkdir`。
  * - `path`：单路径类子命令（ls/rm/rmdir/mkdir）的目标路径。`ls` 省略时列根目录。
- * - `from` / `to`：`mv` / `cp` 的源与目标。
+ * - `from` / `to`：`mv` / `cp` 的源与目标；`mv` 批量形态用 `paths` + `to`（目标目录）。
+ * - `paths`：`mv` 批量移动的源路径列表。
  * - `recursive`：`ls` / `rm` / `cp` 的递归标记。
  */
 export type FsToolInput = {
     readonly action?: string;
     readonly path?: string;
     readonly from?: string;
+    readonly paths?: readonly string[];
     readonly to?: string;
     readonly recursive?: boolean;
 };
@@ -88,6 +91,20 @@ export const FsCommand = {
                 return Result.ok({ kind: "rmdir", path: path.value });
             }
             case "mv": {
+                if (input.paths != null) {
+                    if (Array.isArray(input.paths) && input.paths.length > 0) {
+                        const paths: string[] = [];
+                        for (const item of input.paths) {
+                            const path = FsCommand.requireField(item, "paths[]");
+                            if (!path.ok) return Result.err(path.error);
+                            paths.push(path.value);
+                        }
+                        const to = FsCommand.requireField(input.to, "to");
+                        if (!to.ok) return Result.err(to.error);
+                        return Result.ok({ kind: "mvBatch", paths, targetDir: to.value });
+                    }
+                    return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "fs", detail: "Invalid fs command: paths must be a non-empty array" }));
+                }
                 const from = FsCommand.requireField(input.from, "from");
                 if (!from.ok) return Result.err(from.error);
                 const to = FsCommand.requireField(input.to, "to");
@@ -143,6 +160,8 @@ export const FsCommand = {
             case "mv":
             case "cp":
                 return { mutating: true, paths: [parsed.value.from, parsed.value.to] };
+            case "mvBatch":
+                return { mutating: true, paths: [...parsed.value.paths, parsed.value.targetDir] };
         }
     },
 

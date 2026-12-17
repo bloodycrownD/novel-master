@@ -7,7 +7,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-checker.js";
@@ -50,8 +50,10 @@ export class DefaultVfsService implements VfsService {
         return this.vfsManager.rm(path, options);
     }
 
-    mv(from: string, to: string): Promise<Result<void, AppError>> {
-        return this.vfsManager.mv(from, to);
+    mv(from: string, to: string): Promise<Result<void, AppError>>;
+    mv(paths: readonly string[], targetDir: string): Promise<Result<VfsBatchMoveOutcome, AppError>>;
+    mv(from: string | readonly string[], to: string): Promise<Result<void | VfsBatchMoveOutcome, AppError>> {
+        return typeof from === "string" ? this.vfsManager.mv(from, to) : this.vfsManager.mv(from, to);
     }
 
     cp(from: string, to: string): Promise<Result<void, AppError>> {

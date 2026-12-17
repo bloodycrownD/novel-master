@@ -9,7 +9,7 @@
  * @module api/service/smart-sort-rule/port/smart-sort-parts.port
  */
 
-import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
+import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { SmartSortRuleLogicError } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

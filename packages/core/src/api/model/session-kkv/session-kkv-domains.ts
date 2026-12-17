@@ -4,9 +4,6 @@
  * @module domain/model/session-kkv/session-kkv-domains
  */
 
-/** 规则快照域：常驻工作区规则引擎产物。 */
-export const SESSION_KKV_DOMAIN_RULE_SNAPSHOT = "rule_snapshot" as const;
-
 /** 文件缓存域：按展示档位缓存的正文。 */
 export const SESSION_KKV_DOMAIN_FILE_CACHE = "file_cache" as const;
 
@@ -19,9 +16,9 @@ export const SESSION_KKV_DOMAIN_USER_VFS_PENDING = "user_vfs_pending" as const;
  *
  * 纯展示派生值：run 收尾时写一次，冻结态（含跨重启水合）读它拼速率段；
  * 行缺失/损坏即省略速率段，不影响任何账本语义，也不做兜底造数。
- * 置位与手动压缩清 `rule_snapshot` + `file_cache`（手动压缩按
- * `trigger:"manual"` 清两域、自动压缩不清，见 run-compaction 头注释），本域不受
- * 其影响（上次生成的速率与工作区缓存无关）；会话删除走 `clearSession` 整表清。
+ * 置位与手动压缩清 `file_cache`（手动压缩按 `trigger:"manual"` 清该域、自动压缩
+ * 不清，见 run-compaction 头注释），本域不受其影响（上次生成的速率与工作区
+ * 缓存无关）；会话删除走 `clearSession` 整表清。
  */
 export const SESSION_KKV_DOMAIN_STREAM_METRICS = "stream_metrics" as const;
 
@@ -96,20 +93,15 @@ export const PROMPT_WHOLE_CACHE_KEY = "promptWholeCache" as const;
  * Composer 无叉状态条相关、回滚可按域清空的 kkv 域。
  * - `file_cache` → workplace chip（相对已加载差集）
  * - `user_vfs_pending` → user_ops chip
- *
- * **不含** `rule_snapshot`：那是常驻工作区渲染快照，回滚不得清。
  */
 export const SESSION_KKV_COMPOSER_STATUS_DOMAINS = [SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING] as const;
-
-/** 规则快照域单键：`canon`。 */
-export const RULE_SNAPSHOT_CANON_KEY = "canon" as const;
 
 /** user_vfs_pending 域单键：FIFO 队列 JSON。 */
 export const USER_VFS_PENDING_QUEUE_KEY = "queue" as const;
 
 /**
  * 兼容转发：`WorkplaceDisplayStatus` 的知识属于 workplace，类型本体已下沉
- * {@link domain/model/workplace/workplace-types}。保留本行只为既有消费方
+ * {@link domain/model/workplace/workplace}。保留本行只为既有消费方
  * （chat attachment-hydrator 等）不破导入路径。
  */
-export type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace-types.js";
+export type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";

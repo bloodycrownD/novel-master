@@ -5,9 +5,9 @@
  * 因此这里用对象持有状态，而不是继续堆一排把同一组参数传来传去的自由函数。
  */
 
-import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, type WorkplaceDisplayStatus } from "@/api/model/session-kkv/session-kkv-domains.js";
+import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
@@ -51,18 +51,23 @@ export interface AttachmentHydratorRuntime {
     readonly extraInfo?: string;
     readonly skills?: HydratorSkillServiceSlice;
     readonly projectId?: string;
+    /** 规则评估用的会话工作区根；缺省时 workplace 附件回落 full。 */
+    readonly workplaceRootPath?: string;
 }
 
 /** skillAttach 不存在 / 读盘竞态失败时的一行提示。 */
 const SKILL_ATTACH_MISSING_NOTE = "技能不存在或已删除";
 
 async function resolveWorkplaceStatus(path: string, runtime: AttachmentHydratorRuntime): Promise<WorkplaceDisplayStatus> {
-    const rawResult = await runtime.sessionKkv.get(runtime.sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
-    const raw = rawResult.ok ? rawResult.value : null;
-    if (raw == null || raw === "") { return "full"; }
-    const entries = RuleSnapshotCodec.parseJson(raw);
-    if (!entries.ok) { return "full"; }
-    return entries.value.find((entry) => entry.path === path)?.status ?? "full";
+    if (runtime.workplaceRootPath != null) {
+        const evaluated = await CoreContainer.get("workplaceManager").evaluateRuleView(runtime.workplaceRootPath);
+        if (evaluated.ok) {
+            const display = evaluated.value.displayByPath.get(path);
+            // 旧快照只收非 hidden 条目；未命中或 hidden 回落 full 保持行为一致。
+            return display == null || display === "hidden" ? "full" : display;
+        }
+    }
+    return "full";
 }
 
 function resolveAttachFileStatus(path: string, type: MessageAttachment["type"]): WorkplaceDisplayStatus {

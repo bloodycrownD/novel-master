@@ -12,7 +12,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
+import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 
 /** Draft fields accepted by {@link SmartSortRuleCompiler.validateDraft}. */
 interface SmartSortRuleValidationFields {

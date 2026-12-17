@@ -17,7 +17,7 @@ export interface PromptSkillIndexEntry {
 
 /** workplace 结构化文件条目（`assembleWorkplaceDisplay` 顺产，预览侧二级卡数据源）。 */
 interface PromptWorkplaceFileEntry {
-    /** VFS 逻辑路径（规则快照条目原值）。 */
+    /** VFS 逻辑路径。 */
     readonly path: string;
     /** 展示档（与 `WorkplaceDisplayStatus` 同值：`full` / `header` / `filename`）。 */
     readonly display: "full" | "header" | "filename";
@@ -43,7 +43,7 @@ export interface PromptRenderContext {
     /**
    * workplace 的**结构化文件清单**（`assembleWorkplaceDisplay` 顺产）：
    * 预览侧 workplace 二级卡的数据源——不从 `workplaceDisplay` 展示串反解
-   * （从 session kkv 规则快照源头直通更干净）。缺省/空时预览侧
+   * （从组装评估结果源头直通更干净）。缺省/空时预览侧
    * workplace 段退普通文本卡。
    */
     readonly workplaceFiles?: readonly PromptWorkplaceFileEntry[];

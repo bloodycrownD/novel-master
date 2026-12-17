@@ -1,7 +1,7 @@
 /**
  * 用户 VFS：execute 即时执行合成 tool（磁盘写链路 + 失败回滚 restore）。
- * 服务规则整改 §5.3：编排体（executeOp + 五个会话操作 + R4 会话通道补偿 +
- * resetSessionCache）迁 `internal/domain/manager/chat/user-vfs-turn.manager`，
+ * 服务规则整改 §5.3：编排体（executeOp + 会话操作 + resetSessionCache）迁
+ * `internal/domain/manager/chat/user-vfs-turn.manager`，
  * 本服务逐方法一行转调。
  *
  * @module service/chat/impl/user-vfs-turn.service
@@ -36,6 +36,10 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
         return this.manager.rename(sessionId, from, to);
     }
 
+    async moveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<UserVfsTurnExecuteResult> {
+        return this.manager.moveBatch(sessionId, paths, targetDir);
+    }
+
     async save(sessionId: string, p: UserVfsSaveParams): Promise<UserVfsTurnExecuteResult | null> {
         return this.manager.save(sessionId, p);
     }
@@ -44,12 +48,7 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
         return this.manager.delete(sessionId, path, recursive);
     }
 
-    /** R4 会话通道删除补偿编排：删后补 deleteRules，失败沿 Result 回传。 */
-    async deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>> {
-        return this.manager.deleteEntryWithRulesCleanup(params);
-    }
-
-    /** R4/§3.2 会话缓存清场：清会话规则快照 / 文件缓存域。 */
+    /** 会话 file_cache 清场。 */
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
         return this.manager.resetSessionCache(params);
     }

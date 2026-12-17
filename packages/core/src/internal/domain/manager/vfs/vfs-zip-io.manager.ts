@@ -20,7 +20,7 @@ import { VfsZipValidate } from "@/internal/domain/component/zip/vfs-zip-validate
 import { ImportTargetContextChecker } from "@/internal/domain/component/vfs/import-target-context-checker.js";
 import { ImportTargetChecks } from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import { SessionPromptCaches } from "@/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import { VfsImportChunkCalculator, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk-calculator.js";
 import { VfsImportMetrics } from "@/internal/domain/manager/vfs/vfs-import-metrics.manager.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
@@ -30,7 +30,7 @@ import type { VfsExportZipOfPathsRequest } from "@/api/model/vfs/vfs-io-data.js"
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
-export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
+export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath">;
 
 /** ZIP 导入内部选项。 */
 type ZipIoImportOptions = {

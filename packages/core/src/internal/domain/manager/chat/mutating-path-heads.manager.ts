@@ -1,7 +1,7 @@
 /**
  * 突变路径 head 快照与补偿回滚。
  *
- * @module domain/manager/vfs/restore-mutating-path-heads
+ * @module domain/manager/chat/mutating-path-heads.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -218,9 +218,6 @@ export const MutatingPathHeads = {
                 }
             }
         }
-        if (errors.length > 0) {
-            return Result.err(new MutatingPathRestoreCompositeError(errors));
-        }
-        return Result.ok(undefined);
+        return errors.length > 0 ? Result.err(new MutatingPathRestoreCompositeError(errors)) : Result.ok(undefined);
     },
 } as const;

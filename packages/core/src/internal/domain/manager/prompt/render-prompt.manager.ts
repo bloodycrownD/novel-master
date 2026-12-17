@@ -606,7 +606,7 @@ export class PromptBuilder {
         // kind 取该段的真实消息 role（见接口注释——不设 template 特殊分类，非三值兜底归 system）。
         const group = pushTurnGroup(groups, segment.role === "user" || segment.role === "assistant" ? segment.role : "system");
         group.items.push(item);
-        // workplace 段拆文件级组卡（数据源 = ctx.workplaceFiles，kkv 规则快照
+        // workplace 段拆文件级组卡（数据源 = ctx.workplaceFiles，评估结果
         // 源头直通）；无结构化数据（旧调用方/空快照）退普通 text 卡。
         const workplaceFiles = segment.id === "prompt-workplace" ? ctx.workplaceFiles ?? [] : [];
         if (workplaceFiles.length > 0) {

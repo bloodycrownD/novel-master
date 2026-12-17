@@ -1,8 +1,7 @@
 /**
  * 用户 VFS turn 管理器（R4 + §5.3）：executeOp 即时执行合成 tool 的编排
- * （磁盘写链路 + 失败回滚 restore）、五个会话操作（build op + executeOp 合一）、
- * 会话通道删除的「删后补 deleteRules」补偿编排、resetSessionCache 会话缓存
- * 清场——服务逐方法一行转调本管理器。
+ * （磁盘写链路 + 失败回滚 restore）、会话操作（build op + executeOp 合一）、
+ * 会话通道批量移动、删除、resetSessionCache 文件缓存清场——服务逐方法一行转调本管理器。
  *
  * @module domain/manager/chat/user-vfs-turn
  */
@@ -11,20 +10,28 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
-import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
+import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/chat/mutating-path-heads.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { Path } from "@/api/common/path.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
-import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
+import type { UserVfsTurnBatchMoveSummary, UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
+function isBatchMoveOutput(output: unknown): output is UserVfsTurnBatchMoveSummary {
+    if (typeof output !== "object" || output === null) {
+        return false;
+    }
+    if (typeof (output as { moved?: unknown }).moved === "number") {
+        return typeof (output as { skipped?: unknown }).skipped === "number" && Array.isArray((output as { movedPaths?: unknown }).movedPaths);
+    }
+    return false;
+}
+
 export class UserVfsTurnManager extends BaseManager {
     protected readonly row = "userVfsTurnManager";
 
@@ -32,9 +39,6 @@ export class UserVfsTurnManager extends BaseManager {
 
     /** 会话级 KKV（resetSessionCache 清场用）。 */
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
-
-    /** workplace 管理器（workplaceManager 内部行：R4 补偿编排消费 deleteRules，工具上下文装配消费 setDirRule / getDirRule / listDirRules）。 */
-    private get workplaceManager(): Pick<WorkplacePort, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreContainer.get("workplaceManager"); }
 
     /** §一表 31 旗标快照的偏好读口（编排只消费 getUserVfsUnifiedToolTurn）。 */
     private get preferences() { return CoreContainer.get("persistentPreferences"); }
@@ -65,9 +69,6 @@ export class UserVfsTurnManager extends BaseManager {
             projectId: session.projectId,
             sessionId,
             sessionKkv: this.sessionKkv,
-            // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace 管理器与根路径（§5.4：核心内部链不吃工厂产物——内部行取管理器，门面没有 listDirRules；rootPath 是方法参数随 ctx 上传），保证 write / mkdir 的补规则行为在两条链路一致。
-            workplace: this.workplaceManager,
-            workplaceRootPath: VfsRoots.sessionWorkplace(session.projectId, sessionId),
             // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接** FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
             allowedPaths: undefined,
         };
@@ -125,10 +126,15 @@ export class UserVfsTurnManager extends BaseManager {
         }
 
         // 写盘已成功：不再记操作日志（user ops 拆除，E-core）。
+        const first = outcomes[0];
+        if (first?.ok === true && isBatchMoveOutput(first.output)) {
+            const batchMove = { moved: first.output.moved, skipped: first.output.skipped, movedPaths: first.output.movedPaths };
+            return { ok: true, batchMove };
+        }
         return { ok: true };
     }
 
-    // —— 五个会话操作（layer-exports-plan §4-93）：「build op + executeOp」合一，
+    // —— 会话操作（layer-exports-plan §4-93）：「build op + executeOp」合一，
     // 参数与原两步一致；op 构造（allocToolIds、attachmentPath、save mapping）逐位不变 ——
 
     async createFile(sessionId: string, path: string, content = ""): Promise<UserVfsTurnExecuteResult> {
@@ -141,6 +147,11 @@ export class UserVfsTurnManager extends BaseManager {
 
     async rename(sessionId: string, from: string, to: string): Promise<UserVfsTurnExecuteResult> {
         return this.executeOp(sessionId, this.userVfsTurnOps.buildRename(from, to));
+    }
+
+    /** 批量移动：一次会话操作、一个 fs 工具调用、一个事务。 */
+    async moveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<UserVfsTurnExecuteResult> {
+        return this.executeOp(sessionId, this.userVfsTurnOps.buildMoveBatch(paths, targetDir));
     }
 
     async save(sessionId: string, p: UserVfsSaveParams): Promise<UserVfsTurnExecuteResult | null> {
@@ -189,14 +200,8 @@ export class UserVfsTurnManager extends BaseManager {
                             const input = writeTool.input as { path?: string; content?: string };
                             const path = String(input.path ?? p.path);
                             const content = String(input.content ?? p.fileContentAtSave);
-                            const sideCtx = { projectId: session.projectId, sessionId, vfs: CoreContainer.get("vfsManager"), sessionKkv: this.sessionKkv, workplace: this.workplaceManager, workplaceRootPath: VfsRoots.sessionWorkplace(session.projectId, sessionId) };
+                            const sideCtx = { projectId: session.projectId, sessionId, vfs: CoreContainer.get("vfsManager"), sessionKkv: this.sessionKkv };
                             await OverflowSink.upsertFileCacheAfterWrite(sideCtx, path, content);
-                            if (baseline == null) {
-                                const parent = Path.dirname(path);
-                                if (parent.ok) {
-                                    await OverflowSink.ensureDirRulesForNewPath(sideCtx, parent.value);
-                                }
-                            }
                         }
                         return { ok: true };
                     }
@@ -214,39 +219,11 @@ export class UserVfsTurnManager extends BaseManager {
     }
 
     /**
-   * R4 会话通道删除补偿编排（desktop vfs.ts remove 与 mobile vfs-entry.deleteEntry
-   * 的合并单源）：userVfsTurn 写入通道不经 VfsManager.rm 的事务，规则清理在
-   * 删除后执行——删后补 deleteRules，失败沿 `Result.err` 回传（删除已生效，
-   * 两端各自决定报错 / 仅提示，错误文案映射保留在端上）。错误通道如实透传
-   * executeOp 的 unknown 形态（与原两端返回一致）。
-   */
-    async deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>> {
-        const deleted = await this.delete(params.sessionId, params.path, params.recursive ?? true);
-        if (!deleted.ok) {
-            return Result.err(deleted.error);
-        }
-        // 会话存在性校验照旧（NOT_FOUND 通道不变）；workplace 通道改内部行直取，不再按根现建。
-        const foundSession = await this.repos.get(SessionRepository).findById(params.sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${params.sessionId}`, kind: "session", id: params.sessionId }));
-        }
-        // 会话 workplace 与工厂装配同源（workplaceManager 内部行，deleteRules 通道；deleteRules 不按根取数，无需根路径）。
-        const cleaned = await this.workplaceManager.deleteRules(params.path);
-        if (!cleaned.ok) {
-            return Result.err(cleaned.error);
-        }
-        return Result.ok(undefined);
-    }
-
-    /**
-   * R4/§3.2 会话缓存清场：清会话规则快照 / 文件缓存域（sessionKkv 整会话清，
-   * 与手动压缩 trigger:'manual' 的清域口径同家）；composer 状态条刷新留两端。
-   */
+     * 会话缓存清场：清会话 file_cache 域（与手动压缩 trigger:'manual' 的清域口径同家）；
+     * composer 状态条刷新留两端。
+     */
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
-        const cleared = await this.sessionKkv.clearSession(params.sessionId);
+        const cleared = await this.sessionKkv.clearDomain(params.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
         if (!cleared.ok) { return Result.err(cleared.error); }
         return Result.ok(undefined);
     }

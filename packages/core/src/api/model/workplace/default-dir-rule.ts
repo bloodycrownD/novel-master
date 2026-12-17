@@ -6,9 +6,9 @@
  * @module domain/model/workplace/default-dir-rule
  */
 
-import type { FillPolicy, SortField, SortOrder } from "./workplace-types.js";
+import type { FillPolicy, SortField, SortOrder } from "./workplace.js";
 
-/** 目录启用规则但无 {@link WorkplaceDirRule} 行时应用的默认值。 */
+/** 目录启用规则但未设过规则时应用的默认值。 */
 export const DEFAULT_WORKPLACE_DIR_RULE = {
     sortField: "name" as const satisfies SortField,
     sortOrder: "asc" as const satisfies SortOrder,

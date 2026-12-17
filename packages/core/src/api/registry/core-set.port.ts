@@ -20,7 +20,6 @@ import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
@@ -97,11 +96,11 @@ import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-opt
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsService } from "@/api/service/vfs/port/vfs.port.js";
 import type { VfsMetaService } from "@/api/service/vfs/port/vfs-meta.port.js";
-import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
+import type { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.service.js";
+import type { WorkplaceService } from "@/api/service/workplace/port/workplace.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
-import type { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
 import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
 import type { ModelRetryPolicyService } from "@/api/service/provider/port/model-retry-policy.port.js";
 import type { ProviderModelService } from "@/api/service/provider/port/provider-model.port.js";
@@ -229,14 +228,13 @@ export interface CoreRows {
     /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
     readonly vfsIoService: DefaultVfsIoService;
     readonly skillsService: SkillService;
-    /** 无参真行（负责人追加定稿「不做按参数现造的行」）：rootPath 是每个用到它的方法的首个参数，调用方逐方法上传。类型按产物写门面类：WorkplaceService 接口含 listDirRules / renderFileTree 两个只有管理器才有的成员，门面类有意不实现（与桌面契约字段同款）。 */
-    readonly workplaceService: DefaultWorkplaceService;
+    /** 工作区服务（基于条目规则的计算）：rootPath 逐方法上传。 */
+    readonly workplaceService: WorkplaceService;
     /** 内部行：WorkplaceManager（核心内部链直用管理器，不走应用侧门面）。非常驻行（一行一代）。 */
     readonly workplaceManager: WorkplaceManager;
-    /** 常驻行（CORE_STICKY_KEYS）：原 workplace-ops / vfsService / maintenance 三处模块级单例改行。 */
     readonly vfsService: VfsService;
     readonly vfsMetaService: VfsMetaService;
-    readonly workplaceOpsService: WorkplaceOpsService;
+    readonly fileHistoryView: FileHistoryView;
     readonly maintenanceService: MaintenanceService;
     /** 云同步服务（负责人拍板新增行：原两端装配段经 CloudSyncServiceFactory 造，工厂退役）。 */
     readonly cloudSyncService: CloudSyncService;
@@ -283,7 +281,6 @@ export interface CoreContainerRows {
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentStore: SqliteVfsContentStore;
     readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
-    readonly workplaceRepository: SqliteWorkplaceRepository;
     /** 消息删除链事务体（原 MessageDeletionChain 静态对象补成类）。 */
     readonly messageDeletionChain: MessageDeletionChain;
     /** 发送链区间扫描编排（原 ComposerSendScan 静态对象补成类）。 */

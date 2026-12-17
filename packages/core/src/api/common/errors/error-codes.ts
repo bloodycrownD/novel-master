@@ -219,7 +219,6 @@ export const ErrorCodes = {
     PROMPT_UNSUPPORTED_SYNTAX: {code: 117007, desc: "unsupported prompt syntax", messageKey: "error.prompt.unsupported_syntax"},
 
     // 121 WORKPLACE 001-999：工作区规则、缓存载荷与物化失败。
-    WORKPLACE_INVALID_RULE_SNAPSHOT: {code: 121001, desc: "invalid workplace rule snapshot"},
     WORKPLACE_INVALID_FILE_CACHE: {code: 121002, desc: "invalid workplace file cache payload"},
     WORKPLACE_MATERIALIZE_FAILED: {code: 121003, desc: "workplace materialize failed"},
     WORKPLACE_INVALID_RULE_ROW: {code: 121004, desc: "invalid workplace rule row"},

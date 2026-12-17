@@ -15,6 +15,7 @@ import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
+import { WorkplaceEval } from "@/api/common/workplace-eval.js";
 import { SmartSortPattern, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
 import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
@@ -22,7 +23,7 @@ import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/sma
 
 import { type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { SmartSortRulePort } from "@/internal/domain/repository/smart-sort-rule/port/smart-sort-rule.port.js";
-import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
+import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
 
 /** {@link SmartSortRuleManager.importYaml} 的成功载荷：本次替换式导入的规则条数。 */
@@ -419,18 +420,7 @@ export class SmartSortRuleManager extends BaseManager {
         if (!listed.ok) {
             return Result.err(listed.error);
         }
-        const out: CompiledSmartSortRule[] = [];
-        for (const rule of listed.value) {
-            if (!rule.enabled) {
-                continue;
-            }
-            const compiled = SmartSortRuleCompiler.compile(rule);
-            if (!compiled.ok) {
-                return Result.err(compiled.error);
-            }
-            out.push(compiled.value);
-        }
-        return Result.ok(out);
+        return WorkplaceEval.compileSmartSortRules(listed.value);
     }
 
     /**

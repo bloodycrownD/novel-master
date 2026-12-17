@@ -4,8 +4,6 @@
  * @module domain/manager/vfs/vfs-io-test-hook
  */
 
-import type { WorkplaceRepository } from "@/internal/domain/repository/workplace/port/workplace.port.js";
-
 /** @internal 合并 zip / 批量 / 角色卡三组旧测试钩子；zip 与角色卡共用除 throwOnWriteLogical 外的字段。 */
 export type VfsIoTestHook = {
     /** zip / 角色卡分片写故障注入（逐条路径；注入片强制走逐条以便命中） */
@@ -20,9 +18,4 @@ export type VfsIoTestHook = {
     readonly disableFastPath?: boolean;
     /** @internal 快路径命中回调 */
     readonly onFastPath?: () => void;
-    /**
-   * @internal 替换事务内 workplace repo（故障注入：让补规则行语句真失败）。
-   * 缺省时用登记表的 workplaceRepository 行。
-   */
-    readonly createWorkplaceRepo?: () => WorkplaceRepository;
 };

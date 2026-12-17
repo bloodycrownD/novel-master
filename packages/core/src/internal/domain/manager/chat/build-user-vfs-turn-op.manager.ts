@@ -6,6 +6,7 @@
 
 import { attachmentPath } from "@/internal/domain/component/chat/message/attachment-path.js";
 import { UserVfsSaveMappingCalculator } from "@/internal/domain/component/vfs/user-vfs-save-mapping-calculator.js";
+import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
 import type { UserVfsTurnOp, UserVfsTurnToolSpec } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 
 /** 工具 ID 自增序号（模块内 holder，对象管理）。 */
@@ -21,7 +22,7 @@ export type UserVfsSaveOpParams = {
     readonly replaceAll?: boolean;
 };
 
-/** UI VFS turn op 构建器集合（delete / mkdir / rename / create / save；原 UserVfsTurnOps 对象字面量补成类，登记内部行 userVfsTurnOps）。 */
+/** UI VFS turn op 构建器集合（delete / mkdir / rename / moveBatch / create / save；原 UserVfsTurnOps 对象字面量补成类，登记内部行 userVfsTurnOps）。 */
 export class UserVfsTurnOps {
     allocToolIds(count: number, prefix: string): string[] {
         const stamp = Date.now();
@@ -61,6 +62,15 @@ export class UserVfsTurnOps {
         const actionXml = UserVfsSaveMappingCalculator.buildSimpleActionXml(kind, { from, to });
         const [id] = this.allocToolIds(1, kind);
         return this.toOp(actionXml, [{ id, name: "fs", input: { action: "mv", from, to } }]);
+    }
+
+    /**
+     * 构建批量移动操作 op：一轮操作、一个 fs 工具调用（批量 mv），目标目录已存在同名条目或源不存在的跳过。
+     */
+    buildMoveBatch(paths: readonly string[], targetDir: string): UserVfsTurnOp {
+        const actionXml = UserVfsActionXml.build("move", { paths, to: targetDir });
+        const [id] = this.allocToolIds(1, "move");
+        return this.toOp(actionXml, [{ id, name: "fs", input: { action: "mv", paths, to: targetDir } }]);
     }
 
     /** 构建新建文件（write）操作 op。 */

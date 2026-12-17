@@ -30,7 +30,6 @@ import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/im
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { SqliteWorkplaceRepository } from "@/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
@@ -67,16 +66,10 @@ export class SessionDataPurge extends BaseManager {
         if (!kkvCleared.ok) {
             return Result.err(kkvCleared.error);
         }
-        // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉）。
+        // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉；规则随条目行一并删除）。
         const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(root);
         if (!entriesDeleted.ok) {
             return Result.err(entriesDeleted.error);
-        }
-        // workplace 规则行与 VFS 同一绝对路径坐标系，按会话子树前缀清理
-        //（含该会话 meta 子树的规则行）。
-        const rulesDeleted = await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(root);
-        if (!rulesDeleted.ok) {
-            return Result.err(rulesDeleted.error);
         }
         return Result.ok(undefined);
     }
@@ -233,11 +226,6 @@ export class PurgeDeletedSoft extends BaseManager {
                 const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
                 if (!entriesDeleted.ok) {
                     return Result.err(entriesDeleted.error);
-                }
-                // workplace 规则行按项目子树前缀清理（会话级规则已随上面逐会话清掉）。
-                const rulesDeleted = await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
-                if (!rulesDeleted.ok) {
-                    return Result.err(rulesDeleted.error);
                 }
                 const removedProject = await tx.get(SqliteProjectRepository).delete(projectId);
                 if (!removedProject.ok) {

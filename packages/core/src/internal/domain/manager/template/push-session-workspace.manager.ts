@@ -2,7 +2,7 @@
  * 从 session 工作区推送回 project 模板（VFS 整树覆盖 + worktree copyScope）。
  *
  * 与 {@link SessionWorkspaceInit.initialize} 完全镜像的推送方向：
- * session → project 整树覆盖，workplace 目录规则随推送一并覆盖。
+ * session → project 整树覆盖，条目规则随整树拷贝一并落到新条目。
  * project 域没有 checkpoint / 版本链外挂（`head_version` 仅记账），
  * 因此推送不清理任何 checkpoint，也无 exclude 语义。
  *
@@ -38,10 +38,6 @@ export class SessionWorkspacePush extends BaseManager {
             const ensured = await self.container.get("vfsManager").ensureDir(toRoot);
             if (!ensured.ok) {
                 return Result.err(ensured.error);
-            }
-            const copied = await self.container.get("workplaceRepository").copyRules(fromRoot, toRoot);
-            if (!copied.ok) {
-                return Result.err(copied.error);
             }
             return Result.ok(undefined);
         });

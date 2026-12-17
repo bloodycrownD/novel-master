@@ -69,8 +69,7 @@ const log = LogFactory.create("bootstrap");
  *   entry 的 blob；守卫子查询走 idx_vfs_entry_content_hash 部分索引，避免删行全表扫。
  * - chat_message 的 content_encoding / content_blob 两列保留恒 NULL：明文已是唯一
  *   正形态，存量压缩行已由后台任务搬回收敛，列暂不删。
- * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如
- *   workplace_dir_rule.sort_field 扩枚举）。
+ * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如规则表 sort_field 扩枚举）。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
 export const SCHEMA_BOOT_VERSION = 26;

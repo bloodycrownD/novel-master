@@ -1,6 +1,6 @@
 /**
  * 超预算工具输出落盘公共机制（overflow-sink）：curl / search / mcp 共用，
- * 外加 write 工具落盘后的两件配套动作（file_cache upsert + 目录规则补写）。
+ * 外加 write 工具落盘后的 file_cache upsert。
  *
  * 工具输出序列化超过 `TOOL_OUTPUT_MAX_BYTES`（50KB）时，把**截断前的
  * 全文**写入会话 workplace 下的 tmp 段（统一路径坐标系下的绝对路径
@@ -14,9 +14,8 @@
  *   调用方工具名，`yyyyMMdd` 取本地日期，`rand4` 是 4 位十六进制随机后缀；
  *   `ext` 按调用方传入的 content-type 映射 html / json / txt（缺省 txt）。
  * - 落盘成功后照 write 工具口径执行配套动作：upsert `file_cache`
- *   `full:{path}`（同会话内后续 read 命中免重读盘）+ 为 tmp 段补默认
- *   目录规则。两者是辅助步骤：文件已落盘，失败不阻断（吞错留 debug
- *   trace，返回路径仍有意义）。
+ *   `full:{path}`（同会话内后续 read 命中免重读盘）。这是辅助步骤：
+ *   文件已落盘，失败不阻断（吞错留 debug trace，返回路径仍有意义）。
  * - `vfs.write` 失败会让本函数抛错，由调用方决定降级（curl 回落字节
  *   截断、search 回落完整输出）——不在这里吞，吞了调用方无从感知。
  *
@@ -28,12 +27,8 @@ import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** 落盘用的 VFS 写窄切片。 */
 type OverflowSinkVfs = Pick<VfsManager, "write">;
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
-import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { ImportDirRulesCalculator } from "@/internal/domain/component/vfs/import-dir-rules-calculator.js";
+import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Encoding } from "@/api/common/encoding.js";
 import { Json } from "@/api/common/json.js";
@@ -46,19 +41,6 @@ import { LogFactory } from "@/api/common/log/logger.js";
 const log = LogFactory.create("tool.overflow-sink");
 
 /**
- * 目录规则读写切片（`WorkplacePort` 形状收窄到本模块需要的两个成员，就地
- * 结构化定义——repo 层不引 manager / api 服务形状）。实现宿主是
- * manager/workplace/workplace.manager.ts，装配点注入完整 manager 时结构兼容；
- * rootPath 是两个成员的首个参数（服务不再绑定根），随 ctx.workplaceRootPath 上传。
- */
-interface WorkplaceRuleSink {
-    /** 拉取根子树内全部目录规则行（一次取全量、内存求差集用）。 */
-    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
-    /** 写入一条目录规则（缺省字段即默认启用）。 */
-    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
-}
-
-/**
  * sink 与写后配套动作读取的运行时上下文切片（`BuiltinToolContext` 的窄化，
  * 就地结构化定义——repo 层不引 manager）。装配点传入完整 ctx 时结构兼容。
  */
@@ -68,10 +50,6 @@ export interface OverflowSinkContext {
     readonly vfs: OverflowSinkVfs;
     /** 可选：落盘 / write 成功后 upsert `file_cache` `full:{path}`。 */
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
-    /** 可选：为新建目录链补默认目录规则行（见 {@link WorkplaceRuleSink}）。 */
-    readonly workplace?: WorkplaceRuleSink;
-    /** 可选：与 {@link workplace} 成对注入的会话工作区根（listDirRules / setDirRule 的取数边界）。 */
-    readonly workplaceRootPath?: string;
 }
 
 /** 落盘子目录段（会话 workplace 根下的相对段；绝对落点由 sink 内拼装）。 */
@@ -141,7 +119,6 @@ export const OverflowSink = {
         } catch (error) {
             log.debug(`file_cache upsert 失败（${savedPath}）`, { error });
         }
-        await OverflowSink.ensureDirRulesForNewPath(ctx, sinkRoot.value);
         const contentBytes = Encoding.utf8ByteLength(input.content);
         return {
             savedPath,
@@ -160,65 +137,10 @@ export const OverflowSink = {
         if (ctx.sessionKkv == null) {
             return;
         }
-        const key = RuleSnapshotCodec.fileCacheKey("full", logicalPath);
-        const saved = await ctx.sessionKkv.set(ctx.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload({ body: content, mtimeMs: Date.now() }));
+        const key = FileCacheCodec.fileCacheKey("full", logicalPath);
+        const saved = await ctx.sessionKkv.set(ctx.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body: content, mtimeMs: Date.now() }));
         if (!saved.ok) {
             log.debug(`file_cache upsert 失败（${logicalPath}）`, { error: saved.error });
-        }
-    },
-
-    /**
-   * 新建路径后为其目录链（含自身目录，跳过树根 `/`）补默认目录规则行。
-   *
-   * WHY：无 `workplace_dir_rule` 行的目录在规则评估时被判 rule_off，
-   * 而 write / mkdir 创建新目录的预期是默认启用规则。这里一次
-   * `listDirRules` 拉全量后在内存求差集（B-2：替代逐层 getDirRule 的
-   * N 次查询），仅对无行层级 `setDirRule({ dirPath })`（缺省字段
-   * 即默认启用）；已有行——含显式 rule_off——不覆盖。
-   *
-   * 目录规则是辅助展示配置：任何失败只吞掉，不让 write / mkdir 失败，
-   * 但 catch 里留一行 debug trace（失败路径 + 错误信息）便于排查。
-   * 无 `workplace` 注入时跳过（旧测试 ctx / 未装配运行时）。
-   *
-   * write / mkdir 工具（vfs-tools）与 sink 落盘共用；求差 / 规范化内核与
-   * 导入链路共享（ImportDirRulesCalculator.missingDirs），写入在本管理器按清单顺序
-   * 逐层 `setDirRule`（缺省字段即默认启用）。
-   */
-    async ensureDirRulesForNewPath(ctx: OverflowSinkContext, dirPath: string): Promise<void> {
-        if (ctx.workplace == null || ctx.workplaceRootPath == null || dirPath === "/") {
-            return;
-        }
-        try {
-            // 入参已是规范化绝对路径（write / mkdir 侧均经 Path.normalize）；规则行
-            // 以树内绝对路径为键，目录链即绝对路径逐段下钻。
-            const parts = dirPath.split("/").filter((p) => p !== "");
-            const chain: string[] = [];
-            let current = "";
-            for (const part of parts) {
-                current += `/${part}`;
-                chain.push(current);
-            }
-            const listed = await ctx.workplace.listDirRules(ctx.workplaceRootPath);
-            if (!listed.ok) {
-                log.debug(`补目录规则失败（${dirPath}）`, { error: listed.error });
-                return;
-            }
-            const existing = new Set(listed.value.map((rule) => rule.dirPath));
-            const missing = ImportDirRulesCalculator.missingDirs(chain, existing);
-            if (!missing.ok) {
-                log.debug(`补目录规则失败（${dirPath}）`, { error: missing.error });
-                return;
-            }
-            for (const ruleDirPath of missing.value) {
-                const written = await ctx.workplace.setDirRule(ctx.workplaceRootPath, { dirPath: ruleDirPath });
-                if (!written.ok) {
-                    log.debug(`补目录规则失败（${dirPath}）`, { error: written.error });
-                    return;
-                }
-            }
-        } catch (error) {
-            // 吞错但不无声：文件/目录已落盘，补规则失败不阻断主流程。
-            log.debug(`补目录规则失败（${dirPath}）`, { error });
         }
     },
 } as const;

@@ -33,7 +33,6 @@ import { z } from "zod";
 import { Encoding } from "@/api/common/encoding.js";
 import { Text } from "@/api/common/text.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
-import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** curl 落盘用的 VFS 写窄切片。 */
@@ -51,12 +50,6 @@ const log = LogFactory.create("tool.curl");
 /** 非 `text/` 主类型里按文本处理的 subtype 关键字（与工具描述同口径）。 */
 const TEXTUAL_CONTENT_TYPE_HINTS = ["json", "xml", "javascript", "svg", "yaml", "urlencoded"];
 
-/** `curl` 工具消费的 workplace 窄切片（WorkplaceManager 两成员；就地定义，tool 域不引 workplace 域——R3 账上无 manager:tool → manager:workplace 边）。 */
-interface CurlToolWorkplaceSlice {
-    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
-    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
-}
-
 /** `curl` 工具读取的运行时上下文切片（`BuiltinToolContext` 的窄化；就地定义，repo 层不引 manager）。 */
 export interface CurlToolContext {
     readonly projectId: string;
@@ -64,8 +57,6 @@ export interface CurlToolContext {
     readonly vfs: CurlToolVfs;
     /** 可选：超预算落盘后 upsert `file_cache`（经 OverflowSink）。 */
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
-    /** 可选：落盘目录链补默认目录规则（经 OverflowSink）。 */
-    readonly workplace?: CurlToolWorkplaceSlice;
     /** 网络入口；缺省回落 `globalThis.fetch`（双端一致）。 */
     readonly fetchFn?: typeof globalThis.fetch;
     /** 回合级取消信号：用户点停止 / 回合中断时 abort。 */

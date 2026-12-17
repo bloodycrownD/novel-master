@@ -16,7 +16,7 @@
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
-import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
+import { FileCacheCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/session-kkv/file-cache-codec.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** cache 回填消费的 VFS 读窄切片（只读正文；版本探测走版本管理器）。 */
@@ -58,9 +58,9 @@ const pendingBackfills = new Set<Promise<void>>();
 /**
  * 本模块私有的回填结果。
  *
- * ⚠️ `degraded` **不得**加宽共享的 `FileCachePayload`：后者在 `rule-snapshot-codec.ts`
+ * ⚠️ `degraded` **不得**加宽共享的 `FileCachePayload`：后者在 `file-cache-codec.ts`
  * 里被组装与序列化/解析共用，一旦加进去 `degraded` 就会进入
- * `RuleSnapshotCodec.serializeFileCachePayload` 的写入面、留下持久类型污染。它只在
+ * `FileCacheCodec.serializeFileCachePayload` 的写入面、留下持久类型污染。它只在
  * {@link FileCache.fillFromVfs} 内部用于判降级；**返回给调用方的仍是
  * `FileCachePayload`**（不外泄 `degraded`）。
  */
@@ -81,9 +81,9 @@ type FileMetaProbe = {
     readonly mtimeMs: number | undefined;
 };
 
-/** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 RuleSnapshotCodec 序列化写入（会话 KKV 经登记表内部行现取）。 */
+/** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 FileCacheCodec 序列化写入（会话 KKV 经登记表内部行现取）。 */
 const writeFileCache = async (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => {
-    await CoreContainer.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
+    await CoreContainer.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload(payload));
 };
 
 export const FileCache = {
@@ -91,8 +91,8 @@ export const FileCache = {
    * filename 不读盘；缺失用 `(missing)` 占位。
    *
    * ⚠️ 占位 payload **不写 file_cache**（降级来源一律不落库，见 {@link FillResult.degraded}）：
-   * `file_cache` 命中无条件返回、**无 mtime 校验**，改写它的只有改规则
-   * （`refreshRuleSnapshot`）/ 手动压缩 / 置位 / 回滚与截尾（`truncateTailInTransaction`
+   * `file_cache` 命中无条件返回、**无 mtime 校验**，改写它的只有改规则后
+   * 的缓存清空 / 手动压缩 / 置位 / 回滚与截尾（`truncateTailInTransaction`
    * 清 `SESSION_KKV_COMPOSER_STATUS_DOMAINS`，含本域）/ 会话删除（自动压缩不清，
    * 见 run-compaction 头注释）⇒ 一次偶发读失败就会
    * 让该 path 在本会话余下所有轮次都渲染成 `(missing)`，且再也不会自愈。
@@ -106,10 +106,10 @@ export const FileCache = {
         // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreContainer
         // 取值属性取当代实例；sessionId / vfs / path / status 仍是数据参数。
         const sessionKkv = CoreContainer.get("sessionKkv");
-        const key = RuleSnapshotCodec.fileCacheKey(deps.status, deps.path);
+        const key = FileCacheCodec.fileCacheKey(deps.status, deps.path);
         const rawResult = await sessionKkv.get(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
         if (rawResult.ok && rawResult.value != null) {
-            const parsed = RuleSnapshotCodec.parseFileCachePayload(rawResult.value);
+            const parsed = FileCacheCodec.parseFileCachePayload(rawResult.value);
             if (parsed.ok) {
                 return parsed.value;
             }
@@ -138,7 +138,7 @@ export const FileCache = {
    *   {@link FillFileCacheOptions}）；返回值始终是读到的内容，与写回无关。
    */
     async fillFromVfs(deps: LoadOrFillFileCacheDeps, options?: FillFileCacheOptions): Promise<FileCachePayload> {
-        const key = RuleSnapshotCodec.fileCacheKey(deps.status, deps.path);
+        const key = FileCacheCodec.fileCacheKey(deps.status, deps.path);
 
         // 轻量 meta 探测提到 status 判断之外：filename 档也需要它拿真实 mtimeMs
         // （否则组装时渲染出 1970 假时间戳）。探测失败 / null 一律保守放行原路径。

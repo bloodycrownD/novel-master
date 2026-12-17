@@ -4,7 +4,7 @@
  * file_cache 域分流到 `session_file_cache_entry` + `session_file_cache_blob`
  * 两张新表（storage-cache-dedup-and-cleanup feature A）：同 body 全库单份
  * blob、会话侧只存轻量引用，`SessionKkvService` 六方法签名与语义不变。
- * 其余域（rule_snapshot / user_vfs_pending 等）保持
+ * 其余域（user_vfs_pending 等）保持
  * `session_kkv_entry` 原表原逻辑。
  *
  * @module domain/repo/session-kkv/sqlite-session-kkv.repository
@@ -20,7 +20,7 @@ import type { SessionKkvEntry } from "../../../model/session-kkv/session-kkv-ent
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheBlobCodec } from "../../../component/session-kkv/file-cache-blob-codec.js";
 import { decodedContentCache } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
-import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import type { SessionKkvRepository } from "../port/session-kkv.port.js";
 
 /** getMany IN 子句分片大小（双驱动绑参上限的保守值）。 */
@@ -32,9 +32,8 @@ const GET_MANY_CHUNK_SIZE = 400;
 export class SqliteSessionKkvRepository extends BaseRepository implements SessionKkvRepository {
     async get(sessionId: string, domain: string, key: string): Promise<Result<SessionKkvEntry | null, AppError>> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
-            // entry 引用行拿 hash+mtime，两跳查 blob 解压，用 RuleSnapshotCodec.serializeFileCachePayload
-            // 还原出与 set 时逐字节相同的 JSON 字符串（set 侧 value 均为
-            // RuleSnapshotCodec.serializeFileCachePayload 产物，键序固定）。entry 行缺失时回退旧表
+            // entry 引用行拿 hash+mtime，两跳查 blob 解压，用 FileCacheCodec.serializeFileCachePayload
+            // 还原出与 set 时逐字节相同的 JSON 字符串（set 侧 value 均为相同产物，键序固定）。entry 行缺失时回退旧表
             //（退化路径存储位置）；blob 缺失 / 解压失败返回 null（上层当 miss 自愈重读）。
             const entries = await this.tdbcTemplate.query<{ content_hash: string; mtime_ms: number }>(FileCacheSql.selectEntryHash, { sessionId, key });
             if (entries.length === 0) {
@@ -47,7 +46,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
             // inflate，直接用 entry 行的 mtime 还原出与 set 时同形的 JSON。
             const cachedBody = decodedContentCache.get(contentHash);
             if (cachedBody != null) {
-                return Result.ok({ sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: RuleSnapshotCodec.serializeFileCachePayload({ body: cachedBody, mtimeMs }) });
+                return Result.ok({ sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: FileCacheCodec.serializeFileCachePayload({ body: cachedBody, mtimeMs }) });
             }
             const blobs = await this.tdbcTemplate.query<{ encoding: string; bytes: SqlValue }>(FileCacheSql.selectBlobBody, { contentHash });
             if (blobs.length === 0) {
@@ -61,7 +60,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
             }
             const body = decoded.value;
             decodedContentCache.set(contentHash, body);
-            return Result.ok({ sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs }) });
+            return Result.ok({ sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: FileCacheCodec.serializeFileCachePayload({ body, mtimeMs }) });
         }
         return this.getLegacyEntry(sessionId, domain, key);
     }
@@ -136,7 +135,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
                     if (body == null) {
                         continue;
                     }
-                    out.set(String(entry.key), RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: Number(entry.mtime_ms) }));
+                    out.set(String(entry.key), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: Number(entry.mtime_ms) }));
                 }
             }
             // 退化路径（旧表行）批量补齐：新表没命中的键查一次 legacy。

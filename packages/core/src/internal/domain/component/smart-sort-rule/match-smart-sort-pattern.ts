@@ -29,7 +29,7 @@
  */
 
 import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import { FIXED_MAX_SORT_TUPLE, FIXED_MIN_SORT_TUPLE, SmartSort } from "@/internal/domain/component/workplace/smart-sort.js";
+import { FIXED_MAX_SORT_TUPLE, FIXED_MIN_SORT_TUPLE, SmartSort } from "@/api/common/smart-sort.js";
 import { Number } from "@/api/common/number.js";
 import type { MessageLike } from "@/api/common/i18n.js";
 

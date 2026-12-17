@@ -14,7 +14,7 @@ import { VfsGrepCalculator } from "@/internal/domain/component/vfs/vfs-grep-calc
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
-import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
 
 /** 删除的可选项：`recursive` 为 true 才删非空目录；`source` 是删除记录记成谁做的，不传按用户操作。 */
@@ -278,9 +278,53 @@ export class VfsManager extends BaseManager {
         });
     }
 
-    async mv(from: string, to: string): Promise<Result<void, AppError>> {
-        return this.transactional(async (vfs) => {
-            const resolvedFrom = Path.normalize(from);
+    /** 移动一个条目到目标路径。 */
+    async mv(from: string, to: string): Promise<Result<void, AppError>>;
+    /** 把一批条目移进目标目录；目标里已有同名条目或源不存在的计入 skipped，其它失败整批回滚。 */
+    async mv(paths: readonly string[], targetDir: string): Promise<Result<VfsBatchMoveOutcome, AppError>>;
+    async mv(from: string | readonly string[], to: string): Promise<Result<void | VfsBatchMoveOutcome, AppError>> {
+        if (typeof from !== "string") {
+            const sources = from;
+            return this.transactional(async (vfs): Promise<Result<VfsBatchMoveOutcome, AppError>> => {
+            const resolvedDir = Path.normalize(to);
+            if (!resolvedDir.ok) {
+                return Result.err(resolvedDir.error);
+            }
+            const targetDir = Path.stripTrailingSlash(resolvedDir.value);
+            if (targetDir !== "/") {
+                const dir = await vfs.entryRepository.findEntryHeader(targetDir);
+                if (!dir.ok) {
+                    return Result.err(dir.error);
+                }
+                if (dir.value == null || dir.value.kind !== "directory") {
+                    return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: targetDir, detail: `Not a directory: ${targetDir}` }));
+                }
+            }
+            const self = vfs.container.get("vfsManager");
+            const movedPaths: string[] = [];
+            let skipped = 0;
+            for (const source of sources) {
+                const target = Path.join(targetDir, Path.basename(source));
+                if (!target.ok) {
+                    return Result.err(target.error);
+                }
+                const moved = await self.mv(source, target.value);
+                if (moved.ok) {
+                    movedPaths.push(source);
+                    continue;
+                }
+                if (moved.error.key === "VFS_ALREADY_EXISTS" || moved.error.key === "VFS_NOT_FOUND") {
+                    skipped += 1;
+                    continue;
+                }
+                return Result.err(moved.error);
+            }
+            return Result.ok({ moved: movedPaths.length, skipped, movedPaths });
+            });
+        }
+        const fromPath = from;
+        return this.transactional(async (vfs): Promise<Result<void, AppError>> => {
+            const resolvedFrom = Path.normalize(fromPath);
             if (!resolvedFrom.ok) {
                 return Result.err(resolvedFrom.error);
             }
@@ -333,6 +377,7 @@ export class VfsManager extends BaseManager {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, reason: "cannot move path into its own subtree", detail: `Invalid path ${target}: cannot move ${source} into its own subtree` }));
         });
     }
+
     async cp(from: string, to: string): Promise<Result<void, AppError>> {
         return this.transactional(async (vfs) => {
             const resolvedFrom = Path.normalize(from);

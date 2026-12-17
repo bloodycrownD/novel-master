@@ -431,8 +431,8 @@ export class DefaultAgentRunner {
                 }
 
                 // assemble 先于 prepare：常驻前缀 S0 计入 seen，与最终提示词可见序一致。
-                // 规则评估按 wtRootPath（子 agent 时=父工作区）；rule_snapshot / file_cache
-                // 的 KKV 存取按 session.kkvScopeSessionId（永远=自身，子会话快照隔离）。
+                // 规则评估按 wtRootPath（子 agent 时=父工作区）；file_cache 的 KKV 存取按
+                // session.kkvScopeSessionId（永远=自身，子会话缓存隔离）。
                 // checkpoint（LongTaskHooks）：组装段是无观察点的长原子块，
                 // 停止要等它跑完才能兑现；按文件粒度检查 signal。中止沿
                 // Outcome.cancelled/replaced 返回值到达，必须在此显式路由进

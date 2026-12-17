@@ -21,7 +21,7 @@ import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/a
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -50,8 +50,8 @@ export class SessionPromptInputManager {
     /** 单树 VFS 读口（vfsManager 行）。 */
     private get vfs(): VfsManager { return CoreContainer.get("vfsManager"); }
 
-    /** workplace 管理器（内部行 workplaceManager：组装链依赖完整端口面直用管理器，门面没有 listDirRules；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
-    private get workplaceManager(): WorkplacePort { return CoreContainer.get("workplaceManager"); }
+    /** workplace 管理器（内部行 workplaceManager；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
+    private get workplaceManager(): Pick<WorkplaceManager, "evaluateRuleView"> { return CoreContainer.get("workplaceManager"); }
 
     /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
     private get skills(): HydratorSkillServiceSlice { return CoreContainer.get("skillsService"); }

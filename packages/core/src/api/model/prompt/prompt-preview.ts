@@ -58,10 +58,10 @@ export interface PromptTextCardData {
 
 /**
  * nm-style: keep-public — desktop IPC handler 经 inline `import("@novel-master/core/prompt")` 类型消费；find-fake-exports 不统计 ImportTypeNode。
- * workplace 单文件格：块内正文（**cards 已剥行号**）+ 展示档（快照条目原值）。
+ * workplace 单文件格：块内正文（**cards 已剥行号**）+ 展示档。
  */
 export interface PromptWorkplaceFileCardData {
-    /** VFS 逻辑路径（规则快照条目原值）。 */
+    /** VFS 逻辑路径。 */
     readonly path: string;
     /**
    * 块内正文 —— **cards 为显示层口径（已剥行号），items/body 为 wire parity 口径（保留行号）**。
@@ -78,8 +78,7 @@ export interface PromptWorkplaceFileCardData {
 
 /**
  * workplace 组卡：常驻工作区段拆成的文件级二级卡（数据源是 ctx 的
- * `workplaceFiles`——`assembleWorkplaceDisplay` 从 session kkv 规则快照
- * 源头顺产，不从展示串反解）。
+ * `workplaceFiles`——`assembleWorkplaceDisplay` 从每轮评估结果顺产，不从展示串反解）。
  * 组头收起（workplace · N 文件），展开后逐文件一张小卡（路径+展示档），
  * 点文件卡看该文件块内正文全屏（用户拍板的三级结构）。
  */

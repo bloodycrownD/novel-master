@@ -7,7 +7,7 @@
 import { Xml } from "@/api/common/xml.js";
 import { DateTime } from "@/api/common/datetime.js";
 import { FrontMatter as MarkdownFrontMatter } from "@/api/common/front-matter.js";
-import type { DisplayState } from "@/api/model/workplace/workplace-types.js";
+import type { DisplayState } from "@/api/model/workplace/workplace.js";
 
 export const WorkplaceDisplay = {
     /**
