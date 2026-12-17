@@ -128,6 +128,10 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 真 util 统一放进 `api/common/util/`（负责人 2026-12-18 定：`common/util` 表示「真工具」，换一个项目也用得上的才进去），
 一个词的文件名，按功能分子目录的工具不进这里。`common` 根下不留散文件：真 util 在 `util/`，属于某个功能的在自己的
 `common/<功能>/` 子目录，服务端口的类型（`XxxService` 接口）放 `api/model` 而不是 `common`，运行时的实现类放 `internal`。
+`common` 根下那批不是工具的文件的去向（负责人 2026-12-18 定）：`kkv.ts`、`session-kkv.ts` 的服务端口类型进 `api/model`；
+`events.ts` 的总线类型进 `api/model`、`SimpleEventBus` 实现进 `internal`；`driver-registry.ts`、`tdbc-bindings.ts`、
+`tdbc-open.ts` 是当初做驱动系统时从 `internal/infra` 搬出来的、外面没人引用，搬回 `internal/infra` 的驱动目录；
+`update-check.ts`、`release.ts` 进 `common/update-check/`。
 
 放哪个项目都能用的通用工具，一个词就是它的功能，不加后缀。（负责人 2026-12-18 定）
 
