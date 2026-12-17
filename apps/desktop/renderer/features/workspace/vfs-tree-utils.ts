@@ -1,8 +1,8 @@
 /** VFS tree row display helpers (aligned with mobile vfs-row-mapper). */
 import {
-    displayStateLabel,
-    inclusionModeLabel,
-    ruleStateLabel,
+    workplaceDisplayStateLabel,
+    workplaceInclusionModeLabel,
+    workplaceRuleStateLabel,
 } from "@shared/logic/workplace";
 import type { WorkplaceListRowDto } from "@shared/ipc-types";
 
@@ -82,7 +82,7 @@ export function pathDepth(path: string): number {
 
 export function vfsEntryStatusText(row: WorkplaceListRowDto): string {
     if (row.kind === "dir") {
-        return ruleStateLabel(row.ruleState);
+        return workplaceRuleStateLabel(row.ruleState);
     }
-    return `${inclusionModeLabel(row.inclusionMode)} · ${displayStateLabel(row.displayState)}`;
+    return `${workplaceInclusionModeLabel(row.inclusionMode)} · ${workplaceDisplayStateLabel(row.displayState)}`;
 }

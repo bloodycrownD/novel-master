@@ -256,7 +256,6 @@ export const Messages = {
             // 实现侧只读 options?.field（message-rollback.service.ts:158-226），空对象与 undefined 等价，恒传对象免去空判。
             const rollbackOptions = {
                 ...(req.skipVfsReconcile ? { skipVfsReconcile: true as const } : {}),
-                ...(req.revisionHeadBackfill ? { revisionHeadBackfill: true as const } : {}),
             };
             // R20：回滚与批注草稿处理合并成员（mode=锚点角色：rewind 清空该会话草稿、
             // undo-send 从附件恢复），main 侧不再自打 annotateDraftService.clear；

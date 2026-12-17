@@ -1,9 +1,8 @@
 /**
  * Workspace 树 DnD 纯逻辑：自定义 MIME 移动、目标路径解析。
  *
- * 路径算法已归还核心层（vfs-path-interface §5.3/§5.4）：移动目的地 = `ipcVfsPath`
- * join、自/后代检测 = `ipcVfsPath` hasPrefix（见 workspace-batch-dnd）；落点目录
- * 只做「落点是哪一行」的选择，文件行读 DTO 带出的 `parentPath`，不再自己截取。
+ * 移动目的地由主进程批量移动处理器按目标目录与源路径计算；落点目录只做
+ * 「落点是哪一行」的选择，文件行读 DTO 带出的 `parentPath`，不再自己截取。
  */
 import type { WorkplaceListRowDto } from "@shared/ipc-types";
 

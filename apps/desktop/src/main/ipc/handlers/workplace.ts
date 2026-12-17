@@ -1,150 +1,140 @@
 /**
- * Workplace IPC handlers — buildListRows, directory/file rules.
+ * Workplace IPC handlers — buildListRows, entry rules.
+ *
+ * 列表行在应用端组装：文件树服务取根下全部条目元信息，智能排序规则编译后经
+ * `WorkplaceEval.evaluate` 评估一次，`buildListRows` 纯推导平铺行。
  *
  * @module ipc/handlers/workplace
  */
 import type {
     IpcResult,
     WorkplaceBuildListRowsRequest,
-    WorkplaceGetDirRuleRequest,
+    WorkplaceCycleInclusionRequest,
+    WorkplaceCycleInclusionResponse,
+    WorkplaceGetRuleRequest,
+    WorkplaceGetRuleResponse,
     WorkplaceListRowDto,
-    WorkplaceSetDirRuleRequest,
-    WorkplaceSetFileRuleRequest,
+    WorkplaceToggleDirRuleRequest,
+    WorkplaceToggleDirRuleResponse,
+    WorkplaceUpdateRuleRequest,
 } from "../../../../shared/ipc-types.js";
-import { Path } from "@novel-master/core/common";
+import type { VfsEntryRule } from "@novel-master/core/model/vfs";
+import { AppError, Path, Result, WorkplaceEval } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
-import { VfsRoots } from "@novel-master/core/model/vfs";
-import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
-import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
+
+const VfsService = CoreServices.get("vfsService");
+const VfsMetaService = CoreServices.get("vfsMetaService");
+const SmartSortRuleService = CoreServices.get("smartSortRuleService");
+
+/** 经父目录列目录读出条目当前规则（条目不存在返回 VFS_NOT_FOUND）。 */
+async function readEntryRule(path: string): Promise<Result<VfsEntryRule, AppError>> {
+    const parent = Path.dirname(path);
+    if (!parent.ok) {
+        return Result.err(parent.error);
+    }
+    const listed = await VfsService.ls(parent.value);
+    if (!listed.ok) {
+        return Result.err(listed.error);
+    }
+    const entry = listed.value.find((meta) => meta.path === path);
+    return entry != null ? Result.ok(entry.rule) : Result.err(new AppError("VFS_NOT_FOUND", { path }));
+}
 
 export const Workplace = {
-    /**
-   * 规则保存后：evaluate→写 rule_snapshot canon→clear file_cache。
-   * workplace 差集 suggest 已废止。
-   *
-   * 镜像注：mobile 同名入口在 apps/mobile/src/services/workplace-rule-delta-draft.service.ts。
-   * 两端形态不同（本端从会话 workplace 根解析 sessionId，mobile 由调用方传入已解析的
-   * workplace/sessionId），共同语义只有 core 的 refreshRuleSnapshot（RuleSnapshot.refresh 转调）调用，故不收敛。
-   */
-    async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, rootPath: string): Promise<void> {
-        // 反推下沉核心层（VfsRoots.sessionContextOfPath），并保持「精确等于会话
-        // 工作区根」才刷新的口径：会话根之下的元数据文件等非 workplace 根路径不刷新。
-        // R4 定案⑦：刷新进核心后 deps 只收 workplace（sessionKkv 是登记表内部行，
-        // 核心经取值属性取当代实例，端上不再为这一次调用持有连接或实例）。
-        const session = VfsRoots.sessionContextOfPath(rootPath);
-        if (session == null || rootPath !== VfsRoots.sessionWorkplace(session.projectId, session.sessionId)) {
-            return;
-        }
-        await CoreServices.get("workplaceOpsService").refreshRuleSnapshot(session.sessionId, {
-            workplace: rt.workplace,
-            workplaceRootPath: rootPath,
-        });
-    },
-
     async buildListRows(req: WorkplaceBuildListRowsRequest): Promise<IpcResult<WorkplaceListRowDto[]>> {
-        try {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            // DTO 映射层：core 行只带绝对路径，名字 / 父目录 / 相对路径这三个渲染期
-            // 同步消费的字段在这里补齐（显示用，不许当路径用）。
-            const workplace = built.value.workplace;
-            const rows = await workplace.buildListRows(req.rootPath);
-            if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
-            const data: WorkplaceListRowDto[] = rows.value.map((row) => {
-                // 行必在面板根子树内（buildListRows 契约），relativePath / dirname 的
-                // Err 不可达；兜底退文件名 / 全树根，同 displayRelative 的 null 语义。
-                const relative = workplace.relativePath(req.rootPath, row.path);
+        return IpcResults.from(async () => {
+            const tree = await VfsService.tree(req.rootPath);
+            if (!tree.ok) {
+                return Result.err(tree.error);
+            }
+            const rules = await SmartSortRuleService.listRules();
+            if (!rules.ok) {
+                return Result.err(rules.error);
+            }
+            const compiled = WorkplaceEval.compileSmartSortRules(rules.value);
+            if (!compiled.ok) {
+                return Result.err(compiled.error);
+            }
+            const view = WorkplaceEval.evaluate(req.rootPath, tree.value, compiled.value);
+            if (!view.ok) {
+                return Result.err(view.error);
+            }
+            const data: WorkplaceListRowDto[] = WorkplaceEval.buildListRows(view.value).map((row) => {
+                const relative = Path.relative(req.rootPath, row.path);
                 const relativePath = relative.ok ? relative.value : Path.basename(row.path);
                 const parent = Path.dirname(row.path);
                 const parentPath = parent.ok ? parent.value : "/";
-                if (row.kind === "file") return { ...row, name: Path.basename(row.path), parentPath, relativePath };
+                if (row.kind === "file") {
+                    return { ...row, name: Path.basename(row.path), parentPath, relativePath };
+                }
                 return { ...row, parentPath, relativePath };
             });
-            return { ok: true, data };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
+            return Result.ok(data);
+        });
     },
 
-    async setDirRule(req: WorkplaceSetDirRuleRequest): Promise<IpcResult<void>> {
-        try {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            await rt.workplace.setDirRule(req.rootPath, {
-                dirPath: req.dirPath,
-                ruleEnabled: req.ruleEnabled,
-                sortField: req.sortField,
-                sortOrder: req.sortOrder,
-                headCount: req.headCount,
-                tailCount: req.tailCount,
-                fillPolicy: req.fillPolicy,
-            });
-            WorkspaceMutatedForwarder.notify({ changedDirs: [req.dirPath] });
-            await Workplace.refreshRuleSnapshotAfterRuleChange(rt, req.rootPath);
-            return { ok: true, data: undefined };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
-    },
-
-    async setFileRule(req: WorkplaceSetFileRuleRequest): Promise<IpcResult<void>> {
-        try {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            await rt.workplace.setFileRule({
-                path: req.path,
-                inclusionMode: req.inclusionMode,
-            });
+    /** 更新条目规则：整份覆盖条目元信息上的规则。 */
+    async updateRule(req: WorkplaceUpdateRuleRequest): Promise<IpcResult<void>> {
+        return IpcResults.from(async () => {
+            const updated = await VfsMetaService.update(req.path, req.rule);
+            if (!updated.ok) {
+                return Result.err(updated.error);
+            }
             WorkspaceMutatedForwarder.notify({ changedDirs: [req.path] });
-            await Workplace.refreshRuleSnapshotAfterRuleChange(rt, req.rootPath);
-            return { ok: true, data: undefined };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
+            return Result.ok(undefined);
+        });
     },
 
-    async getDirRule(req: WorkplaceGetDirRuleRequest): Promise<IpcResult<WorkplaceSetDirRuleRequest | null>> {
-        try {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const rule = await rt.workplace.getDirRule(req.dirPath);
-            if (!rule.ok) return IpcResults.err(FormatIpcError.format(rule.error));
-            if (rule.value == null) {
-                return { ok: true, data: null };
+    /** 读取条目当前规则（走文件树 ls 元信息）。 */
+    async getRule(req: WorkplaceGetRuleRequest): Promise<IpcResult<WorkplaceGetRuleResponse>> {
+        const rule = await readEntryRule(req.path);
+        return IpcResults.from(rule.map((value) => ({ rule: value })));
+    },
+
+    /** 切换文件纳入方式：读当前规则 → nextInclusionMode → 写回。 */
+    async cycleInclusion(req: WorkplaceCycleInclusionRequest): Promise<IpcResult<WorkplaceCycleInclusionResponse>> {
+        return IpcResults.from(async () => {
+            const current = await readEntryRule(req.path);
+            if (!current.ok) {
+                return Result.err(current.error);
             }
-            const rawFillPolicy = rule.value.fillPolicy;
-            let fillPolicy: WorkplaceSetDirRuleRequest["fillPolicy"];
-            if (rawFillPolicy === "full") {
-                fillPolicy = "hidden";
-            } else if (rawFillPolicy === "hidden" || rawFillPolicy === "filename" || rawFillPolicy === "header") {
-                fillPolicy = rawFillPolicy;
+            if (current.value.kind !== "file") {
+                return Result.err(new AppError("VFS_IS_DIRECTORY", { path: req.path }));
             }
-            return {
-                ok: true,
-                data: {
-                    rootPath: req.rootPath,
-                    dirPath: rule.value.dirPath,
-                    ruleEnabled: rule.value.ruleEnabled,
-                    sortField: rule.value.sortField,
-                    sortOrder: rule.value.sortOrder,
-                    headCount: rule.value.headCount,
-                    tailCount: rule.value.tailCount,
-                    fillPolicy,
-                },
-            };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
+            const nextMode = WorkplaceEval.nextInclusionMode(current.value.inclusionMode);
+            const nextRule: VfsEntryRule = { kind: "file", inclusionMode: nextMode };
+            const updated = await VfsMetaService.update(req.path, nextRule);
+            if (!updated.ok) {
+                return Result.err(updated.error);
+            }
+            WorkspaceMutatedForwarder.notify({ changedDirs: [req.path] });
+            return Result.ok({ inclusionMode: nextMode });
+        });
+    },
+
+    /** 开关目录规则：读当前规则 → 取反 enabled → 写回（根目录规则不可关闭）。 */
+    async toggleDirRule(req: WorkplaceToggleDirRuleRequest): Promise<IpcResult<WorkplaceToggleDirRuleResponse>> {
+        return IpcResults.from(async () => {
+            const current = await readEntryRule(req.path);
+            if (!current.ok) {
+                return Result.err(current.error);
+            }
+            if (current.value.kind !== "directory") {
+                return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: req.path }));
+            }
+            const enabled = !current.value.enabled;
+            if (enabled || req.path !== req.rootPath) {
+                const nextRule: VfsEntryRule = { kind: "directory", enabled, sortField: current.value.sortField, sortOrder: current.value.sortOrder, headCount: current.value.headCount, tailCount: current.value.tailCount, fillPolicy: current.value.fillPolicy };
+                const updated = await VfsMetaService.update(req.path, nextRule);
+                if (!updated.ok) {
+                    return Result.err(updated.error);
+                }
+                WorkspaceMutatedForwarder.notify({ changedDirs: [req.path] });
+                return Result.ok({ enabled });
+            }
+            return Result.err(new AppError("WORKPLACE_ROOT_RULE_LOCKED", { descriptor: { key: "ui.vfs.root_rule_locked" } }));
+        });
     },
 } as const;
-

@@ -1,7 +1,7 @@
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@shared/logic/workplace";
 import { useEffect, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import type { WorkplaceSetDirRuleRequest } from "@shared/ipc-types";
+import type { VfsEntryRule } from "@shared/ipc-types";
 import { Button } from "@/components/ui/Button";
 import { showToast } from "@/components/ui/show-toast";
 import {
@@ -11,9 +11,10 @@ import {
 } from "./workspace-actions";
 import type { WorkspaceContextTarget } from "./workspace-context";
 
-type SortField = NonNullable<WorkplaceSetDirRuleRequest["sortField"]>;
-type SortOrder = NonNullable<WorkplaceSetDirRuleRequest["sortOrder"]>;
-type FillPolicy = NonNullable<WorkplaceSetDirRuleRequest["fillPolicy"]>;
+type DirectoryRule = Extract<VfsEntryRule, { kind: "directory" }>;
+type SortField = DirectoryRule["sortField"];
+type SortOrder = DirectoryRule["sortOrder"];
+type FillPolicy = DirectoryRule["fillPolicy"];
 type UiFillPolicy = Exclude<FillPolicy, "full">;
 
 const SORT_FIELDS: Array<{ value: SortField; label: string }> = [
@@ -89,15 +90,16 @@ export function DirectoryRuleModal({
         setLoading(true);
         void loadDirRuleForm(target)
             .then((form) => {
-                if (cancelled || !form) {
+                if (cancelled || !form || form.rule.kind !== "directory") {
                     return;
                 }
-                setRuleEnabled(rootRuleLocked ? true : (form.ruleEnabled ?? false));
-                setSortField(form.sortField ?? "name");
-                setSortOrder(form.sortOrder ?? "asc");
-                setHeadCount(String(form.headCount ?? 0));
-                setTailCount(String(form.tailCount ?? 1000));
-                setFillPolicy(normalizeFillPolicy(form.fillPolicy));
+                const rule = form.rule;
+                setRuleEnabled(rootRuleLocked ? true : rule.enabled);
+                setSortField(rule.sortField);
+                setSortOrder(rule.sortOrder);
+                setHeadCount(String(rule.headCount));
+                setTailCount(String(rule.tailCount));
+                setFillPolicy(normalizeFillPolicy(rule.fillPolicy));
             })
             .finally(() => {
                 if (!cancelled) {
@@ -119,16 +121,8 @@ export function DirectoryRuleModal({
         }
         setSaving(true);
         try {
-            const result = await saveDirRule({
-                rootPath: target.rootPath,
-                dirPath: logicalPath,
-                ruleEnabled: rootRuleLocked ? true : ruleEnabled,
-                sortField,
-                sortOrder,
-                headCount: clampCount(headCount),
-                tailCount: clampCount(tailCount),
-                fillPolicy,
-            });
+            const rule: DirectoryRule = { kind: "directory", enabled: rootRuleLocked ? true : ruleEnabled, sortField, sortOrder, headCount: clampCount(headCount), tailCount: clampCount(tailCount), fillPolicy };
+            const result = await saveDirRule({ rootPath: target.rootPath, path: logicalPath, rule });
             if (result.ok) {
                 onSaved();
                 onClose();

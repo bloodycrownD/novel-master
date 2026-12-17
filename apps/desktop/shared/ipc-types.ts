@@ -14,6 +14,8 @@ import type { ErrorKey, MessageLike } from "@novel-master/core/common";
 import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 // AgentPromptLayout 直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { AgentPromptLayout };
+import type { VfsEntryRule } from "@novel-master/core/model/vfs";
+export type { VfsEntryRule };
 import type { ChatLinkRoute, ComposerDraftTokenRange, MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/chat";
 // composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
@@ -66,6 +68,7 @@ export const IPC_CHANNELS = {
     VFS_MKDIR: "nm:vfs/mkdir",
     VFS_DELETE: "nm:vfs/delete",
     VFS_RENAME: "nm:vfs/rename",
+    VFS_MOVE_BATCH: "nm:vfs/moveBatch",
     VFS_ZIP_EXPORT: "nm:vfs/zipExport",
     VFS_ZIP_IMPORT: "nm:vfs/zipImport",
     /** 弹框选 zip 读字节（技能导入预检用，预检在 Renderer） */
@@ -100,9 +103,10 @@ export const IPC_CHANNELS = {
     VFS_RESOLVE_CHAT_LINK: "nm:vfs/resolveChatLink",
 
     WORKPLACE_BUILD_LIST_ROWS: "nm:workplace/buildListRows",
-    WORKPLACE_SET_DIR_RULE: "nm:workplace/setDirRule",
-    WORKPLACE_SET_FILE_RULE: "nm:workplace/setFileRule",
-    WORKPLACE_GET_DIR_RULE: "nm:workplace/getDirRule",
+    WORKPLACE_UPDATE_RULE: "nm:workplace/updateRule",
+    WORKPLACE_GET_RULE: "nm:workplace/getRule",
+    WORKPLACE_CYCLE_INCLUSION: "nm:workplace/cycleInclusion",
+    WORKPLACE_TOGGLE_DIR_RULE: "nm:workplace/toggleDirRule",
 
     SESSIONS_PULL_TEMPLATE: "nm:sessions/pullTemplate",
     SESSIONS_PUSH_TEMPLATE: "nm:sessions/pushTemplate",
@@ -772,29 +776,48 @@ export type WorkplaceBuildListRowsRequest = {
     readonly rootPath: string;
 };
 
-export type WorkplaceSetDirRuleRequest = {
-    /** 规则服务绑定的子树根（构造 WorkplaceService 用）。 */
-    readonly rootPath: string;
-    /** 目录规则键 = 目录绝对路径。 */
-    readonly dirPath: string;
-    readonly ruleEnabled?: boolean;
-    readonly sortField?: "name" | "created" | "updated" | "smart";
-    readonly sortOrder?: "asc" | "desc";
-    readonly headCount?: number;
-    readonly tailCount?: number;
-    readonly fillPolicy?: "hidden" | "filename" | "header";
-};
+export type WorkplaceEntryRuleTypes = VfsEntryRule;
 
-export type WorkplaceSetFileRuleRequest = {
+export type WorkplaceUpdateRuleRequest = {
     readonly rootPath: string;
-    /** 文件规则键 = 文件绝对路径。 */
     readonly path: string;
-    readonly inclusionMode: "auto" | "show" | "hide";
+    readonly rule: WorkplaceEntryRuleTypes;
 };
 
-export type WorkplaceGetDirRuleRequest = {
+export type WorkplaceGetRuleRequest = {
+    readonly path: string;
+};
+
+export type WorkplaceGetRuleResponse = {
+    readonly rule: WorkplaceEntryRuleTypes;
+};
+
+export type WorkplaceCycleInclusionRequest = {
     readonly rootPath: string;
-    readonly dirPath: string;
+    readonly path: string;
+};
+
+export type WorkplaceToggleDirRuleRequest = {
+    readonly rootPath: string;
+    readonly path: string;
+};
+
+export type WorkplaceCycleInclusionResponse = {
+    readonly inclusionMode: WorkplaceInclusionMode;
+};
+
+export type WorkplaceToggleDirRuleResponse = {
+    readonly enabled: boolean;
+};
+
+export type VfsMoveBatchRequest = {
+    readonly targetDir: string;
+    readonly sourcePaths: readonly string[];
+};
+
+export type VfsMoveBatchResponse = {
+    readonly moved: number;
+    readonly skipped: number;
 };
 
 export type SessionFsRollbackRequest = {
@@ -805,8 +828,6 @@ export type SessionFsRollbackRequest = {
     readonly mode: "rewind" | "undo-send";
     /** 为 true 时仅截断消息，不恢复工作区文件。 */
     readonly skipVfsReconcile?: boolean;
-    /** 为 true 时 revision 缺失 path 使用 head 回补，其余 path 正常回滚。 */
-    readonly revisionHeadBackfill?: boolean;
 };
 
 /** formatToken：`@路径` token 的展示格式化（composer 输入回显，边界①展示格式化留前端通道）。 */

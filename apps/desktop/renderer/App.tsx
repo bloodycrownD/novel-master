@@ -122,7 +122,7 @@ function DesktopOverlays() {
         useState<WorkspacePromptState | null>(null);
     const [workspaceConfirm, setWorkspaceConfirm] =
         useState<WorkspaceConfirmState | null>(null);
-    const [dirRuleTarget, setDirRuleTarget] =
+    const [dirRuleTarget, updateDirRuleTarget] =
         useState<WorkspaceContextTarget | null>(null);
     const [fileInclusionTarget, setFileInclusionTarget] =
         useState<WorkspaceContextTarget | null>(null);
@@ -218,7 +218,7 @@ function DesktopOverlays() {
                 return;
             }
             if (action === 'rule-config') {
-                setDirRuleTarget(target);
+                updateDirRuleTarget(target);
                 return;
             }
             if (action === 'file-inclusion') {
@@ -582,7 +582,7 @@ function DesktopOverlays() {
             <DirectoryRuleModal
                 open={dirRuleTarget != null}
                 target={dirRuleTarget}
-                onClose={() => setDirRuleTarget(null)}
+                onClose={() => updateDirRuleTarget(null)}
                 onSaved={() => {
                     notifyWorkspaceMutated();
                     showToast(coreT({key: "ui.vfs.rule_saved_done"}));

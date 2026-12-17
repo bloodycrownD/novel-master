@@ -116,7 +116,7 @@ export const Skills = {
         });
     },
 
-    async write(req: SkillsWriteRequest): Promise<IpcResult<{ version: number }>> {
+    async write(req: SkillsWriteRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。

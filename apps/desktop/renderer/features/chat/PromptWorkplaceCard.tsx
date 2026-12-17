@@ -13,7 +13,7 @@
 import { coreT } from "@shared/logic/core-i18n";
 import type { PromptWorkplaceDto } from "@shared/ipc-types";
 
-/** 展示档文案：与 VFS/工作区侧 `displayStateLabel` 同源（全内容/文件头/文件名）。 */
+/** 展示档文案：与 VFS/工作区侧 `workplaceDisplayStateLabel` 同源（全内容/文件头/文件名）。 */
 const DISPLAY_LABEL: Record<
     PromptWorkplaceDto["files"][number]["display"],
     string

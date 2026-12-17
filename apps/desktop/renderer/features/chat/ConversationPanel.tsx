@@ -97,11 +97,6 @@ type ConfirmState =
     | { kind: 'set-floor'; messageId: string }
     | ({ kind: 'rollback'; messageId: string } & RollbackConfirmContext)
     | ({
-            kind: 'rollback-backfill';
-            messageId: string;
-            missingLogicalPaths: readonly string[];
-        } & RollbackConfirmContext)
-    | ({
             kind: 'rollback-degraded';
             messageId: string;
             errorMessage: string;
@@ -110,7 +105,6 @@ type ConfirmState =
 
 type ExecuteRollbackOptions = {
     skipVfsReconcile?: boolean;
-    revisionHeadBackfill?: boolean;
     rollbackMode?: RollbackMode;
     restoreText?: string | null;
     restoreAttachments?: readonly MessageAttachmentDto[] | null;
@@ -707,22 +701,8 @@ export function ConversationPanel({
                 // main 经核心 rollbackWithDraft 按角色清空/恢复批注草稿，反投影补偿仍走 applyUndoAnnotateRestore。
                 mode: rollbackMode === 'undo_send' ? 'undo-send' : 'rewind',
                 ...(options?.skipVfsReconcile ? { skipVfsReconcile: true } : {}),
-                ...(options?.revisionHeadBackfill
-                    ? { revisionHeadBackfill: true }
-                    : {}),
             });
             if (!result.ok) {
-                if (result.error.code === 'SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED') {
-                    setConfirmState({
-                        kind: 'rollback-backfill',
-                        messageId,
-                        missingLogicalPaths: result.error.missingLogicalPaths ?? [],
-                        rollbackMode,
-                        restoreText,
-                        restoreAttachments,
-                    });
-                    return;
-                }
                 if (
                     result.error.code === 'SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED' ||
                     result.error.code === 'SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET'
@@ -839,13 +819,6 @@ export function ConversationPanel({
                 restoreText: state.restoreText,
                 restoreAttachments: state.restoreAttachments,
             });
-        } else if (state.kind === 'rollback-backfill') {
-            await executeRollback(state.messageId, {
-                revisionHeadBackfill: true,
-                rollbackMode: state.rollbackMode,
-                restoreText: state.restoreText,
-                restoreAttachments: state.restoreAttachments,
-            });
         } else if (state.kind === 'rollback-degraded') {
             await executeRollback(state.messageId, {
                 skipVfsReconcile: true,
@@ -889,11 +862,9 @@ export function ConversationPanel({
             return;
         }
         let cancelled = false;
-        let req: { mode: typeof confirmState.rollbackMode; kind: 'degraded' | 'backfill' | 'primary'; missingPaths?: readonly string[] };
+        let req: { mode: typeof confirmState.rollbackMode; kind: 'degraded' | 'primary' };
         if (confirmState.kind === 'rollback-degraded') {
             req = { mode: confirmState.rollbackMode, kind: 'degraded' as const };
-        } else if (confirmState.kind === 'rollback-backfill') {
-            req = { mode: confirmState.rollbackMode, kind: 'backfill' as const, missingPaths: confirmState.missingLogicalPaths };
         } else {
             req = { mode: confirmState.rollbackMode, kind: 'primary' as const };
         }
@@ -926,9 +897,6 @@ export function ConversationPanel({
         case 'rollback-degraded':
             confirmTitle = coreT({key: "ui.chat.workspace_restore_fail_title"});
             break;
-        case 'rollback-backfill':
-            confirmTitle = coreT({key: "ui.chat.snapshot_missing"});
-            break;
         default:
             confirmTitle = coreT({key: "ui.common.confirm_op"});
             break;
@@ -941,9 +909,6 @@ export function ConversationPanel({
             break;
         case 'rollback-degraded':
             confirmLabel = coreT({key: "ui.chat.rollback_degraded_title"});
-            break;
-        case 'rollback-backfill':
-            confirmLabel = coreT({key: "ui.chat.rollback_continue"});
             break;
         default:
             confirmLabel = coreT({key: "ui.common.confirm"});
@@ -1099,7 +1064,6 @@ export function ConversationPanel({
                 confirmLabel={confirmLabel}
                 danger={
                     confirmState?.kind === 'rollback' ||
-                    confirmState?.kind === 'rollback-backfill' ||
                     confirmState?.kind === 'rollback-degraded'
                 }
                 onConfirm={() => void handleConfirm()}

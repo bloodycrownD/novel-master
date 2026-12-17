@@ -96,6 +96,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_MKDIR, Vfs.mkdir);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_DELETE, Vfs.remove);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_RENAME, Vfs.rename);
+        HandlerRegistry.bindReq(IPC_CHANNELS.VFS_MOVE_BATCH, Vfs.moveBatch);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_ZIP_EXPORT, Vfs.exportZip);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_ZIP_IMPORT, Vfs.importZip);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.VFS_ZIP_PICK, Vfs.pickZip);
@@ -139,9 +140,10 @@ export const HandlerRegistry = {
         });
 
         HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_BUILD_LIST_ROWS, Workplace.buildListRows);
-        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_SET_DIR_RULE, Workplace.setDirRule);
-        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_SET_FILE_RULE, Workplace.setFileRule);
-        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_GET_DIR_RULE, Workplace.getDirRule);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_UPDATE_RULE, Workplace.updateRule);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_GET_RULE, Workplace.getRule);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_CYCLE_INCLUSION, Workplace.cycleInclusion);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WORKPLACE_TOGGLE_DIR_RULE, Workplace.toggleDirRule);
 
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_LIST, Messages.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_APPEND, Messages.append);

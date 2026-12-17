@@ -12,6 +12,8 @@ import type {
     VfsBatchIngestFromPathsResult,
     VfsDeleteRequest,
     VfsMkdirRequest,
+    VfsMoveBatchRequest,
+    VfsMoveBatchResponse,
     VfsReadRequest,
     VfsReadResultDto,
     VfsRenameRequest,
@@ -31,6 +33,7 @@ import { AppError, AppErrorOps, Result } from "@novel-master/core/common";
 import { Path, assert } from "@novel-master/core/common";
 import type { BatchApplyReport, BatchIngestRawEntry, BatchIngestWriter } from "@novel-master/core/service/vfs";
 import { VfsRoots } from "@novel-master/core/model/vfs";
+import type { VfsBatchMoveOutcome } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -267,9 +270,12 @@ export const Vfs = {
                 return { ok: true, data: undefined };
             }
 
-            await vfs.write(req.path, req.content);
-            pushWorkspaceMutated([dirnameOf(req.path)]);
-            return { ok: true, data: undefined };
+            const written = await vfs.write(req.path, req.content);
+            if (written.ok) {
+                pushWorkspaceMutated([dirnameOf(req.path)]);
+                return { ok: true, data: undefined };
+            }
+            return IpcResults.err(FormatIpcError.format(written.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -291,9 +297,12 @@ export const Vfs = {
                 return { ok: true, data: undefined };
             }
 
-            await rt.vfs().mkdir(req.path);
-            pushWorkspaceMutated([dirnameOf(req.path)]);
-            return { ok: true, data: undefined };
+            const created = await rt.vfs().mkdir(req.path);
+            if (created.ok) {
+                pushWorkspaceMutated([dirnameOf(req.path)]);
+                return { ok: true, data: undefined };
+            }
+            return IpcResults.err(FormatIpcError.format(created.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -310,15 +319,11 @@ export const Vfs = {
             // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
             const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                // R4 会话通道删除补偿编排单行转调：合成 tool 删除 + 删后补 deleteRules
-                // 一体（与 mobile vfs-entry.deleteEntry 合并单源）；已知失败沿 Result
-                // 返回给渲染层，不再静默吞掉（错误侧 unknown 形态如实透传）。
-                const exec = await rt.userVfsTurn.deleteEntryWithRulesCleanup({ sessionId: session.sessionId, path: req.path, recursive });
+                const exec = await rt.userVfsTurn.delete(session.sessionId, req.path, recursive);
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
             } else {
-                // 规则清理并入删除事务（cleanupRules 语义见 VfsPort.delete），不再
-                // 删除后单独调规则服务。
-                await VfsService.rm(req.path, { recursive });
+                const removed = await VfsService.rm(req.path, { recursive });
+                if (!removed.ok) return IpcResults.err(FormatIpcError.format(removed.error));
             }
 
             pushWorkspaceMutated([dirnameOf(req.path)]);
@@ -334,23 +339,52 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // R4 改名编排一行转调（kind 探测 → 通道分派 → 目录迁移规则，全在核心
-            // WorkplaceRuleOps；统一 tool turn 旗标与会话子树判读也随编排进核心）：
-            // 会话通道经下方适配器（executeSessionOp 包 userVfsTurn.rename + composer
-            // 投影），普通通道核心走 VfsMove.move。workplace 取行实例（不再绑根），
-            // 根路径用六根反推——会话工作区子树路径反推出 sessionWorkplace、与原
-            // 会话分支绑根一致；规则行以绝对路径为键，renameRules 是纯前缀操作，
-            // 根不影响改写范围。迁移失败沿 err 回传（改名本体已成功、不推翻），
-            // 转码给渲染层。
-            const moved = await CoreServices.get("workplaceOpsService").migrateRulesForRename({
-                workplace: rt.workplace,
-                oldPath: req.oldPath,
-                newPath: req.newPath,
-                session: async (p) => toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(p.sessionId, () => rt.userVfsTurn.rename(p.sessionId, p.oldPath, p.newPath))),
-            });
+            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.oldPath) : null;
+            let moved: Result<void, AppError>;
+            if (session != null) {
+                moved = toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.rename(session.sessionId, req.oldPath, req.newPath)));
+            } else {
+                moved = await rt.vfs().mv(req.oldPath, req.newPath);
+            }
             if (!moved.ok) return IpcResults.err(FormatIpcError.format(moved.error));
             pushWorkspaceMutated([dirnameOf(req.oldPath), dirnameOf(req.newPath)]);
             return { ok: true, data: undefined };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    /** 批量移动：会话上下文走会话通道一次调用（这一轮记进会话），否则走文件树批量重载；目标已存在或源不存在算跳过，其余错误整批返回。 */
+    async moveBatch(req: VfsMoveBatchRequest): Promise<IpcResult<VfsMoveBatchResponse>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
+            const rt = built.value;
+
+            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
+            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.targetDir) : null;
+            let moveOutcome: VfsBatchMoveOutcome;
+            if (session != null) {
+                const exec = await rt.userVfsTurn.moveBatch(session.sessionId, req.sourcePaths, req.targetDir);
+                if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
+                moveOutcome = { moved: exec.batchMove?.moved ?? 0, skipped: exec.batchMove?.skipped ?? 0, movedPaths: exec.batchMove?.movedPaths ?? [] };
+            } else {
+                const batch = await rt.vfs().mv(req.sourcePaths, req.targetDir);
+                if (!batch.ok) return IpcResults.err(FormatIpcError.format(batch.error));
+                moveOutcome = batch.value;
+            }
+            if (moveOutcome.moved > 0) {
+                const changedDirs = new Set<string>([req.targetDir]);
+                for (const sourcePath of moveOutcome.movedPaths) {
+                    const sourceParent = Path.dirname(sourcePath);
+                    if (sourceParent.ok) {
+                        changedDirs.add(sourceParent.value);
+                    }
+                }
+                pushWorkspaceMutated([...changedDirs]);
+            }
+            return { ok: true, data: { moved: moveOutcome.moved, skipped: moveOutcome.skipped } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -576,4 +610,3 @@ export const Vfs = {
         }
     },
 } as const;
-

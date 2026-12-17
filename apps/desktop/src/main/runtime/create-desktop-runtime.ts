@@ -98,10 +98,8 @@ export const DesktopRuntimeFactory = {
             createStorage: cloudSyncIo.createStorageWithLocalSecret,
         };
 
-        // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，镜像 mobile
-        // 的单 vfs() 形态）。vfs 是登记函数行，行缓存「造的函数」、每次调用现造（原装配点
-        // 箭头函数每次现造的语义不变），契约函数形态 () => CoreServices.get('vfs') 保持。
-        const sessionVfs = CoreServices.get("vfs");
+        // 文件树服务（登记表常驻行 vfsService）：取件访问器按运行时常态取当代实例。
+        const sessionVfs = CoreServices.get("vfsService");
         // R9 链接路由不再装配期挂载（方案决定②）：探测通道由 ChatLinkRouter 在管理器
         // 内部经取值属性自取 vfs 行；chatParts 是常驻行，行为与原模块级单例一致。
         // R6/R7 prompt 编排与 R15 token 会话读口的模块级单例挂载：promptOrchestration
@@ -129,13 +127,12 @@ export const DesktopRuntimeFactory = {
             prompt: CoreServices.get("promptService"),
             messageTranscriptEffects,
             sessionFs: CoreServices.get("sessionFsService"),
-            messageCheckpoint: CoreServices.get("messageCheckpoint"),
-            vfs: sessionVfs,
+            messageCheckpoint: CoreServices.get("messageCheckpointManager"),
+            vfs: () => sessionVfs,
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，rt.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
             vfsIo: () => CoreServices.get("vfsIoService"),
-            fileHistory: () => CoreServices.get("fileHistory"),
+            fileHistory: () => CoreServices.get("fileHistoryView"),
             workplace: CoreServices.get("workplaceService"),
-            workplaceOps: CoreServices.get("workplaceOpsService"),
             agentTurn: CoreServices.get("agentTurnService"),
             agentRules: CoreServices.get("agentRulesService"),
             agentActivity: CoreServices.get("agentActivityService"),

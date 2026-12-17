@@ -2,7 +2,8 @@ import { DEFAULT_WORKPLACE_DIR_RULE } from "@shared/logic/workplace";
 import { validateVfsEntryName } from "@shared/logic/vfs";
 import type {
     VfsBatchApplyReportDto,
-    WorkplaceSetDirRuleRequest,
+    VfsEntryRule,
+    WorkplaceUpdateRuleRequest,
 } from "@shared/ipc-types";
 import {
     ipcVfsBatchIngestFromPaths,
@@ -14,9 +15,8 @@ import {
     ipcVfsRename,
     ipcVfsWrite,
     ipcVfsZipExport,
-    ipcWorkplaceGetDirRule,
-    ipcWorkplaceSetDirRule,
-    ipcWorkplaceSetFileRule,
+    ipcWorkplaceGetRule,
+    ipcWorkplaceUpdateRule,
 } from "@/ipc/client";
 import { coreT } from "@shared/logic/core-i18n";
 import { entryName } from "./vfs-tree-utils";
@@ -34,11 +34,8 @@ export async function saveFileInclusion( target: WorkspaceContextTarget, inclusi
     if (target.kind !== "row" || target.row.kind !== "file" || target.rootPath == null) {
         return { ok: false, message: coreT({key: "ui.vfs.invalid_action"}) };
     }
-    const result = await ipcWorkplaceSetFileRule({
-        rootPath: target.rootPath,
-        path: target.row.path,
-        inclusionMode,
-    });
+    const rule: VfsEntryRule = { kind: "file", inclusionMode };
+    const result = await ipcWorkplaceUpdateRule({ rootPath: target.rootPath, path: target.row.path, rule });
     return result.ok ? { ok: true } : { ok: false, message: result.error.message };
 }
 
@@ -76,8 +73,7 @@ export async function createWorkspaceEntry(p: CreateWorkspaceEntryParams): Promi
     if (!mkdirResult.ok) {
         return { ok: false, message: mkdirResult.error.message };
     }
-    // 规则写入是 workplace 动作而非 VFS 动作，失败文案保持原文透出
-    const ruleResult = await ipcWorkplaceSetDirRule(defaultDirRuleRequest(path, target));
+    const ruleResult = await ipcWorkplaceUpdateRule(defaultDirRuleRequest(path, target));
     return ruleResult.ok
         ? { ok: true }
         : { ok: false, message: ruleResult.error.message };
@@ -123,60 +119,41 @@ export async function deleteWorkspaceEntry( target: WorkspaceContextTarget ): Pr
         : { ok: false, message: result.error.message };
 }
 
-/** 规则请求的公共字段（rootPath + 目录键 + core 默认规则值）。 */
-function dirRuleBase(dirPath: string, target: WorkspaceContextTarget, ruleEnabled: boolean): WorkplaceSetDirRuleRequest {
+/** 目录规则更新请求的公共字段（rootPath + 目录路径 + core 默认规则值）。 */
+function dirRuleBase(dirPath: string, target: WorkspaceContextTarget, enabled: boolean): WorkplaceUpdateRuleRequest {
     return {
         rootPath: target.rootPath ?? "/",
-        dirPath,
-        sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
-        sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder,
-        headCount: DEFAULT_WORKPLACE_DIR_RULE.headCount,
-        tailCount: DEFAULT_WORKPLACE_DIR_RULE.tailCount,
-        fillPolicy: DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
-        ruleEnabled,
+        path: dirPath,
+        rule: { kind: "directory", enabled, sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField, sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder, headCount: DEFAULT_WORKPLACE_DIR_RULE.headCount, tailCount: DEFAULT_WORKPLACE_DIR_RULE.tailCount, fillPolicy: DEFAULT_WORKPLACE_DIR_RULE.fillPolicy },
     };
 }
 
 /** 新建目录时持久化的默认规则（规则启用）。 */
-// nm-style: keep-public — 规则请求语义族成员（与 emptyDirRuleForm 共享 dirRuleBase，仅 ruleEnabled 位不同）：「新建落盘的规则」与「弹窗初值」是同一契约的两个配置面。
-export function defaultDirRuleRequest( dirPath: string, target: WorkspaceContextTarget ): WorkplaceSetDirRuleRequest {
+// nm-style: keep-public — 规则请求语义族成员（与 emptyDirRuleForm 共享 dirRuleBase，仅 enabled 位不同）：「新建落盘的规则」与「弹窗初值」是同一契约的两个配置面。
+export function defaultDirRuleRequest( dirPath: string, target: WorkspaceContextTarget ): WorkplaceUpdateRuleRequest {
     return dirRuleBase(dirPath, target, true);
 }
 
-/**
- * 无持久化规则记录时弹窗展示的表单初值（规则关闭，其余字段同 Core 默认）。
- */
+/** 无持久化规则记录时弹窗展示的表单初值（规则关闭，其余字段同 Core 默认）。 */
 // nm-style: keep-public — 规则请求语义族成员（与 defaultDirRuleRequest 成对的初值面），测试直引对拍初值契约。
-export function emptyDirRuleForm( dirPath: string, target: WorkspaceContextTarget ): WorkplaceSetDirRuleRequest {
+export function emptyDirRuleForm( dirPath: string, target: WorkspaceContextTarget ): WorkplaceUpdateRuleRequest {
     return dirRuleBase(dirPath, target, false);
 }
 
 // nm-style: keep-public — workspace 面板动作语义族成员（规则表单装载动作）：读规则失败/无记录回落 emptyDirRuleForm 的编排与 UI 分离，单点触点是结构使然。
-export async function loadDirRuleForm( target: WorkspaceContextTarget ): Promise<WorkplaceSetDirRuleRequest | null> {
+export async function loadDirRuleForm( target: WorkspaceContextTarget ): Promise<WorkplaceUpdateRuleRequest | null> {
     if (target.kind !== "row" || target.row.kind !== "dir" || target.rootPath == null) {
         return null;
     }
-    const result = await ipcWorkplaceGetDirRule({
-        rootPath: target.rootPath,
-        dirPath: target.row.path,
-    });
-    if (result.ok && result.data) {
-        return {
-            rootPath: target.rootPath,
-            dirPath: target.row.path,
-            ruleEnabled: result.data.ruleEnabled,
-            sortField: result.data.sortField,
-            sortOrder: result.data.sortOrder,
-            headCount: result.data.headCount,
-            tailCount: result.data.tailCount,
-            fillPolicy: result.data.fillPolicy,
-        };
+    const result = await ipcWorkplaceGetRule({ path: target.row.path });
+    if (result.ok && result.data.rule.kind === "directory") {
+        return { rootPath: target.rootPath, path: target.row.path, rule: result.data.rule };
     }
     return emptyDirRuleForm(target.row.path, target);
 }
 
-export async function saveDirRule( input: WorkplaceSetDirRuleRequest ): Promise<{ ok: true } | { ok: false; message: string }> {
-    const result = await ipcWorkplaceSetDirRule(input);
+export async function saveDirRule( input: WorkplaceUpdateRuleRequest ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const result = await ipcWorkplaceUpdateRule(input);
     return result.ok ? { ok: true } : { ok: false, message: result.error.message };
 }
 
