@@ -125,6 +125,10 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 对象名写全，不缩写。例：`vfs-grep-calculator.ts`（给文件树做内容搜索的计算器）。
 `api/common` 下按功能分了子目录的工具（`tokenizer/`、`serialization/`、`net/`、`log/` 这些）多数也照这条起名，
 因为它们同样是有明确功能的零件。**例外是真 util**：`xml.ts`、`json.ts`、`text.ts`、`path.ts` 这种与业务无关、
+真 util 统一放进 `api/common/util/`（负责人 2026-12-18 定：`common/util` 表示「真工具」，换一个项目也用得上的才进去），
+一个词的文件名，按功能分子目录的工具不进这里。`common` 根下不留散文件：真 util 在 `util/`，属于某个功能的在自己的
+`common/<功能>/` 子目录，服务端口的类型（`XxxService` 接口）放 `api/model` 而不是 `common`，运行时的实现类放 `internal`。
+
 放哪个项目都能用的通用工具，一个词就是它的功能，不加后缀。（负责人 2026-12-18 定）
 
 判断办法：问「换一个项目这个文件还用得上吗」。用得上的是 util，一个词；用不上的说明它属于某个功能，
