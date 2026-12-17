@@ -330,3 +330,17 @@ assistant:
     - 核心管理器层有 `VfsPort`（`internal/domain/manager/vfs/vfs.manager.ts`），手机仓储层又有同名 `VfsPort`（`apps/mobile/src/lib/repository/vfs/port/vfs.port.ts`），且后者成员是 `deleteEntry`、规则操作等非同名能力。
     - 手机服务端口有 `VfsRepositoryService`（`lib/service/vfs/port/vfs-repository.port.ts`），实现叫 `VfsRepositoryApi`（`lib/service/vfs/impl/vfs-repository.service.ts`），容器行名 `vfsApi`；手机仓储实现又叫 `VfsRepository`（`lib/repository/vfs/impl/vfs.repository.ts`），容器行名 `vfsRepository`；“service / repository / api”三个词交叉。
     - `WorkplaceRuleOps` 端口 `WorkplaceRuleOpsSlice` 在手机仓储端口 `vfs.port.ts` 又本地定义了一份（`Pick<DefaultWorkplaceService, 'setDirRule' | 'setFileRule' | 'renameRules'>`），并复制了 `MigrateRulesForRenameParams`、`MoveEntriesBatchParams`、`MoveEntriesBatchReport`、`BatchMoveFailure` 等形状；与核心端口同名类型是两份声明。
+
+---
+
+user:
+核心包、手机端、桌面端三步都做完后，负责人逐条点评：手机端文件树服务上为什么有 buildListRows / listDir / refreshRuleSnapshot / nextInclusionMode / 两个标签 / 两个排序；批量移动为什么不走会话通道；ls 返回的内容有元信息，应用端不能自己算吗；并要求以后并发开发按 nm-parallel-dev 来，可以适当分批提交。
+
+assistant:
+负责人说得对，我逐条认了并改成下面这样：
+- 无状态的纯计算属于 `api/common`，应用端直接从核心包公共入口导入，不经过任何服务，也不破坏「界面不直接取核心包服务」的规矩。工作区评估本身就是纯计算：输入是 `tree` 拿到的根下全部条目元信息（带规则）加编译好的智能排序规则，输出是每个条目的显示状态、规则状态和排好的顺序；取某目录直接子项、平铺列表行是对结果的纯推导。落地为 `WorkplaceEval`（evaluate / compileSmartSortRules / listDir / buildListRows / nextInclusionMode / sortDirPaths / sortFilesForDir）与 `WorkplaceLabels`。页面显示由应用端自己算，只有组装提示词由核心包服务读库后调同一个纯函数。
+- 工作区服务端口收成四个读库查询（evaluateRuleView / materializeLiveView / materializePersistBlock / renderFileTree）。
+- 会话级规则快照（`rule_snapshot` 域、`RuleSnapshotCodec`、`refreshRuleSnapshot`）整个删除：规则只在条目上，组装提示词每轮直接评估，和首次加载同一条路；应用改完规则不再需要刷新缓存。
+- 批量移动接进文件工具（`{action:"mv", paths, to}`）和会话通道（`moveBatch(sessionId, paths, targetDir)`），一轮操作、一个工具调用、一个事务；会话通道里「删完补规则清理」的残留一并删除。
+- 手机端临时的 `api/workplace/workplace.service.ts` 删除。
+我派任务时犯的错：一个子代理攥四件事、直接在主工作区派、没有巡检，跑了一个多小时被负责人指出。之后两端按 nm-parallel-dev 走工作流：四条线（手机端文件列表页、手机端条目操作与批量移动、桌面端工作区处理器、桌面端文件树处理器）文件互不重叠同时开，交卷后统一跑三端类型检查和两个门禁，没过的按端各派修复者。
