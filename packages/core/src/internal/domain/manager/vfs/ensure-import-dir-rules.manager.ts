@@ -53,8 +53,17 @@ export class ImportDirRuleEnsurer extends BaseManager {
             }
             const prefix = normalizedPrefix.value;
             const directories = await vfsRepo.listDirectoryPathsUnderPrefix(prefix);
+            if (!directories.ok) {
+                log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: directories.error });
+                return;
+            }
+            const existingRules = await workplaceRepo.listDirRulesUnderPrefix(prefix);
+            if (!existingRules.ok) {
+                log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: existingRules.error });
+                return;
+            }
             const existing = new Set<string>();
-            for (const rule of await workplaceRepo.listDirRulesUnderPrefix(prefix)) {
+            for (const rule of existingRules.value) {
                 const normalized = Path.normalize(rule.dirPath);
                 if (!normalized.ok) {
                     log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: normalized.error });
@@ -62,7 +71,7 @@ export class ImportDirRuleEnsurer extends BaseManager {
                 }
                 existing.add(normalized.value);
             }
-            const missing = ImportDirRulesCalculator.missingDirs(directories, existing);
+            const missing = ImportDirRulesCalculator.missingDirs(directories.value, existing);
             if (!missing.ok) {
                 log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: missing.error });
                 return;
@@ -75,10 +84,9 @@ export class ImportDirRuleEnsurer extends BaseManager {
                     log.warn(`补目录规则行失败（directory=${dirPath}）`, { error: rule.error });
                     continue;
                 }
-                try {
-                    await workplaceRepo.upsertDirRule(rule.value);
-                } catch (error) {
-                    log.warn(`补目录规则行失败（directory=${dirPath}）`, { error });
+                const upserted = await workplaceRepo.upsertDirRule(rule.value);
+                if (!upserted.ok) {
+                    log.warn(`补目录规则行失败（directory=${dirPath}）`, { error: upserted.error });
                 }
             }
         } catch (error) {

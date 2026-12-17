@@ -25,11 +25,11 @@ import {Result} from "./errors/either.js";
  * `Result.err` with `KKV_NOT_FOUND`（已知失败走返回值，未知异常仍走 throw）。
  */
 export interface KkvService {
-    listKeys(module: string): Promise<string[]>;
+    listKeys(module: string): Promise<Result<string[], AppError>>;
 
     get(module: string, key: string): Promise<Result<string, AppError>>;
 
-    set(module: string, key: string, value: string): Promise<void>;
+    set(module: string, key: string, value: string): Promise<Result<void, AppError>>;
 
     delete(module: string, key: string): Promise<Result<void, AppError>>;
 }
@@ -49,7 +49,7 @@ export const Kkv = {
     },
 
     /** 写值：值 JSON 序列化（domain 侧「KKV + JSON 写」把手的通用内核，读侧配 getOptional 后自行 parse）。 */
-    setJson: (kkv: KkvService, module: string, key: string, value: object): Promise<void> => kkv.set(module, key, JSON.stringify(value)),
+    setJson: (kkv: KkvService, module: string, key: string, value: object): Promise<Result<void, AppError>> => kkv.set(module, key, JSON.stringify(value)),
 
     /** 解析 KKV 布尔线格式 `"true"` / `"false"`；其余 → `null`（调用方自带错误码与文案）。 */
     parseBoolean: (value: string): boolean | null => {

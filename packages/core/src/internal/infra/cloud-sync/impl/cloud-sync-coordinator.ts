@@ -57,7 +57,7 @@ export type CloudSyncCoordinatorDeps = {
      * 缺省回落 flow 构造期绑定的 config manager（不传 = 旧行为，装配期实例
      * 在换代后会拿旧连接记账，两端装配应传本通道）。
      */
-    patchLocalStatus?: (patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }) => Promise<void>;
+    patchLocalStatus?: (patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }) => Promise<Result<void, AppError>>;
 };
 
 /**

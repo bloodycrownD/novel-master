@@ -49,24 +49,24 @@ export class PersistentPreferencesManager {
         return this.getBooleanPref("llmStream");
     }
 
-    async setLlmStreamEnabled(enabled: boolean): Promise<void> {
-        await this.setBooleanPref("llmStream", enabled);
+    setLlmStreamEnabled(enabled: boolean): Promise<Result<void, AppError>> {
+        return this.setBooleanPref("llmStream", enabled);
     }
 
     async getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.getBooleanPref("subagentStream");
     }
 
-    async setSubagentStreamEnabled(enabled: boolean): Promise<void> {
-        await this.setBooleanPref("subagentStream", enabled);
+    setSubagentStreamEnabled(enabled: boolean): Promise<Result<void, AppError>> {
+        return this.setBooleanPref("subagentStream", enabled);
     }
 
     async getThinkingContextEnabled(): Promise<Result<boolean, AppError>> {
         return this.getBooleanPref("thinkingContext");
     }
 
-    async setThinkingContextEnabled(enabled: boolean): Promise<void> {
-        await this.setBooleanPref("thinkingContext", enabled);
+    setThinkingContextEnabled(enabled: boolean): Promise<Result<void, AppError>> {
+        return this.setBooleanPref("thinkingContext", enabled);
     }
 
     async getUserVfsUnifiedToolTurn(): Promise<Result<boolean, AppError>> {
@@ -74,8 +74,8 @@ export class PersistentPreferencesManager {
     }
 
     /** nm-style: keep-public — PersistentPreferences 端口方法；CLI preferences-cmd 与桌面 IPC preferences 表两处写入消费。 */
-    async setUserVfsUnifiedToolTurn(enabled: boolean): Promise<void> {
-        await this.setBooleanPref("userVfsUnifiedToolTurn", enabled);
+    setUserVfsUnifiedToolTurn(enabled: boolean): Promise<Result<void, AppError>> {
+        return this.setBooleanPref("userVfsUnifiedToolTurn", enabled);
     }
 
     /**
@@ -96,8 +96,8 @@ export class PersistentPreferencesManager {
    *
    * nm-style: keep-public — PersistentPreferences 端口 raw 写口（public barrel 导出类型）；实现类必须提供，生产暂无调用，撤口需同步端口/barrel（跨分片）。
    */
-    async setPreference(key: string, value: string): Promise<void> {
-        await this.kkv.set(PREFERENCES_MODULE, key, value);
+    setPreference(key: string, value: string): Promise<Result<void, AppError>> {
+        return this.kkv.set(PREFERENCES_MODULE, key, value);
     }
 
     /**
@@ -119,8 +119,8 @@ export class PersistentPreferencesManager {
 
     /** Desktop UI 偏好写口（KKV module `nm-desktop-ui`）。 */
     // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
-    async setDesktopUiPreference(key: string, value: string): Promise<void> {
-        await this.kkv.set(DESKTOP_UI_KKV_MODULE, key, value);
+    setDesktopUiPreference(key: string, value: string): Promise<Result<void, AppError>> {
+        return this.kkv.set(DESKTOP_UI_KKV_MODULE, key, value);
     }
 
     private async getBooleanPref(name: BooleanPrefName): Promise<Result<boolean, AppError>> {
@@ -139,7 +139,7 @@ export class PersistentPreferencesManager {
         return Result.ok(parsed);
     }
 
-    private async setBooleanPref(name: BooleanPrefName, enabled: boolean): Promise<void> {
-        await this.setPreference(BOOLEAN_PREFS[name].key, Kkv.formatBoolean(enabled));
+    private setBooleanPref(name: BooleanPrefName, enabled: boolean): Promise<Result<void, AppError>> {
+        return this.setPreference(BOOLEAN_PREFS[name].key, Kkv.formatBoolean(enabled));
     }
 }

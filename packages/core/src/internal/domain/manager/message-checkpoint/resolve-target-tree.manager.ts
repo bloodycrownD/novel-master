@@ -10,6 +10,8 @@
 
 import { SessionFiles } from "./list-session-files.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqliteMessageCheckpointRepository } from "../../repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointPort } from "../../repository/message-checkpoint/port/message-checkpoint.port.js";
 
@@ -30,21 +32,30 @@ export class RollbackTargetTree {
    * @remarks When the anchor has no checkpoint, uses the nearest prior checkpoint;
    *          when none exist, returns an empty tree (session baseline).
    */
-    async resolve(projectId: string, sessionId: string, anchorMessageId: string, anchorSeq: number): Promise<RollbackTargetTreeResolution> {
+    async resolve(projectId: string, sessionId: string, anchorMessageId: string, anchorSeq: number): Promise<Result<RollbackTargetTreeResolution, AppError>> {
         // plan 段只读读口：checkpoint 仓储经 repos 行按类取（事务入口迁移定稿写法）。
         const checkpoints: MessageCheckpointPort = this.repos.get(SqliteMessageCheckpointRepository);
         const direct = await checkpoints.loadRecordTree(sessionId, anchorMessageId);
-        if (direct != null) {
-            return { tree: this.absoluteTree(projectId, sessionId, direct) };
+        if (!direct.ok) {
+            return Result.err(direct.error);
+        }
+        if (direct.value != null) {
+            return Result.ok({ tree: this.absoluteTree(projectId, sessionId, direct.value) });
         }
 
         const priorMessageId = await checkpoints.findCheckpointMessageIdAtOrBefore(sessionId, anchorSeq);
-        if (priorMessageId == null) {
-            return { tree: new Map() };
+        if (!priorMessageId.ok) {
+            return Result.err(priorMessageId.error);
+        }
+        if (priorMessageId.value == null) {
+            return Result.ok({ tree: new Map() });
         }
 
-        const prior = await checkpoints.loadRecordTree(sessionId, priorMessageId);
-        return { tree: prior == null ? new Map() : this.absoluteTree(projectId, sessionId, prior) };
+        const prior = await checkpoints.loadRecordTree(sessionId, priorMessageId.value);
+        if (!prior.ok) {
+            return Result.err(prior.error);
+        }
+        return Result.ok({ tree: prior.value == null ? new Map() : this.absoluteTree(projectId, sessionId, prior.value) });
     }
 
     /** 记录树（相对路径）→ 目标树（锚点会话 workplace 内绝对路径）。 */

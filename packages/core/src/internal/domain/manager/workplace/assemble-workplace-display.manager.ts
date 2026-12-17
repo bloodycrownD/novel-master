@@ -133,7 +133,11 @@ export const WorkplaceDisplayAssembler = {
     // 取值属性取当代实例；workplace / vfs 是调用方按根/按轮现造的实例，仍是数据参数。
     const sessionKkv = CoreContainer.get("sessionKkv");
     // 快照读 rule_snapshot/canon；空或损坏 → 规则引擎重算并写回。
-    const rawSnapshot = await sessionKkv.get(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
+    const rawSnapshotResult = await sessionKkv.get(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
+    if (!rawSnapshotResult.ok) {
+        return new Failed(rawSnapshotResult.error);
+    }
+    const rawSnapshot = rawSnapshotResult.value;
     const parsedSnapshot = rawSnapshot != null && rawSnapshot !== "" ? RuleSnapshotCodec.parseJson(rawSnapshot) : null;
     let entries: RuleSnapshotEntry[];
     // 空数组视为未就绪：避免首次空快照粘住后工作区永久消失
@@ -145,7 +149,10 @@ export const WorkplaceDisplayAssembler = {
             return new Failed(evaluated.error);
         }
         entries = RuleSnapshotCodec.ruleViewToEntries(evaluated.value);
-        await sessionKkv.set(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
+        const saved = await sessionKkv.set(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
+        if (!saved.ok) {
+            return new Failed(saved.error);
+        }
     }
     if (entries.length === 0) {
         return new Completed({
@@ -167,7 +174,11 @@ export const WorkplaceDisplayAssembler = {
     // 串行 SQL——大会话几十个规则文件的读链曾是 workplace 组装的主要成本
     // （单连接串行执行下，并发救不了，只能减查询数）。
     const cacheKeys = entries.map((entry) => RuleSnapshotCodec.fileCacheKey(entry.status, entry.path));
-    const prefetched = await sessionKkv.getMany(kkvSessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKeys);
+    const prefetchedResult = await sessionKkv.getMany(kkvSessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKeys);
+    if (!prefetchedResult.ok) {
+        return new Failed(prefetchedResult.error);
+    }
+    const prefetched = prefetchedResult.value;
 
     const prefixPaths: string[] = [];
     const visiblePaths: string[] = [];

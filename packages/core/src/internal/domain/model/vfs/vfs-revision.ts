@@ -19,14 +19,12 @@ export type VfsRevisionStatus = "active" | "deleted";
 export type VfsRevisionSource = "user" | "agent";
 
 /**
- * Immutable content revision for a file path（解出正文后的完整行）。
+ * Immutable content revision for a file path（版本行上的事实，不解正文）。
  */
 export interface VfsRevision {
     /** 全局递增版本号（全库唯一主键）。 */
     readonly version: number;
     readonly path: string;
-    /** active 行的明文正文（经 ContentStore 解出）；deleted 墓碑为 null。 */
-    readonly content: string | null;
     readonly status: VfsRevisionStatus;
     readonly mtimeMs: number;
     readonly source: VfsRevisionSource;

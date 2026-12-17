@@ -64,7 +64,7 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
     }
 
     /** 压缩执行读全会话消息头。 */
-    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]> {
+    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>> {
         return this.manager.listMessageHeadersBySession(sessionId);
     }
 

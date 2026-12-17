@@ -12,6 +12,7 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
+import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
 import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
@@ -25,7 +26,7 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
     /** 智能排序规则管理器（内部行 smartSortRuleManager）：conn / 内置种子 / 按连接造仓储已在管理器类内取值属性自取；行缓存保证 service 生命周期内同一管理器（rootRules 记忆化依赖），与原行体的每代装配一致。 */
     private get manager() { return CoreContainer.get("smartSortRuleManager"); }
 
-    async listRules() {
+    async listRules(): Promise<Result<SmartSortRule[], AppError>> {
         return this.manager.listRules();
     }
 
@@ -49,7 +50,7 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
         return this.manager.setEnabled(ruleId, enabled);
     }
 
-    async setEnabledBatch(ruleIds: readonly string[], enabled: boolean) {
+    async setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<Result<void, AppError>> {
         return this.manager.setEnabledBatch(ruleIds, enabled);
     }
 
@@ -61,7 +62,7 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
         return this.manager.reorderRules(orderedIds);
     }
 
-    async exportRules(): Promise<SmartSortRuleBundleDocument> {
+    async exportRules(): Promise<Result<SmartSortRuleBundleDocument, AppError>> {
         return this.manager.exportRules();
     }
 
@@ -69,7 +70,7 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
         return this.manager.importRules(raw);
     }
 
-    async resetDefaults(): Promise<void> {
+    async resetDefaults(): Promise<Result<void, AppError>> {
         return this.manager.resetDefaults();
     }
 

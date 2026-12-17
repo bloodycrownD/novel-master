@@ -8,6 +8,8 @@
  */
 
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { LongTaskRunParams } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
@@ -28,8 +30,8 @@ export interface MaintenanceService {
      * 调用方持有的 runtime/conn 已作废，必须先重建再用。
      */
     importBackupToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation } & LongTaskRunParams): Promise<Outcome<DbImportOutcome>>;
-    /** 采样当前存储统计（`DbMaintenance.create(conn).getStorageStats()` 转调，conn 经登记表 conn 条目取；三条 PRAGMA 无参数直读口径不变）。 */
-    storageStats(): Promise<StorageStats>;
+    /** 采样当前存储统计（`DbMaintenance.getStorageStats()` 转调，conn 经登记表 conn 条目取；三条 PRAGMA 无参数直读口径不变）。 */
+    storageStats(): Promise<Result<StorageStats, AppError>>;
     /** 执行数据清理链（GC → checkpoint → VACUUM；VACUUM 事务外直调约束不动；Agent 运行中沿 failed 返回 `AGENT_BUSY`，取消只落在入口检查点）。 */
     runMaintenance(opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>>;
     /** 取消在途的备份导出 / 导入（kind `backup`；对未登记 runId 静默 no-op）。 */

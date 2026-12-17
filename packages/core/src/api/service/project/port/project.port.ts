@@ -17,7 +17,7 @@ import type { Project } from "@/api/model/project/project.js";
 
 /** Project CRUD and copy operations. */
 export interface ProjectService {
-    list(): Promise<Project[]>;
+    list(): Promise<Result<Project[], AppError>>;
 
     getById(id: string): Promise<Result<Project, AppError>>;
 

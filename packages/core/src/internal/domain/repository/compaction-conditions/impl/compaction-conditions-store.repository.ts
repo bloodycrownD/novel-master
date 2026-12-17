@@ -59,7 +59,8 @@ export class DefaultCompactionConditionsStore implements CompactionConditionsSto
                 };
                 const validated = SerializationDecode.decode(migrated, compactionConditionsSchema);
                 if (!validated.ok) return Result.err(invalidSchemaError(validated.error));
-                await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
+                const saved = await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
+                if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(validated.value);
             }
             if (doc.schemaVersion === 3) {
@@ -76,7 +77,8 @@ export class DefaultCompactionConditionsStore implements CompactionConditionsSto
                 };
                 const validated = SerializationDecode.decode(migrated, compactionConditionsSchema);
                 if (!validated.ok) return Result.err(invalidSchemaError(validated.error));
-                await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
+                const saved = await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
+                if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(validated.value);
             }
         }
@@ -85,11 +87,11 @@ export class DefaultCompactionConditionsStore implements CompactionConditionsSto
         return Result.ok(direct.value);
     }
 
-    async setConditions(conditions: CompactionConditions): Promise<void> {
+    async setConditions(conditions: CompactionConditions): Promise<Result<void, AppError>> {
         const validated = SerializationDecode.decode(conditions, compactionConditionsSchema);
-        // 端口无失败位、apps set 路径按异常收口：schema 违约在写入口仍走 throw（边界决定，见 port 注）。
-        // nm-throw: keep — 端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改
-        if (!validated.ok) throw invalidSchemaError(validated.error);
-        await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
+        if (!validated.ok) {
+            return Result.err(invalidSchemaError(validated.error));
+        }
+        return this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
     }
 }

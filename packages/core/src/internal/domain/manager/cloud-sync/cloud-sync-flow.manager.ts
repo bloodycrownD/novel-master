@@ -67,7 +67,7 @@ export class CloudSyncFlowManager {
      * config manager；缺省回落本类现造的 config manager（无状态、依赖行间取，
      * 取到的即当代连接——头注释「每次现取」契约的落地通道，两端装配应传活引用）。
      */
-    private recordPatch(deps: CloudSyncCoordinatorDeps, patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
+    private recordPatch(deps: CloudSyncCoordinatorDeps, patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<Result<void, AppError>> {
         return deps.patchLocalStatus != null ? deps.patchLocalStatus(patch) : this.config.patchLocalStatus(patch);
     }
 
@@ -123,10 +123,16 @@ export class CloudSyncFlowManager {
                 if (deps.onDatabaseReplaced != null) {
                     await deps.onDatabaseReplaced();
                 }
-                await this.recordPatch(deps, { lastSyncedRev: result.rev, lastPullAt: now, lastPullResult: "success" });
+                const recorded = await this.recordPatch(deps, { lastSyncedRev: result.rev, lastPullAt: now, lastPullResult: "success" });
+                if (!recorded.ok) {
+                    return Result.err(recorded.error);
+                }
             } else {
                 // 这条分支不换代（库没换、连接没关），记账直接走当前代。
-                await this.recordPatch(deps, { lastPullAt: now, lastPullResult: "already_up_to_date" });
+                const recorded = await this.recordPatch(deps, { lastPullAt: now, lastPullResult: "already_up_to_date" });
+                if (!recorded.ok) {
+                    return Result.err(recorded.error);
+                }
             }
             return Result.ok({ rev: result.rev, databaseReplaced: result.databaseReplaced, alreadyUpToDate: false });
         } catch (error) {
@@ -182,7 +188,10 @@ export class CloudSyncFlowManager {
                 await this.recordPatch(deps, { lastPushAt: now, lastPushResult: CloudSyncRecordedResult.encode("error", pushed.error.message) }).catch(() => undefined);
                 return Result.err(pushed.error);
             }
-            await this.recordPatch(deps, { lastSyncedRev: pushed.value.rev, lastPushAt: now, lastPushResult: "success" });
+            const recorded = await this.recordPatch(deps, { lastSyncedRev: pushed.value.rev, lastPushAt: now, lastPushResult: "success" });
+            if (!recorded.ok) {
+                return Result.err(recorded.error);
+            }
             return Result.ok({ rev: pushed.value.rev });
         } catch (error) {
             if (RequestAbort.isAbortLikeError(error)) {

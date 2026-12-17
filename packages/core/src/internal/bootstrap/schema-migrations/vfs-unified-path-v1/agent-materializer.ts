@@ -13,6 +13,8 @@
  */
 
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
@@ -32,10 +34,9 @@ import type { MigrationStats } from "./migration-stats.js";
 export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
     // nm-style: keep-public — spec §6.1 步骤 8 的独立 IO 管线阶段（读表清洗 → YAML → 统一写入口落盘 → 表退役），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async materialize(tx: TdbcConnection, stats: MigrationStats): Promise<void> {
+    async materialize(tx: TdbcConnection, stats: MigrationStats): Promise<Result<void, AppError>> {
         // 统一写入口（vfs 行）只认取件口；迁移体握的是迁移事务的裸连接，
-        // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造，contentStore
-        // 走 SqliteVfsEntryRepository 的同连接缺省，与原显式传参同一取法）。
+        // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造）。
         const tdbcTemplate = new TdbcTemplate(tx);
         const txRepos: TxRepositories = {
             get: (ctor, ...rest) => {
@@ -54,14 +55,11 @@ export const AgentMaterializer = {
             }) as Pickup["get"],
         };
         const vfs = CoreContainer.openScoped("vfsManager", txContainer, tx)!;
-        const versionBefore = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
-        const write = async (path: string, content: string): Promise<void> => {
-            const written = await vfs.write(path, content);
-            // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；解包成 throw 是回滚契约，返 Result 只是把解包挪到事务回调顶层。
-            if (!written.ok) {
-                throw written.error;
-            }
-        };
+        const versionBeforeResult = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
+        if (!versionBeforeResult.ok) {
+            return Result.err(versionBeforeResult.error);
+        }
+        const versionBefore = versionBeforeResult.value;
         const rows = await tdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
             const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);
@@ -96,23 +94,32 @@ export const AgentMaterializer = {
                 stats.agentToolPolicyCleaned += 1;
             }
             const yaml = AgentYamlCodec.encode(cleaned);
-            // nm-throw: keep — 同 write：迁移体异常即事务回滚信号（spec §6.1），编码失败不可解释。
             if (!yaml.ok) {
-                throw yaml.error;
+                return Result.err(yaml.error);
             }
-            await write(`/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
+            const written = await vfs.write(`/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
+            if (!written.ok) {
+                return Result.err(written.error);
+            }
             stats.agentFilesWritten += 1;
         }
         // general 落文件（§3.4）：内容 = 出厂定义；agent_id='general' 的表行先写过时由
         // 本次覆盖为出厂内容（真机库无该 id 行，防御口径）。
         const generalYaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
-        // nm-throw: keep — 同 write：迁移体异常即事务回滚信号（spec §6.1），出厂定义编码失败不可解释。
         if (!generalYaml.ok) {
-            throw generalYaml.error;
+            return Result.err(generalYaml.error);
         }
-        await write("/meta/agents/general.yaml", generalYaml.value);
+        const generalWritten = await vfs.write("/meta/agents/general.yaml", generalYaml.value);
+        if (!generalWritten.ok) {
+            return Result.err(generalWritten.error);
+        }
         stats.agentFilesWritten += 1;
-        stats.agentVersionsAdded = (await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion()) - versionBefore;
+        const versionAfterResult = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
+        if (!versionAfterResult.ok) {
+            return Result.err(versionAfterResult.error);
+        }
+        stats.agentVersionsAdded = versionAfterResult.value - versionBefore;
         await tdbcTemplate.execute(DROP_AGENT_DEFINITION_TABLE_SQL, {});
+        return Result.ok(undefined);
     },
 } as const;

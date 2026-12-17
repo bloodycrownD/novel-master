@@ -110,7 +110,10 @@ export class MaintenanceLongTasks {
         if (busy != null) {
             return new Failed(busy);
         }
-        return this.inTaskScope("dbmaint", opts, async () => (new Completed(await CoreContainer.get("dbMaintenance").runDatabaseMaintenance())));
+        return this.inTaskScope("dbmaint", opts, async () => {
+            const maintained = await CoreContainer.get("dbMaintenance").runDatabaseMaintenance();
+            return maintained.ok ? new Completed(maintained.value) : new Failed(maintained.error);
+        });
     }
 
     /** Agent 运行守卫：isActive 即 AGENT_BUSY（键与触发条件不变，红线 R4；文案经核心 i18n descriptor）。 */

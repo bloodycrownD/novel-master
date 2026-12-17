@@ -153,6 +153,15 @@
     UPDATE vfs_entry SET rule_json = #{ruleJson} WHERE path = #{path}
   </update>
 
+  <!-- 元信息的选择性更新：一条语句只改一列，调用方没给的字段不发语句 -->
+  <update id="updateHeadVersion">
+    UPDATE vfs_entry SET head_version = #{headVersion} WHERE path = #{path}
+  </update>
+
+  <update id="updateMtimeMs">
+    UPDATE vfs_entry SET mtime_ms = #{mtimeMs} WHERE path = #{path}
+  </update>
+
   <!-- 写推进：只推文件行（目录行无版本）。 -->
   <update id="updateHead">
     UPDATE vfs_entry

@@ -36,7 +36,7 @@ export type SessionRuntimeService = SessionService & {
  */
 export type MessageRuntimeService = MessageService & {
     /** 压缩执行读全会话消息头。 */
-    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]>;
+    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>>;
     /** 压缩执行按序读消息（片间让步经 hooks 透传）。 */
     listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     /** run 时段 task 工具读子会话末条指定角色消息（收尾摘要取 assistant）。 */

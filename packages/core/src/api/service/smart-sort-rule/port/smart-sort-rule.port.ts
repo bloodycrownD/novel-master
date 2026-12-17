@@ -27,7 +27,7 @@ export type { SmartSortImportOutcome } from "@/internal/domain/manager/smart-sor
  * `Result.err(AppError)`；未知异常（含事务回滚）仍走 throw。
  */
 export interface SmartSortRuleService {
-    listRules(): Promise<SmartSortRule[]>;
+    listRules(): Promise<Result<SmartSortRule[], AppError>>;
 
     createRule(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>>;
 
@@ -41,7 +41,7 @@ export interface SmartSortRuleService {
 
     setEnabled(ruleId: string, enabled: boolean): Promise<Result<SmartSortRule, AppError>>;
 
-    setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<void>;
+    setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<Result<void, AppError>>;
 
     /** 调序（整表重编号，D2）；返回重排后的全量列表。 */
     moveRule(ruleId: string, to: SmartSortRuleMoveTarget): Promise<Result<SmartSortRule[], AppError>>;
@@ -50,13 +50,13 @@ export interface SmartSortRuleService {
     reorderRules(orderedIds: readonly string[]): Promise<Result<SmartSortRule[], AppError>>;
 
     /** 全量导出（按 sortOrder）为 bundle 文档。 */
-    exportRules(): Promise<SmartSortRuleBundleDocument>;
+    exportRules(): Promise<Result<SmartSortRuleBundleDocument, AppError>>;
 
     /** 替换式导入（清空全部含内置 → 按文件顺序插入，D10）。 */
     importRules(raw: unknown): Promise<Result<SmartSortRule[], AppError>>;
 
     /** 删除 `builtin-%` 后重灌内置规则，用户规则不动。 */
-    resetDefaults(): Promise<void>;
+    resetDefaults(): Promise<Result<void, AppError>>;
 
     /** 启用规则按 sortOrder 预编译（workplace 排序输入）；编译失败走 `Result.err`。 */
     listCompiledRules(): Promise<Result<CompiledSmartSortRule[], AppError>>;

@@ -4,6 +4,8 @@
  * @module domain/repo/usage/sqlite-usage-record.repository
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { UsageRecordPort } from "../port/usage-record.port.js";
@@ -17,7 +19,8 @@ import { UsageRecordSql } from "@/internal/generated/sql/usage/usage_record.mapp
  * 仓储管理器按事务连接现造实例。
  */
 export class SqliteUsageRecordRepository extends BaseRepository implements UsageRecordPort {
-    async insert(record: UsageRecordInsert): Promise<void> {
+    async insert(record: UsageRecordInsert): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(UsageRecordSql.insert, { ...record });
+        return Result.ok(undefined);
     }
 }

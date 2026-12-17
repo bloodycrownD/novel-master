@@ -14,7 +14,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { VfsEntry } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
-import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
+import type { VfsEntryMeta, VfsEntryMetaChanges } from "@/api/model/vfs/vfs-entry-meta.js";
 
 /**
  * Persistence contract for vfs_entry rows. Implemented by SQLite adapter only.
@@ -23,16 +23,17 @@ import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
  * 调用方逐层接力（`if (!r.ok) return r`）；事务回调内需回滚时由调用方 throw。
  */
 export interface VfsEntryPort {
+    /** 按路径读条目行事实（不解正文）；正文由调用方按 contentHash 取。 */
     findByPath(path: string): Promise<Result<VfsEntry | null, AppError>>;
 
     /** 按路径取条目头信息（不解正文）；不存在返回 null。 */
     findEntryHeader(path: string): Promise<Result<(VfsEntryMeta & { readonly contentHash: string | null }) | null, AppError>>;
 
     /** 某前缀下（含前缀自身那一行）全部条目的元信息，按路径有序。 */
-    listEntryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<VfsEntryMeta>>;
+    listEntryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<VfsEntryMeta>, AppError>>;
 
     /** 某目录直接子项的元信息，按路径有序（ls 用）。 */
-    listEntryMetaByParent(parentPath: string): Promise<ReadonlyArray<VfsEntryMeta>>;
+    listEntryMetaByParent(parentPath: string): Promise<Result<ReadonlyArray<VfsEntryMeta>, AppError>>;
 
 
     /**
@@ -41,6 +42,9 @@ export interface VfsEntryPort {
      * @returns 条目不存在时 false
      */
     updateRuleJson(path: string, ruleJson: string | null): Promise<Result<boolean, AppError>>;
+
+    /** 改条目元信息：给了的字段覆盖，没给的不动；条目不存在返回 false。规则在这里序列化成原文。 */
+    updateMeta(path: string, changes: VfsEntryMetaChanges): Promise<Result<boolean, AppError>>;
 
     /**
    * 读取文件行的 `content_hash`（不解正文）。
@@ -67,10 +71,8 @@ export interface VfsEntryPort {
    */
     findContentSizeByPath(path: string): Promise<Result<VfsContentSize | null, AppError>>;
 
-    insert(path: string, content: string): Promise<Result<{ version: number }, AppError>>;
-
     /**
-   * 以已有 content_hash 插入文件行（不 put；`content=NULL`）。
+   * 以 contentHash 插入文件行（head 版本 1）。
    *
    * @remarks tree-copy / seed 共享 blob 时使用。
    */
@@ -90,22 +92,15 @@ export interface VfsEntryPort {
    *
    * @remarks Used when re-creating a path whose vfs_entry was removed but revision history remains.
    */
-    insertAtVersion(path: string, content: string, version: number): Promise<Result<{ version: number }, AppError>>;
+    insertAtVersion(path: string, contentHash: string, version: number): Promise<Result<{ version: number }, AppError>>;
 
     insertDirectory(path: string): Promise<Result<void, AppError>>;
 
     /**
-   * 更新文件内容并按 nextVersion 落 head。
+   * 以 contentHash 更新文件行并按 nextVersion 落 head。
    *
    * @param nextVersion - 新 head 版本号，由 service 层按全局发号语义分配，
    *   写入为 last-write-wins，不做版本比对。
-   */
-    update(path: string, content: string, nextVersion: number): Promise<Result<{ version: number }, AppError>>;
-
-    /**
-   * 以已有 content_hash 更新文件行（不 put；`content=NULL`）。
-   *
-   * @param nextVersion - 同 {@link update}，由 service 层分配。
    */
     updateWithContentHash(path: string, contentHash: string, nextVersion: number): Promise<Result<{ version: number }, AppError>>;
 
@@ -115,7 +110,7 @@ export interface VfsEntryPort {
    * @remarks
    * entry 已存在 → 按指定 version / content_hash / mtime 写回，不 `version+1`；
    * entry 不存在 → 按指定 version + content_hash 插入（`content=NULL`）。
-   * 禁止补偿路径复用会 bump 的 {@link update}。
+   * 禁止补偿路径复用会 bump 的 {@link updateWithContentHash}。
    */
     setHeadContentHash(path: string, input: { version: number; contentHash: string | null; mtimeMs: number }): Promise<Result<void, AppError>>;
 
@@ -148,15 +143,15 @@ export interface VfsEntryPort {
     deleteRecursiveIfAny(prefix: string): Promise<Result<number, AppError>>;
 
     /** 全树文件路径（glob 用）。 */
-    listAllPaths(): Promise<string[]>;
+    listAllPaths(): Promise<Result<string[], AppError>>;
 
-    listDirectoryPathsUnderPrefix(pathPrefix: string): Promise<string[]>;
+    listDirectoryPathsUnderPrefix(pathPrefix: string): Promise<Result<string[], AppError>>;
 
     /** Lists directory paths with mtimes under a prefix (dir time sort, spec D7). */
-    listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>>;
+    listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>>;
 
     /** Lists file paths and mtimes under a prefix without reading `content`. */
-    listFileMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>>;
+    listFileMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>>;
 
     /**
    * 计算全树 vfs_entry 行的有序聚合签名（workplace 读时校验缓存用）。
@@ -167,14 +162,12 @@ export interface VfsEntryPort {
    * @remarks 相比三元组指纹（count/max mtime/max version），本签名对
    *   rename / 回滚 / 树拷贝等保留 mtime 的写路径均敏感。
    */
-    computeEntrySignature(): Promise<string>;
+    computeEntrySignature(): Promise<Result<string, AppError>>;
 
     /**
    * Lists live file heads under a path prefix (for checkpoint capture / GC)。
    */
-    listFileHeadsUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ entryId: number; path: string; headVersion: number; mtimeMs: number }>>;
-
-    scanContents(pathPrefix?: string): Promise<Result<ReadonlyArray<{ entryId: number; path: string; content: string }>, AppError>>;
+    listFileHeadsUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ entryId: number; path: string; headVersion: number; mtimeMs: number }>, AppError>>;
 
     /**
    * 单事务内重命名单个 entry 的路径（path 与 parent_path 同一条 UPDATE；
@@ -192,7 +185,7 @@ export interface VfsEntryPort {
    * @remarks 实例必须经事务取件口（repos.get / tx.get）现取：语句落在实例绑定
    * 的连接上，事务回调内取的实例绑的就是回调事务的连接。
    */
-    renamePrefixInScope(oldPrefix: string, newPrefix: string): Promise<void>;
+    renamePrefixInScope(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
 
     /**
    * 扫描前缀下所有文件 entry 的元数据（不解正文）。

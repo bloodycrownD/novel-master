@@ -155,7 +155,7 @@ export class CloudSyncConfigManager {
         const deviceId = Coerce.nonEmptyText(existing.value.deviceId) ?? Random.uuid();
         const normalizedPrefix = Path.ensureTrailingSlash(input.pathPrefix.trim() || DEFAULT_CLOUD_SYNC_PATH_PREFIX);
 
-        await Promise.all([
+        const written = await Promise.all([
             this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENDPOINT, input.endpoint.trim()),
             this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_BUCKET, input.bucket.trim()),
             this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_REGION, input.region.trim()),
@@ -166,6 +166,11 @@ export class CloudSyncConfigManager {
             this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_DEVICE_LABEL, (input.deviceLabel ?? existing.value.deviceLabel ?? "").trim()),
             this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, "true"),
         ]);
+        for (const write of written) {
+            if (!write.ok) {
+                return Result.err(write.error);
+            }
+        }
         if (secret.length > 0) {
             await this.secretStore.set(CLOUD_SYNC_SECRET_REF, secret);
         }
@@ -173,13 +178,13 @@ export class CloudSyncConfigManager {
     }
 
     /** enabled 键写入（desktop-only 链路，A12 口径：mobile 不触达本成员）。 */
-    async setEnabled(enabled: boolean): Promise<void> {
-        await this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, enabled ? "true" : "false");
+    setEnabled(enabled: boolean): Promise<Result<void, AppError>> {
+        return this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, enabled ? "true" : "false");
     }
 
     /** 更新本机 Pull/Push 结果与时间戳（mobile B4 记账契约：flow manager 收口写入，值为展示枚举）。 */
-    async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
-        const tasks: Promise<void>[] = [];
+    async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<Result<void, AppError>> {
+        const tasks: Promise<Result<void, AppError>>[] = [];
         if (patch.lastSyncedRev != null) {
             tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
         }
@@ -195,7 +200,13 @@ export class CloudSyncConfigManager {
         if (patch.lastPushResult != null) {
             tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_RESULT, patch.lastPushResult));
         }
-        await Promise.all(tasks);
+        const written = await Promise.all(tasks);
+        for (const write of written) {
+            if (!write.ok) {
+                return Result.err(write.error);
+            }
+        }
+        return Result.ok(undefined);
     }
 
     /** 由已存配置组装存储驱动配置；五项不齐收 `CLOUD_SYNC_NOT_CONFIGURED`，读失败沿 `Result.err` 上行（desktop buildStorageConfig / mobile buildS3StorageConfig 合并）。 */

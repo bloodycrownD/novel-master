@@ -173,7 +173,7 @@ const resolveOneEngine = async (state: SearchEngineState, deps: SearchConfigDeps
 };
 
 /** KKV 写入句柄（模块名固定 `nm-search`，值 JSON 序列化；行经取值属性取）。 */
-const writeSearchKkv = (key: string, value: object): Promise<void> => Kkv.setJson(CoreContainer.get("kkvService"), SEARCH_KKV_MODULE, key, value);
+const writeSearchKkv = (key: string, value: object): Promise<Result<void, AppError>> => Kkv.setJson(CoreContainer.get("kkvService"), SEARCH_KKV_MODULE, key, value);
 
 /** 实例地址表写入：空 Map 走 deleteIfPresent 清键，否则整体覆盖。 */
 const writeEngineBaseUrls = async (baseUrls: Readonly<Record<string, string>>): Promise<Result<void, AppError>> => {
@@ -181,8 +181,7 @@ const writeEngineBaseUrls = async (baseUrls: Readonly<Record<string, string>>): 
     if (Object.keys(baseUrls).length === 0) {
         return Kkv.deleteIfPresent(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS);
     }
-    await writeSearchKkv(KEY_ENGINE_BASE_URLS, baseUrls);
-    return Result.ok(undefined);
+    return writeSearchKkv(KEY_ENGINE_BASE_URLS, baseUrls);
 };
 
 export const SearchConfig = {
@@ -578,8 +577,7 @@ export const SearchConfig = {
                     }
                     seen.add(engineId);
                 }
-                await writeSearchKkv(KEY_ENGINE_ORDER_V2, order);
-                return Result.ok(undefined);
+                return writeSearchKkv(KEY_ENGINE_ORDER_V2, order);
             },
             async setEnabled(engineId, on) {
                 const state = await SearchConfig.readEngineState();
@@ -590,8 +588,7 @@ export const SearchConfig = {
                     return Result.err(SearchConfig.engineNotFound(engineId));
                 }
                 const enabled = on ? [...new Set([...state.value.enabled, engineId])] : state.value.enabled.filter((id) => id !== engineId);
-                await writeSearchKkv(KEY_ENABLED_ENGINES, enabled);
-                return Result.ok(undefined);
+                return writeSearchKkv(KEY_ENABLED_ENGINES, enabled);
             },
             async setEngineBaseUrl(engineId, baseUrl) {
                 const state = await SearchConfig.readEngineState();
@@ -649,8 +646,14 @@ export const SearchConfig = {
                     template: template.value,
                     createdAt: def.createdAt.trim().length > 0 ? def.createdAt : new Date().toISOString(),
                 };
-                await writeSearchKkv(KEY_CUSTOM_ENGINES, [...state.value.customEngines, customEngine]);
-                await writeSearchKkv(KEY_ENGINE_ORDER_V2, [...state.value.order, def.id]);
+                const enginesSaved = await writeSearchKkv(KEY_CUSTOM_ENGINES, [...state.value.customEngines, customEngine]);
+                if (!enginesSaved.ok) {
+                    return Result.err(enginesSaved.error);
+                }
+                const orderSaved = await writeSearchKkv(KEY_ENGINE_ORDER_V2, [...state.value.order, def.id]);
+                if (!orderSaved.ok) {
+                    return Result.err(orderSaved.error);
+                }
                 if (apiKey != null && apiKey.length > 0) {
                     await secretStore.set(SearchConfig.apiKeyRef(def.id), apiKey);
                 }
@@ -695,7 +698,10 @@ export const SearchConfig = {
                 const apiKey = input.apiKey?.trim();
                 const updated: CustomEngineDef = { ...existing, name, template };
                 const updatedEngines = state.value.customEngines.map((def) => (def.id === engineId ? updated : def));
-                await writeSearchKkv(KEY_CUSTOM_ENGINES, updatedEngines);
+                const enginesSaved = await writeSearchKkv(KEY_CUSTOM_ENGINES, updatedEngines);
+                if (!enginesSaved.ok) {
+                    return Result.err(enginesSaved.error);
+                }
                 if (apiKey != null) {
                     if (apiKey.length === 0) {
                         await secretStore.delete(SearchConfig.apiKeyRef(engineId));
@@ -730,9 +736,18 @@ export const SearchConfig = {
                 const remainingEngines = state.value.customEngines.filter((def) => def.id !== engineId);
                 const remainingOrder = state.value.order.filter((id) => id !== engineId);
                 const remainingEnabled = state.value.enabled.filter((id) => id !== engineId);
-                await writeSearchKkv(KEY_CUSTOM_ENGINES, remainingEngines);
-                await writeSearchKkv(KEY_ENGINE_ORDER_V2, remainingOrder);
-                await writeSearchKkv(KEY_ENABLED_ENGINES, remainingEnabled);
+                const enginesSaved = await writeSearchKkv(KEY_CUSTOM_ENGINES, remainingEngines);
+                if (!enginesSaved.ok) {
+                    return Result.err(enginesSaved.error);
+                }
+                const orderSaved = await writeSearchKkv(KEY_ENGINE_ORDER_V2, remainingOrder);
+                if (!orderSaved.ok) {
+                    return Result.err(orderSaved.error);
+                }
+                const enabledSaved = await writeSearchKkv(KEY_ENABLED_ENGINES, remainingEnabled);
+                if (!enabledSaved.ok) {
+                    return Result.err(enabledSaved.error);
+                }
                 const baseUrls = { ...state.value.baseUrls };
                 delete baseUrls[engineId];
                 const written = await writeEngineBaseUrls(baseUrls);
@@ -758,11 +773,10 @@ export const SearchConfig = {
                 if (!template.ok) {
                     return Result.err(template.error);
                 }
-                await writeSearchKkv(KEY_PRESET_OVERRIDES, {
+                return writeSearchKkv(KEY_PRESET_OVERRIDES, {
                     ...state.value.presetOverrides,
                     [engineId]: template.value,
                 });
-                return Result.ok(undefined);
             },
             async resetPresetOverride(engineId) {
                 if (!PRESET_ENGINE_IDS.includes(engineId)) {
@@ -780,7 +794,10 @@ export const SearchConfig = {
                         return Result.err(deleted.error);
                     }
                 } else {
-                    await writeSearchKkv(KEY_PRESET_OVERRIDES, overrides);
+                    const saved = await writeSearchKkv(KEY_PRESET_OVERRIDES, overrides);
+                    if (!saved.ok) {
+                        return Result.err(saved.error);
+                    }
                 }
                 return Result.ok(undefined);
             },

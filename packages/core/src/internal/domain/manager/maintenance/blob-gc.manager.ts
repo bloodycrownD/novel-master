@@ -8,6 +8,8 @@
  */
 
 import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 
@@ -18,8 +20,11 @@ export class BlobGcTask implements MaintenanceTask {
     /** 事务入口（红线「管理器不碰连接」）：取仓储经内部行 repos。 */
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
-    async run(): Promise<{ done: boolean }> {
-        await this.repos.get(SqliteVfsContentStore).gc();
-        return { done: true };
+    async run(): Promise<Result<{ done: boolean }, AppError>> {
+        const collected = await this.repos.get(SqliteVfsContentStore).gc();
+        if (!collected.ok) {
+            return Result.err(collected.error);
+        }
+        return Result.ok({ done: true });
     }
 }

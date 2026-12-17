@@ -9,13 +9,10 @@
  * @module domain/repo/vfs/sqlite-vfs-revision.repository
  */
 
-import type {TdbcTemplate} from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import {BaseRepository} from "../../common/base.repository.js";
 import {Coerce} from "@/api/common/coerce.js";
-import {SqliteVfsContentStore, StoredContent} from "./sqlite-vfs-content-store.repository.js";
-import type {VfsContentStore} from "../port/vfs-content-store.port.js";
 import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
-import type {VfsRevisionAppendInput, VfsRevisionPathVersionPair, VfsRevisionPointerMeta, VfsRevisionPort} from "../port/vfs-revision.port.js";
+import type {VfsRevisionAppendInput, VfsRevisionPathVersionPair, VfsRevisionPathVersionStatus, VfsRevisionPointerMeta, VfsRevisionPort} from "../port/vfs-revision.port.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/either.js";
 import {Path} from "@/api/common/path.js";
@@ -46,34 +43,21 @@ type RevisionRow = {
 
 
 /**
- * TDBC-backed vfs_revision repository（append-only；正文经 ContentStore）。
+ * TDBC-backed vfs_revision repository（append-only）。
  */
 export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRevisionPort {
-    private readonly contentStore: VfsContentStore;
-
-    constructor(tdbcTemplate: TdbcTemplate, contentStore?: VfsContentStore) {
-        super(tdbcTemplate);
-        this.contentStore = contentStore ?? new SqliteVfsContentStore(tdbcTemplate);
-    }
-
-    async selectMaxVersion(): Promise<number> {
+    async selectMaxVersion(): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ max_version: number | null }>(VfsRevisionSql.selectMaxVersion, {});
-        return Number(rows[0]?.max_version ?? 0);
+        return Result.ok(Number(rows[0]?.max_version ?? 0));
     }
 
-    async append(input: VfsRevisionAppendInput): Promise<void> {
+    async append(input: VfsRevisionAppendInput): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.path);
         // 调用方（写路径 / 播种 / rename 链）传本就是库内规范化的 path，此处失败属不变量破坏。
         assert(resolved.ok, `[invariant] revision append path invalid: ${input.path}`);
-        let contentHash: string | null = null;
-        if (input.status === "active") {
-            if (input.contentHash != null && input.contentHash.length > 0) {
-                contentHash = input.contentHash;
-            } else if (input.content != null) {
-                contentHash = await this.contentStore.put(input.content);
-            }
-        }
+        const contentHash = input.status === "active" && input.contentHash != null && input.contentHash.length > 0 ? input.contentHash : null;
         await this.tdbcTemplate.execute(VfsRevisionSql.append, {version: input.version, path: resolved.value, contentHash, status: input.status, mtimeMs: input.mtimeMs, source: input.source});
+        return Result.ok(undefined);
     }
 
     async findByPathAndVersion(path: string, version: number): Promise<Result<VfsRevision | null, AppError>> {
@@ -81,27 +65,23 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
         if (!resolved.ok) return Result.err(resolved.error);
         const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.findByPathAndVersion, {path: resolved.value, version});
         if (rows.length === 0) return Result.ok(null);
-        // 行装配：status 收窄 + 正文经 ContentStore 解出（deleted 墓碑返回 null 正文）。
         const row = rows[0]!;
         const status: VfsRevisionStatus = String(row.status) === "deleted" ? "deleted" : "active";
-        const contentHash = Coerce.nullableText(row.content_hash);
-        const resolvedContent = status === "deleted" ? Result.ok(null) : await StoredContent.activeFile(this.contentStore, {content: null, contentHash});
-        if (!resolvedContent.ok) return Result.err(resolvedContent.error);
-        return Result.ok({version: Number(row.version), path: String(row.path), content: resolvedContent.value, status, mtimeMs: Number(row.mtime_ms), source: rowToSource(row.source), contentHash});
+        return Result.ok({version: Number(row.version), path: String(row.path), status, mtimeMs: Number(row.mtime_ms), source: rowToSource(row.source), contentHash: Coerce.nullableText(row.content_hash)});
     }
 
     /** nm-style: keep-public — 实现 VfsRevisionPort.findMetaByPathAndVersion 端口方法；内联会把点查 SQL 搬进调用层。 */
-    async findMetaByPathAndVersion(path: string, version: number): Promise<VfsRevisionPointerMeta | null> {
+    async findMetaByPathAndVersion(path: string, version: number): Promise<Result<VfsRevisionPointerMeta | null, AppError>> {
         const resolved = Path.normalize(path);
-        if (!resolved.ok) return null;
+        if (!resolved.ok) return Result.err(resolved.error);
         const rows = await this.tdbcTemplate.query<{ status: string; content_hash: string | null }>(VfsRevisionSql.findMetaByPathAndVersion, {path: resolved.value, version});
-        return rows.length === 0 ? null : rowToPointerMeta(rows[0]!);
+        return Result.ok(rows.length === 0 ? null : rowToPointerMeta(rows[0]!));
     }
 
-    async findMetasByPathVersions(pairs: ReadonlyArray<VfsRevisionPathVersionPair>): Promise<Map<string, VfsRevisionPointerMeta>> {
+    async findMetasByPathVersions(pairs: ReadonlyArray<VfsRevisionPathVersionPair>): Promise<Result<Map<string, VfsRevisionPointerMeta>, AppError>> {
         const result = new Map<string, VfsRevisionPointerMeta>();
         if (pairs.length === 0) {
-            return result;
+            return Result.ok(result);
         }
         for (let offset = 0; offset < pairs.length; offset += REVISION_BATCH_CHUNK_SIZE) {
             const chunk = pairs.slice(offset, offset + REVISION_BATCH_CHUNK_SIZE);
@@ -111,58 +91,58 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
                 result.set(`${String(row.path)}:${Number(row.version)}`, rowToPointerMeta(row));
             }
         }
-        return result;
+        return Result.ok(result);
     }
 
-    async listByPath(path: string): Promise<ReadonlyArray<VfsRevisionHistoryEntry>> {
+    async listByPath(path: string): Promise<Result<ReadonlyArray<VfsRevisionHistoryEntry>, AppError>> {
         const resolved = Path.normalize(path);
-        if (!resolved.ok) return [];
+        if (!resolved.ok) return Result.err(resolved.error);
         const rows = await this.tdbcTemplate.query<{ version: number; status: string; content_hash: string | null; mtime_ms: number; source: string }>(VfsRevisionSql.listByPath, {path: resolved.value});
-        return rows.map((row) => ({
+        return Result.ok(rows.map((row) => ({
             version: Number(row.version),
             status: String(row.status) === "deleted" ? "deleted" : "active",
             contentHash: Coerce.nullableText(row.content_hash),
             mtimeMs: Number(row.mtime_ms),
             source: rowToSource(row.source),
-        }));
+        })));
     }
 
-    async maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<number> {
+    async maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ max_version: number | null }>(VfsRevisionSql.maxVersionUnderPrefix, {rootPath, rangeEnd});
-        return Number(rows[0]?.max_version ?? 0);
+        return Result.ok(Number(rows[0]?.max_version ?? 0));
     }
 
     /** nm-style: keep-public — 实现 VfsRevisionPort 端口方法；回滚强制回退清版本的圈定口。 */
-    async listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<number[]> {
+    async listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number[], AppError>> {
         const rows = await this.tdbcTemplate.query<{ version: number }>(VfsRevisionSql.listVersionsUnderPrefix, {rootPath, rangeEnd});
-        return rows.map((row) => Number(row.version));
+        return Result.ok(rows.map((row) => Number(row.version)));
     }
 
-    async deleteByVersions(versions: ReadonlyArray<number>): Promise<number> {
+    async deleteByVersions(versions: ReadonlyArray<number>): Promise<Result<number, AppError>> {
         let deleted = 0;
         for (let offset = 0; offset < versions.length; offset += REVISION_BATCH_CHUNK_SIZE) {
             const chunk = versions.slice(offset, offset + REVISION_BATCH_CHUNK_SIZE);
             const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteByVersions, {versions: chunk});
             deleted += Number(result.changes);
         }
-        return deleted;
+        return Result.ok(deleted);
     }
 
-    async deleteVersionsAfter(path: string, version: number): Promise<number> {
+    async deleteVersionsAfter(path: string, version: number): Promise<Result<number, AppError>> {
         const resolved = Path.normalize(path);
-        if (!resolved.ok) return 0;
+        if (!resolved.ok) return Result.err(resolved.error);
         const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteVersionsAfter, { path: resolved.value, version });
-        return Number(result.changes);
+        return Result.ok(Number(result.changes));
     }
 
-    async deleteUnderPrefix(rootPath: string, rangeEnd: string): Promise<number> {
+    async deleteUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number, AppError>> {
         const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteUnderPrefix, {rootPath, rangeEnd});
-        return Number(result.changes);
+        return Result.ok(Number(result.changes));
     }
 
     /** nm-style: keep-public — VfsRevisionPort 端口方法；version-cleanup 任务单点调用。 */
-    async listAllPathVersions(): Promise<ReadonlyArray<{ path: string; version: number; status: VfsRevisionStatus }>> {
+    async listAllPathVersions(): Promise<Result<ReadonlyArray<VfsRevisionPathVersionStatus>, AppError>> {
         const rows = await this.tdbcTemplate.query<{ version: number; path: string; status: string }>(VfsRevisionSql.listAllPathVersions, {});
-        return rows.map((row) => ({ version: Number(row.version), path: String(row.path), status: String(row.status) === "deleted" ? "deleted" : "active" }));
+        return Result.ok(rows.map((row) => ({ version: Number(row.version), path: String(row.path), status: String(row.status) === "deleted" ? "deleted" : "active" })));
     }
 }

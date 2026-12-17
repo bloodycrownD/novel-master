@@ -20,15 +20,24 @@ export class CheckpointCapture extends BaseManager {
         const entryRepository = this.container.get("vfsEntryRepository");
         const { sessionId, projectId, messageId } = params;
         const heads = await entryRepository.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
-        if (heads.length > 0) {
-            const recorded = await this.container.get("vfsVersionManager").record(heads.map((head) => head.path), "agent", "valid");
+        if (!heads.ok) {
+            return Result.err(heads.error);
+        }
+        if (heads.value.length > 0) {
+            const recorded = await this.container.get("vfsVersionManager").record(heads.value.map((head) => head.path), "agent", "valid");
             if (!recorded.ok) {
                 return Result.err(recorded.error);
             }
         }
         const record = await this.container.get("sessionFiles").encodeRecord(projectId, sessionId);
-        if (record != null) {
-            await checkpointRepository.insertCheckpoint({ sessionId, messageId, createdAtMs: Date.now(), record });
+        if (!record.ok) {
+            return Result.err(record.error);
+        }
+        if (record.value != null) {
+            const inserted = await checkpointRepository.insertCheckpoint({ sessionId, messageId, createdAtMs: Date.now(), record: record.value });
+            if (!inserted.ok) {
+                return Result.err(inserted.error);
+            }
         }
         return Result.ok(undefined);
     }

@@ -57,7 +57,8 @@ export interface AttachmentHydratorRuntime {
 const SKILL_ATTACH_MISSING_NOTE = "技能不存在或已删除";
 
 async function resolveWorkplaceStatus(path: string, runtime: AttachmentHydratorRuntime): Promise<WorkplaceDisplayStatus> {
-    const raw = await runtime.sessionKkv.get(runtime.sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
+    const rawResult = await runtime.sessionKkv.get(runtime.sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
+    const raw = rawResult.ok ? rawResult.value : null;
     if (raw == null || raw === "") { return "full"; }
     const entries = RuleSnapshotCodec.parseJson(raw);
     if (!entries.ok) { return "full"; }

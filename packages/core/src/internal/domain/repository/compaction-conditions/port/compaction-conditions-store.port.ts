@@ -12,6 +12,6 @@ import type { Result } from "@/api/common/errors/either.js";
 export interface CompactionConditionsStore {
     /** 读失败与存量数据 schema 违约均走 `Result.err(AppError)`（`KKV_NOT_FOUND` 归一为 `null`）。 */
     getConditions(): Promise<Result<CompactionConditions | null, AppError>>;
-    /** 端口无失败位、apps set 路径按异常收口：schema 违约在写入口仍 throw。 */
-    setConditions(conditions: CompactionConditions): Promise<void>;
+    /** 写路径 schema 违约与存储失败走 `Result.err(AppError)`。 */
+    setConditions(conditions: CompactionConditions): Promise<Result<void, AppError>>;
 }

@@ -21,3 +21,4 @@ export type {
     VfsZipImportOutcome,
 } from "./port/vfs-io.port.js";
 export type { VfsService } from "./port/vfs.port.js";
+export type { VfsMetaService } from "./port/vfs-meta.port.js";

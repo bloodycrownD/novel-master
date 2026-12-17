@@ -110,11 +110,17 @@ export class ProviderManager {
         write.register({
             name: "insert-provider",
             execute: async () => {
-                await this.repos.get(SqliteProviderRepository).insert(provider);
+                const inserted = await this.repos.get(SqliteProviderRepository).insert(provider);
+                if (!inserted.ok) {
+                    return Result.err(inserted.error);
+                }
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.repos.get(SqliteProviderRepository).delete(id);
+                const removed = await this.repos.get(SqliteProviderRepository).delete(id);
+                if (!removed.ok) {
+                    return Result.err(removed.error);
+                }
                 return Result.ok(undefined);
             },
         });
@@ -202,11 +208,17 @@ export class ProviderManager {
         write.register({
             name: "update-provider",
             execute: async () => {
-                await this.repos.get(SqliteProviderRepository).update(updated);
+                const stored = await this.repos.get(SqliteProviderRepository).update(updated);
+                if (!stored.ok) {
+                    return Result.err(stored.error);
+                }
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.repos.get(SqliteProviderRepository).update(provider);
+                const restored = await this.repos.get(SqliteProviderRepository).update(provider);
+                if (!restored.ok) {
+                    return Result.err(restored.error);
+                }
                 return Result.ok(undefined);
             },
         });
@@ -275,12 +287,18 @@ export class ProviderManager {
         write.register({
             name: "delete-saved-models",
             execute: async () => {
-                await this.repos.get(SqliteSavedModelRepository).deleteByProvider(id);
+                const removed = await this.repos.get(SqliteSavedModelRepository).deleteByProvider(id);
+                if (!removed.ok) {
+                    return Result.err(removed.error);
+                }
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 for (const m of savedModels) {
-                    await this.repos.get(SqliteSavedModelRepository).insert(m);
+                    const inserted = await this.repos.get(SqliteSavedModelRepository).insert(m);
+                    if (!inserted.ok) {
+                        return Result.err(inserted.error);
+                    }
                 }
                 return Result.ok(undefined);
             },
@@ -288,11 +306,17 @@ export class ProviderManager {
         write.register({
             name: "delete-provider",
             execute: async () => {
-                await this.repos.get(SqliteProviderRepository).delete(id);
+                const removed = await this.repos.get(SqliteProviderRepository).delete(id);
+                if (!removed.ok) {
+                    return Result.err(removed.error);
+                }
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.repos.get(SqliteProviderRepository).insert(provider);
+                const restored = await this.repos.get(SqliteProviderRepository).insert(provider);
+                if (!restored.ok) {
+                    return Result.err(restored.error);
+                }
                 return Result.ok(undefined);
             },
         });

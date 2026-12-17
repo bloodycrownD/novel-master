@@ -159,8 +159,8 @@ export type AgentTurnSearchConfig = {
  * 为的是不跨域直引别域 port（架构守卫规则①）。
  */
 type AgentTurnCheckpointOps = {
-    capture(sessionId: string, projectId: string, messageId: string): Promise<void>;
-    release(sessionId: string, messageId: string): Promise<void>;
+    capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>>;
+    release(sessionId: string, messageId: string): Promise<Result<void, AppError>>;
 };
 
 /**
@@ -304,7 +304,7 @@ export interface AgentTurnService {
     forgetRunState(sessionId: string): void;
 
     /** 重启水合：扫 starting/running 行（中断现场）与 settled 行（「上次生成」+ KKV 冻结末值速率）。 */
-    hydrateRunStates(): Promise<SessionRunHydration>;
+    hydrateRunStates(): Promise<Result<SessionRunHydration, AppError>>;
 
     /**
      * 冻结末值速率落库 / 清残留（stream-metrics-tokens，R14 收口端上收尾段的

@@ -67,7 +67,10 @@ export class DefaultMessageRollbackService {
         // 行不再计入）。写哨兵空串而非 delete（与读口
         // 「现算回填前复核原值」配合防陈旧回写），best-effort 同上。
         try {
-            await CoreContainer.get("sessionKkv").set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            const saved = await CoreContainer.get("sessionKkv").set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            if (!saved.ok) {
+                log.warn(`工具调用数缓存失效失败（下次读数将现算）：${saved.error instanceof Error ? saved.error.message : String(saved.error)}`);
+            }
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }

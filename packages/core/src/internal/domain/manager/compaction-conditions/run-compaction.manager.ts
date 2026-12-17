@@ -55,7 +55,7 @@ export type CompactionTrigger = "manual" | "auto";
  * manager/chat/message.manager，api 门面不含前两者）。
  */
 export interface RunCompactionMessages {
-    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]>;
+    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>>;
     listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
 }
@@ -136,7 +136,10 @@ export class CompactionOps {
 
         try {
             const headers = await this.messages.listMessageHeadersBySession(params.sessionId);
-            const stubAll = headers.map((header) => ({ id: header.id, sessionId: header.sessionId, seq: header.seq, role: header.role, content: { blocks: [] }, provider: null, raw: null, createdAtMs: header.createdAtMs, hidden: header.hidden }));
+            if (!headers.ok) {
+                return { ok: false };
+            }
+            const stubAll = headers.value.map((header) => ({ id: header.id, sessionId: header.sessionId, seq: header.seq, role: header.role, content: { blocks: [] }, provider: null, raw: null, createdAtMs: header.createdAtMs, hidden: header.hidden }));
             const visible = stubAll.filter((m) => !m.hidden);
             const ids = DepthSlice.messageIds(visible, slice);
             // 错误通道迁移四期：切片失败不再借 throw 走下方 catch，直接按本函数
@@ -188,7 +191,10 @@ export class CompactionOps {
         if ((params.trigger ?? "auto") === "manual") {
             for (const domain of [SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_FILE_CACHE]) {
                 try {
-                    await this.sessionKkv.clearDomain(params.sessionId, domain);
+                    const cleared = await this.sessionKkv.clearDomain(params.sessionId, domain);
+                    if (!cleared.ok) {
+                        log.warn(`手动压缩后 best-effort 清空 ${domain} 失败（session=${params.sessionId}）`, { error: cleared.error });
+                    }
                 } catch (error) {
                     log.warn(`手动压缩后 best-effort 清空 ${domain} 失败（session=${params.sessionId}）`, { error });
                 }

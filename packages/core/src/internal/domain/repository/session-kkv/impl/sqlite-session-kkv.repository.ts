@@ -14,6 +14,8 @@ import type { SqlValue } from "@/api/driver/tdbc.js";
 import { FileCacheSql } from "@/internal/generated/sql/session-kkv/file_cache.mapper.generated.js";
 import { SessionKkvSql } from "@/internal/generated/sql/session-kkv/session_kkv.mapper.generated.js";
 import { BaseRepository } from "../../common/base.repository.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SessionKkvEntry } from "../../../model/session-kkv/session-kkv-entry.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheBlobCodec } from "../../../component/session-kkv/file-cache-blob-codec.js";
@@ -28,7 +30,7 @@ const GET_MANY_CHUNK_SIZE = 400;
  * 基于 TDBC 的 `session_kkv_entry` 仓储。
  */
 export class SqliteSessionKkvRepository extends BaseRepository implements SessionKkvRepository {
-    async get(sessionId: string, domain: string, key: string): Promise<SessionKkvEntry | null> {
+    async get(sessionId: string, domain: string, key: string): Promise<Result<SessionKkvEntry | null, AppError>> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             // entry 引用行拿 hash+mtime，两跳查 blob 解压，用 RuleSnapshotCodec.serializeFileCachePayload
             // 还原出与 set 时逐字节相同的 JSON 字符串（set 侧 value 均为
@@ -45,21 +47,21 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
             // inflate，直接用 entry 行的 mtime 还原出与 set 时同形的 JSON。
             const cachedBody = decodedContentCache.get(contentHash);
             if (cachedBody != null) {
-                return { sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: RuleSnapshotCodec.serializeFileCachePayload({ body: cachedBody, mtimeMs }) };
+                return Result.ok({ sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: RuleSnapshotCodec.serializeFileCachePayload({ body: cachedBody, mtimeMs }) });
             }
             const blobs = await this.tdbcTemplate.query<{ encoding: string; bytes: SqlValue }>(FileCacheSql.selectBlobBody, { contentHash });
             if (blobs.length === 0) {
-                return null;
+                return Result.ok(null);
             }
             const blob = blobs[0]!;
             const decoded = FileCacheBlobCodec.decodeBlobBody(String(blob.encoding), blob.bytes);
             if (!decoded.ok) {
                 // 解压 / 解码失败：按 miss 自愈返回 null，不向调用方抛异常。
-                return null;
+                return Result.ok(null);
             }
             const body = decoded.value;
             decodedContentCache.set(contentHash, body);
-            return { sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs }) };
+            return Result.ok({ sessionId, domain: SESSION_KKV_DOMAIN_FILE_CACHE, key, value: RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs }) });
         }
         return this.getLegacyEntry(sessionId, domain, key);
     }
@@ -71,11 +73,11 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
    * TDBC AsyncMutex 设计说明）。miss 键不进结果（与单键 get 缺失即 miss
    * 同口径）；键去重、超 400 分片。
    */
-    async getMany(sessionId: string, domain: string, keys: readonly string[]): Promise<Map<string, string>> {
+    async getMany(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
         const out = new Map<string, string>();
         const unique = [...new Set(keys)];
         if (unique.length === 0) {
-            return out;
+            return Result.ok(out);
         }
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             const missing: string[] = [];
@@ -140,17 +142,20 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
             // 退化路径（旧表行）批量补齐：新表没命中的键查一次 legacy。
             if (missing.length > 0) {
                 const legacy = await this.getManyLegacy(sessionId, domain, missing);
-                for (const [key, value] of legacy) {
+                if (!legacy.ok) {
+                    return Result.err(legacy.error);
+                }
+                for (const [key, value] of legacy.value) {
                     out.set(key, value);
                 }
             }
-            return out;
+            return Result.ok(out);
         }
         return this.getManyLegacy(sessionId, domain, unique);
     }
 
     /** 旧表（session_kkv_entry）批量读，供非 file_cache 域与退化路径共用。 */
-    private async getManyLegacy(sessionId: string, domain: string, keys: readonly string[]): Promise<Map<string, string>> {
+    private async getManyLegacy(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
         const out = new Map<string, string>();
         for (let i = 0; i < keys.length; i += GET_MANY_CHUNK_SIZE) {
             const chunk = keys.slice(i, i + GET_MANY_CHUNK_SIZE);
@@ -159,65 +164,66 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
                 out.set(String(row.key), String(row.value));
             }
         }
-        return out;
+        return Result.ok(out);
     }
 
-    async set(sessionId: string, domain: string, key: string, value: string): Promise<void> {
+    async set(sessionId: string, domain: string, key: string, value: string): Promise<Result<void, AppError>> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             // 先哈希、查 blob 是否已存在、未命中才压缩（file-cache-blob-codec）：
             // 压缩后回填（置位/压缩清域后的常规路径）内容多数未变，blob 已在库
             // 里时压缩产物会被 INSERT OR IGNORE 整体丢弃——Hermes 纯 JS deflate
             // 一个大文件几十 ms、N 个文件串起来就是可感知的卡顿。
             const hashed = FileCacheBlobCodec.hashPayload(value);
-            if (hashed == null) {
-                // 退化分支（理论不发生）：value 非 FileCachePayload 形态 JSON 时
-                // codec 返回 null，退回旧表存储，保证 get 对任意字符串逐字节还原。
-                await this.setLegacyEntry(sessionId, domain, key, value);
-                return;
+            if (hashed != null) {
+                // 写序必须先内容后引用：中途崩溃最坏产生孤儿 blob（GC 可回收），
+                // 绝不悬空引用（get 失败返回 null 走既有 miss 自愈链路）。
+                // INSERT OR IGNORE 幂等：同 hash 已存在则复用原行，不改 encoding/bytes
+                //（对齐 SqliteVfsContentStore.put 的复用分支）。
+                const existing = await this.tdbcTemplate.query<{ hit: number }>(FileCacheSql.blobExists, { contentHash: hashed.contentHash });
+                if (existing.length === 0) {
+                    const blob = FileCacheBlobCodec.compressBodyForBlob(hashed.body);
+                    await this.tdbcTemplate.execute(FileCacheSql.insertBlob, { contentHash: hashed.contentHash, encoding: blob.encoding, bytes: blob.bytes, byteLen: blob.byteLen });
+                }
+                await this.tdbcTemplate.execute(FileCacheSql.upsertEntry, { sessionId, key, contentHash: hashed.contentHash, mtimeMs: hashed.mtimeMs });
+                return Result.ok(undefined);
             }
-            // 写序必须先内容后引用：中途崩溃最坏产生孤儿 blob（GC 可回收），
-            // 绝不悬空引用（get 失败返回 null 走既有 miss 自愈链路）。
-            // INSERT OR IGNORE 幂等：同 hash 已存在则复用原行，不改 encoding/bytes
-            //（对齐 SqliteVfsContentStore.put 的复用分支）。
-            const existing = await this.tdbcTemplate.query<{ hit: number }>(FileCacheSql.blobExists, { contentHash: hashed.contentHash });
-            if (existing.length === 0) {
-                const blob = FileCacheBlobCodec.compressBodyForBlob(hashed.body);
-                await this.tdbcTemplate.execute(FileCacheSql.insertBlob, { contentHash: hashed.contentHash, encoding: blob.encoding, bytes: blob.bytes, byteLen: blob.byteLen });
-            }
-            await this.tdbcTemplate.execute(FileCacheSql.upsertEntry, { sessionId, key, contentHash: hashed.contentHash, mtimeMs: hashed.mtimeMs });
-            return;
+            // 退化分支（理论不发生）：value 非 FileCachePayload 形态 JSON 时
+            // codec 返回 null，退回旧表存储，保证 get 对任意字符串逐字节还原。
+            return this.setLegacyEntry(sessionId, domain, key, value);
         }
-        await this.setLegacyEntry(sessionId, domain, key, value);
+        return this.setLegacyEntry(sessionId, domain, key, value);
     }
 
-    async delete(sessionId: string, domain: string, key: string): Promise<boolean> {
+    async delete(sessionId: string, domain: string, key: string): Promise<Result<boolean, AppError>> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             // 只删 entry 引用行，blob 留给 DeferredFileCacheGc.run 回收；
             // 旧表行一并防御性删除（覆盖退化路径写入的理论行）。
             const entryResult = await this.tdbcTemplate.execute(FileCacheSql.deleteEntry, { sessionId, key });
             const legacyResult = await this.tdbcTemplate.execute(SessionKkvSql.deleteLegacyByKey, { sessionId, domain, key });
-            return entryResult.changes + legacyResult.changes > 0;
+            return Result.ok(entryResult.changes + legacyResult.changes > 0);
         }
         const result = await this.tdbcTemplate.execute(SessionKkvSql.deleteLegacyByKey, { sessionId, domain, key });
-        return result.changes > 0;
+        return Result.ok(result.changes > 0);
     }
 
-    async clearDomain(sessionId: string, domain: string): Promise<void> {
+    async clearDomain(sessionId: string, domain: string): Promise<Result<void, AppError>> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             // 只删该会话 entry 引用行，blob 与其他会话 entry 不动（GC 按全库
             // 引用集判定）；旧表行一并防御性删除（退化路径理论行）。
             await this.tdbcTemplate.execute(FileCacheSql.deleteEntriesBySession, { sessionId });
             await this.tdbcTemplate.execute(SessionKkvSql.deleteByDomain, { sessionId, domain });
-            return;
+            return Result.ok(undefined);
         }
         await this.tdbcTemplate.execute(SessionKkvSql.deleteByDomain, { sessionId, domain });
+        return Result.ok(undefined);
     }
 
-    async clearSession(sessionId: string): Promise<void> {
+    async clearSession(sessionId: string): Promise<Result<void, AppError>> {
         // file_cache 域引用行在新表；旧表 DELETE 原逻辑不动（顺带清掉退化
         // 路径写入的理论行），新表 entry 引用行单独清，blob 留给 GC。
         await this.tdbcTemplate.execute(SessionKkvSql.deleteBySession, { sessionId });
         await this.tdbcTemplate.execute(FileCacheSql.deleteEntriesBySession, { sessionId });
+        return Result.ok(undefined);
     }
 
     /**
@@ -226,35 +232,36 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
    * 全表（所有会话的引用行），不得缩成单会话——clearDomain/delete 只删本会话引用行，
    * 其他会话可能仍共享同一 blob。
    */
-    async deleteOrphanBlobs(): Promise<number> {
+    async deleteOrphanBlobs(): Promise<Result<number, AppError>> {
         const result = await this.tdbcTemplate.execute(FileCacheSql.deleteOrphanBlobs, {});
-        return result.changes;
+        return Result.ok(result.changes);
     }
 
-    async listKeys(sessionId: string, domain: string): Promise<string[]> {
+    async listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>> {
         if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
             // 键集合口径不变：键名即 `{status}:{path}`。退化路径（codec null）
             // 写入旧表的键必须并入——既有调用方对任意字符串 set 后 listKeys
             // 都要能列出（T-CC4/T-IC3 以裸字符串预置缓存），UNION 自带去重。
             const rows = await this.tdbcTemplate.query<{ key: string }>(SessionKkvSql.listKeysWithFileCache, { sessionId, domain });
-            return rows.map((row) => String(row.key));
+            return Result.ok(rows.map((row) => String(row.key)));
         }
         const rows = await this.tdbcTemplate.query<{ key: string }>(SessionKkvSql.listKeysByDomain, { sessionId, domain });
-        return rows.map((row) => String(row.key));
+        return Result.ok(rows.map((row) => String(row.key)));
     }
 
     /** 原 `session_kkv_entry` 单行查询（分流前的 get 逻辑，原样保留）。 */
-    private async getLegacyEntry(sessionId: string, domain: string, key: string): Promise<SessionKkvEntry | null> {
+    private async getLegacyEntry(sessionId: string, domain: string, key: string): Promise<Result<SessionKkvEntry | null, AppError>> {
         const rows = await this.tdbcTemplate.query(SessionKkvSql.getByKey, { sessionId, domain, key });
         if (rows.length === 0) {
-            return null;
+            return Result.ok(null);
         }
         const row = rows[0]!;
-        return { sessionId: String(row.session_id), domain: String(row.domain), key: String(row.key), value: String(row.value) };
+        return Result.ok({ sessionId: String(row.session_id), domain: String(row.domain), key: String(row.key), value: String(row.value) });
     }
 
     /** 原 `session_kkv_entry` upsert（分流前的 set 逻辑，原样保留）。 */
-    private async setLegacyEntry(sessionId: string, domain: string, key: string, value: string): Promise<void> {
+    private async setLegacyEntry(sessionId: string, domain: string, key: string, value: string): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(SessionKkvSql.upsert, { sessionId, domain, key, value });
+        return Result.ok(undefined);
     }
 }

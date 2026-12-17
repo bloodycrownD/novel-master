@@ -4,6 +4,8 @@
  * @module domain/repo/db-maintenance/db-maintenance.port
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 
 /**
@@ -13,7 +15,7 @@ import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenanc
  */
 export interface DbMaintenancePort {
     /** 采样当前存储统计（三条无参 PRAGMA 直读 + readSoftDeletedBytes 聚合）。 */
-    readStorageStats(): Promise<StorageStats>;
+    readStorageStats(): Promise<Result<StorageStats, AppError>>;
 
     /**
    * 已软删数据的估算字节（SQL 聚合，无写入副作用）。
@@ -23,11 +25,11 @@ export interface DbMaintenancePort {
    * 文件缓存、会话键值。各项均为**不含页与索引开销的下界估算**——行内容
    * 按 SQL `LENGTH` 直加（TEXT 列得字符数），blob 按压缩侧 `byte_len` 计。
    */
-    readSoftDeletedBytes(): Promise<number>;
+    readSoftDeletedBytes(): Promise<Result<number, AppError>>;
 
     /** 防御性 WAL checkpoint：WAL 模式把 -wal 并回主文件，DELETE journal 下 no-op。 */
-    walCheckpointFull(): Promise<void>;
+    walCheckpointFull(): Promise<Result<void, AppError>>;
 
     /** VACUUM：重建库文件，把 freelist 页归还文件系统（SQLite 原生拒绝事务内 VACUUM）。 */
-    vacuum(): Promise<void>;
+    vacuum(): Promise<Result<void, AppError>>;
 }

@@ -82,7 +82,9 @@ type FileMetaProbe = {
 };
 
 /** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 RuleSnapshotCodec 序列化写入（会话 KKV 经登记表内部行现取）。 */
-const writeFileCache = (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => CoreContainer.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
+const writeFileCache = async (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => {
+    await CoreContainer.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload(payload));
+};
 
 export const FileCache = {
     /**
@@ -105,9 +107,9 @@ export const FileCache = {
         // 取值属性取当代实例；sessionId / vfs / path / status 仍是数据参数。
         const sessionKkv = CoreContainer.get("sessionKkv");
         const key = RuleSnapshotCodec.fileCacheKey(deps.status, deps.path);
-        const raw = await sessionKkv.get(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
-        if (raw != null) {
-            const parsed = RuleSnapshotCodec.parseFileCachePayload(raw);
+        const rawResult = await sessionKkv.get(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
+        if (rawResult.ok && rawResult.value != null) {
+            const parsed = RuleSnapshotCodec.parseFileCachePayload(rawResult.value);
             if (parsed.ok) {
                 return parsed.value;
             }

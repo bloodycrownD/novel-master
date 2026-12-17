@@ -32,6 +32,7 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
 import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -48,48 +49,56 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
 
     private get repos() { return this.container.get("repositoryManager"); }
 
-    async run({ batchBudget, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
+    async run({ batchBudget, onProgress }: MaintenanceRunContext): Promise<Result<{ done: boolean }, AppError>> {
         // 保留上限现读（原装配点注入的「读偏好 + parse」口径逐字内联，novel-master-bootstrap
         // 装配段同款）：偏好值落在 nm-preferences KKV 模块，直读仓储（未设置即 null →
         // undefined）——与偏好管理器 getPreference 同一存储同一口径。
-        const entry = await this.repos.get(SqliteKkvRepository).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-        const limit = VfsVersionRetention.parse(entry == null ? undefined : entry.value);
+        const entryResult = await this.repos.get(SqliteKkvRepository).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+        if (!entryResult.ok) {
+            return Result.err(entryResult.error);
+        }
+        const limit = VfsVersionRetention.parse(entryResult.value == null ? undefined : entryResult.value.value);
         const entryRepo = this.repos.get(SqliteVfsEntryRepository);
         const revisionRepo: VfsRevisionPort = this.repos.get(SqliteVfsRevisionRepository);
         const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
-        const [currentVersions, referencedVersions, rows] = await Promise.all([
+        const [filesResult, referencedResult, rowsResult] = await Promise.all([
             // 当前版本集合 = 全部 file entry 的 head_version（0 = 尚无版本，不入集合）。
             // 读失败按任务失败收场（runAllAtStartup / schedule 的吞错通道兜住），
             // 决不能按「无当前版本」续跑——那会把全部 live head 当成可清理候选。
-            entryRepo.scanFileEntriesWithMeta().then((files) => {
-                if (!files.ok) {
-                    // nm-throw: keep — 读失败必须按任务失败收场：吞掉会按「无当前版本」续跑、把全部 live head 当成可清理候选（误删）；失败交 schedule/runAllAtStartup 吞错通道兜住
-                    throw files.error;
-                }
-                const current = new Set<number>();
-                for (const file of files.value) {
-                    if (file.headVersion > 0) {
-                        current.add(file.headVersion);
-                    }
-                }
-                return current;
-            }),
+            entryRepo.scanFileEntriesWithMeta(),
             checkpointRepo.listVersionsReferencedByAliveAnchors(),
             revisionRepo.listAllPathVersions(),
         ]);
-        const victims = VfsVersionRetentionCalculator.collectExcessVersions(rows, currentVersions, referencedVersions, limit);
+        if (!filesResult.ok) {
+            return Result.err(filesResult.error);
+        }
+        if (!referencedResult.ok) {
+            return Result.err(referencedResult.error);
+        }
+        if (!rowsResult.ok) {
+            return Result.err(rowsResult.error);
+        }
+        const currentVersions = new Set<number>();
+        for (const file of filesResult.value) {
+            if (file.headVersion > 0) {
+                currentVersions.add(file.headVersion);
+            }
+        }
+        const victims = VfsVersionRetentionCalculator.collectExcessVersions(rowsResult.value, currentVersions, referencedResult.value, limit);
         let purged = 0;
         let batch = 0;
         for (let offset = 0; offset < victims.length; offset += batchBudget) {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
             const out = await this.transactional(async (self) => {
-                await self.container.get("repositoryManager").get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
+                const deleted = await self.container.get("repositoryManager").get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
+                if (!deleted.ok) {
+                    return Result.err(deleted.error);
+                }
                 return Result.ok(undefined);
             });
-            // nm-throw: keep — 本任务契约走异常通道（runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             if (!out.ok) {
-                throw out.error;
+                return Result.err(out.error);
             }
             purged += chunk.length;
             batch += 1;
@@ -97,6 +106,6 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
             // 批间让步：让出事件循环（宏任务），界面不出现长时间无响应（验收 prd.md:252）。
             await new Promise<void>((resolve) => setImmediate(resolve));
         }
-        return { done: true };
+        return Result.ok({ done: true });
     }
 }

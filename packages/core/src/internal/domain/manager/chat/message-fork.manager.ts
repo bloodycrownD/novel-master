@@ -37,7 +37,11 @@ export class MessageForkOps extends BaseManager {
         const { sessionId, upToMessageId, hooks } = params;
         const sessions = this.repos.get(SessionRepository);
         const messages = this.repos.get(SqliteMessageRepository, this.container.get("yieldFn"));
-        const source = await sessions.findById(sessionId);
+        const sourceResult = await sessions.findById(sessionId);
+        if (!sourceResult.ok) {
+            return new Failed(sourceResult.error);
+        }
+        const source = sourceResult.value;
         if (source == null) {
             return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
@@ -45,7 +49,11 @@ export class MessageForkOps extends BaseManager {
         if (source.copyStatus != null) {
             return new Failed(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
-        const upTo = await messages.findById(upToMessageId);
+        const foundUpTo = await messages.findById(upToMessageId);
+        if (!foundUpTo.ok) {
+            return new Failed(foundUpTo.error);
+        }
+        const upTo = foundUpTo.value;
         if (upTo == null || upTo.sessionId !== sessionId) {
             return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${upToMessageId}`, kind: "message", id: upToMessageId, sessionId, messageId: upToMessageId }));
         }
@@ -65,8 +73,11 @@ export class MessageForkOps extends BaseManager {
         // 标题编号走不过滤语句（含已删、含子会话）：已标记未 purge 的行在下面内存里
         // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
         const projectSessions = await sessions.listAllByProject([source.projectId]);
+        if (!projectSessions.ok) {
+            return new Failed(projectSessions.error);
+        }
         const forkBaseTitle = source.title?.trim() || "会话";
-        const forkTitle = NumberedTitle.next(projectSessions.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
+        const forkTitle = NumberedTitle.next(projectSessions.value.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
         const forkTransaction = this.transactionalOutcome(async (self) => {
             const txSessions = self.container.get("repositoryManager").get(SessionRepository);
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
@@ -77,7 +88,14 @@ export class MessageForkOps extends BaseManager {
             // 刻意不复制 composer_draft_json（维持现状）
             // agent_config_json：继承源会话配置（与 copy 一致）。必须走 repo 层——
             // NULL 静默跳过；service 层 getSessionAgentConfig 对 NULL 会抛且不在本事务上。
-            await txSessions.insert(forked, await txSessions.getSessionAgentConfig(source.id));
+            const agentConfig = await txSessions.getSessionAgentConfig(source.id);
+            if (!agentConfig.ok) {
+                return new Failed(agentConfig.error);
+            }
+            const inserted = await txSessions.insert(forked, agentConfig.value);
+            if (!inserted.ok) {
+                return new Failed(inserted.error);
+            }
             // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
             // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeManager，仓储在方法体内经取件口取。
             const vfsCopied = await self.container.get("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(source.projectId, source.id), to: SessionFiles.workplaceRoot(source.projectId, forked.id) });

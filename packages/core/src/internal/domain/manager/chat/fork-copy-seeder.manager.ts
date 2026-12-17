@@ -32,7 +32,7 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import {Outcome, Completed} from "@/api/common/errors/outcome.js";
+import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 
 type ForkCopySeedError = AppError;
 
@@ -100,7 +100,10 @@ export class ForkCopySeeder extends BaseManager {
             const hashes = [...new Set(scanned.value.map((m) => m.contentHash).filter((h): h is string => h != null))];
             if (hashes.length > 0) {
                 const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
-                const missing = hashes.find((h) => !existingBlobs.has(h));
+                if (!existingBlobs.ok) {
+                    return Result.err(existingBlobs.error);
+                }
+                const missing = hashes.find((h) => !existingBlobs.value.has(h));
                 if (missing != null) {
                     return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${missing}` }));
                 }
@@ -145,13 +148,19 @@ export class ForkCopySeeder extends BaseManager {
             }
 
             const record = await self.container.get("sessionFiles").encodeRecord(projectId, targetSessionId);
-            if (record == null) {
+            if (!record.ok) {
+                return new Failed(record.error);
+            }
+            if (record.value == null) {
                 return new Completed(undefined);
             }
             const createdAtMs = Date.now();
             // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
             // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
-            await checkpoints.seedCheckpoints(targetSessionId, toInsert, record, createdAtMs);
+            const seeded = await checkpoints.seedCheckpoints(targetSessionId, toInsert, record.value, createdAtMs);
+            if (!seeded.ok) {
+                return new Failed(seeded.error);
+            }
             return new Completed(undefined);
         });
     }

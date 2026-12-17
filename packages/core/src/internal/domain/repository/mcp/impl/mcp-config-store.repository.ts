@@ -6,8 +6,8 @@
  *
  * 读路径容错归一（复用 McpConfigParser：损坏 JSON / 形状不认识回空列表、非法
  * 条目跳过、缺 enabled 视为启用）；写路径的可预期失败沿 `Result.err` 返回
- * （照 SearchConfig.createStore 先例，KKV infra 失败原样接力）；`KkvService.set`
- * 与 SecretStore 没有 Result 通道，其失败以 throw 冒出、由调用边界收口。
+ * （照 SearchConfig.createStore 先例，KKV infra 失败原样接力）；SecretStore
+ * 没有 Result 通道，其失败以 throw 冒出、由调用边界收口。
  * `create` 是新建专用（id 撞名拒绝），`rename` 是换 ID 专用（SKSP 密钥迁新 ref、
  * 先写新后清旧），编辑 upsert 仍走 `save`。
  *
@@ -66,14 +66,16 @@ export const McpConfigStoreFactory = {
                 const current = await readConfigs(kkv);
                 if (!current.ok) return Result.err(current.error);
                 const next = current.value.some((existing) => existing.id === config.id) ? current.value.map((existing) => (existing.id === config.id ? config : existing)) : [...current.value, config];
-                await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, next);
+                const saved = await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, next);
+                if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(undefined);
             },
             async create(config) {
                 const current = await readConfigs(kkv);
                 if (!current.ok) return Result.err(current.error);
                 if (current.value.some((existing) => existing.id === config.id)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP ID 已存在: ${config.id}` }));
-                await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, [...current.value, config]);
+                const saved = await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, [...current.value, config]);
+                if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(undefined);
             },
             async rename(oldId, config): Promise<Result<McpRenameOutcome, AppError>> {
@@ -100,7 +102,8 @@ export const McpConfigStoreFactory = {
                 }
                 const exists = current.value.some((existing) => existing.id === oldId);
                 const next = exists ? current.value.map((existing) => (existing.id === oldId ? config : existing)) : [...current.value, config];
-                await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, next);
+                const saved = await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, next);
+                if (!saved.ok) return Result.err(saved.error);
                 if (oldId !== config.id) await Promise.all([secretStore.delete(McpSecretRefs.bearer(oldId)), secretStore.delete(McpSecretRefs.headers(oldId)), secretStore.delete(McpSecretRefs.oauth(oldId))]);
                 return Result.ok({ oauthMigrated });
             },
@@ -108,7 +111,10 @@ export const McpConfigStoreFactory = {
                 const current = await readConfigs(kkv);
                 if (!current.ok) return Result.err(current.error);
                 const remaining = current.value.filter((config) => config.id !== serverId);
-                if (remaining.length !== current.value.length) await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, remaining);
+                if (remaining.length !== current.value.length) {
+                    const saved = await Kkv.setJson(kkv, KKV_MODULE, KEY_SERVERS, remaining);
+                    if (!saved.ok) return Result.err(saved.error);
+                }
                 // SKSP refs 无条件清（幂等）：KKV 损坏回空列表后残留的 ref 也顺手收走。
                 await Promise.all([secretStore.delete(McpSecretRefs.bearer(serverId)), secretStore.delete(McpSecretRefs.headers(serverId)), secretStore.delete(McpSecretRefs.oauth(serverId))]);
                 // 工具禁用表同清：server 删了，它的清单不该残留（幂等）。
@@ -116,7 +122,8 @@ export const McpConfigStoreFactory = {
                 if (disabled.ok && disabled.value[serverId] != null) {
                     const nextTable = {...disabled.value};
                     delete nextTable[serverId];
-                    await Kkv.setJson(kkv, KKV_MODULE, KEY_DISABLED_TOOLS, nextTable);
+                    const saved = await Kkv.setJson(kkv, KKV_MODULE, KEY_DISABLED_TOOLS, nextTable);
+                    if (!saved.ok) return Result.err(saved.error);
                 }
                 return Result.ok(undefined);
             },
@@ -133,7 +140,8 @@ export const McpConfigStoreFactory = {
                 const nextTable = {...current.value};
                 if (next.length === 0) delete nextTable[serverId];
                 else nextTable[serverId] = next;
-                await Kkv.setJson(kkv, KKV_MODULE, KEY_DISABLED_TOOLS, nextTable);
+                const saved = await Kkv.setJson(kkv, KKV_MODULE, KEY_DISABLED_TOOLS, nextTable);
+                if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(undefined);
             },
         };

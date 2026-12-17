@@ -90,21 +90,30 @@ export class VfsZipIoManager extends BaseManager {
                 continue;
             }
             if (existing.value.entryKind === "file") {
+                const contentResult = await this.container.get("vfsContentStore").getActiveFile(existing.value.contentHash);
+                if (!contentResult.ok) {
+                    return Result.err(contentResult.error);
+                }
                 const nameResult = VfsZipPathCalculator.entryNameRelativeToDirectory(normalized.value, base);
                 if (!nameResult.ok) {
                     return Result.err(nameResult.error);
                 }
                 if (nameResult.value.length > 0 && !seenFiles.has(nameResult.value)) {
                     seenFiles.add(nameResult.value);
-                    zipFiles.set(nameResult.value, existing.value.content);
+                    zipFiles.set(nameResult.value, contentResult.value);
                 }
                 continue;
             }
-            const rowsResult = await this.container.get("vfsEntryRepository").scanContents(normalized.value);
+            const rowsResult = await this.container.get("vfsEntryRepository").scanFileEntriesWithMeta(normalized.value);
             if (!rowsResult.ok) {
                 return Result.err(rowsResult.error);
             }
-            for (const row of rowsResult.value) {
+            const contentsResult = await this.container.get("vfsContentStore").getActiveFiles(rowsResult.value.map((row) => row.contentHash));
+            if (!contentsResult.ok) {
+                return Result.err(contentsResult.error);
+            }
+            for (let index = 0; index < rowsResult.value.length; index += 1) {
+                const row = rowsResult.value[index]!;
                 const entryNameResult = VfsZipPathCalculator.entryNameRelativeToDirectory(row.path, base);
                 if (!entryNameResult.ok) {
                     return Result.err(entryNameResult.error);
@@ -114,10 +123,13 @@ export class VfsZipIoManager extends BaseManager {
                     continue;
                 }
                 seenFiles.add(entryNameResult.value);
-                zipFiles.set(entryNameResult.value, row.content);
+                zipFiles.set(entryNameResult.value, contentsResult.value[index]!);
             }
             const entriesUnderScope = await this.container.get("vfsEntryRepository").listEntryMetaUnderPrefix(normalized.value);
-            for (const entry of entriesUnderScope) {
+            if (!entriesUnderScope.ok) {
+                return Result.err(entriesUnderScope.error);
+            }
+            for (const entry of entriesUnderScope.value) {
                 if (entry.kind !== "directory" || entry.path === normalized.value) {
                     continue;
                 }
@@ -182,7 +194,10 @@ export class VfsZipIoManager extends BaseManager {
         const outcome = await this.transactional(async (self) => {
             const repoTx = self.container.get("vfsEntryRepository");
             this.testHook?.onBeforeDeletePrefix?.();
-            await self.container.get("vfsTreeManager").removeTree(directoryPath);
+            const removed = await repoTx.deleteRecursiveIfAny(Path.stripTrailingSlash(directoryPath));
+            if (!removed.ok) {
+                return Result.err(removed.error);
+            }
             // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在。
             // 原 ensureEmptyDirectoryRow 内联回唯一调用点：父链补行（经事务里的 vfs 实例的 ensureDir）
             // + 自身行补齐 + 目录类型断言；失败写 err 分支触发整体回滚。
@@ -272,7 +287,10 @@ export class VfsZipIoManager extends BaseManager {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
                 // 整体吞错只记 warn——补偿失败不掩盖主错误；半途版本行的回收交手动数据清理。
                 const compensated = await this.transactional(async (self) => {
-                    await self.container.get("vfsTreeManager").removeTree(directoryPath);
+                    const removed = await self.container.get("vfsEntryRepository").deleteRecursiveIfAny(Path.stripTrailingSlash(directoryPath));
+                    if (!removed.ok) {
+                        return Result.err(removed.error);
+                    }
                     return Result.ok(undefined);
                 });
                 if (!compensated.ok) {
@@ -341,7 +359,8 @@ export class VfsZipIoManager extends BaseManager {
         if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
             let projectName: string | null = null;
             try {
-                projectName = (await this.container.get("repositoryManager").get(SqliteProjectRepository).findById(projectId))?.name ?? null;
+                const foundProject = await this.container.get("repositoryManager").get(SqliteProjectRepository).findById(projectId);
+                projectName = foundProject.ok ? foundProject.value?.name ?? null : null;
             } catch {
                 projectName = null;
             }

@@ -110,7 +110,7 @@ export interface AgentRunnerSkills {
 /** 压缩执行所需的消息服务切片（MessageService 全部成员，签名照抄 api/service/chat/port）。 */
 export interface AgentRunnerMessages {
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
-    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]>;
+    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>>;
     listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     listBySessionTail(sessionId: string, options: { limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
@@ -873,20 +873,19 @@ export class DefaultAgentRunner {
                 );
 
                 if (vfsMutated && persistMessages && assistantMessage != null && this.messageCheckpoint != null) {
-                    try {
-                        await this.messageCheckpoint.capture(sessionId, projectId, assistantMessage.id);
-                    } catch (error) {
+                    const captured = await this.messageCheckpoint.capture(sessionId, projectId, assistantMessage.id);
+                    if (!captured.ok) {
                         log.error("checkpoint_capture_failed", {
                             stage: "checkpoint_capture",
                             sessionId,
                             projectId,
                             messageId: assistantMessage.id,
-                            error,
+                            error: captured.error,
                         });
                         // capture 失败交统一失败收尾（FAILED 事件 / 失败消息落库 / AppError
                         // 分流）；capture 失败恰逢 signal 已中止时由收尾入口的取消优先路由
                         // 按取消处理（与改前冒到主 catch 的 handleAbort("catch_abort") 同款）。
-                        return finishRunFailure(error);
+                        return finishRunFailure(captured.error);
                     }
                 }
 

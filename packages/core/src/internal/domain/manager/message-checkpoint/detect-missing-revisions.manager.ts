@@ -52,6 +52,9 @@ export class MissingRevisions {
         }
 
         const metas = await revisionRepo.findMetasByPathVersions(pairs);
-        return Result.ok(pairs.filter((pair) => !metas.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path));
+        if (!metas.ok) {
+            return Result.err(metas.error);
+        }
+        return Result.ok(pairs.filter((pair) => !metas.value.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path));
     }
 }

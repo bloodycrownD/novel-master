@@ -26,6 +26,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
+import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration } from "../schema-migration.types.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -82,15 +83,15 @@ export const VfsUnifiedPathV1: SchemaMigration = {
 
         // 步骤 7：技能名迁移（随机 name + displayName + 前缀改名 + 负清单改写）。
         notifyStep?.("7");
-        await SkillRenamer.migrate(tx,  stats);
+        TdbcTransaction.unwrapOrRollback(await SkillRenamer.migrate(tx, stats));
 
         // 步骤 8：智能体定义文件化（tools 清洗 → YAML → 统一写入口 → DROP 表）。
         notifyStep?.("8");
-        await AgentMaterializer.materialize(tx,  stats);
+        TdbcTransaction.unwrapOrRollback(await AgentMaterializer.materialize(tx, stats));
 
         // 步骤 9：打包抽回（T-MIG3 的注入点——hook 在本步开头抛错验证事务回滚）。
         notifyStep?.("9");
-        await ContentReconciler.unpackPacks(tx,  contentStore, stats);
+        TdbcTransaction.unwrapOrRollback(await ContentReconciler.unpackPacks(tx, contentStore, stats));
 
         // 步骤 10：blob 计数重算与无引用 blob 清理。
         notifyStep?.("10");

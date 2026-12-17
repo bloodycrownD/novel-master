@@ -47,19 +47,38 @@ const log = LogFactory.create("maintenance.purge-deleted");
 export class SessionDataPurge extends BaseManager {
     protected readonly row = "sessionDataPurge";
 
-    async clear(projectId: string, sessionId: string): Promise<void> {
+    async clear(projectId: string, sessionId: string): Promise<Result<void, AppError>> {
         const tx = this.container.get("repositoryManager");
-        await tx.get(SqliteMessageRepository).deleteBySession(sessionId);
+        const messagesDeleted = await tx.get(SqliteMessageRepository).deleteBySession(sessionId);
+        if (!messagesDeleted.ok) {
+            return Result.err(messagesDeleted.error);
+        }
         // 删锚点行 + 按会话路径前缀删 revision 行（收口在 deleteData）。
-        await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForSession(sessionId);
+        const checkpointsDeleted = await tx.get(SqliteMessageCheckpointRepository).deleteCheckpointsForSession(sessionId);
+        if (!checkpointsDeleted.ok) {
+            return Result.err(checkpointsDeleted.error);
+        }
         const root = VfsRoots.sessionRoot(projectId, sessionId);
-        await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
-        await tx.get(SqliteSessionKkvRepository).clearSession(sessionId);
+        const revisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
+        if (!revisionsDeleted.ok) {
+            return Result.err(revisionsDeleted.error);
+        }
+        const kkvCleared = await tx.get(SqliteSessionKkvRepository).clearSession(sessionId);
+        if (!kkvCleared.ok) {
+            return Result.err(kkvCleared.error);
+        }
         // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉）。
-        await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(root);
+        const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(root);
+        if (!entriesDeleted.ok) {
+            return Result.err(entriesDeleted.error);
+        }
         // workplace 规则行与 VFS 同一绝对路径坐标系，按会话子树前缀清理
         //（含该会话 meta 子树的规则行）。
-        await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(root);
+        const rulesDeleted = await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(root);
+        if (!rulesDeleted.ok) {
+            return Result.err(rulesDeleted.error);
+        }
+        return Result.ok(undefined);
     }
 }
 
@@ -77,13 +96,20 @@ export class PurgeDeletedSoft extends BaseManager {
      * 标记等下次清理（原任务循环的 catch 语义改经 Result 失败分支承接，行为不变）。
      */
     // nm-style: keep-public — 手动数据清理链（db-maintenance）经登记行单点调用 runAll（按字符串键调用，按名计数不可见）；内联会把多队列清理状态机搬进 db-maintenance。
-    async runAll(): Promise<number> {
+    async runAll(): Promise<Result<number, AppError>> {
         let purged = 0;
 
         // 先清项目队列：项目 purge 连带清该项目全部会话的数据（含未标记删除的）。
         const handled = new Set<string>();
-        let projects = (await this.repos.get(SqliteProjectRepository).listDeleted()).filter((item) => !handled.has(item.id));
-        while (projects.length > 0) {
+        while (true) {
+            const listedProjects = await this.repos.get(SqliteProjectRepository).listDeleted();
+            if (!listedProjects.ok) {
+                return Result.err(listedProjects.error);
+            }
+            const projects = listedProjects.value.filter((item) => !handled.has(item.id));
+            if (projects.length === 0) {
+                break;
+            }
             for (const project of projects) {
                 handled.add(project.id);
                 const removed = await this.purgeProject(project.id);
@@ -93,30 +119,40 @@ export class PurgeDeletedSoft extends BaseManager {
                 }
                 purged += removed.value;
             }
-            // 清理进行中新标记的项要在这一次里清掉，不等下次启动。
-            projects = (await this.repos.get(SqliteProjectRepository).listDeleted()).filter((item) => !handled.has(item.id));
         }
 
         // 再清会话队列：未被项目 purge 连带删行的会话逐个整树清理。
         const handledSessions = new Set<string>();
-        let sessions = (await this.repos.get(SessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
-        while (sessions.length > 0) {
+        while (true) {
+            const listedSessions = await this.repos.get(SessionRepository).listDeleted();
+            if (!listedSessions.ok) {
+                return Result.err(listedSessions.error);
+            }
+            const sessions = listedSessions.value.filter((item) => !handledSessions.has(item.id));
+            if (sessions.length === 0) {
+                break;
+            }
             for (const session of sessions) {
                 handledSessions.add(session.id);
                 const cleared = await this.transactional(async (self) => {
-                    await self.container.get("sessionDataPurge").clear(session.projectId, session.id);
+                    const purgedData = await self.container.get("sessionDataPurge").clear(session.projectId, session.id);
+                    if (!purgedData.ok) {
+                        return Result.err(purgedData.error);
+                    }
                     // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
-                    await self.container.get("repositoryManager").get(SessionRepository).delete(session.id);
+                    const deletedSession = await self.container.get("repositoryManager").get(SessionRepository).delete(session.id);
+                    if (!deletedSession.ok) {
+                        return Result.err(deletedSession.error);
+                    }
                     return Result.ok(undefined);
                 });
                 if (!cleared.ok) {
                     log.warn("已删会话清理失败（下次清理重试）", { sessionId: session.id, error: cleared.error });
                 }
             }
-            sessions = (await this.repos.get(SessionRepository).listDeleted()).filter((item) => !handledSessions.has(item.id));
         }
 
-        return purged;
+        return Result.ok(purged);
     }
 
     /**
@@ -128,11 +164,18 @@ export class PurgeDeletedSoft extends BaseManager {
     // nm-style: keep-local — 单项目清理的独立 IO 管线（逐会话小事务可续跑 + 末事务收尾事务序），内联会把事务边界状态机拆进清理主循环。
     private async purgeProject(projectId: string): Promise<Result<number, AppError>> {
         const purgedSessions = new Set<string>();
-        let pending = await this.repos.get(SessionRepository).listAllByProject([projectId]);
+        const listedSessions = await this.repos.get(SessionRepository).listAllByProject([projectId]);
+        if (!listedSessions.ok) {
+            return Result.err(listedSessions.error);
+        }
+        let pending = listedSessions.value;
         while (pending.length > 0) {
             for (const session of pending) {
                 const cleared = await this.transactional(async (self) => {
-                    await self.container.get("sessionDataPurge").clear(projectId, session.id);
+                    const purgedData = await self.container.get("sessionDataPurge").clear(projectId, session.id);
+                    if (!purgedData.ok) {
+                        return Result.err(purgedData.error);
+                    }
                     return Result.ok(undefined);
                 });
                 if (!cleared.ok) {
@@ -141,35 +184,68 @@ export class PurgeDeletedSoft extends BaseManager {
                 purgedSessions.add(session.id);
             }
             // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
-            pending = (await this.repos.get(SessionRepository).listAllByProject([projectId])).filter((s) => !purgedSessions.has(s.id));
+            const nextPending = await this.repos.get(SessionRepository).listAllByProject([projectId]);
+            if (!nextPending.ok) {
+                return Result.err(nextPending.error);
+            }
+            pending = nextPending.value.filter((s) => !purgedSessions.has(s.id));
         }
 
         return this.transactional(async (self) => {
             const tx = self.container.get("repositoryManager");
             // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
-            if (await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]) > 0) {
-                return Result.ok(0);
+            const activeCount = await tx.get(SqliteSessionRunStateRepository).countActiveByProjectIds([projectId]);
+            if (!activeCount.ok) {
+                return Result.err(activeCount.error);
             }
-            // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
-            await tx.get(SqliteSessionRunStateRepository).deleteByProjectIds([projectId]);
-            await tx.get(SessionRepository).deleteByProject(projectId);
-            // 项目 scope 只剩 meta（会话都有自己的 scope）；技能注册表行一并清理，
-            // 避免留下指向已删项目的孤儿行。
-            await tx.get(SqliteSkillRegisterRepository).removeScope(`project:${projectId}`);
-            // 统一路径模型：项目 workplace 与 meta 的版本行随整体删除按前缀直接删
-            // （整体删除不走保留上限，blob 由触发器在删行时接管回收），
-            // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head
-            // 指向已删 revision 行形成永久孤儿（entry 无任何 GC 机制）。
-            const workplaceRoot = VfsRoots.projectWorkplace(projectId);
-            await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(workplaceRoot, Path.subtreeRangeEnd(workplaceRoot));
-            const metaRoot = VfsRoots.projectMeta(projectId);
-            await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(metaRoot, Path.subtreeRangeEnd(metaRoot));
-            // entry 按项目前缀整体删（含 `/projects/{pid}` 根自身与 sessions 层级目录行）——
-            // 只删 workplace/meta 两个子前缀会留下孤儿目录行（entry 无任何 GC 机制，永久残留）。
-            await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
-            // workplace 规则行按项目子树前缀清理（会话级规则已随上面逐会话清掉）。
-            await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
-            return Result.ok(await tx.get(SqliteProjectRepository).delete(projectId) ? 1 : 0);
+            if (activeCount.value === 0) {
+                // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
+                const statesRemoved = await tx.get(SqliteSessionRunStateRepository).deleteByProjectIds([projectId]);
+                if (!statesRemoved.ok) {
+                    return Result.err(statesRemoved.error);
+                }
+                const sessionRowsDeleted = await tx.get(SessionRepository).deleteByProject(projectId);
+                if (!sessionRowsDeleted.ok) {
+                    return Result.err(sessionRowsDeleted.error);
+                }
+                // 项目 scope 只剩 meta（会话都有自己的 scope）；技能注册表行一并清理，
+                // 避免留下指向已删项目的孤儿行。
+                const removedScope = await tx.get(SqliteSkillRegisterRepository).removeScope(`project:${projectId}`);
+                if (!removedScope.ok) {
+                    return Result.err(removedScope.error);
+                }
+                // 统一路径模型：项目 workplace 与 meta 的版本行随整体删除按前缀直接删
+                // （整体删除不走保留上限，blob 由触发器在删行时接管回收），
+                // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head
+                // 指向已删 revision 行形成永久孤儿（entry 无任何 GC 机制）。
+                const workplaceRoot = VfsRoots.projectWorkplace(projectId);
+                const workplaceRevisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(workplaceRoot, Path.subtreeRangeEnd(workplaceRoot));
+                if (!workplaceRevisionsDeleted.ok) {
+                    return Result.err(workplaceRevisionsDeleted.error);
+                }
+                const metaRoot = VfsRoots.projectMeta(projectId);
+                const metaRevisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteUnderPrefix(metaRoot, Path.subtreeRangeEnd(metaRoot));
+                if (!metaRevisionsDeleted.ok) {
+                    return Result.err(metaRevisionsDeleted.error);
+                }
+                // entry 按项目前缀整体删（含 `/projects/{pid}` 根自身与 sessions 层级目录行）——
+                // 只删 workplace/meta 两个子前缀会留下孤儿目录行（entry 无任何 GC 机制，永久残留）。
+                const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
+                if (!entriesDeleted.ok) {
+                    return Result.err(entriesDeleted.error);
+                }
+                // workplace 规则行按项目子树前缀清理（会话级规则已随上面逐会话清掉）。
+                const rulesDeleted = await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
+                if (!rulesDeleted.ok) {
+                    return Result.err(rulesDeleted.error);
+                }
+                const removedProject = await tx.get(SqliteProjectRepository).delete(projectId);
+                if (!removedProject.ok) {
+                    return Result.err(removedProject.error);
+                }
+                return Result.ok(removedProject.value ? 1 : 0);
+            }
+            return Result.ok(0);
         });
     }
 }

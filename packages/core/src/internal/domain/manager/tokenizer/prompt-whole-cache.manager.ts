@@ -294,7 +294,11 @@ export class PromptWholeCache {
         this.persistedItems.set(sessionId, merged);
         const payload = JSON.stringify({ v: PERSIST_PAYLOAD_VERSION, items: merged });
         const write = sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, PROMPT_WHOLE_CACHE_KEY, payload);
-        void write.catch((error) => {
+        void write.then((saved) => {
+            if (!saved.ok) {
+                log.warn("promptWhole KKV 写入失败", { error: saved.error });
+            }
+        }).catch((error) => {
             log.warn("promptWhole KKV 写入失败", { error });
         });
     }

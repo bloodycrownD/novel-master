@@ -166,7 +166,13 @@ export const SessionApiPromptTokenEntry = {
 
         let raw: string | null;
         try {
-            raw = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+            const read = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+            if (!read.ok) {
+                // 展示/判定派生值：库异常按 miss 处理，让读口回退本地估算，不打断 run。
+                log.warn(`KKV 读取失败（session=${sessionId}）`, { error: read.error });
+                return null;
+            }
+            raw = read.value;
         } catch (error) {
             // 展示/判定派生值：库异常按 miss 处理，让读口回退本地估算，不打断 run。
             log.warn(`KKV 读取失败（session=${sessionId}）`, { error });
@@ -204,7 +210,11 @@ export const SessionApiPromptTokenEntry = {
         }
         const payload = SessionApiPromptTokenEntry.serialize(entry);
         const write = sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY, payload);
-        void write.catch((error) => {
+        void write.then((saved) => {
+            if (!saved.ok) {
+                log.warn(`KKV 写入失败（session=${sessionId}）`, { error: saved.error });
+            }
+        }).catch((error) => {
             log.warn(`KKV 写入失败（session=${sessionId}）`, { error });
         });
     },
@@ -230,7 +240,10 @@ export const SessionApiPromptTokenEntry = {
             return;
         }
         try {
-            await sessionKkv.delete(sessionId, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+            const deleted = await sessionKkv.delete(sessionId, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+            if (!deleted.ok) {
+                log.warn(`KKV 删除失败（session=${sessionId}）`, { error: deleted.error });
+            }
         } catch (error) {
             log.warn(`KKV 删除失败（session=${sessionId}）`, { error });
         }

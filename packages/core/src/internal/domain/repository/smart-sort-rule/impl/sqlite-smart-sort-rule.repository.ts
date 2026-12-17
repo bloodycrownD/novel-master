@@ -5,6 +5,8 @@
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { SmartSortRulePort } from "../port/smart-sort-rule.port.js";
@@ -29,20 +31,20 @@ function rowToRule(row: Row): SmartSortRule {
 /** TDBC-backed smart sort rule repository. */
 export class SqliteSmartSortRuleRepository extends BaseRepository implements SmartSortRulePort {
     // nm-style: keep-public — SmartSortRulePort 端口方法（smart-sort-rule.port 声明）：SmartSortRuleService 经 rules() 端口读口多处调用（11 处），workplace 工厂 smartRuleRows 亦经端口消费。
-    async listOrdered(): Promise<SmartSortRule[]> {
+    async listOrdered(): Promise<Result<SmartSortRule[], AppError>> {
         const rows = await this.tdbcTemplate.query(SmartSortRuleSql.listOrdered, {});
-        return rows.map(rowToRule);
+        return Result.ok(rows.map(rowToRule));
     }
 
-    async find(ruleId: string): Promise<SmartSortRule | null> {
+    async find(ruleId: string): Promise<Result<SmartSortRule | null, AppError>> {
         const rows = await this.tdbcTemplate.query(SmartSortRuleSql.find, { ruleId });
         if (rows.length === 0) {
-            return null;
+            return Result.ok(null);
         }
-        return rowToRule(rows[0]!);
+        return Result.ok(rowToRule(rows[0]!));
     }
 
-    async insert(rule: SmartSortRule): Promise<void> {
+    async insert(rule: SmartSortRule): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(SmartSortRuleSql.insert, {
             ruleId: rule.ruleId,
             name: rule.name,
@@ -55,9 +57,10 @@ export class SqliteSmartSortRuleRepository extends BaseRepository implements Sma
             createdAtMs: rule.createdAtMs,
             updatedAtMs: rule.updatedAtMs,
         });
+        return Result.ok(undefined);
     }
 
-    async update(rule: SmartSortRule): Promise<void> {
+    async update(rule: SmartSortRule): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(SmartSortRuleSql.update, {
             ruleId: rule.ruleId,
             name: rule.name,
@@ -69,6 +72,7 @@ export class SqliteSmartSortRuleRepository extends BaseRepository implements Sma
             sortOrder: rule.sortOrder,
             updatedAtMs: rule.updatedAtMs,
         });
+        return Result.ok(undefined);
     }
 
     /**
@@ -79,32 +83,34 @@ export class SqliteSmartSortRuleRepository extends BaseRepository implements Sma
     private static readonly SORT_ORDER_CHUNK = 200;
 
     /** nm-style: keep-public — 实现 SmartSortRulePort.updateSortOrders 端口方法；内联会把分块 CASE/IN 批量更新 SQL 搬进调用层。 */
-    async updateSortOrders(pairs: readonly { readonly ruleId: string; readonly sortOrder: number }[]): Promise<void> {
+    async updateSortOrders(pairs: readonly { readonly ruleId: string; readonly sortOrder: number }[]): Promise<Result<void, AppError>> {
         // 空数组直接返回，不发 SQL（照 batchInsert 的空数组约定）。
-        if (pairs.length === 0) {
-            return;
+        if (pairs.length !== 0) {
+            const chunkSize = SqliteSmartSortRuleRepository.SORT_ORDER_CHUNK;
+            for (let start = 0; start < pairs.length; start += chunkSize) {
+                // mapper 的 <foreach> 按占位符**出现顺序**逐个绑定：CASE 里先绑每对的
+                // ruleId/sortOrder，WHERE 的 IN 再绑一遍 ruleId。
+                await this.tdbcTemplate.execute(SmartSortRuleSql.updateSortOrders, { pairs: pairs.slice(start, start + chunkSize) });
+            }
         }
-        const chunkSize = SqliteSmartSortRuleRepository.SORT_ORDER_CHUNK;
-        for (let start = 0; start < pairs.length; start += chunkSize) {
-            // mapper 的 <foreach> 按占位符**出现顺序**逐个绑定：CASE 里先绑每对的
-            // ruleId/sortOrder，WHERE 的 IN 再绑一遍 ruleId。
-            await this.tdbcTemplate.execute(SmartSortRuleSql.updateSortOrders, { pairs: pairs.slice(start, start + chunkSize) });
-        }
+        return Result.ok(undefined);
     }
 
-    async delete(ruleId: string): Promise<void> {
+    async delete(ruleId: string): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(SmartSortRuleSql.delete, { ruleId });
+        return Result.ok(undefined);
     }
 
     /** nm-style: keep-public — 实现 SmartSortRulePort.deleteAll 端口方法；内联会把删除 SQL 搬进调用层。 */
-    async deleteAll(): Promise<void> {
+    async deleteAll(): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(SmartSortRuleSql.deleteAll, {});
+        return Result.ok(undefined);
     }
 
     /** nm-style: keep-public — 实现 SmartSortRulePort.nextSortOrder 端口方法；内联会把 MAX 查询 SQL 搬进调用层。 */
-    async nextSortOrder(): Promise<number> {
+    async nextSortOrder(): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query(SmartSortRuleSql.nextSortOrder, {});
         const max = Number(rows[0]?.max_sort ?? 0);
-        return max + 1;
+        return Result.ok(max + 1);
     }
 }

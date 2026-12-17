@@ -7,6 +7,8 @@
  * @module domain/manager/session-run-state/session-run-state.manager
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
@@ -16,8 +18,8 @@ export class SessionRunStateManager {
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
-    async upsert(state: SessionRunState): Promise<void> {
-        await this.repos.get(SqliteSessionRunStateRepository).upsert(state);
+    async upsert(state: SessionRunState): Promise<Result<void, AppError>> {
+        return this.repos.get(SqliteSessionRunStateRepository).upsert(state);
     }
 
     /**
@@ -26,12 +28,12 @@ export class SessionRunStateManager {
      * runtime 内存状态机负责，持久层统一存 `settled`）。
      */
     // nm-style: keep-public — 会话运行态落库收口：run 生命周期与测试消费，独立状态迁移单元。
-    async settle(input: SessionRunStateSettleInput): Promise<void> {
-        await this.repos.get(SqliteSessionRunStateRepository).upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null});
+    async settle(input: SessionRunStateSettleInput): Promise<Result<void, AppError>> {
+        return this.repos.get(SqliteSessionRunStateRepository).upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null});
     }
 
     /** 按状态扫描（全表小扫描，结果按 session_id 排序）。 */
-    async listByStatuses(statuses: readonly SessionRunStatus[]): Promise<SessionRunState[]> {
+    async listByStatuses(statuses: readonly SessionRunStatus[]): Promise<Result<SessionRunState[], AppError>> {
         return this.repos.get(SqliteSessionRunStateRepository).listByStatuses(statuses);
     }
 }

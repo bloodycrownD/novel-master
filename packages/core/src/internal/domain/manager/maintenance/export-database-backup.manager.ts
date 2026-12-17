@@ -67,7 +67,10 @@ export class DatabaseBackupExport {
             return hit;
         }
         await deps.copyFile(dbPath, destPath);
-        await CoreContainer.get("providerTableBackupManager").scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
+        const scrubbed = await CoreContainer.get("providerTableBackupManager").scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
+        if (!scrubbed.ok) {
+            return new Failed(scrubbed.error);
+        }
         return new Completed(undefined);
     }
 }

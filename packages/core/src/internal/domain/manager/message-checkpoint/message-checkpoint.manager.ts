@@ -6,6 +6,7 @@
 
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
@@ -23,18 +24,14 @@ export class MessageCheckpointManager extends BaseManager {
    *
    * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
-    async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
-        const out = await this.transactional(async (self) => {
+    async capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> {
+        return this.transactional(async (self) => {
             const captured = await self.container.get("checkpointCapture").capture({ sessionId, projectId, messageId });
             if (!captured.ok) {
                 return Result.err(captured.error);
             }
             return Result.ok(undefined);
         });
-        if (!out.ok) {
-            // nm-throw: keep — 端口方法承诺 void，事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
-            throw out.error;
-        }
     }
 
 
@@ -45,8 +42,8 @@ export class MessageCheckpointManager extends BaseManager {
    * ≤900 变量分块发确定 SQL，没有中间态。幂等：消息没有 checkpoint 时 repo 层
    * 也不会抛错。
    */
-    async release(sessionId: string, messageId: string): Promise<void> {
-        await this.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
+    release(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+        return this.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
     }
 
     isVfsDegradable(error: unknown): boolean {

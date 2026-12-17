@@ -17,7 +17,7 @@ import type { Result } from "@/api/common/errors/either.js";
  */
 export interface DesktopUiPreferences {
     get(key: string): Promise<Result<string | undefined, AppError>>;
-    set(key: string, value: string): Promise<void>;
+    set(key: string, value: string): Promise<Result<void, AppError>>;
 }
 
 /**
@@ -31,25 +31,25 @@ export interface PersistentPreferences {
    * LLM chat SSE streaming (default `true` when unset).
    */
     getLlmStreamEnabled(): Promise<Result<boolean, AppError>>;
-    setLlmStreamEnabled(enabled: boolean): Promise<void>;
+    setLlmStreamEnabled(enabled: boolean): Promise<Result<void, AppError>>;
 
     /**
    * Subagent session SSE streaming (default `true` when unset).
    */
     getSubagentStreamEnabled(): Promise<Result<boolean, AppError>>;
-    setSubagentStreamEnabled(enabled: boolean): Promise<void>;
+    setSubagentStreamEnabled(enabled: boolean): Promise<Result<void, AppError>>;
 
     /** 思考内容进入上下文（未设置时默认 false，对齐 impl getBooleanPref 第二参）。 */
     getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
-    setThinkingContextEnabled(enabled: boolean): Promise<void>;
+    setThinkingContextEnabled(enabled: boolean): Promise<Result<void, AppError>>;
 
     /** User VFS 统一 tool turn（未设置时默认 true）。 */
     getUserVfsUnifiedToolTurn(): Promise<Result<boolean, AppError>>;
-    setUserVfsUnifiedToolTurn(enabled: boolean): Promise<void>;
+    setUserVfsUnifiedToolTurn(enabled: boolean): Promise<Result<void, AppError>>;
 
     /** Raw preference value (undefined when unset). */
     getPreference(key: string): Promise<Result<string | undefined, AppError>>;
-    setPreference(key: string, value: string): Promise<void>;
+    setPreference(key: string, value: string): Promise<Result<void, AppError>>;
 
     /**
    * Desktop UI 偏好段（KKV module `nm-desktop-ui`）：键面与默认值全部住核心，

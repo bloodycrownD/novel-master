@@ -23,6 +23,8 @@ import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } fr
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import { SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough.js";
@@ -31,8 +33,8 @@ const log = LogFactory.create("agent.run-unit-state");
 
 /** `session_run_state` 持久层窄口（SqliteSessionRunStateRepository 同名面：upsert / listByStatuses；settled 行由编排侧组行后覆盖写）。 */
 export interface SessionRunStateStore {
-    upsert(state: SessionRunState): Promise<void>;
-    listByStatuses(statuses: readonly SessionRunStatus[]): Promise<SessionRunState[]>;
+    upsert(state: SessionRunState): Promise<Result<void, AppError>>;
+    listByStatuses(statuses: readonly SessionRunStatus[]): Promise<Result<SessionRunState[], AppError>>;
 }
 
 /** 水合「上次生成」行：settled 行 + 从 session KKV 读回的冻结末值速率（行缺失/解析失败/runId 不一致即 null，不造数）。 */
@@ -128,13 +130,21 @@ export class SessionRunUnitManager {
     /** 按需挂写通 coalescer（幂等；mobile RUN_STARTED 分支的挂接语义）。 */
     beginRunWriteThrough(sessionId: string): void {
         if (!this.writethroughs.has(sessionId)) {
-            this.writethroughs.set(sessionId, RunStateWritethrough.create(state => this.store.upsert(state)));
+            this.writethroughs.set(sessionId, RunStateWritethrough.create(state => this.store.upsert(state).then((saved) => {
+                if (!saved.ok) {
+                    log.error("run_state upsert failed", {sessionId: state.sessionId, err: saved.error});
+                }
+            })));
         }
     }
 
     /** 一次性覆盖写（fire-and-forget，失败吞错留日志；mobile upsertRunStateQuietly 同款）。 */
     recordRunState(state: SessionRunState): void {
-        this.store.upsert(state).catch(err => {
+        this.store.upsert(state).then((saved) => {
+            if (!saved.ok) {
+                log.error("run_state upsert failed", {sessionId: state.sessionId, err: saved.error});
+            }
+        }).catch(err => {
             log.error("run_state upsert failed", {sessionId: state.sessionId, err});
         });
     }
@@ -169,7 +179,11 @@ export class SessionRunUnitManager {
         this.statuses.set(input.sessionId, "settled");
         // settled 行 = metrics 字段 + partial 三段清空（与持久层服务 settle 同一契约；
         // 仓储面只有 upsert，组行后覆盖写）。
-        this.store.upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null}).catch(err => {
+        this.store.upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null}).then((saved) => {
+            if (!saved.ok) {
+                log.error("run_state settle failed", {sessionId: input.sessionId, err: saved.error});
+            }
+        }).catch(err => {
             log.error("run_state settle failed", {sessionId: input.sessionId, err});
         });
     }
@@ -195,15 +209,22 @@ export class SessionRunUnitManager {
      *   行不一致视为缺值——不把上一轮的速度拼到本轮上；行缺失/解析失败即省略
      *   速率段，不造数、不报错）。
      */
-    async hydrateRunStates(): Promise<SessionRunHydration> {
-        const interruptedRows = await this.store.listByStatuses(["starting", "running"]);
-        const settledRowsRaw = await this.store.listByStatuses(["settled"]);
+    async hydrateRunStates(): Promise<Result<SessionRunHydration, AppError>> {
+        const interruptedResult = await this.store.listByStatuses(["starting", "running"]);
+        if (!interruptedResult.ok) {
+            return Result.err(interruptedResult.error);
+        }
+        const settledResult = await this.store.listByStatuses(["settled"]);
+        if (!settledResult.ok) {
+            return Result.err(settledResult.error);
+        }
         const settledRows: SessionRunHydratedSettled[] = [];
-        for (const row of settledRowsRaw) {
+        for (const row of settledResult.value) {
             // 冻结末值速率从 session KKV 读回；KKV 缺失/解析失败即省略速率段。
             let rawRate: string | null = null;
             if (this.sessionKkv != null) {
-                rawRate = await this.sessionKkv.get(row.sessionId, METRICS_DOMAIN, FINAL_RATE_KEY);
+                const rateResult = await this.sessionKkv.get(row.sessionId, METRICS_DOMAIN, FINAL_RATE_KEY);
+                rawRate = rateResult.ok ? rateResult.value : null;
             }
             // 快照没带 runId（旧格式/身份未知）→ 兼容采用；带 runId 但与 settled
             // 行不一致（settled 行被新 run 覆盖、KKV 还留着上一轮残留的竞态窗口）
@@ -217,7 +238,7 @@ export class SessionRunUnitManager {
             }
             settledRows.push({row, finalRateTokensPerSecond: finalRate});
         }
-        return {interruptedRows, settledRows};
+        return Result.ok({interruptedRows: interruptedResult.value, settledRows});
     }
 
     /**
@@ -234,13 +255,21 @@ export class SessionRunUnitManager {
             return;
         }
         if (payload == null) {
-            this.sessionKkv.delete(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY).catch(err => {
+            this.sessionKkv.delete(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY).then((deleted) => {
+                if (!deleted.ok) {
+                    log.warn("final rate delete failed", {sessionId, err: deleted.error});
+                }
+            }).catch(err => {
                 log.warn("final rate delete failed", {sessionId, err});
             });
             return;
         }
         const serialized = StreamFinalRate.serializeSnapshot(payload);
-        this.sessionKkv.set(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY, serialized).catch(err => {
+        this.sessionKkv.set(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY, serialized).then((saved) => {
+            if (!saved.ok) {
+                log.warn("final rate persist failed", {sessionId, err: saved.error});
+            }
+        }).catch(err => {
             log.warn("final rate persist failed", {sessionId, err});
         });
     }

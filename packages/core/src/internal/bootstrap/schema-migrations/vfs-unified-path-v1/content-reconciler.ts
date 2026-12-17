@@ -19,6 +19,9 @@
  */
 
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
+import { assert } from "@/api/common/assert.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { Hash } from "@/api/common/hash.js";
@@ -40,13 +43,13 @@ interface PackMemberRow {
 export const ContentReconciler = {
     /** 步骤 9：打包抽回（只物化被新表引用的成员哈希；零引用不物化；pack 两表 DROP）。 */
     // nm-style: keep-public — spec §6.1 步骤 9 的独立 IO 管线（pack 分组解码 + 内容寻址校验 + 物化），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async unpackPacks(tx: TdbcConnection, contentStore: SqliteVfsContentStore, stats: MigrationStats): Promise<void> {
+    async unpackPacks(tx: TdbcConnection, contentStore: SqliteVfsContentStore, stats: MigrationStats): Promise<Result<void, AppError>> {
         const tdbcTemplate = new TdbcTemplate(tx);
         const members = await tdbcTemplate.query<{ contentHash: SqlValue; packId: SqlValue; format: SqlValue; bytes: SqlValue; offset: SqlValue; length: SqlValue }>(VfsUnifiedPathMigrationSql.listPackMembers, {});
         if (members.length === 0) {
             await tdbcTemplate.execute(DROP_PACK_MEMBER_TABLE_SQL, {});
             await tdbcTemplate.execute(DROP_PACK_TABLE_SQL, {});
-            return;
+            return Result.ok(undefined);
         }
         const rows: PackMemberRow[] = members.map((row) => ({
             contentHash: String(row.contentHash),
@@ -77,25 +80,26 @@ export const ContentReconciler = {
                 continue;
             }
             const decoded = LegacyPackCodec.decodeMembers(group[0]!.format, LegacyPathMapping.toBytes(group[0]!.bytes), targets.map((row) => ({ offset: row.offset, length: row.length })));
-            // nm-throw: keep — 迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；pack 解码失败 = 正文不可解释损坏。
             if (!decoded.ok) {
-                throw decoded.error;
+                return Result.err(decoded.error);
             }
             for (let index = 0; index < targets.length; index++) {
                 const hash = targets[index]!.contentHash;
                 const plain = new TextDecoder().decode(decoded.value[index]!);
                 // 内容寻址校验：解出的明文 sha256 必须 == member hash（不等 = 正文损坏，不可解释，停旧状态）。
-                // nm-throw: keep — 迁移 fail-fast 契约：不可解释的库形态抛错回滚、停在旧状态（spec §6.1 步骤 12）。
-                if (Hash.sha256Hex(plain) !== hash) {
-                    throw new Error(`[vfs-unified-path-v1] pack 成员明文与 content_hash 不符: ${hash}`);
+                // 迁移 fail-fast 契约：不可解释的库形态抛错回滚、停在旧状态（spec §6.1 步骤 12）。
+                assert(Hash.sha256Hex(plain) === hash, `[vfs-unified-path-v1] pack 成员明文与 content_hash 不符: ${hash}`);
+                const stored = await contentStore.put(plain);
+                if (!stored.ok) {
+                    return Result.err(stored.error);
                 }
-                await contentStore.put(plain);
                 stats.packMembersMaterialized += 1;
             }
         }
         stats.packMembersUnusedSkipped = rows.length - stats.packMembersMaterialized;
         await tdbcTemplate.execute(DROP_PACK_MEMBER_TABLE_SQL, {});
         await tdbcTemplate.execute(DROP_PACK_TABLE_SQL, {});
+        return Result.ok(undefined);
     },
 
     /** 步骤 10：blob 计数重算与无引用 blob 清理（S-1）。 */

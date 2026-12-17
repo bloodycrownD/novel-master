@@ -53,7 +53,7 @@ const log = LogFactory.create("tool.overflow-sink");
  */
 interface WorkplaceRuleSink {
     /** 拉取根子树内全部目录规则行（一次取全量、内存求差集用）。 */
-    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
+    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
     /** 写入一条目录规则（缺省字段即默认启用）。 */
     setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
 }
@@ -161,7 +161,10 @@ export const OverflowSink = {
             return;
         }
         const key = RuleSnapshotCodec.fileCacheKey("full", logicalPath);
-        await ctx.sessionKkv.set(ctx.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload({ body: content, mtimeMs: Date.now() }));
+        const saved = await ctx.sessionKkv.set(ctx.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload({ body: content, mtimeMs: Date.now() }));
+        if (!saved.ok) {
+            log.debug(`file_cache upsert 失败（${logicalPath}）`, { error: saved.error });
+        }
     },
 
     /**
@@ -195,7 +198,12 @@ export const OverflowSink = {
                 current += `/${part}`;
                 chain.push(current);
             }
-            const existing = new Set((await ctx.workplace.listDirRules(ctx.workplaceRootPath)).map((rule) => rule.dirPath));
+            const listed = await ctx.workplace.listDirRules(ctx.workplaceRootPath);
+            if (!listed.ok) {
+                log.debug(`补目录规则失败（${dirPath}）`, { error: listed.error });
+                return;
+            }
+            const existing = new Set(listed.value.map((rule) => rule.dirPath));
             const missing = ImportDirRulesCalculator.missingDirs(chain, existing);
             if (!missing.ok) {
                 log.debug(`补目录规则失败（${dirPath}）`, { error: missing.error });

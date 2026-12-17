@@ -10,6 +10,8 @@
  */
 
 import { assert } from "@/api/common/assert.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../../component/message-checkpoint/checkpoint-payload.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { MessageCheckpointInsertInput, MessageCheckpointPort } from "../port/message-checkpoint.port.js";
@@ -37,21 +39,21 @@ function* chunkIdList(ids: ReadonlyArray<string>): Generator<ReadonlyArray<strin
  */
 export class SqliteMessageCheckpointRepository extends BaseRepository implements MessageCheckpointPort {
     /** nm-style: keep-public — MessageCheckpointPort 端口方法（message-checkpoint.port.ts:28）；backfill-baseline-checkpoints.manager 经端口调用，内联会把 SQL 搬进调用层。 */
-    async hasCheckpoint(sessionId: string, messageId: string): Promise<boolean> {
+    async hasCheckpoint(sessionId: string, messageId: string): Promise<Result<boolean, AppError>> {
         const rows = await this.tdbcTemplate.query<{ one: number }>(MessageCheckpointSql.hasCheckpoint, { sessionId, messageId });
-        return rows.length > 0;
+        return Result.ok(rows.length > 0);
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.hasAnyCheckpointForSession 端口方法；内联会把 SQL 搬进调用层。 */
-    async hasAnyCheckpointForSession(sessionId: string): Promise<boolean> {
+    async hasAnyCheckpointForSession(sessionId: string): Promise<Result<boolean, AppError>> {
         const rows = await this.tdbcTemplate.query<{ one: number }>(MessageCheckpointSql.hasAnyCheckpointForSession, { sessionId });
-        return rows.length > 0;
+        return Result.ok(rows.length > 0);
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.countCheckpointsForMessages 端口方法；内联会把分块计数 SQL 搬进调用层。 */
-    async countCheckpointsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<number> {
+    async countCheckpointsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<Result<number, AppError>> {
         if (messageIds.length === 0) {
-            return 0;
+            return Result.ok(0);
         }
         // 分块求和：每条消息至多一行（PK + insertCheckpoint 替换语义），
         // COUNT(*) 即有 checkpoint 的消息数；id 列表来自 chat_message 主键、无重复
@@ -62,10 +64,10 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
             // COUNT(*) 恒返回一行；SQLite 下 COUNT 结果是 INTEGER，Number() 安全。
             total += Number(rows[0]!.n);
         }
-        return total;
+        return Result.ok(total);
     }
 
-    async insertCheckpoint(input: MessageCheckpointInsertInput): Promise<void> {
+    async insertCheckpoint(input: MessageCheckpointInsertInput): Promise<Result<void, AppError>> {
         // 替换语义 = 删旧锚点行 → INSERT OR IGNORE 记录行 → 插新锚点行。记录行
         // 幂等（同树只存一份），锚点行先删后插保 PK 唯一。
         await this.tdbcTemplate.execute(MessageCheckpointSql.insertCheckpointDeleteCheckpoint, { sessionId: input.sessionId, messageId: input.messageId });
@@ -76,25 +78,26 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
             createdAtMs: input.createdAtMs,
             recordHash: input.record.recordHash,
         });
+        return Result.ok(undefined);
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.seedCheckpoints 端口方法；ForkCopySeeder 经端口单点调用，内联会把批量 seed SQL 搬进调用层。 */
-    async seedCheckpoints(sessionId: string, messages: ReadonlyArray<{ readonly id: string }>, record: CheckpointPayloadRecord, createdAtMs: number): Promise<void> {
-        if (messages.length === 0) {
-            return;
+    async seedCheckpoints(sessionId: string, messages: ReadonlyArray<{ readonly id: string }>, record: CheckpointPayloadRecord, createdAtMs: number): Promise<Result<void, AppError>> {
+        if (messages.length !== 0) {
+            // 全部锚点指向同一条记录（播种时所有消息共享同一棵树）；记录行幂等。
+            await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, record);
+            // 多值 INSERT 分块：每 chunk 一条多值 INSERT，往返次数从 O(消息数) 降到
+            // O(消息数/块)。块大小按 900 变量上限切（≤999，老版 SQLITE_MAX_VARIABLE_NUMBER 也安全）。
+            const checkpointRows = messages.map((m) => [sessionId, m.id, createdAtMs, record.recordHash]);
+            await this.tdbcTemplate.insertMultiValues(MessageCheckpointSql.seedCheckpointsInsertCheckpoints, checkpointRows);
         }
-        // 全部锚点指向同一条记录（播种时所有消息共享同一棵树）；记录行幂等。
-        await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, record);
-        // 多值 INSERT 分块：每 chunk 一条多值 INSERT，往返次数从 O(消息数) 降到
-        // O(消息数/块)。块大小按 900 变量上限切（≤999，老版 SQLITE_MAX_VARIABLE_NUMBER 也安全）。
-        const checkpointRows = messages.map((m) => [sessionId, m.id, createdAtMs, record.recordHash]);
-        await this.tdbcTemplate.insertMultiValues(MessageCheckpointSql.seedCheckpointsInsertCheckpoints, checkpointRows);
+        return Result.ok(undefined);
     }
 
-    async loadRecordTree(sessionId: string, messageId: string): Promise<Map<string, number> | null> {
+    async loadRecordTree(sessionId: string, messageId: string): Promise<Result<Map<string, number> | null, AppError>> {
         const anchorRows = await this.tdbcTemplate.query<{ record_hash: string }>(MessageCheckpointSql.findRecordHashesByMessageIds, { sessionId, ids: [messageId] });
         if (anchorRows.length === 0) {
-            return null;
+            return Result.ok(null);
         }
         const recordHash = String(anchorRows[0]!.record_hash);
         const payloadRows = await this.tdbcTemplate.query<{ payload: string }>(MessageCheckpointSql.findPayloadByHash, { recordHash });
@@ -105,11 +108,11 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
         for (const entry of CheckpointPayload.decode(String(payloadRows[0]!.payload))) {
             tree.set(entry.path, entry.version);
         }
-        return tree;
+        return Result.ok(tree);
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.listRecordPathsForMessages 端口方法；内联会把分块锚点 hash + payload 双查询搬进调用层。 */
-    async listRecordPathsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<ReadonlySet<string>> {
+    async listRecordPathsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<Result<ReadonlySet<string>, AppError>> {
         const paths = new Set<string>();
         for (const chunk of chunkIdList(messageIds)) {
             const anchorRows = await this.tdbcTemplate.query<{ record_hash: string }>(MessageCheckpointSql.findRecordHashesByMessageIds, { sessionId, ids: chunk });
@@ -123,32 +126,36 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
                 }
             }
         }
-        return paths;
+        return Result.ok(paths);
     }
 
-    async findCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<string | null> {
+    async findCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<Result<string | null, AppError>> {
         const rows = await this.tdbcTemplate.query<{ message_id: string }>(MessageCheckpointSql.findCheckpointMessageIdAtOrBefore, { sessionId, maxSeq });
-        return rows.length === 0 ? null : String(rows[0]!.message_id);
+        return Result.ok(rows.length === 0 ? null : String(rows[0]!.message_id));
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.findLastCheckpointedMessageId 端口方法；内联会把查询 SQL 搬进调用层。 */
-    async findLastCheckpointedMessageId(sessionId: string): Promise<string | null> {
+    async findLastCheckpointedMessageId(sessionId: string): Promise<Result<string | null, AppError>> {
         // 形态照抄 findCheckpointMessageIdAtOrBefore，只是去掉 `cm.seq <= #{maxSeq}`
         // 条件（不拿 Number.MAX_SAFE_INTEGER 顶替——那会把一个巨大数字绑进模板，
         // 且与该方法的语义耦合）。
         const rows = await this.tdbcTemplate.query<{ message_id: string }>(MessageCheckpointSql.findLastCheckpointedMessageId, { sessionId });
-        return rows.length === 0 ? null : String(rows[0]!.message_id);
+        return Result.ok(rows.length === 0 ? null : String(rows[0]!.message_id));
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.listAliveRecordHashes 端口方法；内联会把全表 DISTINCT 查询搬进调用层。 */
-    async listAliveRecordHashes(): Promise<ReadonlySet<string>> {
+    async listAliveRecordHashes(): Promise<Result<ReadonlySet<string>, AppError>> {
         const rows = await this.tdbcTemplate.query<{ record_hash: string }>(MessageCheckpointSql.listAliveRecordHashes, {});
-        return new Set(rows.map((row) => String(row.record_hash)));
+        return Result.ok(new Set(rows.map((row) => String(row.record_hash))));
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.listVersionsReferencedByAliveAnchors 端口方法；内联会把「hash 集合 → 分块 payload → 解码」三段搬进调用层。 */
-    async listVersionsReferencedByAliveAnchors(): Promise<ReadonlySet<number>> {
-        const hashes = [...(await this.listAliveRecordHashes())];
+    async listVersionsReferencedByAliveAnchors(): Promise<Result<ReadonlySet<number>, AppError>> {
+        const alive = await this.listAliveRecordHashes();
+        if (!alive.ok) {
+            return Result.err(alive.error);
+        }
+        const hashes = [...alive.value];
         const versions = new Set<number>();
         for (let offset = 0; offset < hashes.length; offset += IN_LIST_MAX_VARS) {
             const payloadRows = await this.tdbcTemplate.query<{ payload: string }>(MessageCheckpointSql.findPayloadsByHashes, { hashes: hashes.slice(offset, offset + IN_LIST_MAX_VARS) });
@@ -158,28 +165,30 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
                 }
             }
         }
-        return versions;
+        return Result.ok(versions);
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.deleteRecordsNotReferenced 端口方法；checkpoint-record-gc 任务单点调用。 */
-    async deleteRecordsNotReferenced(): Promise<number> {
+    async deleteRecordsNotReferenced(): Promise<Result<number, AppError>> {
         const result = await this.tdbcTemplate.execute(MessageCheckpointSql.deleteRecordsNotReferenced, {});
-        return result.changes;
+        return Result.ok(result.changes);
     }
 
-    async deleteCheckpointsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<void> {
+    async deleteCheckpointsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<Result<void, AppError>> {
         if (messageIds.length === 0) {
-            return;
+            return Result.ok(undefined);
         }
         // 只删锚点行：版本交给 version-cleanup、record 交 checkpoint-record-gc，
         // 两者都由锚点删除链的 service 层在提交后安排，不在本仓储。
         for (const chunk of chunkIdList(messageIds)) {
             await this.tdbcTemplate.execute(MessageCheckpointSql.deleteCheckpointsForMessagesDeleteCheckpoints, { sessionId, ids: chunk });
         }
+        return Result.ok(undefined);
     }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.deleteCheckpointsForSession 端口方法；内联会把删除 SQL 搬进调用层。 */
-    async deleteCheckpointsForSession(sessionId: string): Promise<void> {
+    async deleteCheckpointsForSession(sessionId: string): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(MessageCheckpointSql.deleteCheckpointsForSessionDeleteCheckpoints, { sessionId });
+        return Result.ok(undefined);
     }
 }

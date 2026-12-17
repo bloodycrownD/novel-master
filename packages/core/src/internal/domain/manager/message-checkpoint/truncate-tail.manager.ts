@@ -8,6 +8,8 @@
  */
 
 import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
@@ -34,7 +36,7 @@ export class TruncateTail extends BaseManager {
      * 2. messages.deleteAfterSeq(sessionId, afterSeq)
      * 3. 若 tail 非空 → 清空 Composer 无叉 chip 对应 kkv 域
      */
-    async truncate(params: TruncateTailParams): Promise<void> {
+    async truncate(params: TruncateTailParams): Promise<Result<void, AppError>> {
         const { sessionId, afterSeq } = params;
         const repositories = this.container.get("repositoryManager");
         const messageRepository = repositories.get(SqliteMessageRepository);
@@ -45,8 +47,7 @@ export class TruncateTail extends BaseManager {
         // 本函数在事务内执行：已知失败与中断都必须抛错才能触发整体回滚。
         const tailRead = await messageRepository.listBySessionFromSeq(sessionId, afterSeq + 1);
         if (tailRead.kind === "failed") {
-            // nm-throw: keep — 事务回滚边界：已知失败抛错触发整体回滚，事务外调用没有回滚面。
-            throw tailRead.error;
+            return Result.err(tailRead.error);
         }
         if (tailRead.kind !== "completed") {
             // nm-throw: keep — 取消哨兵：hooks 未注入时中断分支不可达，命中即调用链被改动，按事务边界语义转抛。
@@ -55,14 +56,24 @@ export class TruncateTail extends BaseManager {
         const tailIds = tailRead.value.map((m) => m.id);
 
         if (tailIds.length > 0) {
-            await checkpointRepository.deleteCheckpointsForMessages(sessionId, tailIds);
+            const checkpointsDeleted = await checkpointRepository.deleteCheckpointsForMessages(sessionId, tailIds);
+            if (!checkpointsDeleted.ok) {
+                return Result.err(checkpointsDeleted.error);
+            }
         }
-        await messageRepository.deleteAfterSeq(sessionId, afterSeq);
+        const messagesDeleted = await messageRepository.deleteAfterSeq(sessionId, afterSeq);
+        if (!messagesDeleted.ok) {
+            return Result.err(messagesDeleted.error);
+        }
 
         if (tailIds.length > 0) {
             for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
-                await sessionKkvRepository.clearDomain(sessionId, domain);
+                const cleared = await sessionKkvRepository.clearDomain(sessionId, domain);
+                if (!cleared.ok) {
+                    return Result.err(cleared.error);
+                }
             }
         }
+        return Result.ok(undefined);
     }
 }

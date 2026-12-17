@@ -32,15 +32,26 @@ export const SessionPromptCaches = {
         // CoreContainer 取值（无状态 helper 对象，取值收在方法体内）。
         const sessionKkv = CoreContainer.get("sessionKkv");
         try {
-            await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
-            await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+            const ruleCleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
+            if (!ruleCleared.ok) {
+                log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error: ruleCleared.error });
+                return;
+            }
+            const fileCleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+            if (!fileCleared.ok) {
+                log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error: fileCleared.error });
+                return;
+            }
             // API prompt 占用双删（进程内热层 + prompt_tokens 域行）：导入后提示词
             // 全变，落库的旧占用若残留会在重启后被读回、按 api 口径参与阈值判定。
             await SessionApiPromptTokenEntry.invalidate(sessionKkv, sessionId);
             // 工具调用数缓存一并失效（导入可能带入含 tool_use 的消息，best-effort）。
             // 写哨兵空串而非 delete（读口回填前按原值复核，
             // 哨兵与该协议配套）。
-            await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            const saved = await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            if (!saved.ok) {
+                log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error: saved.error });
+            }
         } catch (error) {
             log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error });
         }

@@ -10,6 +10,8 @@
  */
 
 /** Persisted vfs_entry row kind. */
+import type { VfsEntryRule } from "@/api/model/vfs/vfs-entry-meta.js";
+
 export type VfsEntryKind = "file" | "directory";
 
 /**
@@ -20,11 +22,12 @@ export interface VfsEntry {
     readonly entryId: number;
     /** 全树唯一的对外绝对路径，如 `/projects/{pid}/sessions/{sid}/workplace/大纲.md`。 */
     readonly path: string;
-    readonly content: string;
+    /** 正文 blob 指纹（行上的 content_hash 列）；目录行无正文为 null。 */
+    readonly contentHash: string | null;
     /** 当前 head 版本（对应 DB 的 `head_version` 列）。 */
     readonly version: number;
     readonly mtimeMs: number;
     readonly entryKind: VfsEntryKind;
-    /** 条目上的工作区规则原文（没设过为 null）。文件树只原样存取，内容由规则管理器解释。 */
-    readonly ruleJson: string | null;
+    /** 条目上的规则（没设过的是默认值）。 */
+    readonly rule: VfsEntryRule;
 }

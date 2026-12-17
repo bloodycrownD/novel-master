@@ -40,7 +40,7 @@ export interface AgentRegistryService {
    * 空值回落链（AgentRunShared）消费本口：invalid 的 general 不进入候选
    * （回落退到下一个真实 agent），缺失的 general 同理（启动重种兜回）。
    */
-    listAgentIds(projectId?: string): Promise<readonly string[]>;
+    listAgentIds(projectId?: string): Promise<Result<readonly string[], AppError>>;
     /**
    * 两层合并清单（`/meta/agents/*.yaml` ∪ `/projects/{pid}/meta/agents/*.yaml`，
    * projectId 语义同 {@link listAgentIds}）。
@@ -50,7 +50,7 @@ export interface AgentRegistryService {
    * 显示损坏标记并允许删除），单文件损坏不影响其余条目。
    * `task` 工具候选与 `callableAgents` 预算只取 `kind === "valid"` 的条目。
    */
-    list(projectId?: string): Promise<readonly AgentDefinitionEntry[]>;
+    list(projectId?: string): Promise<Result<readonly AgentDefinitionEntry[], AppError>>;
     /**
    * 按身份（文件名）解析定义：项目层优先，未命中或 invalid 回落全局层；
    * `projectId` 缺省（undefined）时只解析全局层。
@@ -58,7 +58,7 @@ export interface AgentRegistryService {
    */
     get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
     /** 全局层 YAML wire（解析不校验 schema，供管理页健康检查）；缺失 → null。 */
-    getRawWire(agentId: string): Promise<unknown | null>;
+    getRawWire(agentId: string): Promise<Result<unknown | null, AppError>>;
     /**
    * 全局层写入（管理页 / registry 通道；项目层文件只能经文件工具直写）。
    * schema / 校验 / 同层展示名撞名等域校验失败收 `Result.err`。

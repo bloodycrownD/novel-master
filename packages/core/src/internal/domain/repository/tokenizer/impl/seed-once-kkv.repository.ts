@@ -43,7 +43,14 @@ export const SeedOnceKkv = {
         seededSessions.add(sessionId);
         let raw: string | null;
         try {
-            raw = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, cacheKey);
+            const read = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, cacheKey);
+            if (!read.ok) {
+                log.warn(warnText, { error: read.error });
+                // 撤销登记：读失败是瞬时的，不撤销则本进程内该会话永远失去种子。
+                seededSessions.delete(sessionId);
+                return null;
+            }
+            raw = read.value;
         } catch (error) {
             log.warn(warnText, { error });
             // 撤销登记：读失败是瞬时的，不撤销则本进程内该会话永远失去种子。

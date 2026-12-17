@@ -29,7 +29,7 @@ import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/sear
 
 /** task 工具消费的智能体清单窄切片（AgentRegistryService.list）。 */
 interface SubagentRegistrySlice {
-    list(projectId?: string): Promise<readonly AgentDefinitionEntry[]>;
+    list(projectId?: string): Promise<Result<readonly AgentDefinitionEntry[], AppError>>;
 }
 
 /** task 工具消费的消息读窄切片（MessageService 两读口）。 */
@@ -53,7 +53,7 @@ interface SkillToolServiceSlice {
 interface BuiltinToolWorkplaceSlice {
     setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
     getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
-    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
+    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
 }
 
 /** `runChildAgent` 透传给子 agent run 的解析后模型信息。 */

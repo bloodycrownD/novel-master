@@ -103,7 +103,8 @@ export class MessageFloorOps {
         write.register({
             name: "clear-rule-snapshot",
             execute: async () => {
-                await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
+                const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
+                if (!cleared.ok) { return Result.err(cleared.error); }
                 return Result.ok(undefined);
             },
             rollback: async () => {
@@ -114,7 +115,8 @@ export class MessageFloorOps {
         write.register({
             name: "clear-file-cache",
             execute: async () => {
-                await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+                const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+                if (!cleared.ok) { return Result.err(cleared.error); }
                 return Result.ok(undefined);
             },
             rollback: async () => {

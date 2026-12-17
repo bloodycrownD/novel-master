@@ -47,7 +47,7 @@ export class DefaultUsageStatsService implements UsageStatsService {
         return this.aggregator.listRequestUsage(filter, page);
     }
 
-    listModels(): Promise<string[]> {
+    listModels(): Promise<Result<string[], AppError>> {
         return this.aggregator.listModels();
     }
 

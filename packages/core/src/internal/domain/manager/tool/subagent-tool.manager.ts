@@ -160,7 +160,11 @@ ${callableList}
         }
 
         // ctx.projectId 在主装配点 = 当前会话项目、子装配点 = 父会话项目——清单按它合并两层。
-        const entries = await subagent.agentRegistry.list(ctx.projectId);
+        const entriesResult = await subagent.agentRegistry.list(ctx.projectId);
+        if (!entriesResult.ok) {
+            return Result.err(entriesResult.error);
+        }
+        const entries = entriesResult.value;
         // 清单是两层文件合并条目（invalid 文件降级标注）——run 期候选
         // 查找只看 valid 条目，坏文件不进候选也不可被派发。
         const defs = entries.filter((e) => e.kind === "valid").map((e) => ({def: e.def, fileName: e.fileName}));

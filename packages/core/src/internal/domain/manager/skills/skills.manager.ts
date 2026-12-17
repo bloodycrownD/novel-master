@@ -228,7 +228,13 @@ export class SkillsManager extends BaseManager {
         //（按全启用显示，不上抛——listSkills 的既有契约是已知失败走 Outcome、方法主体不抛）。
         let disabledNames: ReadonlySet<string>;
         try {
-            disabledNames = new Set(await this.register().listDisabledNames(skillScopeKey(scope)));
+            const listed = await this.register().listDisabledNames(skillScopeKey(scope));
+            if (listed.ok) {
+                disabledNames = new Set(listed.value);
+            } else {
+                log.warn("注册表关闭名单读取失败（按无行=启用显示）", { scopeKey: skillScopeKey(scope), error: listed.error });
+                disabledNames = new Set<string>();
+            }
         } catch (error) {
             log.warn("注册表关闭名单读取失败（按无行=启用显示）", { scopeKey: skillScopeKey(scope), error });
             disabledNames = new Set<string>();
@@ -245,9 +251,15 @@ export class SkillsManager extends BaseManager {
         if (project.kind === "failed") {
             return Result.err(project.error);
         }
+        if (!globalDisabled.ok) {
+            return Result.err(globalDisabled.error);
+        }
+        if (!projectDisabled.ok) {
+            return Result.err(projectDisabled.error);
+        }
         // 本方法不注入 hooks，listSkills 不会产生中断；命中说明调用链被改动（不变量破坏）。
         assert(global.kind === "completed" && project.kind === "completed", "effectiveSkills 不注入 hooks，listSkills 不应产生中断");
-        return Result.ok(EffectiveSkills.compute({ global: global.value, project: project.value, globalDisabledNames: globalDisabled, projectDisabledNames: projectDisabled }));
+        return Result.ok(EffectiveSkills.compute({ global: global.value, project: project.value, globalDisabledNames: globalDisabled.value, projectDisabledNames: projectDisabled.value }));
     }
 
     /**
@@ -391,7 +403,10 @@ export class SkillsManager extends BaseManager {
         if (scope !== "global" && (scope.projectId == null || scope.projectId.length === 0)) {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
         }
-        await this.register().setEnabled(skillScopeKey(scope), name, !disabled);
+        const written = await this.register().setEnabled(skillScopeKey(scope), name, !disabled);
+        if (!written.ok) {
+            return Result.err(written.error);
+        }
         return Result.ok(undefined);
     }
 
@@ -419,7 +434,7 @@ export class SkillsManager extends BaseManager {
         const removed = await this.transactional(async (self) => {
             // 整目录删 entry（内部行 vfsTreeManager 的事务内形态，仓储在体内经取件口取）；
             // 旧版本行是技能文件的文件历史，回收统一交手动数据清理。
-            const treeRemoved = await self.container.get("vfsTreeManager").removeTree(prefix);
+            const treeRemoved = await self.container.get("vfsEntryRepository").deleteRecursiveIfAny(Path.stripTrailingSlash(prefix));
             if (!treeRemoved.ok) {
                 return Result.err(treeRemoved.error);
             }
@@ -431,9 +446,15 @@ export class SkillsManager extends BaseManager {
                 if (location.projectId == null || location.projectId.length === 0) {
                     return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
                 }
-                await register.removeRow(skillScopeKey({ projectId: location.projectId }), location.name);
+                const removedRow = await register.removeRow(skillScopeKey({ projectId: location.projectId }), location.name);
+                if (!removedRow.ok) {
+                    return Result.err(removedRow.error);
+                }
             } else {
-                await register.removeAllScopesByName(location.name);
+                const removedRows = await register.removeAllScopesByName(location.name);
+                if (!removedRows.ok) {
+                    return Result.err(removedRows.error);
+                }
             }
             return Result.ok(undefined);
         });
@@ -535,7 +556,10 @@ export class SkillsManager extends BaseManager {
             // 是同值提交，不算撞名）
             if (renaming) {
                 const conflict = await self.skillDirExists(newPrefix);
-                if (conflict) {
+                if (!conflict.ok) {
+                    return Result.err(conflict.error);
+                }
+                if (conflict.value) {
                     return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: newName! } }, skillName: newName! }));
                 }
             }
@@ -578,9 +602,15 @@ export class SkillsManager extends BaseManager {
             // 是本地副本 X，行成孤儿；低频组合接受。
             if (renaming) {
                 if (location.domain === "project") {
-                    await register.renameByName(skillScopeKey({ projectId: location.projectId! }), location.name, newName!);
+                    const renamedRow = await register.renameByName(skillScopeKey({ projectId: location.projectId! }), location.name, newName!);
+                    if (!renamedRow.ok) {
+                        return Result.err(renamedRow.error);
+                    }
                 } else {
-                    await register.renameByName(null, location.name, newName!);
+                    const renamedRows = await register.renameByName(null, location.name, newName!);
+                    if (!renamedRows.ok) {
+                        return Result.err(renamedRows.error);
+                    }
                 }
             }
             return Result.ok(undefined);
@@ -641,7 +671,10 @@ export class SkillsManager extends BaseManager {
         return this.transactional(async (self) => {
             // 目标同名目录查重（事务内重查，收口 TOCTOU；updateSkillInfo 校验链 4 同形态）
             const conflict = await self.skillDirExists(toPrefix);
-            if (conflict) {
+            if (!conflict.ok) {
+                return Result.err(conflict.error);
+            }
+            if (conflict.value) {
                 return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name }));
             }
             // 目标技能根可能尚无目录行（该项目还没建过技能）：统一路径模型下
@@ -662,7 +695,10 @@ export class SkillsManager extends BaseManager {
             // 注册表行迁移：跨范围迁一行（enabled 随行带；目标范围已有行时
             // 保留目标行——moveRow 的撞行口径与 renameByName 一致）
             const register = self.container.get("repositoryManager").get(SqliteSkillRegisterRepository);
-            await register.moveRow(skillScopeKey(from.domain === "global" ? "global" : { projectId: from.projectId! }), skillScopeKey(to.domain === "global" ? "global" : { projectId: to.projectId! }), from.name);
+            const movedRow = await register.moveRow(skillScopeKey(from.domain === "global" ? "global" : { projectId: from.projectId! }), skillScopeKey(to.domain === "global" ? "global" : { projectId: to.projectId! }), from.name);
+            if (!movedRow.ok) {
+                return Result.err(movedRow.error);
+            }
             return Result.ok(undefined);
         });
     }
@@ -688,16 +724,22 @@ export class SkillsManager extends BaseManager {
             return Result.err(dirPath.error);
         }
         const dirExists = await this.skillDirExists(dirPath.value);
-        if (!dirExists) {
+        if (!dirExists.ok) {
+            return Result.err(dirExists.error);
+        }
+        if (!dirExists.value) {
             return Result.err(new AppError("SKILL_BUILTIN_NAME_RESERVED", { descriptor: { key: "error.skill.builtin_name_reserved", params: { skill_name: name } }, skillName: name }));
         }
         return Result.ok(undefined);
     }
 
     /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在）。 */
-    private async skillDirExists(prefix: string): Promise<boolean> {
+    private async skillDirExists(prefix: string): Promise<Result<boolean, AppError>> {
         const entries = await this.repos.get(SqliteVfsEntryRepository).listEntryMetaUnderPrefix(prefix);
-        return entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`));
+        if (!entries.ok) {
+            return Result.err(entries.error);
+        }
+        return Result.ok(entries.value.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`)));
     }
 
     /** 新建语义的域内查重（importSkillZip / createSkillDoc 共用；同名技能已存在时拒绝，错误沿 Result 接力）。 */
@@ -797,7 +839,11 @@ export class SkillsManager extends BaseManager {
     }
     /** 技能目录不存在时返回 Err(SKILL_NOT_FOUND)（存在性判定与 writeSkillFile 新建拦截同源；调用点全在事务外）。 */
     private async assertSkillDirExists(prefix: string, root: string): Promise<Result<void, AppError>> {
-        if (!(await this.skillDirExists(prefix))) {
+        const exists = await this.skillDirExists(prefix);
+        if (!exists.ok) {
+            return Result.err(exists.error);
+        }
+        if (!exists.value) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill not found: ${prefix.slice(root.length + 1)}`, skillName: prefix.slice(root.length + 1) }));
         }
         return Result.ok(undefined);

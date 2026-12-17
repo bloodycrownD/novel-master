@@ -8,6 +8,8 @@
  * @module domain/repo/db-maintenance/sqlite-db-maintenance.repository
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbMaintenancePort } from "../port/db-maintenance.port.js";
 import { DbMaintenanceSql } from "@/internal/generated/sql/db-maintenance/db_maintenance.mapper.generated.js";
@@ -23,7 +25,7 @@ export class SqliteDbMaintenanceRepository extends BaseRepository implements DbM
    * 三条 PRAGMA 均为无参数直读，经模板原样下发（列为静态字符串无注入面）；
    * 已软删估算经 readSoftDeletedBytes 聚合（口径见 db-maintenance.mapper.xml）。
    */
-    async readStorageStats(): Promise<StorageStats> {
+    async readStorageStats(): Promise<Result<StorageStats, AppError>> {
         const pageCountRows = await this.tdbcTemplate.query<{ page_count: number }>("PRAGMA page_count", {});
         const pageSizeRows = await this.tdbcTemplate.query<{ page_size: number }>("PRAGMA page_size", {});
         const freelistRows = await this.tdbcTemplate.query<{ freelist_count: number }>("PRAGMA freelist_count", {});
@@ -31,13 +33,16 @@ export class SqliteDbMaintenanceRepository extends BaseRepository implements DbM
         const pageSize = Number(pageSizeRows[0]?.page_size ?? 0);
         const freelistPages = Number(freelistRows[0]?.freelist_count ?? 0);
         const softDeletedBytes = await this.readSoftDeletedBytes();
-        return {
+        if (!softDeletedBytes.ok) {
+            return Result.err(softDeletedBytes.error);
+        }
+        return Result.ok({
             pageSize,
             pageCount,
             freelistPages,
-            softDeletedBytes,
-            reclaimableBytes: freelistPages * pageSize + softDeletedBytes,
-        };
+            softDeletedBytes: softDeletedBytes.value,
+            reclaimableBytes: freelistPages * pageSize + softDeletedBytes.value,
+        });
     }
 
     /**
@@ -45,32 +50,44 @@ export class SqliteDbMaintenanceRepository extends BaseRepository implements DbM
    * 私有读方法同名，口径注释住 db-maintenance.mapper.xml）后累加（无参数、
    * 全静态 SQL，无注入面）。
    */
-    async readSoftDeletedBytes(): Promise<number> {
+    async readSoftDeletedBytes(): Promise<Result<number, AppError>> {
         const messageBytes = await this.softDeletedMessageBytes();
+        if (!messageBytes.ok) {
+            return Result.err(messageBytes.error);
+        }
         const blobBytes = await this.softDeletedBlobBytes();
+        if (!blobBytes.ok) {
+            return Result.err(blobBytes.error);
+        }
         const fileCacheBytes = await this.softDeletedFileCacheBytes();
+        if (!fileCacheBytes.ok) {
+            return Result.err(fileCacheBytes.error);
+        }
         const kkvBytes = await this.softDeletedKkvBytes();
-        return messageBytes + blobBytes + fileCacheBytes + kkvBytes;
+        if (!kkvBytes.ok) {
+            return Result.err(kkvBytes.error);
+        }
+        return Result.ok(messageBytes.value + blobBytes.value + fileCacheBytes.value + kkvBytes.value);
     }
 
-    private async softDeletedMessageBytes(): Promise<number> {
+    private async softDeletedMessageBytes(): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ n: number }>(DbMaintenanceSql.softDeletedMessageBytes, {});
-        return Number(rows[0]?.n ?? 0);
+        return Result.ok(Number(rows[0]?.n ?? 0));
     }
 
-    private async softDeletedBlobBytes(): Promise<number> {
+    private async softDeletedBlobBytes(): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ n: number }>(DbMaintenanceSql.softDeletedBlobBytes, {});
-        return Number(rows[0]?.n ?? 0);
+        return Result.ok(Number(rows[0]?.n ?? 0));
     }
 
-    private async softDeletedFileCacheBytes(): Promise<number> {
+    private async softDeletedFileCacheBytes(): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ n: number }>(DbMaintenanceSql.softDeletedFileCacheBytes, {});
-        return Number(rows[0]?.n ?? 0);
+        return Result.ok(Number(rows[0]?.n ?? 0));
     }
 
-    private async softDeletedKkvBytes(): Promise<number> {
+    private async softDeletedKkvBytes(): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ n: number }>(DbMaintenanceSql.softDeletedKkvBytes, {});
-        return Number(rows[0]?.n ?? 0);
+        return Result.ok(Number(rows[0]?.n ?? 0));
     }
 
     /**
@@ -78,8 +95,9 @@ export class SqliteDbMaintenanceRepository extends BaseRepository implements DbM
    * VACUUM；双端默认 DELETE journal 下为 no-op（照双端
    * checkpoint*Database 备份先例）。
    */
-    async walCheckpointFull(): Promise<void> {
+    async walCheckpointFull(): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute("PRAGMA wal_checkpoint(FULL)", {});
+        return Result.ok(undefined);
     }
 
     /**
@@ -88,7 +106,8 @@ export class SqliteDbMaintenanceRepository extends BaseRepository implements DbM
    * VACUUM，包 transaction 反而制造误用面），也不得与其它语句组合进
    * 批量执行。
    */
-    async vacuum(): Promise<void> {
+    async vacuum(): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute("VACUUM", {});
+        return Result.ok(undefined);
     }
 }

@@ -434,6 +434,10 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
             }
 
             if (existing.value != null && existing.value.entryKind === "file") {
+                const contentResult = await this.container.get("vfsContentStore").getActiveFile(existing.value.contentHash);
+                if (!contentResult.ok) {
+                    return Result.err(contentResult.error);
+                }
                 // 锚点取**父目录**：多选时带一层父目录名，避免同名文件（中文工程常见
                 // 「同名卷章」）被 `seenFileRels` 静默丢弃。单选时与旧的 basename 形态一致。
                 // ⚠️ 锚点绝不能用 `logical` 自身：`VfsBatchPathCalculator.relativePathUnderAnchor(p, p)` 按定义返回空串，调用方会整个跳过。
@@ -450,7 +454,7 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
                 const fileRel = fileRelResult.value;
                 if (fileRel.length > 0 && !seenFileRels.has(fileRel)) {
                     seenFileRels.add(fileRel);
-                    files.push({ relativePath: fileRel, content: existing.value.content });
+                    files.push({ relativePath: fileRel, content: contentResult.value });
                 } else if (fileRel.length > 0) {
                     // 撞名：报告而不是静默丢（锚点改父目录消不掉「文件与目录同选」那一类碰撞）
                     skipped.push({
@@ -462,12 +466,17 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
             }
 
             // 目录或隐式前缀：递归文件 + 显式空目录
-            const rowsResult = await this.container.get("vfsEntryRepository").scanContents(logical);
+            const rowsResult = await this.container.get("vfsEntryRepository").scanFileEntriesWithMeta(logical);
             if (!rowsResult.ok) {
                 return Result.err(rowsResult.error);
             }
             const rows = rowsResult.value;
-            for (const row of rows) {
+            const contentsResult = await this.container.get("vfsContentStore").getActiveFiles(rows.map((row) => row.contentHash));
+            if (!contentsResult.ok) {
+                return Result.err(contentsResult.error);
+            }
+            for (let index = 0; index < rows.length; index += 1) {
+                const row = rows[index]!;
                 const childLogical = row.path;
                 const relResult = exportRelativePath(childLogical, logical, selectionCount);
                 if (!relResult.ok) {
@@ -485,11 +494,14 @@ export class VfsBatchIoManager extends BaseManager implements Pick<VfsIoPort, "p
                     continue;
                 }
                 seenFileRels.add(rel);
-                files.push({ relativePath: rel, content: row.content });
+                files.push({ relativePath: rel, content: contentsResult.value[index]! });
             }
 
             const entriesUnder = await this.container.get("vfsEntryRepository").listEntryMetaUnderPrefix(logical);
-            for (const entry of entriesUnder) {
+            if (!entriesUnder.ok) {
+                return Result.err(entriesUnder.error);
+            }
+            for (const entry of entriesUnder.value) {
                 if (entry.kind !== "directory") {
                     continue;
                 }

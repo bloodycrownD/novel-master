@@ -4,6 +4,9 @@
  * @module infra/db-maintenance/db-maintenance.port
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+
 /**
  * SQLite 存储统计单次采样。
  *
@@ -50,7 +53,7 @@ export interface DatabaseMaintenanceResult {
 /** 数据库维护服务：存储统计 + 数据清理维护链路。 */
 export interface DbMaintenanceService {
     /** 采样当前存储统计（只读 PRAGMA，无副作用）。 */
-    getStorageStats(): Promise<StorageStats>;
+    getStorageStats(): Promise<Result<StorageStats, AppError>>;
     /**
    * 执行数据清理维护链路（手动「数据清理」）：技能注册表孤儿行清理 →
    * 清理已软删数据 → 缓存 GC → blob GC / 版本清理 / 检查点记录回收 →
@@ -59,5 +62,5 @@ export interface DbMaintenanceService {
    * 必须在**事务外**调用（SQLite 原生拒绝事务内 VACUUM，事务中调用会
    * 得到错误而非静默）；并发安全由 tdbc 驱动层的连接级互斥串行保证。
    */
-    runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult>;
+    runDatabaseMaintenance(): Promise<Result<DatabaseMaintenanceResult, AppError>>;
 }

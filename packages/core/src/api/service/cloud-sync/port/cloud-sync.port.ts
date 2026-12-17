@@ -46,12 +46,12 @@ export interface CloudSyncService {
     /** 取消在途同步任务：中止 `ABORT_KEY.cloudSync(id)` 登记的作用域。 */
     cancelSync(id: string): void;
     /** enabled 键写入（desktop-only 链路，A12 口径：saveConfig 不触达 enabled，mobile 不调本成员）。 */
-    setEnabled(enabled: boolean): Promise<void>;
+    setEnabled(enabled: boolean): Promise<Result<void, AppError>>;
     /**
      * 本机同步记账直通（lastSyncedRev / lastPullAt / lastPushAt / lastPullResult /
      * lastPushResult 五键；config manager patchLocalStatus 的端口面）。flow manager
      * 的换代记账经 syncNow deps 的 `patchLocalStatus` 活引用到达本成员——调用方
      * 每次 syncNow 现组装（当代服务槽），换代重建后记账不再拿旧代连接。
      */
-    patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void>;
+    patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<Result<void, AppError>>;
 }

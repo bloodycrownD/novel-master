@@ -96,6 +96,7 @@ import type { SessionKkvPort } from "@/api/common/session-kkv.js";
 import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsService } from "@/api/service/vfs/port/vfs.port.js";
+import type { VfsMetaService } from "@/api/service/vfs/port/vfs-meta.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
@@ -135,6 +136,7 @@ import type { PersistentState } from "@/internal/domain/repository/persistent-st
 import type { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
+import type { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.js";
 import type { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
 import type { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import type { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
@@ -233,6 +235,7 @@ export interface CoreRows {
     readonly workplaceManager: WorkplaceManager;
     /** 常驻行（CORE_STICKY_KEYS）：原 workplace-ops / vfsService / maintenance 三处模块级单例改行。 */
     readonly vfsService: VfsService;
+    readonly vfsMetaService: VfsMetaService;
     readonly workplaceOpsService: WorkplaceOpsService;
     readonly maintenanceService: MaintenanceService;
     /** 云同步服务（负责人拍板新增行：原两端装配段经 CloudSyncServiceFactory 造，工厂退役）。 */
@@ -375,6 +378,7 @@ export interface CoreContainerRows {
     readonly sessionFiles: SessionFiles;
     /** 单树 VFS 树操作（整树拷贝 / 替换 / 前缀删除）。 */
     readonly vfsTreeManager: VfsTreeManager;
+    readonly vfsMetaManager: VfsMetaManager;
     /** VFS 版本管理器（版本记录唯一入口、版本查询、还原、指针拨回、物理删除）。 */
     readonly vfsVersionManager: VfsVersionManager;
     /** 父目录链补建（统一路径模型下逐级建真实目录行；容器感知，事务内外同一方法）。 */

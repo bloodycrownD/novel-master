@@ -291,7 +291,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     private get messages() { return CoreContainer.get("messageRuntimeService"); }
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
-    private get messageCheckpoint(): { capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreContainer.get("messageCheckpointManager"); }
+    private get messageCheckpoint(): { capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>>; release?(sessionId: string, messageId: string): Promise<Result<void, AppError>> } { return CoreContainer.get("messageCheckpointManager"); }
     private get eventBus() { return CoreContainer.get("eventBus"); }
     /** 单树 VFS（内部行 vfsManager 直取实例）。 */
     private get vfs() { return CoreContainer.get("vfsManager"); }
@@ -378,7 +378,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         this.runUnitManager.forgetRunState(sessionId);
     }
 
-    async hydrateRunStates(): Promise<SessionRunHydration> {
+    hydrateRunStates(): Promise<Result<SessionRunHydration, AppError>> {
         return this.runUnitManager.hydrateRunStates();
     }
 
@@ -537,7 +537,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 预算候选子代理名单：两层清单 valid 条目、mode !== "primary"、
         // 排除子 agent 自身。invalid 文件不进候选文案。
         // task 是否对 LLM 可见由 AgentTools.resolveNames 的 depth 判断控制（depth>=2 deny）。
-        const childAllDefs = (await this.agentRegistryManager.list(parentProjectId)).filter((e) => e.kind === "valid").map((e) => e.def);
+        const childListed = await this.agentRegistryManager.list(parentProjectId);
+        if (!childListed.ok) {
+            return Result.err(childListed.error);
+        }
+        const childAllDefs = childListed.value.filter((e) => e.kind === "valid").map((e) => e.def);
         const callable = childAllDefs.filter((d) => d.mode !== "primary" && d.name !== def.name).map((d) => ({
             name: d.name,
             description: d.description
@@ -1084,14 +1088,16 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     const anchorId = checkpointAnchorMessageId;
                     if (anchorId == null) return Result.ok(undefined);
                     stage = "capture-baseline-checkpoint";
-                    await this.messageCheckpoint.capture(scope.sessionId, scope.projectId, anchorId);
+                    const captured = await this.messageCheckpoint.capture(scope.sessionId, scope.projectId, anchorId);
+                    if (!captured.ok) return Result.err(captured.error);
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     const anchorId = checkpointAnchorMessageId;
                     if (anchorId != null) {
                         // release 可选：runtime 未提供时按 best-effort no-op 处理。
-                        await this.messageCheckpoint.release?.(scope.sessionId, anchorId);
+                        const released = await this.messageCheckpoint.release?.(scope.sessionId, anchorId);
+                        if (released != null && !released.ok) return Result.err(released.error);
                     }
                     return Result.ok(undefined);
                 },
@@ -1151,7 +1157,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 至少含 general，task 描述始终有内容。
             // task 是静态内置工具，BuiltinTools.register 已注册（probe 也含 task）；
             // 这里不单独注册 task，只把 callable 塞进下方 toolCtx.subagent.callableAgents 供 description lambda 读。
-            const allDefs = (await this.agentRegistryManager.list(scope.projectId)).filter((e) => e.kind === "valid").map((e) => e.def);
+            const listed = await this.agentRegistryManager.list(scope.projectId);
+            if (!listed.ok) {
+                stage = "list-agents";
+                return finishTurnFailure(listed.error);
+            }
+            const allDefs = listed.value.filter((e) => e.kind === "valid").map((e) => e.def);
 
             // 检查点③（:565 之后）：`agentRegistry.list()` 是前奏尾段的
             // 第一件真 IO 活（拉全部 agent 定义），大会话上窗口不小。停在这里比跑完

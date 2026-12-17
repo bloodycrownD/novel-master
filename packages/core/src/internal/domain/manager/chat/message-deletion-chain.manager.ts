@@ -31,8 +31,14 @@ export class MessageDeletionChain extends BaseManager {
             const checkpoints = repositories.get(SqliteMessageCheckpointRepository);
             const { sessionId, messageId } = params;
             const deleted = await messages.delete(messageId);
-            if (deleted) {
-                await checkpoints.deleteCheckpointsForMessages(sessionId, [messageId]);
+            if (!deleted.ok) {
+                return Result.err(deleted.error);
+            }
+            if (deleted.value) {
+                const checkpointsDeleted = await checkpoints.deleteCheckpointsForMessages(sessionId, [messageId]);
+                if (!checkpointsDeleted.ok) {
+                    return Result.err(checkpointsDeleted.error);
+                }
                 return Result.ok(undefined);
             }
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));

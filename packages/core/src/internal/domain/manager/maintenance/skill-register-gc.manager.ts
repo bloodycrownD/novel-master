@@ -13,6 +13,7 @@
  */
 
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -33,13 +34,20 @@ export class SkillRegisterGc extends BaseManager {
     // nm-style: keep-public — 孤儿行清理是技能注册表域的维护逻辑（scope 换算、目录探测都跟
     // skill_register 数据模型走），按域归属住独立 manager；db-maintenance 是清理链编排层
     // （FileCacheGcTask 同款先例），内联会把技能域实现搬进 db 编排文件。
-    async purgeOrphanRows(): Promise<void> {
+    async purgeOrphanRows(): Promise<Result<void, AppError>> {
         const rows = await this.repos.get(SqliteSkillRegisterRepository).listAllRows();
+        if (!rows.ok) {
+            return Result.err(rows.error);
+        }
         const entryRepo = this.repos.get(SqliteVfsEntryRepository);
         // 在用项目全集（list 只出未删行）：project 范围的行按「项目仍在」决定探测与否。
-        const aliveProjectIds = new Set((await this.repos.get(SqliteProjectRepository).list()).map((project) => project.id));
+        const projects = await this.repos.get(SqliteProjectRepository).list();
+        if (!projects.ok) {
+            return Result.err(projects.error);
+        }
+        const aliveProjectIds = new Set(projects.value.map((project) => project.id));
         const victims: Array<{ scopeKey: string; skillName: string }> = [];
-        for (const row of rows) {
+        for (const row of rows.value) {
             // 行 → 技能目录绝对前缀（换算复用 VfsRoots.skillRoot）：global 走全局根；
             // project 范围须项目仍在；范围已不存在或 scope 形态未知 → 前缀为 null，
             // 行按孤儿收走。
@@ -54,7 +62,10 @@ export class SkillRegisterGc extends BaseManager {
             }
             if (prefix != null) {
                 const entries = await entryRepo.listEntryMetaUnderPrefix(prefix);
-                if (entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`))) {
+                if (!entries.ok) {
+                    return Result.err(entries.error);
+                }
+                if (entries.value.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`))) {
                     continue;
                 }
             }
@@ -65,14 +76,17 @@ export class SkillRegisterGc extends BaseManager {
             const out = await this.transactional(async (self) => {
                 const register = self.container.get("repositoryManager").get(SqliteSkillRegisterRepository);
                 for (const victim of victims) {
-                    await register.removeRow(victim.scopeKey, victim.skillName);
+                    const removed = await register.removeRow(victim.scopeKey, victim.skillName);
+                    if (!removed.ok) {
+                        return Result.err(removed.error);
+                    }
                 }
                 return Result.ok(undefined);
             });
-            // nm-throw: keep — 本方法契约走异常通道（db-maintenance 清理链吞错兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             if (!out.ok) {
-                throw out.error;
+                return Result.err(out.error);
             }
         }
+        return Result.ok(undefined);
     }
 }

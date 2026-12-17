@@ -25,24 +25,24 @@ import type { Result } from "@/api/common/errors/either.js";
 export interface PersistentStateService {
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>>;
     setCurrentProjectId(id: string): Promise<Result<void, AppError>>;
-    resetCurrentProjectId(): Promise<void>;
+    resetCurrentProjectId(): Promise<Result<void, AppError>>;
 
     getCurrentSessionId(): Promise<Result<string | undefined, AppError>>;
     setCurrentSessionId(id: string): Promise<Result<void, AppError>>;
-    resetCurrentSessionId(): Promise<void>;
+    resetCurrentSessionId(): Promise<Result<void, AppError>>;
 
     /** CLI-scoped workspace pointer (`nm provider use`); apps may read/reset but do not set. */
     getCurrentProviderId(): Promise<Result<string | undefined, AppError>>;
-    resetCurrentProviderId(): Promise<void>;
+    resetCurrentProviderId(): Promise<Result<void, AppError>>;
 
     getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     setCurrentModelId(id: string): Promise<Result<void, AppError>>;
-    resetCurrentModelId(): Promise<void>;
+    resetCurrentModelId(): Promise<Result<void, AppError>>;
 
     /**
    * 当前 Agent 指针；实体删除由 {@link import("@/api/service/agent/port/agent-registry.port.js").AgentRegistryService} 维护。
    */
     getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
     setCurrentAgentId(id: string): Promise<Result<void, AppError>>;
-    resetCurrentAgentId(): Promise<void>;
+    resetCurrentAgentId(): Promise<Result<void, AppError>>;
 }

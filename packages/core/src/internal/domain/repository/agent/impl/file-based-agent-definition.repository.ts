@@ -41,50 +41,56 @@ export class FileAgentDefinitionRepository implements AgentDefinitionPort {
     /** VFS 依赖（内部行 vfsManager）：类不存协作对象实例，经取值属性取行实例。 */
     private get vfs() { return CoreContainer.get("vfsManager"); }
 
-    async listEntries(layer: AgentDefinitionLayer, projectId?: string): Promise<readonly AgentDefinitionEntry[]> {
+    async listEntries(layer: AgentDefinitionLayer, projectId?: string): Promise<Result<readonly AgentDefinitionEntry[], AppError>> {
         const listed = await this.vfs.ls(this.dirFor(layer, projectId));
-        if (!listed.ok) return [];
         const entries: AgentDefinitionEntry[] = [];
-        for (const item of listed.value) {
-            if (item.kind !== "file" || !item.path.endsWith(".yaml")) continue;
-            const fileName = item.path.slice(this.dirFor(layer, projectId).length + 1, -".yaml".length);
-            const read = await this.vfs.read(item.path);
-            if (!read.ok) {
-                entries.push({ kind: "invalid", fileName, filePath: item.path, layer, reason: read.error.message });
-                continue;
+        if (listed.ok) {
+            for (const item of listed.value) {
+                if (item.kind !== "file" || !item.path.endsWith(".yaml")) continue;
+                const fileName = item.path.slice(this.dirFor(layer, projectId).length + 1, -".yaml".length);
+                const read = await this.vfs.read(item.path);
+                if (!read.ok) {
+                    entries.push({ kind: "invalid", fileName, filePath: item.path, layer, reason: read.error.message });
+                    continue;
+                }
+                const decoded = AgentYamlCodec.decode(read.value.content);
+                entries.push(decoded.ok
+                    ? { kind: "valid", fileName, filePath: item.path, layer, def: decoded.value }
+                    : { kind: "invalid", fileName, filePath: item.path, layer, reason: decoded.error.message });
             }
-            const decoded = AgentYamlCodec.decode(read.value.content);
-            entries.push(decoded.ok
-                ? { kind: "valid", fileName, filePath: item.path, layer, def: decoded.value }
-                : { kind: "invalid", fileName, filePath: item.path, layer, reason: decoded.error.message });
         }
-        return entries;
+        return Result.ok(entries);
     }
 
-    async getValid(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<AgentDefinition | null> {
+    async getValid(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
         const read = await this.vfs.read(this.filePath(layer, projectId, agentId));
-        if (!read.ok) return null;
-        const decoded = AgentYamlCodec.decode(read.value.content);
-        return decoded.ok ? decoded.value : null;
+        if (read.ok) {
+            const decoded = AgentYamlCodec.decode(read.value.content);
+            return Result.ok(decoded.ok ? decoded.value : null);
+        }
+        return Result.ok(null);
     }
 
     /**
      * nm-style: keep-public — agent-definition.port.ts:39 声明的端口方法，
      * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
      */
-    async existsAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<boolean> {
-        return (await this.vfs.read(this.filePath(layer, projectId, agentId))).ok;
+    async existsAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<boolean, AppError>> {
+        const read = await this.vfs.read(this.filePath(layer, projectId, agentId));
+        return Result.ok(read.ok);
     }
 
     /**
      * nm-style: keep-public — agent-definition.port.ts:41 声明的端口方法，
      * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
      */
-    async getRawWireAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<unknown | null> {
+    async getRawWireAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<unknown | null, AppError>> {
         const read = await this.vfs.read(this.filePath(layer, projectId, agentId));
-        if (!read.ok) return null;
-        const parsed = SerializationParseText.parse(read.value.content, "yaml");
-        return parsed.ok ? parsed.value : null;
+        if (read.ok) {
+            const parsed = SerializationParseText.parse(read.value.content, "yaml");
+            return Result.ok(parsed.ok ? parsed.value : null);
+        }
+        return Result.ok(null);
     }
 
     /**

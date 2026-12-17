@@ -4,17 +4,19 @@
  * @module domain/repo/kkv/kkv.port
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { KkvEntry } from "../../../model/kkv/kkv-entry.js";
 
 /**
  * Persistence contract for `kkv_entry` rows.
  */
 export interface KkvPort {
-    listKeys(module: string): Promise<string[]>;
+    listKeys(module: string): Promise<Result<string[], AppError>>;
 
-    get(module: string, key: string): Promise<KkvEntry | null>;
+    get(module: string, key: string): Promise<Result<KkvEntry | null, AppError>>;
 
-    set(module: string, key: string, value: string): Promise<void>;
+    set(module: string, key: string, value: string): Promise<Result<void, AppError>>;
 
-    delete(module: string, key: string): Promise<boolean>;
+    delete(module: string, key: string): Promise<Result<boolean, AppError>>;
 }

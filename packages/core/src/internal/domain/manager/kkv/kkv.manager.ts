@@ -16,27 +16,30 @@ import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlit
 export class KkvManager {
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
-    listKeys(module: string): Promise<string[]> {
+    listKeys(module: string): Promise<Result<string[], AppError>> {
         return this.repos.get(SqliteKkvRepository).listKeys(module);
     }
 
     async get(module: string, key: string): Promise<Result<string, AppError>> {
-        const entry = await this.repos.get(SqliteKkvRepository).get(module, key);
-        if (entry == null) {
+        const found = await this.repos.get(SqliteKkvRepository).get(module, key);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        if (found.value == null) {
             return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}`, module, key }));
         }
-        return Result.ok(entry.value);
+        return Result.ok(found.value.value);
     }
 
-    set(module: string, key: string, value: string): Promise<void> {
+    set(module: string, key: string, value: string): Promise<Result<void, AppError>> {
         return this.repos.get(SqliteKkvRepository).set(module, key, value);
     }
 
     async delete(module: string, key: string): Promise<Result<void, AppError>> {
         const deleted = await this.repos.get(SqliteKkvRepository).delete(module, key);
-        if (!deleted) {
-            return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}`, module, key }));
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
         }
-        return Result.ok(undefined);
+        return deleted.value ? Result.ok(undefined) : Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}`, module, key }));
     }
 }

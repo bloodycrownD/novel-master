@@ -7,6 +7,9 @@
  * @module infra/task-scheduler/maintenance-task
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+
 /** 清理任务 id。 */
 export type MaintenanceTaskId = "version-cleanup" | "blob-gc" | "file-cache-gc" | "checkpoint-record-gc";
 
@@ -22,5 +25,5 @@ export type MaintenanceRunContext = {
 /** 任务契约：幂等、可随时重入；`done` 为 false 表示预算内没跑完，需要再跑一轮。 */
 export interface MaintenanceTask {
     readonly id: MaintenanceTaskId;
-    run(ctx: MaintenanceRunContext): Promise<{ done: boolean }>;
+    run(ctx: MaintenanceRunContext): Promise<Result<{ done: boolean }, AppError>>;
 }

@@ -40,7 +40,7 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
         return this.store.getConditions();
     }
 
-    setConditions(conditions: CompactionConditions): Promise<void> {
+    setConditions(conditions: CompactionConditions): Promise<Result<void, AppError>> {
         return this.store.setConditions(conditions);
     }
 

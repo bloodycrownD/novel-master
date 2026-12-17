@@ -10,6 +10,8 @@
  */
 
 import { assert } from "@/api/common/assert.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { Path } from "@/api/common/path.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -49,24 +51,30 @@ export class SessionFiles extends BaseManager {
    * mapper 语句内，目录行不入结果；excludes empty directories）。
    */
     // nm-style: keep-public — SessionFiles 读口：encodeRecord 与 rollback-flow 空目标护栏共用，事务内外同一方法。
-    async listHeads(projectId: string, sessionId: string): Promise<SessionFileHead[]> {
+    async listHeads(projectId: string, sessionId: string): Promise<Result<SessionFileHead[], AppError>> {
         const entryRepository = this.container.get("vfsEntryRepository");
         const heads = await entryRepository.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
-        return heads.map((head) => ({ path: head.path, headVersion: head.headVersion }));
+        if (!heads.ok) {
+            return Result.err(heads.error);
+        }
+        return Result.ok(heads.value.map((head) => ({ path: head.path, headVersion: head.headVersion })));
     }
 
     /**
-   * 一次 workplace 子树扫描 + 紧凑记录编码（capture / fork 播种共用）。
-   *
-   * @returns 空树返回 `null`（capture 空树不建点）。
-   */
+     * 一次 workplace 子树扫描 + 紧凑记录编码（capture / fork 播种共用）。
+     *
+     * @returns 空树返回 `Ok(null)`（capture 空树不建点）。
+     */
     // nm-style: keep-public — SessionFiles 编码入口：capture 与 fork/copy 播种经容器行取事务内实例调用，方法体是一次子树扫描 + 编码。
-    async encodeRecord(projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
+    async encodeRecord(projectId: string, sessionId: string): Promise<Result<CheckpointPayloadRecord | null, AppError>> {
         const heads = await this.listHeads(projectId, sessionId);
-        if (heads.length === 0) {
-            return null;
+        if (!heads.ok) {
+            return Result.err(heads.error);
+        }
+        if (heads.value.length === 0) {
+            return Result.ok(null);
         }
         const root = SessionFiles.workplaceRoot(projectId, sessionId);
-        return CheckpointPayload.encode(heads.map((head) => ({ path: head.path.slice(root.length + 1), version: head.headVersion })));
+        return Result.ok(CheckpointPayload.encode(heads.value.map((head) => ({ path: head.path.slice(root.length + 1), version: head.headVersion }))));
     }
 }

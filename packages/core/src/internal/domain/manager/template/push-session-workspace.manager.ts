@@ -1,5 +1,5 @@
 /**
- * 从 session 工作区推送回 project 模板（VFS replace + worktree copyScope）。
+ * 从 session 工作区推送回 project 模板（VFS 整树覆盖 + worktree copyScope）。
  *
  * 与 {@link SessionWorkspaceInit.initialize} 完全镜像的推送方向：
  * session → project 整树覆盖，workplace 目录规则随推送一并覆盖。
@@ -11,6 +11,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { Path } from "@/api/common/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
@@ -25,10 +26,14 @@ export class SessionWorkspacePush extends BaseManager {
         return this.transactional(async (self) => {
             const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
             const toRoot = VfsRoots.projectWorkplace(projectId);
-            // 统一路径模型：同树前缀替换，规则表同树前缀复制。
-            const replaced = await self.container.get("vfsTreeManager").replace({ from: fromRoot, to: toRoot });
-            if (!replaced.ok) {
-                return Result.err(replaced.error);
+            // 统一路径模型：先删目标子树再整树拷贝，规则表同树前缀复制。
+            const removed = await self.container.get("vfsEntryRepository").deleteRecursiveIfAny(Path.stripTrailingSlash(toRoot));
+            if (!removed.ok) {
+                return Result.err(removed.error);
+            }
+            const treeCopied = await self.container.get("vfsTreeManager").copy({ from: fromRoot, to: toRoot });
+            if (!treeCopied.ok) {
+                return Result.err(treeCopied.error);
             }
             const ensured = await self.container.get("vfsManager").ensureDir(toRoot);
             if (!ensured.ok) {

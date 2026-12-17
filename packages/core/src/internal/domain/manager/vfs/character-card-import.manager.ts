@@ -147,7 +147,10 @@ export class CharacterCardImportManager extends BaseManager {
         const outcome = await this.transactional(async (self) => {
             const repoTx = self.container.get("vfsEntryRepository");
             this.testHook?.onBeforeDeletePrefix?.();
-            await self.container.get("vfsTreeManager").removeTree(directoryPath);
+            const removed = await repoTx.deleteRecursiveIfAny(Path.stripTrailingSlash(directoryPath));
+            if (!removed.ok) {
+                return Result.err(removed.error);
+            }
             if (directoryPath !== "/") {
                 const ensured = await self.container.get("vfsManager").ensureDir(directoryPath);
                 if (!ensured.ok) {
@@ -235,7 +238,10 @@ export class CharacterCardImportManager extends BaseManager {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态，跑在**独立事务**里；
                 // 半途版本行的回收交手动数据清理。
                 const compensated = await this.transactional(async (self) => {
-                    await self.container.get("vfsTreeManager").removeTree(directoryPath);
+                    const removed = await self.container.get("vfsEntryRepository").deleteRecursiveIfAny(Path.stripTrailingSlash(directoryPath));
+                    if (!removed.ok) {
+                        return Result.err(removed.error);
+                    }
                     return Result.ok(undefined);
                 });
                 if (!compensated.ok) {

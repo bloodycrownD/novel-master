@@ -53,7 +53,11 @@ export class LiveHeadRevisionSeedManager extends BaseManager {
         const mtimeMs = Date.now();
         const entries: Array<{ path: string; contentHash: string; headVersion: number; mtimeMs: number }> = [];
         for (const file of p.files) {
-            entries.push({ path: file.logicalPath, contentHash: await contentStore.put(file.content), headVersion: 0, mtimeMs });
+            const put = await contentStore.put(file.content);
+            if (!put.ok) {
+                return Result.err(put.error);
+            }
+            entries.push({ path: file.logicalPath, contentHash: put.value, headVersion: 0, mtimeMs });
         }
         const inserted = await entryRepo.batchInsertFileEntriesWithHash(entries);
         if (!inserted.ok) {

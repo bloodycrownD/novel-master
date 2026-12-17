@@ -46,7 +46,7 @@ export interface AgentRunDeps {
     };
     /** 两层清单的窄切片：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
     readonly agentRegistry: {
-        listAgentIds(projectId?: string): Promise<readonly string[]>;
+        listAgentIds(projectId?: string): Promise<Result<readonly string[], AppError>>;
         get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
     };
     readonly sessions: {
@@ -78,8 +78,11 @@ export class AgentRunShared {
             return Result.ok(fromState.value);
         }
         const ids = await this.agentRegistry.listAgentIds(projectId);
+        if (!ids.ok) {
+            return Result.err(ids.error);
+        }
         // 首项固定 general（valid 文件）；general 缺失/损坏时回落退到下一个真实 agent。
-        return Result.ok(ids[0]);
+        return Result.ok(ids.value[0]);
     }
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */

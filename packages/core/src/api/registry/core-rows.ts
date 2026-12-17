@@ -55,6 +55,7 @@ import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/
 import { TemplatePullManager } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
+import { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.js";
 import { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
 import { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
 import { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
@@ -151,6 +152,7 @@ import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.
 import { DefaultWorkplaceOpsService } from "@/api/service/workplace/impl/workplace-ops.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
+import { DefaultVfsMetaService } from "@/api/service/vfs/impl/vfs-meta.service.js";
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
@@ -179,7 +181,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "workplaceOpsService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "promptAssembleService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "workplaceOpsService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "promptAssembleService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -193,6 +195,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsManager",
     "vfsVersionManager",
     "vfsTreeManager",
+    "vfsMetaManager",
     "liveHeadRevisionSeedManager",
     "importDirRuleEnsurer",
     "vfsEntryRepository",
@@ -469,6 +472,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 内部行（manager/vfs 域）：单树 VFS 管理器、树操作、版本统一记录、父目录链补建、
     // 导入目录规则补行。全部继承 BaseManager 并按需经事务范围容器取事务内实例。
     vfsTreeManager: () => new VfsTreeManager(),
+    vfsMetaManager: () => new VfsMetaManager(),
     vfsVersionManager: () => new VfsVersionManager(),
     liveHeadRevisionSeedManager: () => new LiveHeadRevisionSeedManager(),
     importDirRuleEnsurer: () => new ImportDirRuleEnsurer(),
@@ -485,6 +489,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 常驻行：无状态，install 换代不清缓存。
     vfsService: () => new DefaultVfsService(),
+    vfsMetaService: () => new DefaultVfsMetaService(),
 
     // 来自 SkillsServiceFactory.create（api/factory/skills/create-skills-service.ts）；
     // 管理器装配收进 SkillsManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，

@@ -5,7 +5,7 @@
  * @module api/service/vfs/impl/file-history-view.service
  */
 
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { FileHistoryEntry } from "@/api/model/vfs/file-history-entry.js";
@@ -34,9 +34,32 @@ export class FileHistoryView implements VfsFileHistoryBound {
         return stat.error.key === "VFS_NOT_FOUND" ? Result.ok([]) : Result.err(stat.error);
     }
 
+    /** 还原是一次新的保存：读出那一版的内容，按用户保存写入并记一版。选的是删除记录时取它之前最近一个有效版本的内容。 */
     async restoreToVersion(path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>> {
-        const restored = await this.vfsVersionManager.revert(path, version);
-        if (!restored.ok) return Result.err(restored.error);
-        return Result.ok({ restoredVersion: restored.value.version });
+        const stat = await this.vfsVersionManager.stat(path);
+        if (!stat.ok) {
+            return Result.err(stat.error);
+        }
+        let target = version;
+        if (stat.value.versions.find((row) => row.version === version)?.deleted) {
+            const previous = stat.value.versions.filter((row) => row.version < version && !row.deleted).at(-1);
+            if (previous == null) {
+                return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `no active revision before tombstone to restore: ${path}@${version}` }));
+            }
+            target = previous.version;
+        }
+        const read = await this.vfsVersionManager.readVersion(path, target);
+        if (!read.ok) {
+            return Result.err(read.error);
+        }
+        const written = await CoreContainer.get("vfsManager").write(path, read.value.content);
+        if (!written.ok) {
+            return Result.err(written.error);
+        }
+        const recorded = await this.vfsVersionManager.record([path], "user", "valid");
+        if (!recorded.ok) {
+            return Result.err(recorded.error);
+        }
+        return Result.ok({ restoredVersion: recorded.value[0]! });
     }
 }

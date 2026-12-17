@@ -44,7 +44,7 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { Json } from "@/api/common/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
-import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
+import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
@@ -77,7 +77,7 @@ export class AgentRegistryManager {
     private get fileAgentDefinitionRepository() { return CoreContainer.get("fileAgentDefinitionRepository"); }
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
-    private get state(): PersistentState { return CoreContainer.get("persistentStateService"); }
+    private get state(): PersistentStateService { return CoreContainer.get("persistentStateService"); }
 
     /** 内置工具名单（写入门禁 policy 校验的 registeredToolNames 入参；名单与顺序同注册表）。 */
     private builtinToolNames(): Set<string> { return new Set(BuiltinTools.names()); }
@@ -100,24 +100,36 @@ export class AgentRegistryManager {
         };
     }
 
-    async listAgentIds(projectId?: string): Promise<readonly string[]> {
+    async listAgentIds(projectId?: string): Promise<Result<readonly string[], AppError>> {
+        const listed = await this.list(projectId);
+        if (!listed.ok) {
+            return Result.err(listed.error);
+        }
         const ids: string[] = [];
         let hasGeneral = false;
-        for (const entry of await this.list(projectId)) {
+        for (const entry of listed.value) {
             if (entry.kind !== "valid") { continue; }
             // invalid 的 general 不进候选（空值回落跳过它退到下一个真实 agent）。
             if (entry.fileName === GENERAL_AGENT_ID) { hasGeneral = true; }
             ids.push(entry.fileName);
         }
         // general 固定首位（空值回落目标；缺失时首轮即被启动重种补回）。
-        return hasGeneral ? [GENERAL_AGENT_ID, ...ids.filter((id) => id !== GENERAL_AGENT_ID)] : ids;
+        return Result.ok(hasGeneral ? [GENERAL_AGENT_ID, ...ids.filter((id) => id !== GENERAL_AGENT_ID)] : ids);
     }
 
-    async list(projectId?: string): Promise<readonly AgentDefinitionEntry[]> {
-        const [globalEntries, projectEntries] = await Promise.all([
+    async list(projectId?: string): Promise<Result<readonly AgentDefinitionEntry[], AppError>> {
+        const [globalResult, projectResult] = await Promise.all([
             this.fileAgentDefinitionRepository().listEntries("global"),
             this.fileAgentDefinitionRepository().listEntries("project", projectId),
         ]);
+        if (!globalResult.ok) {
+            return Result.err(globalResult.error);
+        }
+        if (!projectResult.ok) {
+            return Result.err(projectResult.error);
+        }
+        const globalEntries = globalResult.value;
+        const projectEntries = projectResult.value;
         // 项目层按展示名覆盖全局层：被覆盖的全局条目不进清单（不参与展示名
         // 匹配与 task 候选，T-AG1）。invalid 条目无可靠展示名，不参与覆盖、原样保留。
         const projectNames = new Set(projectEntries.filter((e) => e.kind === "valid").map((e) => e.def.name.trim()));
@@ -127,24 +139,32 @@ export class AgentRegistryManager {
         ];
         // valid general 提到首位（管理页/候选的稳定次序），其余按文件名排序。
         const isGeneral = (e: AgentDefinitionEntry): boolean => e.kind === "valid" && e.fileName === GENERAL_AGENT_ID;
-        return [...merged.filter(isGeneral), ...merged.filter((e) => !isGeneral(e)).sort((a, b) => {
+        return Result.ok([...merged.filter(isGeneral), ...merged.filter((e) => !isGeneral(e)).sort((a, b) => {
             if (a.fileName !== b.fileName) { return a.fileName < b.fileName ? -1 : 1; }
             if (a.layer !== b.layer) { return a.layer === "global" ? -1 : 1; }
             return 0;
-        })];
+        })]);
     }
 
-    async getRawWire(agentId: string): Promise<unknown | null> {
+    async getRawWire(agentId: string): Promise<Result<unknown | null, AppError>> {
         return this.fileAgentDefinitionRepository().getRawWireAt("global", undefined, agentId);
     }
 
     async get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
         // 项目层优先，未命中或 invalid 回落全局层（两层解析恢复，resolve-agent-for-project 消费）。
-        const def = (await this.fileAgentDefinitionRepository().getValid("project", projectId, agentId)) ?? (await this.fileAgentDefinitionRepository().getValid("global", undefined, agentId));
-        if (def == null) {
-            return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
+        const projectDef = await this.fileAgentDefinitionRepository().getValid("project", projectId, agentId);
+        if (!projectDef.ok) {
+            return Result.err(projectDef.error);
         }
-        return Result.ok(def);
+        let def = projectDef.value;
+        if (def == null) {
+            const globalDef = await this.fileAgentDefinitionRepository().getValid("global", undefined, agentId);
+            if (!globalDef.ok) {
+                return Result.err(globalDef.error);
+            }
+            def = globalDef.value;
+        }
+        return def != null ? Result.ok(def) : Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
     }
 
     async upsert(agentId: string, def: AgentDefinition, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AppError>> {
@@ -172,7 +192,11 @@ export class AgentRegistryManager {
         }
         // 撞名校验（同层口径）：全局层内其他 valid 文件同展示名即拒；项目层
         // 文件经文件工具直写、可绕过本门，运行时歧义由 task 查找兜底（§3.4）。
-        for (const entry of await this.fileAgentDefinitionRepository().listEntries("global")) {
+        const globalEntries = await this.fileAgentDefinitionRepository().listEntries("global");
+        if (!globalEntries.ok) {
+            return Result.err(globalEntries.error);
+        }
+        for (const entry of globalEntries.value) {
             if (entry.kind !== "valid" || entry.fileName === agentId) { continue; }
             if (entry.def.name.trim() === trimmedName) {
                 return Result.err(new AppError("AGENT_DUPLICATE_NAME", {descriptor: {key: "error.agent.duplicate_name"}}));
@@ -186,7 +210,11 @@ export class AgentRegistryManager {
     }
 
     async update(agentId: string, patch: AgentDefinitionPatch, options: ValidateAgentDefinitionOptions = {}): Promise<Result<AgentDefinition, AppError>> {
-        const current = await this.fileAgentDefinitionRepository().getValid("global", undefined, agentId);
+        const currentResult = await this.fileAgentDefinitionRepository().getValid("global", undefined, agentId);
+        if (!currentResult.ok) {
+            return Result.err(currentResult.error);
+        }
+        const current = currentResult.value;
         if (current == null) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
@@ -198,12 +226,20 @@ export class AgentRegistryManager {
 
     async delete(agentId: string, projectId?: string): Promise<Result<void, AppError>> {
         const layer: AgentDefinitionLayer = projectId != null ? "project" : "global";
-        if (!(await this.fileAgentDefinitionRepository().existsAt(layer, projectId, agentId))) {
+        const exists = await this.fileAgentDefinitionRepository().existsAt(layer, projectId, agentId);
+        if (!exists.ok) {
+            return Result.err(exists.error);
+        }
+        if (!exists.value) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
         // 不可删门精确口径：valid 的 general 拒删（回落基线）；坏文件可删
         // （管理页修复路径），fs rm 直删不经过本门——三者都由启动重种兜回。
-        const valid = await this.fileAgentDefinitionRepository().getValid(layer, projectId, agentId);
+        const validResult = await this.fileAgentDefinitionRepository().getValid(layer, projectId, agentId);
+        if (!validResult.ok) {
+            return Result.err(validResult.error);
+        }
+        const valid = validResult.value;
         if (agentId === GENERAL_AGENT_ID && valid != null) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_not_deletable", params: {name: GENERAL_AGENT_ID}}}));
         }
@@ -212,7 +248,10 @@ export class AgentRegistryManager {
         if (this.state) {
             const current = await this.state.getCurrentAgentId();
             if (current.ok && current.value === agentId) {
-                await this.state.resetCurrentAgentId();
+                const reset = await this.state.resetCurrentAgentId();
+                if (!reset.ok) {
+                    return Result.err(reset.error);
+                }
             }
         }
         return Result.ok(undefined);
@@ -230,7 +269,11 @@ export class AgentRegistryManager {
         // 回退文件名）。listAgentIds 只有身份 id，取不到展示名会让 agent1 撞现存
         // 重名被 AGENT_DUPLICATE_NAME 拒。取 `agentN` 首个未占用名：trim 后精确
         // 匹配，空名不占号。
-        const slots = (await this.list(undefined)).map((entry) => ({
+        const listed = await this.list(undefined);
+        if (!listed.ok) {
+            return Result.err(listed.error);
+        }
+        const slots = listed.value.map((entry) => ({
             id: entry.fileName,
             name: entry.kind === "valid" ? entry.def.name : entry.fileName,
         }));
@@ -289,8 +332,12 @@ export class AgentRegistryManager {
    * 坏文件 label 回退文件名。`currentId`（workspace / session 指针）由宿主拼装。
    */
     async pickerRows(): Promise<Result<readonly AgentPickerRow[], AppError>> {
+        const idsResult = await this.listAgentIds(undefined);
+        if (!idsResult.ok) {
+            return Result.err(idsResult.error);
+        }
         const rows: AgentPickerRow[] = [];
-        for (const agentId of await this.listAgentIds(undefined)) {
+        for (const agentId of idsResult.value) {
             let label = agentId;
             const def = await this.get(undefined, agentId);
             if (def.ok) {

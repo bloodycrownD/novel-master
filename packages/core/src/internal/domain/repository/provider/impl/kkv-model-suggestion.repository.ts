@@ -37,8 +37,7 @@ export class KkvModelSuggestionRepository implements ModelSuggestionPort {
         } else {
             models.push(entry);
         }
-        await this.writeCache(suggestion.providerId, { schemaVersion: 1, models });
-        return Result.ok(undefined);
+        return this.writeCache(suggestion.providerId, { schemaVersion: 1, models });
     }
 
     /** nm-style: keep-public — 实现 ModelSuggestionPort 端口，由 service 经接口注入调用。 */
@@ -56,8 +55,7 @@ export class KkvModelSuggestionRepository implements ModelSuggestionPort {
             const existing = byId.get(vendorModelId);
             byId.set(vendorModelId, { vendorModelId, displayName: existing?.displayName ?? null, stale: false, lastSeenAtMs: now });
         }
-        await this.writeCache(providerId, { schemaVersion: 1, models: [...byId.values()] });
-        return Result.ok(undefined);
+        return this.writeCache(providerId, { schemaVersion: 1, models: [...byId.values()] });
     }
 
     /** `KKV_NOT_FOUND` 幂等归一为成功；其余 KKV 失败经 `Result.err` 原样接力。 */
@@ -77,7 +75,7 @@ export class KkvModelSuggestionRepository implements ModelSuggestionPort {
         return decoded;
     }
 
-    private async writeCache(providerId: string, cache: ModelSuggestionCache): Promise<void> {
-        await this.kkv.set(MODULE, providerId, JSON.stringify(cache));
+    private writeCache(providerId: string, cache: ModelSuggestionCache): Promise<Result<void, AppError>> {
+        return this.kkv.set(MODULE, providerId, JSON.stringify(cache));
     }
 }

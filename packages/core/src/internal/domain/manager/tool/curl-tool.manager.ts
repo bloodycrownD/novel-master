@@ -54,7 +54,7 @@ const TEXTUAL_CONTENT_TYPE_HINTS = ["json", "xml", "javascript", "svg", "yaml", 
 /** `curl` 工具消费的 workplace 窄切片（WorkplaceManager 两成员；就地定义，tool 域不引 workplace 域——R3 账上无 manager:tool → manager:workplace 边）。 */
 interface CurlToolWorkplaceSlice {
     setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
-    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
+    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
 }
 
 /** `curl` 工具读取的运行时上下文切片（`BuiltinToolContext` 的窄化；就地定义，repo 层不引 manager）。 */

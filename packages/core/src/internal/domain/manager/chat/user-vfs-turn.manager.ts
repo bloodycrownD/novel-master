@@ -49,10 +49,14 @@ export class UserVfsTurnManager extends BaseManager {
             return { ok: false, error: new AppError("CHAT_INVALID_ARGUMENT", { detail: "userVfsTurn.op.actionXml must not be empty" }) };
         }
 
-        const session = await this.repos.get(SessionRepository).findById(sessionId);
-        if (session == null) {
+        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        if (!foundSession.ok) {
+            return { ok: false, error: foundSession.error };
+        }
+        if (foundSession.value == null) {
             return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
         }
+        const session = foundSession.value;
 
         // 工具上下文装配（原装配面 resolveToolCtx 闭包内联）：核心内部链按 create-workplace-service 同一装配式内部直构管理器。
         const toolCtx: BuiltinToolContext = {
@@ -146,7 +150,11 @@ export class UserVfsTurnManager extends BaseManager {
             const baseline = current.ok ? current.value.content : null;
             const op = this.userVfsTurnOps.buildSave({ baseline, path: p.path, fileContentAtSave: p.fileContentAtSave, replaceAll: p.replaceAll });
             if (op != null) {
-                const session = await this.repos.get(SessionRepository).findById(sessionId);
+                const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+                if (!foundSession.ok) {
+                    return { ok: false, error: foundSession.error };
+                }
+                const session = foundSession.value;
                 if (session != null) {
                     const saved = await this.transactional(async (self) => {
                         const vfs = self.container.get("vfsManager");
@@ -218,7 +226,11 @@ export class UserVfsTurnManager extends BaseManager {
             return Result.err(deleted.error);
         }
         // 会话存在性校验照旧（NOT_FOUND 通道不变）；workplace 通道改内部行直取，不再按根现建。
-        if (await this.repos.get(SessionRepository).findById(params.sessionId) == null) {
+        const foundSession = await this.repos.get(SessionRepository).findById(params.sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${params.sessionId}`, kind: "session", id: params.sessionId }));
         }
         // 会话 workplace 与工厂装配同源（workplaceManager 内部行，deleteRules 通道；deleteRules 不按根取数，无需根路径）。
@@ -234,7 +246,8 @@ export class UserVfsTurnManager extends BaseManager {
    * 与手动压缩 trigger:'manual' 的清域口径同家）；composer 状态条刷新留两端。
    */
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
-        await this.sessionKkv.clearSession(params.sessionId);
+        const cleared = await this.sessionKkv.clearSession(params.sessionId);
+        if (!cleared.ok) { return Result.err(cleared.error); }
         return Result.ok(undefined);
     }
 

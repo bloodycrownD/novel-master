@@ -14,6 +14,8 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SessionKkvPort } from "@/api/common/session-kkv.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 
@@ -22,35 +24,43 @@ export class SqliteSessionKkv implements SessionKkvPort {
     /** 事务外仓储取件口（内部行 repos）：仓储按当代连接现取，换代后旧仓储作废。 */
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
-    /** 缺失返回 `null`（不抛错），便于 assemble 判断空快照。 */
-    async get(sessionId: string, domain: string, key: string): Promise<string | null> {
-        return (await this.repos.get(SqliteSessionKkvRepository).get(sessionId, domain, key))?.value ?? null;
+    /** 缺失返回 `Result.ok(null)`，便于 assemble 判断空快照。 */
+    async get(sessionId: string, domain: string, key: string): Promise<Result<string | null, AppError>> {
+        const found = await this.repos.get(SqliteSessionKkvRepository).get(sessionId, domain, key);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        return Result.ok(found.value?.value ?? null);
     }
 
     /** 批量按键读值（miss 键不进结果）：N 键消费方读链收敛到常数条 IN 查询。 */
-    getMany(sessionId: string, domain: string, keys: readonly string[]): Promise<Map<string, string>> {
+    getMany(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
         return this.repos.get(SqliteSessionKkvRepository).getMany(sessionId, domain, keys);
     }
 
-    set(sessionId: string, domain: string, key: string, value: string): Promise<void> {
+    set(sessionId: string, domain: string, key: string, value: string): Promise<Result<void, AppError>> {
         return this.repos.get(SqliteSessionKkvRepository).set(sessionId, domain, key, value);
     }
 
     /** 端口契约：丢弃仓储的 bool 结果（与原工厂同形）。 */
-    async delete(sessionId: string, domain: string, key: string): Promise<void> {
-        await this.repos.get(SqliteSessionKkvRepository).delete(sessionId, domain, key);
+    async delete(sessionId: string, domain: string, key: string): Promise<Result<void, AppError>> {
+        const removed = await this.repos.get(SqliteSessionKkvRepository).delete(sessionId, domain, key);
+        if (!removed.ok) {
+            return Result.err(removed.error);
+        }
+        return Result.ok(undefined);
     }
 
     /** 清空指定 domain（如 file_cache / user_vfs_pending）。 */
-    clearDomain(sessionId: string, domain: string): Promise<void> {
+    clearDomain(sessionId: string, domain: string): Promise<Result<void, AppError>> {
         return this.repos.get(SqliteSessionKkvRepository).clearDomain(sessionId, domain);
     }
 
-    clearSession(sessionId: string): Promise<void> {
+    clearSession(sessionId: string): Promise<Result<void, AppError>> {
         return this.repos.get(SqliteSessionKkvRepository).clearSession(sessionId);
     }
 
-    listKeys(sessionId: string, domain: string): Promise<string[]> {
+    listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>> {
         return this.repos.get(SqliteSessionKkvRepository).listKeys(sessionId, domain);
     }
 }

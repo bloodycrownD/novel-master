@@ -43,7 +43,7 @@ export interface WorkplacePort {
     getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
 
     /** 拉取根子树内全部目录规则行（工具侧一次取全量、内存求差集用）。 */
-    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
+    listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
 
     setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>>;
 
@@ -163,7 +163,7 @@ export class WorkplaceManager implements WorkplacePort {
     }
 
     // nm-style: keep-public — WorkplacePort 端口契约方法（本文件接口声明，本类 implements 该端口）：tool 域 overflow-sink / builtin-tool-context / curl-tool 经就地窄切片消费；内联等于删端口声明与实现，接口直接编译失败。
-    async listDirRules(rootPath: string): Promise<WorkplaceDirRule[]> {
+    async listDirRules(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>> {
         return this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
     }
 
@@ -344,15 +344,30 @@ export class WorkplaceManager implements WorkplacePort {
     private async evaluateCachedView(rootPath: string): Promise<Result<WorkplaceViewCacheValue, AppError>> {
         const cacheKey = rootPath;
         // VFS 侧缓存签名：新模型单树全库签名（任何变更都会令签名失效，宁过失效不欠失效）
-        const vfs = await this.repos.get(SqliteVfsEntryRepository).computeEntrySignature();
-        const dirRules = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(cacheKey);
-        const fileRules = await this.repos.get(SqliteWorkplaceRepository).listFileRulesUnderPrefix(cacheKey);
+        const vfsSignature = await this.repos.get(SqliteVfsEntryRepository).computeEntrySignature();
+        if (!vfsSignature.ok) {
+            return Result.err(vfsSignature.error);
+        }
+        const vfs = vfsSignature.value;
+        const dirRulesResult = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(cacheKey);
+        if (!dirRulesResult.ok) {
+            return Result.err(dirRulesResult.error);
+        }
+        const fileRulesResult = await this.repos.get(SqliteWorkplaceRepository).listFileRulesUnderPrefix(cacheKey);
+        if (!fileRulesResult.ok) {
+            return Result.err(fileRulesResult.error);
+        }
+        const dirRules = dirRulesResult.value;
+        const fileRules = fileRulesResult.value;
         dirRules.sort(byKey((r) => r.dirPath));
         fileRules.sort(byKey((r) => r.path));
         // 无条件采样（表小成本可忽略，管理页改规则低频，过度失效可接受）；
         // listOrdered 已按 sort_order 排序，行对象由 repo 字面量构造，序列化确定。
         const smartRuleRows = await this.repos.get(SqliteSmartSortRuleRepository).listOrdered();
-        const sigs: WorkplaceViewSigs = { vfs, rules: JSON.stringify([dirRules, fileRules]), smartRules: JSON.stringify(smartRuleRows) };
+        if (!smartRuleRows.ok) {
+            return Result.err(smartRuleRows.error);
+        }
+        const sigs: WorkplaceViewSigs = { vfs, rules: JSON.stringify([dirRules, fileRules]), smartRules: JSON.stringify(smartRuleRows.value) };
         const entry = this.workplaceViewCache.ensureEntry(cacheKey);
         // 命中读取（WorkplaceViewCache.getCached 内联）：entry 已发布（四件套齐全）
         // 且三组校验值与刚采样的一致才返回缓存结果，否则 miss 走计算路径。
@@ -386,13 +401,29 @@ export class WorkplaceManager implements WorkplacePort {
         // context 元数据加载（原 loadContextMetadata 内联）：不扫文件内容的
         // path/mtime/rules 查询编排，normalize 失败沿 Result 上交。
         // VFS 侧扫描前缀 = 工作区根（子树范围扫描，含根目录行自身）
-        const fileMeta = await this.repos.get(SqliteVfsEntryRepository).listFileMetaUnderPrefix(rootPath);
+        const fileMetaResult = await this.repos.get(SqliteVfsEntryRepository).listFileMetaUnderPrefix(rootPath);
+        if (!fileMetaResult.ok) {
+            return Result.err(fileMetaResult.error);
+        }
+        const fileMeta = fileMetaResult.value;
         // 目录行查询提前到 buildWorkplaceDirSet 之前：既要喂给 allDirs，也要
         // 作为「目录真实存在」的判据过滤幽灵规则路径并进 ctx.dirPathSet
         // （listDir 的边界判定用，复用同一条 SQL，零新增查询）。
-        const dirPaths = await this.repos.get(SqliteVfsEntryRepository).listDirectoryPathsUnderPrefix(rootPath);
-        const dirRules = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
-        const fileRules = await this.repos.get(SqliteWorkplaceRepository).listFileRulesUnderPrefix(rootPath);
+        const dirPathsResult = await this.repos.get(SqliteVfsEntryRepository).listDirectoryPathsUnderPrefix(rootPath);
+        if (!dirPathsResult.ok) {
+            return Result.err(dirPathsResult.error);
+        }
+        const dirPaths = dirPathsResult.value;
+        const dirRulesResult = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
+        if (!dirRulesResult.ok) {
+            return Result.err(dirRulesResult.error);
+        }
+        const fileRulesResult = await this.repos.get(SqliteWorkplaceRepository).listFileRulesUnderPrefix(rootPath);
+        if (!fileRulesResult.ok) {
+            return Result.err(fileRulesResult.error);
+        }
+        const dirRules = dirRulesResult.value;
+        const fileRules = fileRulesResult.value;
         const dirRuleMap = new Map(dirRules.map((r) => [r.dirPath, r]));
         const fileRuleMap = new Map(fileRules.map((r) => [r.path, r]));
         const fileSet = new Set<string>();
@@ -451,7 +482,11 @@ export class WorkplaceManager implements WorkplacePort {
             allDirs.value.add(dir);
         }
         const dirMtimeByPath = new Map<string, number>();
-        for (const row of await this.repos.get(SqliteVfsEntryRepository).listDirectoryMetaUnderPrefix(rootPath)) {
+        const dirMeta = await this.repos.get(SqliteVfsEntryRepository).listDirectoryMetaUnderPrefix(rootPath);
+        if (!dirMeta.ok) {
+            return Result.err(dirMeta.error);
+        }
+        for (const row of dirMeta.value) {
             dirMtimeByPath.set(row.path, row.mtimeMs);
         }
         // 懒加载（Step 6）：仅当存在 sortField='smart' 的目录规则时才查表编译。

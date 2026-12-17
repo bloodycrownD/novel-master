@@ -26,7 +26,7 @@ export class PersistentStateServiceImpl implements PersistentStateService {
         return this.state.setCurrentProjectId(id);
     }
 
-    resetCurrentProjectId(): Promise<void> {
+    resetCurrentProjectId(): Promise<Result<void, AppError>> {
         return this.state.resetCurrentProjectId();
     }
 
@@ -38,7 +38,7 @@ export class PersistentStateServiceImpl implements PersistentStateService {
         return this.state.setCurrentSessionId(id);
     }
 
-    resetCurrentSessionId(): Promise<void> {
+    resetCurrentSessionId(): Promise<Result<void, AppError>> {
         return this.state.resetCurrentSessionId();
     }
 
@@ -46,7 +46,7 @@ export class PersistentStateServiceImpl implements PersistentStateService {
         return this.state.getCurrentProviderId();
     }
 
-    resetCurrentProviderId(): Promise<void> {
+    resetCurrentProviderId(): Promise<Result<void, AppError>> {
         return this.state.resetCurrentProviderId();
     }
 
@@ -58,7 +58,7 @@ export class PersistentStateServiceImpl implements PersistentStateService {
         return this.state.setCurrentModelId(id);
     }
 
-    resetCurrentModelId(): Promise<void> {
+    resetCurrentModelId(): Promise<Result<void, AppError>> {
         return this.state.resetCurrentModelId();
     }
 
@@ -70,7 +70,7 @@ export class PersistentStateServiceImpl implements PersistentStateService {
         return this.state.setCurrentAgentId(id);
     }
 
-    resetCurrentAgentId(): Promise<void> {
+    resetCurrentAgentId(): Promise<Result<void, AppError>> {
         return this.state.resetCurrentAgentId();
     }
 }

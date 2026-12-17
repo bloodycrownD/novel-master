@@ -134,7 +134,11 @@ export class ImportDatabaseBackup {
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
         const liveConn = await deps.getLiveConnection();
-        const providerSnapshot = await CoreContainer.get("providerTableBackupManager").dump(liveConn);
+        const dumped = await CoreContainer.get("providerTableBackupManager").dump(liveConn);
+        if (!dumped.ok) {
+            return new Failed(dumped.error);
+        }
+        const providerSnapshot = dumped.value;
 
         const dbExists = await deps.exists(dbPath);
         let bakCreated = false;
@@ -165,7 +169,11 @@ export class ImportDatabaseBackup {
                     // （DB_BACKUP_REPLACE_INCOMPLETE 链路），本层为事务前置的校验门（error-matrix-final W4 定性）。
                     throw validation.error;
                 }
-                await CoreContainer.get("providerTableBackupManager").restore(restoreConn, providerSnapshot);
+                const restored = await CoreContainer.get("providerTableBackupManager").restore(restoreConn, providerSnapshot);
+                if (!restored.ok) {
+                    keepBakForRecovery = true;
+                    return this.replaceIncomplete(bakPath, bakCreated, restored.error);
+                }
             } finally {
                 await restoreConn.close();
             }
@@ -175,9 +183,7 @@ export class ImportDatabaseBackup {
                 // bak 是导入前那份完整旧库（含未同步本地改动），此刻是磁盘上唯一一份，
                 // 删掉等于让用户无声丢失本地数据——保留并把路径写进错误文案。
                 keepBakForRecovery = true;
-                const recoveryHint = bakCreated ? coreT({key: "error.db_backup.recovery_hint_kept", params: {path: bakPath}}) : "";
-                const reason = errorDetail(error);
-                return new Failed(new AppError("DB_BACKUP_REPLACE_INCOMPLETE", {detail: coreT({key: "error.db_backup.replace_incomplete", params: {reason, recovery_hint: recoveryHint}}), reason, recoveryHint, providerTablesRestored: false}, {cause: error}));
+                return this.replaceIncomplete(bakPath, bakCreated, error);
             }
 
             // 覆盖动作本身失败：库仍是旧库（或根本没换），回滚到备份。
@@ -205,6 +211,13 @@ export class ImportDatabaseBackup {
             }
         }
         return new Completed({databaseReplaced: true, providerTablesRestored: true});
+    }
+
+    /** 库文件已换代但服务商三表未恢复的统一失败（保留 bak 供用户救回）。 */
+    private replaceIncomplete(bakPath: string, bakCreated: boolean, error: unknown): Failed {
+        const recoveryHint = bakCreated ? coreT({key: "error.db_backup.recovery_hint_kept", params: {path: bakPath}}) : "";
+        const reason = errorDetail(error);
+        return new Failed(new AppError("DB_BACKUP_REPLACE_INCOMPLETE", {detail: coreT({key: "error.db_backup.replace_incomplete", params: {reason, recovery_hint: recoveryHint}}), reason, recoveryHint, providerTablesRestored: false}, {cause: error}));
     }
 
     /**

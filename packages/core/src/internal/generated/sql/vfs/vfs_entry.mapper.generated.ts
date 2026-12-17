@@ -78,6 +78,10 @@ export const VfsEntrySql = {
 `,
     updateRuleJson: `UPDATE vfs_entry SET rule_json = #{ruleJson} WHERE path = #{path}
 `,
+    updateHeadVersion: `UPDATE vfs_entry SET head_version = #{headVersion} WHERE path = #{path}
+`,
+    updateMtimeMs: `UPDATE vfs_entry SET mtime_ms = #{mtimeMs} WHERE path = #{path}
+`,
     updateHead: `UPDATE vfs_entry
        SET content_hash = #{contentHash},
            head_version = #{headVersion},
@@ -137,6 +141,8 @@ export const VfsEntrySqlParams = {
     batchInsertFileEntriesWithHash: [],
     batchInsertDirectoryEntries: [],
     updateRuleJson: ["ruleJson", "path"],
+    updateHeadVersion: ["headVersion", "path"],
+    updateMtimeMs: ["mtimeMs", "path"],
     updateHead: ["contentHash", "headVersion", "mtimeMs", "path"],
     updateContentHashAndMtime: ["contentHash", "mtimeMs", "path"],
     reviveEntryAtPath: ["path", "contentHash", "headVersion", "mtimeMs"],

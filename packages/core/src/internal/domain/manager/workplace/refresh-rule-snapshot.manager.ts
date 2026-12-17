@@ -39,8 +39,14 @@ export const RuleSnapshot = {
         }
         const sessionKkv = CoreContainer.get("sessionKkv");
         const entries = RuleSnapshotCodec.ruleViewToEntries(view.value);
-        await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
-        await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+        const saved = await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
+        if (!saved.ok) {
+            return Result.err(saved.error);
+        }
+        const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+        if (!cleared.ok) {
+            return Result.err(cleared.error);
+        }
         return Result.ok(undefined);
     },
 } as const;

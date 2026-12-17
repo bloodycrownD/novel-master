@@ -32,13 +32,13 @@ export interface AgentDefinitionPort {
    * 目录缺失（VFS_NOT_FOUND）与其余读取失败一律收空数组——清单读取
    * 不因单点 IO 失败炸整列，坏文件语义由条目级 invalid 承载。
    */
-    listEntries(layer: AgentDefinitionLayer, projectId?: string): Promise<readonly AgentDefinitionEntry[]>;
+    listEntries(layer: AgentDefinitionLayer, projectId?: string): Promise<Result<readonly AgentDefinitionEntry[], AppError>>;
     /** 读某层单个文件并解码：缺失或 invalid → null。 */
-    getValid(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<AgentDefinition | null>;
+    getValid(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
     /** 文件存在性（含 invalid 文件）。 */
-    existsAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<boolean>;
+    existsAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<boolean, AppError>>;
     /** YAML wire（解析不校验 schema，供管理页健康检查）；缺失或解析失败 → null。 */
-    getRawWireAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<unknown | null>;
+    getRawWireAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<unknown | null, AppError>>;
     /** 全局层落盘（YAML 文本经统一写入口，source='user'）。 */
     writeGlobal(agentId: string, yaml: string): Promise<Result<void, AppError>>;
     /** 删除某层单个文件（管理页「删除损坏文件」与普通删除共用同一入口）。 */

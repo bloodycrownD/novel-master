@@ -22,6 +22,7 @@ import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoi
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 /** R20 回滚入参：mode 为锚点角色输入（rewind=回退到助手消息；undo-send=撤销发送）。 */
 export interface RollbackWithDraftParams {
@@ -47,7 +48,14 @@ export class RollbackWithDraftManager {
    */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
-        const anchor = params.mode === "undo-send" ? await this.repos.get(SqliteMessageRepository).findById(params.messageId) : null;
+        let anchor: ChatMessageData | null = null;
+        if (params.mode === "undo-send") {
+            const found = await this.repos.get(SqliteMessageRepository).findById(params.messageId);
+            if (!found.ok) {
+                return Result.err(found.error);
+            }
+            anchor = found.value;
+        }
         const anchorAttachments = anchor?.attachments ?? null;
         // b. 回滚事务：失败原样返回错误，草稿一律不动。
         const rolled = await this.rollback.rollbackToMessage(params.sessionId, params.projectId, params.messageId, params.options);

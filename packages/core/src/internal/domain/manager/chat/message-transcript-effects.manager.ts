@@ -20,7 +20,10 @@ export class MessageTranscriptEffectsManager extends BaseManager {
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
         // 截断只删消息与检查点锚点，版本行与孤儿记录留待手动「数据清理」回收。
         const out = await this.transactional(async (self) => {
-            await self.container.get("truncateTail").truncate({ sessionId, afterSeq });
+            const truncation = await self.container.get("truncateTail").truncate({ sessionId, afterSeq });
+            if (!truncation.ok) {
+                return Result.err(truncation.error);
+            }
             return Result.ok(undefined);
         });
         // nm-throw: keep — 方法签名承诺 void（服务逐方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。

@@ -23,7 +23,7 @@ export class DefaultProjectService implements ProjectService {
     /** 进程内事件总线（内部行 eventBus）。 */
     private get eventBus(): SimpleEventBus { return CoreContainer.get("eventBus"); }
 
-    list(): Promise<Project[]> {
+    list(): Promise<Result<Project[], AppError>> {
         return this.projectManager.list();
     }
 

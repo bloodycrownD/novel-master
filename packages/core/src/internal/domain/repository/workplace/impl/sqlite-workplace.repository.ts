@@ -90,14 +90,14 @@ export class SqliteWorkplaceRepository extends BaseRepository implements Workpla
         return Result.ok(undefined);
     }
 
-    async listDirRulesUnderPrefix(rootPath: string): Promise<WorkplaceDirRule[]> {
+    async listDirRulesUnderPrefix(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>> {
         const rows = await this.tdbcTemplate.query(WorkplaceDirRuleSql.listDirRulesUnderPrefix, { rootPath, rangeEnd: Path.subtreeRangeEnd(rootPath) });
-        return rows.map(rowToDirRule);
+        return Result.ok(rows.map(rowToDirRule));
     }
 
-    async listFileRulesUnderPrefix(rootPath: string): Promise<WorkplaceFileRule[]> {
+    async listFileRulesUnderPrefix(rootPath: string): Promise<Result<WorkplaceFileRule[], AppError>> {
         const rows = await this.tdbcTemplate.query(WorkplaceFileRuleSql.listFileRulesUnderPrefix, { rootPath, rangeEnd: Path.subtreeRangeEnd(rootPath) });
-        return rows.map(rowToFileRule);
+        return Result.ok(rows.map(rowToFileRule));
     }
 
     async findDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | null, AppError>> {
@@ -122,11 +122,17 @@ export class SqliteWorkplaceRepository extends BaseRepository implements Workpla
         const cleared = await this.deleteRulesUnderPrefix(toPrefix);
         if (!cleared.ok) return Result.err(cleared.error);
         const dirs = await this.listDirRulesUnderPrefix(fromPrefix);
+        if (!dirs.ok) {
+            return Result.err(dirs.error);
+        }
         const files = await this.listFileRulesUnderPrefix(fromPrefix);
+        if (!files.ok) {
+            return Result.err(files.error);
+        }
         // 收集两组规则后各调一次 batch，把「规则数 × 1」条 INSERT 压成每表 1 条 batch INSERT。
         // 映射 = 前缀改写（同构目录两侧行路径形状一致：{fromPrefix}/x → {toPrefix}/x）。
-        const mappedDirs: WorkplaceDirRule[] = dirs.map((d) => ({ ...d, dirPath: `${toPrefix}${d.dirPath.slice(fromPrefix.length)}` }));
-        const mappedFiles: WorkplaceFileRule[] = files.map((f) => ({ ...f, path: `${toPrefix}${f.path.slice(fromPrefix.length)}` }));
+        const mappedDirs: WorkplaceDirRule[] = dirs.value.map((d) => ({ ...d, dirPath: `${toPrefix}${d.dirPath.slice(fromPrefix.length)}` }));
+        const mappedFiles: WorkplaceFileRule[] = files.value.map((f) => ({ ...f, path: `${toPrefix}${f.path.slice(fromPrefix.length)}` }));
         const dirUpsert = await this.batchUpsertDirRules(mappedDirs);
         if (!dirUpsert.ok) return Result.err(dirUpsert.error);
         return this.batchUpsertFileRules(mappedFiles);

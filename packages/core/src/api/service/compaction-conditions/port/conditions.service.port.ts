@@ -17,8 +17,8 @@ import type { CompactionEvaluationContext } from "@/internal/domain/model/compac
 export type CompactionConditionsService = {
     /** 读失败与存量数据 schema 违约均走 `Result.err(AppError)`（`KKV_NOT_FOUND` 归一为 `null`）。 */
     getConditions(): Promise<Result<CompactionConditions | null, AppError>>;
-    /** 端口无失败位、apps set 路径按异常收口：schema 违约在写入口仍 throw。 */
-    setConditions(conditions: CompactionConditions): Promise<void>;
+    /** schema 违约与存储失败沿 `Result.err` 返回。 */
+    setConditions(conditions: CompactionConditions): Promise<Result<void, AppError>>;
     /** 评估持久化的压缩条件（OR 触发器），命中时由调用方直调 runCompaction。 */
     shouldRequestCompaction(session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>>;
     /** 当前持久化配置的 hide-message 起始深度；未配置或无文档时回落 DEFAULT_HIDE_START_DEPTH。 */

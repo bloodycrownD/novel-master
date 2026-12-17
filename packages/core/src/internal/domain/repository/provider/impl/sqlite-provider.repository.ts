@@ -66,7 +66,7 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
         return rowToProvider(rows[0]!);
     }
 
-    async insert(provider: LlmProvider): Promise<void> {
+    async insert(provider: LlmProvider): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(LlmProviderSql.insert, {
             id: provider.id,
             builtinKey: provider.builtinKey,
@@ -80,9 +80,10 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
             createdAtMs: provider.createdAtMs,
             updatedAtMs: provider.updatedAtMs,
         });
+        return Result.ok(undefined);
     }
 
-    async update(provider: LlmProvider): Promise<void> {
+    async update(provider: LlmProvider): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(LlmProviderSql.update, {
             id: provider.id,
             protocol: provider.protocol,
@@ -93,36 +94,41 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
             bodyParamsJson: JSON.stringify(provider.bodyParams),
             updatedAtMs: provider.updatedAtMs,
         });
+        return Result.ok(undefined);
     }
 
-    async delete(id: string): Promise<boolean> {
+    async delete(id: string): Promise<Result<boolean, AppError>> {
         const result = await this.tdbcTemplate.execute(LlmProviderSql.delete, { id });
-        return result.changes > 0;
+        return Result.ok(result.changes > 0);
     }
 
     /** 整表读出全量行（数据库备份导出 dump 半边）。 */
-    async dumpBackupRows(): Promise<Row[]> {
-        return this.tdbcTemplate.query(LlmProviderSql.dumpBackupRows, {});
+    async dumpBackupRows(): Promise<Result<Row[], AppError>> {
+        const rows = await this.tdbcTemplate.query(LlmProviderSql.dumpBackupRows, {});
+        return Result.ok(rows);
     }
 
     /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
-    async scrubBackupRows(alias?: string): Promise<void> {
+    async scrubBackupRows(alias?: string): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(LlmProviderSql.scrubBackupRows, { alias });
+        return Result.ok(undefined);
     }
 
     /** nm-style: keep-public — ProviderPort 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
-    async restoreBackupRows(rows: readonly Row[]): Promise<void> {
-        if (rows.length === 0) return;
-        // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
-        // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
-        // 的列打一条日志不静默，落值走目标表 DEFAULT。
-        const tableColumns = new Set((await this.tdbcTemplate.query<{ name: string }>(LlmProviderSql.backupRestoreColumns, {})).map((r) => r.name));
-        const columns = Object.keys(rows[0]!).filter((column) => {
-            if (tableColumns.has(column)) return true;
-            log.warn("restore 丢弃目标表不认识的列", { table: "llm_provider", column });
-            return false;
-        });
-        const parametersList = rows.map((row) => columns.map((column) => row[column] ?? null));
-        await this.tdbcTemplate.batch(LlmProviderSql.backupRestoreRows, { columns }, parametersList);
+    async restoreBackupRows(rows: readonly Row[]): Promise<Result<void, AppError>> {
+        if (rows.length !== 0) {
+            // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
+            // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
+            // 的列打一条日志不静默，落值走目标表 DEFAULT。
+            const tableColumns = new Set((await this.tdbcTemplate.query<{ name: string }>(LlmProviderSql.backupRestoreColumns, {})).map((r) => r.name));
+            const columns = Object.keys(rows[0]!).filter((column) => {
+                if (tableColumns.has(column)) return true;
+                log.warn("restore 丢弃目标表不认识的列", { table: "llm_provider", column });
+                return false;
+            });
+            const parametersList = rows.map((row) => columns.map((column) => row[column] ?? null));
+            await this.tdbcTemplate.batch(LlmProviderSql.backupRestoreRows, { columns }, parametersList);
+        }
+        return Result.ok(undefined);
     }
 }

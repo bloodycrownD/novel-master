@@ -6,6 +6,8 @@
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 
@@ -30,7 +32,7 @@ export interface MessagePort {
    * 消息头投影（无正文，不取 content 列）：压缩 hide / 置位锚定等只需要
    * id/seq/role/hidden 的区间逻辑专用，大会话上替代全量读。
    */
-    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]>;
+    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>>;
 
     /**
    * 统计会话消息行数（`SELECT COUNT(*) ... WHERE session_id = ?`）。
@@ -38,7 +40,7 @@ export interface MessagePort {
    * 乐观锁只需要计数对比，不必把整行捞回内存——用这个替代 `listBySession().length`，
    * 1000 条消息从拉 1000 行退化成拉 1 行。
    */
-    countBySession(sessionId: string): Promise<number>;
+    countBySession(sessionId: string): Promise<Result<number, AppError>>;
 
     // ============================================================
     // 窄读口区 · Wave C「全量读收窄系列」四条
@@ -67,7 +69,7 @@ export interface MessagePort {
    *          根本不需要的 id。19 列 → 6 列、零 parse。
    * @remarks 新增第二个「要正文」的调用方时必须**另起读口**，不要放宽本口。
    */
-    listBySessionOffset(sessionId: string, offset: number): Promise<ChatMessageHeader[]>;
+    listBySessionOffset(sessionId: string, offset: number): Promise<Result<ChatMessageHeader[], AppError>>;
 
     /**
    * 按 seq 升序列出「seq <= maxSeq（含上界）」的消息（fork 上界收窄用）。
@@ -116,7 +118,7 @@ export interface MessagePort {
    *
    * @remarks 本读口只取 id 单素材。
    */
-    listIdsBySession(sessionId: string): Promise<readonly string[]>;
+    listIdsBySession(sessionId: string): Promise<Result<readonly string[], AppError>>;
 
     /**
    * 按 seq 升序列出「seq >= fromSeq（含下界）」的消息。
@@ -131,11 +133,11 @@ export interface MessagePort {
 
     listBySessionPage(sessionId: string, limit: number, beforeSeq?: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
 
-    findById(id: string): Promise<ChatMessageData | null>;
+    findById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
 
-    nextSeq(sessionId: string): Promise<number>;
+    nextSeq(sessionId: string): Promise<Result<number, AppError>>;
 
-    insert(message: ChatMessageData): Promise<void>;
+    insert(message: ChatMessageData): Promise<Result<void, AppError>>;
 
     /**
    * 批量写入消息：同一事务内按 200 条分片多次 `conn.batch`；空数组是 no-op
@@ -154,18 +156,18 @@ export interface MessagePort {
    * 入参为 MessageContent 对象——JSON 序列化收口在 repository（service 层
    * 不再 stringify）。
    */
-    updateContent(id: string, content: MessageContent): Promise<boolean>;
+    updateContent(id: string, content: MessageContent): Promise<Result<boolean, AppError>>;
 
-    delete(id: string): Promise<boolean>;
+    delete(id: string): Promise<Result<boolean, AppError>>;
 
-    deleteBySession(sessionId: string): Promise<void>;
+    deleteBySession(sessionId: string): Promise<Result<void, AppError>>;
 
     /** Deletes messages with seq strictly greater than `afterSeq` in the session. */
-    deleteAfterSeq(sessionId: string, afterSeq: number): Promise<void>;
+    deleteAfterSeq(sessionId: string, afterSeq: number): Promise<Result<void, AppError>>;
 
     /** 列出 seq > afterSeq 的消息 id（截断 tail 用，避免全量 listBySession）。 */
-    listIdsAfterSeq(sessionId: string, afterSeq: number): Promise<string[]>;
+    listIdsAfterSeq(sessionId: string, afterSeq: number): Promise<Result<string[], AppError>>;
 
     /** Update the hidden state of messages in a seq range. Returns count of affected rows. */
-    updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<number>;
+    updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
 }

@@ -84,7 +84,10 @@ export class MessageManager extends BaseManager {
    */
     private async invalidateToolUseCount(sessionId: string): Promise<void> {
         try {
-            await this.sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            const saved = await this.sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            if (!saved.ok) {
+                log.warn(`工具调用数缓存失效失败（下次读数将现算）：${saved.error instanceof Error ? saved.error.message : String(saved.error)}`);
+            }
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }
@@ -94,7 +97,7 @@ export class MessageManager extends BaseManager {
         return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySession(sessionId, options, hooks);
     }
 
-    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]> {
+    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>> {
         return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listMessageHeadersBySession(sessionId);
     }
 
@@ -115,15 +118,22 @@ export class MessageManager extends BaseManager {
     }
 
     async get(id: string): Promise<Result<ChatMessageData, AppError>> {
-        const message = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
-        if (message == null) {
+        const found = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        if (found.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
-        return Result.ok(message);
+        return Result.ok(found.value);
     }
 
     async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
-        const session = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        const session = foundSession.value;
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
@@ -137,7 +147,11 @@ export class MessageManager extends BaseManager {
         }
         const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
-        const seq = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(sessionId);
+        const nextSeq = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(sessionId);
+        if (!nextSeq.ok) {
+            return Result.err(nextSeq.error);
+        }
+        const seq = nextSeq.value;
         const createdAtMs = Date.now();
         // New messages are visible by default
         const message: ChatMessageData = {
@@ -168,13 +182,19 @@ export class MessageManager extends BaseManager {
         const appended = await this.transactional(async (self) => {
             const messageRows = self.container.get("repositoryManager").get(SqliteMessageRepository);
             const sessions = self.container.get("repositoryManager").get(SessionRepository);
-            if (usageRecord == null) {
-                await messageRows.insert(message);
-                await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
-            } else {
-                await messageRows.insert(message);
-                await self.container.get("repositoryManager").get(SqliteUsageRecordRepository).insert(usageRecord);
-                await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
+            const inserted = await messageRows.insert(message);
+            if (!inserted.ok) {
+                return Result.err(inserted.error);
+            }
+            if (usageRecord != null) {
+                const recorded = await self.container.get("repositoryManager").get(SqliteUsageRecordRepository).insert(usageRecord);
+                if (!recorded.ok) {
+                    return Result.err(recorded.error);
+                }
+            }
+            const touched = await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
+            if (!touched.ok) {
+                return Result.err(touched.error);
             }
             return Result.ok(undefined);
         });
@@ -195,12 +215,20 @@ export class MessageManager extends BaseManager {
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {
-        const message = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
+        const foundMessage = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
+        if (!foundMessage.ok) {
+            return Result.err(foundMessage.error);
+        }
+        const message = foundMessage.value;
         if (message == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
 
-        const session = await this.repos.get(SessionRepository).findById(message.sessionId);
+        const foundSession = await this.repos.get(SessionRepository).findById(message.sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        const session = foundSession.value;
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${message.sessionId}`, kind: "session", id: message.sessionId }));
         }
@@ -224,11 +252,17 @@ export class MessageManager extends BaseManager {
         const updateTx = await this.transactional(async (self) => {
             const messages = self.container.get("repositoryManager").get(SqliteMessageRepository);
             const existing = await messages.findById(messageId);
-            if (existing == null) {
+            if (!existing.ok) {
+                return Result.err(existing.error);
+            }
+            if (existing.value == null) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
             }
             const updated = await messages.updateContent(messageId, parsedContent.value);
-            if (!updated) {
+            if (!updated.ok) {
+                return Result.err(updated.error);
+            }
+            if (!updated.value) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
             }
             return Result.ok(undefined);
@@ -248,11 +282,19 @@ export class MessageManager extends BaseManager {
 
     async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const session = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        const session = foundSession.value;
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const count = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
+        const hidden = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
+        if (!hidden.ok) {
+            return Result.err(hidden.error);
+        }
+        const count = hidden.value;
         if (count > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
@@ -261,11 +303,19 @@ export class MessageManager extends BaseManager {
 
     async showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const session = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        const session = foundSession.value;
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const count = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
+        const hidden = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
+        if (!hidden.ok) {
+            return Result.err(hidden.error);
+        }
+        const count = hidden.value;
         if (count > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
@@ -274,7 +324,11 @@ export class MessageManager extends BaseManager {
 
     /** nm-style: keep-public — 门面转调方法，chat-agent-session 经本地结构化切片单点调用；实现无法脱离接口内联。 */
     async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
-        const session = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        const session = foundSession.value;
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
@@ -287,11 +341,21 @@ export class MessageManager extends BaseManager {
             // 事务内」处理。
             const cleared = await this.transactional(async (self) => {
                 const messageRows = self.container.get("repositoryManager").get(SqliteMessageRepository);
-                const ids = await messageRows.listIdsBySession(sessionId);
-                if (ids.length > 0) {
-                    await self.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
+                const listedIds = await messageRows.listIdsBySession(sessionId);
+                if (!listedIds.ok) {
+                    return Result.err(listedIds.error);
                 }
-                await messageRows.deleteBySession(sessionId);
+                const ids = listedIds.value;
+                if (ids.length > 0) {
+                    const checkpointsDeleted = await self.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
+                    if (!checkpointsDeleted.ok) {
+                        return Result.err(checkpointsDeleted.error);
+                    }
+                }
+                const deleted = await messageRows.deleteBySession(sessionId);
+                if (!deleted.ok) {
+                    return Result.err(deleted.error);
+                }
                 return Result.ok(undefined);
             });
             if (!cleared.ok) { return cleared; }
@@ -300,7 +364,11 @@ export class MessageManager extends BaseManager {
             return Result.ok(undefined);
         }
 
-        const anchor = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(afterMessageId);
+        const foundAnchor = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(afterMessageId);
+        if (!foundAnchor.ok) {
+            return Result.err(foundAnchor.error);
+        }
+        const anchor = foundAnchor.value;
         if (anchor == null || anchor.sessionId !== sessionId) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${afterMessageId}`, kind: "message", id: afterMessageId, sessionId, messageId: afterMessageId }));
         }
@@ -309,7 +377,10 @@ export class MessageManager extends BaseManager {
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         const truncated = await this.transactional(async (self) => {
-            await self.container.get("truncateTail").truncate({ sessionId, afterSeq: anchor.seq });
+            const truncation = await self.container.get("truncateTail").truncate({ sessionId, afterSeq: anchor.seq });
+            if (!truncation.ok) {
+                return Result.err(truncation.error);
+            }
             return Result.ok(undefined);
         });
         if (!truncated.ok) { return truncated; }

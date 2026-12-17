@@ -16,7 +16,7 @@ import type { KkvService } from "@/api/common/kkv.js";
 export class DefaultKkvService implements KkvService {
     private get manager() { return CoreContainer.get("kkvManager"); }
 
-    listKeys(module: string): Promise<string[]> {
+    listKeys(module: string): Promise<Result<string[], AppError>> {
         return this.manager.listKeys(module);
     }
 
@@ -24,7 +24,7 @@ export class DefaultKkvService implements KkvService {
         return this.manager.get(module, key);
     }
 
-    set(module: string, key: string, value: string): Promise<void> {
+    set(module: string, key: string, value: string): Promise<Result<void, AppError>> {
         return this.manager.set(module, key, value);
     }
 

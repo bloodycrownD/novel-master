@@ -16,6 +16,8 @@
  */
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { SessionRunStateService } from "../port/session-run-state.port.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
@@ -24,8 +26,8 @@ export class SessionRunStateServiceImpl implements SessionRunStateService {
     private get manager() { return CoreContainer.get("sessionRunStateManager"); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
-    async upsert(state: SessionRunState): Promise<void> {
-        await this.manager.upsert(state);
+    upsert(state: SessionRunState): Promise<Result<void, AppError>> {
+        return this.manager.upsert(state);
     }
 
     /**
@@ -34,12 +36,12 @@ export class SessionRunStateServiceImpl implements SessionRunStateService {
      * runtime 内存状态机负责，持久层统一存 `settled`）。
      */
     // nm-style: keep-public — 端口成员（R14 收尾契约）：生产 settle 路径走 run-unit 管理器的窄口 upsert 组行覆盖写（组行契约与本法同一份，见 session-run-unit.manager settleRunState），core 测试 svc.settle 锁持久层契约；检测器按名计数把 mobile unit.settle 误记为本法 prod 引用，不可删。
-    async settle(input: SessionRunStateSettleInput): Promise<void> {
-        await this.manager.settle(input);
+    settle(input: SessionRunStateSettleInput): Promise<Result<void, AppError>> {
+        return this.manager.settle(input);
     }
 
     /** 按状态扫描（全表小扫描，结果按 session_id 排序）。 */
-    async listByStatuses(statuses: readonly SessionRunStatus[]): Promise<SessionRunState[]> {
+    listByStatuses(statuses: readonly SessionRunStatus[]): Promise<Result<SessionRunState[], AppError>> {
         return this.manager.listByStatuses(statuses);
     }
 }

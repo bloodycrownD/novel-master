@@ -37,13 +37,13 @@ const CONTENT_GETMANY_CHUNK_SIZE = 500;
 export class SqliteVfsContentStore implements VfsContentStore {
     constructor(private readonly tdbcTemplate: TdbcTemplate) {}
 
-    async put(plain: string): Promise<string> {
+    async put(plain: string): Promise<Result<string, AppError>> {
         const contentHash = Hash.sha256Hex(plain);
         const existing = await this.tdbcTemplate.query<{ content_hash: string }>(VfsContentStoreSql.putSelectExisting, { contentHash });
         if (existing.length > 0) {
             // 同 hash 复用已有行，不改 encoding / bytes：存量行可能是 `zlib-b64`
             // 文本形态，读侧认得了就没必要为省空间顺手改写。
-            return contentHash;
+            return Result.ok(contentHash);
         }
 
         const utf8 = new TextEncoder().encode(plain);
@@ -55,7 +55,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
             bytes,
             byteLen: bytes.byteLength,
         });
-        return contentHash;
+        return Result.ok(contentHash);
     }
 
     /**
@@ -130,6 +130,48 @@ export class SqliteVfsContentStore implements VfsContentStore {
     }
 
     /**
+   * 按行上的 content_hash 解出 active 文件明文；hash 为空视为正文损坏。
+   */
+    async getActiveFile(contentHash: string | null): Promise<Result<string, AppError>> {
+        if (contentHash == null || contentHash.length === 0) {
+            return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: "vfs 正文损坏：active 文件 content 与 content_hash 均为 NULL" }));
+        }
+        return this.get(contentHash);
+    }
+
+    /**
+   * 批量解 active 文件明文，返回顺序与入参一致；hash 为空报正文损坏，blob 缺失报缺失。
+   */
+    async getActiveFiles(contentHashes: ReadonlyArray<string | null>): Promise<Result<string[], AppError>> {
+        const hashes = new Set<string>();
+        for (const contentHash of contentHashes) {
+            if (contentHash != null && contentHash.length > 0) {
+                hashes.add(contentHash);
+            }
+        }
+        let loaded = new Map<string, string>();
+        if (hashes.size > 0) {
+            const result = await this.getMany([...hashes]);
+            if (!result.ok) {
+                return Result.err(result.error);
+            }
+            loaded = result.value;
+        }
+        const contents: string[] = [];
+        for (const contentHash of contentHashes) {
+            if (contentHash == null || contentHash.length === 0) {
+                return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: "vfs 正文损坏：active 文件 content 与 content_hash 均为 NULL" }));
+            }
+            const content = loaded.get(contentHash);
+            if (content == null) {
+                return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失: ${contentHash}`, contentHash }));
+            }
+            contents.push(content);
+        }
+        return Result.ok(contents);
+    }
+
+    /**
    * 探测哪些 hash 已有权威副本（blob 行 **或** pack member 行）。
    *
    * @remarks 分块（`CHUNK_SIZE = 500`）逐块查询，IN 过滤外提到 UNION 子查询外层，
@@ -138,10 +180,10 @@ export class SqliteVfsContentStore implements VfsContentStore {
    * 999，Android 系统 SQLite 到 API 31 仍是 3.28 一线），老 Android 机型必踩。
    */
     /** nm-style: keep-public — 实现 VfsContentStore.findExistingBlobHashes 端口方法；内联会把分块查询 SQL 搬进调用层。 */
-    async findExistingBlobHashes(hashes: ReadonlyArray<string>): Promise<Set<string>> {
+    async findExistingBlobHashes(hashes: ReadonlyArray<string>): Promise<Result<Set<string>, AppError>> {
         const result = new Set<string>();
         if (hashes.length === 0) {
-            return result;
+            return Result.ok(result);
         }
         const CHUNK_SIZE = 500;
         for (let offset = 0; offset < hashes.length; offset += CHUNK_SIZE) {
@@ -164,21 +206,19 @@ export class SqliteVfsContentStore implements VfsContentStore {
                 result.add(String(row.content_hash));
             }
         }
-        return result;
+        return Result.ok(result);
     }
 
     /** nm-style: keep-public — 实现 VfsContentStore.ensureBlob 端口方法；内联会把兜底写路径与 NOT_FOUND 契约搬进调用层。 */
-    async ensureBlob(contentHash: string, fallbackPlain: string | null): Promise<string> {
+    async ensureBlob(contentHash: string, fallbackPlain: string | null): Promise<Result<string, AppError>> {
         // 与 findExistingBlobHashes 同口径：member 命中也算「已存在」，直接返回不
         // 走 put（否则会把已打包 hash 误判缺失，fallback 为 null 时误抛）。
         const existing = await this.tdbcTemplate.query<{ content_hash: string }>(VfsContentStoreSql.ensureBlob, { contentHash });
         if (existing.length > 0) {
-            return contentHash;
+            return Result.ok(contentHash);
         }
         if (fallbackPlain == null) {
-            // nm-throw: keep — port 契约锁定：vfs-content-store.port.ts ensureBlob 声明 Promise<string> + @throws NOT_FOUND；
-            // 改 Result 需同波动 port 与 3 处跨分片调用方（tree-copy / seed / backfill），登记待办。
-            throw new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentHash}`, contentHash });
+            return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentHash}`, contentHash }));
         }
         // 走 put 路径落新行（insert 或复用同 hash 其他行；含 member 抽回）
         return this.put(fallbackPlain);
@@ -194,48 +234,14 @@ export class SqliteVfsContentStore implements VfsContentStore {
    *
    * nm-style: keep-public — 实现 VfsContentStore.gc 端口方法；内联会把三条清扫 SQL 搬进调用层。
    */
-    async gc(): Promise<number> {
+    async gc(): Promise<Result<number, AppError>> {
         // 一条 NOT IN 子查询清扫孤立 blob：子查询里显式过滤 NULL content_hash，
         // 避免 NOT IN 遇 NULL 的语义陷阱（NULL 会让整个 NOT IN 结果为空）。
         // pack 两表已删除，孤儿 member / 空 pack 清扫
         // 不复存在。
         const blobResult = await this.tdbcTemplate.execute(VfsContentStoreSql.gcBlobs, {});
-        return blobResult.changes;
+        return Result.ok(blobResult.changes);
     }
 }
 
 // legacy-port: VfsContentStore — phase 4（get 失败走 Result，本层透传）
-
-/** entry / revision 行上用于解正文的字段。 */
-type StoredContentFields = {
-    readonly content: string | null;
-    readonly contentHash: string | null;
-};
-
-/**
- * 按 SPEC「NULL content 读路径」解出 active 文件明文（原 repo/vfs/resolve-stored-content.ts
- * 按「无状态工具对象随实际归属」收进 blob 存储的读侧——它只服务本功能两个仓储的行装配，
- * 解码顺序就是 ContentStore 的读语义）。目录（entry）与 deleted 墓碑（revision）的显式
- * 分支由调用方先行处理——entry 仓储的 findByPath 按 entryKind 分流、revision 装配按
- * status 分流；本对象只认 active 文件行。领域失败（active 文件双 NULL）与 ContentStore
- * 的解码 / blob 缺失失败一并走 `Result`，不抛。
- */
-export const StoredContent = {
-    /**
-   * 解出 active 文件明文。
-   *
-   * @remarks
-   * 顺序钉死：content_hash → 遗留明文 → 双 NULL 返回 `VFS_CONTENT_CORRUPT`。
-   * 禁止 `String(null)` / `String(row.content)` 产出伪串 `"null"`。
-   */
-    async activeFile(contentStore: VfsContentStore, fields: StoredContentFields): Promise<Result<string, AppError>> {
-        if (fields.contentHash != null && fields.contentHash.length > 0) {
-            return contentStore.get(fields.contentHash);
-        }
-        if (fields.content != null) {
-            // 迁移窗口 / 遗留行：读旧明文
-            return Result.ok(fields.content);
-        }
-        return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: "vfs 正文损坏：active 文件 content 与 content_hash 均为 NULL" }));
-    },
-} as const;

@@ -188,7 +188,10 @@ export class ProviderModelManager {
             updatedAtMs: Date.now(),
         };
 
-        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        const stored = await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        if (!stored.ok) {
+            return Result.err(stored.error);
+        }
         return Result.ok(updated);
     }
 
@@ -306,7 +309,10 @@ export class ProviderModelManager {
             createdAtMs: now,
             updatedAtMs: now,
         };
-        await this.repos.get(SqliteSavedModelRepository).insert(model);
+        const inserted = await this.repos.get(SqliteSavedModelRepository).insert(model);
+        if (!inserted.ok) {
+            return Result.err(inserted.error);
+        }
         return Result.ok(model);
     }
 
@@ -354,7 +360,10 @@ export class ProviderModelManager {
             modelName: nextModelName,
             updatedAtMs: Date.now(),
         };
-        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        const stored = await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        if (!stored.ok) {
+            return Result.err(stored.error);
+        }
         return Result.ok(updated);
     }
 
@@ -363,8 +372,11 @@ export class ProviderModelManager {
         if (!found.ok) {
             return Result.err(found.error);
         }
-        const ok = await this.repos.get(SqliteSavedModelRepository).deleteById(savedModelId);
-        if (!ok) {
+        const deleted = await this.repos.get(SqliteSavedModelRepository).deleteById(savedModelId);
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
+        }
+        if (!deleted.value) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
         }
         return Result.ok(undefined);
@@ -379,7 +391,10 @@ export class ProviderModelManager {
         // 否则关闭的模型连「重新打开」都做不到。执行路径的 enabled 检查在
         // model-request.service 与 agent-runner 前奏。
         const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
-        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        const stored = await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        if (!stored.ok) {
+            return Result.err(stored.error);
+        }
         return Result.ok(updated);
     }
 

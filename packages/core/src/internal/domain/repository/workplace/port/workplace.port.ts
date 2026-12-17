@@ -31,10 +31,10 @@ export interface WorkplaceRepository {
     batchUpsertFileRules(rules: readonly WorkplaceFileRule[]): Promise<Result<void, AppError>>;
 
     /** 列出某前缀子树（含前缀根自身）下的目录规则行，按 dir_path 升序。 */
-    listDirRulesUnderPrefix(rootPath: string): Promise<WorkplaceDirRule[]>;
+    listDirRulesUnderPrefix(rootPath: string): Promise<Result<WorkplaceDirRule[], AppError>>;
 
     /** 列出某前缀子树（含前缀根自身）下的文件规则行，按 path 升序。 */
-    listFileRulesUnderPrefix(rootPath: string): Promise<WorkplaceFileRule[]>;
+    listFileRulesUnderPrefix(rootPath: string): Promise<Result<WorkplaceFileRule[], AppError>>;
 
     findDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | null, AppError>>;
 

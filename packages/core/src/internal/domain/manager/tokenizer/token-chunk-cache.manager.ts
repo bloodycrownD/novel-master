@@ -319,7 +319,11 @@ export class TokenChunkCache {
             // 的覆盖写，没有重试语义；等落库反而会让写失败时下一轮又付一次整表代价。
             this.generationRing.currentGenDirty = false;
             const write = sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY, payload);
-            void write.catch((error) => {
+            void write.then((saved) => {
+                if (!saved.ok) {
+                    log.warn(`KKV 写入失败（session=${sessionId}）`, { error: saved.error });
+                }
+            }).catch((error) => {
                 log.warn(`KKV 写入失败（session=${sessionId}）`, { error });
             });
         }

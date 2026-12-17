@@ -11,6 +11,7 @@ import { Path } from "@/api/common/path.js";
 import { VfsEditCalculator } from "@/internal/domain/component/vfs/vfs-edit-calculator.js";
 import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-checker.js";
 import { VfsGrepCalculator } from "@/internal/domain/component/vfs/vfs-grep-calculator.js";
+import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
@@ -49,7 +50,11 @@ export class VfsManager extends BaseManager {
         if (found.value.kind !== "directory") {
             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: resolved.value, detail: `Not a directory: ${resolved.value}` }));
         }
-        return Result.ok([...(await this.entryRepository.listEntryMetaByParent(resolved.value))]);
+        const children = await this.entryRepository.listEntryMetaByParent(resolved.value);
+        if (!children.ok) {
+            return Result.err(children.error);
+        }
+        return Result.ok([...children.value]);
     }
 
     async tree(path: string): Promise<Result<VfsEntryMeta[], AppError>> {
@@ -58,8 +63,13 @@ export class VfsManager extends BaseManager {
             return Result.err(resolved.error);
         }
         const entries = await this.entryRepository.listEntryMetaUnderPrefix(resolved.value);
-        const exists = resolved.value === "/" || entries.length > 0;
-        return exists ? Result.ok(entries.filter((entry) => entry.path !== resolved.value)) : Result.err(new AppError("VFS_NOT_FOUND", { path: resolved.value, detail: `Path not found: ${resolved.value}` }));
+        if (!entries.ok) {
+            return Result.err(entries.error);
+        }
+        if (resolved.value !== "/" && entries.value.length === 0) {
+            return Result.err(new AppError("VFS_NOT_FOUND", { path: resolved.value, detail: `Path not found: ${resolved.value}` }));
+        }
+        return Result.ok(entries.value.filter((entry) => entry.path !== resolved.value));
     }
 
     async read(path: string): Promise<Result<VfsReadResult, AppError>> {
@@ -73,7 +83,11 @@ export class VfsManager extends BaseManager {
         if (entry.value.entryKind === "directory") {
             return Result.err(new AppError("VFS_IS_DIRECTORY", { path, detail: `Path is a directory: ${path}` }));
         }
-        return Result.ok({ path: entry.value.path, content: entry.value.content, version: entry.value.version, mtimeMs: entry.value.mtimeMs });
+        const content = await this.container.get("vfsContentStore").getActiveFile(entry.value.contentHash);
+        if (!content.ok) {
+            return Result.err(content.error);
+        }
+        return Result.ok({ path: entry.value.path, content: content.value, version: entry.value.version, mtimeMs: entry.value.mtimeMs });
     }
 
     async ensureDir(path: string): Promise<Result<void, AppError>> {
@@ -144,8 +158,11 @@ export class VfsManager extends BaseManager {
                     return Result.err(parentsReady.error);
                 }
             }
-            const contentHash = await vfs.container.get("vfsContentStore").put(content);
-            const entryWritten = await vfs.entryRepository.setContentHashAndMtime(normalized, { contentHash, mtimeMs: Date.now() });
+            const put = await vfs.container.get("vfsContentStore").put(content);
+            if (!put.ok) {
+                return Result.err(put.error);
+            }
+            const entryWritten = await vfs.entryRepository.setContentHashAndMtime(normalized, { contentHash: put.value, mtimeMs: Date.now() });
             if (!entryWritten.ok) {
                 return Result.err(entryWritten.error);
             }
@@ -228,14 +245,20 @@ export class VfsManager extends BaseManager {
             // 目录行不在：不带 recursive 一律算不存在；带了 recursive，下面还有东西（没有目录行的幽灵子树）才值得删。
             if (found.value == null) {
                 const under = await vfs.entryRepository.listEntryMetaUnderPrefix(normalized);
-                if (!recursive || under.length === 0) {
+                if (!under.ok) {
+                    return Result.err(under.error);
+                }
+                if (!recursive || under.value.length === 0) {
                     return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` }));
                 }
             }
             const filePaths: string[] = [];
             if (recursive) {
                 const heads = await vfs.entryRepository.listFileHeadsUnderPrefix(normalized);
-                filePaths.push(...heads.map((head) => head.path));
+                if (!heads.ok) {
+                    return Result.err(heads.error);
+                }
+                filePaths.push(...heads.value.map((head) => head.path));
             }
             if (!recursive && found.value?.kind === "file") {
                 filePaths.push(normalized);
@@ -277,25 +300,33 @@ export class VfsManager extends BaseManager {
                 if (!existingTarget.ok) {
                     return Result.err(existingTarget.error);
                 }
-                if (existingTarget.value == null && (await entryRepo.listEntryMetaUnderPrefix(target)).length === 0) {
-                    const found = await entryRepo.findEntryHeader(source);
-                    if (!found.ok) {
-                        return Result.err(found.error);
+                if (existingTarget.value == null) {
+                    const targetUnder = await entryRepo.listEntryMetaUnderPrefix(target);
+                    if (!targetUnder.ok) {
+                        return Result.err(targetUnder.error);
                     }
-                    // 文件：改一行路径。目录（含没有目录行的幽灵子树）：整段前缀一起改。
-                    // 移动不改内容，所以不动修改时间、不记版本。
-                    if (found.value?.kind === "file") {
-                        return entryRepo.renamePathInScope(source, target);
+                    if (targetUnder.value.length === 0) {
+                        const found = await entryRepo.findEntryHeader(source);
+                        if (!found.ok) {
+                            return Result.err(found.error);
+                        }
+                        // 文件：改一行路径。目录（含没有目录行的幽灵子树）：整段前缀一起改。
+                        // 移动不改内容，所以不动修改时间、不记版本。
+                        if (found.value?.kind === "file") {
+                            return entryRepo.renamePathInScope(source, target);
+                        }
+                        if (found.value != null) {
+                            return entryRepo.renamePrefixInScope(source, target);
+                        }
+                        const sourceUnder = await entryRepo.listEntryMetaUnderPrefix(source);
+                        if (!sourceUnder.ok) {
+                            return Result.err(sourceUnder.error);
+                        }
+                        if (sourceUnder.value.length > 0) {
+                            return entryRepo.renamePrefixInScope(source, target);
+                        }
+                        return Result.err(new AppError("VFS_NOT_FOUND", { path: source, detail: `Path not found: ${source}` }));
                     }
-                    if (found.value != null) {
-                        await entryRepo.renamePrefixInScope(source, target);
-                        return Result.ok(undefined);
-                    }
-                    if ((await entryRepo.listEntryMetaUnderPrefix(source)).length > 0) {
-                        await entryRepo.renamePrefixInScope(source, target);
-                        return Result.ok(undefined);
-                    }
-                    return Result.err(new AppError("VFS_NOT_FOUND", { path: source, detail: `Path not found: ${source}` }));
                 }
                 return Result.err(new AppError("VFS_ALREADY_EXISTS", { path: target, detail: `Path already exists: ${target}` }));
             }
@@ -319,7 +350,14 @@ export class VfsManager extends BaseManager {
             if (!existingTarget.ok) {
                 return Result.err(existingTarget.error);
             }
-            if (existingTarget.value != null || (await entryRepo.listEntryMetaUnderPrefix(target)).length > 0) {
+            if (existingTarget.value != null) {
+                return Result.err(new AppError("VFS_ALREADY_EXISTS", { path: target, detail: `Path already exists: ${target}` }));
+            }
+            const targetUnder = await entryRepo.listEntryMetaUnderPrefix(target);
+            if (!targetUnder.ok) {
+                return Result.err(targetUnder.error);
+            }
+            if (targetUnder.value.length > 0) {
                 return Result.err(new AppError("VFS_ALREADY_EXISTS", { path: target, detail: `Path already exists: ${target}` }));
             }
             const found = await entryRepo.findEntryHeader(source);
@@ -332,8 +370,11 @@ export class VfsManager extends BaseManager {
             }
             if (found.value == null || found.value.kind === "directory") {
                 // 目录复制：目录行不在但下面有东西（没有目录行的幽灵子树）也算目录；什么都没有就是不存在。
-                const underSource = (await entryRepo.listEntryMetaUnderPrefix(source)).length;
-                if (underSource > 0) {
+                const underSource = await entryRepo.listEntryMetaUnderPrefix(source);
+                if (!underSource.ok) {
+                    return Result.err(underSource.error);
+                }
+                if (underSource.value.length > 0) {
                     const targetReady = await vfs.ensureDir(target);
                     if (!targetReady.ok) {
                         return Result.err(targetReady.error);
@@ -355,8 +396,8 @@ export class VfsManager extends BaseManager {
                 if (!entryWritten.ok) {
                     return Result.err(entryWritten.error);
                 }
-                if (found.value.ruleJson != null) {
-                    const ruleCopied = await entryRepo.updateRuleJson(target, found.value.ruleJson);
+                if (!VfsRuleCodec.isDefault(found.value.rule)) {
+                    const ruleCopied = await vfs.container.get("vfsMetaManager").update(target, { rule: found.value.rule });
                     if (!ruleCopied.ok) {
                         return Result.err(ruleCopied.error);
                     }
@@ -370,10 +411,13 @@ export class VfsManager extends BaseManager {
     // nm-style: keep-public — 文件树能力方法，工具与 AgentVfsManager 经容器取实例调用。
     async glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>> {
         const paths = await this.entryRepository.listAllPaths();
+        if (!paths.ok) {
+            return Result.err(paths.error);
+        }
         const cwd = options?.cwd;
         // picomatch 比的是去掉开头斜杠的整条路径；dot: true 让 `**` 也进点开头的目录。
         const isMatch = picomatch(pattern.replace(/^\/+/, ""), { dot: true });
-        return Result.ok(paths.filter((entryPath) => {
+        return Result.ok(paths.value.filter((entryPath) => {
             const insideCwd = cwd == null || cwd === "/" || entryPath === cwd || entryPath.startsWith(`${cwd}/`);
             return insideCwd && isMatch(entryPath.replace(/^\/+/, ""));
         }));
@@ -381,12 +425,17 @@ export class VfsManager extends BaseManager {
 
     // nm-style: keep-public — 文件树能力方法，工具与 AgentVfsManager 经容器取实例调用。
     async grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>> {
-        const rows = await this.entryRepository.scanContents(options?.pathPrefix);
+        const rows = await this.entryRepository.scanFileEntriesWithMeta(options?.pathPrefix);
         if (!rows.ok) {
             return Result.err(rows.error);
         }
+        const contents = await this.container.get("vfsContentStore").getActiveFiles(rows.value.map((row) => row.contentHash));
+        if (!contents.ok) {
+            return Result.err(contents.error);
+        }
+        const rowsWithContent = rows.value.map((row, index) => ({ path: row.path, content: contents.value[index]! }));
         const pathMatch = options?.pathGlob != null ? picomatch(options.pathGlob.replace(/^\/+/, ""), { dot: true }) : null;
-        const candidates = pathMatch != null ? rows.value.filter((row) => pathMatch(row.path.replace(/^\/+/, ""))) : rows.value;
+        const candidates = pathMatch != null ? rowsWithContent.filter((row) => pathMatch(row.path.replace(/^\/+/, ""))) : rowsWithContent;
         return VfsGrepCalculator.grepContents(candidates, pattern, options);
     }
 

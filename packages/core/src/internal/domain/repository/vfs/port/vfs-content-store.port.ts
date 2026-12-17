@@ -16,7 +16,7 @@ export interface VfsContentStore {
    *
    * @returns content_hash（UTF-8 明文 SHA-256 小写 hex）
    */
-    put(plain: string): Promise<string>;
+    put(plain: string): Promise<Result<string, AppError>>;
 
     /**
    * 按 hash 解出 UTF-8 明文；blob 缺失 / encoding 无法解码走 `Result.err`。
@@ -30,13 +30,19 @@ export interface VfsContentStore {
    */
     getMany(hashes: readonly string[]): Promise<Result<Map<string, string>, AppError>>;
 
+    /** 按行上的 content_hash 解出 active 文件明文；hash 为空视为正文损坏。 */
+    getActiveFile(contentHash: string | null): Promise<Result<string, AppError>>;
+
+    /** 批量解 active 文件明文，返回顺序与入参一致；hash 为空报正文损坏，blob 缺失报缺失。 */
+    getActiveFiles(contentHashes: ReadonlyArray<string | null>): Promise<Result<string[], AppError>>;
+
     /**
    * 清扫未被 `vfs_entry` ∪ `vfs_revision` 引用的孤立 blob 行（一条 NOT IN 子查询完成）。
    *
    * @remarks 全库引用集由 SQL 子查询当场计算，调用方无需再传 referencedHashes。
    * @returns 删除的行数
    */
-    gc(): Promise<number>;
+    gc(): Promise<Result<number, AppError>>;
 
     /**
    * 承诺式 ensure：若指定 content_hash 的 blob 行不存在，则 put 一份明文；
@@ -49,17 +55,14 @@ export interface VfsContentStore {
    *
    * @param contentHash 目标 blob 的 hash
    * @param fallbackPlain 不存在时用于 put 的明文；为 null 时仅探测不写入
-   * @throws 当 blob 不存在且 fallbackPlain 为 null 时抛 `NOT_FOUND`
+   * @returns blob 不存在且 fallbackPlain 为 null 时返回 `VFS_CONTENT_BLOB_MISSING`
    */
-    ensureBlob(
-        contentHash: string,
-        fallbackPlain: string | null
-    ): Promise<string>;
+    ensureBlob(contentHash: string, fallbackPlain: string | null): Promise<Result<string, AppError>>;
 
     /**
    * 批量检查哪些 content_hash 的 blob 行已存在。
    *
    * @returns 已存在的 hash 集合
    */
-    findExistingBlobHashes(hashes: ReadonlyArray<string>): Promise<Set<string>>;
+    findExistingBlobHashes(hashes: ReadonlyArray<string>): Promise<Result<Set<string>, AppError>>;
 }

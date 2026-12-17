@@ -64,7 +64,7 @@ export interface UsageStatsService {
    * 与全局模型选择器同源），不从历史消息 distinct——历史已下线模型不出现；
    * 「其他」桶由 UI 侧补齐。
    */
-    listModels(): Promise<string[]>;
+    listModels(): Promise<Result<string[], AppError>>;
 
     /**
    * 会话维度用量详情（metric-detail-sheet 弹窗）：最近一条 usage 行 +

@@ -1,5 +1,5 @@
 /**
- * VFS 文件树管理器：整树拷贝、整树替换与前缀删除。
+ * VFS 文件树管理器：整树拷贝。
  *
  * 拷贝统一成「先算出目标路径清单，再批量插入」：一次取回源子树条目（含规则），
  * 映射目标路径，查已存在目标，只给不存在的目标建行；不再取号也不插版本行。
@@ -13,9 +13,10 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
+import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
-/** 树拷贝/替换参数（路径为全树绝对路径；`mapPath` 收相对路径映射到目标相对路径）。 */
+/** 树拷贝参数（路径为全树绝对路径；`mapPath` 收相对路径映射到目标相对路径）。 */
 export type VfsTreeCopyParams = {
     readonly from: string;
     readonly to: string;
@@ -24,7 +25,6 @@ export type VfsTreeCopyParams = {
 
 export class VfsTreeManager extends BaseManager {
     protected readonly row = "vfsTreeManager";
-    private get entryRepository() { return this.container.get("vfsEntryRepository"); }
 
     /**
      * 把 `from` 子树拷贝到 `to` 子树。
@@ -43,12 +43,15 @@ export class VfsTreeManager extends BaseManager {
         }
         const from = resolvedFrom.value;
         const to = resolvedTo.value;
-        const entryRepo = this.entryRepository;
+        const entryRepo = this.container.get("vfsEntryRepository");
 
         const entries = await entryRepo.listEntryMetaUnderPrefix(from);
+        if (!entries.ok) {
+            return Result.err(entries.error);
+        }
         const directoryTargets: Array<{ readonly path: string; readonly ruleJson: string | null }> = [];
         const fileTargets: Array<{ readonly targetPath: string; readonly sourcePath: string; readonly mtimeMs: number; readonly ruleJson: string | null }> = [];
-        for (const meta of entries) {
+        for (const meta of entries.value) {
             if (meta.path === from) {
                 continue;
             }
@@ -65,9 +68,9 @@ export class VfsTreeManager extends BaseManager {
                 return Result.err(targetJoin.error);
             }
             if (meta.kind === "directory") {
-                directoryTargets.push({ path: targetJoin.value, ruleJson: meta.ruleJson });
+                directoryTargets.push({ path: targetJoin.value, ruleJson: VfsRuleCodec.serialize(meta.rule) });
             } else {
-                fileTargets.push({ targetPath: targetJoin.value, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: meta.ruleJson });
+                fileTargets.push({ targetPath: targetJoin.value, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: VfsRuleCodec.serialize(meta.rule) });
             }
         }
 
@@ -115,24 +118,6 @@ export class VfsTreeManager extends BaseManager {
             if (!recorded.ok) {
                 return Result.err(recorded.error);
             }
-        }
-        return Result.ok(undefined);
-    }
-
-    /** 整树替换：先删目标子树再拷贝。 */
-    async replace(p: VfsTreeCopyParams): Promise<Result<void, AppError>> {
-        const removed = await this.removeTree(p.to);
-        if (!removed.ok) {
-            return Result.err(removed.error);
-        }
-        return this.copy(p);
-    }
-
-    /** 删除前缀下全部条目；前缀下没有条目时静默成功。 */
-    async removeTree(path: string): Promise<Result<void, AppError>> {
-        const deleted = await this.entryRepository.deleteRecursiveIfAny(Path.stripTrailingSlash(path));
-        if (!deleted.ok) {
-            return Result.err(deleted.error);
         }
         return Result.ok(undefined);
     }

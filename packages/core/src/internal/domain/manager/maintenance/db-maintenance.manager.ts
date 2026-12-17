@@ -11,6 +11,8 @@
  */
 
 import { Concurrency } from "@/api/common/concurrency.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
@@ -26,7 +28,7 @@ export class DbMaintenance implements DbMaintenanceService {
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
     /** 只读 PRAGMA，随时可调（统计采样与取值逻辑在 SqliteDbMaintenanceRepository.readStorageStats）。 */
-    async getStorageStats(): Promise<StorageStats> {
+    async getStorageStats(): Promise<Result<StorageStats, AppError>> {
         return this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
     }
 
@@ -39,35 +41,51 @@ export class DbMaintenance implements DbMaintenanceService {
    * 启动链若带上清理步就把「重启不再自动清」打破了（方案 §4）。
    */
     // nm-style: keep-public — 启动维护链本体：bootstrap/测试消费，与手动链路分开的公开入口。
-    async runStartupChain(): Promise<DatabaseMaintenanceResult> {
+    async runStartupChain(): Promise<Result<DatabaseMaintenanceResult, AppError>> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
-        await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
+        const purgedOrphans = await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
+        if (!purgedOrphans.ok) {
+            return Result.err(purgedOrphans.error);
+        }
 
         // 2. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
         //    （语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，手动链直调
         //    同一条）。删除释放的页挂 freelist，因此 before 采样放在 GC 之后，
         //    让 reclaimedBytes 把 GC 的产出也计入（口径见 port 注释）。
-        await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
+        const removedBlobs = await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
+        if (!removedBlobs.ok) {
+            return Result.err(removedBlobs.error);
+        }
 
-        const before = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        const beforeResult = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        if (!beforeResult.ok) {
+            return Result.err(beforeResult.error);
+        }
+        const before = beforeResult.value;
 
         // 3. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
         //    VACUUM；双端默认 DELETE journal 下为 no-op（照双端
         //    checkpoint*Database 备份先例）。
-        await this.repos.get(SqliteDbMaintenanceRepository).walCheckpointFull();
+        const checkpointed = await this.repos.get(SqliteDbMaintenanceRepository).walCheckpointFull();
+        if (!checkpointed.ok) {
+            return Result.err(checkpointed.error);
+        }
 
         // 4. VACUUM：重建库文件，把 freelist 页归还文件系统。事务外
         //    直调，不得包 transaction（见方法头注释）。
-        await this.repos.get(SqliteDbMaintenanceRepository).vacuum();
+        const vacuumed = await this.repos.get(SqliteDbMaintenanceRepository).vacuum();
+        if (!vacuumed.ok) {
+            return Result.err(vacuumed.error);
+        }
 
-        const after = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        const afterResult = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        if (!afterResult.ok) {
+            return Result.err(afterResult.error);
+        }
+        const after = afterResult.value;
 
-        return {
-            before,
-            after,
-            reclaimedBytes: Math.max(0, before.reclaimableBytes - after.reclaimableBytes),
-        };
+        return Result.ok({ before, after, reclaimedBytes: Math.max(0, before.reclaimableBytes - after.reclaimableBytes) });
     }
 
     /**
@@ -78,49 +96,77 @@ export class DbMaintenance implements DbMaintenanceService {
    * 语句组合进批量执行——每步单独 await，出错即中止并透传错误。
    */
     // nm-style: keep-public — 手动「数据清理」链本体：MaintenanceLongTasks 经登记行 dbMaintenance 单点调用，事务边界无法内联。
-    async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
+    async runDatabaseMaintenance(): Promise<Result<DatabaseMaintenanceResult, AppError>> {
         // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
         //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
-        await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
+        const purgedOrphans = await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
+        if (!purgedOrphans.ok) {
+            return Result.err(purgedOrphans.error);
+        }
 
         // 2. 清理已软删数据：软删标记过的项目与会话真删（PurgeDeletedSoft.runAll，
         //    返回删掉的项目数——本链不消费返回值，失败项保留软删标记下次再清）。
-        await CoreContainer.get("purgeDeletedSoft").runAll();
+        const purgedDeleted = await CoreContainer.get("purgeDeletedSoft").runAll();
+        if (!purgedDeleted.ok) {
+            return Result.err(purgedDeleted.error);
+        }
 
         // 3. before 采样：在「清理已软删数据」之后、其余清理步之前——软删数据
         //    真删释放的页此时已挂 freelist，reclaimedBytes 才能把这笔产出计入
         //    （口径见 port 注释）。
-        const before = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        const beforeResult = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        if (!beforeResult.ok) {
+            return Result.err(beforeResult.error);
+        }
+        const before = beforeResult.value;
 
         // 4. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
         //    （语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，手动链直调
         //    同一条）。
-        await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
+        const removedBlobs = await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
+        if (!removedBlobs.ok) {
+            return Result.err(removedBlobs.error);
+        }
 
         // 5. 三个维护任务逐个 await（行 blobGc / versionCleanup /
         //    checkpointRecordGc，项目删除/复制整改 §4 改直调行实例）：跑完再往
         //    下走，删出来的页才赶得上同一次 VACUUM 归还文件系统。batchBudget
         //    与调度器默认预算同值（只影响分批大小，不影响完成边界）。
-        await CoreContainer.get("blobGcTask").run();
-        await CoreContainer.get("versionCleanup").run({ batchBudget: 100 });
-        await CoreContainer.get("checkpointRecordGcTask").run();
+        const blobGc = await CoreContainer.get("blobGcTask").run();
+        if (!blobGc.ok) {
+            return Result.err(blobGc.error);
+        }
+        const versionCleanup = await CoreContainer.get("versionCleanup").run({ batchBudget: 100 });
+        if (!versionCleanup.ok) {
+            return Result.err(versionCleanup.error);
+        }
+        const checkpointRecordGc = await CoreContainer.get("checkpointRecordGcTask").run();
+        if (!checkpointRecordGc.ok) {
+            return Result.err(checkpointRecordGc.error);
+        }
 
         // 6. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
         //    VACUUM；双端默认 DELETE journal 下为 no-op（照双端
         //    checkpoint*Database 备份先例）。
-        await this.repos.get(SqliteDbMaintenanceRepository).walCheckpointFull();
+        const checkpointed = await this.repos.get(SqliteDbMaintenanceRepository).walCheckpointFull();
+        if (!checkpointed.ok) {
+            return Result.err(checkpointed.error);
+        }
 
         // 7. VACUUM：重建库文件，把 freelist 页归还文件系统。事务外
         //    直调，不得包 transaction（见方法头注释）。
-        await this.repos.get(SqliteDbMaintenanceRepository).vacuum();
+        const vacuumed = await this.repos.get(SqliteDbMaintenanceRepository).vacuum();
+        if (!vacuumed.ok) {
+            return Result.err(vacuumed.error);
+        }
 
-        const after = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        const afterResult = await this.repos.get(SqliteDbMaintenanceRepository).readStorageStats();
+        if (!afterResult.ok) {
+            return Result.err(afterResult.error);
+        }
+        const after = afterResult.value;
 
-        return {
-            before,
-            after,
-            reclaimedBytes: Math.max(0, before.reclaimableBytes - after.reclaimableBytes),
-        };
+        return Result.ok({ before, after, reclaimedBytes: Math.max(0, before.reclaimableBytes - after.reclaimableBytes) });
     }
 
     /**
@@ -135,12 +181,12 @@ export class DbMaintenance implements DbMaintenanceService {
    * @returns 实际执行的维护结果；已跑过时返回 null（表示本进程跳过）。
    */
     // nm-style: keep-public — 启动维护链进程级闩锁入口：测试与启动装配消费，保留公开方法。
-    async runStartupOnce(): Promise<DatabaseMaintenanceResult | null> {
+    async runStartupOnce(): Promise<Result<DatabaseMaintenanceResult | null, AppError>> {
         if (startupMaintenanceBusy.isBusy()) {
-            return null;
+            return Result.ok(null);
         }
         startupMaintenanceBusy.set(true);
-        return await this.runStartupChain();
+        return this.runStartupChain();
     }
 }
 

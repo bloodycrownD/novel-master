@@ -45,7 +45,7 @@ export class PersistentStateRepository implements PersistentState {
         return this.setPointer("currentProjectId", id);
     }
 
-    resetCurrentProjectId(): Promise<void> {
+    resetCurrentProjectId(): Promise<Result<void, AppError>> {
         return this.resetPointer("currentProjectId");
     }
 
@@ -57,7 +57,7 @@ export class PersistentStateRepository implements PersistentState {
         return this.setPointer("currentSessionId", id);
     }
 
-    resetCurrentSessionId(): Promise<void> {
+    resetCurrentSessionId(): Promise<Result<void, AppError>> {
         return this.resetPointer("currentSessionId");
     }
 
@@ -65,7 +65,7 @@ export class PersistentStateRepository implements PersistentState {
         return this.getPointer("currentProviderId");
     }
 
-    resetCurrentProviderId(): Promise<void> {
+    resetCurrentProviderId(): Promise<Result<void, AppError>> {
         return this.resetPointer("currentProviderId");
     }
 
@@ -80,7 +80,7 @@ export class PersistentStateRepository implements PersistentState {
         return this.setPointer("currentModelId", trimmed);
     }
 
-    resetCurrentModelId(): Promise<void> {
+    resetCurrentModelId(): Promise<Result<void, AppError>> {
         return this.resetPointer("currentModelId");
     }
 
@@ -93,7 +93,7 @@ export class PersistentStateRepository implements PersistentState {
     }
 
     /** nm-style: keep-public — PersistentState 端口方法；agent 删除链单点消费。 */
-    resetCurrentAgentId(): Promise<void> {
+    resetCurrentAgentId(): Promise<Result<void, AppError>> {
         return this.resetPointer("currentAgentId");
     }
 
@@ -111,7 +111,8 @@ export class PersistentStateRepository implements PersistentState {
    * 旧模型占用会被读回，按 api 口径参与阈值判定（跳掉 heuristic 安全系数）。
    */
     private async setPointer(name: StateKey, value: string): Promise<Result<void, AppError>> {
-        await this.kkv.set(MODULE, STATE_KEYS[name].key, value);
+        const saved = await this.kkv.set(MODULE, STATE_KEYS[name].key, value);
+        if (!saved.ok) { return Result.err(saved.error); }
         if (!STATE_KEYS[name].invalidatesPromptTokens) return Result.ok(undefined);
         const sessionId = await this.getPointer("currentSessionId");
         if (!sessionId.ok) return Result.err(sessionId.error);
@@ -123,7 +124,10 @@ export class PersistentStateRepository implements PersistentState {
             CoreContainer.get("sessionApiPromptTokenCache").invalidate(sessionId.value);
             if (this.sessionKkv != null) {
                 try {
-                    await this.sessionKkv.delete(sessionId.value, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+                    const deleted = await this.sessionKkv.delete(sessionId.value, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY);
+                    if (!deleted.ok) {
+                        log.warn(`KKV 删除失败（session=${sessionId.value}）`, { error: deleted.error });
+                    }
                 } catch (error) {
                     log.warn(`KKV 删除失败（session=${sessionId.value}）`, { error });
                 }
@@ -132,15 +136,8 @@ export class PersistentStateRepository implements PersistentState {
         return Result.ok(undefined);
     }
 
-    private async resetPointer(name: StateKey): Promise<void> {
-        try {
-            await this.kkv.delete(MODULE, STATE_KEYS[name].key);
-        } catch (error) {
-            if (AppErrorOps.is(error, "KKV_NOT_FOUND")) {
-                return;
-            }
-            // nm-throw: keep — 端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改
-            throw error;
-        }
+    private async resetPointer(name: StateKey): Promise<Result<void, AppError>> {
+        const deleted = await this.kkv.delete(MODULE, STATE_KEYS[name].key);
+        return deleted.ok || AppErrorOps.is(deleted.error, "KKV_NOT_FOUND") ? Result.ok(undefined) : Result.err(deleted.error);
     }
 }

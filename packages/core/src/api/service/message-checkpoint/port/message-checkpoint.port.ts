@@ -12,11 +12,14 @@
  * 消息 checkpoint 服务契约：捕获与 session 回滚专用错误守卫
  * （按 key 判定 AppError，沿 cause 链回溯到链尾）。
  */
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+
 export interface MessageCheckpointService {
     /** capture 事务（扫描持锁 + 建点）。 */
-    capture(sessionId: string, projectId: string, messageId: string): Promise<void>;
+    capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>>;
     /** 判断错误是否可降级为仅截断消息（含 cause 链）。 */
     isVfsDegradable(error: unknown): boolean;
     /** 删除指定消息的 checkpoint 锚点（幂等；无 checkpoint 时 repo 层不抛错）。 */
-    release(sessionId: string, messageId: string): Promise<void>;
+    release(sessionId: string, messageId: string): Promise<Result<void, AppError>>;
 }

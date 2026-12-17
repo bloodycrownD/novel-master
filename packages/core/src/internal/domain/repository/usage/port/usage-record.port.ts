@@ -4,6 +4,8 @@
  * @module domain/repo/usage/usage-record.port
  */
 
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
 
 /**
@@ -13,5 +15,5 @@ import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
  */
 export interface UsageRecordPort {
     /** 追加一行账本记录（单语句 INSERT，天然原子）。 */
-    insert(record: UsageRecordInsert): Promise<void>;
+    insert(record: UsageRecordInsert): Promise<Result<void, AppError>>;
 }
