@@ -33,13 +33,13 @@ export interface UpdatesService {
     readonly check: typeof CheckForUpdates;
     run(fx: UpdateCheckSideEffects): Promise<void>;
     /** 「今日不再提醒」：写入 24h 静音截止（ISO-8601），弹窗关闭交给调用方。 */
-    snoozeToday(): Promise<void>;
+    snoozeToday(): Promise<Result<void, AppError>>;
     /** 已忽略版本写盘：用户点「稍后」后不再自动提醒该版本。 */
-    dismiss(version: string): Promise<void>;
+    dismiss(version: string): Promise<Result<void, AppError>>;
     /** 失败收口落盘（lastCheckAt 不动，「关于」页按 error 呈现）。 */
-    persistFailed(): Promise<void>;
+    persistFailed(): Promise<Result<void, AppError>>;
     /** 成功检查的元数据落盘（lastCheckAt 供「关于」页展示）。 */
-    persistResult(data: UpdateCheckData): Promise<void>;
+    persistResult(data: UpdateCheckData): Promise<Result<void, AppError>>;
     /** 「关于」页的三路并行读；读偏好失败按「无记录」呈现。 */
     readAboutState(): Promise<UpdatesAboutState>;
     setAutoCheck(next: boolean): Promise<Result<void, Error>>;

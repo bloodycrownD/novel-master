@@ -51,9 +51,13 @@ export function SmartSortRulesScreen() {
 
     const {rows, loading, reload, setRows} = useFocusListReload<SmartSortRule[]>({
         fetcher: useCallback(async () => {
-            const list = await Container.get('smartSortRule').rule.listRules();
-            return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
-        }, []),
+            const listed = await Container.get('smartSortRule').rule.listRules();
+            if (!listed.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), listed.error), {kind: 'error'});
+                return EMPTY_RULES;
+            }
+            return [...listed.value].sort((a, b) => a.sortOrder - b.sortOrder);
+        }, [showToast]),
         fallbackValue: EMPTY_RULES,
         onError: useCallback(
             (cause: unknown) => {
@@ -160,7 +164,11 @@ export function SmartSortRulesScreen() {
             }
             const setEnabledPromise = Container.get('smartSortRule').rule.setEnabledBatch(ids, enabled);
             setEnabledPromise
-                .then(async () => {
+                .then(async result => {
+                    if (!result.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), result.error), {kind: 'error'});
+                        return;
+                    }
                     await reload({silent: true});
                 })
                 .catch(error => {
@@ -255,7 +263,11 @@ export function SmartSortRulesScreen() {
                         }
                         Container.get('smartSortRule').rule
                             .resetDefaults()
-                            .then(async () => {
+                            .then(async result => {
+                                if (!result.ok) {
+                                    showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), result.error), {kind: 'error'});
+                                    return;
+                                }
                                 await reload({silent: true});
                                 showToast(coreT({key: "ui.smart_sort.reset_done"}), {kind: 'success'});
                             })

@@ -145,8 +145,12 @@ export function SmartSortRuleEditorScreen() {
         setLoading(true);
         try {
             // service 只提供 listRules；单条按 id 查找（列表量级小）。
-            const rules = await Container.get('smartSortRule').rule.listRules();
-            const rule = rules.find(r => r.ruleId === ruleId);
+            const listed = await Container.get('smartSortRule').rule.listRules();
+            if (!listed.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), listed.error), {kind: 'error'});
+                return;
+            }
+            const rule = listed.value.find(r => r.ruleId === ruleId);
             if (!rule) {
                 showToast(coreT({key: "ui.smart_sort.missing_toast"}));
                 navigation.goBack();

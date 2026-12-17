@@ -54,12 +54,11 @@ export class ChatConfigService implements ChatConfigServicePort {
             return VfsVersionRetention.parse(raw.ok ? raw.value : undefined);
         },
         write: async (next: number): Promise<Result<void, Error>> => {
-            try {
-                await this.preferencesStore.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, String(next));
-                return Result.ok(undefined);
-            } catch (error) {
-                return Result.err(error instanceof Error ? error : new Error(String(error)));
+            const saved = await this.preferencesStore.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, String(next));
+            if (!saved.ok) {
+                return Result.err(saved.error);
             }
+            return Result.ok(undefined);
         },
     };
 }

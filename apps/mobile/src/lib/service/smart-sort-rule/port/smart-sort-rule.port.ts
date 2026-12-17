@@ -14,17 +14,17 @@ import type {AppError, Result} from '@novel-master/core/common';
  * core SmartSortRuleService（core 完整服务值结构上可赋给本接口）。
  */
 export interface SmartSortRuleHandle {
-    listRules(): Promise<SmartSortRule[]>;
+    listRules(): Promise<Result<SmartSortRule[], AppError>>;
     createRule(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>>;
     updateRule(ruleId: string, patch: UpdateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>>;
     /** 删除用户规则；`builtin-` 前缀一律拒绝（仅可禁用，spec D3）。 */
     deleteRule(ruleId: string): Promise<Result<void, AppError>>;
     setEnabled(ruleId: string, enabled: boolean): Promise<Result<SmartSortRule, AppError>>;
-    setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<void>;
+    setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<Result<void, AppError>>;
     /** 调序（整表重编号，D2）；返回重排后的全量列表。 */
     moveRule(ruleId: string, to: SmartSortRuleMoveTarget): Promise<Result<SmartSortRule[], AppError>>;
     /** 删除 `builtin-%` 后重灌内置规则，用户规则不动。 */
-    resetDefaults(): Promise<void>;
+    resetDefaults(): Promise<Result<void, AppError>>;
 }
 
 /** 草稿校验入参（核心 SmartSortParts.validateDraft 首参同形镜像；核心类型不占公开面，形状随本行自有）。 */

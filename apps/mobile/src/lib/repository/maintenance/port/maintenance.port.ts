@@ -5,7 +5,7 @@
  * 业务参数（spec §3.2 仓储行 maintenanceRepository，R10/R11 改道通道）。实现见
  * ../impl/maintenance.repository.ts。
  */
-import type {Outcome} from '@novel-master/core/common';
+import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {DatabaseMaintenanceResult, DbImportOutcome, ImportSourceValidation, LongTaskRunParams, StorageStats} from '@novel-master/core/service/maintenance';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 
@@ -15,7 +15,7 @@ export interface MaintenanceRepositoryPort {
     /** 导入整段事务（校验 → 关连接 → 替换 → 恢复三表 → 失败分流）；平台注入点在仓储内固定，runParams 只承载 runId/cancel 数据参数。 */
     importBackupToPath(params: {srcPath: string; validate?: ImportSourceValidation} & LongTaskRunParams): Promise<Outcome<DbImportOutcome>>;
     /** 采样存储统计（三条 PRAGMA 无参数直读）。 */
-    storageStats(conn: TdbcConnection): Promise<StorageStats>;
+    storageStats(conn: TdbcConnection): Promise<Result<StorageStats, AppError>>;
     /** 数据清理链（缓存 GC → checkpoint → VACUUM）。 */
     runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>>;
     /** 取消在途的备份导出 / 导入（核心登记键 backup(runId)，与服务的 BACKUP_RUN_ID 配对）。 */

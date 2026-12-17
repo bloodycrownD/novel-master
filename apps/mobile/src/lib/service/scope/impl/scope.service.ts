@@ -48,19 +48,29 @@ export class ScopeService implements ScopeServicePort {
         let sessionId = currentSession.value;
 
         const projects = await this.projects.list();
-        if (projectId != null && !projects.some(p => p.id === projectId)) {
-            projectId = undefined;
-            await this.state.resetCurrentProjectId();
+        if (!projects.ok) {
+            return Result.err(projects.error);
         }
-        if (projectId == null && projects.length > 0) {
-            const nextProjectId = projects[0]!.id;
+        const projectList = projects.value;
+        if (projectId != null && !projectList.some(p => p.id === projectId)) {
+            projectId = undefined;
+            const resetProject = await this.state.resetCurrentProjectId();
+            if (!resetProject.ok) {
+                return Result.err(resetProject.error);
+            }
+        }
+        if (projectId == null && projectList.length > 0) {
+            const nextProjectId = projectList[0]!.id;
             projectId = nextProjectId;
             await this.state.setCurrentProjectId(nextProjectId);
         }
 
         if (projectId == null) {
             if (sessionId != null) {
-                await this.state.resetCurrentSessionId();
+                const resetSession = await this.state.resetCurrentSessionId();
+                if (!resetSession.ok) {
+                    return Result.err(resetSession.error);
+                }
             }
             return Result.ok({projectId: undefined, sessionId: undefined});
         }
@@ -69,7 +79,10 @@ export class ScopeService implements ScopeServicePort {
         if (!sessions.ok) return Result.err(sessions.error);
         if (sessionId != null && !sessions.value.some(s => s.id === sessionId)) {
             sessionId = undefined;
-            await this.state.resetCurrentSessionId();
+            const resetSession = await this.state.resetCurrentSessionId();
+            if (!resetSession.ok) {
+                return Result.err(resetSession.error);
+            }
         }
         if (sessionId == null && sessions.value.length > 0) {
             const latest = pickLatestSession(sessions.value);
@@ -100,7 +113,10 @@ export class ScopeService implements ScopeServicePort {
         if (sessionId != null) {
             await this.state.setCurrentSessionId(sessionId);
         } else {
-            await this.state.resetCurrentSessionId();
+            const resetSession = await this.state.resetCurrentSessionId();
+            if (!resetSession.ok) {
+                return Result.err(resetSession.error);
+            }
         }
         return Result.ok({projectId, sessionId});
     }

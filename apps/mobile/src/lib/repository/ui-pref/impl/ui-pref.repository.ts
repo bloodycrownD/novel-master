@@ -40,11 +40,11 @@ export class UiPrefRepository implements UiPrefStore {
         return Result.err(raw.error);
     }
 
-    set(key: string, value: string): Promise<void> {
+    set(key: string, value: string): Promise<Result<void, AppError>> {
         return this.KkvCoreService.set(APP_UI_KKV_MODULE, key, value);
     }
 
-    listKeys(): Promise<string[]> {
+    listKeys(): Promise<Result<string[], AppError>> {
         return this.KkvCoreService.listKeys(APP_UI_KKV_MODULE);
     }
 
@@ -72,13 +72,12 @@ export class UiPrefRepository implements UiPrefStore {
 
     /** Persists a bool pref as `'true' | 'false'`；写失败沿 Result 回传（调用方按 !ok 做失败提示或回滚，吞掉会让持久化失败静默）。 */
     async writeBoolPref(key: string, value: boolean): Promise<Result<void, Error>> {
-        try {
-            await this.set(key, value ? 'true' : 'false');
-            return Result.ok(undefined);
-        } catch (error) {
-            log.warn(`write ${key} failed`, {error});
-            return Result.err(error instanceof Error ? error : new Error(String(error)));
+        const saved = await this.set(key, value ? 'true' : 'false');
+        if (!saved.ok) {
+            log.warn(`write ${key} failed`, {error: saved.error});
+            return Result.err(saved.error);
         }
+        return Result.ok(undefined);
     }
 
     /**
@@ -91,16 +90,26 @@ export class UiPrefRepository implements UiPrefStore {
     // nm-style: keep-public — 仓储契约（UiPrefStore）成员，消费方经接口调用，单点调用是分层的代价
     async syncAppVersionForRichRender(currentVersion: string): Promise<Result<number, AppError>> {
         const lastRun = await this.get(APP_UI_KEY_LAST_RUN_VERSION);
-        if (!lastRun.ok) return Result.err(lastRun.error);
+        if (!lastRun.ok) {
+            return Result.err(lastRun.error);
+        }
         const storedEpoch = await this.get(APP_UI_KEY_RICH_RENDER_EPOCH);
-        if (!storedEpoch.ok) return Result.err(storedEpoch.error);
+        if (!storedEpoch.ok) {
+            return Result.err(storedEpoch.error);
+        }
         const parsedEpoch = Number.parseInt(storedEpoch.value ?? '0', 10);
         let epoch = Number.isNaN(parsedEpoch) ? 0 : parsedEpoch;
 
         if (lastRun.value !== currentVersion) {
             epoch += 1;
-            await this.set(APP_UI_KEY_LAST_RUN_VERSION, currentVersion);
-            await this.set(APP_UI_KEY_RICH_RENDER_EPOCH, String(epoch));
+            const savedLastRun = await this.set(APP_UI_KEY_LAST_RUN_VERSION, currentVersion);
+            if (!savedLastRun.ok) {
+                return Result.err(savedLastRun.error);
+            }
+            const savedEpoch = await this.set(APP_UI_KEY_RICH_RENDER_EPOCH, String(epoch));
+            if (!savedEpoch.ok) {
+                return Result.err(savedEpoch.error);
+            }
         }
 
         return Result.ok(epoch);

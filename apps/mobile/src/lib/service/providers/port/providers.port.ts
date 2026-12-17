@@ -53,8 +53,8 @@ export interface PersistentStateHandle {
     getCurrentProviderId(): Promise<Result<string | undefined, AppError>>;
     getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     setCurrentModelId(id: string): Promise<Result<void, AppError>>;
-    resetCurrentProviderId(): Promise<void>;
-    resetCurrentModelId(): Promise<void>;
+    resetCurrentProviderId(): Promise<Result<void, AppError>>;
+    resetCurrentModelId(): Promise<Result<void, AppError>>;
 }
 
 /** 已保存模型仓储的手机端窄口：按服务商列全量行（用量统计页调用点镜像）；仓储已收回核心，实现体经 `providerModels.savedList`（spec §253）。 */

@@ -109,7 +109,12 @@ export function SkillsSettingsScreen() {
         setRows,
     } = useFocusListReload<SkillsPayload>({
         fetcher: useCallback(async () => {
-            const [projectList, globalList] = await Promise.all([Container.get('skills').projects.list(), Container.get('skills').service().listSkills('global')]);
+            const [projectListResult, globalList] = await Promise.all([Container.get('skills').projects.list(), Container.get('skills').service().listSkills('global')]);
+            if (!projectListResult.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), projectListResult.error), {kind: 'error'});
+                return EMPTY_PAYLOAD;
+            }
+            const projectList = projectListResult.value;
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (globalList.kind === 'failed') throw globalList.error;
             // 未注入 hooks：中断分支不可达；真出现时按空清单收尾，业务失败仍走 throw 通道。
@@ -136,7 +141,7 @@ export function SkillsSettingsScreen() {
                 globalSkills: globalList.value,
                 projectSkills: perProject.flat(),
             };
-        }, []),
+        }, [showToast]),
         fallbackValue: EMPTY_PAYLOAD,
         onError: useCallback(
             (cause: unknown) => {

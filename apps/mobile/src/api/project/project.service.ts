@@ -19,7 +19,7 @@ export class ProjectService implements CoreProjectPort {
     /** 清单可能变了的通知：第一个监听者进来时才挂核心包的事件总线。 */
     private readonly changes = new ChangeNotifier(Container.get('eventBus'), [EVENT_PROJECT_CREATE, EVENT_PROJECT_COPY, EVENT_PROJECT_DELETE]);
 
-    list(): Promise<Project[]> {
+    list(): Promise<Result<Project[], AppError>> {
         return this.ProjectCoreService.list();
     }
 

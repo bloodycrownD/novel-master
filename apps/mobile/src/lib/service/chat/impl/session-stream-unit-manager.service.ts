@@ -607,7 +607,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 经 runRepository.hydrateRunStates 一次取回；本段只做端上投影/单元组装
         //（逐行量子让步 + disposed 复查留端上）。
         const hydration = await this.runRepository.hydrateRunStates();
-        const activeRows = hydration.interruptedRows;
+        if (!hydration.ok) {
+            log.error('hydrate failed', {err: hydration.error});
+            this.markHydrated();
+            return;
+        }
+        const activeRows = hydration.value.interruptedRows;
         bootTimingLog(`hydrate active rows listed (n=${activeRows.length})`);
         if (this.disposed) {
             // dispose 已发生（慢扫描撞上 runtime 重建）：不再往死 manager 里
@@ -658,7 +663,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 pendingChildren,
             });
         }
-        const settledRows = hydration.settledRows;
+        const settledRows = hydration.value.settledRows;
         bootTimingLog(`hydrate settled rows listed (n=${settledRows.length})`);
         for (const hydrated of settledRows) {
             // settled 回填同款分片让步 + disposed 复查：dispose 已清空的

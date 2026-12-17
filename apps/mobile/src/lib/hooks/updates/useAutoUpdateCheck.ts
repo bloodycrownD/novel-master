@@ -38,7 +38,11 @@ export function useAutoUpdateCheck(ui: AutoUpdateCheckUi): AutoUpdateCheckContro
     const snoozeToday = useCallback(async () => {
         // 写入失败不关弹窗，toast 提示后用户可重试。
         try {
-            await Container.get('updates').snoozeToday();
+            const snoozed = await Container.get('updates').snoozeToday();
+            if (!snoozed.ok) {
+                uiRef.current.showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), snoozed.error), {kind: 'error'});
+                return;
+            }
             setResultModal(null);
         } catch (cause) {
             uiRef.current.showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause), {kind: 'error'});

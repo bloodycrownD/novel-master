@@ -38,7 +38,10 @@ export class DefaultStorageService implements StorageService {
     readonly maintenance = {
         getStats: async (): Promise<Result<{fileBytes: number, reclaimableBytes: number}, AppError>> => {
             const [fileBytes, stats] = await Promise.all([this.statDatabaseFileBytes(), this.maintenanceRepository.storageStats(this.conn)]);
-            return Result.ok({fileBytes, reclaimableBytes: stats.reclaimableBytes});
+            if (!stats.ok) {
+                return Result.err(stats.error);
+            }
+            return Result.ok({fileBytes, reclaimableBytes: stats.value.reclaimableBytes});
         },
         /**
          * 执行数据清理（缓存 GC → checkpoint → VACUUM），返回前后文件体积。

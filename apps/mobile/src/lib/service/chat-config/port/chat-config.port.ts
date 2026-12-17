@@ -13,17 +13,17 @@ import type {AppError, Result} from '@novel-master/core/common';
  */
 export interface ChatPreferencesHandle {
     getLlmStreamEnabled(): Promise<Result<boolean, AppError>>;
-    setLlmStreamEnabled(enabled: boolean): Promise<void>;
+    setLlmStreamEnabled(enabled: boolean): Promise<Result<void, AppError>>;
     getSubagentStreamEnabled(): Promise<Result<boolean, AppError>>;
-    setSubagentStreamEnabled(enabled: boolean): Promise<void>;
+    setSubagentStreamEnabled(enabled: boolean): Promise<Result<void, AppError>>;
     getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
-    setThinkingContextEnabled(enabled: boolean): Promise<void>;
+    setThinkingContextEnabled(enabled: boolean): Promise<Result<void, AppError>>;
 }
 
 /** 压缩条件的手机端窄句柄：ChatConfigScreen 的读/写两口（getConditions/setConditions）。 */
 export interface CompactionConditionsHandle {
     getConditions(): Promise<Result<CompactionConditions | null, AppError>>;
-    setConditions(conditions: CompactionConditions): Promise<void>;
+    setConditions(conditions: CompactionConditions): Promise<Result<void, AppError>>;
 }
 
 export interface ChatConfigService {

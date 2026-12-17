@@ -28,25 +28,31 @@ export class UpdatesService implements UpdatesServicePort {
     readonly check: typeof CheckForUpdates = CheckForUpdates;
 
     /** 「今日不再提醒」：写入 24h 静音截止（ISO-8601），弹窗关闭交给调用方。 */
-    snoozeToday(): Promise<void> {
+    snoozeToday(): Promise<Result<void, AppError>> {
         return this.uiPref.set(APP_UI_KEY_UPDATES_SNOOZE_UNTIL, new Date(Date.now() + UPDATE_SNOOZE_MS).toISOString());
     }
 
     /** 已忽略版本写盘：用户点「稍后」后不再自动提醒该版本。 */
-    dismiss(version: string): Promise<void> {
+    dismiss(version: string): Promise<Result<void, AppError>> {
         return this.uiPref.set(APP_UI_KEY_UPDATES_DISMISSED_VERSION, version);
     }
 
     /** 失败收口落盘（lastCheckAt 不动，「关于」页按 error 呈现）。 */
-    persistFailed(): Promise<void> {
+    persistFailed(): Promise<Result<void, AppError>> {
         return this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
     }
 
     /** 成功检查的元数据落盘（lastCheckAt 供「关于」页展示）。 */
-    async persistResult(data: UpdateCheckData): Promise<void> {
-        await this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_AT, new Date().toISOString());
-        await this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, data.remoteVersion);
-        await this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, data.status === 'update-available' ? 'available' : 'up-to-date');
+    async persistResult(data: UpdateCheckData): Promise<Result<void, AppError>> {
+        const checkedAt = await this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_AT, new Date().toISOString());
+        if (!checkedAt.ok) {
+            return Result.err(checkedAt.error);
+        }
+        const remoteVersion = await this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, data.remoteVersion);
+        if (!remoteVersion.ok) {
+            return Result.err(remoteVersion.error);
+        }
+        return this.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, data.status === 'update-available' ? 'available' : 'up-to-date');
     }
 
     /**
@@ -103,7 +109,11 @@ export class UpdatesService implements UpdatesServicePort {
                 return;
             }
             const data = checked.value;
-            await this.persistResult(data);
+            const persisted = await this.persistResult(data);
+            if (!persisted.ok) {
+                await this.failUpdateCheck(fx, snoozed);
+                return;
+            }
 
             if (data.status === 'up-to-date') {
                 if (!snoozed) {

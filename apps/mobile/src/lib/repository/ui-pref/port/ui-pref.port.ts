@@ -9,8 +9,8 @@ import type {AppError, Result} from '@novel-master/core/common';
 
 export interface UiPrefStore {
     get(key: string): Promise<Result<string | undefined, AppError>>;
-    set(key: string, value: string): Promise<void>;
-    listKeys(): Promise<string[]>;
+    set(key: string, value: string): Promise<Result<void, AppError>>;
+    listKeys(): Promise<Result<string[], AppError>>;
     /** Reads an enum pref; missing/invalid values and KKV errors fall back. */
     readEnumPref<T extends string>(key: string, allowed: readonly T[], fallback: T): Promise<T>;
     /** Reads a `'true' | 'false'` pref; missing/invalid values and KKV errors fall back. */

@@ -326,7 +326,12 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         setInvalidConfig(null);
         setDisplayName(null);
         try {
-            const raw = await agents.registry.getRawWire(agentId);
+            const rawResult = await agents.registry.getRawWire(agentId);
+            if (!rawResult.ok) {
+                setLoadError(rawResult.error.message);
+                return;
+            }
+            const raw = rawResult.value;
             if (raw === null) {
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;

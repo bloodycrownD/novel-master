@@ -76,6 +76,7 @@ import {UpdatesService} from '../service/updates/impl/updates.service';
 import {DefaultUsageStatsService} from '../service/usage-stats/impl/usage-stats.service';
 import {UserVfsTurnManager} from '../service/vfs/impl/user-vfs-turn.service';
 import {VfsService} from '@/api/vfs/vfs.service';
+import {VfsMetaService} from '@/api/vfs/vfs-meta.service';
 import {VfsEntryManager} from '../service/vfs/impl/vfs-entry.service';
 import {VfsListManager} from '../service/vfs/impl/vfs-list.service';
 import {VfsRepositoryApi} from '../service/vfs/impl/vfs-repository.service';
@@ -236,6 +237,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     vfsEntries: () => new VfsEntryManager(),
     vfsService: () => new VfsService(),
+    vfsMetaService: () => new VfsMetaService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     vfsList: () => new VfsListManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new

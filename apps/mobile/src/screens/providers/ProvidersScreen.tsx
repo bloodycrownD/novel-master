@@ -104,10 +104,16 @@ export function ProvidersScreen() {
             const currentProvider = await Container.get('providers').state.getCurrentProviderId();
             if (!currentProvider.ok) return Result.err(currentProvider.error);
             if (currentProvider.value === providerId) {
-                await Container.get('providers').state.resetCurrentProviderId();
+                const resetProvider = await Container.get('providers').state.resetCurrentProviderId();
+                if (!resetProvider.ok) {
+                    return Result.err(resetProvider.error);
+                }
             }
             if (clearCurrentModel) {
-                await Container.get('providers').state.resetCurrentModelId();
+                const resetModel = await Container.get('providers').state.resetCurrentModelId();
+                if (!resetModel.ok) {
+                    return Result.err(resetModel.error);
+                }
             }
             return Result.ok(undefined);
         },

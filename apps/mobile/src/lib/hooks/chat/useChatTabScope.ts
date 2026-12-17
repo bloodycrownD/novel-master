@@ -484,7 +484,11 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const reloadSessionList = sessionList.reload;
     const reloadLists = useCallback(
         async (): Promise<Result<void, AppError>> => {
-            const plist = await projectsService.list();
+            const listed = await projectsService.list();
+            if (!listed.ok) {
+                return Result.err(listed.error);
+            }
+            const plist = listed.value;
             setProjects(plist);
             const pid = projectId ?? plist[0]?.id;
             // projects.getById 与会话列表拉取只依赖 pid、互不依赖，并行发起
@@ -685,11 +689,9 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     // 不变）。句柄捕获创建时的 core 服务实例（sessionVfs/openWorkplace 每次调用
     // 现建），按 hook 换代纪律渲染体现取、不缓存进 useMemo/useRef（§16.2-19）：
     // 重建（retry）后下一渲染自然拿到新一代句柄，不会绑到已关闭的连接上。
-    const sharedVfs = Container.get('files').sessionVfs();
-    const sessionWorktree =
-        projectId != null && sessionId != null
-            ? Container.get('files').openWorkplace(VfsRoots.sessionWorkplace(projectId, sessionId))
-            : null;
+    const files = Container.get('files');
+    const sharedVfs = files.sessionVfs();
+    const sessionWorktree = projectId != null && sessionId != null ? files.openWorkplace(VfsRoots.sessionWorkplace(projectId, sessionId)) : null;
     const projectVfs = sharedVfs;
 
     // 聊天 markdown 链接点击（webview 上抛 linkClick）：只做意图执行。
@@ -720,10 +722,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         },
         [sharedVfs, projectId, sessionId, openFileEditor],
     );
-    const projectWorktree =
-        projectId != null
-            ? Container.get('files').openWorkplace(VfsRoots.projectWorkplace(projectId))
-            : null;
+    const projectWorktree = projectId != null ? files.openWorkplace(VfsRoots.projectWorkplace(projectId)) : null;
 
     return {
         agentMeta,

@@ -62,7 +62,11 @@ async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showT
     try {
         const {registry} = Container.get('agents');
         const ids = await registry.listAgentIds();
-        if (ids.length <= 1) {
+        if (!ids.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), ids.error), {kind: 'error'});
+            return;
+        }
+        if (ids.value.length <= 1) {
             showToast(coreT({key: "ui.agent.min_one_agent"}));
             return;
         }
@@ -78,8 +82,12 @@ async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () =
     deps.setRecovering(true);
     try {
         const agents = Container.get('agents');
-        const raw = await agents.registry.getRawWire(agentId);
-        const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
+        const rawResult = await agents.registry.getRawWire(agentId);
+        if (!rawResult.ok) {
+            deps.showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), rawResult.error), {kind: 'error'});
+            return;
+        }
+        const displayName = AgentEditorFormState.agentDisplayNameFromWire(rawResult.value, agentId);
         const def = agents.defaultDefinition(displayName.trim() || agentId);
         await agents.registry.upsert(agentId, def);
         await deps.loadAgent();

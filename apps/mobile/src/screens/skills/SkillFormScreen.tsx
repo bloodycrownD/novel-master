@@ -72,12 +72,19 @@ const SCOPE_OPTIONS: ReadonlyArray<{value: 'global' | 'project'; label: string}>
 ];
 
 /** 装载项目清单（create/import 选所属项目；预选失效时默认第一个项目），已取消则不落 state。 */
-async function loadProjectOptions(isCancelled: () => boolean, mode: 'create' | 'import' | 'edit', setProjects: React.Dispatch<React.SetStateAction<Project[]>>, setProjectId: (update: (prev: string) => string) => void): Promise<void> {
+async function loadProjectOptions(options: {isCancelled: () => boolean; mode: 'create' | 'import' | 'edit'; setProjects: React.Dispatch<React.SetStateAction<Project[]>>; setProjectId: (update: (prev: string) => string) => void; showToast: ToastContextValue['showToast']}): Promise<void> {
+    const {isCancelled, mode, setProjects, setProjectId, showToast} = options;
     try {
-        const list = await Container.get('skills').projects.list();
+        const listed = await Container.get('skills').projects.list();
         if (isCancelled()) {
             return;
         }
+        if (!listed.ok) {
+            setProjects([]);
+            showToast(ToastMessage.toast(coreT({key: 'ui.skills.load_failed'}), listed.error), {kind: 'error'});
+            return;
+        }
+        const list = listed.value;
         setProjects(list);
         if (mode !== 'edit') {
             setProjectId(prev => (prev !== '' && list.some(project => project.id === prev) ? prev : list[0]?.id ?? ''));
@@ -154,11 +161,11 @@ export function SkillFormScreen() {
     // 在清单回来前不预判，避免把没加载完的预选洗掉）；edit 模式不做默认选择。
     useEffect(() => {
         let cancelled = false;
-        void loadProjectOptions(() => cancelled, mode, setProjects, setProjectId);
+        void loadProjectOptions({isCancelled: () => cancelled, mode, setProjects, setProjectId, showToast});
         return () => {
             cancelled = true;
         };
-    }, [mode]);
+    }, [mode, showToast]);
 
     // edit：读目标技能当前条目；找不到（被并行删除等）toast 后退回。
     useEffect(() => {

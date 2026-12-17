@@ -25,12 +25,11 @@ export class AppearancePrefRepository implements AppearancePrefPort {
     }
 
     private async write(key: string, value: string): Promise<Result<void, Error>> {
-        try {
-            await this.uiPref.set(key, value);
-            return Result.ok(undefined);
-        } catch (error) {
-            return Result.err(error instanceof Error ? error : new Error(String(error)));
+        const saved = await this.uiPref.set(key, value);
+        if (!saved.ok) {
+            return Result.err(saved.error);
         }
+        return Result.ok(undefined);
     }
 
     /** 读失败或非法值一律回退默认（浅色、不跟随、默认种子色），不 reject。 */

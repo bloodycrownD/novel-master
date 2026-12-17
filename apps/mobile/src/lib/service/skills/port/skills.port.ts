@@ -61,7 +61,7 @@ export interface SkillServiceHandle {
 
 /** 项目清单的手机端窄句柄（新建技能弹窗的项目下拉）。 */
 export interface ProjectServiceHandle {
-    list(): Promise<Project[]>;
+    list(): Promise<Result<Project[], AppError>>;
 }
 
 export interface SkillsService {

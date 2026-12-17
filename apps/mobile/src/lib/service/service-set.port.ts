@@ -66,6 +66,7 @@ import type {WorkplaceBlockService} from './vfs/port/workplace-block.port';
 import type {UserVfsTurnService} from './vfs/port/user-vfs-turn.port';
 import type {VfsEntryService} from './vfs/port/vfs-entry.port';
 import type {VfsService} from '@/api/vfs/vfs.service';
+import type {VfsMetaService} from '@/api/vfs/vfs-meta.service';
 import type {VfsListService} from './vfs/port/vfs-list.port';
 import type {VfsRepositoryService} from './vfs/port/vfs-repository.port';
 import type {FileHistoryService} from './files/port/file-history.port';
@@ -226,6 +227,7 @@ export interface ServiceRows {
     readonly vfsEntries: VfsEntryService;
     /** 文件树服务：新建文件 / 新建目录 / 删除条目（会话通道或直接落盘）。 */
     readonly vfsService: VfsService;
+    readonly vfsMetaService: VfsMetaService;
     /** 文件列表装配流程：有工作区走一次 listDir，无工作区退化为 vfs.list + orphan 排序。 */
     readonly vfsList: VfsListService;
     /** 会话 scope 用户 VFS 操作编排：经 core userVfsTurn 执行的新建/改名/保存（写盘即时）。 */

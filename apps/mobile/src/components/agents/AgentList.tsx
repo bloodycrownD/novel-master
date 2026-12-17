@@ -132,6 +132,9 @@ export function AgentList({onCreate}: Props) {
             // 健康判定与失效文案 descriptor 都经服务成员（§一表 2/4，红线 R8 descriptor 宿主自译）。
             const labels = Container.get('agents').storedConfigLabels();
             const ids = await registry.listAgentIds();
+            if (!ids.ok) {
+                return Result.err(ids.error);
+            }
             const workspaceModel = await state.getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
             // 重载失败按各调用点原收场提示。
@@ -143,8 +146,12 @@ export function AgentList({onCreate}: Props) {
                 wsLabel = await Container.get('providers').modelLabelText(workspaceModelId);
             }
             const enriched: AgentRow[] = [];
-            for (const id of ids) {
-                const raw = await registry.getRawWire(id);
+            for (const id of ids.value) {
+                const rawResult = await registry.getRawWire(id);
+                if (!rawResult.ok) {
+                    return Result.err(rawResult.error);
+                }
+                const raw = rawResult.value;
                 // 空值防御：getRawWire 只在「行已进 listIds、逐条读之前被并发删掉」的
                 // 窗口里返回空；直接访问 raw.name 会崩（列表页白屏），跳过该行避免
                 // 渲染半截行。

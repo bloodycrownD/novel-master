@@ -43,9 +43,17 @@ export class StartupCleanupManager {
         // 图标扫尾（功能已删的存量清理）：emoji 键写空（KKV 口没有 delete，写空串即未设置）
         // + 图标目录清空；目录不存在即无事可做。失败只告警，重复执行无副作用。
         try {
-            for (const key of await this.appUi.listKeys()) {
-                if (key.startsWith(PROJECT_ICON_EMOJI_KEY_PREFIX)) {
-                    await this.appUi.set(key, '');
+            const keys = await this.appUi.listKeys();
+            if (!keys.ok) {
+                log.warn('startup icon key sweep failed', {error: keys.error});
+            } else {
+                for (const key of keys.value) {
+                    if (key.startsWith(PROJECT_ICON_EMOJI_KEY_PREFIX)) {
+                        const cleared = await this.appUi.set(key, '');
+                        if (!cleared.ok) {
+                            log.warn('startup icon key clear failed', {key, error: cleared.error});
+                        }
+                    }
                 }
             }
         } catch (error) {

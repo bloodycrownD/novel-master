@@ -15,11 +15,11 @@ import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 // 窄句柄类型只在本文件与 impl 体内标注引用（消费方一律经 AgentsService / ServiceSet 取形状），不进页面 import 面。
 export interface AgentRegistryHandle {
     /** 合并两层后的身份列表（仅 valid 文件；`general` 固定首位）。 */
-    listAgentIds(projectId?: string): Promise<readonly string[]>;
+    listAgentIds(projectId?: string): Promise<Result<readonly string[], AppError>>;
     /** 按身份解析定义：项目层优先，未命中或 invalid 回落全局层；projectId 缺省只解析全局层。 */
     get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
     /** 全局层 YAML wire（解析不校验 schema，供管理页健康检查）；缺失 → null。 */
-    getRawWire(agentId: string): Promise<unknown | null>;
+    getRawWire(agentId: string): Promise<Result<unknown | null, AppError>>;
     /** 全局层写入；schema / 校验 / 同层展示名撞名等域校验失败收 `Result.err`（内置工具名单探针已内化核心，不再收 options）。 */
     upsert(agentId: string, def: AgentDefinition): Promise<Result<void, AppError>>;
     /** 删除指定 agent 定义文件；projectId 给定删项目层文件，缺省删全局层。 */
