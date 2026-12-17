@@ -35,8 +35,8 @@ export function VfsMoveTargetScreen() {
     // 确认回调由「移动」入口 push 前写槽，本页挂载读走；槽空（进程被回收后的路由恢复）退回。
     const onConfirmRef = useRef(vfsMoveTargetSlot.take());
     const fileRef = useRef<VfsFileManagerHandle>(null);
-    // 单树 VFS 经登记表出口渲染现取（统一路径模型全库只有一棵树，与技能详情页同一出口，不经 runtime；不缓存进 useMemo——换代后自然读新代，spec §3.3 hook 纪律）。
-    const vfs = Container.get('skills').vfs();
+    // 单树 VFS 经登记表出口渲染现取（统一路径模型全库只有一棵树）。
+    const vfs = Container.get('vfsService');
     const fm = useVfsFileManager({
         vfs,
         rootPath,

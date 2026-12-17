@@ -27,7 +27,7 @@ import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrum
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/model/vfs/vfs-file-manager';
 
 export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerController {
-    const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
+    const {rootPath, vfs, workplaceRootPath, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
     const {showToast} = useToast();
     const root = rootPath;
     const useUserVfsTurn = sessionId != null && Container.get('files').unifiedToolTurnEnabled();
@@ -44,7 +44,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         setConfirm(null);
         current?.onCancel?.();
     }, [confirm]);
-    const nav = useVfsDirNavigation({vfs, workplace, root, sessionId, showToast, onDirectoryChange});
+    const nav = useVfsDirNavigation({workplaceRootPath, root, showToast, onDirectoryChange});
     // 全选范围与 canSelect 都来自当前目录状态：rows 是全选的行集合，只读不进批量。
     // rowPaths 必须用 useMemo 系在 nav.rows 上：渲染体内直接 map 每轮生成新数组，
     // 经 selectAll → batch → batchModel → handle 一路失效到快照推送，宿主以
@@ -54,7 +54,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
     const transfer = useVfsTransfer({reloadVfsListOnly: nav.reloadVfsListOnly, showToast, askConfirm: setConfirm});
     const entry = useVfsEntryActions({
         vfs,
-        workplace,
+        workplaceRootPath,
         sessionId,
         useUserVfsTurn,
         root,
@@ -69,7 +69,6 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         reloadQuiet: nav.reloadQuiet,
         reloadVfsListOnly: nav.reloadVfsListOnly,
         reloadAfterRuleChange: nav.reloadAfterRuleChange,
-        refreshSnapshotQuiet: nav.refreshSnapshotQuiet,
         batch,
         openImportSheet: transfer.openImportSheet,
         runExport: transfer.runExport,
@@ -139,7 +138,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             items: [
                 {key: 'create-directory', label: coreT({key: 'ui.vfs.menu_create_directory'})},
                 {key: 'create-file', label: coreT({key: 'ui.vfs.create_file'})},
-                ...(workplace != null ? transferItems : []),
+                ...(workplaceRootPath != null ? transferItems : []),
             ],
             open: () => {
                 closeImportSheet();
@@ -149,7 +148,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onSelect: entry.handleMoreAction,
         };
         return {busy, moreMenu};
-    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
+    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplaceRootPath, nav.currentPath]);
 
     // 「移动」入口（批量胶囊 / BatchBar 共用）：写确认回调槽（选择页确认后回本壳
     // 执行 moveBatch）并导航到 VfsMoveTarget 选择页；宿主未给面包屑根名时不接通。
@@ -175,21 +174,20 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         exit: batch.exit,
     }), [batch, entry.confirmBatchDelete, openMoveTarget]);
 
-    // 路径展示只取根以下各级：相对换算走核心层（有 workplace 用 service.relativePath，
-    // 否则 vfs.relativePath 相对浏览根），逐级绝对路径回拼走 Path.join，前端不再自己
-    // 切片拼模板。label 走缓存（按绝对路径查，查不到回退段名）；只影响展示，跳转仍用绝对路径。
+    // 路径展示只取根以下各级：相对换算走核心层（有 workplace 用 workplaceRootPath，
+    // 否则相对浏览根），逐级绝对路径回拼走 Path.join，前端不再自己切片拼模板。
     const belowRoot = useMemo(() => {
-        const rel = workplace != null ? workplace.relativePath(nav.currentPath) : vfs.relativePath(nav.currentPath, root);
+        const rel = Path.relative(workplaceRootPath ?? root, nav.currentPath);
         if (!rel.ok) {
             return {crumbs: [] as VfsCrumb[], pathText: '/'};
         }
         const segments = rel.value.length === 0 ? [] : rel.value.split('/');
         const crumbs = segments.map((seg, index) => {
             const joined = Path.join(root, ...segments.slice(0, index + 1));
-            return joined.ok ? {label: nav.labelByPath.get(joined.value) ?? seg, path: joined.value} : null;
+            return joined.ok ? {label: seg, path: joined.value} : null;
         }).filter((crumb): crumb is VfsCrumb => crumb != null);
         return {crumbs, pathText: `/${crumbs.map(crumb => crumb.label).join('/')}`};
-    }, [nav.currentPath, nav.labelByPath, root, workplace, vfs]);
+    }, [nav.currentPath, root, workplaceRootPath]);
     const goTo = useCallback((path: string) => nav.setCurrentPath(path === '/' ? root : path), [nav.setCurrentPath, root]);
 
     const handle = useMemo<VfsFileManagerHandle>(
@@ -212,7 +210,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         goTo,
         canGoUp: nav.canGoUp,
         readOnly: readOnly ?? false,
-        hasWorkplace: workplace != null,
+        hasWorkplace: workplaceRootPath != null,
         rootPath: root,
         batch,
         toolbar,

@@ -235,23 +235,9 @@ export function useChatTabMessageActions({
 
             const runRollback = async (targetMessageId: string, options?: RollbackOptions) => {
                 // 失败分流统一收口（错误通道迁移四期）：core 回滚的已知失败沿 Result
-                // 到达，走同一套 backfill / 降级 / toast 分流；后段未知异常仍由下方
+                // 到达，缺版本等文件回滚失败走降级 / toast 分流；后段未知异常仍由下方
                 // catch 进同一入口，两条通道终端一致。
                 const onRollbackFailure = (error: unknown): void => {
-                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && Container.get('messageRollback').isRevisionBackfillRequired(error)) {
-                        const missingPaths = Container.get('messageRollback').readRevisionBackfillMissingPaths(error);
-                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(Container.get('chat').descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
-                            if (picked !== 'confirm') {
-                                return;
-                            }
-                            void runRollback(targetMessageId, {
-                                revisionHeadBackfill: true,
-                            }).catch(err => {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
-                            });
-                        });
-                        return;
-                    }
                     if (!options?.skipVfsReconcile && Container.get('messageRollback').isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
                         const confirmMessage = chatTranslator(Container.get('chat').descriptor(mode, 'degraded'));

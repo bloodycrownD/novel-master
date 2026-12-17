@@ -1,5 +1,5 @@
 /**
- * Directory inclusion rule form → {@link WorkplacePort.setDirRule}.
+ * Directory inclusion rule form → `vfsMetaService.update(path, rule)`.
  * 布局：抓手条 + 标题行
  * （副标题带目录名，右上「?」弹解释页）+ 三张分组卡（2/2/1：排序、数量、其余文件）
  * + 底部 取消（灰字不占满）/ 保存（主题色实底胶囊）。
@@ -9,7 +9,8 @@ import {Pressable, ScrollView, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Icon} from 'react-native-paper';
 import {Path} from '@novel-master/core/common';
-import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type SortField, type SortOrder} from '@novel-master/core/model/workplace';
+import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SortField, type SortOrder} from '@novel-master/core/model/workplace';
+import type {VfsEntryRule} from '@novel-master/core/model/vfs';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {directoryRuleSheetStyles} from '@/styles/components/vfs/directory-rule-sheet.styles';
 import {Tabs} from '@/ui/tabs/Tabs';
@@ -20,14 +21,14 @@ import {coreT} from '@/lib/utils/i18n/core';
 
 type Props = {
     visible: boolean;
-    /** 规则目录的树内绝对路径（SetDirRuleInput.dirPath 键）。 */
+    /** 规则目录的树内绝对路径。 */
     logicalPath: string;
-    initial?: Partial<SetDirRuleInput>;
+    initial?: VfsEntryRule;
     /** When true, rule must stay enabled (scope root). */
     rootRuleLocked?: boolean;
     onClose: () => void;
     /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
-    onSave: (input: SetDirRuleInput) => Promise<boolean>;
+    onSave: (rule: VfsEntryRule) => Promise<boolean>;
 };
 
 // 排序方式四项走紧凑档分段（compact：字号 13、padding 10），窄屏一行放得下；
@@ -75,26 +76,28 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
         if (!visible) {
             return;
         }
-        setSortField(initial?.sortField ?? DEFAULT_WORKPLACE_DIR_RULE.sortField);
-        setSortOrder(initial?.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder);
-        setHeadCount(initial?.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount);
-        setTailCount(initial?.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount);
-        setFillPolicy(DirRuleForm.normalizeFillPolicy(initial?.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy));
-        setRuleEnabled(rootRuleLocked ? true : initial?.ruleEnabled ?? false);
+        const rule = initial?.kind === 'directory' ? initial : undefined;
+        setSortField(rule?.sortField ?? DEFAULT_WORKPLACE_DIR_RULE.sortField);
+        setSortOrder(rule?.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder);
+        setHeadCount(rule?.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount);
+        setTailCount(rule?.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount);
+        setFillPolicy(DirRuleForm.normalizeFillPolicy(rule?.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy));
+        setRuleEnabled(rootRuleLocked ? true : rule?.enabled ?? true);
     }, [visible, initial, logicalPath, rootRuleLocked]);
 
     const handleSave = async () => {
         setSaving(true);
         try {
-            if (await onSave({
-                dirPath: logicalPath,
+            const rule: VfsEntryRule = {
+                kind: 'directory',
+                enabled: rootRuleLocked ? true : ruleEnabled,
                 sortField,
                 sortOrder,
                 headCount: clampCount(headCount),
                 tailCount: clampCount(tailCount),
                 fillPolicy: DirRuleForm.normalizeFillPolicy(fillPolicy),
-                ruleEnabled: rootRuleLocked ? true : ruleEnabled,
-            })) {
+            };
+            if (await onSave(rule)) {
                 onClose();
             }
         } finally {

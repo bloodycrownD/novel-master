@@ -122,11 +122,6 @@ export const MobileRuntimeFactory = {
             LlmFetchSetup.ensureConfigured();
         }, 0);
 
-        // 工作区服务（核心行 workplace，无参真行）：rootPath 是每个用到它的方法的
-        // 首个参数，由调用方逐方法上传（rootPath 合法来源见 runtime.port 纪律注释；
-        // 「编号 ↔ 路径」单源仍是核心层 VfsRoots）。
-        const workplace = CoreServices.get('workplaceService');
-
         return Result.ok({
             conn,
             state: CoreServices.get('persistentStateService'),
@@ -141,10 +136,9 @@ export const MobileRuntimeFactory = {
             usageStats,
             messageTranscriptEffects,
             sessionFs: CoreServices.get('sessionFsService'),
-            messageCheckpoint: CoreServices.get('messageCheckpoint'),
+            messageCheckpoint: CoreServices.get('messageCheckpointManager'),
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，runtime.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
             vfsIo: () => CoreServices.get('vfsIoService'),
-            workplace,
             skills: () => CoreServices.get('skillsService'),
             providers: CoreServices.get('providerService'),
             providerModels: CoreServices.get('providerModelService'),
@@ -159,7 +153,6 @@ export const MobileRuntimeFactory = {
             // 核心行表新增公开行透传（字段名 = 行名，对象装配）：界面层经手机端登记表
             // Container.get 同名条目取（见 runtime.port 字段注释；三行都是常驻行）。
             chatParts: CoreServices.get('chatPartsService'),
-            workplaceOps: CoreServices.get('workplaceOpsService'),
         });
     },
 } as const;

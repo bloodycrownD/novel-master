@@ -28,17 +28,17 @@ export class UserVfsTurnRepository implements UserVfsTurnRepository {
         return this.UserVfsTurnCoreService.rename(sessionId, from, to);
     }
 
+    /** 会话通道批量移动（core 合一 moveBatch）透传：一轮操作、一个事务，目标已有同名或源缺失的跳过。 */
+    async moveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<UserVfsTurnExecuteResult> {
+        return this.UserVfsTurnCoreService.moveBatch(sessionId, paths, targetDir);
+    }
+
     async save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null> {
         return this.UserVfsTurnCoreService.save(sessionId, p);
     }
 
     async delete(sessionId: string, path: string, recursive?: boolean): Promise<UserVfsTurnExecuteResult> {
         return this.UserVfsTurnCoreService.delete(sessionId, path, recursive);
-    }
-
-    /** R4 会话通道删除补偿编排（删后补 deleteRules）透传，错误通道如实接力。 */
-    async deleteEntryWithRulesCleanup(params: {sessionId: string; path: string; recursive?: boolean}): Promise<Result<void, unknown>> {
-        return this.UserVfsTurnCoreService.deleteEntryWithRulesCleanup(params);
     }
 
     /** 会话缓存清场（R4/§3.2）透传；composer 状态条刷新等端上投影由调用方自理。 */

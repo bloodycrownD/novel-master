@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import {View} from 'react-native';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files';
+import type {VfsService} from '@/api/vfs/vfs.service';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {workspacePanelStyles} from '@/styles/components/chat/workspace-panel.styles';
@@ -13,9 +13,9 @@ import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 
 type Props = {
     projectId: string;
-    /** 项目 VFS 数据源与工作区服务（手机端句柄）；由宿主（ChatTabProvider 装配面）注入，本组件不取 runtime。 */
-    vfs: VfsServiceHandle;
-    workplace: WorkplaceHandle;
+    /** 项目 VFS 数据源与工作区根路径；由宿主（ChatTabProvider 装配面）注入，本组件不取 runtime。 */
+    vfs: VfsService;
+    workplaceRootPath: string;
     /** 工作区 UI 令牌；变化即重挂内层浏览器、路径回到根。 */
     vfsRefreshKey: number;
     onOpenFile: (path: string) => void;
@@ -31,14 +31,14 @@ type Props = {
     visible: boolean;
 };
 
-export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, onOpenFileHistory, handleRef, onDirectoryChange, onModelState}: Props) {
+export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workplaceRootPath, vfsRefreshKey, onOpenFile, onOpenFileHistory, handleRef, onDirectoryChange, onModelState}: Props) {
     return (
         <View style={workspacePanelStyles.fill}>
             <WorkspaceVfsBrowser
                 key={`project-template-${vfsRefreshKey}`}
                 projectId={projectId}
                 vfs={vfs}
-                workplace={workplace}
+                workplaceRootPath={workplaceRootPath}
                 onOpenFile={onOpenFile}
                 onOpenFileHistory={onOpenFileHistory}
                 handleRef={handleRef}

@@ -4,9 +4,9 @@
  * 内联 prompt 弹窗状态。只在编排壳 useVfsFileManager 内调用。
  */
 import {useCallback, useState} from 'react';
-import {Path} from '@novel-master/core/common';
+import {Path, WorkplaceEval} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import {type SetDirRuleInput} from '@novel-master/core/model/workplace';
+import type {VfsEntryRule} from '@novel-master/core/model/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';
@@ -18,13 +18,13 @@ import {type VfsConfirmRequest, type VfsPromptState} from '@/lib/model/vfs/vfs-f
 import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {type VfsBatchState} from '@/lib/model/vfs/vfs-batch';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
+import type {VfsService} from '@/api/vfs/vfs.service';
 
 /** {@link useVfsEntryActions} 的参数：导航与批量状态由壳从其它子 hook 传入。 */
 export type UseVfsEntryActionsParams = {
-    /** 写路径用的单树 VFS 句柄（readOnly 下写入口全隐藏）；core 服务对象写路径经 holder 现取。 */
-    readonly vfs: VfsServiceHandle;
-    readonly workplace?: WorkplaceHandle;
+    /** 单树 VFS 服务（readOnly 下写入口全隐藏）。 */
+    readonly vfs: VfsService;
+    readonly workplaceRootPath?: string;
     readonly sessionId?: string;
     readonly useUserVfsTurn: boolean;
     readonly root: string;
@@ -40,7 +40,6 @@ export type UseVfsEntryActionsParams = {
     readonly reloadQuiet: () => Promise<void>;
     readonly reloadVfsListOnly: () => Promise<void>;
     readonly reloadAfterRuleChange: () => Promise<void>;
-    readonly refreshSnapshotQuiet: () => Promise<void>;
     readonly batch: VfsBatchState;
     readonly openImportSheet: (target: string) => void;
     /** batchPaths 非空时按选中项集合打 zip（多选导出），否则按 kind 单路径导出。 */
@@ -55,7 +54,7 @@ export type VfsEntryActions = {
     readonly menuRow: MappedVfsRow | undefined;
     readonly moreOpen: boolean;
     readonly dirRuleOpen: boolean;
-    readonly dirRuleInitial: Partial<SetDirRuleInput> | undefined;
+    readonly dirRuleInitial: VfsEntryRule | undefined;
     readonly prompt: VfsPromptState | null;
     /** 关闭本 hook 持有的全部浮层（壳的 dismissAllOverlays 组合项之一）。 */
     readonly closeOverlays: () => void;
@@ -67,18 +66,18 @@ export type VfsEntryActions = {
     readonly handleMoreAction: (action: string) => void;
     readonly submitPrompt: (value: string) => void;
     /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
-    readonly saveDirRule: (input: SetDirRuleInput) => Promise<boolean>;
+    readonly saveDirRule: (rule: VfsEntryRule) => Promise<boolean>;
     readonly confirmBatchDelete: () => void;
     readonly runBatchMove: (targetDir: string) => Promise<void>;
 };
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 五个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions {
-    const {workplace, sessionId, useUserVfsTurn, root, onOpenFileHistory, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport, askConfirm} = p;
+    const {vfs, workplaceRootPath, sessionId, useUserVfsTurn, root, onOpenFileHistory, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, batch, openImportSheet, runExport, askConfirm} = p;
     const [menuPath, setMenuPath] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
     const [dirRuleOpen, setDirRuleOpen] = useState(false);
-    const [dirRuleInitial, setDirRuleInitial] = useState<Partial<SetDirRuleInput> | undefined>();
+    const [dirRuleInitial, setDirRuleInitial] = useState<VfsEntryRule | undefined>();
     const [prompt, setPrompt] = useState<VfsPromptState | null>(null);
 
     const closeOverlays = useCallback(() => {
@@ -107,7 +106,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
     const deleteBatchPaths = useCallback(async (paths: string[]) => {
         try {
             for (const path of paths) {
-                const deleted = await Container.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId, workplaceRootPath: root});
+                const deleted = await Container.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId});
                 if (!deleted.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
                     return;
@@ -118,7 +117,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (err) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'});
         }
-    }, [batch, reloadVfsListOnly, showToast, useUserVfsTurn, sessionId, root]);
+    }, [batch, reloadVfsListOnly, showToast, useUserVfsTurn, sessionId]);
 
     const confirmBatchDelete = useCallback(() => {
         const paths = [...batch.selectedIds];
@@ -150,7 +149,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
             return;
         }
         const moveParams: MoveBatchParams = {
-            workplaceRootPath: workplace != null ? workplace.rootPath : undefined,
             sessionId,
             useUserVfsTurn,
             paths,
@@ -174,20 +172,20 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } else if (result.moved > 0) {
             showToast(coreT({key: "ui.vfs.moved_count", params: {count: result.moved}}), {kind: 'success'});
         }
-    }, [batch, rows, useUserVfsTurn, sessionId, workplace, currentPath, reloadVfsListOnly, showToast, isProtectedPath, setCurrentPath]);
+    }, [batch, rows, useUserVfsTurn, sessionId, currentPath, reloadVfsListOnly, showToast, isProtectedPath, setCurrentPath]);
 
-    // 行菜单目标行：rows 即当前目录全集（listDir / vfs.list 直接子项），行菜单只对列表行打开。
+    // 行菜单目标行：rows 即当前目录全集（listDir / ls 直接子项），行菜单只对列表行打开。
     const menuRow = menuPath != null ? rows.find(row => row.path === menuPath) : undefined;
 
     /** 行菜单确认后的单项目标删除主体：Result 失败进 toast，成功后刷新列表。 */
     const deleteMenuEntry = useCallback(async (path: string) => {
-        const deleted = await Container.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId, workplaceRootPath: root, notify: showToast});
+        const deleted = await Container.get('vfsEntries').deleteEntry({path, recursive: true, useUserVfsTurn, sessionId});
         if (!deleted.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
             return;
         }
         await reloadVfsListOnly();
-    }, [reloadVfsListOnly, showToast, useUserVfsTurn, sessionId, root]);
+    }, [reloadVfsListOnly, showToast, useUserVfsTurn, sessionId]);
 
     const handleEntityAction = useCallback(async (action: string) => {
         if (!menuPath || !menuRow) {
@@ -204,32 +202,48 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         }
         try {
             if (action === 'toggle-include') {
-                // 纳入状态依赖 workplace；非工作区域（如技能目录）菜单已隐藏，防御双保险
-                if (workplace == null) {
-                    return;
-                }
-                if (menuRow.kind === 'file' && menuRow.inclusionMode != null) {
-                    // 纳入状态切换：规则写失败先提示，成功后静默重取一次列表——只替换本行（徽标 / 副标题），不闪整表。
-                    const cycled = await Container.get('vfsEntries').cycleFileInclusion(workplace.rootPath, menuPath, menuRow.inclusionMode);
-                    if (!cycled.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cycled.error), {kind: 'error'});
+                // 纳入状态与目录规则开关依赖 workplace；非工作区域（如技能目录）菜单已隐藏，防御双保险
+                if (workplaceRootPath != null) {
+                    const parent = Path.dirname(menuPath);
+                    if (!parent.ok) {
+                        showToast(coreT({key: "ui.common.op_failed"}), {kind: 'error'});
                         return;
                     }
-                    await reloadQuiet();
-                    await refreshSnapshotQuiet();
-                    return;
-                }
-                if (menuRow.kind === 'dir') {
+                    const siblings = await vfs.ls(parent.value);
+                    if (!siblings.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), siblings.error), {kind: 'error'});
+                        return;
+                    }
+                    const meta = siblings.value.find(entry => entry.path === menuPath);
+                    if (meta == null) {
+                        showToast(coreT({key: "ui.common.op_failed"}), {kind: 'error'});
+                        return;
+                    }
+                    if (meta.rule.kind === 'file') {
+                        // 纳入状态切换：先读当前规则、算下一态、再写回；写成功后静默重取列表。
+                        const nextRule: VfsEntryRule = {kind: 'file', inclusionMode: WorkplaceEval.nextInclusionMode(meta.rule.inclusionMode)};
+                        const saved = await Container.get('vfsMetaService').update(menuPath, nextRule);
+                        if (!saved.ok) {
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), saved.error), {kind: 'error'});
+                            return;
+                        }
+                        await reloadQuiet();
+                        return;
+                    }
                     // 目录规则开关只影响该目录子树内部，当前列表里只有本行徽标变化。
-                    const nextEnabledResult = await Container.get('vfsEntries').toggleDirRuleEnabled(workplace.rootPath, menuPath, menuRow.ruleEnabled);
-                    if (!nextEnabledResult.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), nextEnabledResult.error), {kind: 'error'});
+                    const nextEnabled = !meta.rule.enabled;
+                    if (!nextEnabled && menuPath === workplaceRootPath) {
+                        showToast(coreT({key: "ui.vfs.root_rule_locked"}), {kind: 'error'});
                         return;
                     }
-                    const nextEnabled = nextEnabledResult.value;
+                    const nextRule: VfsEntryRule = {...meta.rule, enabled: nextEnabled};
+                    const saved = await Container.get('vfsMetaService').update(menuPath, nextRule);
+                    if (!saved.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), saved.error), {kind: 'error'});
+                        return;
+                    }
                     showToast(nextEnabled ? coreT({key: "ui.vfs.rule_enabled_done"}) : coreT({key: "ui.vfs.rule_disabled_done"}), {kind: 'success'});
                     setRows(prev => prev.map(row => (row.path === menuPath ? VfsRowMapper.patchDirRuleRow(row, nextEnabled) : row)));
-                    await refreshSnapshotQuiet();
                     return;
                 }
             }
@@ -246,7 +260,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         const parent = parentLogicalPath(menuPath) ?? root;
                         const newPath = parent === '/' ? `/${trimmed}` : `${parent}/${trimmed}`;
                         try {
-                            const renamed = await Container.get('vfsEntries').renameEntry({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, oldPath: menuPath, newPath, isDir: menuRow.kind === 'dir', notify: showToast});
+                            const renamed = await Container.get('vfsEntries').renameEntry({sessionId, useUserVfsTurn, oldPath: menuPath, newPath});
                             if (!renamed.ok) {
                                 // 重命名失败的文案由 core 的文件树文案表给出（ALREADY_EXISTS → 名称不能重复），与 desktop 同一份映射。
                                 showToast(FormatError.format(renamed.error), {kind: 'error'});
@@ -293,33 +307,35 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
         }
-    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, sessionId, useUserVfsTurn, root, onOpenFileHistory, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm, deleteMenuEntry]);
+    }, [menuPath, menuRow, isProtectedPath, showToast, vfs, workplaceRootPath, currentPath, openPrompt, sessionId, useUserVfsTurn, root, onOpenFileHistory, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm, deleteMenuEntry]);
 
-    /** 打开目录规则 sheet：读现有规则换算表单初值（无规则行按「是否根目录」定启用态）。 */
+    /** 打开目录规则 sheet：从条目元信息读当前规则换算表单初值。 */
     const openDirRuleSheet = useCallback(async () => {
-        if (workplace == null) {
+        if (workplaceRootPath == null) {
             return;
         }
         try {
-            const existingRule = await workplace.getDirRule(currentPath);
-            if (!existingRule.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), existingRule.error), {kind: 'error'});
+            const parent = Path.dirname(currentPath);
+            if (!parent.ok) {
+                showToast(coreT({key: "ui.vfs.rule_load_failed"}), {kind: 'error'});
                 return;
             }
-            const existing = existingRule.value;
-            // 无规则行时 ruleState 恒为「非根 off / 根 on」，初值启用与否只取决于是否根目录。
-            let initialForm: Partial<SetDirRuleInput>;
-            if (existing != null) {
-                initialForm = DirRuleForm.toForm(existing);
-            } else {
-                initialForm = {...DirRuleForm.empty(currentPath), ruleEnabled: currentPath === root};
+            const listed = await vfs.ls(parent.value);
+            if (!listed.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), listed.error), {kind: 'error'});
+                return;
             }
-            setDirRuleInitial(initialForm);
+            const meta = listed.value.find(entry => entry.path === currentPath);
+            if (meta == null || meta.rule.kind !== 'directory') {
+                showToast(coreT({key: "ui.vfs.rule_load_failed"}), {kind: 'error'});
+                return;
+            }
+            setDirRuleInitial(DirRuleForm.toForm(meta.rule));
             setDirRuleOpen(true);
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), error), {kind: 'error'});
         }
-    }, [workplace, currentPath, root, showToast]);
+    }, [vfs, workplaceRootPath, currentPath, showToast]);
 
     const handleMoreAction = useCallback((action: string) => {
         if (action === 'create-file') {
@@ -354,12 +370,12 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         return;
                     }
                     const path = currentPath === '/' ? `/${trimmed}` : `${currentPath}/${trimmed}`;
-                    const created = await Container.get('vfsEntries').createDirectory({workplaceRootPath: workplace != null ? workplace.rootPath : undefined, sessionId, useUserVfsTurn, path, dirRule: workplace != null ? DirRuleForm.defaults(path) : undefined});
+                    const created = await Container.get('vfsEntries').createDirectory({sessionId, useUserVfsTurn, path});
                     if (!created.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;
                     }
-                    if (workplace != null) {
+                    if (workplaceRootPath != null) {
                         await reloadAfterRuleChange();
                     } else {
                         await reloadVfsListOnly();
@@ -392,22 +408,22 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
             }
             runExport('zip', currentPath, selected);
         }
-    }, [openPrompt, currentPath, sessionId, useUserVfsTurn, showToast, reloadVfsListOnly, workplace, reloadAfterRuleChange, root, runExport, openImportSheet, batch, rows, openDirRuleSheet]);
+    }, [openPrompt, currentPath, sessionId, useUserVfsTurn, showToast, reloadVfsListOnly, workplaceRootPath, reloadAfterRuleChange, root, runExport, openImportSheet, batch, rows, openDirRuleSheet]);
 
     /** 目录规则 sheet 保存：写规则 → 记初值 → 刷新 + 规则快照；失败 toast 后返回 false（面板保持打开）。 */
-    const saveDirRule = useCallback(async (input: SetDirRuleInput): Promise<boolean> => {
-        if (workplace == null) {
-            return false;
+    const saveDirRule = useCallback(async (rule: VfsEntryRule): Promise<boolean> => {
+        if (workplaceRootPath != null) {
+            const saved = await Container.get('vfsMetaService').update(currentPath, rule);
+            if (!saved.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), saved.error), {kind: 'error'});
+                return false;
+            }
+            setDirRuleInitial(rule);
+            await reloadAfterRuleChange();
+            return true;
         }
-        const saved = await workplace.setDirRule(input);
-        if (!saved.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), saved.error), {kind: 'error'});
-            return false;
-        }
-        setDirRuleInitial(input);
-        await reloadAfterRuleChange();
-        return true;
-    }, [workplace, reloadAfterRuleChange, showToast]);
+        return false;
+    }, [workplaceRootPath, currentPath, reloadAfterRuleChange, showToast]);
 
     return {
         menuPath,

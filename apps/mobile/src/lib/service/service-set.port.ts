@@ -31,7 +31,6 @@ import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.por
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 import type {UserVfsTurnRepositoryPort} from '@/lib/repository/vfs/port/user-vfs-turn.port';
-import type {VfsPort} from '@/lib/repository/vfs/port/vfs.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from './agents/port/agents.port';
 import type {AppearanceService} from './appearance/port/appearance.port';
@@ -98,7 +97,6 @@ export type MobileEntryRows =
     | 'eventBus'
     | 'notifications'
     | 'vfsIo'
-    | 'workplace'
     | 'providerModels'
     | 'modelRequests'
     | 'agentRegistry'
@@ -109,7 +107,6 @@ export type MobileEntryRows =
     | 'compactionRun'
     | 'compactionConditions'
     | 'chatParts'
-    | 'workplaceOps'
     | 'sessionStreamUnitManager'
     | 'tokenEstimatorFactory'
     | 'streamUnitTuning'
@@ -221,22 +218,20 @@ export interface ServiceRows {
     /** markdown 预览引擎开关读口：read() 去掉 appUi 形参，uiPrefRepository 行经取值属性现取。 */
     readonly vfsMarkdownPreview: VfsMarkdownPreviewEngineService;
     // vfs 域行（W4 批，spec §3.2/§5.2 最终态）
-    /** VFS 字节导入导出与规则快照的仓储盲口：四口转调 vfsRepository / vfsIoRepository 行（hooks 层不引 lib/repository）。 */
+    /** VFS 字节导入导出的仓储盲口：三口转调 vfsIoRepository 行（hooks 层不引 lib/repository）。 */
     readonly vfsApi: VfsRepositoryService;
-    /** 文件条目写操作编排：删除 / 改名 / 新建 / 批量移动与 workplace 规则切换（workplace 归属用可空根路径 workplaceRootPath，§5.2）。 */
+    /** 文件条目写操作编排：删除 / 改名 / 新建 / 批量移动；规则随条目走，不再迁移。 */
     readonly vfsEntries: VfsEntryService;
-    /** 文件树服务：新建文件 / 新建目录 / 删除条目（会话通道或直接落盘）。 */
+    /** 文件树服务：核心文件树端口的手机端实现。 */
     readonly vfsService: VfsService;
     readonly vfsMetaService: VfsMetaService;
-    /** 文件列表装配流程：有工作区走一次 listDir，无工作区退化为 vfs.list + orphan 排序。 */
+    /** 文件列表装配流程：有工作区走一次 listDir，无工作区退化为 ls + orphan 排序。 */
     readonly vfsList: VfsListService;
     /** 会话 scope 用户 VFS 操作编排：经 core userVfsTurn 执行的新建/改名/保存（写盘即时）。 */
     readonly userVfsTurnManager: UserVfsTurnService;
     // C1 首批仓储行：uiPrefRepository / appearancePrefRepository / projectRepository / sessionRepository / documentIoRepository / fileIoRepository 全为类行（行体 new，对象装配拍板①）
     /** 每代新 store（UiPrefRepository 类实例，kkv 经类内取值属性取核心行 kkv）；行体 new（原构造期绑定随 deps 退役）。 */
     readonly uiPrefRepository: UiPrefStore;
-    /** VFS 仓储类（core vfs / conn / workplace / workplaceOps / vfs 经类内取值属性现取）。 */
-    readonly vfsRepository: VfsPort;
     /** VFS 导入导出仓储类（core vfsIo 行 + documentIoRepository / fileIoRepository 两行经类内取值属性现取）。 */
     readonly vfsIoRepository: VfsIoPort;
     /** 文档选择器/另存为收口类（fileIoRepository 行经类内取值属性现取）。 */
@@ -281,11 +276,10 @@ export interface ServiceSet extends RuntimeEntries, ServiceRows {}
 
 // 页面 / 组件用的类型从各域出口取（spec §2.1，如 agents 域 '@/lib/service/agents'）；这里只留仍未开出口域的类型。
 export type {UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiState};
-// 跨域依赖类型的根枢纽出口（§2.1）：cloudSync 行的 deps.dbBackup 经这里取 storage 域端口类型；skills 域的 VfsServiceHandle 同此。
+// 跨域依赖类型的根枢纽出口（§2.1）：cloudSync 行的 deps.dbBackup 经这里取 storage 域端口类型。
 export type {DbBackupService};
 // workplaceBlock 行的 deps.projectComposerStatus 经这里取 projects 域端口类型（§2.1）。
 export type {ProjectComposerStatusService};
-export type {VfsServiceHandle} from './files';
 export type {McpRuntimeSlice} from './mcp/port/mcp-runtime.port';
 export type {CloudSyncConfigInput} from '@novel-master/core/model/cloud-sync';
 export type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';

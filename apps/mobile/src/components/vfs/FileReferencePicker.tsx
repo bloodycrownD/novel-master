@@ -6,6 +6,7 @@
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {WorkplaceEval} from '@novel-master/core/common';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useUnistyles} from 'react-native-unistyles';
@@ -59,19 +60,38 @@ export function FileReferencePicker(props: Props) {
     // 会话 at-ref 的工作区根按业务编号经核心层 VfsRoots 取（「编号 ↔ 路径」单源）。
     const workplaceRoot: string = VfsRoots.sessionWorkplace(props.projectId, props.sessionId);
 
+    // 打开时一次拉全：tree 全根条目 → 编译智能排序规则 → evaluate 出规则视图（按根
+    // 一份），平铺行由 buildListRows 推导；切目录只在前端过滤，不再重拉。
     const load = useCallback(async () => {
         setLoading(true);
         setError(undefined);
         try {
-            const wt = Container.get('files').openWorkplace(workplaceRoot);
-            const built = await wt.buildListRows();
-            // 已知失败走 Result 收口（错误通道迁移四期）；未知异常仍走异常通道。
-            if (built.ok) {
-                setRows(built.value);
-            } else {
-                setError(FormatError.format(built.error));
+            const entries = await Container.get('vfsService').tree(workplaceRoot);
+            if (!entries.ok) {
+                setError(FormatError.format(entries.error));
                 setRows([]);
+                return;
             }
+            const rules = await Container.get('smartSortRule').rule.listRules();
+            if (!rules.ok) {
+                setError(FormatError.format(rules.error));
+                setRows([]);
+                return;
+            }
+            const compiled = WorkplaceEval.compileSmartSortRules(rules.value);
+            if (!compiled.ok) {
+                setError(FormatError.format(compiled.error));
+                setRows([]);
+                return;
+            }
+            const evaluated = WorkplaceEval.evaluate(workplaceRoot, entries.value, compiled.value);
+            // 已知失败走 Result 收口（错误通道迁移四期）；未知异常仍走异常通道。
+            if (!evaluated.ok) {
+                setError(FormatError.format(evaluated.error));
+                setRows([]);
+                return;
+            }
+            setRows(WorkplaceEval.buildListRows(evaluated.value));
         } catch (err) {
             setError(FormatError.format(err));
             setRows([]);

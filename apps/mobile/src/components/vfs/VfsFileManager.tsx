@@ -7,7 +7,7 @@
  */
 import React, {useCallback, useEffect, useRef} from 'react';
 import {FlatList, Pressable, Text, View} from 'react-native';
-import {Path} from '@novel-master/core/common';
+import {Path, WorkplaceEval, WorkplaceLabels} from '@novel-master/core/common';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
@@ -139,8 +139,12 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
         },
     };
     // 状态切换项的文案写「点下去会变成什么」：目录 开启 ⇄ 关闭；文件 跟随 → 展示 → 隐藏 → 跟随。
-    const vfsApi = Container.get('vfsApi');
-    const toggleInclusionLabel = fm.menuRow?.kind === 'dir' ? coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'}) : coreT(vfsApi.inclusionModeLabel(vfsApi.nextInclusionMode(fm.menuRow?.inclusionMode ?? 'auto')));
+    let toggleInclusionLabel: string;
+    if (fm.menuRow?.kind === 'dir') {
+        toggleInclusionLabel = coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'});
+    } else {
+        toggleInclusionLabel = coreT(WorkplaceLabels.inclusionModeLabel(WorkplaceEval.nextInclusionMode(fm.menuRow?.inclusionMode ?? 'auto')));
+    }
     let entityMenuItems: SheetMenuItem[];
     if (fm.readOnly || !fm.menuRow) {
         entityMenuItems = [];
@@ -274,7 +278,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 initialValue={fm.prompt?.defaultValue}
                 autoFocus
                 validate={value => {
-                    const check = Container.get('vfsApi').validateEntryName(value);
+                    const check = Container.get('vfsService').validateEntryName(value);
                     return check.ok ? undefined : coreT(check.reason);
                 }}
                 onSubmit={fm.actions.onPromptSubmit}

@@ -1,7 +1,6 @@
 /**
  * 文件浏览器的目录导航与列表状态子 hook：currentPath / rows / loading 与 reload
- * 数据流（含过期结果丢弃、面包屑名字缓存、会话规则快照刷新）。只在编排壳
- * useVfsFileManager 内调用。
+ * 数据流（含过期结果丢弃）。只在编排壳 useVfsFileManager 内调用。
  */
 import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
 import {Path} from '@novel-master/core/common';
@@ -10,15 +9,11 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {Container} from '@/lib/container';
 import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
 
-/** {@link useVfsDirNavigation} 的参数：单树服务句柄与浏览边界根由壳传入。 */
+/** {@link useVfsDirNavigation} 的参数：浏览边界根由壳传入。 */
 export type UseVfsDirNavigationParams = {
-    readonly vfs: VfsServiceHandle;
-    readonly workplace?: WorkplaceHandle;
+    readonly workplaceRootPath?: string;
     readonly root: string;
-    /** 会话子树才有：refreshSnapshotQuiet 只在会话子树刷新规则快照。 */
-    readonly sessionId?: string;
     readonly showToast: (message: string, options?: ToastOptions) => void;
     readonly onDirectoryChange?: () => void;
 };
@@ -37,28 +32,19 @@ export type VfsDirNavigation = {
     readonly reloadQuiet: () => Promise<void>;
     readonly reloadVfsListOnly: () => Promise<void>;
     readonly reloadAfterRuleChange: () => Promise<void>;
-    readonly refreshSnapshotQuiet: () => Promise<void>;
-    /** 面包屑名字缓存（ref 内的 Map，跨 reload 逐段累积）。 */
-    readonly labelByPath: Map<string, string>;
 };
 
-// nm-style: keep-public — spec D 节的子 hook 拆分：currentPath/rows/loading 与 labelByPath 缓存 ref、reload 序号 ref 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
+// nm-style: keep-public — spec D 节的子 hook 拆分：currentPath/rows/loading 与 reload 序号 ref 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigation {
-    const {workplace, root, sessionId, showToast, onDirectoryChange} = p;
+    const {workplaceRootPath, root, showToast, onDirectoryChange} = p;
     const [currentPath, setCurrentPath] = useState(root);
     const [rows, setRows] = useState<MappedVfsRow[]>([]);
     const [loading, setLoading] = useState(true);
-    const workplaceRef = useRef(workplace);
     const reloadSeqRef = useRef(0);
-    // 面包屑名字缓存：无 workplace 宿主每次 list 的合成目录行携带 label（项目名/
-    // 会话名），逐段累积，供顶栏路径展示替换 UUID；只影响展示，不参与导航。
-    // 有 workplace 的工作区子树走 listDir 不带 label，路径展示用路径末段。
-    const labelByPathRef = useRef(new Map<string, string>());
-    // 服务经登记表现取（render body / 事件回调内不缓存，换代后自然读新代）；
-    // workplace 的在场判定与根路径仍来自句柄 prop（无工作区宿主不传 workplaceRootPath）。
+    // 服务经登记表现取（render body / 事件回调内不缓存，换代后自然读新代）。
     const reloadRows = useCallback(async () => {
-        return Container.get('vfsList').reloadRows({workplaceRootPath: workplaceRef.current != null ? workplaceRef.current.rootPath : undefined, path: currentPath, labelByPath: labelByPathRef.current});
-    }, [currentPath]);
+        return Container.get('vfsList').reloadRows({workplaceRootPath, path: currentPath});
+    }, [workplaceRootPath, currentPath]);
 
     useEffect(() => {
         setCurrentPath(root);
@@ -129,23 +115,10 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
         );
     }, [reloadRows, showToast]);
 
-    /** 刷新会话规则快照（session 域才有；失败静默，不阻断列表刷新）。 */
-    const refreshSnapshotQuiet = useCallback(async () => {
-        const current = workplaceRef.current;
-        if (sessionId == null || current == null) {
-            return;
-        }
-        try {
-            await Container.get('vfsApi').refreshRuleSnapshot({sessionId, rootPath: current.rootPath});
-        } catch {
-            // ignore
-        }
-    }, [sessionId]);
-
+    /** 规则改动后的重拉：规则快照已随核心包删除，这里就是一次普通重拉。 */
     const reloadAfterRuleChange = useCallback(async () => {
         await reload();
-        await refreshSnapshotQuiet();
-    }, [reload, refreshSnapshotQuiet]);
+    }, [reload]);
 
     const reloadVfsListOnly = useCallback(async () => {
         await reload();
@@ -167,7 +140,5 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
         reloadQuiet,
         reloadVfsListOnly,
         reloadAfterRuleChange,
-        refreshSnapshotQuiet,
-        labelByPath: labelByPathRef.current,
     };
 }

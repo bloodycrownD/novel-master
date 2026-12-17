@@ -41,7 +41,6 @@ import {SessionService} from '@/api/session/session.service';
 import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
 import {VfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
 import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
-import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {AgentRunService} from '../service/agents/impl/agent-run.service';
 import {AgentsServiceImpl} from '../service/agents/impl/agents.service';
 import {AppearanceService} from '../service/appearance/impl/appearance.service';
@@ -245,8 +244,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // —— C1 首批仓储行 ——
     // kkv 改 UiPrefRepository 类内取值属性现取（核心行 kkv，条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
     uiPrefRepository: () => new UiPrefRepository(),
-    // vfs / conn / workplace 改 VfsRepository 类内取值属性现取（核心行 vfs / 条目 conn / 核心行 workplace），行体只剩 new（原工厂行随 deps 退役；sessionKkv 随 R4 删）
-    vfsRepository: () => new VfsRepository(),
     vfsIoRepository: () => new VfsIoRepository(),
     documentIoRepository: () => new DocumentIo(),
     fileIoRepository: () => new RnFileIo(),
@@ -266,7 +263,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     cloudSyncRepository: () => new CloudSyncRepository(),
     // MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调，spec §3.2 #9）
     mcpConfigRepository: () => new McpConfigRepository(),
-    // 文件历史仓储（core fileHistory 行绑定面逐成员转调：conn 由核心行体绑定，spec §3.2 #15）
+    // 文件历史仓储（core 文件历史视图行绑定面逐成员转调）
     fileHistoryRepository: () => new FileHistoryRepository(),
     // userVfsTurn 仓储（core 会话通道 + vfs 残余组合；userVfsTurn / vfs / vfs 改类内取值属性现取，行体只剩 new）
     userVfsTurnRepository: () => new UserVfsTurnRepository(),

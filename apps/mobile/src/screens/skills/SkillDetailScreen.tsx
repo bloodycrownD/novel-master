@@ -20,7 +20,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SKILL_ENTRY_FILE} from '@novel-master/core/model/skills';
 import {type SkillListItem} from '@novel-master/core/service/skills';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import type {VfsServiceHandle} from '@/lib/service/files';
+import type {VfsService} from '@/api/vfs/vfs.service';
 import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -42,7 +42,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'SkillDetail'>;
 
 type SkillVfsBrowserProps = {
-    readonly vfs: VfsServiceHandle;
+    readonly vfs: VfsService;
     readonly rootPath: string;
     /** 顶栏标题与路径卡片根标签：技能展示名（缺省回落 name）。 */
     readonly title: string;
@@ -107,8 +107,8 @@ export function SkillDetailScreen() {
     const kickedRef = useRef(false);
     // 顶栏「新建」浮窗菜单的显隐（锚定动作位按钮，两项派发给浏览器的 more 通道）。
     const [createMenuOpen, setCreateMenuOpen] = useState(false);
-    // 单树 VFS 经登记表出口渲染现取（vfs() 每次新建核心服务实例再包句柄，与核心 skills 工厂同形态；不缓存进 useMemo——换代后自然读新代，spec §3.3 hook 纪律）。
-    const vfs = Container.get('skills').vfs();
+    // 单树 VFS 经登记表出口渲染现取（换代后自然读新代）。
+    const vfs = Container.get('vfsService');
 
     const reload = useCallback(async () => {
         setLoading(true);

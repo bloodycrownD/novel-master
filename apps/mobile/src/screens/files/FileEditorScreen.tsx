@@ -1,7 +1,7 @@
 /**
  * Full-screen file editor: read/write via the unified-path VfsPort（无 checkpoint）。
  */
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Keyboard, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
@@ -13,7 +13,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {Container} from '@/lib/container';
-import type {VfsServiceHandle} from '@/lib/service/files';
+import type {VfsService} from '@/api/vfs/vfs.service';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {FileMarkdownPreview, MarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
 import {FileAnnotateGate} from '@/lib/logic/vfs/file-annotate-gate';
@@ -35,7 +35,7 @@ function formatFileMtime(ms: number): string {
 }
 
 /** 读文件进编辑器：失败 toast（已取消则静默），读成落内容与 mtime。 */
-async function readFileIntoEditor(vfs: VfsServiceHandle, path: string, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setContent: (content: string) => void; setSavedContent: (content: string) => void; setMtimeMs: (mtimeMs: number | undefined) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
+async function readFileIntoEditor(vfs: VfsService, path: string, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setContent: (content: string) => void; setSavedContent: (content: string) => void; setMtimeMs: (mtimeMs: number | undefined) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
     ui.setLoading(true);
     try {
         const result = await vfs.read(path);
@@ -106,11 +106,8 @@ export function FileEditorScreen() {
         return () => clearTimeout(timer);
     }, [heavyPreviewReady]);
 
-    // vfs 手机端句柄经 files 行取（登记表，服务实例渲染期现取、不进模块变量）：
-    // 服务出口每次调用返回新实例，memo 一次避免 read/save effect 的 vfs 依赖随
-    // 渲染轮换引用而无限重跑；rebuild 时 boot 会先置 loading 卸载整棵导航树，
-    // memo 随卸载作废，不会握住旧代的句柄（浏览器宿主走 ref 模式无此问题）。
-    const vfs = useMemo(() => Container.get('files').sessionVfs(), []);
+    // vfs 手机端服务经登记表现取（同一代内行缓存复用同一实例）。
+    const vfs = Container.get('vfsService');
 
     useEffect(() => {
         let cancelled = false;
@@ -152,7 +149,11 @@ export function FileEditorScreen() {
                 return;
             }
 
-            await vfs.write(path, content);
+            const written = await vfs.write(path, content);
+            if (!written.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), written.error), {kind: 'error'});
+                return;
+            }
             setSavedContent(content);
             const refreshed = await vfs.read(path);
             if (!refreshed.ok) {

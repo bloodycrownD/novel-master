@@ -32,7 +32,7 @@ import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo,
 import {Platform, Text, View} from 'react-native';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files';
+import type {VfsService} from '@/api/vfs/vfs.service';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -87,8 +87,8 @@ const MODEL_MISSING_LABEL = coreT({key: "ui.provider.model_missing"});
  * 切会话以新 VFS list 旧目录 → 误弹「文件不存在或已被删除」（10-02 修复曾因
  * 未合入 main 丢失，v1.5.30~33 连续带病，勿再冲掉）。 */
 type SessionVfsBrowserProps = {
-    readonly vfs: VfsServiceHandle;
-    readonly workplace: WorkplaceHandle;
+    readonly vfs: VfsService;
+    readonly workplaceRootPath: string;
     readonly rootPath: string;
     readonly sessionId: string;
     readonly onOpenFile: (path: string) => void;
@@ -101,7 +101,7 @@ type SessionVfsBrowserProps = {
 const SessionVfsBrowser = forwardRef<VfsFileManagerHandle, SessionVfsBrowserProps>(function SessionVfsBrowser(props, ref) {
     const fm = useVfsFileManager({
         vfs: props.vfs,
-        workplace: props.workplace,
+        workplaceRootPath: props.workplaceRootPath,
         rootPath: props.rootPath,
         sessionId: props.sessionId,
         pullFromParent: {
@@ -343,7 +343,6 @@ export function ChatConversationPanel({
         agentMeta,
         unitView,
         vfs,
-        sessionWorktree,
         sessionDrawerOpen,
         setSessionDrawerOpen,
         modelPickerOpen,
@@ -461,7 +460,7 @@ export function ChatConversationPanel({
     // 工作区只在「确有选中会话」时存在：sessionWorktreeRoot 非空即已保证 projectId/sessionId
     // 皆非空，守卫里显式判空收窄类型；无会话但工作区开着给占位提示。
     let workspaceNode: React.ReactNode = null;
-    if (vfs && sessionWorktree && sessionWorktreeRoot != null && sessionId != null) {
+    if (vfs && sessionWorktreeRoot != null && sessionId != null) {
         workspaceNode = (
             <View
                 style={[
@@ -474,7 +473,7 @@ export function ChatConversationPanel({
                     ref={workspaceVfsRef}
                     key={`session-vfs-${sessionId}-${vfsRefreshKey}`}
                     vfs={vfs}
-                    workplace={sessionWorktree}
+                    workplaceRootPath={sessionWorktreeRoot}
                     rootPath={sessionWorktreeRoot}
                     sessionId={sessionId}
                     onOpenFile={path => onOpenFileEditor(path, 'session')}

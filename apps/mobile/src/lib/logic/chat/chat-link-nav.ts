@@ -7,8 +7,8 @@
  * 意图执行（openFileEditor / Linking 外跳）由
  * useChatTabScope.openChatLink 与 SubagentSessionScreen 各自接线完成。
  *
- * 探测原语：VfsPort 无 stat、read 拉全文代价大、glob 有转义问题，
- * 故用 `list(parent)` 单层列举比对 basename——父目录不存在时 list 走
+ * 探测原语：VfsService 无 stat、read 拉全文代价大、glob 有转义问题，
+ * 故用 `ls(parent)` 单层列举比对 basename——父目录不存在时 ls 走
  * `Result.err`，一律按不存在处理。仅 `kind === 'file'` 命中（目录目标 no-op）。
  *
  * 统一路径模型：识别出的工作区相对路径先探会话 workplace 前缀、再探项目
@@ -66,13 +66,13 @@ export const ChatLinkNav = {
         if (vfs == null) {
             return false;
         }
-        // 父目录取核心层 Path.dirname（根返回自身）；父目录不存在时 list 走
+        // 父目录取核心层 Path.dirname（根返回自身）；父目录不存在时 ls 走
         // `Result.err`，一律按不存在处理。
         const parentDir = Path.dirname(absolutePath);
         if (!parentDir.ok) {
             return false;
         }
-        const listed = await vfs.list(parentDir.value);
+        const listed = await vfs.ls(parentDir.value);
         if (!listed.ok) {
             return false;
         }

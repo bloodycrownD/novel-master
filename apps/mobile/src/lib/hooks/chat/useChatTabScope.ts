@@ -12,7 +12,6 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import {Container} from '@/lib/container';
 import type {TokenLabelOptions} from '@/lib/service/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
@@ -684,15 +683,11 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     );
 
     // 单树服务（统一路径模型）：会话/项目两域共用同一棵树，链接探测按会话/项目
-    // 两个 workplace 候选根依次进行（chat-link-nav 定序不变）。props 链上只流
-    // 手机端句柄（VfsServiceHandle / WorkplaceHandle，files 行同参薄委托，行为
-    // 不变）。句柄捕获创建时的 core 服务实例（sessionVfs/openWorkplace 每次调用
-    // 现建），按 hook 换代纪律渲染体现取、不缓存进 useMemo/useRef（§16.2-19）：
-    // 重建（retry）后下一渲染自然拿到新一代句柄，不会绑到已关闭的连接上。
-    const files = Container.get('files');
-    const sharedVfs = files.sessionVfs();
-    const sessionWorktree = projectId != null && sessionId != null ? files.openWorkplace(VfsRoots.sessionWorkplace(projectId, sessionId)) : null;
-    const projectVfs = sharedVfs;
+    // 两个 workplace 候选根依次进行（chat-link-nav 定序不变）。渲染体现取登记行，
+    // 重建（retry）后下一渲染自然拿到新一代服务实例。
+    const vfs = Container.get('vfsService');
+    const sessionWorktreeRoot = projectId != null && sessionId != null ? VfsRoots.sessionWorkplace(projectId, sessionId) : null;
+    const projectWorktreeRoot = projectId != null ? VfsRoots.projectWorkplace(projectId) : null;
 
     // 聊天 markdown 链接点击（webview 上抛 linkClick）：只做意图执行。
     // 识别与探测在 chat-link-nav 纯函数内完成（session 先、project 后，仅文件命中）；
@@ -702,7 +697,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
                 parts: Container.get('chat'),
-                vfs: sharedVfs,
+                vfs,
                 sessionRoot: projectId != null && sessionId != null ? VfsRoots.sessionWorkplace(projectId, sessionId) : null,
                 projectRoot: projectId != null ? VfsRoots.projectWorkplace(projectId) : null,
             }).then(intent => {
@@ -720,9 +715,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 }
             });
         },
-        [sharedVfs, projectId, sessionId, openFileEditor],
+        [vfs, projectId, sessionId, openFileEditor],
     );
-    const projectWorktree = projectId != null ? files.openWorkplace(VfsRoots.projectWorkplace(projectId)) : null;
 
     return {
         agentMeta,
@@ -761,9 +755,9 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         openSubagentSession,
         openSkillDetail,
         openToolResult,
-        // 单树服务：会话/项目两域共用同一实例（统一路径模型，字段名不再按域分）。
-        vfs: sharedVfs,
-        sessionWorktree,
-        projectWorktree,
+        // 单树服务：会话/项目两域共用同一实例（统一路径模型）。
+        vfs,
+        sessionWorktreeRoot,
+        projectWorktreeRoot,
     };
 }

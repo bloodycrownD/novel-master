@@ -2,7 +2,8 @@
  * 目录规则持久化行 ↔ DirectoryRuleSheet 表单初值的映射（纯函数），与 mobile
  * 的 fillPolicy 归一化同住一处（T-U0：ui/ 不引 services/）。
  */
-import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type WorkplaceDirRule} from '@novel-master/core/model/workplace';
+import type {VfsEntryRule} from '@novel-master/core/model/vfs';
+import {type FillPolicy} from '@novel-master/core/model/workplace';
 
 /** 目录规则持久化行 ↔ 表单初值的映射；fill-policy-mobile.test.ts 直接 import 断言归一化口径（测试锁名）。 */
 export const DirRuleForm = {
@@ -20,41 +21,7 @@ export const DirRuleForm = {
 
     /** Map persisted directory rule to sheet form input. */
     // nm-style: keep-public — fill-policy-mobile.test.ts 直接 import 断言（fillPolicy 归一化口径），测试锁名
-    toForm(rule: WorkplaceDirRule): SetDirRuleInput {
-        return {
-            dirPath: rule.dirPath,
-            sortField: rule.sortField,
-            sortOrder: rule.sortOrder,
-            headCount: rule.headCount,
-            tailCount: rule.tailCount,
-            fillPolicy: DirRuleForm.normalizeFillPolicy(rule.fillPolicy),
-            ruleEnabled: rule.ruleEnabled,
-        };
-    },
-
-    /** Default form values for new directory creation (Core merge semantics). */
-    defaults(dirPath: string) {
-        return {
-            dirPath,
-            sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
-            sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder,
-            headCount: DEFAULT_WORKPLACE_DIR_RULE.headCount,
-            tailCount: DEFAULT_WORKPLACE_DIR_RULE.tailCount,
-            fillPolicy: DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
-            ruleEnabled: true,
-        };
-    },
-
-    /** 无持久化规则记录时弹窗展示的表单初值（规则关闭，其余字段同 Core 默认）。 */
-    empty(dirPath: string) {
-        return {
-            dirPath,
-            sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
-            sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder,
-            headCount: DEFAULT_WORKPLACE_DIR_RULE.headCount,
-            tailCount: DEFAULT_WORKPLACE_DIR_RULE.tailCount,
-            fillPolicy: DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
-            ruleEnabled: false,
-        };
+    toForm(rule: VfsEntryRule): VfsEntryRule {
+        return rule.kind === 'directory' ? {...rule, fillPolicy: DirRuleForm.normalizeFillPolicy(rule.fillPolicy)} : rule;
     },
 } as const;

@@ -28,7 +28,7 @@ export function GlobalTemplateScreen() {
     const fileRef = useRef<VfsFileManagerHandle>(null);
     const fm = useVfsFileManager({
         // 通用浏览器：单树服务从根浏览全库，无会话身份（userVfsTurn 写通道不接）。
-        vfs: Container.get('files').sessionVfs(),
+        vfs: Container.get('vfsService'),
         rootPath: '/',
         // 批量「移动」进目标目录选择页：面包屑根一级 = 全部文件。
         moveTargetLabel: coreT({key: 'ui.vfs.all_files'}),

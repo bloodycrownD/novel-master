@@ -31,8 +31,7 @@ import type {SimpleEventBus} from '@novel-master/core/common';
 import type {ModelRequestService, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
-import type {VfsIoPort, VfsPort} from '@novel-master/core/service/vfs';
-import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
+import type {VfsIoPort} from '@novel-master/core/service/vfs';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {SearchConfigService} from '@novel-master/core/service/search';
 import type {CloudSyncStorageCreate} from '@/lib/service/cloud-sync/port/cloud-sync.port';
@@ -53,22 +52,8 @@ export interface MobileNovelMasterRuntime {
     readonly sessionFs: SessionFsService;
     readonly messageCheckpoint: MessageCheckpointService;
     readonly eventBus: SimpleEventBus;
-    /** 单树 VFS（统一路径模型唯一服务）：全部方法收树内绝对路径。 */
-    vfs(): VfsPort;
     /** VFS 导入导出统一服务（zip / 角色卡 / 单文件按 format 分支 + 批量协议）。 */
     vfsIo(): VfsIoPort;
-    /**
-   * 工作区规则服务（核心行 `workplace`，无参真行）：规则行以树内绝对路径为键，
-   * rootPath 是每个用到它的方法的首个参数，由调用方逐方法上传。
-   *
-   * 纪律（vfs-path-interface spec §5.2）：`rootPath` 只能来自核心层 `VfsRoots.*`
-   * 的返回、界面导航状态或服务返回的条目，**不许按内部目录约定自拼**。
-   */
-    // core 门面瘦身（workplace.service）：listDirRules / renderFileTree 仅核心内部
-    // 管理器消费不进门面，应用面契约对齐门面类型 DefaultWorkplaceService（与 desktop
-    // runtime-singleton 的 workplace 契约同款）。原 forProject / forSession 包装零生产
-    // 消费，「按参数现造」形态随负责人定稿一并退役。
-    workplace: DefaultWorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
@@ -100,7 +85,6 @@ export interface MobileNovelMasterRuntime {
    * 引值——消费通道是手机端登记表：install 后 Container.get(同名) 直达本字段。
    */
     readonly chatParts: CoreRows['chatPartsService'];
-    readonly workplaceOps: CoreRows['workplaceOpsService'];
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、
    * per-session 单元注册表与投影订阅）。Step 6 起替换旧 agentRunManager

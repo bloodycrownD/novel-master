@@ -7,6 +7,9 @@ import {type UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
 import {type Result} from '@novel-master/core/common';
 // 跨域依赖类型经根枢纽取（spec §2.1）：域间不许直引别域 port（守卫规则十二①）。
 /** {@link UserVfsTurnService.executeSessionOp} 选项。 */
+/** 会话通道批量移动的结果：移成功几条、跳过几条、移成功的原路径。 */
+export type SessionBatchMoveOutcome = NonNullable<Extract<UserVfsTurnExecuteResult, {ok: true}>['batchMove']>;
+
 export type ExecuteSessionUserVfsOpOptions = {
     /**
    * 批量移动等场景：跳过每次 op 后的状态条刷新，批次末统一
@@ -48,6 +51,8 @@ export interface UserVfsTurnService {
     sessionCreateDirectory(sessionId: string, dirPath: string): Promise<Result<void, unknown>>;
     /** 会话 scope：重命名文件经 userVfsTurnRepository（core 合一 rename）。 */
     sessionRenameFile(p: SessionRenameFileParams): Promise<Result<void, unknown>>;
+    /** 会话 scope：批量移动经 userVfsTurnRepository（core 合一 moveBatch，一轮操作、一个事务）；批次内不刷状态条，批次末由调用方统一刷。 */
+    sessionMoveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<Result<SessionBatchMoveOutcome, unknown>>;
     /** 会话 scope：保存文件经 userVfsTurnRepository（含锚点 diff；core 合一 save，no-op 返回 null）。 */
     sessionSaveFile(p: SessionSaveFileParams): Promise<Result<void, unknown>>;
 }

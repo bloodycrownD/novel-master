@@ -8,7 +8,7 @@ import {Result} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import type {UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
-import type {ExecuteSessionUserVfsOpOptions, SessionRenameFileParams, SessionSaveFileParams, UserVfsTurnService} from '../port/user-vfs-turn.port';
+import type {ExecuteSessionUserVfsOpOptions, SessionBatchMoveOutcome, SessionRenameFileParams, SessionSaveFileParams, UserVfsTurnService} from '../port/user-vfs-turn.port';
 
 export class UserVfsTurnManager implements UserVfsTurnService {
     private get userVfsTurnRepository() { return Container.get('userVfsTurnRepository'); }
@@ -60,6 +60,15 @@ export class UserVfsTurnManager implements UserVfsTurnService {
     sessionRenameFile(p: SessionRenameFileParams): Promise<Result<void, unknown>> {
         const {sessionId, oldPath, newPath, options} = p;
         return this.executeSessionOp(sessionId, () => this.userVfsTurnRepository.rename(sessionId, oldPath, newPath), options);
+    }
+
+    /** 会话 scope：批量移动经 userVfsTurnRepository（core 合一 moveBatch，一轮操作、一个事务）；批次内不刷状态条，批次末由调用方统一刷。 */
+    async sessionMoveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<Result<SessionBatchMoveOutcome, unknown>> {
+        const result = await this.userVfsTurnRepository.moveBatch(sessionId, paths, targetDir);
+        if (!result.ok) {
+            return Result.err(result.error);
+        }
+        return Result.ok(result.batchMove ?? {moved: 0, skipped: 0, movedPaths: []});
     }
 
     /** 会话 scope：保存文件经 userVfsTurnRepository（core 的保存通道自己读保存前的内容并算差异，内容没变化返回 null）。 */

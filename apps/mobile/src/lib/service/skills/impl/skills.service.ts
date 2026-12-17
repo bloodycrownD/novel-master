@@ -5,7 +5,6 @@
  * `../port/skills.port.ts`。
  */
 import {Container} from '@/lib/container';
-import type {VfsServiceHandle} from '@/lib/service/service-set.port';
 import type {SkillsService as SkillsPort, SkillServiceHandle, ProjectServiceHandle} from '../port/skills.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口；内联会把核心服务与
@@ -13,7 +12,6 @@ import type {SkillsService as SkillsPort, SkillServiceHandle, ProjectServiceHand
 /** 技能域服务：页面与 hooks 只调这里。 */
 export class SkillsService implements SkillsPort {
     private get coreSkills() { return Container.get('coreSkills'); }
-    private get coreVfs() { return Container.get('vfs'); }
     private get vfsIoRepository() { return Container.get('vfsIoRepository'); }
 
     service(): SkillServiceHandle {
@@ -28,20 +26,6 @@ export class SkillsService implements SkillsPort {
             deleteSkill: location => core.deleteSkill(location),
             updateSkillInfo: (location, changes) => core.updateSkillInfo(location, changes),
             moveSkill: (from, to) => core.moveSkill(from, to),
-        };
-    }
-
-    vfs(): VfsServiceHandle {
-        const vfs = this.coreVfs();
-        return {
-            list: (dir, options) => vfs.list(dir, options),
-            relativePath: (path, base) => vfs.relativePath(path, base),
-            mkdir: path => vfs.mkdir(path),
-            read: path => vfs.read(path),
-            write: (path, content) => vfs.write(path, content),
-            delete: (path, options) => vfs.delete(path, options),
-            renamePath: (from, to, options) => vfs.renamePath(from, to, options),
-            renamePrefix: (oldDir, newDir) => vfs.renamePrefix(oldDir, newDir),
         };
     }
 

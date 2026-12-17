@@ -12,12 +12,12 @@ export interface UserVfsTurnRepositoryPort {
     mkdir(sessionId: string, path: string): Promise<UserVfsTurnExecuteResult>;
     /** 会话通道重命名/移动（core 合一 rename）。 */
     rename(sessionId: string, from: string, to: string): Promise<UserVfsTurnExecuteResult>;
+    /** 会话通道批量移动（core 合一 moveBatch：一轮操作、一个事务；目标已有同名或源缺失的跳过）。 */
+    moveBatch(sessionId: string, paths: readonly string[], targetDir: string): Promise<UserVfsTurnExecuteResult>;
     /** 会话通道保存编辑（core 合一 save；no-op 返回 null）。 */
     save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null>;
     /** 会话通道删除（core 合一 delete；递归缺省 true）。 */
     delete(sessionId: string, path: string, recursive?: boolean): Promise<UserVfsTurnExecuteResult>;
-    /** R4 会话通道删除补偿编排：删后补 deleteRules，失败沿 Result.err 回传（unknown 形态如实透传 core）。 */
-    deleteEntryWithRulesCleanup(params: {sessionId: string; path: string; recursive?: boolean}): Promise<Result<void, unknown>>;
     /** R4/§3.2 会话缓存清场：清会话规则快照 / 文件缓存域；composer 投影留端上。 */
     resetSessionCache(params: {sessionId: string}): Promise<Result<void, AppError>>;
     /** 会话写入通道（unified tool turn）是否启用：core 开关读口（方案 #16）。 */

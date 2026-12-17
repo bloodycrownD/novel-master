@@ -193,7 +193,7 @@ export function SubagentSessionScreen() {
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
                 parts: Container.get('chat'),
-                vfs: Container.get('files').sessionVfs(),
+                vfs: Container.get('vfsService'),
                 sessionRoot: VfsRoots.sessionWorkplace(projectId, parentSessionId),
                 projectRoot: VfsRoots.projectWorkplace(projectId),
             }).then(

@@ -2,10 +2,10 @@
  * 文件浏览器控制器 hook 的对外类型：宿主句柄、hook 入参、渲染给纯组件的控制器。
  * 类型单收一处（lib/model/vfs），hook 实现文件只放行为（spec D 节目录树）。
  */
-import {type SetDirRuleInput} from '@novel-master/core/model/workplace';
+import type {VfsEntryRule} from '@novel-master/core/model/vfs';
+import type {VfsService} from '@/api/vfs/vfs.service';
 import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {type VfsBatchState} from '@/lib/model/vfs/vfs-batch';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
 
 /** 命名弹窗（新建文件 / 新建目录 / 重命名）的状态：由 ui/dialog/TextInputDialog 渲染（VfsFileManager 装配）。 */
 export type VfsPromptState = {
@@ -96,13 +96,13 @@ export type VfsFileManagerHandle = {
 export type VfsFileManagerParams = {
     /** 浏览边界：单树服务上的一棵子树根（列表导航、面包屑与「上翻到根」的止点）。 */
     rootPath: string;
-    /** 单树 VFS 的手机端句柄（统一路径模型唯一服务，全部方法收绝对路径）。 */
-    vfs: VfsServiceHandle;
+    /** 单树 VFS 的手机端服务（统一路径模型唯一服务，全部方法收绝对路径）。 */
+    vfs: VfsService;
     /**
-   * 工作区服务的手机端句柄（纳入状态/目录规则/排序元数据）。可选：非工作区子树（如技能目录）
+   * 工作区根的可选路径（纳入状态/目录规则/排序元数据边界）。可选：非工作区子树（如技能目录）
    * 不传，列表退化为纯 VFS 排序，纳入/目录规则相关菜单自动隐藏。
    */
-    workplace?: WorkplaceHandle;
+    workplaceRootPath?: string;
     /** 会话子树才有：session 域写通道（userVfsTurn）与规则快照刷新按它判定。 */
     sessionId?: string;
     onOpenFile: (path: string) => void;
@@ -168,7 +168,7 @@ export type VfsFileManagerController = {
     /** 导入形式子菜单的目标目录；null = 关闭。行菜单 / more 菜单的导入项都以它判显隐。 */
     readonly importSheetTarget: string | null;
     readonly dirRuleOpen: boolean;
-    readonly dirRuleInitial: Partial<SetDirRuleInput> | undefined;
+    readonly dirRuleInitial: VfsEntryRule | undefined;
     readonly prompt: VfsPromptState | null;
     /** 待确认的确认请求；null = 关闭（ConfirmDialog 的数据源）。 */
     readonly confirm: VfsConfirmRequest | null;
@@ -189,7 +189,7 @@ export type VfsFileManagerController = {
         readonly onBatchMoveOpen: () => void;
         readonly onDirRuleClose: () => void;
         /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
-        readonly onDirRuleSave: (input: SetDirRuleInput) => Promise<boolean>;
+        readonly onDirRuleSave: (rule: VfsEntryRule) => Promise<boolean>;
         readonly onPromptCancel: () => void;
         readonly onPromptSubmit: (value: string) => void;
         /** 接受确认请求：先清空请求再执行 onConfirm。 */

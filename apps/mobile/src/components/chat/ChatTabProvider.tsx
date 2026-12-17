@@ -31,7 +31,7 @@ import React, {
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files';
+import type {VfsService} from '@/api/vfs/vfs.service';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：
  * 转录七方法一字未改，外加一个 M7 命令式 `setComposerText`）。
@@ -102,9 +102,8 @@ type ChatTabContextValue = {
     readonly canResumeWithoutInput: boolean;
     readonly lastMessageIsPlainUserText: boolean;
     readonly draftRestoreToken: number;
-    /** 单树 VFS（统一路径模型）：会话/项目两域共用同一实例（手机端句柄）。 */
-    readonly vfs: VfsServiceHandle | null;
-    readonly sessionWorktree: WorkplaceHandle | null;
+    /** 单树 VFS（统一路径模型）：会话/项目两域共用同一实例。 */
+    readonly vfs: VfsService | null;
     readonly vfsRefreshKey: number;
     readonly hasWorkspaceModel: boolean;
     readonly bumpWorktreeUiToken: () => void;
@@ -444,7 +443,6 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             lastMessageIsPlainUserText: composerSendState.lastMessageIsPlainUserText,
             draftRestoreToken: messages.draftRestoreToken,
             vfs: scope.vfs,
-            sessionWorktree: scope.sessionWorktree,
             vfsRefreshKey: scope.vfsRefreshKey,
             hasWorkspaceModel: scope.hasWorkspaceModel,
             bumpWorktreeUiToken: scope.bumpWorktreeUiToken,
