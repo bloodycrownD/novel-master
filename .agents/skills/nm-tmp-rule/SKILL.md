@@ -123,6 +123,13 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 | `policy` | 回答「许不许」的规则 | `composer-send-policy.ts` |
 
 对象名写全，不缩写。例：`vfs-grep-calculator.ts`（给文件树做内容搜索的计算器）。
+`api/common` 下按功能分了子目录的工具（`tokenizer/`、`serialization/`、`net/`、`log/` 这些）多数也照这条起名，
+因为它们同样是有明确功能的零件。**例外是真 util**：`xml.ts`、`json.ts`、`text.ts`、`path.ts` 这种与业务无关、
+放哪个项目都能用的通用工具，一个词就是它的功能，不加后缀。（负责人 2026-12-18 定）
+
+判断办法：问「换一个项目这个文件还用得上吗」。用得上的是 util，一个词；用不上的说明它属于某个功能，
+文件名带上对象，并且放进 `common/<功能>/` 子目录，不散在 `common` 根下。`workplace-eval.ts`、`smart-sort.ts`
+散在根下是放错了：它们是工作区功能的计算，应该在 `common/workplace/` 下。
 
 
 ---
@@ -348,6 +355,7 @@ return Result.ok(validated.value);
 | 文件树服务 `DefaultVfsService` 登记成行 `vfs` | 行名写全：服务行也叫 `vfsService` | 1.5 |
 | 把文件树错误的文案翻译写成裸函数 `formatVfsErrorForUser`，放进 `api/model/vfs` | 模型只放数据；错误文案归 `api/common/errors` 的 `Errors`，当对象成员 | 1.6 |
 | 组件文件起名 `agent-run-lifecycle-helpers.ts`、`vfs-zip-validate.ts`：一个看不出功能，一个用动词开头 | 文件名是「<对象>.<功能>.ts」，后缀说明这个组件是什么 | 1.7 |
+| 把 `workplace-eval.ts`、`workplace-labels.ts`、`workplace-tree.ts` 搬进 `api/common` 时直接扔在根下，文件头注释还写着 `domain/component/workplace`；`smart-sort.ts` 也一直散在根下 | 属于某个功能的进 `common/<功能>/` 子目录；只有真 util 才留根下 | 1.7 |
 
 ---
 
