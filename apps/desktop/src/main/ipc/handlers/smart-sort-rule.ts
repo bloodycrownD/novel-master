@@ -40,7 +40,8 @@ export const SmartSortRule = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return Result.ok((await rt.smartSortRule.listRules()) as SmartSortRuleDto[]);
+            const listed = await rt.smartSortRule.listRules();
+            return listed.map((rules) => rules as SmartSortRuleDto[]);
         });
     },
 
@@ -111,8 +112,7 @@ export const SmartSortRule = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            await rt.smartSortRule.setEnabledBatch(req.ruleIds, req.enabled);
-            return Result.ok(undefined);
+            return rt.smartSortRule.setEnabledBatch(req.ruleIds, req.enabled);
         });
     },
 
@@ -144,8 +144,7 @@ export const SmartSortRule = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            await rt.smartSortRule.resetDefaults();
-            return Result.ok(undefined);
+            return rt.smartSortRule.resetDefaults();
         });
     },
 

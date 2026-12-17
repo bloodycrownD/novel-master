@@ -27,9 +27,12 @@ export const DbMaintenanceService = {
         const runtime = built.value;
         const fileInfo = await stat(DesktopDbPath.resolve());
         const storage = await runtime.maintenance.storageStats();
+        if (!storage.ok) {
+            return Result.err(storage.error);
+        }
         return Result.ok({
             fileBytes: fileInfo.size,
-            reclaimableBytes: storage.reclaimableBytes,
+            reclaimableBytes: storage.value.reclaimableBytes,
         });
     },
 

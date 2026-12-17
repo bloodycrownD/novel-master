@@ -177,7 +177,11 @@ export const Sessions = {
             if (agentId == null) {
                 const fromState = await rt.state.getCurrentAgentId();
                 if (!fromState.ok) return Result.err(fromState.error);
-                agentId = fromState.value && fromState.value !== "" ? fromState.value : (await rt.agentRegistry.listAgentIds())[0];
+                const listed = await rt.agentRegistry.listAgentIds();
+                if (!listed.ok) {
+                    return Result.err(listed.error);
+                }
+                agentId = fromState.value && fromState.value !== "" ? fromState.value : listed.value[0];
                 if (agentId == null || agentId === "") {
                     return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，且 registry 为空" }));
                 }

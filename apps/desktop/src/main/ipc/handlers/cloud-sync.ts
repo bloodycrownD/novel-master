@@ -47,8 +47,7 @@ export const CloudSync = {
             const serviceR = await CloudSyncService.get();
             if (!serviceR.ok) return IpcResults.err(FormatIpcError.format(serviceR.error));
             const service = serviceR.value;
-            await service.setEnabled(enabled);
-            return { ok: true, data: undefined };
+            return IpcResults.from(await service.setEnabled(enabled));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

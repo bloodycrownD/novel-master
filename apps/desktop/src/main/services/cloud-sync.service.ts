@@ -227,8 +227,8 @@ class DesktopCloudSyncService {
    * ——调用期现取当代壳（单例按 runtime 身份换代），拿到的必是当代核心 config，
    * 不再拿旧代连接（CONNECTION_CLOSED 把已完成的拉取记成失败、rev 永不推进）。
    */
-    async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
-        await this.cloudSync.patchLocalStatus(patch);
+    patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<Result<void, AppError>> {
+        return this.cloudSync.patchLocalStatus(patch);
     }
 
     /**
@@ -248,8 +248,8 @@ class DesktopCloudSyncService {
     }
 
     /** enabled 键写入（desktop-only 链路，A12 口径）：核心 setEnabled 成员。 */
-    async setEnabled(enabled: boolean): Promise<void> {
-        await this.cloudSync.setEnabled(enabled);
+    setEnabled(enabled: boolean): Promise<Result<void, AppError>> {
+        return this.cloudSync.setEnabled(enabled);
     }
 
     /** nm-style: keep-public — IPC handler 的云连接测试入口；探测编排与错误映射在核心（探针平台段经装配注入），本壳只转调并保持 IPC void 通道。 */
@@ -476,12 +476,12 @@ class DesktopCloudSyncService {
                 patchLocalStatus: async (patch) => {
                     // 记账活引用（R12 换代时序第三步）：重建后本调用栈持有的还是旧代
                     // 实例，构造期 config manager 绑旧连接——经壳单例现取当代实例记账
-                    // （nm:core port 的 patchLocalStatus 直通成员），nm-throw keep 同族：
-                    // 该通道无失败通道，重建失败等异常沿异常通道交核心 flow 收口。
+                    // （nm:core port 的 patchLocalStatus 直通成员）。
                     const current = await CloudSyncService.get();
-                    // nm-throw: keep — 本项目 core 端口契约：DbSyncPort.patchLocalStatus 无失败通道（只有异常一条通道），装配缺失/服务换代失败必须以异常上抛给核心 flow manager 的记账收口。
-                    if (!current.ok) throw current.error;
-                    await current.value.patchLocalStatus(patch);
+                    if (!current.ok) {
+                        return Result.err(current.error);
+                    }
+                    return current.value.patchLocalStatus(patch);
                 },
             },
             lastSyncedRev: publicConfig.value.lastSyncedRev,

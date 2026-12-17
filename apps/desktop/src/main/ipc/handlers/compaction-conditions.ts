@@ -31,8 +31,7 @@ export const CompactionConditions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            await rt.compactionConditions.setConditions(req.conditions as Parameters<typeof rt.compactionConditions.setConditions>[0]);
-            return { ok: true, data: undefined };
+            return IpcResults.from(await rt.compactionConditions.setConditions(req.conditions as Parameters<typeof rt.compactionConditions.setConditions>[0]));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

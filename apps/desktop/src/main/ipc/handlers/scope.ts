@@ -24,10 +24,17 @@ export const Scope = {
             if (!currentSession.ok) return Result.err(currentSession.error);
             let sessionId = currentSession.value;
 
-            const projects = await rt.projects.list();
+            const projectsResult = await rt.projects.list();
+            if (!projectsResult.ok) {
+                return Result.err(projectsResult.error);
+            }
+            const projects = projectsResult.value;
             if (projectId != null && !projects.some((p) => p.id === projectId)) {
                 projectId = undefined;
-                await rt.state.resetCurrentProjectId();
+                const resetProject = await rt.state.resetCurrentProjectId();
+                if (!resetProject.ok) {
+                    return Result.err(resetProject.error);
+                }
             }
             if (projectId == null && projects.length > 0) {
                 projectId = projects[0]!.id;
@@ -36,7 +43,10 @@ export const Scope = {
 
             if (projectId == null) {
                 if (sessionId != null) {
-                    await rt.state.resetCurrentSessionId();
+                    const resetSession = await rt.state.resetCurrentSessionId();
+                    if (!resetSession.ok) {
+                        return Result.err(resetSession.error);
+                    }
                 }
                 return Result.ok({ projectId: undefined, sessionId: undefined });
             }
@@ -45,7 +55,10 @@ export const Scope = {
             if (!sessions.ok) return Result.err(sessions.error);
             if (sessionId != null && !sessions.value.some((s) => s.id === sessionId)) {
                 sessionId = undefined;
-                await rt.state.resetCurrentSessionId();
+                const resetSession = await rt.state.resetCurrentSessionId();
+                if (!resetSession.ok) {
+                    return Result.err(resetSession.error);
+                }
             }
             if (sessionId == null && sessions.value.length > 0) {
                 sessionId = sessions.value[0]!.id;
@@ -69,7 +82,10 @@ export const Scope = {
             if (sessionId != null) {
                 await rt.state.setCurrentSessionId(sessionId);
             } else {
-                await rt.state.resetCurrentSessionId();
+                const resetSession = await rt.state.resetCurrentSessionId();
+                if (!resetSession.ok) {
+                    return Result.err(resetSession.error);
+                }
             }
             return Result.ok({ projectId: req.projectId, sessionId });
         });

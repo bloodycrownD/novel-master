@@ -11,6 +11,7 @@ import type {
     ProviderIdRequest,
     ProviderListItemDto,
 } from "../../../../shared/ipc-types.js";
+import { Result } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -104,11 +105,13 @@ export const Providers = {
         }
     },
 
-    async delete(req: ProviderIdRequest): Promise<IpcResult<void>> {
-        try {
+    delete(req: ProviderIdRequest): Promise<IpcResult<void>> {
+        return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            if (!built.ok) {
+                return Result.err(built.error);
+            }
             const rt = built.value;
             // ⚠️ 归属判定必须发生在 providers.delete 之前：delete 会级联抹掉该 provider 名下
             // 的全部 saved model 行，delete 之后再 getSavedById 恒为 null，reset 永不执行 ⇒
@@ -117,28 +120,40 @@ export const Providers = {
             // 不参与 SAVED_MODEL_IN_USE 前置拒绝」这条契约的另一半，三调用方
             // （cli/desktop/mobile）必须保持一致，改动任一方须同步复核另外两方。
             const currentModel = await rt.state.getCurrentModelId();
-            if (!currentModel.ok) return IpcResults.err(FormatIpcError.format(currentModel.error));
+            if (!currentModel.ok) {
+                return Result.err(currentModel.error);
+            }
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId != null && currentModelId !== "") {
                 const saved = await rt.providerModels.getSavedById(currentModelId);
-                if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
+                if (!saved.ok) {
+                    return Result.err(saved.error);
+                }
                 clearCurrentModel = saved.value?.providerId === req.providerId;
             }
             const deleted = await rt.providers.delete(req.providerId);
-            if (!deleted.ok) return IpcResults.err(FormatIpcError.format(deleted.error));
+            if (!deleted.ok) {
+                return Result.err(deleted.error);
+            }
             const currentProvider = await rt.state.getCurrentProviderId();
-            if (!currentProvider.ok) return IpcResults.err(FormatIpcError.format(currentProvider.error));
+            if (!currentProvider.ok) {
+                return Result.err(currentProvider.error);
+            }
             if (currentProvider.value === req.providerId) {
-                await rt.state.resetCurrentProviderId();
+                const resetProvider = await rt.state.resetCurrentProviderId();
+                if (!resetProvider.ok) {
+                    return Result.err(resetProvider.error);
+                }
             }
             if (clearCurrentModel) {
-                await rt.state.resetCurrentModelId();
+                const resetModel = await rt.state.resetCurrentModelId();
+                if (!resetModel.ok) {
+                    return Result.err(resetModel.error);
+                }
             }
-            return { ok: true, data: undefined };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
+            return Result.ok(undefined);
+        });
     },
 
     /**

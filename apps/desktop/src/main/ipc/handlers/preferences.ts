@@ -16,7 +16,7 @@ type PreferenceFeatureSpec = {
     readonly getChannel: IpcChannel;
     readonly setChannel: IpcChannel;
     readonly read: (preferences: PersistentPreferences) => Promise<Result<boolean, AppError>>;
-    readonly write: (preferences: PersistentPreferences, enabled: boolean) => Promise<void>;
+    readonly write: (preferences: PersistentPreferences, enabled: boolean) => Promise<Result<void, AppError>>;
 };
 
 /** 数字偏好槽：core 无 typed 方法，读侧统一走 VfsVersionRetention.parse（缺省/非法回落默认，读永不失败）。 */
@@ -24,7 +24,7 @@ type NumberPreferenceSpec = {
     readonly getChannel: IpcChannel;
     readonly setChannel: IpcChannel;
     readonly read: (preferences: PersistentPreferences) => Promise<number>;
-    readonly write: (preferences: PersistentPreferences, value: number) => Promise<void>;
+    readonly write: (preferences: PersistentPreferences, value: number) => Promise<Result<void, AppError>>;
 };
 
 /** 布尔偏好 feature 表：桌面端与 Core 端口的三对开关对齐（含 VFS 统一 tool turn）。 */
@@ -90,8 +90,7 @@ export const Preferences = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
-            await PREFERENCE_FEATURES[feature].write(built.value.preferences, enabled);
-            return Result.ok(undefined);
+            return PREFERENCE_FEATURES[feature].write(built.value.preferences, enabled);
         });
     },
 
@@ -109,8 +108,7 @@ export const Preferences = {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            await PREFERENCE_NUMBER_FEATURES[feature].write(built.value.preferences, value);
-            return Result.ok(undefined);
+            return PREFERENCE_NUMBER_FEATURES[feature].write(built.value.preferences, value);
         });
     },
 } as const;

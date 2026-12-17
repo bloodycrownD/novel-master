@@ -2,7 +2,7 @@
  * Agent registry CRUD IPC handlers（R1/§一表 1-5 改体：编排住核心
  * AgentRegistryService，handler 只做一行转调 + 平台对话框编排）。
  */
-import { Errors } from "@novel-master/core/common";
+import { AppError, Errors } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
 import type {
     AgentRegistryAssessStoredConfigRequest,
@@ -31,16 +31,21 @@ import { BrowserWindow } from "electron";
 
 export const AgentRegistry = {
     async list(): Promise<IpcResult<AgentRegistryListItemDto[]>> {
-        try {
+        return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            if (!built.ok) {
+                return Result.err(built.error);
+            }
             const rt = built.value;
             // 文件化清单（变更点 37）：registry.list 含 invalid 条目（坏文件降级），
             // listAgentIds 排除 invalid——管理页「损坏标记 + 允许删除损坏文件」
             // 契约必须走本口（§3.4）。
             const entries = await rt.agentRegistry.list(undefined);
-            const rows: AgentRegistryListItemDto[] = entries.map((entry) => {
+            if (!entries.ok) {
+                return Result.err(entries.error);
+            }
+            const rows: AgentRegistryListItemDto[] = entries.value.map((entry) => {
                 const agentId = entry.fileName;
                 if (entry.kind === "invalid") {
                     return {
@@ -58,34 +63,29 @@ export const AgentRegistry = {
                     ...(entry.def.mode != null ? { mode: entry.def.mode } : {}),
                 };
             });
-            return { ok: true, data: rows };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
+            return Result.ok(rows);
+        });
     },
 
     async get(req: AgentRegistryGetRequest): Promise<IpcResult<AgentRegistryGetResponse>> {
-        try {
+        return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            if (!built.ok) {
+                return Result.err(built.error);
+            }
             const rt = built.value;
             const raw = await rt.agentRegistry.getRawWire(req.agentId);
-            if (raw == null) {
-                return {
-                    ok: false,
-                    error: {
-                        code: "AGENT_NOT_FOUND",
-                        message: `agent not found: ${req.agentId}`,
-                    },
-                };
+            if (!raw.ok) {
+                return Result.err(raw.error);
+            }
+            if (raw.value == null) {
+                return Result.err(new AppError("AGENT_NOT_FOUND", { agentId: req.agentId }));
             }
             // §一表 2：双形态甄别收核心（assessStoredConfig），handler 只转调。
-            const health = StoredConfigHealthMapper.toDto(rt.agentRegistry.assessStoredConfig(raw));
-            return { ok: true, data: { ...health, wire: raw } };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
-        }
+            const health = StoredConfigHealthMapper.toDto(rt.agentRegistry.assessStoredConfig(raw.value));
+            return Result.ok({ ...health, wire: raw.value });
+        });
     },
 
     async upsert(req: AgentRegistryUpsertRequest): Promise<IpcResult<void>> {
