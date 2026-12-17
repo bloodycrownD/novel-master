@@ -212,3 +212,44 @@ const serious = reviews.flat().filter((f) => f.severity !== "low");
 await artifact.markdown("report", lines.join("\n"), { title: "<任务名>报告", primary: true });
 report({ stage: "<阶段>", where: WT, what: d, evidence: "执行者自述，未经复核", status: "unconfirmed", severity: "medium" });
 ```
+
+## 汇报文档（每条线交卷前必写，结果类型带 docPath）
+
+```ts
+interface LineResult {
+  /** 两三句话：这条线做完了什么。 */
+  summary: string;
+  /** 改动、新增、删除的文件路径（相对工作区根）。 */
+  changedFiles: string[];
+  /** 汇报文档的路径（相对工作区根），交卷前必须已经写好。 */
+  docPath: string;
+  /** 行为变化、拿不准的地方、越界改动；没有就空数组。 */
+  notes: string[];
+}
+
+const HANDOFF = `
+交卷前必做：把汇报文档写到 .zcode/handoffs/<主题>/<你的线名>.md（这个目录已被 git 忽略，不提交）。固定六段：
+「做了什么」「最终形态」（新增/修改/删除的文件各一行一个，每个文件一句话；名字表落到哪几个名字）「行为变化」（原来怎样、现在怎样，没有写「无」）
+「检查结果」（实际跑了什么命令、结果；没跑的明说）「没做完与待裁决」「接手提示」（入口文件的 路径:行、读代码顺序、坑）。
+写给下一个接手的人看，每段三五条，不写过程流水账，事实以现在的代码为准。结果里 docPath 填这个路径。没写文档不算交卷。
+`;
+
+/** 交卷核对：文档不存在或内容太少，按空手交卷处理。 */
+async function handoffOk(path: string): Promise<boolean> {
+  try {
+    const text = await files.read(path);
+    return text.trim().length >= 300;
+  } catch {
+    return false;
+  }
+}
+
+// 各线交卷后立刻核对；不成立的当作没做完，派一个人按 diff 补写文档。
+const docs = await Promise.all(results.map((r) => handoffOk(r.docPath)));
+for (const [i, r] of results.entries()) {
+  report({ line: r.docPath, summary: r.summary, changedFiles: r.changedFiles, notes: r.notes, docOk: docs[i] });
+}
+
+// 后一波 / 修复者的任务书里拼上上游文档（只拼进还没开跑的线）：
+// 先读这几份汇报文档再动手，不要从零探索：${upstream.map((r) => ROOT + "/" + r.docPath).join("、")}
+```
