@@ -111,10 +111,9 @@ export const MobileRuntimeFactory = {
         const usageStats = CoreServices.get('usageStatsService');
 
         const messageTranscriptEffects = CoreServices.get('messageTranscriptEffectsService');
-        // 核心行表 userVfsTurn 行类型是服务本身（原 bundle 返回形的 {userVfsTurn} 包皮已拆）。
-        const userVfsTurn = CoreServices.get('userVfsTurnService');
-        // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达）；
+        // 核心行表 userVfsTurnService：§一表 31 统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达）；
         // 读偏好失败沿 Result 短路（与桌面装配的已知失败通道一致）。
+        const userVfsTurn = CoreServices.get('userVfsTurnService');
         const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
         if (!flagRefreshed.ok) return Result.err(flagRefreshed.error);
 
@@ -144,7 +143,6 @@ export const MobileRuntimeFactory = {
             providerModels: CoreServices.get('providerModelService'),
             modelRequests: CoreServices.get('modelRequestService'),
             smartSortRule: CoreServices.get('smartSortRuleService'),
-            userVfsTurn,
             // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepository/
             // compactionRepository/compactionConditionsRepository 行触点。
             cloudSyncSeams,

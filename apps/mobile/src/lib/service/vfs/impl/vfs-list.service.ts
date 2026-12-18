@@ -15,7 +15,7 @@ import type {ReloadRowsParams, VfsListService} from '@/lib/service/vfs';
 
 export class VfsListManager implements VfsListService {
     private get vfsService() { return Container.get('vfsService'); }
-    private get smartSortRule() { return Container.get('smartSortRule'); }
+    private get coreSmartSortRule() { return Container.get('coreSmartSortRule'); }
 
     /**
      * reload 数据流：有 workplace 走一次按根评估（tree 全根条目 → 编译智能排序规则 →
@@ -41,7 +41,7 @@ export class VfsListManager implements VfsListService {
             if (!entries.ok) {
                 return Result.err(entries.error);
             }
-            const rules = await this.smartSortRule.rule.listRules();
+            const rules = await this.coreSmartSortRule.listRules();
             if (!rules.ok) {
                 return Result.err(rules.error);
             }

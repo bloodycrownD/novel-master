@@ -3,22 +3,47 @@
  * 守卫（begin/end）覆盖全部传输写入口——导入（标签行菜单 / 行菜单 / 会话工作区）、
  * 导出、模板拉取/推送（经壳把 begin/end 传给 useVfsTemplateSync）。
  *
- * 导入走两段式（spec R5）：选文件 → importBytes(confirmed:false) → needs-confirm
- * 时按格式弹既有确认文案 → 同一份字节 importBytes(confirmed:true)。确认框因此从
- * 「选文件之前」变为「选文件之后、写入之前」。
+ * 导入流程：选文件 → 调核心 → 核心回「需要确认」时弹覆盖确认框（zip / 角色卡整棵替换
+ * 目标目录；单文件同名冲突）→ 确认后带 overwriteConfirmed 重调；界面确认弹窗、进度横幅与提示保持原样。
  *
  * 进行中允许返回上级、切标签、退出页面：任务继续，完成 toast 由全局 ToastHost 兜底。
  * 只在编排壳 useVfsFileManager 内调用。
  */
 import {useCallback, useRef, useState} from 'react';
-import {type VfsImportFormat} from '@novel-master/core/service/vfs';
+import {AppError, LogFactory, Path} from '@novel-master/core/common';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import type {VfsImportFileEntry} from '@novel-master/core/model/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {VfsImportCopy} from '@/lib/logic/vfs/vfs-import-copy';
 import {Container} from '@/lib/container';
-import type {ExportBytesParams} from '@/lib/service/vfs';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
+
+/** 导入形式：与导入子菜单 key 对齐（zip / 角色卡 / 单文件）。 */
+type VfsImportFormat = 'zip' | 'file' | 'character-card';
+
+/** 根目录导出的备用名（`/` 导出全树，无项目归属可解析）。 */
+const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';
+const log = LogFactory.create('vfs.transfer');
+
+/** 单目录导出 ZIP 的默认名：精确项目根取项目名，否则取目录末段，再兜底 workspace.zip。 */
+async function resolveDirectoryZipName(directoryPath: string): Promise<string> {
+    const projectId = VfsRoots.projectIdOfPath(directoryPath);
+    if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
+        const project = await Container.get('projectService').getById(projectId);
+        const projectName = project.ok ? project.value.name : null;
+        return projectName != null ? `${projectName}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+    }
+    const base = Path.basename(directoryPath);
+    return base !== '/' && base !== '' ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+}
+
+/** 多选导出 ZIP 的默认名：按当前目录末段起名，根目录兜底 workspace.zip。 */
+function batchZipName(targetPath: string): string {
+    const base = Path.basename(targetPath);
+    return base !== '/' && base !== '' ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+}
 
 /** {@link useVfsTransfer} 的参数。 */
 export type UseVfsTransferParams = {
@@ -87,13 +112,11 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         return VfsImportCopy.singleFileImportToast(skipped);
     }, []);
 
-    /** 确认文案按格式分派：zip / 角色卡覆盖目标目录，单文件按同名冲突数（既有文案不变）。 */
-    const importConfirmCopy = useCallback((format: VfsImportFormat, targetPath: string, conflicts: readonly string[]): {title: string; copy: string} => {
-        if (format === 'zip') {
-            return {title: coreT({key: "ui.vfs.import_zip_title"}), copy: VfsImportCopy.zipImportConfirmCopy(targetPath)};
-        }
-        if (format === 'character-card') {
-            return {title: coreT({key: "ui.vfs.import_card_title"}), copy: VfsImportCopy.characterCardImportConfirmCopy(targetPath)};
+    /** 确认文案按格式分派：zip / 角色卡整棵替换目标目录（同一条覆盖确认文案），单文件按同名冲突数。 */
+    const importConfirmCopy = useCallback((format: VfsImportFormat, targetPath: string, conflicts: readonly string[]): {title: string, copy: string} => {
+        if (format === 'zip' || format === 'character-card') {
+            const title = format === 'zip' ? coreT({key: "ui.vfs.import_zip_title"}) : coreT({key: "ui.vfs.import_card_title"});
+            return {title, copy: VfsImportCopy.zipImportConfirmCopy(targetPath)};
         }
         return {title: coreT({key: "ui.vfs.import_single_title"}), copy: VfsImportCopy.singleFileImportConfirmCopy(conflicts.length)};
     }, []);
@@ -103,10 +126,63 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err), {kind: 'error'});
     }, [showToast]);
 
-    /** 确认后的写入主体：同一份字节 confirmed:true 写入 → 刷新 + toast；失败 toast、end() 收尾。 */
-    const applyConfirmedImport = useCallback(async (format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string) => {
+    /** 弹覆盖确认框 → 用户确认后执行 onConfirm；取消只收尾不写入。 */
+    const confirmImport = useCallback((format: VfsImportFormat, targetPath: string, conflicts: readonly string[], onConfirm: () => void) => {
+        const {title, copy} = importConfirmCopy(format, targetPath, conflicts);
+        askConfirm({
+            title,
+            message: copy,
+            confirmLabel: coreT({key: "ui.common.import"}),
+            danger: true,
+            onConfirm,
+            onCancel: end,
+        });
+    }, [askConfirm, end, importConfirmCopy]);
+
+    /**
+     * 整树导入（zip / 角色卡）：调核心 importZip / importCharacterCard → 需要确认就弹覆盖确认框（确认后带
+     * overwriteConfirmed:true 重调）→ 已执行则清会话提示词缓存（目标在会话工作区子树下才清，失败只记日志）
+     * → 刷新 + toast；失败 toast、end() 收尾。
+     */
+    const runTreeImport = useCallback(async (format: 'zip' | 'character-card', targetPath: string, bytes: Uint8Array, overwriteConfirmed: boolean) => {
         try {
-            const applied = await Container.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
+            const io = Container.get('vfsIoService');
+            const request = {bytes, targetPath, overwriteConfirmed};
+            const imported = format === 'zip' ? await io.importZip(request) : await io.importCharacterCard(request);
+            if (!imported.ok) {
+                showImportFailed(imported.error);
+                return;
+            }
+            if (imported.value.status === 'needs-confirm') {
+                // 确认后核心不再回 needs-confirm；防御性收尾，不重复弹框。
+                if (!overwriteConfirmed) {
+                    confirmImport(format, targetPath, imported.value.conflicts, () => {
+                        void runTreeImport(format, targetPath, bytes, true);
+                    });
+                }
+                return;
+            }
+            const session = VfsRoots.sessionContextOfPath(targetPath);
+            if (session != null) {
+                const cleared = await Container.get('userVfsTurnService').clearPromptCaches(session.sessionId);
+                if (!cleared.ok) {
+                    log.warn('clear session prompt caches after import failed', {targetPath, error: cleared.error});
+                }
+            }
+            await reloadVfsListOnly();
+            showToast(importSuccessCopy(format, 0), {kind: 'success'});
+        } catch (err) {
+            showImportFailed(err);
+        } finally {
+            end();
+        }
+    }, [confirmImport, end, importSuccessCopy, reloadVfsListOnly, showImportFailed, showToast]);
+
+    /** 单文件确认后的写入：带 overwriteConfirmed:true 调 importFiles → 刷新 + toast；失败 toast、end() 收尾。 */
+    const applyConfirmedFileImport = useCallback(async (targetPath: string, bytes: Uint8Array, fileName: string) => {
+        try {
+            const entries: VfsImportFileEntry[] = [{relativePath: fileName, kind: 'file', bytes}];
+            const applied = await Container.get('vfsIoService').importFiles({targetDir: targetPath, entries, overwriteConfirmed: true});
             if (!applied.ok) {
                 showImportFailed(applied.error);
                 return;
@@ -116,7 +192,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 return;
             }
             await reloadVfsListOnly();
-            showToast(importSuccessCopy(format, applied.value.skipped), {kind: 'success'});
+            showToast(importSuccessCopy('file', applied.value.skippedBinary.length), {kind: 'success'});
         } catch (err) {
             showImportFailed(err);
         } finally {
@@ -124,54 +200,55 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         }
     }, [end, importSuccessCopy, reloadVfsListOnly, showImportFailed, showToast]);
 
-    /** 弹确认框 → 用户确认后用同一份字节 confirmed:true 写入 → 刷新 + toast；取消只收尾不写入。 */
-    const confirmImport = useCallback((format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string, conflicts: readonly string[]) => {
-        const {title, copy} = importConfirmCopy(format, targetPath, conflicts);
-        askConfirm({
-            title,
-            message: copy,
-            confirmLabel: coreT({key: "ui.common.import"}),
-            danger: true,
-            onConfirm: () => {
-                void applyConfirmedImport(format, targetPath, bytes, fileName);
-            },
-            onCancel: end,
-        });
-    }, [askConfirm, applyConfirmedImport, end, importConfirmCopy]);
-
-    /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
+    /** 导入主体：先选文件 → zip / 角色卡调核心，按结果分派确认或收尾；单文件首调 importFiles 探测冲突后分派。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {
         try {
-            const picked = await Container.get('vfsApi').pickImportBytes(format);
+            const pickKind = format === 'character-card' ? 'characterCard' : format;
+            const picked = await Container.get('vfsIoDocumentManager').pickImportBytes(pickKind);
             if (!picked.ok) {
                 showImportFailed(picked.error);
                 end();
                 return;
             }
             // picker 取消静默返回，不弹任何提示。
-            if (picked.value == null) {
+            if (picked.value.kind === 'cancelled') {
                 end();
                 return;
             }
-            const {bytes, fileName} = picked.value;
-            const first = await Container.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});
+            const {bytes, fileName} = picked.value.value;
+            const rawTarget = targetPath.trim() === '' ? '/' : targetPath.trim();
+            const normalized = Path.normalize(rawTarget);
+            if (!normalized.ok) {
+                showImportFailed(normalized.error);
+                end();
+                return;
+            }
+            const targetDir = normalized.value;
+            if (format !== 'file') {
+                await runTreeImport(format, targetDir, bytes, false);
+                return;
+            }
+            const entries: VfsImportFileEntry[] = [{relativePath: fileName, kind: 'file', bytes}];
+            const first = await Container.get('vfsIoService').importFiles({targetDir, entries, overwriteConfirmed: false});
             if (!first.ok) {
                 showImportFailed(first.error);
                 end();
                 return;
             }
             if (first.value.kind === 'needs-confirm') {
-                confirmImport(format, targetPath, bytes, fileName, first.value.conflicts);
+                confirmImport(format, targetDir, first.value.conflicts, () => {
+                    void applyConfirmedFileImport(targetDir, bytes, fileName);
+                });
                 return;
             }
             await reloadVfsListOnly();
-            showToast(importSuccessCopy(format, first.value.skipped), {kind: 'success'});
+            showToast(importSuccessCopy(format, first.value.skippedBinary.length), {kind: 'success'});
             end();
         } catch (err) {
             showImportFailed(err);
             end();
         }
-    }, [confirmImport, end, importSuccessCopy, reloadVfsListOnly, showImportFailed, showToast]);
+    }, [applyConfirmedFileImport, confirmImport, end, importSuccessCopy, reloadVfsListOnly, runTreeImport, showImportFailed, showToast]);
 
     /** 导入形式 sheet 的分派：三项各自走对应链路；in-flight 时忽略（守卫在 begin）。 */
     const runImportForm = useCallback((form: string) => {
@@ -186,26 +263,69 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     }, [importSheetTarget, begin, runImport]);
 
     /**
-   * 导出的统一编排：begin 守卫 → 经 vfsApi 行的 exportBytes 落盘 → toast → 收尾。
+   * 导出的统一编排：begin 守卫 → 经 vfsIoService 取导出内容 / zip 字节 → vfsIoDocumentManager 另存 → toast → 收尾。
    * ZIP 与单文件两条分支共用同一把守卫与横幅；batchPaths 非空时按选中项集合打 zip（MEXP）。
    */
     const runExport = useCallback((kind: 'zip' | 'file', targetPath: string, batchPaths?: readonly string[]) => {
         if (!begin({kind: 'export'})) {
             return;
         }
-        const params: ExportBytesParams = batchPaths != null && batchPaths.length > 0 ? {format: kind, path: targetPath, paths: batchPaths} : {format: kind, path: targetPath};
-        Container.get('vfsApi').exportBytes(params)
-            .then(result => {
-                if (!result.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error), {kind: 'error'});
+        void (async () => {
+            try {
+                const io = Container.get('vfsIoService');
+                const document = Container.get('vfsIoDocumentManager');
+                if (kind === 'file') {
+                    const exported = await io.exportFiles({paths: [targetPath]});
+                    if (!exported.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
+                        return;
+                    }
+                    const files = exported.value.files;
+                    const file = files[0];
+                    if (files.length !== 1 || file == null) {
+                        const invalid = new AppError('VFS_SINGLE_FILE_EXPORT_TARGET_INVALID', {logicalPath: targetPath});
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), invalid), {kind: 'error'});
+                        return;
+                    }
+                    const bytes = new TextEncoder().encode(file.content);
+                    const saved = await document.saveExportBytes(bytes, Path.basename(targetPath));
+                    if (!saved.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), saved.error), {kind: 'error'});
+                        return;
+                    }
+                    if (saved.value.kind === 'completed') {
+                        showToast(coreT({key: "ui.vfs.file_saved_location"}), {kind: 'success'});
+                    }
                     return;
                 }
-                if (result.value === 'saved') {
-                    showToast(kind === 'zip' ? coreT({key: "ui.common.zip_saved"}) : coreT({key: "ui.vfs.file_saved_location"}), {kind: 'success'});
+                const rawDirectory = targetPath.trim() === '' ? '/' : targetPath.trim();
+                const normalized = Path.normalize(rawDirectory);
+                if (!normalized.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), normalized.error), {kind: 'error'});
+                    return;
                 }
-            })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err), {kind: 'error'}))
-            .finally(() => end());
+                const directoryPath = normalized.value;
+                const paths: readonly string[] = batchPaths != null && batchPaths.length > 0 ? batchPaths : [directoryPath];
+                const exported = await io.exportZip({baseDirectory: directoryPath, paths});
+                if (!exported.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
+                    return;
+                }
+                const zipName = batchPaths != null && batchPaths.length > 0 ? batchZipName(targetPath) : await resolveDirectoryZipName(directoryPath);
+                const saved = await document.saveExportBytes(exported.value, zipName);
+                if (!saved.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), saved.error), {kind: 'error'});
+                    return;
+                }
+                if (saved.value.kind === 'completed') {
+                    showToast(coreT({key: "ui.common.zip_saved"}), {kind: 'success'});
+                }
+            } catch (err) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err), {kind: 'error'});
+            } finally {
+                end();
+            }
+        })();
     }, [begin, end, showToast]);
 
     return {

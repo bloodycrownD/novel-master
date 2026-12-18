@@ -4,15 +4,31 @@
  * 方法面与随迁类型见
  * `../port/skills.port.ts`。
  */
+import {Path, Result, type AppError, type Cancelled, type Completed} from '@novel-master/core/common';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Container} from '@/lib/container';
 import type {SkillsService as SkillsPort, SkillServiceHandle, ProjectServiceHandle} from '../port/skills.port';
+
+/** 根目录导出的备用名（`/` 导出全树，无项目归属可解析）。 */
+const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';
+
+/** 单目录导出 ZIP 的默认名：精确项目根取项目名，否则取目录末段，再兜底 workspace.zip。 */
+async function resolveDirectoryZipName(directoryPath: string): Promise<string> {
+    const projectId = VfsRoots.projectIdOfPath(directoryPath);
+    if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
+        const project = await Container.get('projectService').getById(projectId);
+        const projectName = project.ok ? project.value.name : null;
+        return projectName != null ? `${projectName}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+    }
+    const base = Path.basename(directoryPath);
+    return base !== '/' && base !== '' ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+}
 
 // nm-style: keep-public — spec：service 是页面的唯一出口；内联会把核心服务与
 // 仓储的装配搬进宿主 hook，破坏「页面 → service → repository → core」分层。
 /** 技能域服务：页面与 hooks 只调这里。 */
 export class SkillsService implements SkillsPort {
     private get coreSkills() { return Container.get('coreSkills'); }
-    private get vfsIoRepository() { return Container.get('vfsIoRepository'); }
 
     service(): SkillServiceHandle {
         const core = this.coreSkills();
@@ -35,7 +51,18 @@ export class SkillsService implements SkillsPort {
     }
 
     // nm-style: keep-public — 服务契约成员：页面经 Container.get('skills') 调用，导出参数的默认值（目录名）与组装住在服务里不进页面，内联即破层
-    exportZip(directoryPath: string, options: {fileName?: string} = {}) {
-        return this.vfsIoRepository.exportBytes({format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})});
+    async exportZip(directoryPath: string, options: {fileName?: string} = {}): Promise<Result<Completed<void> | Cancelled, AppError>> {
+        const rawDirectory = directoryPath.trim() === '' ? '/' : directoryPath.trim();
+        const normalized = Path.normalize(rawDirectory);
+        if (!normalized.ok) {
+            return Result.err(normalized.error);
+        }
+        const directory = normalized.value;
+        const exported = await Container.get('vfsIoService').exportZip({baseDirectory: directory, paths: [directory]});
+        if (!exported.ok) {
+            return Result.err(exported.error);
+        }
+        const zipName = options.fileName ?? (await resolveDirectoryZipName(directory));
+        return Container.get('vfsIoDocumentManager').saveExportBytes(exported.value, zipName);
     }
 }

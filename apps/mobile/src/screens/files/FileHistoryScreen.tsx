@@ -1,7 +1,7 @@
 /**
  * 文件历史屏（变更点 38 / Step 15）：按绝对路径列版本序列与单文件还原。
  *
- * - 数据源 Container.get('fileHistory').list（core FileHistory：version 升序即时间序，
+ * - 数据源 Container.get('fileHistoryService').listHistory（core FileHistory：version 升序即时间序，
  *   相邻同 content_hash 已合并、墓碑参与序列）；还原走 restoreToVersion
  *   （restore 写入追加一条历史，消息与检查点不受影响）。
  * - 入口：文件浏览器条目菜单「历史」（宿主注入 onOpenFileHistory 后导航至此）。
@@ -41,7 +41,7 @@ const SOURCE_LABEL_KEYS = {
 async function restoreHistoryVersion(path: string, version: number, setRestoring: (restoring: boolean) => void, reload: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
     setRestoring(true);
     try {
-        const restored = await Container.get('fileHistory').restoreToVersion({path, version});
+        const restored = await Container.get('fileHistoryService').restoreToVersion(path, version);
         if (!restored.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
             return;
@@ -69,7 +69,7 @@ export function FileHistoryScreen() {
         setLoading(true);
         setLoadError(null);
         try {
-            const listed = await Container.get('fileHistory').list({path});
+            const listed = await Container.get('fileHistoryService').listHistory(path);
             if (!listed.ok) {
                 setLoadError(FormatError.format(listed.error));
                 setEntries(null);

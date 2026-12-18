@@ -14,6 +14,7 @@ import type {ManualCompactionManager} from '@/lib/manager/manual-compaction.mana
 import type {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
 import type {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
+import type {VfsIoDocumentManager} from '@/lib/manager/vfs-io-document.manager';
 import type {SessionStreamTokenEstimatorFactory, SessionStreamUnitTuning} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
@@ -23,14 +24,11 @@ import type {AppearancePrefPort} from '@/lib/repository/appearance-pref/port/app
 import type {ChatRepositoryPort} from '@/lib/repository/chat/port/chat.port';
 import type {CloudSyncRepositoryPort} from '@/lib/repository/cloud-sync/port/cloud-sync.port';
 import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
-import type {FileHistoryRepositoryPort} from '@/lib/repository/file-history/port/file-history.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/maintenance.port';
 import type {McpConfigRepositoryPort} from '@/lib/repository/mcp-config/port/mcp-config.port';
 import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.port';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
-import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
-import type {UserVfsTurnRepositoryPort} from '@/lib/repository/vfs/port/user-vfs-turn.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from './agents/port/agents.port';
 import type {AppearanceService} from './appearance/port/appearance.port';
@@ -62,13 +60,12 @@ import type {StorageService, LogExport} from './storage/port/storage.port';
 import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/port/updates.port';
 import type {UsageStatsDomainService} from './usage-stats/port/usage-stats.port';
 import type {WorkplaceBlockService} from './vfs/port/workplace-block.port';
-import type {UserVfsTurnService} from './vfs/port/user-vfs-turn.port';
-import type {VfsEntryService} from './vfs/port/vfs-entry.port';
+import type {FileHistoryService} from '@/api/vfs/file-history.service';
+import type {UserVfsTurnService} from '@/api/vfs/user-vfs-turn.service';
 import type {VfsService} from '@/api/vfs/vfs.service';
 import type {VfsMetaService} from '@/api/vfs/vfs-meta.service';
+import type {VfsIoService} from '@/api/vfs/vfs-io.service';
 import type {VfsListService} from './vfs/port/vfs-list.port';
-import type {VfsRepositoryService} from './vfs/port/vfs-repository.port';
-import type {FileHistoryService} from './files/port/file-history.port';
 import type {FilesService} from './files/port/files.port';
 import type {VfsMarkdownPreviewEngineService} from './files/port/vfs-markdown-preview-engine.port';
 
@@ -102,7 +99,6 @@ export type MobileEntryRows =
     | 'agentRegistry'
     | 'searchConfig'
     | 'mcpConfig'
-    | 'userVfsTurn'
     | 'cloudSyncSeams'
     | 'compactionRun'
     | 'compactionConditions'
@@ -130,7 +126,7 @@ export type RuntimeEntries = {
     readonly promptUpgrade: PreciseUpgrade;
 };
 
-/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 70 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
+/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 68 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
 export interface ServiceRows {
     // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（类行，spec §3.2 最终态）+ logExportManager（取值属性只许取件整改）
     readonly appearance: AppearanceService;
@@ -158,6 +154,8 @@ export interface ServiceRows {
     /** 备份管理器（类 DbBackupManager 的实例；备份逻辑本体，dbBackup 行改薄壳转调，storage/cloud-sync 两服务消费，同层依赖整改②）。 */
     readonly dbBackupManager: DbBackupManager;
     readonly yamlDocumentManager: YamlDocumentManager;
+    /** VFS 导入导出的手机端系统文件能力：弹系统选择器读字节与经系统另存为落盘（取消走 Outcome）。 */
+    readonly vfsIoDocumentManager: VfsIoDocumentManager;
     /** 启动收尾管理器（类 StartupCleanupManager 的实例；sessions / appUi / fileIo 三依赖经类内取值属性现取，run() 无参）。 */
     readonly startupCleanupManager: StartupCleanupManager;
     // chat 域行（W2 批，spec §3.2/§5.2）：chatMessages / chatSessionsApi 工厂行 + annotateDraft 常量行（字面量保留，§2.4）
@@ -213,27 +211,23 @@ export interface ServiceRows {
     // files 域行（W4 批，spec §3.2/§5.2 最终态）：工厂行 + read() 去形参（engine）
     /** 程序化文件操作唯一出口：会话保存 / zip 字节拾取 / VFS 与工作区手机端句柄 / 模板同步两口。 */
     readonly files: FilesService;
-    /** 文件历史唯一出口：列版本序列与单文件还原（conn 绑定在核心包 fileHistory 行）。 */
-    readonly fileHistory: FileHistoryService;
     /** markdown 预览引擎开关读口：read() 去掉 appUi 形参，uiPrefRepository 行经取值属性现取。 */
     readonly vfsMarkdownPreview: VfsMarkdownPreviewEngineService;
     // vfs 域行（W4 批，spec §3.2/§5.2 最终态）
-    /** VFS 字节导入导出的仓储盲口：三口转调 vfsIoRepository 行（hooks 层不引 lib/repository）。 */
-    readonly vfsApi: VfsRepositoryService;
-    /** 文件条目写操作编排：删除 / 改名 / 新建 / 批量移动；规则随条目走，不再迁移。 */
-    readonly vfsEntries: VfsEntryService;
+    /** 文件树导入导出服务：核心导入导出端口的手机端实现，加挑字节、格式分派与另存为等手机端编排。 */
+    readonly vfsIoService: VfsIoService;
     /** 文件树服务：核心文件树端口的手机端实现。 */
     readonly vfsService: VfsService;
     readonly vfsMetaService: VfsMetaService;
+    /** 文件历史服务：核心文件历史服务端口 VfsFileHistoryService 的手机端实现，薄转发 fileHistoryService 行。 */
+    readonly fileHistoryService: FileHistoryService;
     /** 文件列表装配流程：有工作区走一次 listDir，无工作区退化为 ls + orphan 排序。 */
     readonly vfsList: VfsListService;
-    /** 会话 scope 用户 VFS 操作编排：经 core userVfsTurn 执行的新建/改名/保存（写盘即时）。 */
-    readonly userVfsTurnManager: UserVfsTurnService;
+    /** 会话通道用户 VFS 服务：核心会话通道端口的手机端实现，薄转发 userVfsTurnService 行。 */
+    readonly userVfsTurnService: UserVfsTurnService;
     // C1 首批仓储行：uiPrefRepository / appearancePrefRepository / projectRepository / sessionRepository / documentIoRepository / fileIoRepository 全为类行（行体 new，对象装配拍板①）
     /** 每代新 store（UiPrefRepository 类实例，kkv 经类内取值属性取核心行 kkv）；行体 new（原构造期绑定随 deps 退役）。 */
     readonly uiPrefRepository: UiPrefStore;
-    /** VFS 导入导出仓储类（core vfsIo 行 + documentIoRepository / fileIoRepository 两行经类内取值属性现取）。 */
-    readonly vfsIoRepository: VfsIoPort;
     /** 文档选择器/另存为收口类（fileIoRepository 行经类内取值属性现取）。 */
     readonly documentIoRepository: DocumentIoPort;
     /** RN 文件 URI / 字节转换类（零依赖）。 */
@@ -259,10 +253,6 @@ export interface ServiceRows {
     readonly cloudSyncRepository: CloudSyncRepositoryPort;
     /** MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调；mcp 行的核心触点通道）。 */
     readonly mcpConfigRepository: McpConfigRepositoryPort;
-    /** 文件历史仓储（core fileHistory 绑定面逐成员转调；fileHistory 行通道，spec §3.2 #15）。 */
-    readonly fileHistoryRepository: FileHistoryRepositoryPort;
-    /** userVfsTurn 仓储（core 会话通道 + vfs 残余，core userVfsTurn / vfs / vfs 经类内取值属性现取；vfsEntries/files/userVfsTurnManager/workplaceBlock 的会话通道口）。 */
-    readonly userVfsTurnRepository: UserVfsTurnRepositoryPort;
     /** core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；session-stream-unit-manager/messages 的核心 run 通道）。 */
     readonly runRepository: AgentTurnService;
     /** core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；chatMessages/manualCompaction 行通道，实例经 runtime.compactionRun 条目）。 */

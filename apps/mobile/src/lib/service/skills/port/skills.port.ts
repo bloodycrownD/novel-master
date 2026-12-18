@@ -11,7 +11,7 @@
  */
 import type {LongTaskHooks} from '@novel-master/core/model/abort';
 import type {Project} from '@novel-master/core/model/project';
-import type {AppError, Outcome, Result} from '@novel-master/core/common';
+import type {AppError, Cancelled, Completed, Outcome, Result} from '@novel-master/core/common';
 import type {SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
 import type {EffectiveSkill, SkillDomain, SkillDocBodyVariant, SkillImportOutcome, SkillZipPreview} from '@novel-master/core/model/skills';
 /** updateSkillInfo 的变更字段：至少一项，未提交字段不动（核心包桶文件未导出该类型，按原字段形状内联）。 */
@@ -67,6 +67,6 @@ export interface SkillsService {
     /** 惰性工厂：每次调用新建一个核心 SkillService 并包成手机端句柄（与 `runtime.skills()` 一致）。 */
     readonly service: () => SkillServiceHandle;
     readonly projects: ProjectServiceHandle;
-    /** 导出技能目录子树为 ZIP（绝对路径定位目录；经系统「另存为」，用户取消返回 'cancelled'）。 */
-    exportZip(directoryPath: string, options?: {fileName?: string}): Promise<Result<'saved' | 'cancelled', AppError>>;
+    /** 导出技能目录子树为 ZIP（绝对路径定位目录；经系统「另存为」，用户取消返回 Cancelled）。 */
+    exportZip(directoryPath: string, options?: {fileName?: string}): Promise<Result<Completed<void> | Cancelled, AppError>>;
 }

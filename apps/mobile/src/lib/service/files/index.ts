@@ -1,11 +1,10 @@
 /**
  * files 域出口（spec service-composition §2.1）：只 re-export 该域端口类型，
  * 不转出任何实现值（裁决 7）。消费方引类型走这里；取服务一律
- * `Container.get('files')` / `Container.get('fileHistory')` / `Container.get('vfsMarkdownPreview')`
+ * `Container.get('files')` / `Container.get('fileHistoryService')` / `Container.get('vfsMarkdownPreview')`
  * （@/lib/container）。
  *
  * @module lib/service/files
  */
 export type {FilesService} from './port/files.port';
-export type {FileHistoryService} from './port/file-history.port';
 export type {VfsMarkdownPreviewEngine, VfsMarkdownPreviewEngineService} from './port/vfs-markdown-preview-engine.port';

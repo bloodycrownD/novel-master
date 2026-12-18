@@ -322,7 +322,7 @@ export function SkillsSettingsScreen() {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;
             }
-            if (exported.value === 'saved') {
+            if (exported.value.kind === 'completed') {
                 showToast(coreT({key: "ui.common.zip_saved"}), {kind: 'success'});
             }
         } catch (error) {

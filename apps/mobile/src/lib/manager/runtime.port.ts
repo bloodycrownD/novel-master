@@ -18,20 +18,14 @@ import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
 import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
-import type {
-    MessageRuntimeService,
-    MessageTranscriptEffectsService,
-    SessionRuntimeService,
-    UsageStatsService,
-    UserVfsTurnService,
-} from '@novel-master/core/service/chat';
+import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService} from '@novel-master/core/service/chat';
 import type {ProjectService} from '@novel-master/core/service/project';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
 import type {SimpleEventBus} from '@novel-master/core/common';
 import type {ModelRequestService, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
-import type {VfsIoPort} from '@novel-master/core/service/vfs';
+import type {VfsIoService} from '@novel-master/core/service/vfs';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {SearchConfigService} from '@novel-master/core/service/search';
 import type {CloudSyncStorageCreate} from '@/lib/service/cloud-sync/port/cloud-sync.port';
@@ -52,8 +46,8 @@ export interface MobileNovelMasterRuntime {
     readonly sessionFs: SessionFsService;
     readonly messageCheckpoint: MessageCheckpointService;
     readonly eventBus: SimpleEventBus;
-    /** VFS 导入导出统一服务（zip / 角色卡 / 单文件按 format 分支 + 批量协议）。 */
-    vfsIo(): VfsIoPort;
+    /** VFS 导入导出统一服务（zip / 角色卡整树导入、批量文件导入、zip / 文件导出）。 */
+    vfsIo(): VfsIoService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
@@ -71,7 +65,6 @@ export interface MobileNovelMasterRuntime {
    * 完成（prime）；`reload` 手动重读走 configService 成员。
    */
     readonly mcpConfig: McpRuntimeSeams;
-    readonly userVfsTurn: UserVfsTurnService;
     /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
     /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */

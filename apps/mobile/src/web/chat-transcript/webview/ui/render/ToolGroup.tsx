@@ -8,7 +8,7 @@ import {ToolLogic, ToolSummary} from '../../runtime/render/tool-logic';
 import {VfsToolPath} from '../../runtime/util/vfs-tool-path';
 // skill 卡片跳转三元组解析的核心权威实现（core internal 零件，无 exports 子路径，
 // web 源相对直指 dist 叶子；build-webview.mjs 的 WEBVIEW_CORE_ALLOWLIST 已增登该路径）。
-import {SkillToolRefResolver} from '../../../../../../../../packages/core/dist/internal/domain/component/chat/skill-tool-ref.js';
+import {SkillToolRefResolver} from '../../../../../../../../packages/core/dist/internal/domain/component/chat/skill-tool-ref-resolver.js';
 import {CollapsibleSection} from './CollapsibleSection';
 
 type ToolGroupProps = {
