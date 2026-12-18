@@ -29,7 +29,6 @@ jest.mock('@/ui/toast/toast-context', () => ({
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('files', {unifiedToolTurnEnabled: () => false});
 fakeServices('vfsIoService', {exportZip: (...args: unknown[]) => mockExportZip(...args), exportFiles: (...args: unknown[]) => mockExportFiles(...args)});
 fakeServices('vfsIoDocumentManager', {saveExportBytes: (...args: unknown[]) => mockSaveExportBytes(...args)});
 // 列表装配替身：直接返回当前目录行，长按勾选与分流只看行集合。

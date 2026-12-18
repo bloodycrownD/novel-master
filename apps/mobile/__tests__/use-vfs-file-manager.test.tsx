@@ -166,14 +166,12 @@ const mockNavigate = jest.fn();
 // 拉取/推送断言落在这两个替身上（断言意图与原 sessions.pull/pushSessionTemplate 一致）。
 const mockPullTemplate = jest.fn(async (..._args: unknown[]) => ({ok: true as const, value: undefined}));
 const mockPushTemplate = jest.fn(async (..._args: unknown[]) => ({ok: true as const, value: undefined}));
-const mockUnifiedToolTurn = jest.fn((): boolean => false);
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {
     sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
     sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
-    unifiedToolTurnEnabled: mockUnifiedToolTurn,
 });
 
 // 导入导出经手机端单服务：vfsIoService 转发核心端口、vfsIoDocumentManager 管系统选择器/另存为。
@@ -205,14 +203,6 @@ fakeServices('vfsService', {
     },
 });
 fakeServices('vfsMetaService', {update: jest.fn(async () => Result.ok(undefined))});
-fakeServices('userVfsTurnService', {
-    refreshComposerStatus: jest.fn(async () => undefined),
-    delete: jest.fn(async () => Result.ok(undefined)),
-    rename: jest.fn(async () => Result.ok(undefined)),
-    moveBatch: jest.fn(async () => Result.ok(undefined)),
-    createFile: jest.fn(async () => Result.ok(undefined)),
-    mkdir: jest.fn(async () => Result.ok(undefined)),
-});
 
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';

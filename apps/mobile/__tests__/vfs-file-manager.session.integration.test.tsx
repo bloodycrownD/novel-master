@@ -197,7 +197,6 @@ const FAKE_VFS = {
     },
 };
 fakeServices('files', {
-    unifiedToolTurnEnabled: () => false,
     sessionTemplatePull: jest.fn(async () => Result.ok(undefined)),
     sessionTemplatePush: jest.fn(async () => Result.ok(undefined)),
 });
@@ -215,10 +214,6 @@ fakeServices('vfsIoService', {
 fakeServices('vfsIoDocumentManager', {
     pickImportBytes: (...args: unknown[]) => mockPickImportBytes(...args),
     saveExportBytes: (...args: unknown[]) => mockSaveExportBytes(...args),
-});
-fakeServices('userVfsTurnService', {
-    clearPromptCaches: jest.fn(async () => Result.ok(undefined)),
-    refreshComposerStatus: jest.fn(async () => undefined),
 });
 fakeServices('projectService', {getById: jest.fn(async () => Result.ok({id: 'p1', name: 'P1'}))});
 

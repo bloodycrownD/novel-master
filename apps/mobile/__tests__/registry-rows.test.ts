@@ -70,7 +70,7 @@ const stubAccessor = {
     get: () => lazySentinel,
 } as unknown as ServiceAccessor; // 哨兵取件器按定义不可能满足 ServiceSet 的成员类型，测试档整体豁免形状
 
-/** (b) 档条目表：spec §3.2 全部 38 个底层条目（core 前缀改名后的终名），一律惰性哨兵。条目表全量给足，行表随批次扩充读到新条目时不必改本表。 */
+/** (b) 档条目表：现有 37 个底层条目（core 前缀改名后的终名），一律惰性哨兵。条目表全量给足，行表随批次扩充读到新条目时不必改本表。 */
 const STUB_ENTRY_NAMES = [
     'conn',
     'state',
@@ -107,7 +107,6 @@ const STUB_ENTRY_NAMES = [
     'coreMcp',
     'mcpConfig',
     'tokenCounters',
-    'userVfsTurn',
     'sessionStreamUnitManager',
     'cloudSyncSeams',
 ] as const;

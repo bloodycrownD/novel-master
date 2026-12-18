@@ -87,10 +87,8 @@ import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {fakeServices} from '../test-utils/fake-services';
 
-// 挂载即触两条 registry 读：useVfsFileManager 的 files.unifiedToolTurnEnabled()（会话子树开关，
-// 给真开关的镜像值）与 useVfsDirNavigation 挂载 effect 的 vfsList.reloadRows（空列表收场——
-// 本套件只钉工具栏并排，行集合不参与断言）。
-fakeServices('files', {unifiedToolTurnEnabled: () => true});
+// 挂载只触 useVfsDirNavigation 的 vfsList.reloadRows（空列表收场——本套件只钉工具栏并排，
+// 行集合不参与断言）。
 fakeServices('vfsList', {reloadRows: jest.fn(async () => ({ok: true as const, value: []}))});
 const fakeVfs = {ls: jest.fn(async () => ({ok: true as const, value: []}))};
 

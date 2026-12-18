@@ -24,8 +24,8 @@ import {Container} from '@/lib/container';
 // abort registry（与生产装配同源，session-stream-unit-persist.test 同款 harness）。
 // 本套件的「registry 已无注册」用真实例的自然态表达（用例全程不 register）。
 const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: unknown): void; writeThroughRunState(state: unknown): void; flushRunState(sessionId: string): void; settleRunState(input: unknown): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
-const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-scope-registry.js') as {AbortRegistry: new () => unknown};
-const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-run-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
+const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
+const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 function flushTimers(ms: number): Promise<void> {
     return new Promise<void>(resolve => {

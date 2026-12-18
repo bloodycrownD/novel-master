@@ -1,13 +1,13 @@
 /**
  * 文件树在手机端的服务：直接实现核心包的文件树端口，方法逐个薄转发给核心包的文件树服务。
- * 手机端所有文件树访问（读、写、改、删、移动、复制、搜索）都经过这里。
- * 走会话通道的新建与删除、改名和批量移动，在文件浏览器 hook 里按会话通道 / 直接落盘分流后调用。
+ * 手机端所有文件树访问（读、写、保存、改、删、移动、复制、搜索）都经过这里，会话内外同一入口；
+ * 用户保存文件走 `save`（内容变化时记一个来源为 user 的版本）。
  *
  * @module api/vfs/vfs.service
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {VfsBatchMoveOutcome, VfsEntryMeta, VfsEntryNameValidation} from '@novel-master/core/model/vfs';
+import type {VfsBatchMoveOutcome, VfsEntryMeta, VfsEntryNameValidation, VfsSaveResult} from '@novel-master/core/model/vfs';
 import type {VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsService as CoreVfsPort} from '@novel-master/core/service/vfs';
 
 export class VfsService implements CoreVfsPort {
@@ -29,6 +29,10 @@ export class VfsService implements CoreVfsPort {
 
     write(path: string, content: string): Promise<Result<void, AppError>> {
         return this.VfsCoreService.write(path, content);
+    }
+
+    save(path: string, content: string): Promise<Result<VfsSaveResult, AppError>> {
+        return this.VfsCoreService.save(path, content);
     }
 
     edit(path: string, oldString: string, newString: string, options?: {replaceAll?: boolean}): Promise<Result<{replacements: number}, AppError>> {

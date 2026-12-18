@@ -79,16 +79,15 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-// 屏幕改经登记表取件（渲染期现取）：文件树读写走 vfsService 行（read / write 共用同一组 mock）；
-// files 行的 sessionSaveFile / unifiedToolTurnEnabled 是 session 域保存那一支的替身，
+// 屏幕改经登记表取件（渲染期现取）：文件树读取走 vfsService 行（read 走 mockRead）；
+// files 行的 saveFile 是保存唯一出口的替身；
 // 顶层 const 让用例直接改实现（槽对象引用同一批 jest.fn）。
-const mockSessionSaveFile = jest.fn<FilesService['sessionSaveFile']>();
-const mockUnifiedToolTurnEnabled = jest.fn<FilesService['unifiedToolTurnEnabled']>(() => false);
+const mockSaveFile = jest.fn<FilesService['saveFile']>().mockResolvedValue(Result.ok(undefined));
 
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('files', {sessionSaveFile: mockSessionSaveFile, sessionVfs: () => ({read: mockRead, write: mockWrite}), unifiedToolTurnEnabled: mockUnifiedToolTurnEnabled});
+fakeServices('files', {saveFile: mockSaveFile});
 fakeServices('vfsService', {read: mockRead, write: mockWrite});
 
 jest.mock('@/components/vfs/FileMarkdownPreview', () => {
@@ -273,6 +272,8 @@ describe('FileEditorScreen', () => {
         mockShowToast.mockClear();
         mockRead.mockClear();
         mockWrite.mockClear();
+        mockSaveFile.mockClear();
+        mockSaveFile.mockResolvedValue(Result.ok(undefined));
         mockCodeEditorBlur.mockClear();
         mockRouteParams.path = '/notes/readme.md';
         delete (mockRouteParams as Record<string, unknown>).sessionId;
@@ -437,7 +438,7 @@ describe('FileEditorScreen', () => {
         await act(async () => {
             editor.props.onChange?.(typed);
         });
-        mockWrite.mockClear();
+        mockSaveFile.mockClear();
         mockCodeEditorBlur.mockClear();
 
         const saveBtn = tree.root.findByProps({testID: 'file-editor-save'});
@@ -449,14 +450,14 @@ describe('FileEditorScreen', () => {
         });
 
         // 关键顺序：保存路径必须先 blur（web 侧 change 合帧的同步收口点，
-        // 与 dismissEditor 同款），再动 vfs.write——否则按压与 contenteditable
+        // 与 dismissEditor 同款），再动文件服务 saveFile（写盘）——否则按压与 contenteditable
         // 失焦的先后无保证。
         expect(mockCodeEditorBlur).toHaveBeenCalled();
         expect(
             mockCodeEditorBlur.mock.invocationCallOrder[0],
-        ).toBeLessThan(mockWrite.mock.invocationCallOrder[0]);
+        ).toBeLessThan(mockSaveFile.mock.invocationCallOrder[0]);
         // 写盘内容是含末字的完整全文（不是滞后一帧的镜像）。
-        expect(mockWrite).toHaveBeenCalledWith('/notes/readme.md', typed);
+        expect(mockSaveFile).toHaveBeenCalledWith({sessionId: undefined, path: '/notes/readme.md', content: typed});
         expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
     });
 
@@ -492,10 +493,9 @@ describe('FileEditorScreen', () => {
     });
 
     it('T-FEPar-2: 重渲染之后 session 域保存成功，回调仍被调用一次', async () => {
-        // 会话工作区文件（路径前缀反解会话身份）+ 统一工具回合开关打开（否则走 vfs.write 另一支，不触发回调）。
+        // 会话工作区文件（路径前缀反解会话身份）；保存统一走 files.saveFile。
         mockRouteParams.path = '/projects/p1/sessions/s1/workplace/notes/a.md';
-        mockUnifiedToolTurnEnabled.mockReturnValue(true);
-        mockSessionSaveFile.mockResolvedValue(Result.ok(undefined));
+        mockSaveFile.mockResolvedValue(Result.ok(undefined));
 
         // 挂载前写入回调（模拟 openFileEditor 在 navigate 前 setter）
         const spy = jest.fn();
@@ -517,19 +517,17 @@ describe('FileEditorScreen', () => {
             tree.root.findByProps({testID: 'file-editor-save'}).props.onPress();
         });
 
-        expect(mockSessionSaveFile).toHaveBeenCalledTimes(1);
+        expect(mockSaveFile).toHaveBeenCalledTimes(1);
         expect(spy).toHaveBeenCalledTimes(1);
     });
 
-    it('vfs-path-interface §5.4（有意行为变化）：全部文件页打开会话元数据文件，保存走会话通道', async () => {
+    it('vfs-path-interface §5.4（有意行为变化）：全部文件页打开会话元数据文件，保存携带路径反解的会话身份', async () => {
         // 旧正则只认「会话 workplace 之下」，会话 meta 文件走普通 vfs.write；
-        // 改用核心层 VfsRoots.sessionContextOfPath 反解后「会话根之下」都算
-        // （与桌面主进程的会话通道选择口径对齐）。
+        // 改用核心层 VfsRoots.sessionContextOfPath 反解后「会话根之下」都算。
         mockRouteParams.path = '/projects/p1/sessions/s1/meta/agent.json';
-        mockUnifiedToolTurnEnabled.mockReturnValue(true);
         // 前一条用例（T-FEPar-2）在同一 mock 上留有调用计数，先清零。
-        mockSessionSaveFile.mockClear();
-        mockSessionSaveFile.mockResolvedValue(Result.ok(undefined));
+        mockSaveFile.mockClear();
+        mockSaveFile.mockResolvedValue(Result.ok(undefined));
 
         const tree = await renderLoadedScreen();
         await switchToEditMode(tree);
@@ -540,9 +538,9 @@ describe('FileEditorScreen', () => {
             tree.root.findByProps({testID: 'file-editor-save'}).props.onPress();
         });
 
-        // 走会话写入通道（sessionId 由路径反解为 s1），不再落 vfs.write。
-        expect(mockSessionSaveFile).toHaveBeenCalledTimes(1);
-        expect(mockSessionSaveFile).toHaveBeenCalledWith(expect.objectContaining({sessionId: 's1', path: '/projects/p1/sessions/s1/meta/agent.json'}));
+        // 保存统一经 files.saveFile（sessionId 由路径反解为 s1），不再落 vfs.write。
+        expect(mockSaveFile).toHaveBeenCalledTimes(1);
+        expect(mockSaveFile).toHaveBeenCalledWith(expect.objectContaining({sessionId: 's1', path: '/projects/p1/sessions/s1/meta/agent.json'}));
         expect(mockWrite).not.toHaveBeenCalled();
     });
 });

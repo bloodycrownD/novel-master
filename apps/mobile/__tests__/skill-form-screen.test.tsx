@@ -39,8 +39,6 @@ const mockCreateSkillDoc = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockUpdateSkillInfo = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockDeleteSkill = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockMoveSkill = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockPickBytes = jest.fn();
-const mockSessionSaveFile = jest.fn();
 
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
@@ -222,7 +220,6 @@ beforeEach(() => {
             moveSkill: (...args: unknown[]) => mockMoveSkill(...args),
         }),
     });
-    fakeServices('files', {pickBytes: mockPickBytes, sessionSaveFile: mockSessionSaveFile});
     mockRouteParams = {mode: 'create', fromTab: 'global'};
     mockAppConfirm.mockResolvedValue(null);
     mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});

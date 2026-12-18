@@ -7,6 +7,7 @@
 import type {AgentActivityService, AgentRegistryService, AgentTurnService} from '@novel-master/core/service/agent';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
 import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
+import type {SessionCacheService} from '@novel-master/core/service/session-cache';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {AgentRunManager} from '@/lib/manager/agent-run.manager';
 import type {DbBackupManager} from '@/lib/manager/db-backup.manager';
@@ -61,7 +62,6 @@ import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from
 import type {UsageStatsDomainService} from './usage-stats/port/usage-stats.port';
 import type {WorkplaceBlockService} from './vfs/port/workplace-block.port';
 import type {FileHistoryService} from '@/api/vfs/file-history.service';
-import type {UserVfsTurnService} from '@/api/vfs/user-vfs-turn.service';
 import type {VfsService} from '@/api/vfs/vfs.service';
 import type {VfsMetaService} from '@/api/vfs/vfs-meta.service';
 import type {VfsIoService} from '@/api/vfs/vfs-io.service';
@@ -223,8 +223,8 @@ export interface ServiceRows {
     readonly fileHistoryService: FileHistoryService;
     /** 文件列表装配流程：有工作区走一次 listDir，无工作区退化为 ls + orphan 排序。 */
     readonly vfsList: VfsListService;
-    /** 会话通道用户 VFS 服务：核心会话通道端口的手机端实现，薄转发 userVfsTurnService 行。 */
-    readonly userVfsTurnService: UserVfsTurnService;
+    /** 会话缓存服务：核心行 sessionCacheService 直通（清会话提示词缓存 / 文件缓存）。 */
+    readonly sessionCacheService: SessionCacheService;
     // C1 首批仓储行：uiPrefRepository / appearancePrefRepository / projectRepository / sessionRepository / documentIoRepository / fileIoRepository 全为类行（行体 new，对象装配拍板①）
     /** 每代新 store（UiPrefRepository 类实例，kkv 经类内取值属性取核心行 kkv）；行体 new（原构造期绑定随 deps 退役）。 */
     readonly uiPrefRepository: UiPrefStore;

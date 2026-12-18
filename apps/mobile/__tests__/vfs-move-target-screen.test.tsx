@@ -10,7 +10,6 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppError, Result} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText} from './helpers/ui-test-utils';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
@@ -54,7 +53,7 @@ jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 
-/** fake Vfs：技能子树两目录一文件；read 按「真实存在性」返回（runBatchMove 不在本页跑，仅浏览）。 */
+/** fake Vfs：技能子树两目录一文件（本页只浏览，经 vfsService.ls 取目录项）。 */
 const ROOT = '/meta/skills/outline';
 const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; relativePath?: string}[]> = {
     [ROOT]: [
@@ -67,10 +66,6 @@ const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; rela
 
 const mockFakeVfs = {
     ls: jest.fn(async (path: string) => ({ok: true as const, value: listByPath[path] ?? []})),
-    read: jest.fn(async (path: string) => (path.endsWith('.md') ? {ok: true as const, value: {path, content: 'x', version: 1, mtimeMs: 0}} : {ok: false as const, error: new AppError('VFS_IS_DIRECTORY', {path})})),
-    delete: jest.fn(async () => Result.ok(undefined)),
-    renamePath: jest.fn(async () => ({ok: true as const, value: undefined})),
-    renamePrefix: jest.fn(async () => ({ok: true as const, value: undefined})),
 };
 
 import {VfsMoveTargetScreen} from '@/screens/files/VfsMoveTargetScreen';

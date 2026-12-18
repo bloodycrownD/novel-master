@@ -42,7 +42,7 @@ describe('SkillFormScreen ZIP 导入源码契约（CR D-1，R2 后形态）', ()
         expect(src).toMatch(/if \(!submitted\.ok\) \{/);
         // 落盘与 front matter 重写都在核心：屏幕不再出现 writeSkillFile 与零件。
         expect(src).not.toContain('writeSkillFile(');
-        expect(src).not.toContain('SkillFrontMatterValues');
+        expect(src).not.toContain('SkillFrontMatterRewriter');
         expect(src).not.toContain('NewSkillDoc');
         // 文件写入版本校验已整体下线（last-write-wins）：全文不得再出现
         // readSkillFile / expectedVersion 残留。
@@ -62,7 +62,7 @@ describe('SkillFormScreen 经服务行消费 core 单源与名称生成', () => 
     });
 
     it('skill-ui.ts 为本地薄壳：不再再导出被收回零件（无 core/common 边）', () => {
-        expect(skillUiSrc).not.toMatch(/export \{SkillFrontMatterValues\} from/);
+        expect(skillUiSrc).not.toMatch(/export \{SkillFrontMatterRewriter\} from/);
         expect(skillUiSrc).not.toMatch(/export \{NewSkillDoc\} from/);
         expect(skillUiSrc).not.toContain('@novel-master/core/common');
     });

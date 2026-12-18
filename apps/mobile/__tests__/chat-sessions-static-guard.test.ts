@@ -1788,7 +1788,7 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * 界面层 core 值引 0 命中后逐条删，18 条，56→39）：被收回零件符号 §一表 2/3/4/5/10/21/23/
  * 24/25/26——AgentDefinitionWire、BuiltinToolProbe、DefaultAgentDefinition、
  * STORED_CONFIG_LABELS、StoredConfigLabels、AGENT_LIST_LABELS、ChatLinkResolver、
- * NewSkillDoc、SmartSortPattern、SmartSortHighlight、PatternInput、EntryNameValidator；
+ * NewSkillDoc、SmartSortPatternScanner、SmartSortHighlight、PatternInput、EntryNameValidator；
  * 服务条目（§3.3 界面改道完成）——SmartSortParts、SearchParts、ChatParts、VfsParts、
  * WorkplaceOpsService。ChatPresentationService 暂留：others② 的 ToolCallCard.tsx:7 假引用
  * （引 lib/logic/chat/message-blocks 已删 re-export 名）清零后再删；PromptService 暂留：

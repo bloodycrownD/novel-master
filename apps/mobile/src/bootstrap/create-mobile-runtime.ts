@@ -48,8 +48,8 @@ export const MobileRuntimeFactory = {
    * 复合密钥库与 tokenizer 家族随条目装入核心包登记表（di 方案），不再以契约
    * 字段形态存放。
    *
-   * 失败通道（错误通道迁移四期）：装配期的已知失败（偏好读取）沿 `Result.err`
-   * 接力给 bootstrap；连接/驱动等平台异常仍走 reject（bootstrap catch 统一收口）。
+   * 失败通道（错误通道迁移四期）：装配期不再有已知失败（原偏好读取刷新已随会话通道删除）；
+   * 连接/驱动等平台异常仍走 reject（bootstrap catch 统一收口），返回 Result 的契约保持不变。
    */
     // nm-style: keep-public — 100 行 runtime 装配 IO 管线（DB 连接 + 20+ core 服务接线 + MCP 组合工厂接入 + fetch 装配调度）；模块即装配层，内联会把管线塞进 React provider
     create: async (): Promise<Result<MobileRuntimeCore, AppError>> => {
@@ -111,11 +111,6 @@ export const MobileRuntimeFactory = {
         const usageStats = CoreServices.get('usageStatsService');
 
         const messageTranscriptEffects = CoreServices.get('messageTranscriptEffectsService');
-        // 核心行表 userVfsTurnService：§一表 31 统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达）；
-        // 读偏好失败沿 Result 短路（与桌面装配的已知失败通道一致）。
-        const userVfsTurn = CoreServices.get('userVfsTurnService');
-        const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
-        if (!flagRefreshed.ok) return Result.err(flagRefreshed.error);
 
         setTimeout(() => {
             LlmFetchSetup.ensureConfigured();

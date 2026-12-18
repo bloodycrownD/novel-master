@@ -50,7 +50,7 @@ export interface SmartSortRuleDomainService {
     readonly rule: SmartSortRuleHandle;
     /** 草稿校验（非法正则/flags/捕获组——smart 档才强制捕获组）：核心零件一行转调，成员名逐字保留（§3.3）。 */
     validateDraft(fields: SmartSortDraftFields, options?: {ruleId?: string}): Result<void, AppError>;
-    /** 测试预览匹配（§一表 23：SmartSortPattern 收核心后屏经本行转调）。 */
+    /** 测试预览匹配（§一表 23：SmartSortPatternScanner 收核心后屏经本行转调）。 */
     matchPattern(params: SmartSortPatternMatchParams): MatchSmartSortPatternResult;
     /** 用户在文档选择器取消时成功位的值为 null，否则是导入条数。 */
     importRules(): Promise<Result<number | null, Error>>;

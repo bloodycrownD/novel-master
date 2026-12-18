@@ -14,7 +14,6 @@ import {fakeServices} from '../test-utils/fake-services';
 const mockShowToast = jest.fn();
 const mockPushTemplate = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockPullTemplate = jest.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ok: true as const, value: undefined}));
-const mockUnifiedToolTurn = jest.fn((): boolean => false);
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
@@ -31,7 +30,6 @@ jest.mock('@/lib/container', () => ({
 fakeServices('files', {
     sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
     sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
-    unifiedToolTurnEnabled: mockUnifiedToolTurn,
 });
 
 // 依赖登记槽：useVfsFileManager 渲染期取 files / vfsList（模板同步断言仍落

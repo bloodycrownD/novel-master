@@ -1,5 +1,5 @@
 /**
- * Composer 三分支发送状态（基于 core ChatMessage）。
+ * Composer 三分支发送状态（基于 core ChatMessageClassifier）。
  */
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 

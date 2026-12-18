@@ -164,7 +164,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             }
             const session = VfsRoots.sessionContextOfPath(targetPath);
             if (session != null) {
-                const cleared = await Container.get('userVfsTurnService').clearPromptCaches(session.sessionId);
+                const cleared = await Container.get('sessionCacheService').clearPromptCaches(session.sessionId);
                 if (!cleared.ok) {
                     log.warn('clear session prompt caches after import failed', {targetPath, error: cleared.error});
                 }

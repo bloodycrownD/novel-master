@@ -103,7 +103,7 @@ export type VfsFileManagerParams = {
    * 不传，列表退化为纯 VFS 排序，纳入/目录规则相关菜单自动隐藏。
    */
     workplaceRootPath?: string;
-    /** 会话子树才有：session 域写通道（userVfsTurn）与规则快照刷新按它判定。 */
+    /** 会话子树才有：文件操作成功后的 Composer 状态条投影刷新按它判定。 */
     sessionId?: string;
     onOpenFile: (path: string) => void;
     /** 会话工作区：从项目工作区拉取模板（仅会话子树，项目侧 pull 已拆除）。 */

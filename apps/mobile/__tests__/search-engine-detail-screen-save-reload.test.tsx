@@ -88,8 +88,8 @@ const mockSearchStore = {
     setEngineOrder: jest.fn(),
     setEngineBaseUrl: (...args: unknown[]) => mockSetEngineBaseUrl(...args),
     // 模板校验走 core 真身（生产 DefaultSearchPartsService.validateTemplate 转调
-    // SearchEngine 零件；对象装配后出口单例退役，测试直调同一零件——校验规则不桩化复刻）。
-    validateTemplate: (raw: unknown) => require('../../../packages/core/dist/internal/domain/component/tool/search/search-engine-contract.js').SearchEngine.validateTemplate(raw),
+    // SearchEngineValidator 零件；对象装配后出口单例退役，测试直调同一零件——校验规则不桩化复刻）。
+    validateTemplate: (raw: unknown) => require('../../../packages/core/dist/internal/domain/component/tool/search/search-engine.validator.js').SearchEngineValidator.validateTemplate(raw),
     createCustomEngine: (...args: unknown[]) => mockCreateCustomEngine(...args),
     updateCustomEngine: (...args: unknown[]) => mockUpdateCustomEngine(...args),
     deleteCustomEngine: (...args: unknown[]) => mockDeleteCustomEngine(...args),

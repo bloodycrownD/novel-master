@@ -24,7 +24,7 @@ export {SqliteBackupHeader} from '../../../packages/core/dist/internal/infra/db-
 export {AppError} from '../../../packages/core/dist/api/common/errors/app-error.js';
 // AbortRegistryFactory 与 AbortRegistry 类型已随 service-rules §5.4（裁决②）收进核心
 // 内部（registry 不再出厂）：压缩取消链等替身测试经本 shim 直连 dist 深文件。
-export {AbortRegistry, AbortRegistryFactory} from '../../../packages/core/dist/internal/domain/component/abort/abort-scope-registry.js';
+export {AbortRegistry, AbortRegistryFactory} from '../../../packages/core/dist/internal/domain/component/abort/abort-registry.js';
 // 手动压缩编排（R21 下沉核心）：mobile manual-compaction.service 缩成 Outcome 映射壳后，
 // 取消链替身测试直测本管理器（registry 由替身注入，取消派发落在真实实例上）。
 export {ManualCompactionManager} from '../../../packages/core/dist/internal/domain/manager/compaction-conditions/manual-compaction.manager.js';
@@ -32,8 +32,8 @@ export type {ManualCompactionManagerDeps} from '../../../packages/core/dist/inte
 // Result 同时是值（ok/err 静态入口）与类型（Ok|Err 联合）：云同步测试按
 // coordinator 的 Result 通道造 mock 返回值（错误通道迁移四期适配）。
 export {Result} from '../../../packages/core/dist/api/common/errors/either.js';
-export type {KkvService} from '../../../packages/core/dist/api/common/kkv.js';
-export {DepthSlice} from '../../../packages/core/dist/internal/domain/component/depth/depth-slice-parser.js';
+export type {KkvService} from '../../../packages/core/dist/api/service/kkv/port/kkv.port.js';
+export {DepthSliceParser, type DepthSlice} from '../../../packages/core/dist/internal/domain/component/depth/depth-slice.parser.js';
 export {WorkplaceEval} from '../../../packages/core/dist/internal/domain/component/workplace/workplace-eval.js';
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/api/model/workplace/default-dir-rule.js';
 export type {WorkplaceDirRule, WorkplaceListRow} from '../../../packages/core/dist/api/model/workplace/workplace-types.js';
@@ -56,9 +56,9 @@ export type {AgentRunResult} from '../../../packages/core/dist/api/model/agent/a
 // 搜索归位（layer-exports §4-08）：预置模板走 model/search、校验/解析走
 // service/search 的 SearchParts，本 shim 不再补搜索符号（shim 只补有引用的符号）。
 export {DEFAULT_USER_VFS_UNIFIED_TOOL_TURN, userVfsUnifiedToolTurnFlag} from '../../../packages/core/dist/internal/infra/config/user-vfs-unified-tool-turn.js';
-export {USER_VFS_TURN_SPAN} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.js';
-export {USER_VFS_TURN_ACK_TEXT} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.js';
-export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.js';
+export {USER_VFS_TURN_SPAN} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js';
+export {USER_VFS_TURN_ACK_TEXT} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js';
+export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js';
 // 撤桶导出（layout 方案四 4.2）：仅测试使用的符号不再从 core 桶流出，测试经
 // 本 shim 直连 dist 深文件（exports 无 dist 通配键，深 subpath import 会被拒）。
 export {Release} from '../../../packages/core/dist/api/common/release.js';
@@ -80,10 +80,10 @@ export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/ch
 // 委托真源（核心侧语义由 packages/core/test/agent/stored-config-validity.test.ts 锁定）。
 export {AgentDefinitionWire, DefaultAgentDefinition} from '../../../packages/core/dist/internal/domain/component/agent/stored-config-validity/index.js';
 // 布局校验（§一表 18，校验单源在核心）：表单替身的 validatePromptLayout 委托真源。
-export {AgentPromptLayoutValidate} from '../../../packages/core/dist/internal/domain/component/agent/agent-prompt-layout-validator.js';
+export {AgentPromptLayoutValidator} from '../../../packages/core/dist/internal/domain/component/agent/agent-prompt-layout.validator.js';
 // HeuristicTokenCounter 已随 nmtp 驱动整改平移 api/common/tokenizer（原 internal 组件路径已删）。
 export {HeuristicTokenCounter} from '../../../packages/core/dist/api/common/tokenizer/heuristic-token-counter.js';
-export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-budget-tracker.js';
+export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-budget.tracker.js';
 export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/chat/message-attachment.schema.js';
 export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/api/common/i18n/keys.js';
 export type {McpConnectionManagerDeps} from '../../../packages/core/dist/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js';

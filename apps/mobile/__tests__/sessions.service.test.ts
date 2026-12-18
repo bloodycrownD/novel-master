@@ -149,7 +149,7 @@ describe('session.service 装配', () => {
         const stopped = service.stop('s1');
         expect(stopped.ok).toBe(true);
         // 原断言（键拼装 `agent:<id>`）随 R14 移入核心 agent-abort-registry（键空间不变，
-        // packages/core internal/domain/component/abort/agent-run-abort-registry.ts:86）；
+        // packages/core internal/domain/component/abort/agent-abort-registry.ts:86）；
         // 端上守卫改钉「sessionId 原样透传注入口」，不在此重复拼装。
         expect(streamUnits.stop).toHaveBeenCalledWith('s1');
     });

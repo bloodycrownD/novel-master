@@ -1,5 +1,5 @@
 /**
- * Full-screen file editor: read/write via the unified-path VfsPort（无 checkpoint）。
+ * Full-screen file editor: read/save via the unified-path VfsPort（无 checkpoint）。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Keyboard, Pressable, Text, View} from 'react-native';
@@ -68,9 +68,9 @@ export function FileEditorScreen() {
     const route = useRoute<FileEditorRoute>();
     const {path, sessionId: routeSessionId} = route.params;
     // 会话身份：路由显式携带优先，缺省按路径向核心层反解（§3.6：从全部文件页打开
-    // 会话文件时无路由参数也走会话写入通道）。VfsRoots.sessionContextOfPath 的口径
-    // 是「会话根之下」（含会话元数据文件），比旧正则（只认会话 workplace 之下）有意
-    // 放宽——与桌面主进程的会话通道选择对齐，行为变化有测试锁住。
+    // 会话文件时无路由参数也能认出所属会话，用于划词批注与会话保存后的状态条刷新）。
+    // VfsRoots.sessionContextOfPath 的口径是「会话根之下」（含会话元数据文件），
+    // 比旧正则（只认会话 workplace 之下）有意放宽，行为变化有测试锁住。
     const sessionId = routeSessionId ?? VfsRoots.sessionContextOfPath(path)?.sessionId ?? undefined;
 
     // 「session 域保存成功后刷新工作区列表」的回调走模块级单例（不可序列化，
@@ -131,27 +131,9 @@ export function FileEditorScreen() {
         codeEditorRef.current?.blur();
         setSaving(true);
         try {
-            if (sessionId != null && Container.get('files').unifiedToolTurnEnabled()) {
-                const saved = await Container.get('files').sessionSaveFile({sessionId, path, content});
-                if (!saved.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
-                    return;
-                }
-                setSavedContent(content);
-                const refreshed = await vfs.read(path);
-                if (!refreshed.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), refreshed.error), {kind: 'error'});
-                    return;
-                }
-                setMtimeMs(refreshed.value.mtimeMs);
-                onSessionVfsSavedRef.current?.();
-                showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
-                return;
-            }
-
-            const written = await vfs.write(path, content);
-            if (!written.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), written.error), {kind: 'error'});
+            const saved = await Container.get('files').saveFile({sessionId, path, content});
+            if (!saved.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                 return;
             }
             setSavedContent(content);
@@ -161,6 +143,7 @@ export function FileEditorScreen() {
                 return;
             }
             setMtimeMs(refreshed.value.mtimeMs);
+            onSessionVfsSavedRef.current?.();
             showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});

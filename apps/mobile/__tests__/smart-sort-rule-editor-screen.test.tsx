@@ -57,13 +57,13 @@ jest.mock('@/lib/container', () => ({
 }));
 
 // validateDraft / matchPattern 用核心真源替身（R5 后是服务行成员，界面直引已改道）：
-// SmartSortParts 经公开服务路径、SmartSortPattern 内部零件 dist 直引（manual-compaction.test
+// SmartSortParts 经公开服务路径、SmartSortPatternScanner 内部零件 dist 直引（manual-compaction.test
 // 先例）——rule CRUD 仍走 mock，匹配/校验断言钉住真实正则行为。
-const {SmartSortPattern} = require('../../../packages/core/dist/internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.js') as {SmartSortPattern: {match: (pattern: string, flags: string, text: string, captureKind?: 'smart' | 'fixed') => unknown}};
+const {SmartSortPatternScanner} = require('../../../packages/core/dist/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js') as {SmartSortPatternScanner: {match: (pattern: string, flags: string, text: string, captureKind?: 'smart' | 'fixed') => unknown}};
 // 对象装配后服务无构造参数：coreSmartSortRule/yamlDocumentManager 拆槽（matchPattern
-// 真源替身经 SmartSortPattern 零件 dist 直引），smartSortParts 核心行自取真件（高亮/校验
+// 真源替身经 SmartSortPatternScanner 零件 dist 直引），smartSortParts 核心行自取真件（高亮/校验
 // 断言仍钉真实正则行为）；原出口单例 SmartSortParts 引用随退役删除。
-fakeServices('coreSmartSortRule', {matchPattern: (params: {pattern: string; flags: string; text: string; captureKind?: 'smart' | 'fixed'}) => SmartSortPattern.match(params.pattern, params.flags, params.text, params.captureKind)} as never);
+fakeServices('coreSmartSortRule', {matchPattern: (params: {pattern: string; flags: string; text: string; captureKind?: 'smart' | 'fixed'}) => SmartSortPatternScanner.match(params.pattern, params.flags, params.text, params.captureKind)} as never);
 fakeServices('yamlDocumentManager', {} as never);
 const realDraftChecks = new SmartSortRuleService();
 fakeServices('smartSortRule', {rule: mockRuleService, validateDraft: (...args: Parameters<SmartSortRuleService['validateDraft']>) => realDraftChecks.validateDraft(...args), matchPattern: (params: Parameters<SmartSortRuleService['matchPattern']>[0]) => realDraftChecks.matchPattern(params)});

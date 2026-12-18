@@ -35,10 +35,6 @@ jest.mock('@web/shared/mermaid-fullscreen/mermaid-fullscreen', () => ({
     MermaidFullscreen: {close: jest.fn()},
 }));
 
-import {RowLogic} from '../src/web/chat-transcript/webview/runtime/render/row-logic';
-import {Mermaid} from '../src/web/chat-transcript/webview/runtime/mermaid';
-import type {MessageRow} from '../src/web/chat-transcript/webview/runtime/state/state';
-import {DEFAULT_UI_LABELS} from '../src/web/chat-transcript/webview/ui/labels';
 import {
     countDescendantHtmlOccurrences,
     countHtmlOccurrences,
@@ -52,21 +48,73 @@ import {
     type RowShell,
 } from './helpers/fake-transcript-dom';
 
-type StateModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/state/state');
-type SnapshotModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/render/snapshot');
-type StreamModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/stream/stream');
-type StreamMarkdownModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/stream/stream-markdown');
-type BridgeModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/bridge');
+const {RowLogic} = jest.requireMock<{RowLogic: {render: jest.Mock}}>('@web/chat-transcript/webview/runtime/render/row-logic');
+const {Mermaid} = jest.requireMock<{Mermaid: {scheduleScan: jest.Mock}}>('@web/chat-transcript/webview/runtime/mermaid');
+const {DEFAULT_UI_LABELS} = jest.requireActual<{DEFAULT_UI_LABELS: Readonly<Record<string, string>>}>('@web/chat-transcript/webview/ui/labels');
+
+type MessageRow = {
+    kind: 'message';
+    id: string;
+    messageId?: string;
+    role?: string;
+    status?: 'streaming' | 'finished';
+    text?: string;
+    textHtml?: string;
+    thinking?: string;
+    thinkingHtml?: string;
+    tools?: unknown[];
+    attachments?: unknown[];
+    hidden?: boolean;
+};
+
+type TranscriptLabelsLike = {
+    generating: string;
+    thinking: string;
+    empty: string;
+    loadOlder: string;
+    ui: Readonly<Record<string, string>>;
+};
+
+type StateModule = {
+    state: {
+        nearBottom: boolean;
+        sessionKey: string;
+        rows: MessageRow[];
+        streamCheckpoint: {id: string; seq: number; status: 'streaming' | 'finished'} | null;
+        resyncPending: string | null;
+        resyncSentAt: number | null;
+        snapshotResyncAnomalyCount: number;
+        snapshotResyncBackoffUntil: number | null;
+        labels: TranscriptLabelsLike;
+        fullReplaceOnly: string | null;
+        appliedBlockKeys: Set<string>;
+        lastStreamHtmlStreamId: string | null;
+        plainReseedStreamId: string | null;
+        flags: {richText: boolean; menuDisabled: boolean};
+    };
+};
+type SnapshotModule = {Snapshot: {handlePayload: (payload: unknown) => void}};
+type StreamModule = {
+    Stream: {
+        applyDelta: (payload: unknown) => void;
+        applyStatus: (payload: unknown) => void;
+        applyBlockCommit: (payload: unknown) => void;
+        applyReset: (payload: unknown) => void;
+        getActiveTailText: (kind: string) => string;
+        getThinkingBody: (el: Element) => Element | null;
+    };
+};
+type StreamMarkdownModule = {
+    StreamRichUpgrade: {schedule: (kind: string) => void};
+    streamRichUpgrade: {timer: unknown};
+};
+type BridgeModule = {Bridge: {handleHostMessage: (payload: unknown) => void}};
 type StreamingRowModule = {
     StreamingMessageRow: (props: {row: MessageRow}) => unknown;
 };
-type FinishedStreamRowDomModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/render/finished-stream-row-dom');
+type FinishedStreamRowDomModule = {
+    FinishedStreamRowDom: {reconcile: () => void};
+};
 
 type Loaded = {
     state: StateModule['state'];

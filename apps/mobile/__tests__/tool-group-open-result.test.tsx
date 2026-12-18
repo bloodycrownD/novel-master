@@ -8,8 +8,23 @@
  * .test.tsx 的 vnode 直调形态，无 jsdom）。
  */
 import type {VNode} from 'preact';
-import {ToolGroup} from '../src/web/chat-transcript/webview/ui/render/ToolGroup';
-import {DEFAULT_LABELS} from '../src/web/chat-transcript/webview/ui/labels';
+
+type ToolGroupProps = {
+    tools: object[];
+    groupKey: string;
+    expanded: boolean;
+    labels: unknown;
+};
+
+type ToolGroupComponent = (props: ToolGroupProps) => VNode;
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {ToolGroup} = require('../src/web/chat-transcript/webview/ui/render/ToolGroup') as {
+    ToolGroup: ToolGroupComponent;
+};
+const {DEFAULT_LABELS} = require('../src/web/chat-transcript/webview/ui/labels') as {
+    DEFAULT_LABELS: unknown;
+};
 
 /**
  * 取 ToolGroup 里各工具卡的**执行产物** vnode。
@@ -22,7 +37,7 @@ type ItemVNode = {readonly props: Record<string, unknown>};
 
 function itemVNodes(tools: object[]): ItemVNode[] {
     const section = ToolGroup({
-        tools: tools as never[],
+        tools,
         groupKey: 'g1',
         expanded: true,
         labels: DEFAULT_LABELS,

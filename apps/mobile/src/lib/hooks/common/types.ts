@@ -62,8 +62,8 @@ export type RootStackParamList = {
     FileEditor: {
         path: string;
         /**
-     * 会话工作区文件才传：session 写入通道（userVfsTurn，锚点 diff）与划词批注
-     * 按它判定。缺省时屏内按路径前缀 `/projects/{pid}/sessions/{sid}/workplace`
+     * 会话工作区文件才传：划词批注与保存后的状态条刷新按它判定。
+     * 缺省时屏内按路径前缀 `/projects/{pid}/sessions/{sid}/workplace`
      * 反解（统一路径模型：路径即身份，不再有 scope 枚举）。
      */
         sessionId?: string;

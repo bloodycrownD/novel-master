@@ -1046,7 +1046,7 @@ it("T-WP8: 关 omit workplace；再开文案空则预填默认", () => {
     assert.equal(clearedThenOn.workplaceAssistantText, DEFAULT_WORKPLACE_ASSISTANT_TEXT);
 });
 
-it("layoutFromFormInput output passes AgentPromptLayoutValidate.validate", () => {
+it("layoutFromFormInput output passes AgentPromptLayoutValidator.validate", () => {
     const layout = AgentEditorState.layoutFromFormInput({
         systemEnabled: true,
         systemContent: "sys",

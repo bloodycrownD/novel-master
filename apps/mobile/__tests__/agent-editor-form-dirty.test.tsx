@@ -72,7 +72,7 @@ const mockAgents = {
     importYaml: jest.fn(),
     assessStoredConfig: (raw: unknown) => AgentDefinitionWire.resolveFromStorage(raw),
     storedConfigLabels: fakeStoredConfigLabels,
-    validatePromptLayout: (layout: Parameters<typeof AgentPromptLayoutValidate.validate>[0]) => AgentPromptLayoutValidate.validate(layout),
+    validatePromptLayout: (layout: Parameters<typeof AgentPromptLayoutValidator.validate>[0]) => AgentPromptLayoutValidator.validate(layout),
 };
 
 // 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices('agents', …) 填替身。
@@ -80,7 +80,7 @@ jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require(
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {fakeStoredConfigLabels} from '../test-utils/agents-fakes';
-import {AgentDefinitionWire, AgentPromptLayoutValidate} from '../test-utils/core-shim';
+import {AgentDefinitionWire, AgentPromptLayoutValidator} from '../test-utils/core-shim';
 
 const mockRouteParams: {agentId?: string; title?: string; initialText?: string} = {agentId: 'agent-a'};
 

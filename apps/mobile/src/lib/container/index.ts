@@ -71,7 +71,6 @@ import {DefaultStorageService} from '../service/storage/impl/storage.service';
 import {UpdatesService} from '../service/updates/impl/updates.service';
 import {DefaultUsageStatsService} from '../service/usage-stats/impl/usage-stats.service';
 import {FileHistoryService} from '@/api/vfs/file-history.service';
-import {UserVfsTurnService} from '@/api/vfs/user-vfs-turn.service';
 import {VfsService} from '@/api/vfs/vfs.service';
 import {VfsMetaService} from '@/api/vfs/vfs-meta.service';
 import {VfsIoService} from '@/api/vfs/vfs-io.service';
@@ -235,7 +234,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     fileHistoryService: () => new FileHistoryService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     vfsList: () => new VfsListManager(),
-    userVfsTurnService: () => new UserVfsTurnService(),
+    // 会话缓存服务：核心行 sessionCacheService 直通（清会话提示词缓存 / 文件缓存）
+    sessionCacheService: () => CoreServices.get('sessionCacheService'),
     // —— C1 首批仓储行 ——
     // kkv 改 UiPrefRepository 类内取值属性现取（核心行 kkv，条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
     uiPrefRepository: () => new UiPrefRepository(),

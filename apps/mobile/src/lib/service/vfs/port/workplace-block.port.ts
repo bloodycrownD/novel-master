@@ -10,7 +10,7 @@ export interface SessionWorkplaceBlockScope {
 
 export interface WorkplaceBlockService {
     /**
-   * 手动重置常驻工作区缓存：clear session kkv，并清 Composer 上条。
+   * 手动重置常驻工作区缓存：清会话文件缓存域，并清 Composer 上条。
    * 不必清 annotate store。
    */
     clearSessionKkv(scope: SessionWorkplaceBlockScope): Promise<{workplaceDisplay: string; capturedAtMs: number}>;
