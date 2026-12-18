@@ -2,7 +2,7 @@
  * T-D1：删除后条目与规则一起消失（desktop 侧）。
  *
  * 规则存在条目的 rule_json 上：删掉条目就没有规则可查，
- * 项目图 workplace 直删分支与会话子树（userVfsTurn）分支同口径。
+ * 项目 workplace 与会话子树路径统一走文件树服务删除，同口径。
  *
  * 仿 vfs-rename-handler.test.ts 的 setupDesktopDbTestEnv + 直调 handler 模式。
  */
@@ -74,7 +74,7 @@ describe("T-D1 Vfs.remove 后条目与规则一起消失", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("非会话分支：删带规则目录后条目与其下子目录规则一并消失", async () => {
+    it("项目 workplace：删带规则目录后条目与其下子目录规则一并消失", async () => {
         await Vfs.mkdir({ path: `${projectRoot}/清理目录` });
         await Vfs.mkdir({ path: `${projectRoot}/清理目录/子目录` });
         const setRule = await Workplace.updateRule({ rootPath: projectRoot, path: `${projectRoot}/清理目录`, rule: DISTINCT_DIR_RULE });
@@ -101,7 +101,7 @@ describe("T-D1 Vfs.remove 后条目与规则一起消失", () => {
         }
     });
 
-    it("会话分支：删带规则目录后条目与规则一起消失", async () => {
+    it("会话子树：删带规则目录后条目与规则一起消失", async () => {
         await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/会话清理目录` });
         await Vfs.write({ path: `${sessionWorkplaceRoot}/会话清理目录/内容.md`, content: "c" });
         const setRule = await Workplace.updateRule({ rootPath: sessionWorkplaceRoot, path: `${sessionWorkplaceRoot}/会话清理目录`, rule: DISTINCT_DIR_RULE });

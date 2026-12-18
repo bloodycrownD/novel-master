@@ -29,17 +29,15 @@ import type {
     VfsZipBytesImportRequest,
     VfsZipRequest,
 } from "../../../../shared/ipc-types.js";
-import { AppError, AppErrorOps, LogFactory, Path, Result } from "@novel-master/core/common";
+import { AppError, LogFactory, Path, Result } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import type { VfsImportFileEntry } from "@novel-master/core/service/vfs";
 import { VfsRoots } from "@novel-master/core/model/vfs";
-import type { VfsBatchMoveOutcome } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
-import { UserVfsTurnExecuteService } from "../../services/user-vfs-turn-execute.service.js";
 import { VfsBatchService } from "../../services/vfs-batch.service.js";
 import { VfsCharacterCardService } from "../../services/vfs-character-card.service.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
@@ -108,10 +106,10 @@ async function confirmImportOverwrite(parentWindow: BrowserWindow | undefined, c
 }
 
 /** 导入成功后的收尾：目标目录落在会话工作区子树下时清该会话的提示词缓存，清理失败只记日志。 */
-async function clearPromptCachesIfInSessionWorkplace(rt: DesktopNovelMasterRuntime, targetPath: string): Promise<void> {
+async function clearPromptCachesIfInSessionWorkplace(targetPath: string): Promise<void> {
     const session = VfsRoots.sessionContextOfPath(targetPath);
     if (session != null && Path.hasPrefix(targetPath, VfsRoots.sessionWorkplace(session.projectId, session.sessionId))) {
-        const cleared = await rt.userVfsTurn.clearPromptCaches(session.sessionId);
+        const cleared = await CoreServices.get("sessionCacheService").clearPromptCaches(session.sessionId);
         if (!cleared.ok) {
             log.warn("clear prompt caches after import failed", { targetPath, code: cleared.error.code });
         }
@@ -137,7 +135,7 @@ async function importZipWithOverwriteConfirm(rt: DesktopNovelMasterRuntime, byte
             return Result.err(retried.error);
         }
     }
-    await clearPromptCachesIfInSessionWorkplace(rt, targetPath);
+    await clearPromptCachesIfInSessionWorkplace(targetPath);
     return Result.ok("imported");
 }
 
@@ -253,23 +251,12 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const vfs = rt.vfs();
-
-            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
-            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
-            if (session != null) {
-                const exec = await rt.userVfsTurn.save(session.sessionId, { path: req.path, fileContentAtSave: req.content });
-                if (exec != null && !exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
+            const saved = await rt.vfs().save(req.path, req.content);
+            if (saved.ok) {
                 pushWorkspaceMutated([dirnameOf(req.path)]);
                 return { ok: true, data: undefined };
             }
-
-            const written = await vfs.write(req.path, req.content);
-            if (written.ok) {
-                pushWorkspaceMutated([dirnameOf(req.path)]);
-                return { ok: true, data: undefined };
-            }
-            return IpcResults.err(FormatIpcError.format(written.error));
+            return IpcResults.err(FormatIpcError.format(saved.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -281,16 +268,6 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-
-            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
-            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
-            if (session != null) {
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, req.path));
-                if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-                pushWorkspaceMutated([dirnameOf(req.path)]);
-                return { ok: true, data: undefined };
-            }
-
             const created = await rt.vfs().mkdir(req.path);
             if (created.ok) {
                 pushWorkspaceMutated([dirnameOf(req.path)]);
@@ -307,21 +284,13 @@ export const Vfs = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-            const rt = built.value;
             const recursive = req.recursive ?? true;
-
-            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
-            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
-            if (session != null) {
-                const exec = await rt.userVfsTurn.delete(session.sessionId, req.path, recursive);
-                if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-            } else {
-                const removed = await VfsService.rm(req.path, { recursive });
-                if (!removed.ok) return IpcResults.err(FormatIpcError.format(removed.error));
+            const removed = await VfsService.rm(req.path, { recursive });
+            if (removed.ok) {
+                pushWorkspaceMutated([dirnameOf(req.path)]);
+                return { ok: true, data: undefined };
             }
-
-            pushWorkspaceMutated([dirnameOf(req.path)]);
-            return { ok: true, data: undefined };
+            return IpcResults.err(FormatIpcError.format(removed.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -333,19 +302,7 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.oldPath) : null;
-            let moved: Result<void, AppError>;
-            if (session != null) {
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.rename(session.sessionId, req.oldPath, req.newPath));
-                if (exec.ok) {
-                    moved = Result.ok(undefined);
-                } else {
-                    // executeSessionOp 的错误侧是 unknown（user-vfs-turn port 异构形态），归一为 AppError：原样透传，其余包 INFRA_UNEXPECTED_ERROR。
-                    moved = Result.err(AppErrorOps.is(exec.error) ? exec.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: exec.error instanceof Error ? exec.error.message : String(exec.error) }, { cause: exec.error }));
-                }
-            } else {
-                moved = await rt.vfs().mv(req.oldPath, req.newPath);
-            }
+            const moved = await rt.vfs().mv(req.oldPath, req.newPath);
             if (!moved.ok) return IpcResults.err(FormatIpcError.format(moved.error));
             pushWorkspaceMutated([dirnameOf(req.oldPath), dirnameOf(req.newPath)]);
             return { ok: true, data: undefined };
@@ -354,37 +311,29 @@ export const Vfs = {
         }
     },
 
-    /** 批量移动：会话上下文走会话通道一次调用（这一轮记进会话），否则走文件树批量重载；目标已存在或源不存在算跳过，其余错误整批返回。 */
+    /** 批量移动：走文件树服务批量移动；目标已存在或源不存在算跳过，其余错误整批返回。 */
     async moveBatch(req: VfsMoveBatchRequest): Promise<IpcResult<VfsMoveBatchResponse>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-
-            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
-            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.targetDir) : null;
-            let moveOutcome: VfsBatchMoveOutcome;
-            if (session != null) {
-                const exec = await rt.userVfsTurn.moveBatch(session.sessionId, req.sourcePaths, req.targetDir);
-                if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-                moveOutcome = { moved: exec.batchMove?.moved ?? 0, skipped: exec.batchMove?.skipped ?? 0, movedPaths: exec.batchMove?.movedPaths ?? [] };
-            } else {
-                const batch = await rt.vfs().mv(req.sourcePaths, req.targetDir);
-                if (!batch.ok) return IpcResults.err(FormatIpcError.format(batch.error));
-                moveOutcome = batch.value;
-            }
-            if (moveOutcome.moved > 0) {
-                const changedDirs = new Set<string>([req.targetDir]);
-                for (const sourcePath of moveOutcome.movedPaths) {
-                    const sourceParent = Path.dirname(sourcePath);
-                    if (sourceParent.ok) {
-                        changedDirs.add(sourceParent.value);
+            const batch = await rt.vfs().mv(req.sourcePaths, req.targetDir);
+            if (batch.ok) {
+                const moveOutcome = batch.value;
+                if (moveOutcome.moved > 0) {
+                    const changedDirs = new Set<string>([req.targetDir]);
+                    for (const sourcePath of moveOutcome.movedPaths) {
+                        const sourceParent = Path.dirname(sourcePath);
+                        if (sourceParent.ok) {
+                            changedDirs.add(sourceParent.value);
+                        }
                     }
+                    pushWorkspaceMutated([...changedDirs]);
                 }
-                pushWorkspaceMutated([...changedDirs]);
+                return { ok: true, data: { moved: moveOutcome.moved, skipped: moveOutcome.skipped } };
             }
-            return { ok: true, data: { moved: moveOutcome.moved, skipped: moveOutcome.skipped } };
+            return IpcResults.err(FormatIpcError.format(batch.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -517,7 +466,7 @@ export const Vfs = {
                     return IpcResults.err(FormatIpcError.format(retried.error));
                 }
             }
-            await clearPromptCachesIfInSessionWorkplace(rt, req.directoryPath);
+            await clearPromptCachesIfInSessionWorkplace(req.directoryPath);
             return { ok: true, data: "imported" };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -607,7 +556,7 @@ export const Vfs = {
                     dirs.add(dirnameOf(written));
                 }
                 pushWorkspaceMutated([...dirs]);
-                await clearPromptCachesIfInSessionWorkplace(rt, req.targetDir);
+                await clearPromptCachesIfInSessionWorkplace(req.targetDir);
             }
             return { ok: true, data: outcome };
         } catch (err) {

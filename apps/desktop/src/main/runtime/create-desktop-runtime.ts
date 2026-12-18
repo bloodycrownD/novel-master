@@ -80,11 +80,6 @@ export const DesktopRuntimeFactory = {
         const messages = CoreServices.get("messageRuntimeService");
         const usageStats = CoreServices.get("usageStatsService");
         const messageTranscriptEffects = CoreServices.get("messageTranscriptEffectsService");
-        const userVfsTurn = CoreServices.get("userVfsTurnService");
-        // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达；
-        // 读偏好失败沿 Result 短路——与原装配面的已知失败通道一致）。
-        const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
-        if (!flagRefreshed.ok) return Result.err(flagRefreshed.error);
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
         // 工厂退役，KKV / 密钥库在服务类内经取值属性取行）；平台存储的工厂与探针两口经
@@ -141,7 +136,6 @@ export const DesktopRuntimeFactory = {
             providerModels: CoreServices.get("providerModelService"),
             modelRequests: CoreServices.get("modelRequestService"),
             smartSortRule: CoreServices.get("smartSortRuleService"),
-            userVfsTurn,
             // 云同步装配缝（R12）与压缩执行服务（R21）：取消分派（run-abort）与
             // 云同步壳、手动压缩 handler 的服务触点。
             cloudSyncSeams,

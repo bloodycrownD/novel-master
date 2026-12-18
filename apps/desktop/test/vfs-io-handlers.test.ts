@@ -7,8 +7,8 @@
  * - T-D3：批量导入（needs_confirm 逐条目 conflicts、skippedBinary、report.failed
  *   形状）、单文件另存、staging 三条链路返回的 DTO 与改前一致。
  *
- * 统一路径模型：targetDir 一律树内绝对路径（项目 workplace 前缀）；writer 分支
- * 判据 = 路径前缀命中会话子树 + flag（变更点 37）。
+ * 统一路径模型：targetDir 一律树内绝对路径（项目 workplace 前缀）；会话内外统一
+ * 直接调文件树/导入导出服务，无会话通道与开关分支。
  *
  * dialog 走 electron-stub 同一引用改写（参照 vfs-zip-export-name.test.ts）；
  * 真库直调 handler，模式同 vfs-delete-handler.test.ts。
@@ -25,7 +25,7 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 // VfsZipBuild / VfsZipParse 经 shim 直连 dist 深文件（zip 合法性由 VfsZipParse.parse 判定）。
-import { VfsZipBuild, VfsZipParse, userVfsUnifiedToolTurnFlag } from "./core-shim.js";
+import { VfsZipBuild, VfsZipParse } from "./core-shim.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -223,8 +223,7 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         assert.equal(overwritten.value.content, "宿主新版");
     });
 
-    it("T-D3：批量导入会话子树走 writer 通道经 vfsIo() 后 applied", async () => {
-        assert.equal(userVfsUnifiedToolTurnFlag.isEnabled(), true, "本用例锁定 writer 分支（flag 关闭时断言先行失败）");
+    it("T-D3：批量导入会话子树经 vfsIo() 后 applied（无会话通道分支）", async () => {
         const hostDir = join(tempDir, "会话宿主");
         await mkdir(hostDir, { recursive: true });
         await writeFile(join(hostDir, "会话文件.txt"), "会话域内容", "utf8");
@@ -237,7 +236,7 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const read = await rtR.value.vfs().read(`${sessionWorkplaceRoot}/会话批/会话宿主/会话文件.txt`);
-        assert.ok(read.ok, "writer 通道写入的文件应可读");
+        assert.ok(read.ok, "会话子树导入的文件应可读");
         assert.equal(read.value.content, "会话域内容");
     });
 

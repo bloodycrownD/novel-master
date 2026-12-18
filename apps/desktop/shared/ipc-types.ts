@@ -477,8 +477,7 @@ export type AppOpenExternalRequest = {
 /**
  * 统一路径模型（vfs-unified-path-rework）：全库只有一棵真实树，VFS IPC 请求
  * 直接携带树内绝对路径，不再有面板作用域枚举与 projectId/sessionId 维度。
- * 会话专用写入通道（userVfsTurn）由 main 侧按路径前缀
- * `/projects/{pid}/sessions/{sid}/` 自行判定。
+ * 会话内外统一直接调文件树服务（VfsService），保存走 VfsService.save(path, content)。
  */
 export type VfsReadRequest = {
     readonly path: string;
@@ -487,7 +486,7 @@ export type VfsReadRequest = {
 export type VfsWriteRequest = {
     readonly path: string;
     readonly content: string;
-    /** 编辑器上次读盘快照，仅用于漂移诊断日志，不作 baseline。 */
+    /** 编辑器上次读盘快照：历史字段，main 保存不读它（写不写、记不记版本由 VfsService.save 按内容是否变化决定）。 */
     readonly lastKnownContent?: string | null;
 };
 

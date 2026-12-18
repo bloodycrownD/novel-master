@@ -24,7 +24,7 @@ export interface SmartSortHighlightSegment {
 /**
  * Minimal match shape consumed by {@link SmartSortHighlight.splitSegments}:
  * start offset (matchAll native `index`) + full match text. Any superset
- * shape (e.g. `SmartSortPatternMatch` from `SmartSortPattern.match`) satisfies
+ * shape (e.g. `SmartSortPatternMatch` from `SmartSortPatternScanner.match`) satisfies
  * it structurally, so callers can pass match results through directly.
  */
 export interface SmartSortHighlightMatchInput {

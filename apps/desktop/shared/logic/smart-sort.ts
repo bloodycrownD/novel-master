@@ -3,7 +3,7 @@
  * renderer 不得直接 import core（X1 gate），纯函数经 shared 再导出共享。
  * PatternInput / SmartSortHighlight 是撤出核心包的展示件（service-rules §一表
  * 24-25/边界①），本端持 smart-sort/ 目录下的本地拷贝，经本薄层转出；
- * SmartSortPattern 已收回核心内部，经服务成员（matchPattern）触达，不再转出。
+ * SmartSortPatternScanner 已收回核心内部，经服务成员（matchPattern）触达，不再转出。
  */
 import { CoreServices } from "@novel-master/core/registry";
 

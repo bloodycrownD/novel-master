@@ -1,9 +1,9 @@
 /**
  * handleVfsRename：规则随条目行一起走（规则存在条目的 rule_json 上，不是独立表）。
  *
- * - 非会话子树（项目 workplace `/projects/{pid}/workplace`）走直调分支；
- * - 会话子树（`/projects/{pid}/sessions/{sid}/…`，统一 tool turn 默认开启）
- *   按「路径前缀 + flag」判据走 userVfsTurn.rename 分支；
+ * - 项目 workplace（`/projects/{pid}/workplace`）与
+ *   会话子树（`/projects/{pid}/sessions/{sid}/…`）统一直接走文件树服务 rename
+ *   （无会话通道分支）；
  * - 文件 rename 同样保留规则（规则挂在条目本身上）的对照断言。
  * 仿 vfs-delete-handler.test.ts 的 setupDesktopDbTestEnv + 直调 handler 模式。
  */
@@ -77,7 +77,7 @@ describe("handleVfsRename 目录迁移 workplace 规则", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("项目 workplace（直调分支）：目录 rename 后规则跟到新路径且保留原配置", async () => {
+    it("项目 workplace：目录 rename 后规则跟到新路径且保留原配置", async () => {
         const rootPath = projectRoot;
         await Vfs.mkdir({ path: `${projectRoot}/旧项目目录` });
         await Vfs.mkdir({ path: `${projectRoot}/旧项目目录/子目录` });
@@ -119,7 +119,7 @@ describe("handleVfsRename 目录迁移 workplace 规则", () => {
         assert.ok(!entries.some((e) => e.path === `${projectRoot}/旧项目目录`));
     });
 
-    it("会话子树（userVfsTurn 分支）：目录 rename 后规则同样迁移", async () => {
+    it("会话子树：目录 rename 后规则同样迁移", async () => {
         const rootPath = sessionWorkplaceRoot;
         const mkdirResult = await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/旧会话目录` });
         assert.equal(mkdirResult.ok, true);
@@ -155,7 +155,7 @@ describe("handleVfsRename 目录迁移 workplace 规则", () => {
         assert.ok(!entries.some((e) => e.path === `${sessionWorkplaceRoot}/旧会话目录`));
     });
 
-    it("会话子树（userVfsTurn 分支）：纯空目录 rename 同样成功且规则迁移", async () => {
+    it("会话子树：纯空目录 rename 同样成功且规则迁移", async () => {
         const rootPath = sessionWorkplaceRoot;
         // core 已支持空目录 rename：read 以 IS_DIRECTORY 判目录，不再因
         // 「无子项」误报 NOT_FOUND

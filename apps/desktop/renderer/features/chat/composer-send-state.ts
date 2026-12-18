@@ -1,5 +1,5 @@
 /**
- * Composer 三分支发送状态（基于 core ChatMessage）。
+ * Composer 三分支发送状态（基于 core ChatMessageClassifier）。
  */
 import { ChatParts, type ChatMessageData, type ContentBlock } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";

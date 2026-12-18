@@ -13,6 +13,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { AppError, Result } from "@novel-master/core/common";
 import { VfsPathIpc } from "../src/main/ipc/handlers/vfs-path.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
@@ -192,7 +193,7 @@ describe("VfsPathIpc.resolveChatLink（候选根探测）", () => {
     });
 });
 
-describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁）", () => {
+describe("主进程统一文件树入口（会话路径直接调文件树服务，无会话通道）", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
@@ -222,29 +223,33 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("projects/全库视图下写会话元数据文件走会话通道（sessionContextOfPath 口径）", async () => {
+    it("projects/全库视图下写会话元数据文件统一走 VfsService.save", async () => {
         if (!rtLoaded) return;
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        // 判据：写会话路径经 rt.userVfsTurn.save（会话写通道的 save 成员；编排体
-        // 收进核心管理器后 service 级 executeOp 不再是 handler 的触点，注入点随
-        // 之移到 handler 实际调用的成员）。注入失败 → 写入报错；若反推坏了走
-        // 直写通道，注入不会被调用、写入反而成功。
-        const original = rt.userVfsTurn.save;
-        rt.userVfsTurn.save = async () => ({ ok: false, error: new Error("注入 userVfsTurn.save 失败") });
+        // 会话通道已砍：会话路径与其它路径一样，handler 直接调文件树服务的 save；
+        // 注入 save 失败 → 写入报错，证明没有绕过文件树服务的旧通道分支。
+        const file = `/projects/${projectId}/sessions/${sessionId}/meta/notes/a.md`;
+        const original = rt.vfs().save;
+        let savedPath: string | null = null;
+        rt.vfs().save = async (path) => {
+            savedPath = path;
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "注入 VfsService.save 失败" }));
+        };
         try {
-            const result = await Vfs.write({ path: `/projects/${projectId}/sessions/${sessionId}/meta/notes/a.md`, content: "x" });
-            assert.equal(result.ok, false, "会话元数据文件应走会话通道（注入 save 后必须失败）");
+            const result = await Vfs.write({ path: file, content: "x" });
+            assert.equal(result.ok, false, "会话元数据文件写入应统一经 VfsService.save（注入失败即报错）");
+            assert.equal(savedPath, file);
         } finally {
-            rt.userVfsTurn.save = original;
+            rt.vfs().save = original;
         }
         // 注入解除后同一路径可正常写（文件落在树内）。
-        const write = await Vfs.write({ path: `/projects/${projectId}/sessions/${sessionId}/meta/notes/a.md`, content: "x" });
+        const write = await Vfs.write({ path: file, content: "x" });
         assert.equal(write.ok, true);
     });
 
-    it("projects/全库视图下删/改名会话工作区文件走会话通道（会话通道成员注入失败即报错）", async () => {
+    it("projects/全库视图下删/改名会话工作区文件统一走文件树服务", async () => {
         if (!rtLoaded) return;
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
@@ -253,30 +258,31 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         const write = await Vfs.write({ path: file, content: "x" });
         assert.equal(write.ok, true);
 
-        // 会话分支删除走 rt.userVfsTurn.delete：注入失败 → IPC 错误；
-        // 若反推坏了走文件树直删通道，注入不会被调用、删除反而成功。
-        const originalDelete = rt.userVfsTurn.delete;
-        rt.userVfsTurn.delete = async () => ({ ok: false, error: new Error("注入会话通道 delete 失败") });
+        // 会话通道已砍：删除直接走文件树服务的 rm，注入失败 → IPC 报错。
+        const originalRm = rt.vfs().rm;
+        rt.vfs().rm = async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "注入 VfsService.rm 失败" }));
         try {
             const removed = await Vfs.remove({ path: file, recursive: true });
-            assert.equal(removed.ok, false, "会话分支删除应走会话通道（注入后必须失败）");
+            assert.equal(removed.ok, false, "会话工作区文件删除应统一经 VfsService.rm（注入失败即报错）");
         } finally {
-            rt.userVfsTurn.delete = originalDelete;
+            rt.vfs().rm = originalRm;
         }
         const cleanup = await Vfs.remove({ path: file, recursive: true });
         assert.equal(cleanup.ok, true);
 
-        // 改名同口径：会话分支走 rt.userVfsTurn.rename，注入失败 → 目录 rename 报错。
+        // 改名同口径：会话工作区目录改名直接走文件树服务的 mv，注入失败 → 报错。
         const mkdir = await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/改名目录` });
         assert.equal(mkdir.ok, true);
-        const originalRename = rt.userVfsTurn.rename;
-        rt.userVfsTurn.rename = async () => ({ ok: false, error: new Error("注入会话通道 rename 失败") });
+        const originalMv = rt.vfs().mv;
+        rt.vfs().mv = async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "注入 VfsService.mv 失败" }));
         try {
             const renamed = await Vfs.rename({ oldPath: `${sessionWorkplaceRoot}/改名目录`, newPath: `${sessionWorkplaceRoot}/改名后` });
-            assert.equal(renamed.ok, false, "会话分支目录改名应走会话通道（注入后必须失败）");
+            assert.equal(renamed.ok, false, "会话工作区目录改名应统一经 VfsService.mv（注入失败即报错）");
         } finally {
-            rt.userVfsTurn.rename = originalRename;
+            rt.vfs().mv = originalMv;
         }
+        const renamed = await Vfs.rename({ oldPath: `${sessionWorkplaceRoot}/改名目录`, newPath: `${sessionWorkplaceRoot}/改名后` });
+        assert.equal(renamed.ok, true);
     });
 });
 

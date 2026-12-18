@@ -1,8 +1,7 @@
 /**
  * VFS delete：清理规则；不再 capture BlockStore。
  *
- * 统一路径模型：会话子树路径命中 userVfsTurn 判据（路径前缀 + flag），
- * 与变更点 37 的 session 判据改路径前缀同批。
+ * 统一路径模型：会话子树路径同样直接走文件树服务删除（无会话通道分支）。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

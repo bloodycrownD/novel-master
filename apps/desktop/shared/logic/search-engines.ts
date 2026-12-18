@@ -19,5 +19,5 @@ import { CoreServices } from "@novel-master/core/registry";
 // 行体惰性现造、跨 install 换代保留，成员 validateTemplate / parseCurlImport 同名同
 // 签名，消费点零改动）。实现类不再转出——两端不直接调零件，只经服务（spec 红线）。
 export const SearchParts = CoreServices.get("searchPartsService");
-// CurlImport 已收回核心内部（service-rules §一表 19）：curl 导入解析改经
+// CurlImportParser 已收回核心内部（service-rules §一表 19）：curl 导入解析改经
 // parseCurlImport 服务成员（IPC 端点 nm:search/parseCurlImport）。
