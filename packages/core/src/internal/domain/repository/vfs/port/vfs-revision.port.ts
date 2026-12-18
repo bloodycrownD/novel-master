@@ -109,12 +109,6 @@ export interface VfsRevisionPort {
     maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number, AppError>>;
 
     /**
-   * 按路径前缀范围列版本号（回滚强制回退圈定面）：范围含
-   * 前缀根自身，上界 `rangeEnd` 按后继公式传参，走 idx_vfs_revision_path。
-   */
-    listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number[], AppError>>;
-
-    /**
    * 引用现算后的删除口（version 单键）：清理任务与补偿链按应用层算出的
    * 「无引用版本集合」删行，blob 回收由触发器接管。
    *

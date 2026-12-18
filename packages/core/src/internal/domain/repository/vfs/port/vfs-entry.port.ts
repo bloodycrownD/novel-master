@@ -164,8 +164,6 @@ export interface VfsEntryPort {
     /** 按 path 前缀一次取子树内全部条目行的 path、种类与内容指纹（只查 vfs_entry，导出用），按路径有序。 */
     listEntryHeadersUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ readonly path: string; readonly kind: VfsEntryKind; readonly contentHash: string | null }>, AppError>>;
 
-    /** Lists directory paths with mtimes under a prefix (dir time sort, spec D7). */
-    listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>>;
 
     /** Lists file paths and mtimes under a prefix without reading `content`. */
     listFileMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>>;

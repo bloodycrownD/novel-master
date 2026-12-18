@@ -46,10 +46,6 @@ export const VfsRevisionSql = {
        FROM vfs_revision
        WHERE path >= #{rootPath} AND path < #{rangeEnd}
 `,
-    listVersionsUnderPrefix: `SELECT version
-       FROM vfs_revision
-       WHERE path >= #{rootPath} AND path < #{rangeEnd}
-`,
     deleteByVersions: `DELETE FROM vfs_revision
        WHERE version IN (<foreach collection="versions" item="v" separator=", ">#{v}</foreach>)
          AND version NOT IN (SELECT head_version FROM vfs_entry WHERE head_version > 0)
@@ -84,7 +80,6 @@ export const VfsRevisionSqlParams = {
     listByPath: ["path"],
     findLatestByPaths: ["p"],
     maxVersionUnderPrefix: ["rootPath", "rangeEnd"],
-    listVersionsUnderPrefix: ["rootPath", "rangeEnd"],
     deleteByVersions: ["v"],
     deleteVersionsAfter: ["path", "version"],
     deleteUnderPrefix: ["rootPath", "rangeEnd"],

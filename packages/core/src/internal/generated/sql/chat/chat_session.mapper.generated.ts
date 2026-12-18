@@ -31,11 +31,6 @@ export const ChatSessionSql = {
     WHERE deleted_at_ms IS NOT NULL
     ORDER BY created_at_ms
 `,
-    listAlive: `SELECT id, project_id
-    FROM chat_session
-    WHERE deleted_at_ms IS NULL
-    ORDER BY created_at_ms
-`,
     countAlive: `SELECT COUNT(*) AS cnt
     FROM chat_session
     WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
@@ -103,7 +98,6 @@ export const ChatSessionSqlParams = {
     listAllByProject: ["projectId"],
     listAllByParentSession: ["parentSessionId"],
     listDeleted: [],
-    listAlive: [],
     countAlive: ["id"],
     findAliveById: ["id"],
     isDeleted: ["id"],

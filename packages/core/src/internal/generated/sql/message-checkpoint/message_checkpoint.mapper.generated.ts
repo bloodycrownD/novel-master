@@ -53,14 +53,6 @@ export const MessageCheckpointSql = {
        ORDER BY cm.seq DESC
        LIMIT 1
 `,
-    findLastCheckpointedMessageId: `SELECT mc.message_id
-       FROM message_checkpoint mc
-       JOIN chat_message cm
-         ON cm.id = mc.message_id AND cm.session_id = mc.session_id
-       WHERE mc.session_id = #{sessionId}
-       ORDER BY cm.seq DESC
-       LIMIT 1
-`,
     deleteCheckpointsForMessagesDeleteCheckpoints: `DELETE
     FROM message_checkpoint
     WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
@@ -86,7 +78,6 @@ export const MessageCheckpointSqlParams = {
     listAliveRecordHashes: [],
     deleteRecordsNotReferenced: [],
     findCheckpointMessageIdAtOrBefore: ["sessionId", "maxSeq"],
-    findLastCheckpointedMessageId: ["sessionId"],
     deleteCheckpointsForMessagesDeleteCheckpoints: ["sessionId", "id"],
     deleteCheckpointsForSessionDeleteCheckpoints: ["sessionId"],
 } as const;

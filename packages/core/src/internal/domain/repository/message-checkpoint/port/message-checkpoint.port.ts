@@ -83,16 +83,6 @@ export interface MessageCheckpointPort {
     findCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<Result<string | null, AppError>>;
 
     /**
-   * 找出会话内**最后一个**有 checkpoint 的消息 id（按 `chat_message.seq` 最大）。
-   *
-   * 「定位首个空窗」的单查询原语——而非从消息尾部逐条 `hasCheckpoint`
-   * 倒扫（最坏 M 次 SQL 往返，而这段每轮发送都跑）。
-   *
-   * @returns `null` when the session has no checkpoint rows at all.
-   */
-    findLastCheckpointedMessageId(sessionId: string): Promise<Result<string | null, AppError>>;
-
-    /**
    * 存活锚点引用的全部 record_hash（DISTINCT，全表）。
    *
    * 版本清理（version-cleanup）判定「仍被引用」与 checkpoint-record-gc 判定

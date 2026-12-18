@@ -420,16 +420,6 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
         return Result.ok(changed > 0);
     }
 
-    /** nm-style: keep-public — 实现 VfsEntryPort.listDirectoryMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
-    async listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>> {
-        const base = Path.stripTrailingSlash(pathPrefix);
-        const rows = await this.tdbcTemplate.query<{ path: string; entry_kind: string; mtime_ms: number }>(VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
-        return Result.ok(rows.filter((row) => row.entry_kind === "directory").map((row) => ({
-            path: String(row.path),
-            mtimeMs: Number(row.mtime_ms),
-        })));
-    }
-
     /** nm-style: keep-public — 实现 VfsEntryPort.listFileMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */
     async listFileMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>> {
         const base = Path.stripTrailingSlash(pathPrefix);

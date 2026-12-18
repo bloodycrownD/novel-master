@@ -106,17 +106,6 @@ SELECT mc.message_id
        LIMIT 1
   </select>
 
-  <!-- 与 findCheckpointMessageIdAtOrBefore 同构，只去掉 seq 上界（不拿 MAX_SAFE_INTEGER 顶替）。 -->
-  <select id="findLastCheckpointedMessageId">
-SELECT mc.message_id
-       FROM message_checkpoint mc
-       JOIN chat_message cm
-         ON cm.id = mc.message_id AND cm.session_id = mc.session_id
-       WHERE mc.session_id = #{sessionId}
-       ORDER BY cm.seq DESC
-       LIMIT 1
-  </select>
-
   <!-- 删锚点（截断、单条消息删除、purge）：版本交给 version-cleanup，record 交给
        checkpoint-record-gc，两者都由锚点删除链的 service 层在提交后安排，不在本 mapper。 -->
   <delete id="deleteCheckpointsForMessagesDeleteCheckpoints">

@@ -134,14 +134,6 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
         return Result.ok(rows.length === 0 ? null : String(rows[0]!.message_id));
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointPort.findLastCheckpointedMessageId 端口方法；内联会把查询 SQL 搬进调用层。 */
-    async findLastCheckpointedMessageId(sessionId: string): Promise<Result<string | null, AppError>> {
-        // 形态照抄 findCheckpointMessageIdAtOrBefore，只是去掉 `cm.seq <= #{maxSeq}`
-        // 条件（不拿 Number.MAX_SAFE_INTEGER 顶替——那会把一个巨大数字绑进模板，
-        // 且与该方法的语义耦合）。
-        const rows = await this.tdbcTemplate.query<{ message_id: string }>(MessageCheckpointSql.findLastCheckpointedMessageId, { sessionId });
-        return Result.ok(rows.length === 0 ? null : String(rows[0]!.message_id));
-    }
 
     /** nm-style: keep-public — 实现 MessageCheckpointPort.listAliveRecordHashes 端口方法；内联会把全表 DISTINCT 查询搬进调用层。 */
     async listAliveRecordHashes(): Promise<Result<ReadonlySet<string>, AppError>> {

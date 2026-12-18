@@ -155,11 +155,6 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
         return Result.ok(Number(rows[0]?.max_version ?? 0));
     }
 
-    /** nm-style: keep-public — 实现 VfsRevisionPort 端口方法；回滚强制回退清版本的圈定口。 */
-    async listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number[], AppError>> {
-        const rows = await this.tdbcTemplate.query<{ version: number }>(VfsRevisionSql.listVersionsUnderPrefix, {rootPath, rangeEnd});
-        return Result.ok(rows.map((row) => Number(row.version)));
-    }
 
     async deleteByVersions(versions: ReadonlyArray<number>): Promise<Result<number, AppError>> {
         let deleted = 0;

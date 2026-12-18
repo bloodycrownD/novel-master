@@ -65,14 +65,6 @@ export interface SessionPort {
     /** 全部已标记删除、待清理的会话（含子会话）。 */
     listDeleted(): Promise<Result<Session[], AppError>>;
 
-    /**
-     * 全部在用会话的窄投影（id + projectId，不含软删行）。
-     *
-     * checkpoint-backfill 维护任务的会话枚举面：purge 队列成员（软删会话）不补点——
-     * 这些会话等手动清理真删，补点白做。
-     */
-    listAlive(): Promise<Result<ReadonlyArray<{ id: string; projectId: string }>, AppError>>;
-
     /** 处于给定复制状态（'copying' / 'failed'）的会话。 */
     listByCopyStatus(status: SessionCopyStatus): Promise<Result<Session[], AppError>>;
 

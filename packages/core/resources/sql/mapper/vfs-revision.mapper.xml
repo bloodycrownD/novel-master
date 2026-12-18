@@ -97,14 +97,6 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
        WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
   </select>
 
-  <!-- 按路径前缀范围列版本号（hardDelete 同事务清无引用版本的圈定面）：含前缀根
-       自身，上界 rangeEnd 按后继公式传参，走 idx_vfs_revision_path。 -->
-  <select id="listVersionsUnderPrefix">
-    SELECT version
-       FROM vfs_revision
-       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-  </select>
-
   <!-- 引用现算后的删除口（version 单键）：清理任务按应用层算出的「无引用版本集合」
        删行，blob 回收由触发器接管。
        风险 4 双保险（SQL 层再验，与 §3.2 应用层集合同键、按 version 单键，禁止两套

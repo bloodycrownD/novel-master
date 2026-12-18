@@ -112,11 +112,6 @@ export class SessionRepository extends BaseRepository implements SessionPort {
         return Result.ok(rows.map(rowToSession));
     }
 
-    /** nm-style: keep-public — SessionPort 端口方法；checkpoint-backfill 任务单点调用。 */
-    async listAlive(): Promise<Result<ReadonlyArray<{ id: string; projectId: string }>, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ id: string; project_id: string }>(ChatSessionSql.listAlive, {});
-        return Result.ok(rows.map((row) => ({ id: String(row.id), projectId: String(row.project_id) })));
-    }
 
     async listByCopyStatus(status: SessionCopyStatus): Promise<Result<Session[], AppError>> {
         const rows = await this.tdbcTemplate.query(ChatSessionSql.listByCopyStatus, { status });

@@ -134,7 +134,6 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
             assert.equal((await template.query<{ n: number }>(MessageCheckpointSql.countCheckpointsForMessages, { sessionId: "s1", ids: ["m2", "m3"] }))[0]?.n, 2);
 
             assert.ok((await template.query(MessageCheckpointSql.findCheckpointMessageIdAtOrBefore, { sessionId: "s1", maxSeq: 10 })).length === 1);
-            assert.ok((await template.query(MessageCheckpointSql.findLastCheckpointedMessageId, { sessionId: "s1" })).length === 1);
 
             await template.execute(MessageCheckpointSql.deleteRecordsNotReferenced, {});
             assert.ok((await template.query(MessageCheckpointSql.findPayloadByHash, { recordHash: "rh1" })).length === 1, "被存活锚点引用的 record 不应被回收");
