@@ -101,7 +101,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         // 直接插一个无任何版本行的文件 entry（head_version=0），并给锚点写一条
         // 记 (路径, 0) 的记录行（老数据形态）。
         const zeroPath = SessionFiles.workplacePath(projectId, sessionId, "no-version.md");
-        const seeded = await db.entryRepo.insertAtVersion(zeroPath, "orphan-content", 0);
+        const seeded = await db.entryRepo.batchInsertFileEntriesWithHash([{ path: zeroPath, contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const user1 = await db.appendMessage(sessionId, "user", "q1");
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
@@ -128,7 +128,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const zeroPath = SessionFiles.workplacePath(projectId, sessionId, "gone.md");
-        const seeded = await db.entryRepo.insertAtVersion(zeroPath, "orphan-content", 0);
+        const seeded = await db.entryRepo.batchInsertFileEntriesWithHash([{ path: zeroPath, contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
         const inserted = await db.checkpointRepo.insertCheckpoint({ sessionId, messageId: anchor.id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "gone.md", version: 0 }]) });
@@ -306,9 +306,10 @@ describe("T-LS3: 回滚事务内工作区扫描一次", () => {
             sqls.length = 0;
             await counted.sessionFs.rollbackFilesToMessage(sessionId, projectId, anchor.id);
 
-            // live 扫描语句特征：按范围取整个子树条目元信息并按路径排序（listSubtree 独有；
-            // plan 段已不做 live 全树扫描，事务内 reconcile 恰好扫一次）。
-            const scans = sqls.filter((sql) => sql.includes("FROM vfs_entry WHERE path >= ? AND path < ? ORDER BY path")).length;
+            // live 扫描语句特征：按范围取整个子树的条目并按路径排序，且不带行数上限——带 LIMIT 的是
+            // 「目录里还有没有别的条目」的探测，只取两行，不算扫描。plan 段已不做 live 全树扫描，
+            // 事务内 reconcile 恰好扫一次。
+            const scans = sqls.filter((sql) => sql.includes("FROM vfs_entry WHERE path >= ? AND path < ? ORDER BY path") && !sql.includes("LIMIT")).length;
             assert.equal(scans, 1, `回滚过程对工作区的扫描必须恰好一遍（prd.md:186），实际 ${scans} 次`);
             assert.equal(unwrap(await counted.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "story.md"))).content, "anchor-body");
         } finally {

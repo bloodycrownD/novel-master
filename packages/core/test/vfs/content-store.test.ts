@@ -182,7 +182,7 @@ describe("VfsContentRepository", () => {
 
         // hashA 被 vfs_entry 引用 → gc 后应保留。
         const hashA = unwrap(await store.put(`entry-referenced-${suffix}`));
-        unwrap(await entryRepo.insertWithContentHash(`/kept-${suffix}.md`, hashA));
+        unwrap(await entryRepo.batchInsertFileEntriesWithHash([{ path: `/kept-${suffix}.md`, contentHash: hashA, headVersion: 1, mtimeMs: Date.now() }]));
 
         // hashB 无人引用 → 孤立，gc 后应被删。
         const hashB = unwrap(await store.put(`orphan-${suffix}`));

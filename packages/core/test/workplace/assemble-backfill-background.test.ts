@@ -351,17 +351,5 @@ function createMemoryLikeKkv(): SessionKkvService {
             }
             return Result.ok(undefined);
         },
-        async clearSession(s) {
-            for (const key of [...map.keys()]) {
-                if (key.startsWith(`${s}\0`)) {
-                    map.delete(key);
-                }
-            }
-            return Result.ok(undefined);
-        },
-        async listKeys(s, d) {
-            const prefix = `${s}\0${d}\0`;
-            return Result.ok([...map.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
-        },
     };
 }

@@ -183,7 +183,7 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
             // 目标前缀里放一个被替换的旧文件（带一版历史）、前缀外放一个保留文件。
             await saveVersion(conn, oldPath, `old-${suffix}`);
             await saveVersion(conn, keepPath, `keep-${suffix}`);
-            const keepHash = unwrap(await entryRepo.findContentHash(keepPath));
+            const keepHash = unwrap(await entryRepo.findByPath(keepPath))?.contentHash ?? null;
             assert.ok(keepHash != null);
             assert.equal(await blobRefCount(conn, keepHash), 1, "保留文件 blob 初始 ref_count=1");
 
@@ -206,7 +206,7 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
             assert.deepEqual(paths, [newPath]);
 
             // 新文件：blob 存在且被新写入的 revision 引用（ref_count=1）。
-            const newHash = unwrap(await entryRepo.findContentHash(newPath));
+            const newHash = unwrap(await entryRepo.findByPath(newPath))?.contentHash ?? null;
             assert.ok(newHash != null);
             assert.equal(await blobRefCount(conn, newHash), 1, "新文件 blob 被一版 revision 引用");
 
@@ -265,7 +265,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
              VALUES (?, '/', 'file', 1, ?, 0)`,
             [`/holder-${suffix}.md`, hash],
         );
-        const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).selectMaxVersion()) + 1;
+        const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).maxVersion()) + 1;
         await conn.execute(
             `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
              VALUES (?, ?, 'active', 0, ?, 'system')`,
@@ -327,7 +327,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [hash],
             );
-            const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).selectMaxVersion()) + 1;
+            const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).maxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -562,7 +562,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = unwrap(await revisionRepo.selectMaxVersion()) + 1;
+            const holderVersion = unwrap(await revisionRepo.maxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,
@@ -581,7 +581,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [freeHash],
             );
-            const lonelyVersion = unwrap(await revisionRepo.selectMaxVersion()) + 1;
+            const lonelyVersion = unwrap(await revisionRepo.maxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -698,7 +698,7 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = unwrap(await revisionRepo.selectMaxVersion()) + 1;
+            const holderVersion = unwrap(await revisionRepo.maxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,

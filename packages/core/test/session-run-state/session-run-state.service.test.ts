@@ -126,67 +126,6 @@ describe("SessionRunStateService", () => {
         assert.deepEqual(unwrap(await svc.listByStatuses([])), []);
     });
 
-    it("settled 行字段语义：settle 后 partial 清空、metrics 保留", async () => {
-        const ctx = getNovelMasterTestContext();
-        const svc = freshCore(ctx.conn).get("sessionRunStateService");
-        const repo = new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn));
-        const sid = `settle-${testIsolationSuffix()}`;
-        const pid = `proj-${testIsolationSuffix()}`;
-
-        // 先写 running 行（partial/pending 均有值）。
-        unwrap(await svc.upsert(
-            makeRow(sid, pid, {
-                status: "running",
-                runId: "run-final",
-                startedAtMs: 3000,
-                textChars: 10,
-                thinkingChars: 2,
-                partialText: "在途 partial",
-                partialThinking: "在途 thinking",
-                pendingChildrenJson: '["child-a","child-b"]',
-                updatedAtMs: 3500,
-            })
-        ));
-
-        // 收尾：写 settled 行（partial 清空、metrics 冻结为最终值——token 字段
-        // 随 metrics 一并保留，T-M6 的落库往返面）。
-        unwrap(await svc.settle({
-            sessionId: sid,
-            projectId: pid,
-            runId: "run-final",
-            startedAtMs: 3000,
-            textChars: 100,
-            thinkingChars: 25,
-            completionTokens: 1234,
-            tokenSource: "usage",
-            updatedAtMs: 4000,
-        }));
-
-        const row = unwrap(await repo.get(sid));
-        assert.notEqual(row, null);
-        assert.equal(row!.status, "settled");
-        assert.equal(row!.partialText, null);
-        assert.equal(row!.partialThinking, null);
-        assert.equal(row!.pendingChildrenJson, null);
-        assert.equal(row!.textChars, 100);
-        assert.equal(row!.thinkingChars, 25);
-        assert.equal(row!.completionTokens, 1234);
-        assert.equal(row!.tokenSource, "usage");
-        assert.equal(row!.runId, "run-final");
-        assert.equal(row!.startedAtMs, 3000);
-        assert.equal(row!.updatedAtMs, 4000);
-
-        // settled 行应出现在 settled 批次、不出现在 active 批次。
-        const activeIds = (unwrap(await svc.listByStatuses(["starting", "running"]))).map(
-            (r) => r.sessionId
-        );
-        assert.ok(!activeIds.includes(sid));
-        const settledIds = (unwrap(await svc.listByStatuses(["settled"]))).map(
-            (r) => r.sessionId
-        );
-        assert.ok(settledIds.includes(sid));
-    });
-
     it("删行与按 session 删除：deleteBySession 生效且幂等", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = freshCore(ctx.conn).get("sessionRunStateService");

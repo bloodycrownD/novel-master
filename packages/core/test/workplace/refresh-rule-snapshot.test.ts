@@ -30,7 +30,8 @@ describe("clearPromptCaches(T-CR2)", () => {
 
         unwrap(await getInternalRow("sessionCacheService").clearPromptCaches(session.id));
 
-        assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), []);
-        assert.deepEqual(unwrap(await sk.listKeys(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE)), [FileCacheCodec.fileCacheKey("full", notePath)]);
+        const cacheKey = FileCacheCodec.fileCacheKey("full", notePath);
+        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
+        assert.notEqual(unwrap(await sk.get(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
     });
 });

@@ -201,7 +201,7 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
         const tracker = new AgentActivityTracker();
         registerInternalRow("agentActivityTracker", tracker);
         const tasks = new MaintenanceLongTasks();
-        tracker.setActive(true);
+        tracker.increment();
         const {deps} = makeImportDeps();
         const exported = await tasks.exportBackup("/dest", makeExportDeps().deps);
         const imported = await tasks.importBackupToPath({srcPath: "/pick/b", deps});
@@ -213,7 +213,7 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
             assert.equal(error.messageKey, expected);
         }
         assert.match((imported as { kind: "failed"; error: { message: string } }).error.message, /Agent 运行中，请稍后再导入数据库/);
-        tracker.setActive(false);
+        tracker.decrement();
         const idle = await tasks.importBackupToPath({srcPath: "/pick/b.nmbackup", deps});
         assert.equal(idle.kind, "completed", "空闲后放行");
     });

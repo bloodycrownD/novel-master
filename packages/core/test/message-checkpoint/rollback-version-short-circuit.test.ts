@@ -13,19 +13,19 @@ import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 novelMasterTestFixture();
 
 describe("rollback version restore（(path, version) 寻址形态）", () => {
-    it("findByPathAndVersion：有行即命中，无行返回 null", async () => {
+    it("list({ path, version })：有行即命中，无行返回空", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         unwrap(await ctx.sessions.create(project.id));
         const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(ctx.conn));
 
         // 全局发号续号（bootstrap 启动段已占用前面的号）。
-        const max = unwrap(await revisions.selectMaxVersion());
+        const max = unwrap(await revisions.maxVersion());
         unwrap(await revisions.append({ version: max + 1, path: "/blob-only.md", status: "active", mtimeMs: 1, source: "user", contentHash: "hash-blob-body" }));
 
-        assert.ok(unwrap(await revisions.findByPathAndVersion("/blob-only.md", max + 1)) != null);
-        assert.equal(unwrap(await revisions.findByPathAndVersion("/blob-only.md", max + 2)), null);
-        const meta = unwrap(await revisions.findMetaByPathAndVersion("/blob-only.md", max + 1));
+        assert.equal(unwrap(await revisions.list({ path: "/blob-only.md", version: max + 1 })).length, 1);
+        assert.equal(unwrap(await revisions.list({ path: "/blob-only.md", version: max + 2 })).length, 0);
+        const meta = unwrap(await revisions.list({ path: "/blob-only.md", version: max + 1 }))[0];
         assert.equal(meta?.status, "active");
     });
 

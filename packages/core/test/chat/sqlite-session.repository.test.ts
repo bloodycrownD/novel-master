@@ -7,6 +7,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  ComposerDraftSchema  } from "../../src/api/model/chat/composer-draft.schema.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
+import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -105,7 +106,7 @@ describe("SessionRepository", () => {
         unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/stale.md", JSON.stringify({ body: "x", mtimeMs: 1 })));
         unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
 
-        unwrap(await ctx.sessionKkv.clearSession(session.id));
+        unwrap(await getInternalRow("repositoryManager").get(SqliteSessionKkvRepository).clearSession(session.id));
 
         assert.deepEqual(
             ComposerDraftSchema.parseJson(unwrap(await repo.getComposerDraftJson(session.id))),

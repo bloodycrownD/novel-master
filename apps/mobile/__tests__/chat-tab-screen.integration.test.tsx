@@ -172,8 +172,6 @@ const mockRuntime: any = {
         register: jest.fn(),
         reset: jest.fn(),
         append: jest.fn(),
-        get: jest.fn(() => undefined),
-        has: jest.fn(() => false),
         unregister: jest.fn(),
     },
     workplace: Object.assign(jest.fn(() => ({
@@ -690,7 +688,6 @@ describe('ChatTabScreen integration', () => {
         SessionViewCache.clearAll();
         clearMockWebViewPostMessages();
         mockRuntime.abortRegistry.has.mockImplementation(() => false);
-        mockRuntime.streamRegistry.get.mockImplementation(() => undefined);
     });
 
     afterEach(async () => {

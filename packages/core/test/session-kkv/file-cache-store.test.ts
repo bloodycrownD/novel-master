@@ -9,6 +9,7 @@ import { Hash } from "@/api/common/util/hash.js";
 import {  VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "../../src/internal/domain/component/common/zlib-codec.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 
 novelMasterTestFixture();
 
@@ -362,7 +363,7 @@ describe("session file_cache 分流存储（两新表）", () => {
         assert.equal(unwrap(await sk.get(s2, SESSION_KKV_DOMAIN_FILE_CACHE, key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 2 }));
     });
 
-    it("T-R5 clearSession 删全部 entry 行；listKeys 返回键集合", async () => {
+    it("T-R5 clearSession 删全部 entry 行", async () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
         const sid = `r5-${testIsolationSuffix()}`;
@@ -371,11 +372,9 @@ describe("session file_cache 分流存储（两新表）", () => {
         unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", FileCacheCodec.serializeFileCachePayload({ body: "a", mtimeMs: 2 })));
         unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
 
-        assert.deepEqual(unwrap(await sk.listKeys(sid, SESSION_KKV_DOMAIN_FILE_CACHE)), ["full:/a.md", "header:/b.md"]);
 
-        unwrap(await sk.clearSession(sid));
+        unwrap(await getInternalRow("repositoryManager").get(SqliteSessionKkvRepository).clearSession(sid));
 
-        assert.deepEqual(unwrap(await sk.listKeys(sid, SESSION_KKV_DOMAIN_FILE_CACHE)), []);
         assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")), null);
         assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)), null);
     });
@@ -421,11 +420,6 @@ describe("session file_cache 分流存储（两新表）", () => {
         assert.equal(legacyRows[0]!.value, value);
         assert.equal(await currentEntryHash(ctx.conn, sid, key), null);
 
-        // 退化行的 key 必须并入 listKeys（T-CC4/T-IC3 以裸字符串预置缓存的
-        // 既有口径：任意字符串 set 后 listKeys 都要能列出，含新旧表混存合并）。
-        const blobKey = `full:/blob-${testIsolationSuffix()}.md`;
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, blobKey, JSON.stringify({ body: "blob-body", mtimeMs: 1 })));
-        assert.deepEqual(unwrap(await sk.listKeys(sid, SESSION_KKV_DOMAIN_FILE_CACHE)).sort(), [blobKey, key].sort());
     });
 
     it("T-BB1 编码组合（hash+压缩）恒落二进制：bytes 为 Uint8Array、encoding=zlib、byteLen 为二进制长度", () => {

@@ -703,9 +703,7 @@ describe("Builtin file tools V2 (integration)", () => {
 
         // 配套动作一：file_cache upsert（同会话后续 read 免重读盘）。
         assert.ok(
-            unwrap(await sessionKkv.listKeys(session.id, "file_cache")).includes(
-                `full:${rec.savedPath}`
-            )
+            unwrap(await sessionKkv.get(session.id, "file_cache", `full:${rec.savedPath}`)) != null
         );
         // workplace/tmp 目录由落盘链首建。
         assert.ok(unwrap(await vfs.ls(root)).some((e) => e.path === `${root}/tmp` && e.kind === "directory"));

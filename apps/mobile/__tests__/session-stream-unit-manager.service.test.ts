@@ -153,13 +153,13 @@ function publishFailed(
 
 describe('SessionStreamUnitManager', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     afterEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         // 未在用例内 dispose 的 manager 统一收口：清校准轮询 interval 与
         // 复询定时器，防 jest 环境拆除后异步路径再触碰 RN 模块。

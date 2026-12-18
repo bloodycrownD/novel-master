@@ -51,7 +51,7 @@ describe("worktree materialize engine", () => {
         const { registerInternalRow } = await import("../helpers/fresh-core.js");
         registerInternalRow("vfsContentRepository", spying as never);
 
-        const view = unwrap(await getInternalRow("workplaceService").evaluateRuleView(ROOT));
+        const view = unwrap(await getInternalRow("workplaceManager").evaluateRuleView(ROOT));
         assert.equal(view.displayByPath.get(`${ROOT}/show/a.md`), "full");
         assert.equal(view.displayByPath.get(`${ROOT}/hdr/b.md`), "header");
         assert.equal(view.displayByPath.get(`${ROOT}/hid/c.md`), "hidden");

@@ -20,7 +20,7 @@ async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField
 
 /** 经工作区服务评估一次（读库 + 缓存），给纯计算函数用。 */
 async function ruleView(rootPath: string): Promise<WorkplaceRuleView> {
-    return unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath));
+    return unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath));
 }
 
 /** 平铺列表行：评估结果的 DFS 行。 */

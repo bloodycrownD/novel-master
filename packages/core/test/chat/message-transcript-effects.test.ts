@@ -245,8 +245,6 @@ describe('MessageTranscriptEffectsService', () => {
             getMany: (s, d, keys) => inner.getMany(s, d, keys),
             set: (s, d, k, v) => inner.set(s, d, k, v),
             delete: (s, d, k) => inner.delete(s, d, k),
-            clearSession: s => inner.clearSession(s),
-            listKeys: (s, d) => inner.listKeys(s, d),
             async clearDomain(s, domain) {
                 if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
                     throw new Error('clear-file-cache boom');

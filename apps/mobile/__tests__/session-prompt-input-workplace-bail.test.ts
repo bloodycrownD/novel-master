@@ -93,8 +93,6 @@ function makeStubDeps(): void {
         getMany: jest.fn(async () => new Map()),
         set: jest.fn(async () => undefined),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
-        clearSession: jest.fn(async () => undefined),
-        listKeys: jest.fn(async () => []),
     });
     coreEntries.set('promptAssembler', promptAssembler);
     // llmInput 真源（无依赖无状态类，与 promptAssembler 同款真实例口径）。

@@ -204,7 +204,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             projectManager: true,
             projectRepository: true,
             projectService: true,
-            promptAssembleService: true,
             promptAssembler: true,
             promptBuilder: true,
             promptLlmInputCount: true,
@@ -276,7 +275,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             vfsTreeManager: true,
             vfsVersionManager: true,
             workplaceManager: true,
-            workplaceService: true,
             workplaceViewCacheSlot: true,
         };
         const expected = Object.keys(planRows).sort();

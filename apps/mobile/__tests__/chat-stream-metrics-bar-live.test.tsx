@@ -152,7 +152,7 @@ function renderMetricsLine(
 describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        agentActivity.decrement();
         mockRunAgentTurn.mockClear();
     });
 
@@ -161,7 +161,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
         mockManager = undefined;
         mockGetSessionUsageDetail.mockClear();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        agentActivity.decrement();
     });
 
     it('水合 interrupted 单元：显示恢复的冻结历时与字数（无 settled 投影可退）', () => {

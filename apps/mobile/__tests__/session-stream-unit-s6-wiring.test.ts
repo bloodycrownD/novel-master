@@ -103,7 +103,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         mockRunAgentTurn.mockClear();
         h = buildHarness();
     });
@@ -111,7 +111,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
     });
 
     function startMainRun(): void {
@@ -290,14 +290,14 @@ describe('T-SP19: 中断 partial 投影与 requestStreamReset', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         h = buildHarness();
     });
 
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
     });
 
     it('interrupted partial → 唯一 finished 流式行；reset 后清空并补发 force-snapshot', () => {

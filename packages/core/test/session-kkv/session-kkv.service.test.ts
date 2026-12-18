@@ -15,7 +15,7 @@ function testSessionKkv(conn: TdbcConnection) {
 }
 
 describe("SessionKkvService", () => {
-    it("get/set/listKeys/delete 按 session+domain 隔离", async () => {
+    it("get/set/delete 按 session+domain 隔离", async () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
         const s1 = `s1-${testIsolationSuffix()}`;
@@ -38,8 +38,6 @@ describe("SessionKkvService", () => {
             '{"body":"y","mtimeMs":2}',
         );
 
-        const keys = unwrap(await sk.listKeys(s1, SESSION_KKV_DOMAIN_FILE_CACHE));
-        assert.deepEqual(keys, ["full:/a.md"]);
 
         unwrap(await sk.delete(s1, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md"));
         assert.equal(
@@ -62,23 +60,6 @@ describe("SessionKkvService", () => {
         assert.equal(
             unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)),
             "[]",
-        );
-    });
-
-    it("clearSession 删除该会话全部 domain", async () => {
-        const ctx = getNovelMasterTestContext();
-        const sk = testSessionKkv(ctx.conn);
-        const sid = `clr-${testIsolationSuffix()}`;
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md", '{"body":"z","mtimeMs":1}'));
-        unwrap(await sk.clearSession(sid));
-        assert.equal(
-            unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)),
-            null,
-        );
-        assert.equal(
-            unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md")),
-            null,
         );
     });
 

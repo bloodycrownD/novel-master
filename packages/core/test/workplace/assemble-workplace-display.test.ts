@@ -16,6 +16,7 @@ import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or
 import {  TextBlocks  } from "../../src/api/model/chat/text-blocks.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
+import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 
 // di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
@@ -76,7 +77,7 @@ describe("assembleWorkplaceDisplay", () => {
         );
         assert.equal(out.workplaceDisplay, "");
         assert.deepEqual(out.prefixPaths, []);
-        assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), [], "无 workplace 块时不写 file_cache");
+        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/a.md`))), null, "无 workplace 块时不写 file_cache");
     });
 
     it("T-WP2: 空 kkv + 有 worktree 块 → 写 file_cache，display 含 file", async () => {
@@ -207,10 +208,11 @@ describe("assembleWorkplaceDisplay", () => {
         const first = await assembleDisplay(session.id, deps);
         assert.match(first.workplaceDisplay, /v1/);
         await FileCache.settlePendingBackfills();
-        assert.equal(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length, 1, "首次组装后 file_cache 有一行");
+        const cacheKey = FileCacheCodec.fileCacheKey("full", `${root}/again.md`);
+        assert.notEqual(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null, "首次组装后 file_cache 有一行");
 
-        unwrap(await sk.clearSession(session.id));
-        assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), []);
+        unwrap(await getInternalRow("repositoryManager").get(SqliteSessionKkvRepository).clearSession(session.id));
+        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
 
         await vfs.write(`${root}/again.md`, "v2-after-clear");
         const out = await assembleDisplay(session.id, deps);

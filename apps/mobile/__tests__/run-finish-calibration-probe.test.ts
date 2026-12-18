@@ -156,7 +156,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         appStateListener = () => undefined;
         appStateSpy = jest.spyOn(AppState, 'addEventListener');
         appStateSpy.mockImplementation(
@@ -170,7 +170,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         for (const manager of liveManagers.splice(0)) {
             manager.dispose();
         }
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         appStateSpy.mockRestore();
         jest.useRealTimers();
     });

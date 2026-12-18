@@ -4,7 +4,7 @@ import {  beforeEach, describe, it  } from "node:test";
 import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
 import {  BuiltinSmartSortRules  } from "@/internal/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
 import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -135,12 +135,12 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
         const a = unwrap(await svc.createRule({ name: "a", pattern: "(\\d+)" }));
         const b = unwrap(await svc.createRule({ name: "b", pattern: "(\\d+)" }));
         await svc.setEnabledBatch([a.ruleId, b.ruleId], false);
-        const compiled = unwrap(await svc.listCompiledRules());
+        const compiled = unwrap(await getInternalRow("smartSortRuleManager").listCompiledRules());
         assert.ok(!compiled.some((r) => r.ruleId === a.ruleId));
         assert.ok(!compiled.some((r) => r.ruleId === b.ruleId));
         const enabled = unwrap(await svc.setEnabled(a.ruleId, true));
         assert.equal(enabled.enabled, true);
-        assert.ok(unwrap(await svc.listCompiledRules()).some((r) => r.ruleId === a.ruleId));
+        assert.ok(unwrap(await getInternalRow("smartSortRuleManager").listCompiledRules()).some((r) => r.ruleId === a.ruleId));
     });
 
     // previewSort 两条专属用例（命中明细/排序顺序、D13 序章/终章哨兵）已随
@@ -243,7 +243,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
         }));
         unwrap(await svc.setEnabled("builtin-zh-chapter", false));
         const before = unwrap(await svc.listRules());
-        const doc = unwrap(await svc.exportRules());
+        const doc = unwrap(await getInternalRow("smartSortRuleManager").exportRules());
         assert.equal(doc.schemaVersion, 2, "bundle 文档 schemaVersion 升到 2");
         assert.ok(
             doc.rules.some((r) => r.captureKind === "fixed_max"),
@@ -254,7 +254,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
         unwrap(await svc.deleteRule(a.ruleId));
         unwrap(await svc.moveRule("builtin-numeric", "top"));
 
-        const imported = unwrap(await svc.importRules(doc));
+        const imported = unwrap(await getInternalRow("smartSortRuleManager").importRules(doc));
         assert.deepEqual(
             imported.map((r) => r.ruleId),
             before.map((r) => r.ruleId),
@@ -280,8 +280,8 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
 
     it("importRules 兼容 v1 旧文档（example 字段自动映射为 description）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = freshCore(ctx.conn).get("smartSortRuleService");
-        const imported = unwrap(await svc.importRules({
+        freshCore(ctx.conn);
+        const imported = unwrap(await getInternalRow("smartSortRuleManager").importRules({
             schemaVersion: 1,
             rules: [
                 {
@@ -303,11 +303,11 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
         const ctx = getNovelMasterTestContext();
         const svc = freshCore(ctx.conn).get("smartSortRuleService");
         const before = unwrap(await svc.listRules());
-        const doc = unwrap(await svc.exportRules());
+        const doc = unwrap(await getInternalRow("smartSortRuleManager").exportRules());
         const duplicate = structuredClone(doc);
         duplicate.rules.push({ ...duplicate.rules[0]! });
         await rejectsErr(
-            () => svc.importRules(duplicate),
+            () => getInternalRow("smartSortRuleManager").importRules(duplicate),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_CONFLICT")
         );
         const invalid = structuredClone(doc);
@@ -320,7 +320,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
             sortOrder: 99,
         });
         await rejectsErr(
-            () => svc.importRules(invalid),
+            () => getInternalRow("smartSortRuleManager").importRules(invalid),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_INVALID_ARGUMENT")
         );
         // 校验失败不落半删状态

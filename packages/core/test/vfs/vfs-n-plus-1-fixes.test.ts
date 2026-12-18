@@ -98,7 +98,7 @@ describe("T-DEL2 递归删除前缀批量删", () => {
 
         // 删完后前缀下应空。
         const repo = new SqliteVfsEntryRepository(new TdbcTemplate(c.conn));
-        assert.deepEqual(unwrap(await repo.listEntryMetaUnderPrefix(prefix)), []);
+        assert.deepEqual(unwrap(await repo.listUnderPrefix(prefix)), []);
     });
 
     it("不存在的路径递归删除报 VFS_NOT_FOUND 且不发 DELETE", async () => {

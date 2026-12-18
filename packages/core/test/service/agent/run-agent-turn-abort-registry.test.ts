@@ -66,7 +66,6 @@ function countingStreamRegistry(): {
     readonly registerCalls: () => number;
     readonly registerCallsFor: (sessionId: string) => number;
     readonly unregisterCalls: () => number;
-    readonly has: (sessionId: string) => boolean;
 } {
     const real = new AgentStreamRegistryImpl();
     const registered: string[] = [];
@@ -79,8 +78,6 @@ function countingStreamRegistry(): {
             },
             reset: (sessionId) => real.reset(sessionId),
             append: (sessionId, delta) => real.append(sessionId, delta),
-            get: (sessionId) => real.get(sessionId),
-            has: (sessionId) => real.has(sessionId),
             unregister(sessionId: string, handle?: AgentStreamRegistryHandle): void {
                 unregisters += 1;
                 real.unregister(sessionId, handle);
@@ -89,7 +86,6 @@ function countingStreamRegistry(): {
         registerCalls: () => registered.length,
         registerCallsFor: (sessionId) => registered.filter((id) => id === sessionId).length,
         unregisterCalls: () => unregisters,
-        has: (sessionId) => real.has(sessionId),
     };
 }
 
@@ -868,7 +864,6 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         // r3-test-1 第 1 条：streamRegistry.register 调 0 次（区分 ①②）。
         assert.equal(streams.registerCalls(), 0, "检查点③在 streamRegistry.register 之前收尾（①② 之前的旧行为会 register 1 次）");
         assert.equal(streams.unregisterCalls(), 0, "从未 register 就不该有 unregister（反注册带句柄比对，无句柄时直接删）");
-        assert.equal(streams.has(session.id), false, "子会话/主会话都不该残留 partial 条目");
         // runner 未产出：一次模型请求都没有。
         assert.equal(modelCalls, 0, "停止后不得发模型请求（runner 未产出）");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
@@ -1409,7 +1404,6 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         // finally 收尾。
         assert.equal(service.isRunActive(childSessionId), false, "子 run 收尾后必须从 registry 反注册");
         assert.equal(service.isRunActive(session.id), false, "父 run 同样反注册");
-        assert.equal(streams.has(childSessionId), false, "子 run 收尾后不该残留 partial 条目");
     });
 
     it("T-CHILD-CP1: 进入子 run 时停止已到达 → 子检查点①兑现：streamRegistry.register 调 0 次、task prompt 未落库", async () => {
@@ -1481,7 +1475,6 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         assert.equal(seenChildIds.length, 1);
         const childSessionId = seenChildIds[0]!;
         assert.equal(streams.registerCallsFor(childSessionId), 0, "子检查点①刻意排在 streamRegistry.register 之前：命中时不得给子会话页留一个永远等不到 delta 的空 partial");
-        assert.equal(streams.has(childSessionId), false, "从未 register 就不该残留条目（finally 的 unregister 必须容忍 streamHandle===undefined）");
         const childMessages = outcomeValue(await ctx.messages.listBySession(childSessionId));
         assert.equal(childMessages.length, 0, "子检查点①早于 append(prompt)，一条消息都没有");
         const childFinished = events.finished().filter((e) => e.payload.sessionId === childSessionId);

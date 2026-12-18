@@ -48,10 +48,10 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
         const conn = await openDb();
         const template = new TdbcTemplate(conn);
         try {
-            await template.execute(VfsEntrySql.insertDirectoryEntry, { path: "/", mtimeMs: 1 });
-            await template.execute(VfsEntrySql.insertDirectoryEntry, { path: "/workplace", mtimeMs: 1 });
-            await template.execute(VfsEntrySql.insertFileEntry, { path: "/workplace/a.md", contentHash: "h1", headVersion: 1, mtimeMs: 2 });
-            await template.execute(VfsEntrySql.reviveEntryAtPath, { path: "/workplace/b.md", contentHash: "h2", headVersion: 1, mtimeMs: 2 });
+            await template.execute(VfsEntrySql.insert, { path: "/", entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+            await template.execute(VfsEntrySql.insert, { path: "/workplace", entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+            await template.execute(VfsEntrySql.insert, { path: "/workplace/a.md", entryKind: "file", contentHash: "h1", headVersion: 1, mtimeMs: 2, ruleJson: null });
+            await template.execute(VfsEntrySql.insert, { path: "/workplace/b.md", entryKind: "file", contentHash: "h2", headVersion: 1, mtimeMs: 2, ruleJson: null });
 
             await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, [
                 ["/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "h3", 1, 3, null],
@@ -59,26 +59,24 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
             ]);
             await conn.batch(VfsEntrySql.batchInsertDirectoryEntries, [["/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "/workplace/tmp", 4, null]]);
 
-            assert.ok((await template.query(VfsEntrySql.findByPath, { path: "/workplace/a.md" })).length === 1);
-            assert.ok((await template.query(VfsEntrySql.findContentHash, { path: "/workplace/a.md" })).length === 1);
-            assert.ok((await template.query(VfsEntrySql.selectHeadVersionByPath, { path: "/workplace/a.md" })).length === 1);
-            assert.ok((await template.query(VfsEntrySql.findContentHashesByPaths, { paths: ["/workplace/a.md", "/workplace/c1.md"] })).length === 2);
-            assert.ok((await template.query(VfsEntrySql.findExistingPaths, { paths: ["/workplace/a.md"] })).length === 1);
-            assert.ok((await template.query(VfsEntrySql.listByParent, { parentPath: "/workplace" })).length >= 4);
+            assert.ok((await template.query(VfsEntrySql.list, { path: "/workplace/a.md" })).length === 1);
+            assert.ok((await template.query(VfsEntrySql.list, { paths: ["/workplace/a.md", "/workplace/c1.md"] })).length === 2);
+            assert.ok((await template.query(VfsEntrySql.list, { paths: ["/workplace/a.md"] })).length === 1);
+            assert.ok((await template.query(VfsEntrySql.list, { parentPath: "/workplace" })).length >= 4);
             const end = rangeEndOf("/workplace");
-            assert.ok((await template.query(VfsEntrySql.listSubtree, { rootPath: "/workplace", rangeEnd: end })).length >= 6);
-            assert.ok((await template.query(VfsEntrySql.listFileHeadsUnderSubtree, { rootPath: "/workplace", rangeEnd: end })).length >= 4);
-            assert.ok((await template.query(VfsEntrySql.listDirectoryPathsUnderSubtree, { rootPath: "/workplace", rangeEnd: end })).length >= 2);
-            assert.ok((await template.query(VfsEntrySql.deleteChildProbe, { rootPath: "/workplace", rangeEnd: end })).length === 1);
+            const subtreeRows = await template.query<{ path: string; entry_kind: string }>(VfsEntrySql.list, { rootPath: "/workplace", rangeEnd: end });
+            assert.ok(subtreeRows.length >= 6);
+            assert.ok(subtreeRows.filter((row) => row.entry_kind === "file").length >= 4);
+            assert.ok(subtreeRows.filter((row) => row.entry_kind === "directory").length >= 2);
 
-            await template.execute(VfsEntrySql.updateHead, { path: "/workplace/a.md", contentHash: "h1v2", headVersion: 2, mtimeMs: 9 });
+            await template.execute(VfsEntrySql.update, { path: "/workplace/a.md", contentHash: "h1v2", headVersion: 2, mtimeMs: 9 });
             await template.execute(VfsEntrySql.renamePath, { oldPath: "/workplace/c2.md", newPath: "/workplace/c3.md" });
             await template.execute(VfsEntrySql.renamePrefix, { oldPrefix: "/workplace/tmp", newPrefix: "/workplace/tmp2", rangeEnd: rangeEndOf("/workplace/tmp") });
-            assert.ok((await template.query(VfsEntrySql.findByPath, { path: "/workplace/tmp2" })).length === 1);
+            assert.ok((await template.query(VfsEntrySql.list, { path: "/workplace/tmp2" })).length === 1);
 
             await template.execute(VfsEntrySql.deleteExact, { path: "/workplace/c3.md" });
             await template.execute(VfsEntrySql.deleteSubtree, { rootPath: "/workplace/tmp2", rangeEnd: rangeEndOf("/workplace/tmp2") });
-            assert.ok((await template.query(VfsEntrySql.findByPath, { path: "/workplace/tmp2" })).length === 0);
+            assert.ok((await template.query(VfsEntrySql.list, { path: "/workplace/tmp2" })).length === 0);
         } finally {
             await conn.close();
         }
@@ -88,19 +86,19 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
         const conn = await openDb();
         const template = new TdbcTemplate(conn);
         try {
-            assert.equal((await template.query<{ max_version: number | null }>(VfsRevisionSql.selectMaxVersion, {}))[0]?.max_version, null);
+            assert.equal((await template.query<{ max_version: number | null }>(VfsRevisionSql.maxVersion, {}))[0]?.max_version, null);
             await template.execute(VfsRevisionSql.append, { version: 1, path: "/workplace/a.md", contentHash: "h1", status: "active", mtimeMs: 1, source: "user" });
             await template.execute(VfsRevisionSql.append, { version: 2, path: "/workplace/a.md", contentHash: null, status: "deleted", mtimeMs: 2, source: "agent" });
 
-            assert.ok((await template.query(VfsRevisionSql.findByVersion, { version: 1 })).length === 1);
-            assert.ok((await template.query(VfsRevisionSql.findByPathAndVersion, { path: "/workplace/a.md", version: 2 })).length === 1);
-            assert.equal((await template.query(VfsRevisionSql.listByPath, { path: "/workplace/a.md" })).length, 2);
-            assert.equal((await template.query<{ max_version: number | null }>(VfsRevisionSql.maxVersionUnderPrefix, { rootPath: "/workplace", rangeEnd: rangeEndOf("/workplace") }))[0]?.max_version, 2);
+            assert.ok((await template.query(VfsRevisionSql.list, { version: 1 })).length === 1);
+            assert.ok((await template.query(VfsRevisionSql.list, { path: "/workplace/a.md", version: 2 })).length === 1);
+            assert.equal((await template.query(VfsRevisionSql.list, { path: "/workplace/a.md" })).length, 2);
+            assert.equal((await template.query<{ max_version: number | null }>(VfsRevisionSql.maxVersion, { rootPath: "/workplace", rangeEnd: rangeEndOf("/workplace") }))[0]?.max_version, 2);
 
             await template.execute(VfsRevisionSql.deleteByVersions, { versions: [2] });
-            assert.equal((await template.query(VfsRevisionSql.listByPath, { path: "/workplace/a.md" })).length, 1);
+            assert.equal((await template.query(VfsRevisionSql.list, { path: "/workplace/a.md" })).length, 1);
             await template.execute(VfsRevisionSql.deleteUnderPrefix, { rootPath: "/workplace", rangeEnd: rangeEndOf("/workplace") });
-            assert.equal((await template.query(VfsRevisionSql.listByPath, { path: "/workplace/a.md" })).length, 0);
+            assert.equal((await template.query(VfsRevisionSql.list, { path: "/workplace/a.md" })).length, 0);
         } finally {
             await conn.close();
         }

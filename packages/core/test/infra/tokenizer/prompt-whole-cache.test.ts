@@ -74,18 +74,6 @@ function createFakeKkv(): SessionKkvService & { setCalls: number } {
             }
             return Result.ok(undefined);
         },
-        async clearSession(sessionId) {
-            for (const key of [...store.keys()]) {
-                if (key.startsWith(`${sessionId}#`)) {
-                    store.delete(key);
-                }
-            }
-            return Result.ok(undefined);
-        },
-        async listKeys(sessionId, domain) {
-            const prefix = `${sessionId}#${domain}#`;
-            return Result.ok([...store.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
-        },
     };
 }
 
@@ -541,18 +529,6 @@ describe("prompt-whole-cache 落盘兼容（T-T11：旧家族名作废重算）"
                 }
                 }
                 return Result.ok(undefined);
-            },
-            async clearSession(sessionId) {
-                for (const key of [...store.keys()]) {
-                    if (key.startsWith(`${sessionId}#`)) {
-                    store.delete(key);
-                }
-                }
-                return Result.ok(undefined);
-            },
-            async listKeys(sessionId, domain) {
-                const prefix = `${sessionId}#${domain}#`;
-                return Result.ok([...store.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
             },
         };
     }

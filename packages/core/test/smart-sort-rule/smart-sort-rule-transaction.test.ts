@@ -18,18 +18,18 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import {  DefaultSmartSortRuleService  } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
+import type { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreServices } from "@novel-master/core/registry";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
 type WriteOp = "insert" | "delete" | "update";
 
 interface Harness {
-    readonly service: DefaultSmartSortRuleService;
+    readonly service: SmartSortRuleManager;
     readonly txCalls: () => number;
     /** 开测以来每条 smart_sort_rule 写语句跑在哪条连接上。 */
     readonly writeHits: () => readonly { readonly op: WriteOp; readonly conn: unknown }[];
@@ -111,7 +111,7 @@ function makeHarness(): Harness {
     CoreServices.register("conn", countingConn);
 
     return {
-        service: new DefaultSmartSortRuleService(),
+        service: getInternalRow("smartSortRuleManager"),
         txCalls: () => txCalls,
         writeHits: () => writeHits,
         seenTx: () => lastTx,
@@ -133,10 +133,10 @@ async function resetToClean(): Promise<Harness> {
     return makeHarness();
 }
 
-function createRawService(): DefaultSmartSortRuleService {
+function createRawService(): SmartSortRuleManager {
     // 原始服务（无计数连接）：直接用夹具当代条目里的 conn 行。
     freshCore(getNovelMasterTestContext().conn);
-    return new DefaultSmartSortRuleService();
+    return getInternalRow("smartSortRuleManager");
 }
 describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
     let h: Harness;

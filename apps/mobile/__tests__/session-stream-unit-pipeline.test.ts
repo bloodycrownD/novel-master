@@ -231,7 +231,7 @@ function createRecordingHandle(handleId: string): {
 
 describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -240,7 +240,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
@@ -372,7 +372,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
 
 describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -381,7 +381,7 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
@@ -568,7 +568,7 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
 
 describe('指标语义（T-U4 五条 + T-M 平移）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -577,7 +577,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
@@ -727,7 +727,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
 
 describe('子会话链接 pendingChildren（T-SUB）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -736,7 +736,7 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
@@ -853,7 +853,7 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
 
 describe('T-U13: 跨项目并行等价', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -862,7 +862,7 @@ describe('T-U13: 跨项目并行等价', () => {
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
@@ -1050,7 +1050,7 @@ function publishUsage(
 
 describe('token 化指标（T-M5/T-M7）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -1059,7 +1059,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 

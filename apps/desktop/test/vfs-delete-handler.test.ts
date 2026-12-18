@@ -13,7 +13,6 @@ import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 // session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
 // 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
-import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -68,15 +67,18 @@ describe("handleVfsDelete", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = new SqliteSessionKkv();
-        const keysBefore = await sessionKkv.listKeys(sessionId, "file_cache");
+        const countFileCache = async () => Number((await rt.conn.query<{ n: number }>(
+            "SELECT (SELECT COUNT(*) FROM session_file_cache_entry WHERE session_id = ?) + (SELECT COUNT(*) FROM session_kkv_entry WHERE session_id = ? AND domain = 'file_cache') AS n",
+            [sessionId, sessionId],
+        ))[0]!.n);
+        const keysBefore = await countFileCache();
 
         const result = await Vfs.remove({
             path: gonePath,
         });
         assert.equal(result.ok, true);
 
-        const keysAfter = await sessionKkv.listKeys(sessionId, "file_cache");
+        const keysAfter = await countFileCache();
         assert.deepEqual(keysAfter, keysBefore);
 
         // 错误通道迁移四期：read 已知失败沿 Result.err（不再 reject）。

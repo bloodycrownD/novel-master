@@ -178,8 +178,6 @@ function makeStubDeps(options?: {
         getMany: jest.fn(async () => ({ok: true as const, value: prefetched})),
         set: jest.fn(async () => undefined),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
-        clearSession: jest.fn(async () => undefined),
-        listKeys: jest.fn(async () => []),
     };
     const promptAssembler = new PromptAssembler();
     const promptPrepare = jest.fn((...args: Parameters<typeof promptAssembler.prepare>) => promptAssembler.prepare(...args));

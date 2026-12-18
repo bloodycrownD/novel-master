@@ -466,7 +466,7 @@ describe('run-state-writethrough（coalescer 三态）', () => {
 
 describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）', () => {
     beforeEach(() => {
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         jest.clearAllMocks();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -475,7 +475,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 

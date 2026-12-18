@@ -76,10 +76,6 @@ describe("DefaultAgentRunLifecycleService.shouldIgnoreStale", () => {
 
 describe("DefaultAgentRunLifecycleService.shouldApply", () => {
     it("uiRunning=false 时禁止 reload", () => {
-        assert.equal(
-            DefaultAgentRunLifecycleService.shouldApply(false, null),
-            DefaultAgentRunLifecycleService.shouldReload(false),
-        );
         assert.equal(DefaultAgentRunLifecycleService.shouldApply(false, null), false);
     });
 

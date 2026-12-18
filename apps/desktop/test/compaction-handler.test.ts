@@ -133,9 +133,7 @@ describe("handleCompactionManual", () => {
         );
 
         // 入口传了 trigger:"manual"，runCompaction 成功后清两域。
-        assert.deepEqual(unwrap(await sessionKkv.listKeys(sessionId, "file_cache")), [
-            "full:/a.md",
-        ]);
+        assert.notEqual(unwrap(await sessionKkv.get(sessionId, "file_cache", "full:/a.md")), null);
 
         // SPEC L274：runCompaction 成功后调 refreshComposerStatusAfterFloorOrCompaction，
         // 该函数最终经 ComposerAttachmentsSuggestForwarder 向 renderer 广播
@@ -154,9 +152,9 @@ describe("handleCompactionManual", () => {
         assert.equal(result.ok, true);
         // 手动压缩是用户主动的「重整 + 刷新」意图：按内容寻址的 file_cache 作废，
         // 下一次拼提示词（发送或预览）时 workplace 块按当前工作区重评估（新文件进清单、正文重读）。
-        assert.deepEqual(
-            unwrap(await sessionKkv.listKeys(sessionId, "file_cache")),
-            [],
+        assert.equal(
+            unwrap(await sessionKkv.get(sessionId, "file_cache", "full:/a.md")),
+            null,
             "手动压缩应清空 file_cache（workplace 刷新前置）",
         );
         // user_vfs_pending 不在清理范围内：它是待执行的写盘动作队列，与
@@ -263,9 +261,9 @@ describe("handleCompactionManual", () => {
                 "被拦下时不得进入 runCompaction 成功分支，故不应广播 composer 状态",
             );
 
-            assert.deepEqual(
-                unwrap(await sessionKkv.listKeys(cr6SessionId, "file_cache")),
-                ["full:/cr6.md"],
+            assert.notEqual(
+                unwrap(await sessionKkv.get(cr6SessionId, "file_cache", "full:/cr6.md")),
+                null,
                 "被拦下时不得清 file_cache",
             );
         } finally {

@@ -112,7 +112,7 @@ describe("T-FH1 文件历史查看", () => {
         const first = await saveVersion(path, "A");
         await appendActiveRow(path, first + 1, "A");
         await writeVersions(path, ["B"]);
-        const rows = unwrap(await db.revisionRepo.listByPath(path));
+        const rows = unwrap(await db.revisionRepo.list({ path }));
         assert.equal(rows.length, 3, "夹具前置：相邻同 hash 链未造出");
 
         const history = await historyOf(path);
@@ -196,7 +196,7 @@ describe("T-FH2 单文件还原", () => {
         const restored = await fileHistoryService().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.message}`);
         assert.equal(restored.value.restoredVersion, versions.at(-1), "同内容沿用已有的那一版");
-        const rows = unwrap(await db.revisionRepo.listByPath(path));
+        const rows = unwrap(await db.revisionRepo.list({ path }));
         assert.equal(rows.length, 3, "没有新增版本行");
     });
 
@@ -205,14 +205,14 @@ describe("T-FH2 单文件还原", () => {
         // v1(A) → v2(B) → 墓碑：恢复墓碑应取 v2(B)，不是更早的 v1(A)。
         const versions = await writeVersions(path, ["A", "B"]);
         unwrap(await db.vfs.rm(path));
-        const tombstone = unwrap(await db.revisionRepo.listByPath(path)).at(-1)!.version;
+        const tombstone = unwrap(await db.revisionRepo.list({ path })).at(-1)!.version;
         assert.ok(tombstone > versions.at(-1)!, "夹具前置：墓碑是新的全局号");
 
         const restored = await fileHistoryService().restoreToVersion(path, tombstone);
         assert.ok(restored.ok, `墓碑还原失败: ${restored.ok ? "" : restored.error.message}`);
         const read = await db.vfs.read(path);
         assert.ok(read.ok && read.value.content === "B", "恢复的是删除前最近内容 B（非更早的 A）");
-        const rows = unwrap(await db.revisionRepo.listByPath(path));
+        const rows = unwrap(await db.revisionRepo.list({ path }));
         assert.equal(rows.at(-1)?.version, restored.value.restoredVersion);
         assert.equal(rows.at(-1)?.status, "active");
     });
@@ -234,7 +234,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
         try {
             const cleaned = unwrap(await new VersionCleanup().run({ batchBudget: 100 }));
             assert.equal(cleaned.done, true);
-            const remaining = unwrap(await db.revisionRepo.listByPath(path)).map((row) => row.version);
+            const remaining = unwrap(await db.revisionRepo.list({ path })).map((row) => row.version);
             // 上限 2 只数无引用版本：head(v4) + 最近两份无引用（v2、v3），v1 被收走。
             assert.ok(!remaining.includes(versions[0]!), "更早无引用版本被清理");
             assert.equal(remaining.length, 3);
@@ -263,7 +263,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
         unwrap(await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1"));
         try {
             unwrap(await new VersionCleanup().run({ batchBudget: 100 }));
-            const remaining = unwrap(await db.revisionRepo.listByPath(path));
+            const remaining = unwrap(await db.revisionRepo.list({ path }));
             const history = await historyOf(path);
             // 组代表保留组内最新 v2：v1 被清理后，合并条目仍指向幸存版本。
             assert.equal(history.length, 2);

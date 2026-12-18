@@ -28,7 +28,7 @@ async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): P
 
 /** 平铺列表行：经工作区服务评估（读库 + 缓存）后取 DFS 行。 */
 async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
-    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath)));
+    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 
 const calls = {

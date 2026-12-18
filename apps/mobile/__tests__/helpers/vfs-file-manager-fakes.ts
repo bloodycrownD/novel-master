@@ -8,7 +8,6 @@ import {Path} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import type {VfsListEntry} from '@novel-master/core/model/vfs';
 import type {VfsPort} from '@novel-master/core/service/vfs';
-import type {WorkplacePort} from '@novel-master/core/service/workplace';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export type FakeEntry = {path: string; kind: 'file' | 'directory'; relativePath: string};
@@ -194,7 +193,7 @@ export function makeWorkplace(options?: {deleteRulesFails?: boolean}) {
             }
             return {ok: true as const, value: undefined};
         },
-    }) as unknown as WorkplacePort;
+    });
     return {workplace, deleteRulesCalls};
 }
 

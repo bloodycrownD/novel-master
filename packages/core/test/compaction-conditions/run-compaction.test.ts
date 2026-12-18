@@ -177,7 +177,7 @@ describe("runCompaction", () => {
             assert.ok(hiddenCount > 0, "expected some messages to be hidden");
 
             // file_cache 保留（自动压缩不清，见 run-compaction 模块头注释）。
-            assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), ["fc-key"]);
+            assert.equal(unwrap(await ctx.sessionKkv.get(sessionId, FILE_CACHE, "fc-key")), "fc-val");
 
             // prompt token cache 失效（进程内热层 + session KKV 行双删）。
             assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
@@ -227,7 +227,7 @@ describe("runCompaction", () => {
         );
 
         // 该域为空（观测口径走 listKeys，不加返回字段）。
-        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), []);
+        assert.equal(unwrap(await ctx.sessionKkv.get(sessionId, FILE_CACHE, "fc-key")), null);
 
         // prompt token cache 失效断言与 auto 路径完全一致（口径不变）。
         assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
@@ -261,7 +261,7 @@ describe("runCompaction", () => {
         assert.equal(list.filter((m) => m.hidden).length, 0);
 
         // 该域照清：把清域挪进 `hiddenCount > 0` 分支（看似自然的优化）时本用例红。
-        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), []);
+        assert.equal(unwrap(await ctx.sessionKkv.get(sessionId, FILE_CACHE, "fc-key")), null);
     });
 
     it("T-CR4（manual 容错）：clearDomain 抛错时吞错 + warn，ok:true 照旧返回", async () => {
@@ -410,7 +410,7 @@ describe("runCompaction", () => {
         assert.equal(result.ok, false);
 
         // 异常路径不清 kkv、不失效 cache——manual 也不例外（hide 失败 ⇒ 不刷）。
-        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), ["fc-key"]);
+        assert.equal(unwrap(await ctx.sessionKkv.get(sessionId, FILE_CACHE, "fc-key")), "fc-val");
         assert.ok(sessionApiPromptTokenCache().get(sessionId) != null);
         // KKV 行同样保留（result.ok 门控：压缩失败不得清任何缓存）
         assert.ok((await promptTokenRow(sessionId)) != null);

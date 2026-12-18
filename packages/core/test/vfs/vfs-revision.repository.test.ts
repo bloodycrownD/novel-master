@@ -21,8 +21,8 @@ import {
  * 不再解析正文（正文由内容仓储与版本管理器负责），
  * blob 触发器断言直接在真实 vfs_content_blob 表上手工插入行后观察 ref_count。
  *
- * 锁定契约：全局发号（跨文件连续）、(path, version) 双键寻址、listByPath 历史序列
- * （墓碑参与）、maxVersionUnderPrefix 范围观测面（含根自身）、deleteByVersions /
+ * 锁定契约：全局发号（跨文件连续）、(path, version) 双键寻址、list({ path }) 历史序列
+ * （墓碑参与）、maxVersion({ rootPath, rangeEnd }) 范围观测面（含根自身）、deleteByVersions /
  * deleteUnderPrefix 删除口与 blob 触发器联动。
  */
 
@@ -55,85 +55,90 @@ async function blobRefCount(conn: TdbcConnection, hash: string): Promise<number 
 }
 
 describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
-    it("selectMaxVersion 空表为 0；append 后按全局连续发号（跨路径）", async () => {
+    it("maxVersion 空表为 0；append 后按全局连续发号（跨路径）", async () => {
         const { conn, repo } = await openRevisionRepo();
-        assert.equal(unwrap(await repo.selectMaxVersion()), 0);
+        assert.equal(unwrap(await repo.maxVersion()), 0);
         unwrap(await repo.append({ version: 1, path: "/a.md", contentHash: "h1", status: "active", mtimeMs: 1, source: "agent" }));
         unwrap(await repo.append({ version: 2, path: "/b.md", contentHash: "h2", status: "active", mtimeMs: 2, source: "user" }));
         unwrap(await repo.append({ version: 3, path: "/a.md", contentHash: null, status: "deleted", mtimeMs: 3, source: "user" }));
-        assert.equal(unwrap(await repo.selectMaxVersion()), 3);
+        assert.equal(unwrap(await repo.maxVersion()), 3);
         assert.equal(await conn.query("SELECT COUNT(*) AS n FROM vfs_revision").then((r) => Number(r[0]!.n)), 3);
     });
 
-    it("findByPathAndVersion 点查：source 与墓碑形状往返", async () => {
+    it("list({ path, version }) 点查：source 与墓碑形状往返", async () => {
         const { repo } = await openRevisionRepo();
         unwrap(await repo.append({ version: 1, path: "/a.md", contentHash: "h1", status: "active", mtimeMs: 10, source: "user" }));
         unwrap(await repo.append({ version: 2, path: "/a.md", contentHash: null, status: "deleted", mtimeMs: 20, source: "user" }));
 
-        const active = unwrap(await repo.findByPathAndVersion("/a.md", 1));
-        assert.ok(active != null);
+        const activeRows = unwrap(await repo.list({ path: "/a.md", version: 1 }));
+        assert.equal(activeRows.length, 1);
+        const active = activeRows[0]!;
         assert.deepEqual({ version: active.version, path: active.path, status: active.status, source: active.source, contentHash: active.contentHash, mtimeMs: active.mtimeMs }, { version: 1, path: "/a.md", status: "active", source: "user", contentHash: "h1", mtimeMs: 10 });
-        const tombstone = unwrap(await repo.findByPathAndVersion("/a.md", 2));
-        assert.ok(tombstone != null);
+        const tombstoneRows = unwrap(await repo.list({ path: "/a.md", version: 2 }));
+        assert.equal(tombstoneRows.length, 1);
+        const tombstone = tombstoneRows[0]!;
         assert.equal(tombstone.status, "deleted");
         assert.equal(tombstone.source, "user");
-        assert.equal(unwrap(await repo.findByPathAndVersion("/other.md", 1).then((r) => unwrap(r))), null);
+        assert.deepEqual(unwrap(await repo.list({ path: "/other.md", version: 1 })), []);
     });
 
-    it("listByPath：按 path 的版本序列升序；墓碑参与序列；其他路径不串", async () => {
+    it("list({ path })：按 path 的版本序列升序；墓碑参与序列；其他路径不串", async () => {
         const { repo } = await openRevisionRepo();
         unwrap(await repo.append({ version: 5, path: "/a.md", contentHash: "h1", status: "active", mtimeMs: 1, source: "agent" }));
         unwrap(await repo.append({ version: 6, path: "/b.md", contentHash: "h2", status: "active", mtimeMs: 2, source: "agent" }));
         unwrap(await repo.append({ version: 7, path: "/a.md", contentHash: "h3", status: "active", mtimeMs: 3, source: "user" }));
         unwrap(await repo.append({ version: 8, path: "/a.md", contentHash: null, status: "deleted", mtimeMs: 4, source: "user" }));
 
-        const history = unwrap(await repo.listByPath("/a.md"));
+        const history = unwrap(await repo.list({ path: "/a.md" }));
         assert.deepEqual(history.map((h) => h.version), [5, 7, 8]);
         assert.deepEqual(history.map((h) => h.status), ["active", "active", "deleted"]);
         assert.deepEqual(history.map((h) => h.source), ["agent", "user", "user"]);
-        assert.equal((unwrap(await repo.listByPath("/b.md"))).length, 1);
-        assert.equal((unwrap(await repo.listByPath("/none.md"))).length, 0);
+        assert.equal((unwrap(await repo.list({ path: "/b.md" }))).length, 1);
+        assert.equal((unwrap(await repo.list({ path: "/none.md" }))).length, 0);
     });
 
-    it("findMetaByPathAndVersion：轻量 meta 点查（status / content_hash），行缺失返回 null", async () => {
+    it("list({ path, version })：点查 status / content_hash，行缺失返回空", async () => {
         const { repo } = await openRevisionRepo();
         unwrap(await repo.append({ version: 1, path: "/a.md", contentHash: "h1", status: "active", mtimeMs: 1, source: "user" }));
         unwrap(await repo.append({ version: 2, path: "/a.md", contentHash: null, status: "deleted", mtimeMs: 2, source: "user" }));
 
-        const active = unwrap(await repo.findMetaByPathAndVersion("/a.md", 1));
-        assert.deepEqual(active, { status: "active", contentHash: "h1" });
-        const tombstone = unwrap(await repo.findMetaByPathAndVersion("/a.md", 2));
-        assert.deepEqual(tombstone, { status: "deleted", contentHash: null });
-        assert.equal(unwrap(await repo.findMetaByPathAndVersion("/a.md", 999)), null);
-        assert.equal(unwrap(await repo.findMetaByPathAndVersion("/other.md", 1)), null);
+        const activeRows = unwrap(await repo.list({ path: "/a.md", version: 1 }));
+        assert.equal(activeRows.length, 1);
+        assert.deepEqual({ status: activeRows[0]!.status, contentHash: activeRows[0]!.contentHash }, { status: "active", contentHash: "h1" });
+        const tombstoneRows = unwrap(await repo.list({ path: "/a.md", version: 2 }));
+        assert.equal(tombstoneRows.length, 1);
+        assert.deepEqual({ status: tombstoneRows[0]!.status, contentHash: tombstoneRows[0]!.contentHash }, { status: "deleted", contentHash: null });
+        assert.deepEqual(unwrap(await repo.list({ path: "/a.md", version: 999 })), []);
+        assert.deepEqual(unwrap(await repo.list({ path: "/other.md", version: 1 })), []);
     });
 
-    it("findMetasByPathVersions：批量 meta 按 `${path}:${version}` 键返回；缺失 pair 不进 map；跨分块完整", async () => {
+    it("list({ pairs })：批量按 (path, version) 取 meta；缺失 pair 不返回；跨分块完整", async () => {
         const { repo } = await openRevisionRepo();
         const sources = ["agent", "user"] as const;
         for (let i = 0; i < 120; i++) {
             unwrap(await repo.append({ version: i + 1, path: `/f${i}.md`, contentHash: `h-${i}`, status: "active", mtimeMs: i, source: sources[i % sources.length]! }));
         }
         const pairs = Array.from({ length: 105 }, (_, i) => ({ path: `/f${i}.md`, version: i + 1 }));
-        const metas = unwrap(await repo.findMetasByPathVersions(pairs));
-        assert.equal(metas.size, 105);
-        assert.deepEqual(metas.get("/f0.md:1"), { status: "active", contentHash: "h-0" });
-        assert.deepEqual(metas.get("/f104.md:105"), { status: "active", contentHash: "h-104" });
-        // 缺失 pair（版本不匹配 / 路径不存在）不进 map
-        const partial = unwrap(await repo.findMetasByPathVersions([{ path: "/f0.md", version: 999 }, { path: "/none.md", version: 1 }, { path: "/f1.md", version: 999 }]));
-        assert.equal(partial.size, 0);
-        assert.equal((unwrap(await repo.findMetasByPathVersions([]))).size, 0);
+        const metas = unwrap(await repo.list({ pairs }));
+        assert.equal(metas.length, 105);
+        const byKey = new Map(metas.map((row) => [`${row.path}:${row.version}`, { status: row.status, contentHash: row.contentHash }]));
+        assert.deepEqual(byKey.get("/f0.md:1"), { status: "active", contentHash: "h-0" });
+        assert.deepEqual(byKey.get("/f104.md:105"), { status: "active", contentHash: "h-104" });
+        // 缺失 pair（版本不匹配 / 路径不存在）不返回
+        const partial = unwrap(await repo.list({ pairs: [{ path: "/f0.md", version: 999 }, { path: "/none.md", version: 1 }, { path: "/f1.md", version: 999 }] }));
+        assert.equal(partial.length, 0);
+        assert.equal((unwrap(await repo.list({ pairs: [] }))).length, 0);
     });
 
-    it("maxVersionUnderPrefix：子树范围观测面含前缀根自身、兄弟子树不混入", async () => {
+    it("maxVersion({ rootPath, rangeEnd })：子树范围观测面含前缀根自身、兄弟子树不混入", async () => {
         const { repo } = await openRevisionRepo();
         unwrap(await repo.append({ version: 1, path: "/p/x.md", contentHash: "h1", status: "active", mtimeMs: 1, source: "agent" }));
         unwrap(await repo.append({ version: 2, path: "/p/y.md", contentHash: "h2", status: "active", mtimeMs: 2, source: "agent" }));
         unwrap(await repo.append({ version: 3, path: "/q/z.md", contentHash: "h3", status: "active", mtimeMs: 3, source: "agent" }));
-        assert.equal(unwrap(await repo.maxVersionUnderPrefix("/p", subtreeRangeEnd("/p"))), 2);
-        assert.equal(unwrap(await repo.maxVersionUnderPrefix("/p/x.md", subtreeRangeEnd("/p/x.md"))), 1);
-        assert.equal(unwrap(await repo.maxVersionUnderPrefix("/", subtreeRangeEnd("/"))), 3);
-        assert.equal(unwrap(await repo.maxVersionUnderPrefix("/empty", subtreeRangeEnd("/empty"))), 0);
+        assert.equal(unwrap(await repo.maxVersion({ rootPath: "/p", rangeEnd: subtreeRangeEnd("/p") })), 2);
+        assert.equal(unwrap(await repo.maxVersion({ rootPath: "/p/x.md", rangeEnd: subtreeRangeEnd("/p/x.md") })), 1);
+        assert.equal(unwrap(await repo.maxVersion({ rootPath: "/", rangeEnd: subtreeRangeEnd("/") })), 3);
+        assert.equal(unwrap(await repo.maxVersion({ rootPath: "/empty", rangeEnd: subtreeRangeEnd("/empty") })), 0);
     });
 
     it("deleteByVersions：按 version 单键删行；blob 触发器 DELETE 分支递减并在归零且无 entry 引用时删 blob 行", async () => {
@@ -146,9 +151,9 @@ describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
 
         assert.equal(unwrap(await repo.deleteByVersions([1])), 1);
         assert.equal(await blobRefCount(conn, "h1"), 1);
-        assert.equal(unwrap(await repo.findByPathAndVersion("/a.md", 1).then((r) => unwrap(r))), null);
+        assert.deepEqual(unwrap(await repo.list({ path: "/a.md", version: 1 })), []);
         // 剩余行仍可读
-        const remaining = unwrap(await repo.findByPathAndVersion("/a.md", 2));
+        const remaining = unwrap(await repo.list({ path: "/a.md", version: 2 }))[0] ?? null;
         assert.ok(remaining != null);
         assert.equal(remaining.version, 2);
 
@@ -166,9 +171,9 @@ describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
         unwrap(await repo.append({ version: 3, path: "/q/z.md", contentHash: "h3", status: "active", mtimeMs: 3, source: "user" }));
 
         assert.equal(unwrap(await repo.deleteUnderPrefix("/p", subtreeRangeEnd("/p"))), 2);
-        assert.equal((unwrap(await repo.listByPath("/p/x.md"))).length, 0);
-        assert.equal((unwrap(await repo.listByPath("/p/y.md"))).length, 0);
-        assert.equal((unwrap(await repo.listByPath("/q/z.md"))).length, 1);
+        assert.equal((unwrap(await repo.list({ path: "/p/x.md" }))).length, 0);
+        assert.equal((unwrap(await repo.list({ path: "/p/y.md" }))).length, 0);
+        assert.equal((unwrap(await repo.list({ path: "/q/z.md" }))).length, 1);
     });
 
     it("deleteByVersions 风险 4 双保险：head 行与存活锚点引用行在语句层拒删（候选与删除之间插队有第二道闸）", async () => {
@@ -192,10 +197,10 @@ describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
         assert.equal(unwrap(await repo.deleteByVersions([2])), 0, "head 版本行必须拒删");
         assert.equal(unwrap(await repo.deleteByVersions([1])), 0, "首条目形态的锚点引用必须拒删");
         assert.equal(unwrap(await repo.deleteByVersions([3])), 0, "非首条目形态的锚点引用必须拒删");
-        // 行仍在的复核走轻量 meta 点查（findByPathAndVersion 会解正文、夹具未 seed 对应 blob）。
-        assert.ok(unwrap(await repo.findMetaByPathAndVersion("/a.md", 1)), "拒删后行仍在");
-        assert.ok(unwrap(await repo.findMetaByPathAndVersion("/a.md", 2)), "拒删后行仍在");
-        assert.ok(unwrap(await repo.findMetaByPathAndVersion("/b.md", 3)), "拒删后行仍在");
+        // 行仍在的复核走 list 点查（夹具未 seed 对应 blob）。
+        assert.equal(unwrap(await repo.list({ path: "/a.md", version: 1 })).length, 1, "拒删后行仍在");
+        assert.equal(unwrap(await repo.list({ path: "/a.md", version: 2 })).length, 1, "拒删后行仍在");
+        assert.equal(unwrap(await repo.list({ path: "/b.md", version: 3 })).length, 1, "拒删后行仍在");
 
         // 锚点删除后（截断/回滚链的后续时点）引用解除，同批候选可删；无引用行正路放行。
         await conn.execute("DELETE FROM message_checkpoint WHERE record_hash = 'rh-first'");

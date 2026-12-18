@@ -53,15 +53,21 @@ async function openRepo(): Promise<{ conn: TdbcConnection; repo: SqliteVfsEntryR
     const content = new SqliteVfsContentRepository(tdbcTemplate);
     const hashOf = async (plain: string): Promise<string> => unwrap(await content.put(plain));
     const list: EntryTestHelpers["list"] = async (path, options) => {
-        const listed = options?.recursive === true ? await repo.listEntryMetaUnderPrefix(path) : await repo.listEntryMetaByParent(path);
+        const listed = options?.recursive === true ? await repo.listUnderPrefix(path) : await repo.listByParent(path);
         if (!listed.ok) {
             return Result.err(listed.error);
         }
-        return Result.ok(listed.value.filter((entry) => entry.path !== path).map((entry) => ({ path: entry.path, kind: entry.kind, version: entry.version })));
+        return Result.ok(listed.value.filter((entry) => entry.path !== path).map((entry) => ({ path: entry.path, kind: entry.entryKind, version: entry.version })));
     };
     const helpers: EntryTestHelpers = {
-        insert: async (path, plain) => repo.insertWithContentHash(path, await hashOf(plain)),
-        update: async (path, plain, nextVersion) => repo.updateWithContentHash(path, await hashOf(plain), nextVersion),
+        insert: async (path, plain) => {
+            const inserted = await repo.batchInsertFileEntriesWithHash([{ path, contentHash: await hashOf(plain), headVersion: 1, mtimeMs: Date.now() }]);
+            return inserted.ok ? Result.ok({ version: 1 }) : Result.err(inserted.error);
+        },
+        update: async (path, plain, nextVersion) => {
+            const updated = await repo.setHeadContentHash(path, { version: nextVersion, contentHash: await hashOf(plain), mtimeMs: Date.now() });
+            return updated.ok ? Result.ok({ version: nextVersion }) : Result.err(updated.error);
+        },
         list,
         hashOf,
         contentOf: async (path) => {
@@ -287,7 +293,12 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(path, "content-A"));
             await assert.rejects(
                 () => repo.insert(path, "content-B"),
-                /UNIQUE constraint failed/,
+                (e: unknown) => {
+                    const cause = e instanceof Error ? e.cause : null;
+                    assert.ok(cause instanceof Error, "同 path 二次 insert 应被 UNIQUE(path) 拦下");
+                    assert.match(cause.message, /UNIQUE constraint failed/);
+                    return true;
+                },
                 "同 path 二次 insert 应被 UNIQUE(path) 拦下",
             );
             unwrap(await repo.delete(path, { recursive: false }));
@@ -360,7 +371,7 @@ describe("SqliteVfsEntryRepository", () => {
         }
     });
 
-    it("reviveEntryAtVersion 按路径原位重建：parent_path 由语句派生，重建行可点查可列目录", async () => {
+    it("setHeadContentHash 按路径原位重建：parent_path 由语句派生，重建行可点查可列目录", async () => {
         const { conn, repo } = await openRepo();
         try {
             const dir = "/repo-test/revive";
@@ -370,8 +381,8 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.delete(file, { recursive: false }));
             assert.equal(unwrap(await repo.findByPath(file)), null);
 
-            // 按路径复活（entry_id 由 AUTOINCREMENT 新分配，不再作入参）
-            unwrap(await repo.reviveEntryAtVersion({ path: file, contentHash: await repo.hashOf("first"), headVersion: 7, mtimeMs: 1234 }));
+            // 按路径复活（entry 不存在时 setHeadContentHash 按指定版本 / hash / mtime 插入条目行）
+            unwrap(await repo.setHeadContentHash(file, { version: 7, contentHash: await repo.hashOf("first"), mtimeMs: 1234 }));
             const revived = unwrap(await repo.findByPath(file));
             assert.ok(revived != null);
             assert.equal(revived!.version, 7);
@@ -384,7 +395,7 @@ describe("SqliteVfsEntryRepository", () => {
         }
     });
 
-    it("listFileMetaUnderPrefix returns path and mtime without content", async () => {
+    it("listUnderPrefix file entries return path and mtime without content", async () => {
         const { conn, repo } = await openRepo();
         try {
             const root = "/repo-test/meta";
@@ -394,7 +405,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(`${dir}/b.txt`, "beta"));
             unwrap(await repo.insertDirectory(dir));
 
-            const meta = unwrap(await repo.listFileMetaUnderPrefix(root));
+            const meta = unwrap(await repo.listUnderPrefix(root)).filter((entry) => entry.entryKind === "file");
             assert.equal(meta.length, 2);
             assert.deepEqual(
                 meta.map((row) => row.path).sort(),
@@ -405,60 +416,6 @@ describe("SqliteVfsEntryRepository", () => {
                 assert.ok(row.mtimeMs > 0);
                 assert.equal("content" in row, false);
             }
-        } finally {
-            await conn.close();
-        }
-    });
-
-    it("findContentSizeByPath：blob 行返回压缩字节，目录/不存在返回 null", async () => {
-        const { conn, repo } = await openRepo();
-        try {
-            const root = "/repo-test/size";
-            const filePath = `${root}/size-probe.txt`;
-            // 裸 SQL 造 blob 行（正文字节任意，探测只取 byte_len）+ entry 指向该 hash。
-            const blobBytes = Uint8Array.from([0x78, 0x9c, 0x01, 0x02, 0x03]);
-            await conn.execute(
-                `INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES ('hash-size-probe', 'zlib', ?, ?)`,
-                [blobBytes, blobBytes.byteLength]
-            );
-            unwrap(await repo.insertWithContentHash(filePath, "hash-size-probe"));
-
-            // entry 指向 blob 行：探测返回压缩侧字节数（blob 行缺失时回退 pack member，
-            // 该窗口归 G-9，不在本测试面）
-            const blobSize = unwrap(await repo.findContentSizeByPath(filePath));
-            assert.ok(blobSize != null);
-            assert.equal(blobSize!.kind, "blobCompressedBytes");
-            assert.equal(blobSize!.size, blobBytes.byteLength);
-
-            // 目录行 → null
-            const dirPath = `${root}/size-dir`;
-            unwrap(await repo.insertDirectory(dirPath));
-            assert.equal(unwrap(await repo.findContentSizeByPath(dirPath)), null);
-
-            // 不存在路径 → null
-            assert.equal(
-                unwrap(await repo.findContentSizeByPath(`${root}/no-such.txt`)),
-                null
-            );
-        } finally {
-            await conn.close();
-        }
-    });
-
-    it("findContentSizeByPath：content_hash 为 NULL 的文件行返回 null（删除墓碑形态）", async () => {
-        const { conn, repo } = await openRepo();
-        try {
-            const root = "/repo-test/legacy";
-            const legacyPath = `${root}/hash-null.txt`;
-            unwrap(await repo.insert(legacyPath, "placeholder"));
-            // 裸 SQL 造 content_hash=NULL 的文件行（新表无 content 列；active revision
-            // 的 NULL hash 由 CHECK 拦截，entry 行的 NULL hash 即「当前版本为删除墓碑」形态）
-            await conn.execute(
-                `UPDATE vfs_entry SET content_hash = NULL WHERE path = ?`,
-                [legacyPath]
-            );
-
-            assert.equal(unwrap(await repo.findContentSizeByPath(legacyPath)), null);
         } finally {
             await conn.close();
         }

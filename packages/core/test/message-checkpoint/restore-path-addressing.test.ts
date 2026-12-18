@@ -52,7 +52,7 @@ describe("RestorePath 的 (path, version) 寻址", () => {
             await writeVersion(db, "/d.md", "body");
             // 删除文件记一条删除记录（status=deleted），挂在同 path 的下一全局号上。
             unwrap(await db.vfs.rm("/d.md"));
-            const history = unwrap(await db.revisionRepo.listByPath("/d.md"));
+            const history = unwrap(await db.revisionRepo.list({ path: "/d.md" }));
             const tombstone = history.at(-1)!;
             assert.equal(tombstone.status, "deleted");
 
@@ -86,7 +86,7 @@ describe("RestorePath 的 (path, version) 寻址", () => {
             assert.ok(unwrap(await db.entryRepo.findByPath("/r.md")));
             // 夹具造「条目行已删、版本行仍在」状态：直删条目行，不经 rm（那会再记一条删除记录）。
             unwrap(await db.entryRepo.delete("/r.md", { recursive: false }));
-            assert.equal(unwrap(await db.revisionRepo.listByPath("/r.md")).length, 1);
+            assert.equal(unwrap(await db.revisionRepo.list({ path: "/r.md" })).length, 1);
 
             assert.equal(unwrap(await restore({ logicalPath: "/r.md", version: v1 })), "restored");
             const read = unwrap(await db.vfs.read("/r.md"));

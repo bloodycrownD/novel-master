@@ -22,7 +22,7 @@ async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): P
 
 /** 平铺列表行：经工作区服务评估（读库 + 缓存）后取 DFS 行。 */
 async function listRows(rootPath: string) {
-    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath)));
+    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 
 /**
@@ -33,7 +33,7 @@ const LOADS_PER_MISS = 2;
 const LOADS_PER_HIT = 1;
 
 let spyingInstalled = false;
-const calls = { listEntryMetaUnderPrefix: 0 };
+const calls = { listUnderPrefix: 0 };
 
 /** 把条目仓储行换成计数代理（整个文件只装一次），返回绑根的工作区服务。 */
 function createSpyingWorkplaceService(rootPath: string) {
@@ -42,10 +42,10 @@ function createSpyingWorkplaceService(rootPath: string) {
         const baseRepo = getInternalRow("vfsEntryRepository");
         const spying = new Proxy(baseRepo, {
             get(target, prop) {
-                if (prop === "listEntryMetaUnderPrefix") {
-                    return async (...args: Parameters<typeof target.listEntryMetaUnderPrefix>) => {
-                        calls.listEntryMetaUnderPrefix += 1;
-                        return target.listEntryMetaUnderPrefix(...args);
+                if (prop === "listUnderPrefix") {
+                    return async (...args: Parameters<typeof target.listUnderPrefix>) => {
+                        calls.listUnderPrefix += 1;
+                        return target.listUnderPrefix(...args);
                     };
                 }
                 const value = target[prop as keyof typeof target];
@@ -70,12 +70,12 @@ describe("worktree materializeLiveView", () => {
         await pvfs.write(`${root}/b.md`, "B");
 
         const { wt } = createSpyingWorkplaceService(root);
-        calls.listEntryMetaUnderPrefix = 0;
+        calls.listUnderPrefix = 0;
 
         const live = unwrap(await wt.materializeLiveView(root));
         assert.ok(live.listRows.length >= 3);
         assert.ok(live.filetreeDisplay.length > 0);
-        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS, "冷评估：签名一遍 + 全量计算一遍");
+        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS, "冷评估：签名一遍 + 全量计算一遍");
     });
 
     it("T-WEC13：并发 buildListRows + renderFileTree 合并为单次全量计算", async () => {
@@ -86,7 +86,7 @@ describe("worktree materializeLiveView", () => {
         await pvfs.write(`${root}/x.md`, "X");
 
         const { wt } = createSpyingWorkplaceService(root);
-        calls.listEntryMetaUnderPrefix = 0;
+        calls.listUnderPrefix = 0;
 
         const [rows, fileTree] = await Promise.all([
             listRows(root),
@@ -95,7 +95,7 @@ describe("worktree materializeLiveView", () => {
         assert.ok(rows.length >= 2);
         assert.ok(fileTree.length > 0);
         assert.equal(
-            calls.listEntryMetaUnderPrefix,
+            calls.listUnderPrefix,
             LOADS_PER_MISS + LOADS_PER_HIT,
             "并发调用经 inFlight 合并：只有一次全量计算，另一个只读了一遍签名",
         );

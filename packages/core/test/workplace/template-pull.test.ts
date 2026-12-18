@@ -24,6 +24,7 @@ import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/w
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
+import { FileCacheCodec } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
@@ -48,7 +49,7 @@ async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): P
 
 /** 平铺列表行：评估结果的 DFS 行。 */
 async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
-    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath)));
+    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 
 /** 模板拉取服务行（templatePullManager）。 */
@@ -215,18 +216,12 @@ describe("template pull", () => {
         assert.ok(before.includes("A-"), "前置条件：组装应命中 /a.md 的正文");
         await FileCache.settlePendingBackfills();
         const kkv = testSessionKkv(ctx.conn);
-        assert.ok(
-            unwrap(await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length > 0,
-            "前置条件：file_cache 域应有行",
-        );
+        const cacheKey = FileCacheCodec.fileCacheKey("full", `${sroot}/a.md`);
+        assert.notEqual(unwrap(await kkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null, "前置条件：file_cache 域应有行");
 
         await pullSessionTemplate(session.id);
 
-        assert.equal(
-            unwrap(await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length,
-            0,
-            "拉取后 file_cache 域应被清空",
-        );
+        assert.equal(unwrap(await kkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null, "拉取后 file_cache 域应被清空");
     });
     it("T-P2: 模板拉取后 usage_stats.toolUseCount 被写哨兵空串", async () => {
         const ctx = getNovelMasterTestContext();
@@ -275,11 +270,9 @@ describe("template pull", () => {
         // 关键前置条件：file_cache 必须真的落了行，否则第二次组装是走 miss 回填、
         // 本用例就成了一条测不到「陈旧缓存续命」的废断言。
         await FileCache.settlePendingBackfills();
-        assert.ok(
-            unwrap(await testSessionKkv(ctx.conn).listKeys(
-                    session.id,
-                    SESSION_KKV_DOMAIN_FILE_CACHE,
-                )).length > 0,
+        assert.notEqual(
+            unwrap(await testSessionKkv(ctx.conn).get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${sroot}/a.md`))),
+            null,
             "前置条件：首次组装后 file_cache 域应有行（否则本用例无牙齿）",
         );
 

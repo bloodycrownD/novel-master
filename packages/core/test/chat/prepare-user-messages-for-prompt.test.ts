@@ -350,10 +350,11 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.ok(!tree.includes("<file"));
         assert.ok(!tree.includes("全部加载"));
 
-        const cacheKeysBefore = await sk.listKeys(
-            session.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
-        );
+        const cacheRowCount = async () => Number((await ctx.conn.query<{ n: number }>(
+            "SELECT (SELECT COUNT(*) FROM session_file_cache_entry WHERE session_id = ?) + (SELECT COUNT(*) FROM session_kkv_entry WHERE session_id = ? AND domain = ?) AS n",
+            [session.id, session.id, SESSION_KKV_DOMAIN_FILE_CACHE],
+        ))[0]!.n);
+        const cacheCountBefore = await cacheRowCount();
 
         const msg = userMsg("看目录", {
             sessionId: session.id,
@@ -389,11 +390,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         // T-WP6: 消息增量 prepare 路径 body 仍不含常驻前缀用的 <workplace>
         assert.ok(!body.includes("<workplace>"));
 
-        const cacheKeysAfter = await sk.listKeys(
-            session.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
-        );
-        assert.deepEqual(cacheKeysAfter, cacheKeysBefore);
+        assert.equal(await cacheRowCount(), cacheCountBefore);
     });
 
     it("T-AT4: @ 文本写 full；@ 二进制写 filename", async () => {

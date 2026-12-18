@@ -7,7 +7,7 @@
  * 返回旧排序。本套件验证签名扩为三元组后：改智能规则 → 签名 miss 重算、
  * 排序刷新；未动智能规则 → 缓存照旧命中。
  *
- * 计数方式：把条目仓储行换成计数代理，对 listEntryMetaUnderPrefix 计数（命中缓存只读
+ * 计数方式：把条目仓储行换成计数代理，对 listUnderPrefix 计数（命中缓存只读
  * 签名那一遍，未命中多读一遍做全量计算）。
  */
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -29,7 +29,7 @@ async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField
 
 /** 经工作区服务评估一次（读库 + 缓存），给纯计算函数用。 */
 async function ruleView(rootPath: string): Promise<WorkplaceListRow[]> {
-    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath)));
+    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 
 /** 一次评估先读一遍根子树条目元信息算规则签名；缓存未命中再读一遍做全量计算，命中就到此为止。 */
@@ -43,14 +43,14 @@ const LOADS_PER_HIT = 1;
 function createSpyingWorkplaceService(rootPath: string) {
     const baseRepo = getInternalRow("vfsEntryRepository");
     const calls = {
-        listEntryMetaUnderPrefix: 0,
+        listUnderPrefix: 0,
     };
     const spying = new Proxy(baseRepo, {
         get(target, prop) {
-            if (prop === "listEntryMetaUnderPrefix") {
-                return async (...args: Parameters<typeof target.listEntryMetaUnderPrefix>) => {
-                    calls.listEntryMetaUnderPrefix += 1;
-                    return target.listEntryMetaUnderPrefix(...args);
+            if (prop === "listUnderPrefix") {
+                return async (...args: Parameters<typeof target.listUnderPrefix>) => {
+                    calls.listUnderPrefix += 1;
+                    return target.listUnderPrefix(...args);
                 };
             }
             const record = target as unknown as Record<PropertyKey, unknown>;
@@ -96,7 +96,7 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         // 元组比较 -Infinity < 5 → 序章恒在前
         const first = filePathsUnder(await ruleView(rootPath), `${rootPath}/r`);
         assert.deepEqual(first, [`${rootPath}/r/序章.md`, `${rootPath}/r/第5章.md`], "smart 排序：序章（fixed_min 哨兵）排在第5章（序号 5）前");
-        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS, "首次评估缓存未命中，全量加载");
+        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS, "首次评估缓存未命中，全量加载");
 
         // 改智能规则：禁用 builtin-zh-prologue（整行 update，行数不变）
         const smartSortRuleManager = getInternalRow("smartSortRuleManager");
@@ -108,7 +108,7 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         // 再评：签名 miss 重算——「序章」失去哨兵元组退化为无序号，而「第5章」
         // 仍命中 zh-chapter 提取 [5]；比较全序第 1 条（有序号者在前）序反转
         const second = filePathsUnder(await ruleView(rootPath), `${rootPath}/r`);
-        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS * 2, "改智能规则后签名失效，缓存 miss 重算");
+        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS * 2, "改智能规则后签名失效，缓存 miss 重算");
         assert.deepEqual(second, [`${rootPath}/r/第5章.md`, `${rootPath}/r/序章.md`], "禁用后：有序号的第5章排在无序号的序章前（全序第 1 条）");
         assert.notDeepEqual(second, first, "排序结果与旧缓存不一致");
     });
@@ -124,11 +124,11 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
 
         const { calls } = createSpyingWorkplaceService(root);
         const first = await ruleView(root);
-        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
 
         // 无写、无规则改动：智能规则表指纹恒定，第二次评估命中缓存
         const second = await ruleView(root);
-        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS + LOADS_PER_HIT, "智能规则未变，签名恒定，缓存照旧命中（只读签名那一遍）");
+        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS + LOADS_PER_HIT, "智能规则未变，签名恒定，缓存照旧命中（只读签名那一遍）");
         assert.deepEqual(second, first, "两次结果 deep-equal");
     });
 });

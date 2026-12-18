@@ -12,6 +12,8 @@ import { describe, it } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
 import { Result, TdbcOpen } from "@novel-master/core/common";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { VfsRuleCodec } from "../../src/internal/domain/component/vfs/vfs-rule-codec.js";
+import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -87,21 +89,22 @@ describe("vfs_entry.rule_json schema 升级", () => {
         }
     });
 
-    it("T-VRJ4 条目仓储原样存取规则：按前缀取元信息时随行带出，清掉后为空，条目不存在时报不存在", async () => {
+    it("T-VRJ4 条目仓储原样存取规则：经 updateMeta 写入后按前缀取元信息随行带出，写回默认后为默认规则，条目不存在时报 false", async () => {
         const conn = await openInMemoryConnection();
         try {
             await NovelMasterBootstrap.init(conn);
             const repo = new SqliteVfsEntryRepository(new TdbcTemplate(conn));
             const meta = await conn.query<{ path: string }>("SELECT path FROM vfs_entry WHERE entry_kind = 'directory' AND path = '/projects'");
             assert.equal(meta.length, 1);
-            const written = await repo.updateRuleJson("/projects", "{\"enabled\":true,\"sort\":{\"field\":\"updated\",\"order\":\"desc\"},\"take\":{\"head\":5,\"tail\":20},\"fill\":\"filename\"}");
+            const writtenRule: VfsEntryRule = { kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename" };
+            const written = await repo.updateMeta("/projects", { rule: writtenRule });
             assert.deepEqual(written, Result.ok(true));
-            assert.deepEqual(unwrap(await repo.listEntryMetaUnderPrefix("/")).find((entry) => entry.path === "/projects")?.rule, {kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename"});
-            assert.deepEqual(await repo.updateRuleJson("/projects", null), Result.ok(true));
-            // 清掉后读为默认规则（不再是写入的那份）。
+            assert.deepEqual(unwrap(await repo.listUnderPrefix("/")).find((entry) => entry.path === "/projects")?.rule, writtenRule);
+            assert.deepEqual(await repo.updateMeta("/projects", { rule: VfsRuleCodec.defaultRule("directory") }), Result.ok(true));
+            // 写回默认规则后读为默认规则（不再是写入的那份）。
             const cleared = unwrap(await repo.findByPath("/projects"))?.rule;
-            assert.notDeepEqual(cleared, {kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename"});
-            assert.deepEqual(await repo.updateRuleJson("/nope/none", "{}"), Result.ok(false));
+            assert.notDeepEqual(cleared, writtenRule);
+            assert.deepEqual(await repo.updateMeta("/nope/none", { rule: writtenRule }), Result.ok(false));
         } finally {
             await conn.close();
         }

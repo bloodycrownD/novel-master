@@ -120,7 +120,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/maintenance/impl/maintenance.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
-    "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt-assemble.service.js",
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt.service.js",
     "api/registry/core-rows.ts -> @/api/service/provider/impl/default-provider.service.js",
@@ -138,7 +137,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-meta.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-io.service.js",
-    "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace.service.js",
     // —— api/registry → api/service（CoreRows 行类型的端口/实现类型边，di 方案 core-set.port.ts）——
     // 每行一条 core-set.port.ts 对服务端口或「类型按产物写实现类」的实现类的真实 import
     // （2026-12-12 同步：agent-stream-registry 的端口面归位管理器后该条消失）。
@@ -167,7 +165,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt.service.js",
-    "api/registry/core-set.port.ts -> @/api/service/prompt/port/prompt-assemble.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/model-request.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/model-retry-policy.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/provider-model.port.js",
@@ -185,7 +182,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-meta.port.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/workplace/port/workplace.port.js",
 ]);
 
 /** ② 的边收集：internal 全树与 api/registry 装配树扫 api/service、api/factory、api/registry 引用；

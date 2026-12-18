@@ -203,12 +203,9 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
         }));
 
         assert.equal(unwrap(await vfs.read("/out.txt")).content, "mutated");
-        const cacheKeys = unwrap(
-            await sessionKkv.listKeys(MOCK_SESSION_ID, SESSION_KKV_DOMAIN_FILE_CACHE),
+        const cached = unwrap(
+            await sessionKkv.get(MOCK_SESSION_ID, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/out.txt"),
         );
-        assert.ok(
-            cacheKeys.some((k) => k.includes("/out.txt")),
-            `write 应 upsert file_cache，实际 keys=${JSON.stringify(cacheKeys)}`,
-        );
+        assert.notEqual(cached, null, "write 应 upsert file_cache（full:/out.txt）");
     });
 });

@@ -13,7 +13,7 @@ const agentActivity = CoreServices.get('agentActivityService');
 
 describe('agent-activity', () => {
     afterEach(() => {
-        agentActivity.setActive(false);
+        agentActivity.decrement();
     });
 
     describe('refcount', () => {
@@ -78,35 +78,6 @@ describe('agent-activity', () => {
         });
     });
 
-    describe('agentActivity.setActive（废弃兼容）', () => {
-        it('会通知订阅者', () => {
-            const listener = jest.fn();
-            const unsubscribe = agentActivity.subscribe(listener);
-
-            agentActivity.setActive(true);
-            expect(agentActivity.isActive()).toBe(true);
-            expect(listener).toHaveBeenCalledWith(true);
-
-            agentActivity.setActive(false);
-            expect(listener).toHaveBeenCalledWith(false);
-
-            unsubscribe();
-            listener.mockClear();
-            agentActivity.setActive(true);
-            expect(listener).not.toHaveBeenCalled();
-        });
-
-        it('覆盖 refcount 状态', () => {
-            agentActivity.increment();
-            agentActivity.increment();
-            agentActivity.setActive(false);
-            expect(agentActivity.isActive()).toBe(false);
-
-            agentActivity.setActive(true);
-            agentActivity.decrement();
-            expect(agentActivity.isActive()).toBe(false);
-        });
-    });
 
     // T-P7 守卫的前置：refcount 的增减放完全由 SessionStreamUnitManager 独占
     // （原 AgentRunManager 的契约原样吸收），生命周期（受理/事件收尾/finally
@@ -170,7 +141,7 @@ describe('agent-activity', () => {
         }
 
         afterEach(() => {
-            agentActivity.setActive(false);
+            agentActivity.decrement();
         });
 
         it('受理即活跃；FINISHED 事件收尾后归零', () => {
@@ -277,7 +248,7 @@ describe('agent-activity', () => {
 
         it('渲染层/单元不碰 refcount（静态约束：源码不含计数 API）', () => {
             // 单一归属的可执行锁定：屏幕组合层与消息 hook、单元本体都不得调用
-            // increment/decrement/setActive——计数只能由 Manager 的
+            // increment/decrement——计数只能由 Manager 的
             // 受理/事件/finally 三条路径改动（Step 7 起旧 hook 已删，清单换成
             // 现存的等价消费面）。
             const lifecycleSources = [
@@ -289,7 +260,7 @@ describe('agent-activity', () => {
                 const source = readFileSync(sourcePath, 'utf8');
                 // 匹配调用形状；只读视图（agentActivity.isActive / agentActivity.subscribe）
                 // 与注释里的提及不算碰计数。导入面共用一个 `agentActivity`，故只认调用。
-                expect(source).not.toMatch(/\bagentActivity\.(?:increment|decrement|setActive)\s*\(/);
+                expect(source).not.toMatch(/\bagentActivity\.(?:increment|decrement)\s*\(/);
             }
         });
     });

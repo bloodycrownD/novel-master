@@ -75,9 +75,6 @@ function installRuntime(overrides: Record<string, unknown> = {}) {
                 calls.setEnabled.push({ savedModelId, enabled });
                 return Result.ok(fakeModel(savedModelId, enabled));
             },
-            // 端口方法（provider-model.port）：真实实现 SavedModelUuid.assert 用自持仓储校验 UUID 与
-            // DB 行存在；替身按真实形态转调 rt.savedModelRepo.findById，overrides 换 repo 即换校验结果。
-            assertSavedModelUuid: async (savedModelId: string) => rt.savedModelRepo.findById(savedModelId),
         },
         savedModelRepo: {
             findById: async () => Result.ok(null),

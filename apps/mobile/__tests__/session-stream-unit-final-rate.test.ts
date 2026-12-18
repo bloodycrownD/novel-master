@@ -105,12 +105,6 @@ function createFakeSessionKkv() {
             async clearDomain() {
                 return Result.ok(undefined);
             },
-            async clearSession() {
-                return Result.ok(undefined);
-            },
-            async listKeys() {
-                return Result.ok([]);
-            },
         },
     };
 }
@@ -249,12 +243,12 @@ function buildLineFrom(
 describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
     });
 
     afterEach(() => {
         jest.useRealTimers();
-        CoreServices.get('agentActivityService').setActive(false);
+        CoreServices.get('agentActivityService').decrement();
     });
 
     it('活跃期实时速率可读，暂停期随时刻衰减', () => {

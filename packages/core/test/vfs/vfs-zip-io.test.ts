@@ -492,7 +492,7 @@ describe("VfsIoService（zip 导入导出）", () => {
         unwrap(await zipSvc.importZip({ bytes: ZipBuild.build(new Map([["readme.md", "global-r"]])), targetPath: GLOBAL_ROOT, overwriteConfirmed: true }));
 
         assert.equal(unwrap(await ctx.globalVfs().read(`${GLOBAL_ROOT}/readme.md`)).content, "global-r");
-        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), ["full:/a.md"]);
+        assert.equal(unwrap(await ctx.sessionKkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")), "a");
         assert.ok(sessionApiPromptTokenCache.get(session.id) != null);
     });
 

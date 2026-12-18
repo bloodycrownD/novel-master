@@ -306,7 +306,7 @@ function createControlRecordingHandle(handleId: string): {
 }
 
 beforeEach(() => {
-    CoreServices.get('agentActivityService').setActive(false);
+    CoreServices.get('agentActivityService').decrement();
     jest.clearAllMocks();
     new AgentFinishedNotification().resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
@@ -316,7 +316,7 @@ beforeEach(() => {
 
 afterEach(() => {
     jest.useRealTimers();
-    CoreServices.get('agentActivityService').setActive(false);
+    CoreServices.get('agentActivityService').decrement();
     new AgentFinishedNotification().resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
 });
