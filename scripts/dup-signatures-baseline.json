@@ -58,11 +58,11 @@
     "clearTimer": [
       "apps/mobile/src/lib/logic/chat/run-state-writethrough.ts:64",
       "apps/mobile/src/lib/logic/chat/stream-apply-buffer.ts:25",
-      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.ts:71"
+      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.coalescer.ts:71"
     ],
     "writeNow": [
       "apps/mobile/src/lib/logic/chat/run-state-writethrough.ts:73",
-      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.ts:80"
+      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.coalescer.ts:80"
     ],
     "flush": [
       "apps/mobile/src/lib/logic/chat/stream-apply-buffer.ts:33",
@@ -620,13 +620,13 @@
       "packages/core/src/internal/domain/component/agent/doom-loop.ts:106",
       "packages/core/src/internal/domain/component/agent/in-memory-agent-session.ts:24",
       "packages/core/src/internal/domain/component/agent/in-memory-agent-session.ts:64",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:104",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:111",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:54",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:59",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:64",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:69",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:76",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:104",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:111",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:54",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:59",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:64",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:69",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:76",
       "packages/core/src/internal/domain/component/common/coordinated-write.ts:130",
       "packages/core/src/internal/domain/component/tool/tool-registry.ts:44",
       "packages/core/src/internal/domain/component/tool/tool-registry.ts:52",
@@ -639,8 +639,8 @@
       "packages/core/src/internal/domain/manager/agent/chat-agent-session.manager.ts:69",
       "packages/core/src/internal/domain/manager/agent/ephemeral-overlay-agent-session.manager.ts:50",
       "packages/core/src/internal/domain/manager/chat/chat-annotate-draft-store.manager.ts:155",
-      "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts:105",
-      "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts:87",
+      "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts:105",
+      "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts:87",
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:389",
       "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts:225",
       "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts:216",
@@ -974,11 +974,11 @@
       "packages/core/src/api/service/workplace/impl/workplace.service.ts:70",
       "packages/core/src/api/service/workplace/impl/workplace.service.ts:75",
       "packages/core/src/internal/domain/component/abort/abort-registry.ts:45",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.ts:87",
+      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:87",
       "packages/core/src/internal/domain/component/mcp/classify-mcp-failure.ts:39",
       "packages/core/src/internal/domain/component/tokenizer/heuristic-token-counter.ts:19",
       "packages/core/src/internal/domain/component/tokenizer/resolve-tokenizer-family.ts:64",
-      "packages/core/src/internal/domain/component/tool/search/curl-import.ts:52",
+      "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts:52",
       "packages/core/src/internal/domain/component/tool/search/types.ts:137",
       "packages/core/src/internal/domain/component/tool/tool-registry.ts:34",
       "packages/core/src/internal/domain/component/tool/tool-registry.ts:39",
@@ -1403,7 +1403,7 @@
       "apps/mobile/src/web/shared/post.ts:38",
       "packages/core/src/api/common/text.ts:21",
       "packages/core/src/api/common/token-format.ts:50",
-      "packages/core/src/internal/domain/component/chat/attachment/attach-budget.ts:51"
+      "packages/core/src/internal/domain/component/chat/attachment/attachment-budget.tracker.ts:51"
     ],
     "(: AppConfirmChoice)": [
       "apps/mobile/src/lib/app-confirm.ts:42",
@@ -1428,11 +1428,11 @@
     ],
     "(: RunStateWritethroughSlot)": [
       "apps/mobile/src/lib/logic/chat/run-state-writethrough.ts:64",
-      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.ts:71"
+      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.coalescer.ts:71"
     ],
     "(: RunStateWritethroughSlot, : RunStateWritethroughWriteFn)": [
       "apps/mobile/src/lib/logic/chat/run-state-writethrough.ts:73",
-      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.ts:80"
+      "packages/core/src/internal/domain/component/session-run-state/run-state-writethrough.coalescer.ts:80"
     ],
     "(: StreamApplyBufferSlot, : StreamApplyFlushFn, : number)": [
       "apps/mobile/src/lib/logic/chat/stream-apply-buffer.ts:42",
@@ -2221,8 +2221,8 @@
       "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts:55"
     ],
     "(: SessionRepository)": [
-      "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts:100",
-      "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts:96"
+      "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts:100",
+      "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts:96"
     ],
     "(: Interrupt)": [
       "packages/core/src/internal/domain/manager/chat/usage-stats.manager.ts:46",

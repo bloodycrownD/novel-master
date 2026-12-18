@@ -476,7 +476,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/component/abort/abort-scope-registry.ts",
+      "file": "packages/core/src/internal/domain/component/abort/abort-registry.ts",
       "symbol": "has",
       "category": "counter-blindspot",
       "reason": "AbortRegistry 是包装私有 Map 的具体类，两端 runtime 把实例直接暴露为 runtime.abortRegistry（desktop runtime/types.ts:89、mobile runtime.port.ts:90），生产消费经实例变量形态调用（abortRegistry.has / runtime.abortRegistry.has），检测器按 AbortRegistry.has 名字计数数不到——0 call / 0 ref 是盲区；has(key) 转发 this.scopes.has(key) 是 class 封装的必然形态，调用点无法直呼私有 scopes，「调用点直呼 g」的 PASS_THROUGH 修法对私有字段读口不成立。与 port-impl 条目（deleteAfterSeq）同构：数不到经接口/实例的消费。",

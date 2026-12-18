@@ -811,7 +811,7 @@
     "file-export-name|packages/core/src/internal/domain/manager/chat/message-floor-compensation.manager.ts#SetMessageFloorResult,MessageFloorOps（文件名里的「compensation」没出现在导出里）": {
       "line": 22
     },
-    "file-export-name|packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#COPY_BATCH_SIZE,CopyCancelledError,SessionCopyOps（文件名里的「machine」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#COPY_BATCH_SIZE,CopyCancelledError,SessionCopyOps（文件名里的「machine」没出现在导出里）": {
       "line": 36
     },
     "file-export-name|packages/core/src/internal/domain/manager/depth/resolve-hide-message-range.manager.ts#HideMessageSeqRange,HideMessageRange（文件名里的「resolve」没出现在导出里）": {
@@ -1141,13 +1141,13 @@
     "component-file-name|packages/core/src/internal/domain/component/chat/composer-at-path-editor.ts#composer-at-path-editor.ts（后缀「editor」不在后缀表里）": {
       "line": 1
     },
-    "component-file-name|packages/core/src/internal/domain/component/chat/message/chat-message-entity.ts#chat-message-entity.ts（后缀「entity」不在后缀表里）": {
+    "component-file-name|packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts#chat-message-entity.ts（后缀「entity」不在后缀表里）": {
       "line": 1
     },
     "component-file-name|packages/core/src/internal/domain/component/chat/rollback-confirm.ts#rollback-confirm.ts（后缀「confirm」不在后缀表里）": {
       "line": 1
     },
-    "component-file-name|packages/core/src/internal/domain/component/common/coordinated-rollback-collector.ts#coordinated-rollback-collector.ts（后缀「collector」不在后缀表里）": {
+    "component-file-name|packages/core/src/internal/domain/component/common/coordinated-rollback-outcome.classifier.ts#coordinated-rollback-collector.ts（后缀「collector」不在后缀表里）": {
       "line": 1
     },
     "component-file-name|packages/core/src/internal/domain/component/common/error-domain-guards.ts#error-domain-guards.ts（后缀「guards」不在后缀表里）": {
@@ -1159,7 +1159,7 @@
     "component-file-name|packages/core/src/internal/domain/component/message-checkpoint/rollback-error-guards.ts#rollback-error-guards.ts（后缀「guards」不在后缀表里）": {
       "line": 1
     },
-    "component-file-name|packages/core/src/internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.ts#smart-sort-pattern-matcher.ts（后缀「matcher」不在后缀表里）": {
+    "component-file-name|packages/core/src/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.ts#smart-sort-pattern-matcher.ts（后缀「matcher」不在后缀表里）": {
       "line": 1
     },
     "component-file-name|packages/core/src/internal/domain/component/tokenizer/cjk-aware-token-estimator.ts#cjk-aware-token-estimator.ts（后缀「estimator」不在后缀表里）": {
@@ -1168,7 +1168,7 @@
     "component-file-name|packages/core/src/internal/domain/component/tokenizer/token-count-tools-serializer.ts#token-count-tools-serializer.ts（后缀「serializer」不在后缀表里）": {
       "line": 1
     },
-    "component-file-name|packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#search-engine-contract.ts（后缀「contract」不在后缀表里）": {
+    "component-file-name|packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#search-engine-contract.ts（后缀「contract」不在后缀表里）": {
       "line": 1
     },
     "util-file-name|packages/core/src/api/common/util/change-notifier.ts#change-notifier.ts（「change-notifier」不是一个词）": {

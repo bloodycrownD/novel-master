@@ -3256,7 +3256,7 @@
       "form": "guard",
       "line": 194
     },
-    "packages/core/src/internal/domain/component/abort/abort-scope-registry.ts#this.scopes.has(key)": {
+    "packages/core/src/internal/domain/component/abort/abort-registry.ts#this.scopes.has(key)": {
       "form": "guard",
       "line": 34
     },
@@ -3280,7 +3280,7 @@
       "form": "guard",
       "line": 55
     },
-    "packages/core/src/internal/domain/component/agent/agent-prompt-layout-validator.ts#system != null && system.trim() === \"\"": {
+    "packages/core/src/internal/domain/component/agent/agent-prompt-layout.validator.ts#system != null && system.trim() === \"\"": {
       "form": "guard",
       "line": 55
     },
@@ -3296,15 +3296,15 @@
       "form": "guard",
       "line": 42
     },
-    "packages/core/src/internal/domain/component/character-card/character-card-md-tree-parser.ts#!Guards.isRecord(card)": {
+    "packages/core/src/internal/domain/component/character-card/character-card-to-md-tree.parser.ts#!Guards.isRecord(card)": {
       "form": "guard",
       "line": 42
     },
-    "packages/core/src/internal/domain/component/character-card/character-card-md-tree-parser.ts#charaText == null || charaText.length === 0": {
+    "packages/core/src/internal/domain/component/character-card/character-card-to-md-tree.parser.ts#charaText == null || charaText.length === 0": {
       "form": "guard",
       "line": 151
     },
-    "packages/core/src/internal/domain/component/chat/attachment/attachment-budget-tracker.ts#next > ATTACH_PROMPT_CHAR_BUDGET": {
+    "packages/core/src/internal/domain/component/chat/attachment/attachment-budget.tracker.ts#next > ATTACH_PROMPT_CHAR_BUDGET": {
       "form": "guard",
       "line": 53
     },
@@ -3356,19 +3356,19 @@
       "form": "ternary",
       "line": 68
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content-parser.ts#!Guards.isRecord(source)": {
+    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#!Guards.isRecord(source)": {
       "form": "guard",
       "line": 68
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content-parser.ts#ternary#const projectId = typeof skillRefValue.projectId === \"string\" && skillRefValue.projectId !== \"\" ? skillRefValue.projectId : undefined;": {
+    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#ternary#const projectId = typeof skillRefValue.projectId === \"string\" && skillRefValue.projectId !== \"\" ? skillRefValue.projectId : undefined;": {
       "form": "long-ternary",
       "line": 155
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content-parser.ts#ternary#const subagentSessionId = typeof metaValue.subagentSessionId === \"string\" && metaValue.subagentSessionId !== \"\" ? metaValue.subagentSessionId : undefined;": {
+    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#ternary#const subagentSessionId = typeof metaValue.subagentSessionId === \"string\" && metaValue.subagentSessionId !== \"\" ? metaValue.subagentSessionId : undefined;": {
       "form": "long-ternary",
       "line": 140
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content-parser.ts#ternary#return typeof v === \"string\" && v !== \"\" ? Result.ok(v) : Result.err(new AppError(\"CHAT_INVALID_ARGUMENT\", { detail: `${label}: ${key} must be a non-empty string` }));": {
+    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#ternary#return typeof v === \"string\" && v !== \"\" ? Result.ok(v) : Result.err(new AppError(\"CHAT_INVALID_ARGUMENT\", { detail: `${label}: ${key} must be a non-empty string` }));": {
       "form": "long-ternary",
       "line": 32
     },
@@ -3392,7 +3392,7 @@
       "form": "guard",
       "line": 12
     },
-    "packages/core/src/internal/domain/component/chat/message/chat-message-entity.ts#this.role !== \"user\" || this.hasToolResult()": {
+    "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts#this.role !== \"user\" || this.hasToolResult()": {
       "form": "guard",
       "line": 70
     },
@@ -3440,11 +3440,11 @@
       "form": "guard",
       "line": 26
     },
-    "packages/core/src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.ts#actions.length === 0": {
+    "packages/core/src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts#actions.length === 0": {
       "form": "guard",
       "line": 81
     },
-    "packages/core/src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.ts#ternary#const hunks: ParsedUserVfsEditHunk[] = resolvedName === \"edit\" ? [{index: \"1\", old: Coerce.string(params.oldString), new: Coerce.string(params.newString)}] : [];": {
+    "packages/core/src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts#ternary#const hunks: ParsedUserVfsEditHunk[] = resolvedName === \"edit\" ? [{index: \"1\", old: Coerce.string(params.oldString), new: Coerce.string(params.newString)}] : [];": {
       "form": "long-ternary",
       "line": 65
     },
@@ -3484,15 +3484,15 @@
       "form": "guard",
       "line": 17
     },
-    "packages/core/src/internal/domain/component/prompt/llm-thinking-context-filter.ts#!hasThinking": {
+    "packages/core/src/internal/domain/component/prompt/thinking-context.filter.ts#!hasThinking": {
       "form": "guard",
       "line": 75
     },
-    "packages/core/src/internal/domain/component/prompt/llm-thinking-context-filter.ts#message.role !== \"assistant\" || index === retainIndex": {
+    "packages/core/src/internal/domain/component/prompt/thinking-context.filter.ts#message.role !== \"assistant\" || index === retainIndex": {
       "form": "guard",
       "line": 71
     },
-    "packages/core/src/internal/domain/component/prompt/llm-thinking-context-filter.ts#requestThinkingEnabled && enabled": {
+    "packages/core/src/internal/domain/component/prompt/thinking-context.filter.ts#requestThinkingEnabled && enabled": {
       "form": "guard",
       "line": 50
     },
@@ -3508,15 +3508,15 @@
       "form": "guard",
       "line": 22
     },
-    "packages/core/src/internal/domain/component/provider/application-model-id-codec.ts#!value": {
+    "packages/core/src/internal/domain/component/provider/application-model-id.codec.ts#!value": {
       "form": "guard",
       "line": 33
     },
-    "packages/core/src/internal/domain/component/provider/application-model-id-codec.ts#parsed.ok && parsed.value.providerId === providerId": {
+    "packages/core/src/internal/domain/component/provider/application-model-id.codec.ts#parsed.ok && parsed.value.providerId === providerId": {
       "form": "guard",
       "line": 43
     },
-    "packages/core/src/internal/domain/component/provider/application-model-id-codec.ts#value.startsWith(providerPrefix)": {
+    "packages/core/src/internal/domain/component/provider/application-model-id.codec.ts#value.startsWith(providerPrefix)": {
       "form": "guard",
       "line": 38
     },
@@ -3536,19 +3536,19 @@
       "form": "long-ternary",
       "line": 24
     },
-    "packages/core/src/internal/domain/component/skills/skill-front-matter-parser.ts#!Guards.isRecord(raw)": {
+    "packages/core/src/internal/domain/component/skills/skill-front-matter.parser.ts#!Guards.isRecord(raw)": {
       "form": "guard",
       "line": 30
     },
-    "packages/core/src/internal/domain/component/skills/skill-front-matter-parser.ts#split.frontMatterLines === null": {
+    "packages/core/src/internal/domain/component/skills/skill-front-matter.parser.ts#split.frontMatterLines === null": {
       "form": "guard",
       "line": 45
     },
-    "packages/core/src/internal/domain/component/skills/skill-front-matter-rewriter.ts#entries.length === 0": {
+    "packages/core/src/internal/domain/component/skills/skill-front-matter.rewriter.ts#entries.length === 0": {
       "form": "guard",
       "line": 46
     },
-    "packages/core/src/internal/domain/component/skills/skill-zip-metadata-scanner.ts#skillMdBytes == null": {
+    "packages/core/src/internal/domain/component/skills/skill-zip.scanner.ts#skillMdBytes == null": {
       "form": "guard",
       "line": 40
     },
@@ -3576,51 +3576,51 @@
       "form": "guard",
       "line": 34
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import-parser.ts#executable !== \"curl\" && executable !== \"curl.exe\"": {
+    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#executable !== \"curl\" && executable !== \"curl.exe\"": {
       "form": "guard",
       "line": 168
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import-parser.ts#quote != null": {
+    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#quote != null": {
       "form": "guard",
       "line": 164
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import-parser.ts#secrets.length > 1": {
+    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#secrets.length > 1": {
       "form": "guard",
       "line": 246
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import-parser.ts#tokens.length === 0": {
+    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#tokens.length === 0": {
       "form": "guard",
       "line": 166
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import-parser.ts#url == null || url.trim().length === 0": {
+    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#url == null || url.trim().length === 0": {
       "form": "guard",
       "line": 227
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#!Guards.isRecord(raw)": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#!Guards.isRecord(raw)": {
       "form": "guard",
       "line": 211
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#!Guards.isRecord(raw.headers)": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#!Guards.isRecord(raw.headers)": {
       "form": "guard",
       "line": 230
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#method !== \"GET\" && method !== \"POST\"": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#method !== \"GET\" && method !== \"POST\"": {
       "form": "guard",
       "line": 217
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#name.length === 0": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#name.length === 0": {
       "form": "guard",
       "line": 214
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#secret == null || secret.length === 0": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#secret == null || secret.length === 0": {
       "form": "ternary",
       "line": 153
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#unknownUrlPlaceholder != null": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#unknownUrlPlaceholder != null": {
       "form": "guard",
       "line": 222
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine-contract.ts#url.length === 0": {
+    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#url.length === 0": {
       "form": "guard",
       "line": 220
     },
@@ -3652,7 +3652,7 @@
       "form": "long-ternary",
       "line": 37
     },
-    "packages/core/src/internal/domain/component/vfs/user-vfs-action-xml-codec.ts#!text.includes(\"<action\")": {
+    "packages/core/src/internal/domain/component/vfs/user-vfs-action-xml.codec.ts#!text.includes(\"<action\")": {
       "form": "guard",
       "line": 38
     },
@@ -3696,7 +3696,7 @@
       "form": "ternary",
       "line": 21
     },
-    "packages/core/src/internal/domain/component/workplace/workplace-file-tree-formatter.ts#root === \"/\"": {
+    "packages/core/src/internal/domain/component/workplace/workplace-file-tree.formatter.ts#root === \"/\"": {
       "form": "guard",
       "line": 57
     },
@@ -3908,11 +3908,11 @@
       "form": "long-ternary",
       "line": 148
     },
-    "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#sourceId == null": {
+    "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#sourceId == null": {
       "form": "guard",
       "line": 71
     },
-    "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#this.resumeSlot.inFlight != null": {
+    "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#this.resumeSlot.inFlight != null": {
       "form": "guard",
       "line": 105
     },

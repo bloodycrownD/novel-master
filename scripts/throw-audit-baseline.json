@@ -988,25 +988,25 @@
       "disposition": "KEEP",
       "reason": "本项目编程错误约定：不变量破坏（预览固定不传 shouldBail，弃权分支代码写错才可达），按总纲走 AssertionError，不占产品码，依赖方 IPC 兜底转码收口"
     },
-    "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#throw vfsCopied.error;": {
+    "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#throw vfsCopied.error;": {
       "form": "T1",
       "line": 133,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#throw AbortError.create();": {
+    "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 144,
       "disposition": "KEEP",
       "reason": "来源在边界读后被删是复制取消信号：异步复制任务返回 void，无 Result 通道可改，由 resumeCopies 收口转占位 failed"
     },
-    "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#throw sourceRead.error;": {
+    "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#throw sourceRead.error;": {
       "form": "T1",
       "line": 142,
       "disposition": "KEEP",
       "reason": "异步复制任务返回 void，无 Result 通道可改；边界读失败必须抛错，由 resumeCopies 统一收口转占位 failed"
     },
-    "packages/core/src/internal/domain/manager/chat/session-copy-machine.manager.ts#throw new CopyCancelledError();": {
+    "packages/core/src/internal/domain/manager/chat/session-copy-ops.manager.ts#throw new CopyCancelledError();": {
       "form": "T5",
       "line": 150,
       "disposition": "ALLOWED",
