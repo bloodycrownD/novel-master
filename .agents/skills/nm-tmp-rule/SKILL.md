@@ -197,12 +197,13 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 | 增 | `insert`、`insertBatch` | 选择性插入：字段由参数传 |
 | 改 | `updateByPath`、`updateByPaths` | 选择性更新：只改传了值的列 |
 | 删 | `deleteByPath`、`deleteByPrefix` | — |
-| 改名 | `renameByPath`、`renameByPrefix` | 改主键列的更新，动词单独用 `rename` |
 | 聚合 | `maxVersion` 这类「算什么就叫什么」 | 一条聚合语句带可选范围条件，不为带不带范围各留一个 |
 
 - 点查不存在返回 `null`；批查不存在的路径不在结果里。调用方要「不存在算 null」自己写 `map.get(p)?.x ?? null`，
   仓储不为这个差异再开一个方法。
 - 「只要文件行」是查询条件（`entryKind`），不是另一个方法；调用方要目录还是文件自己按条件取。
+- **改名也是更新。** 路径是条目的主键列，改路径就是 `updateByPath` / `updateByPrefix`，不设单独的 `rename` 动词。改路径的条件写进更新方法的参数
+  （旧前缀、新前缀），由同一条 `update` 语句完成，同时把派生的父路径列一起改掉。
 - 删旧方法时连端口声明、专属语句、只为测它写的用例一起删；过期注释（「某某管理器经端口调用」）随方法走。
 
 反例（都出自文件树三个仓储，已改）：
@@ -212,6 +213,7 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 | `findContentHashesByPaths`、`findExistingPaths`、`findEntryHeadersByPaths` 三个并存 | 同一个按路径批查，只是取的列不同 | `queryByPaths` |
 | `listSubtree`、`listFileHeadsUnderSubtree`、`listDirectoryPathsUnderSubtree`、`listEntryHeadersUnderSubtree` 四个并存 | 同一个范围查询，只是投影和种类条件不同 | `queryByPrefix` + 条件 |
 | `deleteRecursiveIfAny` | 名字在描述调用方怎么用 | `deleteByPrefix` |
+| `renamePathInScope`、`renamePrefixInScope` | 单独起了改名动词，还带着事务细节 | `updateByPath`、`updateByPrefix` |
 | `insertFileEntry`、`insertDirectoryEntry`、`reviveEntryAtPath` 三条 INSERT | 同一条插入，字面量写死 | 一条 `insert` |
 | `selectHeadVersionByPath` | 只为了少取几列 | `queryByPath` |
 ## 2. 事务怎么写
