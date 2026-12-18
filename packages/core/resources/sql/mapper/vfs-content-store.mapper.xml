@@ -2,7 +2,7 @@
 <!--
   vfs 内容寻址存储的 SQL mapper（schema 见 resources/sql/schema/vfs-content-blob.sql）。
 
-  namespace 取逻辑表名 vfs_content_store（与 SqliteVfsContentStore 对应）。此外
+  namespace 取逻辑表名 vfs_content_store（与 SqliteVfsContentRepository 对应）。此外
   SqliteVfsEntryRepository.findContentSizeByPath 的跨表探测语句（blob.byte_len）
   也归本 mapper，语句 id 带方法前缀以示归属。
 
@@ -26,6 +26,12 @@
   <insert id="putInsert">
     INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
          VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
+  </insert>
+
+  <!-- 批量写正文（putMany）：INSERT OR IGNORE 跳过已有指纹、不重写存量行；
+       占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
+  <insert id="putMany">
+INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
   </insert>
 
   <select id="get">

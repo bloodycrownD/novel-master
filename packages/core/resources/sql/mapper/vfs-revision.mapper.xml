@@ -33,6 +33,11 @@
        VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
   </insert>
 
+  <!-- 批量追加版本行（record 一批路径）：占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
+  <insert id="appendMany">
+INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
+  </insert>
+
   <select id="findByVersion">
     SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
@@ -70,6 +75,17 @@
        FROM vfs_revision
        WHERE path = #{path}
        ORDER BY version
+  </select>
+
+  <!-- 批量取每条路径最新一行（version 最大）：record 批量判最新版本用；调用处按 200 分片。 -->
+  <select id="findLatestByPaths">
+    SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
+       FROM vfs_revision r
+       JOIN (SELECT path, MAX(version) AS max_version
+               FROM vfs_revision
+              WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+              GROUP BY path) m
+         ON m.path = r.path AND m.max_version = r.version
   </select>
 
   <!-- 回滚乐观锁观测面（变更点 23）：子树内 MAX(version) 单行查询——子树内任何写入/删除/

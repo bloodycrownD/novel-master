@@ -56,6 +56,13 @@
     WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
   </select>
 
+  <!-- 批量条目头（含 content_hash）：record 批量读条目事实用；调用处按 200 分片、已去重归一化。 -->
+  <select id="findEntryHeadersByPaths">
+    SELECT path, entry_kind, mtime_ms, head_version, rule_json, content_hash
+    FROM vfs_entry
+    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+  </select>
+
   <!-- 列目录只读直接下级：WHERE parent_path = ? 读出的行数恰好等于直接下级数
        （验收 prd「读取的行数与直接下级数同量级，而不是整棵子树」）；
        走 idx_vfs_entry_parent 等值查找。根行自身 parent_path=''，不会出现在任何列目录结果里。 -->
@@ -91,6 +98,27 @@
        WHERE entry_kind = 'directory'
          AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
        ORDER BY path
+  </select>
+
+  <!-- 导出按路径前缀一次取全：文件行 JOIN 正文 blob（path + 压缩正文列）。
+       范围 [rootPath, rangeEnd) 含根自身等值分支；只取文件行。 -->
+  <select id="listFileContentsUnderSubtree">
+    SELECT e.path AS path, b.encoding AS encoding, b.bytes AS bytes
+       FROM vfs_entry e
+       JOIN vfs_content_blob b ON b.content_hash = e.content_hash
+       WHERE e.entry_kind = 'file'
+         AND e.path &gt;= #{rootPath} AND e.path &lt; #{rangeEnd}
+       ORDER BY e.path
+  </select>
+
+  <!-- 导出按一组绝对路径一次取回：文件行 JOIN 正文 blob；调用处按 200 分片、已去重归一化。 -->
+  <select id="listFileContentsByPaths">
+    SELECT e.path AS path, b.encoding AS encoding, b.bytes AS bytes
+       FROM vfs_entry e
+       JOIN vfs_content_blob b ON b.content_hash = e.content_hash
+       WHERE e.entry_kind = 'file'
+         AND e.path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+       ORDER BY e.path
   </select>
 
   <!-- 非递归删除前探测子项：命中即 DIRECTORY_NOT_EMPTY（path &lt;&gt; 自身那一条不算子项）。 -->
@@ -169,6 +197,16 @@
            head_version = #{headVersion},
            mtime_ms = #{mtimeMs}
        WHERE path = #{path} AND entry_kind = 'file'
+  </update>
+
+  <!-- 批量写回文件行 head（record 批量记版本后统一落 head）：一条 UPDATE 按 path 分派三列新值，
+       调用处按 128 条分片（每条 7 个绑定变量，压在 900 上限内）。 -->
+  <update id="setHeadsContentHash">
+    UPDATE vfs_entry
+       SET head_version = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.version} </foreach>ELSE head_version END,
+           content_hash = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.contentHash} </foreach>ELSE content_hash END,
+           mtime_ms = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.mtimeMs} </foreach>ELSE mtime_ms END
+     WHERE path IN (<foreach collection="rows" item="r" separator=", ">#{r.path}</foreach>)
   </update>
 
   <!-- 只写内容哈希与时间，不动版本号（mv / cp / 目录改名随后由 VfsVersionManager 记版本的写前落盘）。 -->

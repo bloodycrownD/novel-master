@@ -120,7 +120,7 @@ function domainBody(keyType, keyImport, zh, en, exportName, moduleId) {
  * @module i18n/${moduleId}
  */
 
-import type { MessageCatalog } from "@/api/common/i18n.js";
+import type { MessageCatalog } from "@/api/common/i18n/index.js";
 ${keyImport}
 
 const ZH_CN: MessageCatalog<${keyType}> = ${literal(zh, 2)} satisfies Record<${keyType}, string>;
