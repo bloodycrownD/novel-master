@@ -40,7 +40,6 @@ import type { SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
 import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
-import type { WorkplaceService } from "@novel-master/core/service/workplace";
 import type { VfsFileHistoryService, VfsIoService, VfsService } from "@novel-master/core/service/vfs";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
@@ -86,8 +85,6 @@ export interface DesktopNovelMasterRuntime {
     vfsIo(): VfsIoService;
     /** 文件历史（按树内绝对路径列版本 / 还原）：函数形态，每次调用取当一代实例。 */
     fileHistoryService(): VfsFileHistoryService;
-    /** 工作区服务（基于条目规则的计算）：rootPath 由调用方逐方法上传。 */
-    readonly workplace: WorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;

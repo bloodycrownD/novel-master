@@ -127,7 +127,6 @@ export const DesktopRuntimeFactory = {
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，rt.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
             vfsIo: () => CoreServices.get("vfsIoService"),
             fileHistoryService: () => CoreServices.get("fileHistoryService"),
-            workplace: CoreServices.get("workplaceService"),
             agentTurn: CoreServices.get("agentTurnService"),
             agentRules: CoreServices.get("agentRulesService"),
             agentActivity: CoreServices.get("agentActivityService"),
