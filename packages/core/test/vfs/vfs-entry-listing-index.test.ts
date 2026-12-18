@@ -73,10 +73,10 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
                 await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
                 for (let f = 0; f < 500; f++) {
                     const p = `${dir}/f${f}.md`;
-                    rows.push([p, p, p, p, p, `hash-${p}`, 1, 1, null]);
+                    rows.push([p, p, p, p, p, "file", `hash-${p}`, 1, 1, null]);
                 }
             }
-            await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, rows);
+            await conn.batch(VfsEntrySql.insertBatch, rows);
 
             const plan = await queryPlan(conn, `SELECT path FROM vfs_entry WHERE parent_path = '/projects/p1/workplace/big' ORDER BY path`);
             assert.match(plan, /SEARCH .* USING INDEX idx_vfs_entry_parent \(parent_path=\?\)/, `parent 等值查询应走 idx_vfs_entry_parent（实际计划：\n${plan}）`);
@@ -96,10 +96,10 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
             for (const dir of ["/", "/ch", "/chapter"]) {
                 await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
             }
-            await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, [
-                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "h1", 1, 1, null],
-                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "h2", 1, 1, null],
-                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "h3", 1, 1, null],
+            await conn.batch(VfsEntrySql.insertBatch, [
+                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "file", "h1", 1, 1, null],
+                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "file", "h2", 1, 1, null],
+                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "file", "h3", 1, 1, null],
             ]);
 
             const plan = await queryPlan(conn, `SELECT path FROM vfs_entry WHERE path >= '/ch' AND path < '${rangeEndOf("/ch")}' ORDER BY path`);
@@ -121,13 +121,13 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
             for (const dir of ["/", "/ch", "/ch/sub", "/chapter"]) {
                 await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
             }
-            await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, [
-                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "h1", 1, 1, null],
-                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "h2", 1, 1, null],
-                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "h3", 1, 1, null],
+            await conn.batch(VfsEntrySql.insertBatch, [
+                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "file", "h1", 1, 1, null],
+                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "file", "h2", 1, 1, null],
+                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "file", "h3", 1, 1, null],
             ]);
 
-            await template.execute(VfsEntrySql.renamePrefix, { oldPrefix: "/ch", newPrefix: "/ch2", rangeEnd: rangeEndOf("/ch") });
+            await template.execute(VfsEntrySql.update, { oldPrefix: "/ch", newPrefix: "/ch2", rangeEnd: rangeEndOf("/ch") });
 
             const paths = (await conn.query<{ path: string }>("SELECT path FROM vfs_entry ORDER BY path")).map((r) => r.path);
             assert.deepEqual(paths, ["/", "/ch2", "/ch2/a.md", "/ch2/sub", "/ch2/sub/b.md", "/chapter", "/chapter/x.md"], "renamePrefix 只应改写 [oldPrefix, 后继) 区间（含目录行自身），/chapter 子树原样");

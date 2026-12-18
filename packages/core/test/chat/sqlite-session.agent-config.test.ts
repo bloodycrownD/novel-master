@@ -15,17 +15,17 @@ describe("SessionRepository agent_config_json（v2，T-S2）", () => {
         const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-config-rw" }));
 
         // create 后由 service 写入非空配置
-        const initial = unwrap(await repo.getSessionAgentConfig(session.id));
+        const initial = unwrap(await repo.queryById(session.id))?.agentConfig ?? null;
         assert.notEqual(initial, null);
 
         // 用仓储直接覆盖
         const json = JSON.stringify({ agentId: "agent-x" });
-        assert.equal(unwrap(await repo.update(session.id, { agentConfigJson: json, updatedAtMs: Date.now() })), true);
+        assert.equal(unwrap(await repo.updateById(session.id, { agentConfigJson: json, updatedAtMs: Date.now() })), true);
 
-        assert.equal(unwrap(await repo.getSessionAgentConfig(session.id)), json);
+        assert.deepEqual(unwrap(await repo.queryById(session.id))?.agentConfig ?? null, { agentId: "agent-x" });
 
         // 主模型上只有解析后的 agentConfig，原始 JSON 列名不出现
-        const main = unwrap(await repo.findById(session.id));
+        const main = unwrap(await repo.queryById(session.id));
         assert.ok(main);
         assert.deepEqual(main!.agentConfig, { agentId: "agent-x" });
         assert.equal("agentConfigJson" in main!, false);
@@ -38,11 +38,11 @@ describe("SessionRepository agent_config_json（v2，T-S2）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-config-ts" }));
 
-        const before = unwrap(await repo.findById(session.id));
+        const before = unwrap(await repo.queryById(session.id));
         const futureTs = before!.updatedAtMs + 60_000;
-        assert.equal(unwrap(await repo.update(session.id, { agentConfigJson: JSON.stringify({ agentId: "a2" }), updatedAtMs: futureTs })), true);
+        assert.equal(unwrap(await repo.updateById(session.id, { agentConfigJson: JSON.stringify({ agentId: "a2" }), updatedAtMs: futureTs })), true);
 
-        const after = unwrap(await repo.findById(session.id));
+        const after = unwrap(await repo.queryById(session.id));
         assert.equal(after!.updatedAtMs, futureTs);
     });
 
@@ -53,14 +53,14 @@ describe("SessionRepository agent_config_json（v2，T-S2）", () => {
         const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-config-clear" }));
 
         // 仓储契约保持：null 仍可写入（供未来其它路径使用）
-        assert.equal(unwrap(await repo.update(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
-        assert.equal(unwrap(await repo.getSessionAgentConfig(session.id)), null);
+        assert.equal(unwrap(await repo.updateById(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
+        assert.equal(unwrap(await repo.queryById(session.id))?.agentConfig ?? null, null);
     });
 
     it("不存在的会话 get 返回 null，update 返回 false", async () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await repo.getSessionAgentConfig("nope-not-exist")), null);
-        assert.equal(unwrap(await repo.update("nope-not-exist", { agentConfigJson: null })), false);
+        assert.equal(unwrap(await repo.queryById("nope-not-exist"))?.agentConfig ?? null, null);
+        assert.equal(unwrap(await repo.updateById("nope-not-exist", { agentConfigJson: null })), false);
     });
 });

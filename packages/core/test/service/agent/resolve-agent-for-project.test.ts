@@ -52,7 +52,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         // 旧库可能残留 custom 配置——resolve 应忽略，不再截断 session。
         const custom = customDefinition("项目专属助手");
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
-        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: custom }), updatedAtMs: Date.now() }));
+        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: custom }), updatedAtMs: Date.now() }));
         unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "global-agent",
         }));
@@ -122,7 +122,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         // 旧库残留 custom 配置——项目智能体下线后应被忽略。
         const custom = customDefinition("项目专属助手");
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
-        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: custom }), updatedAtMs: Date.now() }));
+        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: custom }), updatedAtMs: Date.now() }));
         await registry.upsert(
             "session-agent",
             decode(

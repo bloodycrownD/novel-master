@@ -31,7 +31,7 @@ after(async () => {
 
 describe("bootstrap 根行种子（T-LS1b）", () => {
     it("新装库建出根行 /（directory、parent_path 空串、head_version=0）", async () => {
-        const found = await db.entryRepo.findByPath("/");
+        const found = await db.entryRepo.queryByPath("/");
         assert.ok(found.ok && found.value != null, "根行 / 应由 bootstrap 种子段建出");
         assert.equal(found.value!.entryKind, "directory");
         const rows = await db.conn.query<{ parent_path: string; head_version: number }>("SELECT parent_path, head_version FROM vfs_entry WHERE path = '/'");

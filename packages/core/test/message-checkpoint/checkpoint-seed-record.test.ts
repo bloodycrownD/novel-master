@@ -64,9 +64,9 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md", "story/b.md"], "record 应为 workplace 相对路径且不含 meta");
             // payload 引用的版本号是目标树当前 head（真实链中为 prepareTarget 播种的新全局号）
             const root = SessionFiles.workplaceRoot(pid, tgtSid);
-            const heads = unwrap(await db.entryRepo.listFileHeadsUnderPrefix(root));
+            const heads = unwrap(await db.entryRepo.queryByPrefix({ pathPrefix: root, entryKind: "file" }));
             for (const head of heads) {
-                assert.equal(tree!.get(head.path.slice(root.length + 1)), head.headVersion);
+                assert.equal(tree!.get(head.path.slice(root.length + 1)), head.version);
             }
         } finally {
             await db.conn.close();
@@ -124,7 +124,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             unwrap(await seeder.prepareTarget({ projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid }));
 
             const forkMetaPath = `/projects/${pid}/sessions/${tgtSid}/meta/secret.md`;
-            const forkMetaEntry = await db.entryRepo.findByPath(forkMetaPath);
+            const forkMetaEntry = await db.entryRepo.queryByPath(forkMetaPath);
             if (!forkMetaEntry.ok) throw forkMetaEntry.error;
             assert.equal(forkMetaEntry.value, null, "目标 meta 文件行不得被复制");
             const metaRevs = await db.conn.query<{ n: number }>(
@@ -180,7 +180,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             // VFS_NOT_FOUND，fork 后逐级导航断链。
             const sessionRoot = `/projects/${pid}/sessions/${tgtSid}`;
             for (const [name, path] of [["会话根", sessionRoot], ["workplace 根", SessionFiles.workplaceRoot(pid, tgtSid)]] as const) {
-                const row = await db.entryRepo.findByPath(path);
+                const row = await db.entryRepo.queryByPath(path);
                 if (!row.ok) throw row.error;
                 assert.ok(row.value != null, `目标${name} ${path} 必须有目录行`);
                 assert.equal(row.value.entryKind, "directory");

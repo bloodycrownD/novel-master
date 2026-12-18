@@ -361,7 +361,7 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
             ),
         };
         const wrote = unwrap(
-            await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify(configWire), updatedAtMs: Date.now() }),
+            await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify(configWire), updatedAtMs: Date.now() }),
         );
         assert.ok(wrote, "agent_config_json 直写应命中项目行");
         unwrap(await bundle.deleteSaved(saved.id));

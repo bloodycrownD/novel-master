@@ -97,14 +97,15 @@ describe("vfs_entry.rule_json schema 升级", () => {
             const meta = await conn.query<{ path: string }>("SELECT path FROM vfs_entry WHERE entry_kind = 'directory' AND path = '/projects'");
             assert.equal(meta.length, 1);
             const writtenRule: VfsEntryRule = { kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename" };
-            const written = await repo.updateMeta("/projects", { rule: writtenRule });
-            assert.deepEqual(written, Result.ok(true));
-            assert.deepEqual(unwrap(await repo.listUnderPrefix("/")).find((entry) => entry.path === "/projects")?.rule, writtenRule);
-            assert.deepEqual(await repo.updateMeta("/projects", { rule: VfsRuleCodec.defaultRule("directory") }), Result.ok(true));
+            const written = await repo.updateByPath("/projects", { ruleJson: VfsRuleCodec.serialize(writtenRule) });
+            assert.deepEqual(written, Result.ok(undefined));
+            assert.deepEqual(unwrap(await repo.queryByPrefix({ pathPrefix: "/" })).find((entry) => entry.path === "/projects")?.rule, writtenRule);
+            assert.deepEqual(await repo.updateByPath("/projects", { ruleJson: VfsRuleCodec.serialize(VfsRuleCodec.defaultRule("directory")) }), Result.ok(undefined));
             // 写回默认规则后读为默认规则（不再是写入的那份）。
-            const cleared = unwrap(await repo.findByPath("/projects"))?.rule;
+            const cleared = unwrap(await repo.queryByPath("/projects"))?.rule;
             assert.notDeepEqual(cleared, writtenRule);
-            assert.deepEqual(await repo.updateMeta("/nope/none", { rule: writtenRule }), Result.ok(false));
+            assert.deepEqual(await repo.updateByPath("/nope/none", { ruleJson: VfsRuleCodec.serialize(writtenRule) }), Result.ok(undefined));
+            assert.equal(unwrap(await repo.queryByPath("/nope/none")), null);
         } finally {
             await conn.close();
         }

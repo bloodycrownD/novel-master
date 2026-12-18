@@ -170,7 +170,7 @@ describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
         unwrap(await repo.append({ version: 2, path: "/p/y.md", contentHash: "h2", status: "active", mtimeMs: 2, source: "user" }));
         unwrap(await repo.append({ version: 3, path: "/q/z.md", contentHash: "h3", status: "active", mtimeMs: 3, source: "user" }));
 
-        assert.equal(unwrap(await repo.deleteUnderPrefix("/p", subtreeRangeEnd("/p"))), 2);
+        assert.equal(unwrap(await repo.deleteBy({ rootPath: "/p", rangeEnd: subtreeRangeEnd("/p") })), 2);
         assert.equal((unwrap(await repo.list({ path: "/p/x.md" }))).length, 0);
         assert.equal((unwrap(await repo.list({ path: "/p/y.md" }))).length, 0);
         assert.equal((unwrap(await repo.list({ path: "/q/z.md" }))).length, 1);

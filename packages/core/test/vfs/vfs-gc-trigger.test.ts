@@ -148,7 +148,7 @@ describe("T-G1: 删版本行 → 触发器递减 blob ref_count，守卫拦住 e
             // Step 2：purge 链形态入口 deleteUnderPrefix 删前缀下全部版本行
             // → ref_count 归 0；但两个 entry 的 content_hash 仍引用该 blob
             // → CS-07 守卫必须拦住归零删除（宁可留垃圾不可丢数据）
-            assert.equal(unwrap(await revisionRepo.deleteUnderPrefix(prefixB, subtreeRangeEnd(prefixB))), 1);
+            assert.equal(unwrap(await revisionRepo.deleteBy({ rootPath: prefixB, rangeEnd: subtreeRangeEnd(prefixB) })), 1);
             assert.equal(await blobRefCount(conn, blobHash), 0, "两行 revision 都删后触发器应把 ref_count 递减到 0");
             assert.ok(
                 await blobExists(conn, blobHash),
@@ -183,7 +183,7 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
             // 目标前缀里放一个被替换的旧文件（带一版历史）、前缀外放一个保留文件。
             await saveVersion(conn, oldPath, `old-${suffix}`);
             await saveVersion(conn, keepPath, `keep-${suffix}`);
-            const keepHash = unwrap(await entryRepo.findByPath(keepPath))?.contentHash ?? null;
+            const keepHash = unwrap(await entryRepo.queryByPath(keepPath))?.contentHash ?? null;
             assert.ok(keepHash != null);
             assert.equal(await blobRefCount(conn, keepHash), 1, "保留文件 blob 初始 ref_count=1");
 
@@ -206,7 +206,7 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
             assert.deepEqual(paths, [newPath]);
 
             // 新文件：blob 存在且被新写入的 revision 引用（ref_count=1）。
-            const newHash = unwrap(await entryRepo.findByPath(newPath))?.contentHash ?? null;
+            const newHash = unwrap(await entryRepo.queryByPath(newPath))?.contentHash ?? null;
             assert.ok(newHash != null);
             assert.equal(await blobRefCount(conn, newHash), 1, "新文件 blob 被一版 revision 引用");
 

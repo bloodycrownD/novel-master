@@ -343,12 +343,12 @@ describe("Chat services", () => {
         // service 层 setSessionAgentConfig 不允许置空 agentId，
         // 这里走 repo 层直接把源会话 agent_config_json 清成 NULL。
         const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await sessionRepo.update(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
-        assert.equal(unwrap(await sessionRepo.getSessionAgentConfig(session.id)), null);
+        assert.equal(unwrap(await sessionRepo.updateById(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
+        assert.equal(unwrap(await sessionRepo.queryById(session.id))?.agentConfig ?? null, null);
 
         const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
         // 断言走 repo 层读原始 JSON 列。
-        assert.equal(unwrap(await sessionRepo.getSessionAgentConfig(forked.id)), null);
+        assert.equal(unwrap(await sessionRepo.queryById(forked.id))?.agentConfig ?? null, null);
     });
 
     it("message fork then append on forked session does not affect source", async () => {
@@ -524,7 +524,7 @@ describe("Chat services", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 非规范化 JSON（键间空格）：深拷贝链 parse+stringify 重序列化，副本存的不再是原串。
         const sourceJson = `{"mode":"follow", "definition":{"schemaVersion":1,"name":"项目专属","prompts":{"persist":{},"dynamic":{}}}}`;
-        unwrap(await projects.update(project.id, { agentConfigJson: sourceJson, updatedAtMs: Date.now() }));
+        unwrap(await projects.updateById(project.id, { agentConfigJson: sourceJson, updatedAtMs: Date.now() }));
 
         const copy = unwrap(await ctx.projects.copy(project.id));
 
@@ -534,7 +534,7 @@ describe("Chat services", () => {
         assert.ok(copiedJson != null, "副本应带走源项目的 agent_config_json");
         assert.deepEqual(JSON.parse(copiedJson), JSON.parse(sourceJson), "副本配置与源等价");
         // 副本配置独立：改副本的 agent config 不影响源项目
-        unwrap(await projects.update(copy.id, { agentConfigJson: JSON.stringify({ mode: "follow" }), updatedAtMs: Date.now() }));
+        unwrap(await projects.updateById(copy.id, { agentConfigJson: JSON.stringify({ mode: "follow" }), updatedAtMs: Date.now() }));
         assert.equal(await readAgentConfigJson(project.id), sourceJson);
     });
 });
@@ -1166,7 +1166,7 @@ describe("session soft delete / async copy", () => {
 
         // failed 的半成品占位：可进入（get 正常）、可删除，但同样不能写入 / 作来源。
         const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await sessionRepo.update(copying.id, { copyStatus: "failed", updatedAtMs: Date.now() })), true);
+        assert.equal(unwrap(await sessionRepo.updateById(copying.id, { copyStatus: "failed", updatedAtMs: Date.now() })), true);
         assert.ok((await ctx.sessions.get(copying.id)).ok, "failed 占位可以 get");
         assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", TextBlocks.of("x"))).key, "SESSION_COPYING");
         assert.equal(unwrapErr(outcomeAsResult(await ctx.messages.fork(copying.id, m1.id))).key, "SESSION_COPYING");

@@ -43,7 +43,7 @@ async function deleteAnchorRevisionForPath(
     path: string,
 ) {
     const entries = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-    const entry = unwrap(await entries.findByPath(path));
+    const entry = unwrap(await entries.queryByPath(path));
     if (entry == null) throw new Error(`entry not found for ${path}`);
     const revisions = await ctx.conn.query<{ version: number }>(
         "SELECT version FROM vfs_revision WHERE path = ? ORDER BY version ASC",

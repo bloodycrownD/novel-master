@@ -53,11 +53,11 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
             await template.execute(VfsEntrySql.insert, { path: "/workplace/a.md", entryKind: "file", contentHash: "h1", headVersion: 1, mtimeMs: 2, ruleJson: null });
             await template.execute(VfsEntrySql.insert, { path: "/workplace/b.md", entryKind: "file", contentHash: "h2", headVersion: 1, mtimeMs: 2, ruleJson: null });
 
-            await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, [
-                ["/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "h3", 1, 3, null],
-                ["/workplace/c2.md", "/workplace/c2.md", "/workplace/c2.md", "/workplace/c2.md", "/workplace/c2.md", "h4", 1, 3, null],
+            await conn.batch(VfsEntrySql.insertBatch, [
+                ["/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "/workplace/c1.md", "file", "h3", 1, 3, null],
+                ["/workplace/c2.md", "/workplace/c2.md", "/workplace/c2.md", "/workplace/c2.md", "/workplace/c2.md", "file", "h4", 1, 3, null],
             ]);
-            await conn.batch(VfsEntrySql.batchInsertDirectoryEntries, [["/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "/workplace/tmp", 4, null]]);
+            await conn.batch(VfsEntrySql.insertBatch, [["/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "/workplace/tmp", "directory", null, 0, 4, null]]);
 
             assert.ok((await template.query(VfsEntrySql.list, { path: "/workplace/a.md" })).length === 1);
             assert.ok((await template.query(VfsEntrySql.list, { paths: ["/workplace/a.md", "/workplace/c1.md"] })).length === 2);
@@ -70,12 +70,12 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
             assert.ok(subtreeRows.filter((row) => row.entry_kind === "directory").length >= 2);
 
             await template.execute(VfsEntrySql.update, { path: "/workplace/a.md", contentHash: "h1v2", headVersion: 2, mtimeMs: 9 });
-            await template.execute(VfsEntrySql.renamePath, { oldPath: "/workplace/c2.md", newPath: "/workplace/c3.md" });
-            await template.execute(VfsEntrySql.renamePrefix, { oldPrefix: "/workplace/tmp", newPrefix: "/workplace/tmp2", rangeEnd: rangeEndOf("/workplace/tmp") });
+            await template.execute(VfsEntrySql.update, { path: "/workplace/c2.md", newPath: "/workplace/c3.md" });
+            await template.execute(VfsEntrySql.update, { oldPrefix: "/workplace/tmp", newPrefix: "/workplace/tmp2", rangeEnd: rangeEndOf("/workplace/tmp") });
             assert.ok((await template.query(VfsEntrySql.list, { path: "/workplace/tmp2" })).length === 1);
 
-            await template.execute(VfsEntrySql.deleteExact, { path: "/workplace/c3.md" });
-            await template.execute(VfsEntrySql.deleteSubtree, { rootPath: "/workplace/tmp2", rangeEnd: rangeEndOf("/workplace/tmp2") });
+            await template.execute(VfsEntrySql.deleteBy, { path: "/workplace/c3.md" });
+            await template.execute(VfsEntrySql.deleteBy, { rootPath: "/workplace/tmp2", rangeEnd: rangeEndOf("/workplace/tmp2") });
             assert.ok((await template.query(VfsEntrySql.list, { path: "/workplace/tmp2" })).length === 0);
         } finally {
             await conn.close();
@@ -97,7 +97,7 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
 
             await template.execute(VfsRevisionSql.deleteByVersions, { versions: [2] });
             assert.equal((await template.query(VfsRevisionSql.list, { path: "/workplace/a.md" })).length, 1);
-            await template.execute(VfsRevisionSql.deleteUnderPrefix, { rootPath: "/workplace", rangeEnd: rangeEndOf("/workplace") });
+            await template.execute(VfsRevisionSql.deleteBy, { rootPath: "/workplace", rangeEnd: rangeEndOf("/workplace") });
             assert.equal((await template.query(VfsRevisionSql.list, { path: "/workplace/a.md" })).length, 0);
         } finally {
             await conn.close();

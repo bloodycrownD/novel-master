@@ -66,7 +66,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.ok(columns.has("composer_draft_json"));
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        const sessions = unwrap(await repo.listByProject(randomUUID()));
+        const sessions = unwrap(await repo.queryBy({ projectId: randomUUID(), parentSessionId: null, deleted: false }));
         assert.deepEqual(sessions, []);
 
         await conn.close();
@@ -88,7 +88,7 @@ describe("schema 列对齐（T-B3）", () => {
         await NovelMasterBootstrap.init(conn);
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        const sessions = unwrap(await repo.listByProject(projectId));
+        const sessions = unwrap(await repo.queryBy({ projectId, parentSessionId: null, deleted: false }));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
         assert.equal(sessions[0]!.title, "legacy-session");
@@ -240,14 +240,14 @@ describe("schema 列对齐（T-B3）", () => {
             "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js"
         );
         const repo = new SqliteProjectRepository(new TdbcTemplate(conn));
-        assert.equal(unwrap(await repo.getAgentConfig(projectId)), null);
+        assert.equal(unwrap(await repo.queryById(projectId))?.agentConfigJson ?? null, null);
 
         const configJson = JSON.stringify({ mode: "follow" });
         assert.equal(
-            unwrap(await repo.update(projectId, { agentConfigJson: configJson, updatedAtMs: now + 1 })),
+            unwrap(await repo.updateById(projectId, { agentConfigJson: configJson, updatedAtMs: now + 1 })),
             true
         );
-        assert.equal(unwrap(await repo.getAgentConfig(projectId)), configJson);
+        assert.equal(unwrap(await repo.queryById(projectId))?.agentConfigJson ?? null, configJson);
 
         await conn.close();
     });
@@ -274,20 +274,17 @@ describe("schema 列对齐（T-B3）", () => {
         );
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        assert.equal(unwrap(await repo.getSessionAgentConfig(sessionId)), null);
+        assert.equal(unwrap(await repo.queryById(sessionId))?.agentConfig ?? null, null);
         assert.equal(
             unwrap(
-                await repo.update(
+                await repo.updateById(
                     sessionId,
                     { agentConfigJson: JSON.stringify({ mode: "bind", agentId: "a1" }), updatedAtMs: now + 1 }
                 )
             ),
             true
         );
-        assert.equal(
-            unwrap(await repo.getSessionAgentConfig(sessionId)),
-            JSON.stringify({ mode: "bind", agentId: "a1" })
-        );
+        assert.deepEqual(unwrap(await repo.queryById(sessionId))?.agentConfig ?? null, { agentId: "a1" });
 
         await conn.close();
     });

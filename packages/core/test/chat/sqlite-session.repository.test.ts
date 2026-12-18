@@ -25,13 +25,13 @@ describe("SessionRepository", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "session-crud" }));
 
-        const loaded = unwrap(await repo.findById(session.id));
+        const loaded = unwrap(await repo.queryById(session.id));
         assert.ok(loaded);
         assert.equal(loaded.id, session.id);
         assert.equal(loaded.title, "session-crud");
         assert.equal(loaded.projectId, project.id);
 
-        const listed = unwrap(await repo.listByProject(project.id));
+        const listed = unwrap(await repo.queryBy({ projectId: project.id, parentSessionId: null, deleted: false }));
         assert.equal(listed.some((s) => s.id === session.id), true);
     });
 
@@ -42,8 +42,8 @@ describe("SessionRepository", () => {
         const session = unwrap(await ctx.sessions.create(project.id, { title: "before" }));
         const now = Date.now();
 
-        assert.equal(unwrap(await repo.update(session.id, { title: "after", updatedAtMs: now })), true);
-        const loaded = unwrap(await repo.findById(session.id));
+        assert.equal(unwrap(await repo.updateById(session.id, { title: "after", updatedAtMs: now })), true);
+        const loaded = unwrap(await repo.queryById(session.id));
         assert.ok(loaded);
         assert.equal(loaded.title, "after");
         assert.equal(loaded.updatedAtMs, now);
@@ -55,7 +55,7 @@ describe("SessionRepository", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1" }));
 
-        assert.equal(unwrap(await repo.getComposerDraftJson(session.id)), null);
+        assert.equal((unwrap(await repo.queryById(session.id))?.composerDraftJson ?? null), null);
 
         const draft = {
             text: "杀进程应仍在",
@@ -71,15 +71,15 @@ describe("SessionRepository", () => {
         };
         const draftJson = ComposerDraftSchema.serializeJson(draft);
         assert.ok(draftJson != null);
-        unwrap(await repo.update(session.id, { composerDraftJson: draftJson }));
+        unwrap(await repo.updateById(session.id, { composerDraftJson: draftJson }));
 
-        const raw = unwrap(await repo.getComposerDraftJson(session.id));
+        const raw = (unwrap(await repo.queryById(session.id))?.composerDraftJson ?? null);
         assert.equal(raw, draftJson);
         assert.deepEqual(ComposerDraftSchema.parseJson(raw), draft);
 
         // 模拟「重启」：新 repo 实例读同一连接
         const repoAfterRestart = new SessionRepository(new TdbcTemplate(ctx.conn));
-        const again = unwrap(await repoAfterRestart.getComposerDraftJson(session.id));
+        const again = unwrap(await repoAfterRestart.queryById(session.id))?.composerDraftJson ?? null;
         assert.deepEqual(ComposerDraftSchema.parseJson(again), draft);
     });
 
@@ -101,7 +101,7 @@ describe("SessionRepository", () => {
                 },
             ],
         };
-        unwrap(await repo.update(session.id, { composerDraftJson: ComposerDraftSchema.serializeJson(draft) }));
+        unwrap(await repo.updateById(session.id, { composerDraftJson: ComposerDraftSchema.serializeJson(draft) }));
 
         unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/stale.md", JSON.stringify({ body: "x", mtimeMs: 1 })));
         unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
@@ -109,7 +109,7 @@ describe("SessionRepository", () => {
         unwrap(await getInternalRow("repositoryManager").get(SqliteSessionKkvRepository).clearSession(session.id));
 
         assert.deepEqual(
-            ComposerDraftSchema.parseJson(unwrap(await repo.getComposerDraftJson(session.id))),
+            ComposerDraftSchema.parseJson((unwrap(await repo.queryById(session.id))?.composerDraftJson ?? null)),
             draft,
         );
         assert.equal(
@@ -168,7 +168,7 @@ describe("SessionRepository legacy 库 bootstrap", () => {
         );
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        const sessions = unwrap(await repo.listByProject(projectId));
+        const sessions = unwrap(await repo.queryBy({ projectId, parentSessionId: null, deleted: false }));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
         assert.equal(sessions[0]!.title, "legacy-bootstrap");
@@ -196,11 +196,11 @@ describe("SessionRepository legacy 库 bootstrap", () => {
                 },
             ],
         });
-        unwrap(await repo.update(session.id, { composerDraftJson: poisoned }));
+        unwrap(await repo.updateById(session.id, { composerDraftJson: poisoned }));
 
         // 读 → 解析 → 序列化 往返（两端水合 + 后续持久化都走这条路）
         const readBack = ComposerDraftSchema.parseJson(
-            unwrap(await repo.getComposerDraftJson(session.id)),
+            (unwrap(await repo.queryById(session.id))?.composerDraftJson ?? null),
         );
         assert.equal(readBack.text, "我写了一半的正文", "读侧不应因坏附件丢正文");
 

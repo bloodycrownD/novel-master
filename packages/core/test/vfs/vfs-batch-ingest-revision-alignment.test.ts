@@ -129,7 +129,7 @@ describe("批量文件导入与版本层对齐", () => {
         unwrap(await io.importFiles({ targetDir: `${root}/chap`, overwriteConfirmed: false, entries: [
             { kind: "file", relativePath: "pinned.md", bytes: enc("pinned-body") },
         ] }));
-        const entry = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).findByPath(`${root}/chap/pinned.md`))!;
+        const entry = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).queryByPath(`${root}/chap/pinned.md`))!;
 
         // 锚点行写 record_hash、payload 记 workplace 相对路径 + 全局版本号。
         unwrap(await new SqliteMessageCheckpointRepository(new TdbcTemplate(conn)).insertCheckpoint({
@@ -155,7 +155,7 @@ describe("批量文件导入与版本层对齐", () => {
         assert.equal(versions.length, 3, "x.md 应有三版历史");
         // 全局发号下单调递增（时间序）。
         assert.deepEqual([...versions].sort((a, b) => a - b), versions, "版本号全局单调");
-        const head = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).findByPath(`${root}/x.md`))!;
+        const head = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).queryByPath(`${root}/x.md`))!;
         assert.equal(head.version, versions[versions.length - 1], "head 指向最新版本");
     });
 

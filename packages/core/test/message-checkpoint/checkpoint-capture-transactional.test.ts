@@ -73,13 +73,13 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
 
         // 开启一个事务 tx1，在 tx1 内按会话 workplace 前缀扫描 heads（capture 的扫描面）。
         const tx1Heads = await db.conn.transaction(async (tx) => {
-            return unwrap(await txEntryRepo(tx).listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(pid, sid)));
+            return unwrap(await txEntryRepo(tx).queryByPrefix({ pathPrefix: SessionFiles.workplaceRoot(pid, sid), entryKind: "file" }));
         });
 
         // tx1 提交后写 b.md，再开 tx2 扫描
         await db.writeWorkplaceFile(pid, sid, "b.md", "bravo");
         const tx2Heads = await db.conn.transaction(async (tx) => {
-            return unwrap(await txEntryRepo(tx).listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(pid, sid)));
+            return unwrap(await txEntryRepo(tx).queryByPrefix({ pathPrefix: SessionFiles.workplaceRoot(pid, sid), entryKind: "file" }));
         });
 
         const tx1Paths = tx1Heads.map((h) => h.path).sort();

@@ -32,12 +32,12 @@ async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
 }
 
 const calls = {
-    scanFileEntriesWithMeta: 0,
-    findByPath: 0,
+    queryByPrefixFile: 0,
+    queryByPath: 0,
     getActiveFile: 0,
 };
 
-const COUNTED_NAMES = ["scanFileEntriesWithMeta", "findByPath", "getActiveFile"] as const;
+const COUNTED_NAMES = ["queryByPrefix", "queryByPath", "getActiveFile"] as const;
 
 /** 把一个仓储行换成计数代理：calls 里登记的方法每次被调都计数，其余原样转给真实仓储。 */
 function spyRow(rowName: "vfsEntryRepository" | "vfsContentRepository"): object {
@@ -47,7 +47,10 @@ function spyRow(rowName: "vfsEntryRepository" | "vfsContentRepository"): object 
             const countName = COUNTED_NAMES.find((name) => name === prop);
             if (countName != null) {
                 return (...args: unknown[]) => {
-                    calls[countName] += 1;
+                    const isFilePrefixScan = countName === "queryByPrefix" && (args[0] as { entryKind?: string } | undefined)?.entryKind === "file";
+                    if (countName !== "queryByPrefix" || isFilePrefixScan) {
+                        calls[countName === "queryByPrefix" ? "queryByPrefixFile" : countName] += 1;
+                    }
                     return (target[countName as keyof typeof target] as (...a: unknown[]) => unknown).apply(target, args);
                 };
             }
@@ -103,13 +106,13 @@ describe("worktree materialize", () => {
             inclusionMode: "show",
         });
 
-        calls.scanFileEntriesWithMeta = 0;
-        calls.findByPath = 0;
+        calls.queryByPrefixFile = 0;
+        calls.queryByPath = 0;
         calls.getActiveFile = 0;
         const rows = await listRows(root);
         assert.ok(rows.length >= 4);
-        assert.equal(calls.scanFileEntriesWithMeta, 0);
-        assert.equal(calls.findByPath, 0);
+        assert.equal(calls.queryByPrefixFile, 0);
+        assert.equal(calls.queryByPath, 0);
         assert.equal(calls.getActiveFile, 0, "评估只读元信息，正文一次都不读");
     });
 
@@ -130,10 +133,10 @@ describe("worktree materialize", () => {
             fillPolicy: "filename",
         });
 
-        calls.findByPath = 0;
+        calls.queryByPath = 0;
         calls.getActiveFile = 0;
         const block = unwrap(await wt.materializePersistBlock(root));
-        assert.equal(calls.findByPath, 0);
+        assert.equal(calls.queryByPath, 0);
         assert.equal(calls.getActiveFile, 0);
         assert.match(block.workplaceDisplay, /a\.md/);
         assert.match(block.workplaceDisplay, /b\.md/);
@@ -167,11 +170,11 @@ describe("worktree materialize", () => {
             fillPolicy: "hidden",
         });
 
-        calls.findByPath = 0;
+        calls.queryByPath = 0;
         calls.getActiveFile = 0;
         const block = unwrap(await wt.materializePersistBlock(root));
         assert.equal(
-            calls.findByPath,
+            calls.queryByPath,
             2,
             "only show (full) files read content; auto files hidden",
         );

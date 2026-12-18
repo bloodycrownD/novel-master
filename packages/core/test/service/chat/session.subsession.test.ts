@@ -100,12 +100,12 @@ describe("SessionSubsession T-S2：createSubSession 基本行为", () => {
 
         // 仓储层 listByProject 应过滤掉子 session。
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        const projectSessions = unwrap(await repo.listByProject(project.id));
+        const projectSessions = unwrap(await repo.queryBy({ projectId: project.id, parentSessionId: null, deleted: false }));
         assert.equal(projectSessions.length, 1);
         assert.equal(projectSessions[0]!.id, parent.id);
 
         // listByParentSession 只返回直接子。
-        const children = unwrap(await repo.listByParentSession(parent.id));
+        const children = unwrap(await repo.queryBy({ parentSessionId: parent.id, deleted: false }));
         assert.equal(children.length, 2);
         const childIds = new Set(children.map((s) => s.id));
         assert.ok(childIds.has(child1.id));
@@ -155,9 +155,9 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         await purgeSoftDeleted();
 
         // purge 后父 / 子 / 孙行都没了。
-        assert.equal(unwrap(await repo.findById(parent.id)), null);
-        assert.equal(unwrap(await repo.findById(child.id)), null);
-        assert.equal(unwrap(await repo.findById(grandchild.id)), null);
+        assert.equal(unwrap(await repo.queryById(parent.id)), null);
+        assert.equal(unwrap(await repo.queryById(child.id)), null);
+        assert.equal(unwrap(await repo.queryById(grandchild.id)), null);
 
         // 消息也被级联清。
         assert.deepEqual(outcomeValue(await ctx.messages.listBySession(child.id)), []);
@@ -175,16 +175,16 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         unwrap(await ctx.sessions.delete([c1.id]));
 
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.notEqual((unwrap(await repo.findById(c1.id)))?.deletedAtMs ?? null, null, "c1 被标记");
-        assert.equal((unwrap(await repo.findById(parent.id)))?.deletedAtMs ?? null, null);
-        assert.equal((unwrap(await repo.findById(c2.id)))?.deletedAtMs ?? null, null);
+        assert.notEqual((unwrap(await repo.queryById(c1.id)))?.deletedAtMs ?? null, null, "c1 被标记");
+        assert.equal((unwrap(await repo.queryById(parent.id)))?.deletedAtMs ?? null, null);
+        assert.equal((unwrap(await repo.queryById(c2.id)))?.deletedAtMs ?? null, null);
 
         await purgeSoftDeleted();
-        assert.equal(unwrap(await repo.findById(c1.id)), null);
-        assert.ok((unwrap(await repo.findById(parent.id))) != null);
-        assert.ok((unwrap(await repo.findById(c2.id))) != null);
+        assert.equal(unwrap(await repo.queryById(c1.id)), null);
+        assert.ok((unwrap(await repo.queryById(parent.id))) != null);
+        assert.ok((unwrap(await repo.queryById(c2.id))) != null);
 
-        const remaining = unwrap(await repo.listByParentSession(parent.id));
+        const remaining = unwrap(await repo.queryBy({ parentSessionId: parent.id, deleted: false }));
         assert.equal(remaining.length, 1);
         assert.equal(remaining[0]!.id, c2.id);
     });
@@ -203,8 +203,8 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         await deleteAndPurge(project.id);
 
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await repo.findById(parent.id)), null);
-        assert.equal(unwrap(await repo.findById(child.id)), null);
+        assert.equal(unwrap(await repo.queryById(parent.id)), null);
+        assert.equal(unwrap(await repo.queryById(child.id)), null);
         // 子 session 的消息也应被清掉（项目删除路径走 BFS 展开了子 session）。
         assert.deepEqual(outcomeValue(await ctx.messages.listBySession(child.id)), []);
     });
@@ -225,11 +225,11 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
 
         // 原 parent 的子 session 不应挂到 copy 下。
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        const childrenOfCopy = unwrap(await repo.listByParentSession(copy.id));
+        const childrenOfCopy = unwrap(await repo.queryBy({ parentSessionId: copy.id, deleted: false }));
         assert.equal(childrenOfCopy.length, 0);
 
         // 原 parent 的子 session 仍挂在原 parent 下（未被偷走）。
-        const childrenOfOriginal = unwrap(await repo.listByParentSession(parent.id));
+        const childrenOfOriginal = unwrap(await repo.queryBy({ parentSessionId: parent.id, deleted: false }));
         assert.equal(childrenOfOriginal.length, 1);
     });
 
@@ -248,6 +248,6 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
 
         // fork 出的会话也不应带上原 parent 的子 session。
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal((unwrap(await repo.listByParentSession(forked.id))).length, 0);
+        assert.equal((unwrap(await repo.queryBy({ parentSessionId: forked.id, deleted: false }))).length, 0);
     });
 });

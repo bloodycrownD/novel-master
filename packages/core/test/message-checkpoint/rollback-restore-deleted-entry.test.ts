@@ -48,7 +48,7 @@ describe("rollback-restore-deleted-entry", () => {
         await svfs.write(`${wp}/dup.md`, "old-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const entryA = unwrap(await entries.findByPath(`${wp}/dup.md`));
+        const entryA = unwrap(await entries.queryByPath(`${wp}/dup.md`));
         assert.ok(entryA != null);
 
         // tail：删除 → 同路径重建（entryB 新内容）
@@ -58,7 +58,7 @@ describe("rollback-restore-deleted-entry", () => {
         }));
         unwrap(await svfs.rm(`${wp}/dup.md`));
         await svfs.write(`${wp}/dup.md`, "new-content");
-        const entryB = unwrap(await entries.findByPath(`${wp}/dup.md`));
+        const entryB = unwrap(await entries.queryByPath(`${wp}/dup.md`));
         assert.ok(entryB != null);
         assert.notEqual(entryB.entryId, entryA.entryId, "重建应为新 entry");
 
@@ -71,7 +71,7 @@ describe("rollback-restore-deleted-entry", () => {
         // 旧内容回来：按目标检查点完成态，anchor 时点 /dup.md = old-content。
         assert.equal(unwrap(await svfs.read(`${wp}/dup.md`)).content, "old-content");
         // 按路径复活是原位重建 entry 行（新 entryId），head 拨回 anchor 版本号。
-        const revived = unwrap(await entries.findByPath(`${wp}/dup.md`));
+        const revived = unwrap(await entries.queryByPath(`${wp}/dup.md`));
         assert.ok(revived != null);
         assert.notEqual(revived.entryId, entryA.entryId, "复活是重建行，不复用旧 entryId");
         assert.equal(revived.version, entryA.version);
@@ -94,7 +94,7 @@ describe("rollback-restore-deleted-entry", () => {
             "显式插入后 sqlite_sequence 不应低于历史最大 entry_id",
         );
         await svfs.write(`${wp}/fresh.md`, "fresh");
-        const freshEntry = unwrap(await entries.findByPath(`${wp}/fresh.md`));
+        const freshEntry = unwrap(await entries.queryByPath(`${wp}/fresh.md`));
         assert.ok(freshEntry != null);
         assert.ok(
             freshEntry.entryId > maxId,
@@ -203,7 +203,7 @@ describe("rollback-restore-deleted-entry", () => {
         }));
         unwrap(await svfs.rm(`${wp}/dup2.md`));
         await svfs.write(`${wp}/dup2.md`, "new-content");
-        const entryB = unwrap(await entries.findByPath(`${wp}/dup2.md`));
+        const entryB = unwrap(await entries.queryByPath(`${wp}/dup2.md`));
         assert.ok(entryB != null);
 
         // 目标版本行在 → 不算缺失，restore 直接按路径拨回 anchor 版本。
@@ -214,7 +214,7 @@ describe("rollback-restore-deleted-entry", () => {
         );
 
         assert.equal(unwrap(await svfs.read(`${wp}/dup2.md`)).content, "old-v2");
-        const revived = unwrap(await entries.findByPath(`${wp}/dup2.md`));
+        const revived = unwrap(await entries.queryByPath(`${wp}/dup2.md`));
         assert.ok(revived != null);
     });
 

@@ -39,9 +39,9 @@ describe("fork/copy parity (F1)", () => {
 
         const srcPath = SessionFiles.workplacePath(pid, sid, "note.md");
         const entries = db.entryRepo;
-        const sourceEntry = unwrap(await entries.findByPath(srcPath));
+        const sourceEntry = unwrap(await entries.queryByPath(srcPath));
         assert.ok(sourceEntry != null);
-        const sourceHash = unwrap(await entries.findByPath(srcPath))?.contentHash ?? null;
+        const sourceHash = unwrap(await entries.queryByPath(srcPath))?.contentHash ?? null;
         assert.ok(sourceHash, "源 entry 须有 content_hash");
 
         const forked = unwrap(await db.messages.fork(sid, m2.id));
@@ -49,7 +49,7 @@ describe("fork/copy parity (F1)", () => {
         assert.equal(forkedMsgs.length, 2);
 
         const forkPath = SessionFiles.workplacePath(pid, forked.id, "note.md");
-        const targetEntry = unwrap(await entries.findByPath(forkPath));
+        const targetEntry = unwrap(await entries.queryByPath(forkPath));
         assert.ok(targetEntry != null);
 
         const live = unwrap(await db.vfs.read(forkPath));
@@ -108,8 +108,8 @@ describe("fork/copy parity (F1)", () => {
         const forkMetaPath = `/projects/${pid}/sessions/${forked.id}/meta/secret.md`;
 
         // meta 不复制：目标树无该 entry 行，源行原样
-        assert.equal(unwrap(await db.entryRepo.findByPath(forkMetaPath)), null, "目标会话 meta 文件行不得存在");
-        assert.ok(unwrap(await db.entryRepo.findByPath(srcMetaPath)) != null, "源会话 meta 文件行不受影响");
+        assert.equal(unwrap(await db.entryRepo.queryByPath(forkMetaPath)), null, "目标会话 meta 文件行不得存在");
+        assert.ok(unwrap(await db.entryRepo.queryByPath(srcMetaPath)) != null, "源会话 meta 文件行不受影响");
 
         // 不播种 revision 行：目标 meta 前缀下无任何版本行
         const metaRevs = await db.conn.query<{ n: number }>(
@@ -135,7 +135,7 @@ describe("fork/copy parity (F1)", () => {
         // 真实目录行；漏补则无行且无子项的 list 报 VFS_NOT_FOUND，导航断链）。
         const forkSessionRoot = `/projects/${pid}/sessions/${forked.id}`;
         for (const [name, path] of [["会话根", forkSessionRoot], ["workplace 根", SessionFiles.workplaceRoot(pid, forked.id)]] as const) {
-            const row = unwrap(await db.entryRepo.findByPath(path));
+            const row = unwrap(await db.entryRepo.queryByPath(path));
             assert.ok(row != null, `fork 目标${name}行 ${path} 必须存在`);
             assert.equal(row.entryKind, "directory");
         }

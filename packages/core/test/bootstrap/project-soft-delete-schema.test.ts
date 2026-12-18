@@ -43,12 +43,12 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             const repo = new SqliteProjectRepository(new TdbcTemplate(conn));
             const project = { id: "p-soft", name: "soft", createdAtMs: 1, updatedAtMs: 1 };
             unwrap(await repo.insert(project));
-            assert.equal(unwrap(await repo.markDeleted([project.id], 123)), 1);
-            assert.equal(unwrap(await repo.list()).length, 0);
-            assert.equal(unwrap(await repo.listDeleted()).map((p) => p.id).join(","), project.id);
-            assert.equal(unwrap(await repo.countAlive([project.id])), 0);
-            assert.equal(unwrap(await repo.isDeleted(project.id)), true);
-            assert.notEqual(unwrap(await repo.findById(project.id)), null, "findById 不过滤已标记行");
+            assert.equal(unwrap(await repo.updateByIds([project.id], { deletedAtMs: 123 }, { deleted: false })), 1);
+            assert.equal(unwrap(await repo.queryBy({ deleted: false })).length, 0);
+            assert.equal(unwrap(await repo.queryBy({ deleted: true })).map((p) => p.id).join(","), project.id);
+            assert.equal(unwrap(await repo.count({ ids: [project.id], deleted: false })), 0);
+            assert.equal(unwrap(await repo.queryById(project.id, { deleted: false })) === null, true);
+            assert.notEqual(unwrap(await repo.queryById(project.id)), null, "findById 不过滤已标记行");
         } finally {
             await conn.close();
         }
@@ -68,7 +68,7 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             assert.equal(await columnType(conn, "deleted_at_ms"), "INTEGER");
             const rows = await conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_project WHERE id = 'legacy'");
             assert.equal(rows[0]!.deleted_at_ms, null);
-            assert.equal(unwrap(await new SqliteProjectRepository(new TdbcTemplate(conn)).list()).map((p) => p.id).join(","), "legacy");
+            assert.equal(unwrap(await new SqliteProjectRepository(new TdbcTemplate(conn)).queryBy({ deleted: false })).map((p) => p.id).join(","), "legacy");
         } finally {
             await conn.close();
         }
@@ -88,8 +88,8 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             unwrap(await new SqliteMessageRepository(template).batchInsert([{ id: "m-startup", sessionId: "s-startup", seq: 1, role: "user", content: TextBlocks.of("数据还在"), provider: null, modelName: null, providerId: null, raw: null, createdAtMs: 1, hidden: false }]));
             unwrap(await CoreContainer.get("dbMaintenance").runStartupChain());
 
-            assert.notEqual(unwrap(await new SqliteProjectRepository(template).findById("p-startup")), null, "已软删项目行保留");
-            assert.notEqual(unwrap(await new SessionRepository(template).findById("s-startup")), null, "已软删会话行保留");
+            assert.notEqual(unwrap(await new SqliteProjectRepository(template).queryById("p-startup")), null, "已软删项目行保留");
+            assert.notEqual(unwrap(await new SessionRepository(template).queryById("s-startup")), null, "已软删会话行保留");
             const messages = await conn.query<{ n: number }>("SELECT COUNT(*) AS n FROM chat_message WHERE session_id = 's-startup'");
             assert.equal(Number(messages[0]!.n), 1, "会话数据（消息行）保留");
         } finally {

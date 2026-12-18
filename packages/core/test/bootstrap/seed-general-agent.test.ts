@@ -27,7 +27,7 @@ after(async () => {
 
 describe("启动段 general.yaml 补种", () => {
     it("首次 bootstrap 已种出 general.yaml，内容与出厂定义一致且经统一写入口落库", async () => {
-        const found = unwrap(await db.entryRepo.findByPath(GENERAL_AGENT_FILE_PATH));
+        const found = unwrap(await db.entryRepo.queryByPath(GENERAL_AGENT_FILE_PATH));
         assert.ok(found != null, "openCheckpointDb 的 bootstrap 应已补种 general.yaml");
         const read = unwrap(await db.vfs.read(GENERAL_AGENT_FILE_PATH));
         const decoded = unwrap(AgentYamlCodec.decode(read.content));
@@ -39,19 +39,19 @@ describe("启动段 general.yaml 补种", () => {
         unwrap(await db.vfs.rm(GENERAL_AGENT_FILE_PATH));
         const seeded = await BuiltinGeneralAgent.seed(db.conn);
         assert.ok(seeded.ok, `重种失败: ${seeded.ok ? "" : seeded.error.details}`);
-        const found = unwrap(await db.entryRepo.findByPath(GENERAL_AGENT_FILE_PATH));
+        const found = unwrap(await db.entryRepo.queryByPath(GENERAL_AGENT_FILE_PATH));
         assert.ok(found != null, "重种后文件回来");
         // 父链目录行随写入补齐。
-        const dir = unwrap(await db.entryRepo.findByPath("/meta/agents"));
+        const dir = unwrap(await db.entryRepo.queryByPath("/meta/agents"));
         assert.ok(dir != null && dir.entryKind === "directory");
     });
 
     it("文件存在（含坏内容）时不重写", async () => {
         unwrap(await db.vfs.write(GENERAL_AGENT_FILE_PATH, "::: not yaml ["));
-        const before = unwrap(await db.entryRepo.findByPath(GENERAL_AGENT_FILE_PATH));
+        const before = unwrap(await db.entryRepo.queryByPath(GENERAL_AGENT_FILE_PATH));
         const seeded = await BuiltinGeneralAgent.seed(db.conn);
         assert.ok(seeded.ok);
-        const afterSeed = unwrap(await db.entryRepo.findByPath(GENERAL_AGENT_FILE_PATH));
+        const afterSeed = unwrap(await db.entryRepo.queryByPath(GENERAL_AGENT_FILE_PATH));
         // 内容不设防：坏文件不重写（损坏走 registry 的 invalid 降级，不在这里修复）。
         assert.equal(afterSeed!.mtimeMs, before!.mtimeMs);
     });

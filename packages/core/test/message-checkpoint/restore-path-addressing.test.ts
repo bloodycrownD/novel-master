@@ -83,9 +83,9 @@ describe("RestorePath 的 (path, version) 寻址", () => {
         try {
             const v1 = await writeVersion(db, "/r.md", "revive-me");
             // 这里断言 entry 行在删前确实存在（重建的就是这条路径的条目）。
-            assert.ok(unwrap(await db.entryRepo.findByPath("/r.md")));
+            assert.ok(unwrap(await db.entryRepo.queryByPath("/r.md")));
             // 夹具造「条目行已删、版本行仍在」状态：直删条目行，不经 rm（那会再记一条删除记录）。
-            unwrap(await db.entryRepo.delete("/r.md", { recursive: false }));
+            unwrap(await db.entryRepo.deleteByPath("/r.md", { recursive: false }));
             assert.equal(unwrap(await db.revisionRepo.list({ path: "/r.md" })).length, 1);
 
             assert.equal(unwrap(await restore({ logicalPath: "/r.md", version: v1 })), "restored");

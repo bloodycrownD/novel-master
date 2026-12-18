@@ -21,7 +21,7 @@ describe("directory NULL content contract", () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         const dir = `/null-dir-${testIsolationSuffix()}/d`;
-        unwrap(await repo.insertDirectory(dir));
+        unwrap(await repo.insert({ path: dir, entryKind: "directory" }));
 
         const raw = await ctx.conn.query<{
             content_hash: string | null;
@@ -31,7 +31,7 @@ describe("directory NULL content contract", () => {
         assert.equal(raw[0]!.entry_kind, "directory");
         assert.equal(raw[0]!.content_hash, null);
 
-        const entry = unwrap(await repo.findByPath(dir));
+        const entry = unwrap(await repo.queryByPath(dir));
         assert.ok(entry);
         assert.equal(entry!.entryKind, "directory");
         assert.equal(entry!.contentHash, null, "目录行没有正文指纹");

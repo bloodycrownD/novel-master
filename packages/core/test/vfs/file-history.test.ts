@@ -159,7 +159,7 @@ describe("T-FH2 单文件还原", () => {
 
         const read = await db.vfs.read(path);
         assert.ok(read.ok && read.value.content === "v1", "还原后内容回到所选版本");
-        const head = unwrap(await db.entryRepo.findByPath(path));
+        const head = unwrap(await db.entryRepo.queryByPath(path));
         assert.equal(head?.version, restored.value.restoredVersion, "条目头推进到还原产生的新号");
         assert.notEqual(restored.value.restoredVersion, versions[0]!, "还原是普通写入（新版本），不是拨回");
 

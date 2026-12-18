@@ -90,7 +90,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         // 规则是条目元信息：改规则唯一入口 vfsMetaService.update（整份覆盖，kind 须与条目类型一致）
         const meta = freshCore(ctx.conn).get("vfsMetaService");
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const projectRootRule = unwrap(await entryRepo.findByPath(projectRoot))?.rule;
+        const projectRootRule = unwrap(await entryRepo.queryByPath(projectRoot))?.rule;
         if (projectRootRule?.kind !== "directory") {
             assert.fail("project workplace 根应是带目录规则的目录");
         }
@@ -100,7 +100,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         // session 侧规则：根 headCount=5 + /c.md show
         const svfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await svfs.write(`${sessionRoot}/c.md`, `C-${suffix}`));
-        const sessionRootRule = unwrap(await entryRepo.findByPath(sessionRoot))?.rule;
+        const sessionRootRule = unwrap(await entryRepo.queryByPath(sessionRoot))?.rule;
         if (sessionRootRule?.kind !== "directory") {
             assert.fail("session workplace 根应是带目录规则的目录");
         }
@@ -110,19 +110,19 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
 
         // push 后：project 规则 == session 版本（headCount=5）
-        const projectDirRule = unwrap(await entryRepo.findByPath(projectRoot))?.rule;
+        const projectDirRule = unwrap(await entryRepo.queryByPath(projectRoot))?.rule;
         if (projectDirRule?.kind !== "directory") {
             assert.fail("project workplace 根目录规则应存在且为目录规则");
         }
         assert.equal(projectDirRule.headCount, 5, "project 根 headCount 应为 session 版本");
         // /b.md 在 session 里是一份没设规则的文件：project 侧原来的 hide 规则被整树替换成默认规则
-        const projectB = unwrap(await entryRepo.findByPath(`${projectRoot}/b.md`))?.rule;
+        const projectB = unwrap(await entryRepo.queryByPath(`${projectRoot}/b.md`))?.rule;
         const defaultFileRule = VfsRuleCodec.defaultRule("file");
         if (projectB?.kind !== "file" || defaultFileRule.kind !== "file") {
             assert.fail("/b.md 应随 session 版本留在 project 且带文件规则");
         }
         assert.equal(projectB.inclusionMode, defaultFileRule.inclusionMode, "project 独有的 /b.md hide 规则应被 session 版本（默认规则）覆盖");
-        const shownC = unwrap(await entryRepo.findByPath(`${projectRoot}/c.md`))?.rule;
+        const shownC = unwrap(await entryRepo.queryByPath(`${projectRoot}/c.md`))?.rule;
         if (shownC?.kind !== "file") {
             assert.fail("/c.md 文件规则应随推送落 project");
         }

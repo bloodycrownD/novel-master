@@ -56,7 +56,7 @@ describe("VfsTreeManager.copy", () => {
 
         // 目标 entry：content_hash 与源一致
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const headers = unwrap(await entryRepo.findByPaths([`${toRoot}/shared.txt`, `${toRoot}/other.txt`, `${toRoot}/sub/nested.txt`]));
+        const headers = unwrap(await entryRepo.queryByPaths([`${toRoot}/shared.txt`, `${toRoot}/other.txt`, `${toRoot}/sub/nested.txt`]));
         assert.equal(headers.get(`${toRoot}/shared.txt`)?.contentHash, hashShared);
         assert.equal(headers.get(`${toRoot}/other.txt`)?.contentHash, hashOther);
         assert.equal(headers.get(`${toRoot}/sub/nested.txt`)?.contentHash, hashNested);
@@ -84,15 +84,15 @@ describe("VfsTreeManager.copy", () => {
         const template = new TdbcTemplate(ctx.conn);
         const revisionRepo = new SqliteVfsRevisionRepository(template);
         const entries = new SqliteVfsEntryRepository(template);
-        const heads = unwrap(await entries.listFileHeadsUnderPrefix(toRoot));
+        const heads = unwrap(await entries.queryByPrefix({ pathPrefix: toRoot, entryKind: "file" }));
         assert.equal(heads.length, 2);
 
         for (const head of heads) {
             const versions = unwrap(await revisionRepo.list({ path: head.path }));
             assert.equal(versions.length, 1, `path ${head.path} 应恰有 1 条 revision`);
-            assert.equal(versions[0]!.version, head.headVersion, "唯一一条版本行应就是 head");
+            assert.equal(versions[0]!.version, head.version, "唯一一条版本行应就是 head");
             assert.equal(versions[0]!.source, "user");
-            assert.ok(unwrap(await revisionRepo.list({ path: head.path, version: head.headVersion }))[0] != null);
+            assert.ok(unwrap(await revisionRepo.list({ path: head.path, version: head.version }))[0] != null);
         }
     });
 });

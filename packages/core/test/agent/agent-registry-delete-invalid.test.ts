@@ -26,12 +26,12 @@ describe("AgentRegistry delete 的文件形态（原 delete 不解码契约的�
         // 把 general.yaml 改写成 decode 必败内容（文件还在，registry.delete 判定的是 valid 性）。
         unwrap(await vfs.write(GENERAL_AGENT_FILE_PATH, "schemaVersion: 1\nprompts: 不是对象\n"));
         unwrap(await registry.delete(GENERAL_AGENT_ID));
-        const found = unwrap(await (new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn))).findByPath(GENERAL_AGENT_FILE_PATH));
+        const found = unwrap(await (new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn))).queryByPath(GENERAL_AGENT_FILE_PATH));
         assert.ok(found == null, "坏文件已删除");
         // 启动重种兜回（任何通道删掉后缺失时启动重种）。
         const seeded = await BuiltinGeneralAgent.seed(ctx.conn);
         assert.ok(seeded.ok);
-        assert.ok(unwrap(await (new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn))).findByPath(GENERAL_AGENT_FILE_PATH)) != null, "重种后 general.yaml 回来");
+        assert.ok(unwrap(await (new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn))).queryByPath(GENERAL_AGENT_FILE_PATH)) != null, "重种后 general.yaml 回来");
     });
 
     it("valid 的 general 被 registry.delete 拒绝（不可删门精确口径）", async () => {

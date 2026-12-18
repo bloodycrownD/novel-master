@@ -115,7 +115,7 @@ describe("runAgentTurn project agent config", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——runner 应忽略它，走 session 级。
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（runner 忽略它，走 session 级）。
-        await unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
+        await unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
         unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "global-agent",

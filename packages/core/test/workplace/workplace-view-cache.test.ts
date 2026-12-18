@@ -2,7 +2,7 @@
  * workplace 评估链 L1 memo（conn 级读时校验缓存）行为与失效套件。
  *
  * 规格：docs/Iterations/workplace-eval-memo/spec.md（T-WMC1~T-WMC9）。
- * 计数方式：把条目仓储行换成计数代理，对 listUnderPrefix 计数。一次评估先读一遍
+ * 计数方式：把条目仓储行换成计数代理，对 queryByPrefix 计数。一次评估先读一遍
  * 根子树条目元信息算规则签名（LOADS_PER_SIGNATURE）；缓存未命中再读一遍做全量计算。
  * 所以「命中」= 计数只加 1，「重算」= 计数加 2。vfs 聚合签名走 computeEntrySignature 的单行聚合 SQL，不计入。
  */
@@ -49,14 +49,14 @@ function createSpyingWorkplaceService(conn: TdbcConnection, projectId: string) {
     const rootPath = `/projects/${projectId}/workplace`;
     const baseRepo = getInternalRow("vfsEntryRepository");
     const calls = {
-        listUnderPrefix: 0,
+        queryByPrefix: 0,
     };
     const spying = new Proxy(baseRepo, {
         get(target, prop) {
-            if (prop === "listUnderPrefix") {
-                return async (...args: Parameters<typeof target.listUnderPrefix>) => {
-                    calls.listUnderPrefix += 1;
-                    return target.listUnderPrefix(...args);
+            if (prop === "queryByPrefix") {
+                return async (...args: Parameters<typeof target.queryByPrefix>) => {
+                    calls.queryByPrefix += 1;
+                    return target.queryByPrefix(...args);
                 };
             }
             const record = target as unknown as Record<PropertyKey, unknown>;
@@ -88,11 +88,11 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
 
         const { calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = await listRows(root);
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS, "首次评估缓存未命中，全量加载");
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS, "首次评估缓存未命中，全量加载");
 
         const second = await listRows(root);
         assert.equal(
-            calls.listUnderPrefix,
+            calls.queryByPrefix,
             LOADS_PER_MISS + LOADS_PER_HIT,
             "第二次评估只读签名那一遍，命中缓存不重算"
         );
@@ -110,12 +110,12 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const { calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = await listRows(root);
         assert.ok(!first.some((r) => r.path === `${root}/new.md`));
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS);
 
         await pvfs.write(`${root}/new.md`, "N");
         const second = await listRows(root);
         assert.equal(
-            calls.listUnderPrefix,
+            calls.queryByPrefix,
             LOADS_PER_MISS * 2,
             "写后签名变化，缓存失效重算"
         );
@@ -136,11 +136,11 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const { calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = await listRows(root);
         assert.ok(first.some((r) => r.path === `${root}/dir/x.md`));
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS);
 
         await pvfs.mv(`${root}/dir/x.md`, `${root}/dir/y.md`);
         const second = await listRows(root);
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS * 2, "改名后缓存失效");
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS * 2, "改名后缓存失效");
         assert.ok(
             !second.some((r) => r.path === `${root}/dir/x.md`),
             "旧路径从视图消失"
@@ -176,13 +176,13 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
             displayState: string;
         };
         assert.equal(firstA.displayState, "hidden", "规则关闭下 a.md 隐藏");
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS);
 
         // 条目数不变，仅翻转 enabled —— 聚合指纹抓不住，序列化签名必须抓住
         await setDirRule({ dirPath: `${root}/r`, ruleEnabled: true, sortField: "name", sortOrder: "asc", headCount: 1, tailCount: 0, fillPolicy: "hidden" });
         const second = await listRows(root);
         assert.equal(
-            calls.listUnderPrefix,
+            calls.queryByPrefix,
             LOADS_PER_MISS * 2,
             "同数改写后规则签名变化，缓存失效"
         );
@@ -211,7 +211,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const { calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         await setDirRule({ dirPath: `${root}/d`, ruleEnabled: true, sortField: "updated", sortOrder: "desc", headCount: 1, tailCount: 0, fillPolicy: "hidden" });
         const first = await listRows(root);
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS);
         const state1 = (p: string) =>
             (first.find((r) => r.path === p) as { displayState: string }).displayState;
         assert.equal(state1(`${root}/d/f1.md`), "full", "f1 mtime 最新，head 展示");
@@ -221,7 +221,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         await sleep(3);
         await pvfs.write(`${root}/d/f2.md`, "2b");
         const second = await listRows(root);
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS * 2, "mtime 变化后签名变化，缓存失效");
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS * 2, "mtime 变化后签名变化，缓存失效");
         const state2 = (p: string) =>
             (second.find((r) => r.path === p) as { displayState: string })
                 .displayState;
@@ -244,13 +244,13 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         // 实例 A：手工 spying 构造（计数用）
         const a = createSpyingWorkplaceService(ctx.conn, project.id);
         const rowsA = await listRows(a.rootPath);
-        assert.equal(a.calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(a.calls.queryByPrefix, LOADS_PER_MISS);
 
         // 实例 B：另 new 一个服务实例。缓存挂在登记表的工作区管理器行上，同一代共用。
         const b = getInternalRow("workplaceManager");
         const rowsB = unwrap(await b.evaluateRuleView(root));
         assert.equal(
-            a.calls.listUnderPrefix,
+            a.calls.queryByPrefix,
             LOADS_PER_MISS + LOADS_PER_HIT,
             "同 conn 跨实例共享缓存，第二实例只读签名那一遍、不重算"
         );
@@ -299,13 +299,13 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         await pvfs.write(`${root}/seed.md`, "s");
         unwrap(await pvfs.mkdir(`${root}/empty`));
         const first = await listRows(root);
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS);
 
         // 空目录无文件行：若签名按 entry_kind 过滤，第二次评估将命中旧缓存、
         // 新空目录不可见——这里要求不过滤，mkdir 空目录也必须改变签名
         unwrap(await pvfs.mkdir(`${root}/empty2`));
         const second = await listRows(root);
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS * 2, "mkdir 空目录后缓存失效");
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS * 2, "mkdir 空目录后缓存失效");
         assert.ok(
             second.some((r) => r.kind === "dir" && r.path === `${root}/empty2`),
             "新空目录出现在视图中"
@@ -342,7 +342,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const t0 = Date.now();
         const first = await listRows(root);
         const coldElapsed = Date.now() - t0;
-        assert.equal(calls.listUnderPrefix, LOADS_PER_MISS);
+        assert.equal(calls.queryByPrefix, LOADS_PER_MISS);
         assert.equal(
             first.filter((r) => r.kind === "file").length,
             TOTAL,
@@ -353,7 +353,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const second = await listRows(root);
         const warmElapsed = Date.now() - t1;
         assert.equal(
-            calls.listUnderPrefix,
+            calls.queryByPrefix,
             LOADS_PER_MISS + LOADS_PER_HIT,
             "第二次评估只多读签名那一遍，不得重算"
         );

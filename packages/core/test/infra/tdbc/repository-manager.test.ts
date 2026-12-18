@@ -77,7 +77,7 @@ describe("RepositoryManager", () => {
         });
         assert.ok(result.kind === "completed" && result.value === "ok");
         // 提交后外面读：两条完整入库，不存在只落了第一条的半截状态。
-        const ids = unwrap(await repos.get(SqliteProjectRepository).list()).map(p => p.id);
+        const ids = unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).map(p => p.id);
         assert.ok(ids.includes("commit-p1"));
         assert.ok(ids.includes("commit-p2"));
     });
@@ -93,7 +93,7 @@ describe("RepositoryManager", () => {
         });
         assert.strictEqual(result.kind, "failed");
         assert.ok(result.kind === "failed" && result.error === error);
-        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "failed-p"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "failed-p"));
     });
 
     it("回调返回 cancelled：整体回滚且分支原样交还", async () => {
@@ -105,7 +105,7 @@ describe("RepositoryManager", () => {
             return { kind: "cancelled", reason: "user-stop" };
         });
         assert.deepStrictEqual(result, { kind: "cancelled", reason: "user-stop" });
-        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "cancelled-p"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "cancelled-p"));
     });
 
     it("回调里冒出异常：由入口收成 failed（域错误沿 cause 链解包），数据回滚", async () => {
@@ -118,7 +118,7 @@ describe("RepositoryManager", () => {
         });
         assert.ok(result.kind === "failed");
         if (result.kind === "failed") assert.strictEqual(result.error.key, "CHAT_NOT_FOUND");
-        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "rollback-p"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "rollback-p"));
     });
 
     it("回调里再写 execute 在类型上写不出来（@ts-expect-error 证明）", () => {
@@ -153,10 +153,10 @@ describe("RepositoryManager", () => {
         assert.notStrictEqual(second, first);
         await second.insert({ id: "gen-b", name: "B代", createdAtMs: now, updatedAtMs: now });
 
-        const listB = unwrap(await manager.get(SqliteProjectRepository).list());
+        const listB = unwrap(await manager.get(SqliteProjectRepository).queryBy({ deleted: false }));
         assert.ok(listB.some(p => p.id === "gen-b"));
         assert.ok(!listB.some(p => p.id === "gen-a"));
-        const listA = unwrap(await first.list());
+        const listA = unwrap(await first.queryBy({ deleted: false }));
         assert.ok(listA.some(p => p.id === "gen-a"));
         assert.ok(!listA.some(p => p.id === "gen-b"));
     });
@@ -167,12 +167,12 @@ describe("RepositoryManager", () => {
         const repos = getInternalRow("repositoryManager");
         await Transactional.scoped(connB).get(SqliteProjectRepository).insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
         // scoped(connB) 的仓储写进 B 库：当代条目连接（connA）读不到它，scoped(connB) 读得到
-        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
-        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "scoped-b"));
+        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "scoped-b"));
         // 当代连接那套照常：get 懒造缓存、写入落 connA
         await repos.get(SqliteProjectRepository).insert({ id: "gen-a-scoped", name: "A库", createdAtMs: now, updatedAtMs: now });
         assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
-        assert.ok(unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "gen-a-scoped"));
+        assert.ok(unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "gen-a-scoped"));
     });
 
     it("scoped(连接).runInTransaction：回调里 tx 取的仓储绑在事务上，提交后外面读得到", async () => {
@@ -184,8 +184,8 @@ describe("RepositoryManager", () => {
             return "done";
         });
         assert.strictEqual(result, "done");
-        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
-        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
+        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "scoped-tx"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "scoped-tx"));
     });
 
     it("scoped(连接).runInTransaction：回调抛错整体回滚且错误沿 cause 链原样可达", async () => {
@@ -205,13 +205,13 @@ describe("RepositoryManager", () => {
                 return false;
             },
         );
-        assert.ok(!unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-rollback"));
+        assert.ok(!unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).queryBy({ deleted: false })).some(p => p.id === "scoped-rollback"));
     });
 });
 
 describe("事务范围容器（execute 回调收到的 TxScope）", () => {
     const now = 1700000000000;
-    const nameOf = async (id: string) => unwrap(await getInternalRow("repositoryManager").get(SqliteProjectRepository).findById(id))?.name;
+    const nameOf = async (id: string) => unwrap(await getInternalRow("repositoryManager").get(SqliteProjectRepository).queryById(id))?.name;
 
     it("按行名取范围行：给的是事务内实例，不是事务外那个；同一事务里两次取同一个", async () => {
         const outside = CoreContainer.get("projectManager");
@@ -229,7 +229,7 @@ describe("事务范围容器（execute 回调收到的 TxScope）", () => {
             const renamed = await scope.get("projectManager").rename("scope-p1", "事务内改名");
             assert.ok(renamed.ok);
             // 事务里只能经事务范围容器读（事务外取件口要等事务放锁，这里用了就是死锁）。
-            assert.equal(unwrap(await scope.get(SqliteProjectRepository).findById("scope-p1"))?.name, "事务内改名");
+            assert.equal(unwrap(await scope.get(SqliteProjectRepository).queryById("scope-p1"))?.name, "事务内改名");
             return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { kind: "project", id: "scope-p1" }) };
         });
         assert.equal(outcome.kind, "failed");
