@@ -23,28 +23,29 @@ export class RestorePathOps extends BaseManager {
     // nm-style: keep-public — 回滚链路唯一单路径恢复入口，rollback-flow 经内部行调用。
     async restoreToRevision(params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { logicalPath, version } = params;
-        const target = await this.container.get("vfsRevisionRepository").findByPathAndVersion(logicalPath, version);
+        const target = await this.container.get("vfsRevisionRepository").list({ path: logicalPath, version });
         if (!target.ok) {
             return Result.err(target.error);
         }
-        if (target.value == null) {
-            return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
-        }
-        if (target.value.status === "deleted") {
-            const reset = await this.container.get("vfsVersionManager").reset([], [logicalPath]);
+        const targetRow = target.value[0] ?? null;
+        if (targetRow != null) {
+            if (targetRow.status === "deleted") {
+                const reset = await this.container.get("vfsVersionManager").reset([], [logicalPath]);
+                if (!reset.ok) {
+                    return Result.err(reset.error);
+                }
+                return Result.ok("deleted");
+            }
+            const ensured = await this.container.get("directoryChain").ensure(logicalPath);
+            if (!ensured.ok) {
+                return Result.err(ensured.error);
+            }
+            const reset = await this.container.get("vfsVersionManager").reset([{ path: logicalPath, version }], []);
             if (!reset.ok) {
                 return Result.err(reset.error);
             }
-            return Result.ok("deleted");
+            return Result.ok("restored");
         }
-        const ensured = await this.container.get("directoryChain").ensure(logicalPath);
-        if (!ensured.ok) {
-            return Result.err(ensured.error);
-        }
-        const reset = await this.container.get("vfsVersionManager").reset([{ path: logicalPath, version }], []);
-        if (!reset.ok) {
-            return Result.err(reset.error);
-        }
-        return Result.ok("restored");
+        return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
     }
 }

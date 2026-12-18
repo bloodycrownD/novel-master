@@ -82,7 +82,7 @@ export class WorkplaceManager extends BaseManager {
         if (!vfsSignature.ok) {
             return Result.err(vfsSignature.error);
         }
-        const ruleSigResult = await this.entries.listEntryMetaUnderPrefix(cacheKey);
+        const ruleSigResult = await this.entries.listUnderPrefix(cacheKey);
         if (!ruleSigResult.ok) {
             return Result.err(ruleSigResult.error);
         }
@@ -121,17 +121,18 @@ export class WorkplaceManager extends BaseManager {
     // nm-style: keep-local — 本方法承载 in-flight 并发去重不变量：返回的 Promise 身份被捕获进 entry.inFlight 做同代合并，内联回调用点必须包成立即调用的 async 箭头（立即函数门拦），单引用是形态代价不是待内联信号。
     private async computeFreshView(rootPath: string): Promise<Result<WorkplaceViewCacheValue, AppError>> {
         // 一次取回根子树全部条目元信息（含规则），同时喂文件集、目录集、mtime 与两个规则映射。
-        const metaResult = await this.entries.listEntryMetaUnderPrefix(rootPath);
+        const metaResult = await this.entries.listUnderPrefix(rootPath);
         if (!metaResult.ok) {
             return Result.err(metaResult.error);
         }
+        const entries = metaResult.value.map((entry) => ({ path: entry.path, kind: entry.entryKind, mtimeMs: entry.mtimeMs, version: entry.version, rule: entry.rule }));
         // 懒加载：仅当存在 sortField='smart' 的目录规则时才查表编译。
-        const hasSmartDirRule = metaResult.value.some((meta) => meta.kind === "directory" && meta.rule.kind === "directory" && meta.rule.sortField === "smart");
+        const hasSmartDirRule = entries.some((meta) => meta.kind === "directory" && meta.rule.kind === "directory" && meta.rule.sortField === "smart");
         const smartRules = hasSmartDirRule ? await this.smartSortRules.listCompiledRules() : undefined;
         if (smartRules != null && !smartRules.ok) {
             return Result.err(smartRules.error);
         }
-        const evaluated = WorkplaceEval.evaluate(rootPath, metaResult.value, smartRules?.value ?? []);
+        const evaluated = WorkplaceEval.evaluate(rootPath, entries, smartRules?.value ?? []);
         if (!evaluated.ok) {
             return Result.err(evaluated.error);
         }

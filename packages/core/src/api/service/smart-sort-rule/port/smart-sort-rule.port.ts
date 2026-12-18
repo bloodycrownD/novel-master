@@ -5,9 +5,7 @@
  * @module api/service/smart-sort-rule/port/smart-sort-rule.port
  */
 
-import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
 import type { MatchSmartSortPatternResult, SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js";
 import type { SmartSortImportOutcome } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
@@ -49,17 +47,8 @@ export interface SmartSortRuleService {
     /** 按给定 id 顺序整表重排（须恰好覆盖全部规则）。 */
     reorderRules(orderedIds: readonly string[]): Promise<Result<SmartSortRule[], AppError>>;
 
-    /** 全量导出（按 sortOrder）为 bundle 文档。 */
-    exportRules(): Promise<Result<SmartSortRuleBundleDocument, AppError>>;
-
-    /** 替换式导入（清空全部含内置 → 按文件顺序插入，D10）。 */
-    importRules(raw: unknown): Promise<Result<SmartSortRule[], AppError>>;
-
     /** 删除 `builtin-%` 后重灌内置规则，用户规则不动。 */
     resetDefaults(): Promise<Result<void, AppError>>;
-
-    /** 启用规则按 sortOrder 预编译（workplace 排序输入）；编译失败走 `Result.err`。 */
-    listCompiledRules(): Promise<Result<CompiledSmartSortRule[], AppError>>;
 
     /** 全量导出为 YAML 字符串（bundle → yaml，R5；对话框与文件名是两端平台壳）。 */
     exportYaml(): Promise<Result<string, AppError>>;

@@ -48,7 +48,7 @@ export class VfsVersionManager extends BaseManager {
             }
             if (normalized.length > 0) {
                 if (status === "deleted") {
-                    const maxVersion = await versions.revisionRepository.selectMaxVersion();
+                    const maxVersion = await versions.revisionRepository.maxVersion();
                     if (!maxVersion.ok) {
                         return Result.err(maxVersion.error);
                     }
@@ -67,7 +67,7 @@ export class VfsVersionManager extends BaseManager {
                     }
                     return Result.ok(versionsOut);
                 }
-                const headers = await versions.entryRepository.findEntryHeadersByPaths(normalized);
+                const headers = await versions.entryRepository.findByPaths(normalized);
                 if (!headers.ok) {
                     return Result.err(headers.error);
                 }
@@ -84,7 +84,7 @@ export class VfsVersionManager extends BaseManager {
                     if (entry == null) {
                         return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `Path not found: ${path}` }));
                     }
-                    if (entry.kind === "directory") {
+                    if (entry.entryKind === "directory") {
                         return Result.err(new AppError("VFS_IS_DIRECTORY", { path, detail: `Path is a directory: ${path}` }));
                     }
                     assert(entry.contentHash != null, `[invariant] live file head without content hash: ${path}`);
@@ -99,7 +99,7 @@ export class VfsVersionManager extends BaseManager {
                     pending.push({ index, path, contentHash: entry.contentHash, mtimeMs: entry.mtimeMs });
                 }
                 if (pending.length > 0) {
-                    const maxVersion = await versions.revisionRepository.selectMaxVersion();
+                    const maxVersion = await versions.revisionRepository.maxVersion();
                     if (!maxVersion.ok) {
                         return Result.err(maxVersion.error);
                     }
@@ -145,7 +145,7 @@ export class VfsVersionManager extends BaseManager {
             return Result.err(found.error);
         }
         const entry = found.value;
-        const history = await this.revisionRepository.listByPath(normalized);
+        const history = await this.revisionRepository.list({ path: normalized });
         if (!history.ok) {
             return Result.err(history.error);
         }
@@ -154,14 +154,15 @@ export class VfsVersionManager extends BaseManager {
         if (version != null) {
             const selected = versions.find((meta) => meta.version === version);
             if (selected != null) {
-                const revision = await this.revisionRepository.findByPathAndVersion(normalized, version);
+                const revision = await this.revisionRepository.list({ path: normalized, version });
                 if (!revision.ok) {
                     return Result.err(revision.error);
                 }
                 const kind: VfsEntryKind = entry?.entryKind === "directory" ? "directory" : "file";
                 let size: number | null = null;
-                if (revision.value?.status === "active") {
-                    const content = await this.contentStore.getActiveFile(revision.value.contentHash);
+                const revisionRow = revision.value[0] ?? null;
+                if (revisionRow?.status === "active") {
+                    const content = await this.contentStore.getActiveFile(revisionRow.contentHash);
                     if (!content.ok) {
                         return Result.err(content.error);
                     }
@@ -174,13 +175,14 @@ export class VfsVersionManager extends BaseManager {
         if (entry == null) {
             const latest = versions[versions.length - 1];
             if (latest != null) {
-                const latestRevision = await this.revisionRepository.findByPathAndVersion(normalized, latest.version);
+                const latestRevision = await this.revisionRepository.list({ path: normalized, version: latest.version });
                 if (!latestRevision.ok) {
                     return Result.err(latestRevision.error);
                 }
                 let size: number | null = null;
-                if (latestRevision.value?.status === "active") {
-                    const content = await this.contentStore.getActiveFile(latestRevision.value.contentHash);
+                const latestRow = latestRevision.value[0] ?? null;
+                if (latestRow?.status === "active") {
+                    const content = await this.contentStore.getActiveFile(latestRow.contentHash);
                     if (!content.ok) {
                         return Result.err(content.error);
                     }
@@ -209,11 +211,11 @@ export class VfsVersionManager extends BaseManager {
         if (!resolved.ok) {
             return Result.err(resolved.error);
         }
-        const revision = await this.revisionRepository.findByPathAndVersion(resolved.value, version);
+        const revision = await this.revisionRepository.list({ path: resolved.value, version });
         if (!revision.ok) {
             return Result.err(revision.error);
         }
-        const target = revision.value;
+        const target = revision.value[0] ?? null;
         if (target != null && target.status === "active") {
             const content = await this.contentStore.getActiveFile(target.contentHash);
             if (!content.ok) {
@@ -237,15 +239,16 @@ export class VfsVersionManager extends BaseManager {
                     return Result.err(resolved.error);
                 }
                 const path = resolved.value;
-                const target = await versions.revisionRepository.findByPathAndVersion(path, item.version);
+                const target = await versions.revisionRepository.list({ path, version: item.version });
                 if (!target.ok) {
                     return Result.err(target.error);
                 }
-                if (target.value == null || target.value.status !== "active") {
+                const targetRow = target.value[0] ?? null;
+                if (targetRow == null || targetRow.status !== "active") {
                     return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `revision not found for reset: ${path}@${item.version}` }));
                 }
-                assert(target.value.contentHash != null, `[invariant] active revision without content hash: ${path}@${item.version}`);
-                const pointed = await versions.entryRepository.setHeadContentHash(path, { version: item.version, contentHash: target.value.contentHash, mtimeMs: target.value.mtimeMs });
+                assert(targetRow.contentHash != null, `[invariant] active revision without content hash: ${path}@${item.version}`);
+                const pointed = await versions.entryRepository.setHeadContentHash(path, { version: item.version, contentHash: targetRow.contentHash, mtimeMs: targetRow.mtimeMs });
                 if (!pointed.ok) {
                     return Result.err(pointed.error);
                 }
@@ -260,11 +263,11 @@ export class VfsVersionManager extends BaseManager {
                     return Result.err(resolved.error);
                 }
                 const path = resolved.value;
-                const entry = await versions.entryRepository.findEntryHeader(path);
+                const entry = await versions.entryRepository.findByPath(path);
                 if (!entry.ok) {
                     return Result.err(entry.error);
                 }
-                if (entry.value?.kind === "directory") {
+                if (entry.value?.entryKind === "directory") {
                     const deleted = await versions.entryRepository.deleteRecursiveIfAny(path);
                     if (!deleted.ok) {
                         return Result.err(deleted.error);

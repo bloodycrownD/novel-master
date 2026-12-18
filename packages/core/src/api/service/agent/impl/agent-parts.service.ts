@@ -15,7 +15,6 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { AgentRulesService } from "../port/agent-parts.port.js";
@@ -30,8 +29,5 @@ export class DefaultAgentRulesService implements AgentRulesService {
     }
     resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
         return CoreContainer.get("agentRunShared").resolveApplicationModelIdForRun(definition, sessionId);
-    }
-    resolveForProject(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
-        return CoreContainer.get("agentProjectResolver").resolve(projectId, sessionId);
     }
 }

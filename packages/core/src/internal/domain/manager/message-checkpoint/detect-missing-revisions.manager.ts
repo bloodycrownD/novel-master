@@ -51,10 +51,11 @@ export class MissingRevisions {
             return Result.ok([]);
         }
 
-        const metas = await revisionRepo.findMetasByPathVersions(pairs);
+        const metas = await revisionRepo.list({ pairs });
         if (!metas.ok) {
             return Result.err(metas.error);
         }
-        return Result.ok(pairs.filter((pair) => !metas.value.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path));
+        const existing = new Set(metas.value.map((row) => `${row.path}:${row.version}`));
+        return Result.ok(pairs.filter((pair) => !existing.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path));
     }
 }

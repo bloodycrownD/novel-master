@@ -128,7 +128,6 @@ import { DefaultAgentRulesService } from "@/api/service/agent/impl/agent-parts.s
 import { AgentActivityService } from "@/api/service/agent/impl/agent-activity.service.js";
 import { DefaultSearchPartsService } from "@/api/service/search/impl/search-parts.service.js";
 import { DefaultSmartSortPartsService } from "@/api/service/smart-sort-rule/impl/smart-sort-parts.service.js";
-import { DefaultPromptAssembleService } from "@/api/service/prompt/impl/prompt-assemble.service.js";
 import { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import { DefaultProjectService } from "@/api/service/project/impl/project.service.js";
@@ -144,7 +143,6 @@ import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-f
 import { DefaultSessionCacheService } from "@/api/service/session-cache/impl/session-cache.service.js";
 import { SessionRunStateServiceImpl } from "@/api/service/session-run-state/impl/session-run-state.service.js";
 import { SkillsService } from "@/api/service/skills/impl/skills.service.js";
-import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
 import { DefaultVfsMetaService } from "@/api/service/vfs/impl/vfs-meta.service.js";
@@ -176,7 +174,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "promptAssembleService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -484,8 +482,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 对象装配拍板②），SkillsService 经 manager 取值属性零参现造，行体只剩 new
     skillsService: () => new SkillsService(),
 
-    // 工作区服务：基于条目规则的计算（评估视图、目录列表、展示文本与排序 / 标签零件）。
-    workplaceService: () => new DefaultWorkplaceService(),
     // 内部行：WorkplaceManager（核心内部链 run-agent-turn / session-prompt-input /
     // agent-runner 直用管理器，不走应用侧门面）。非常驻行（一行一代）。
     workplaceManager: () => new WorkplaceManager(),
@@ -500,7 +496,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // （prompt 的 R6/R7 编排挂载状态跨代保留；agentActivity 的计数经内部行 agentActivityTracker）。
     // nm-style: keep-public — 两端经 CoreServices.get(行名) 取值（desktop handlers / mobile service 层）；按字符串键计数不可见。
     promptService: () => new DefaultPromptService(),
-    promptAssembleService: () => new DefaultPromptAssembleService(),
     searchPartsService: () => new DefaultSearchPartsService(),
     smartSortPartsService: () => new DefaultSmartSortPartsService(),
     agentRulesService: () => new DefaultAgentRulesService(),

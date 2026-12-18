@@ -9,15 +9,11 @@
  */
 
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.js";
-import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { SmartSortPartsService } from "../port/smart-sort-parts.port.js";
 
 /** 无状态纯规则服务（renderer / 编辑界面直连，无 conn 依赖）。 */
 export class DefaultSmartSortPartsService implements SmartSortPartsService {
-    compile(rule: SmartSortRule) {
-        return SmartSortRuleCompiler.compile(rule);
-    }
-
     validateDraft(fields: { readonly name: string; readonly pattern: string; readonly flags: string; readonly captureKind?: SmartSortCaptureKind }, options?: { ruleId?: string }) {
         return SmartSortRuleCompiler.validateDraft(fields, options);
     }

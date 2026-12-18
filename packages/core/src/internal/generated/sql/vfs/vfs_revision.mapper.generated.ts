@@ -6,33 +6,24 @@
  */
 
 export const VfsRevisionSql = {
-    selectMaxVersion: `SELECT MAX(version) AS max_version FROM vfs_revision
+    maxVersion: `SELECT MAX(version) AS max_version FROM vfs_revision
+    <where>
+      <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
+    </where>
 `,
     append: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
        VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
 `,
     appendMany: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
 `,
-    findByVersion: `SELECT version, path, content_hash, status, mtime_ms, source
+    list: `SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
-       WHERE version = #{version}
-`,
-    findByPathAndVersion: `SELECT version, path, content_hash, status, mtime_ms, source
-       FROM vfs_revision
-       WHERE path = #{path} AND version = #{version}
-`,
-    findMetaByPathAndVersion: `SELECT status, content_hash
-       FROM vfs_revision
-       WHERE path = #{path} AND version = #{version}
-`,
-    findMetasByPathVersions: `SELECT path, version, status, content_hash
-       FROM vfs_revision
-       WHERE <foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>
-`,
-    listByPath: `SELECT version, status, content_hash, mtime_ms, source
-       FROM vfs_revision
-       WHERE path = #{path}
-       ORDER BY version
+    <where>
+      <if test="version != null"> AND version = #{version}</if>
+      <if test="path != null"> AND path = #{path}</if>
+      <if test="pairs != null"> AND (<foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>)</if>
+    </where>
+    ORDER BY path, version
 `,
     findLatestByPaths: `SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
        FROM vfs_revision r
@@ -41,10 +32,6 @@ export const VfsRevisionSql = {
               WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
               GROUP BY path) m
          ON m.path = r.path AND m.max_version = r.version
-`,
-    maxVersionUnderPrefix: `SELECT MAX(version) AS max_version
-       FROM vfs_revision
-       WHERE path >= #{rootPath} AND path < #{rangeEnd}
 `,
     deleteByVersions: `DELETE FROM vfs_revision
        WHERE version IN (<foreach collection="versions" item="v" separator=", ">#{v}</foreach>)
@@ -70,16 +57,11 @@ export const VfsRevisionSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsRevisionSqlParams = {
-    selectMaxVersion: [],
+    maxVersion: ["rootPath", "rangeEnd"],
     append: ["version", "path", "contentHash", "status", "mtimeMs", "source"],
     appendMany: [],
-    findByVersion: ["version"],
-    findByPathAndVersion: ["path", "version"],
-    findMetaByPathAndVersion: ["path", "version"],
-    findMetasByPathVersions: [],
-    listByPath: ["path"],
+    list: ["version", "path"],
     findLatestByPaths: ["p"],
-    maxVersionUnderPrefix: ["rootPath", "rangeEnd"],
     deleteByVersions: ["v"],
     deleteVersionsAfter: ["path", "version"],
     deleteUnderPrefix: ["rootPath", "rangeEnd"],

@@ -17,8 +17,6 @@ export type AgentRunLifecycleService = {
     shouldAccept: (activeRunId: string | null, runId: string | null | undefined) => boolean;
     /** abort 后迟到 RUN_STARTED 是否应被忽略。 */
     shouldIgnoreStale: (uiRunning: boolean, activeRunId: string | null) => boolean;
-    /** STEP/FINISHED 是否允许触发增列表的 transcript reload。 */
-    shouldReload: (uiRunning: boolean) => boolean;
     /** STEP/FINISHED/FAILED 是否允许增列表 reload（uiRunning + freeze 双保险；abort retain 一次例外）。 */
     shouldApply: (uiRunning: boolean, freezeCount: number | null, opts?: ShouldApplyTranscriptReloadOptions) => boolean;
 };

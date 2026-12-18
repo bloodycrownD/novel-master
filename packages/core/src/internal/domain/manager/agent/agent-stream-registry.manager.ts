@@ -76,14 +76,6 @@ interface AgentStreamRegistryShape {
    */
     append(sessionId: string, delta: Partial<AgentStreamPartial>): void;
 
-    /**
-   * 查询某个 sessionId 的当前流式累积文本。
-   * 未注册返回 undefined。
-   */
-    get(sessionId: string): AgentStreamPartial | undefined;
-
-    /** 该 sessionId 当前是否注册了 in-flight partial。 */
-    has(sessionId: string): boolean;
 
     /**
    * 反注册：移除某个 sessionId 的 partial（run 结束时调用）。
@@ -114,7 +106,6 @@ interface Entry {
  * - `reset` 仅清空累积文本、保留句柄（step 边界，下一步从空开始）；
  * - `append` 追加 delta（parts 数组 push，不做字符串重建——per-delta 的
  *   `text + delta` 会随流长增长产生超线性累积与 GC 垃圾）；
- * - `get` 返回只读快照（读频低，物化点收敛到这里：join 一次）；
  * - `unregister` 带句柄所有权比对，防误删新 run 的 partial。
  */
 export class AgentStreamRegistryImpl implements AgentStreamRegistryShape {
@@ -153,22 +144,6 @@ export class AgentStreamRegistryImpl implements AgentStreamRegistryShape {
         }
     }
 
-    // 只读快照口：当前为内部/测试用途（无生产调用方），保留以维持
-    // register/append/reset/get/has/unregister 的对称读口（core-transport Q3）。
-    get(sessionId: string): AgentStreamPartial | undefined {
-        const current = this.map.get(sessionId);
-        if (current == null) {
-            return undefined;
-        }
-        return {
-            text: current.textParts.join(""),
-            thinking: current.thinkingParts.join(""),
-        };
-    }
-
-    has(sessionId: string): boolean {
-        return this.map.has(sessionId);
-    }
 
     unregister(sessionId: string, handle?: AgentStreamRegistryHandle): void {
         const current = this.map.get(sessionId);

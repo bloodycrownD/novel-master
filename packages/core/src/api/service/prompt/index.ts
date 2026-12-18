@@ -9,8 +9,6 @@
  * @module api/service/prompt
  */
 
-export type { PromptAssembleService } from "./port/prompt-assemble.port.js";
 export type { PromptService } from "./port/prompt.port.js";
-export { DefaultPromptAssembleService } from "./impl/prompt-assemble.service.js";
 export { DefaultPromptService } from "./impl/prompt.service.js";
 export { PromptOrchestration } from "./impl/prompt-orchestration.service.js";

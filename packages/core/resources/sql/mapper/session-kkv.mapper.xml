@@ -38,22 +38,6 @@
     WHERE session_id = #{sessionId}
   </delete>
 
-  <select id="listKeysWithFileCache">
-    SELECT key
-    FROM session_file_cache_entry
-    WHERE session_id = #{sessionId} UNION SELECT key
-    FROM session_kkv_entry
-    WHERE session_id = #{sessionId} AND domain = #{domain}
-    ORDER BY key
-  </select>
-
-  <select id="listKeysByDomain">
-    SELECT key
-    FROM session_kkv_entry
-    WHERE session_id = #{sessionId} AND domain = #{domain}
-    ORDER BY key
-  </select>
-
   <select id="getByKey">
     SELECT session_id, domain, key, value
     FROM session_kkv_entry

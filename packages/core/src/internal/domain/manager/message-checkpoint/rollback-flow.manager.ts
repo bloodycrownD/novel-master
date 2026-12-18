@@ -265,7 +265,7 @@ export class RollbackFlow extends BaseManager {
         // 文件面乐观锁快照——锚点会话 workplace 子树内 MAX(version)。
         // 单行查询（idx_vfs_revision_path），plan 段不再做 live 全树扫描。
         const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
-        const maxVersion = await revisionRepo.maxVersionUnderPrefix(workplaceRoot, workplaceRangeEnd);
+        const maxVersion = await revisionRepo.maxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
         if (!maxVersion.ok) {
             return Result.err(maxVersion.error);
         }
@@ -295,8 +295,8 @@ export class RollbackFlow extends BaseManager {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
         const entryRepository = this.container.get("vfsEntryRepository");
         const workplaceRoot = SessionFiles.workplaceRoot(projectId, sessionId);
-        const liveEntries = TdbcTransaction.unwrapOrRollback(await entryRepository.listEntryMetaUnderPrefix(workplaceRoot));
-        const liveFiles = liveEntries.filter((entry) => entry.kind === "file");
+        const liveEntries = TdbcTransaction.unwrapOrRollback(await entryRepository.listUnderPrefix(workplaceRoot));
+        const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
         const entriesToRestore: Array<{ readonly path: string; readonly version: number }> = [];
         const removedPaths = new Set<string>();
         for (const [logicalPath, version] of targetTree) {
@@ -329,7 +329,7 @@ export class RollbackFlow extends BaseManager {
                 }
             }
             for (const entry of liveEntries) {
-                if (entry.kind === "directory" && entry.path !== workplaceRoot && !neededDirs.has(entry.path)) {
+                if (entry.entryKind === "directory" && entry.path !== workplaceRoot && !neededDirs.has(entry.path)) {
                     removedPaths.add(entry.path);
                 }
             }
@@ -423,7 +423,8 @@ export class RollbackFlow extends BaseManager {
                 // 查询（外层 conn 会重入驱动的 mutex 死锁）。比对在 reconcile
                 // **之前**：reconcile 自己会发墓碑 / 回补版本行，先写再比会自误报。
                 const revisionRepository = self.container.get("vfsRevisionRepository");
-                const currentMaxResult = await revisionRepository.maxVersionUnderPrefix(...workplaceRange(projectId, sessionId));
+                const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
+                const currentMaxResult = await revisionRepository.maxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
                 if (!currentMaxResult.ok) {
                     return Result.err(currentMaxResult.error);
                 }

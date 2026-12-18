@@ -17,7 +17,7 @@ import type { Result } from "@/api/common/errors/result.js";
  *
  * @remarks
  * - {@link get} 缺失时返回 `Result.ok(null)`（不抛错），便于调用方按 miss 处理。
- * - {@link clearSession} 在 session 删除 / 手动重置常驻缓存时调用（整表清，含 pending）。
+ * - 会话删除整表清在清理链路经仓储执行。
  * - 置位成功改为 {@link clearDomain}(`file_cache`)，保留 pending（压缩仅手动 trigger 清、自动不清——见 run-compaction 头注释）。
  * - fork / copy 会话**不**复制本表行。
  */
@@ -36,8 +36,4 @@ export interface SessionKkvPort {
 
     /** 清空指定 domain（如 file_cache / user_vfs_pending）。 */
     clearDomain(sessionId: string, domain: string): Promise<Result<void, AppError>>;
-
-    clearSession(sessionId: string): Promise<Result<void, AppError>>;
-
-    listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>>;
 }

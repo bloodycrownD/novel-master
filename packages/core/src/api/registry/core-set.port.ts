@@ -94,7 +94,6 @@ import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.
 import type { VfsService } from "@/api/service/vfs/port/vfs.port.js";
 import type { VfsMetaService } from "@/api/service/vfs/port/vfs-meta.port.js";
 import type { FileHistoryService } from "@/api/service/vfs/impl/file-history.service.js";
-import type { WorkplaceService } from "@/api/service/workplace/port/workplace.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
@@ -113,7 +112,6 @@ import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/sm
 import type { SmartSortPartsService } from "@/api/service/smart-sort-rule/port/smart-sort-parts.port.js";
 import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port/message-checkpoint.port.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
-import type { PromptAssembleService } from "@/api/service/prompt/port/prompt-assemble.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import type { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-protocol.service.js";
@@ -222,8 +220,6 @@ export interface CoreRows {
     /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
     readonly vfsIoService: DefaultVfsIoService;
     readonly skillsService: SkillService;
-    /** 工作区服务（基于条目规则的计算）：rootPath 逐方法上传。 */
-    readonly workplaceService: WorkplaceService;
     /** 内部行：WorkplaceManager（核心内部链直用管理器，不走应用侧门面）。非常驻行（一行一代）。 */
     readonly workplaceManager: WorkplaceManager;
     readonly vfsService: VfsService;
@@ -236,7 +232,6 @@ export interface CoreRows {
     /** 方案行表「新增（公开）」：api/service/{agent,search,smart-sort-rule,prompt}/impl 的模块级单例改行；常驻行（CORE_STICKY_KEYS），行为与原进程级单例一致。 */
     /** 类型按产物写实现类：mountOrchestration 装配接缝在类上（同 fileHistoryService 行先例），消费面满足 PromptService 端口。 */
     readonly promptService: DefaultPromptService;
-    readonly promptAssembleService: PromptAssembleService;
     readonly searchPartsService: SearchPartsService;
     readonly smartSortPartsService: SmartSortPartsService;
     readonly agentRulesService: AgentRulesService;

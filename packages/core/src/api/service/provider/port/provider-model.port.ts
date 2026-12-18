@@ -72,8 +72,6 @@ export interface ProviderModelService {
     getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
     getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
-    /** UUID saved model id 校验（拒 legacy 路径并确保 DB 行存在；错误码 PROVIDER_INVALID_SAVED_MODEL_ID 不变）。 */
-    assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>>;
     /**
      * 模型选择器行（service-rules §二 R19，两端三处镜像合并后的一份）：全服务商可选模型
      * 行（duplicate 查重 subtitle=vendorModelId、label 按 zh-CN 排序）；传 currentId 时

@@ -78,9 +78,6 @@ export interface ChatPartsService {
     /** 从 tool_use 输入解析技能跳转三元组（供 UI 卡片「跳详情」门控使用）。 */
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined;
 
-    /** 从 skill 工具输出解析跳转三元组（供 `ToolResultBlock.build` 自动检测透传）。 */
-    fromOutput(toolName: string, output: unknown, projectId?: string): SkillToolRef | undefined;
-
     /** 从 `raw` 对象读取 metadata（无则 undefined）。 */
     read(raw: Record<string, unknown> | null | undefined): MessageMetadata | undefined;
 

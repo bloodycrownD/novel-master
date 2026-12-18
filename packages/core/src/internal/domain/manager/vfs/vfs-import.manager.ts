@@ -73,11 +73,11 @@ export class VfsImportManager extends BaseManager {
         if (existing.value?.entryKind === "file") {
             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: scoped.value, detail: `Not a directory: ${scoped.value}` }));
         }
-        const files = await this.entryRepository.listFileMetaUnderPrefix(scoped.value);
+        const files = await this.entryRepository.listUnderPrefix(scoped.value);
         if (!files.ok) {
             return Result.err(files.error);
         }
-        const conflicts = files.value.map((file) => file.path).sort().slice(0, IMPORT_CONFLICT_LIMIT);
+        const conflicts = files.value.filter((entry) => entry.entryKind === "file").map((entry) => entry.path).sort().slice(0, IMPORT_CONFLICT_LIMIT);
         return Result.ok({ targetPath: scoped.value, conflicts });
     }
 
@@ -114,13 +114,13 @@ export class VfsImportManager extends BaseManager {
                 }
                 directoryPaths.add(resolved.value);
             }
-            const existingMetas = await self.entryRepository.listEntryMetaUnderPrefix(Path.stripTrailingSlash(targetPath));
+            const existingMetas = await self.entryRepository.listUnderPrefix(Path.stripTrailingSlash(targetPath));
             if (!existingMetas.ok) {
                 return Result.err(existingMetas.error);
             }
             const ruleJsonByPath = new Map<string, string | null>();
             for (const meta of existingMetas.value) {
-                if (meta.kind === "directory" && !VfsRuleCodec.isDefault(meta.rule)) {
+                if (meta.entryKind === "directory" && !VfsRuleCodec.isDefault(meta.rule)) {
                     ruleJsonByPath.set(meta.path, VfsRuleCodec.serialize(meta.rule));
                 }
             }
@@ -151,7 +151,7 @@ export class VfsImportManager extends BaseManager {
                     }
                 }
             }
-            const existingDirs = await self.entryRepository.findEntryHeadersByPaths([...neededDirs]);
+            const existingDirs = await self.entryRepository.findByPaths([...neededDirs]);
             if (!existingDirs.ok) {
                 return Result.err(existingDirs.error);
             }
@@ -162,7 +162,7 @@ export class VfsImportManager extends BaseManager {
                     newDirs.push(dir);
                     continue;
                 }
-                if (existing.kind !== "directory") {
+                if (existing.entryKind !== "directory") {
                     return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                 }
             }
@@ -249,7 +249,7 @@ export class VfsImportManager extends BaseManager {
                 }
             }
             if (conflictPath == null || conflictDetail == null) {
-                const existingFiles = await self.entryRepository.findExistingPaths(files.map((file) => file.path));
+                const existingFiles = await self.entryRepository.findByPaths(files.map((file) => file.path));
                 if (!existingFiles.ok) {
                     return Result.err(existingFiles.error);
                 }
@@ -274,7 +274,7 @@ export class VfsImportManager extends BaseManager {
                             }
                         }
                     }
-                    const existingDirs = await self.entryRepository.findEntryHeadersByPaths([...neededDirs]);
+                    const existingDirs = await self.entryRepository.findByPaths([...neededDirs]);
                     if (!existingDirs.ok) {
                         return Result.err(existingDirs.error);
                     }
@@ -285,7 +285,7 @@ export class VfsImportManager extends BaseManager {
                             newDirs.push(dir);
                             continue;
                         }
-                        if (existing.kind !== "directory") {
+                        if (existing.entryKind !== "directory") {
                             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                         }
                     }

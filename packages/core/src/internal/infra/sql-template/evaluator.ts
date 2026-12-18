@@ -99,13 +99,13 @@ export const SqlTemplateEvaluate = {
                     state.parameters.push(...innerState.parameters);
                     let content = innerState.parts.join("");
                     for (const token of SqlTemplateTrim.parseOverrides(node.attrs.prefixOverrides)) {
-                        const re = new RegExp(`^\\s*${SqlTemplateTrim.escapeRegExp(token)}\\b\\s*`, "i");
+                        const re = new RegExp(`^\\s*${SqlTemplateTrim.escapeRegExp(token)}(?!\\w)\\s*`, "i");
                         if (re.test(content)) {
                             content = content.replace(re, "");
                         }
                     }
                     for (const token of SqlTemplateTrim.parseOverrides(node.attrs.suffixOverrides)) {
-                        const re = new RegExp(`\\s*${SqlTemplateTrim.escapeRegExp(token)}\\b\\s*$`, "i");
+                        const re = new RegExp(`\\s*${SqlTemplateTrim.escapeRegExp(token)}(?!\\w)\\s*$`, "i");
                         if (re.test(content)) {
                             content = content.replace(re, "");
                         }

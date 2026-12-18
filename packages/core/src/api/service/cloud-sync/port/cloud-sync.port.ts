@@ -37,8 +37,6 @@ export interface CloudSyncService {
     getConfig(): Promise<Result<CloudSyncConfig, AppError>>;
     /** 保存配置：四项校验 + UUIDv4 设备号生成 + 路径前缀归一 + SKSP 写 SK。 */
     saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>>;
-    /** 同步入口预检：五项齐才算已配置（不含 enabled）。 */
-    isConfigured(): Promise<boolean>;
     /** 连接测试：S3 探测经注入端口（HeadBucket 直探 / ListObjectsV2 兜底）。 */
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>>;
     /** 读取远端 status.json 的 rev（小镜像并入：head 不存在按 0 收，解析失败沿 `Result.err`）。 */

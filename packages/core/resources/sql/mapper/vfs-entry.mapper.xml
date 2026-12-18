@@ -6,10 +6,11 @@
   - 语句 id 与 repo 方法同名（camelCase）；生成物在
     src/infra/sql-template/generated/vfs_entry.mapper.generated.ts，repo 内只留引用。
   - 全库一棵树：语句一律不带 scope_key，path 即对外绝对路径，全局唯一。
-  - 三类核心读语句（变更点 13）：点查（path = ?）、parent 等值列目录
-    （WHERE parent_path = ?，读出行数恰好等于直接下级数）、范围子树
-    （WHERE path >= #{rootPath} AND path < #{rangeEnd}——下界含前缀根自身的等值分支，
-     rename/子树删除/ZIP 导出都作用于目录行自身，漏掉会漏改/漏删目录行）。
+  - 读查询统一走 `list` 动态 SQL：点查（path）、批量点查（paths）、parent 等值列目录
+    （parentPath，读出行数恰好等于直接下级数）、范围子树（rootPath + rangeEnd，下界含
+    前缀根自身的等值分支）共用同一投影与 ORDER BY path。
+  - 写语句收敛：单条插入统一走 `insert`（entry_kind / 列值由参数给），按 path 改列的
+    UPDATE 统一走 `update`（只改传了值的列，fileOnly 保留文件行条件）。
   - **rangeEnd 由调用方按 §3.1 后继公式算好传入**：rangeEnd = succ(rootPath || '/')，
     即对「rootPath + '/'」整体取末字节 +1（如 rootPath='/ch' → '/ch0'，而非 '/ci'）；
     用 '/ci' 当上界会把 '/chapter' 兄弟子树误扫进区间（rename 改错路径、删除误删兄弟）。
@@ -24,97 +25,22 @@
     会重复绑定 path——参数数组按注释标注的顺序重复传一份 path。
   - 反斜杠走 JS 模板字面量载体：XML 里写两个反斜杠（ESCAPE '\\'），生成物运行时还原成
     单字符转义符。
-  - 静态查询保持静态：同构 SELECT 各自独立成句，不为索引形态可读性合并成万能模板。
 -->
 <mapper namespace="vfs_entry">
 
-  <!-- 点查：全字段（entry_id 为内部行号，仅仓储层内部使用，检查点/历史不再引用它）。 -->
-  <select id="findByPath">
-    SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind, rule_json
-       FROM vfs_entry WHERE path = #{path}
-  </select>
-
-  <select id="findContentHash">
-    SELECT content_hash, entry_kind, mtime_ms FROM vfs_entry WHERE path = #{path}
-  </select>
-
-  <select id="selectHeadVersionByPath">
-    SELECT head_version FROM vfs_entry WHERE path = #{path}
-  </select>
-
-  <!-- 批量点查：调用处按 200 分片，paths 是已归一化去重的路径数组。 -->
-  <select id="findContentHashesByPaths">
-    SELECT path, content_hash, entry_kind
-    FROM vfs_entry
-    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
-  </select>
-
-  <!-- 批量存在性：与 findContentHashesByPaths 同口径（调用处按 200 分片、已去重归一化）。 -->
-  <select id="findExistingPaths">
-    SELECT path
-    FROM vfs_entry
-    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
-  </select>
-
-  <!-- 批量条目头（含 content_hash）：record 批量读条目事实用；调用处按 200 分片、已去重归一化。 -->
-  <select id="findEntryHeadersByPaths">
-    SELECT path, entry_kind, mtime_ms, head_version, rule_json, content_hash
-    FROM vfs_entry
-    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
-  </select>
-
-  <!-- 列目录只读直接下级：WHERE parent_path = ? 读出的行数恰好等于直接下级数
-       （验收 prd「读取的行数与直接下级数同量级，而不是整棵子树」）；
-       走 idx_vfs_entry_parent 等值查找。根行自身 parent_path=''，不会出现在任何列目录结果里。 -->
-  <select id="listByParent">
+  <!-- 统一条目读查询：点查（path）、批量点查（paths）、列目录（parentPath）、子树范围（rootPath + rangeEnd）
+       共用同一投影与排序；调用处按需传条件，未传的条件不渲染。 -->
+  <select id="list">
     SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
-       WHERE parent_path = #{parentPath}
-       ORDER BY path
-  </select>
-
-  <!-- 范围子树（含根自身等值分支）：rename 前缀改写、子树删除、ZIP 导出的圈定谓词。
-       上界 rangeEnd 按后继公式由调用方传入（见文件头注释）。 -->
-  <select id="listSubtree">
-    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
-       FROM vfs_entry
-       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-       ORDER BY path
-  </select>
-
-  <!-- capture / 文件历史数据面：子树内的文件行 + 当前版本号（目录行不入检查点 payload）；
-       content_hash 一并带回供 scanContents / scanFileEntriesWithMeta 复用同一条语句。 -->
-  <select id="listFileHeadsUnderSubtree">
-    SELECT entry_id, path, content_hash, head_version, mtime_ms, rule_json
-       FROM vfs_entry
-       WHERE entry_kind = 'file'
-         AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-       ORDER BY path
-  </select>
-
-  <!-- 目录规则补行 / 删除链收集目录行：子树内的目录行路径清单。 -->
-  <select id="listDirectoryPathsUnderSubtree">
-    SELECT path FROM vfs_entry
-       WHERE entry_kind = 'directory'
-         AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-       ORDER BY path
-  </select>
-
-  <!-- 导出按路径前缀一次取子树内全部条目行（只查 vfs_entry：路径、种类、内容指纹）。
-       范围 [rootPath, rangeEnd) 含根自身等值分支。 -->
-  <select id="listEntryHeadersUnderSubtree">
-    SELECT path, entry_kind, content_hash
-       FROM vfs_entry
-       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-       ORDER BY path
-  </select>
-
-  <!-- 非递归删除前探测子项：命中即 DIRECTORY_NOT_EMPTY（path &lt;&gt; 自身那一条不算子项）。 -->
-  <select id="deleteChildProbe">
-    SELECT 1 FROM vfs_entry
-         WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-           AND path &lt;&gt; #{rootPath}
-         LIMIT 1
+    <where>
+      <if test="path != null"> AND path = #{path}</if>
+      <if test="paths != null"> AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)</if>
+      <if test="parentPath != null"> AND parent_path = #{parentPath}</if>
+      <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
+    </where>
+    ORDER BY path
+    <if test="limit != null">LIMIT #{limit}</if>
   </select>
 
   <delete id="deleteExact">
@@ -127,24 +53,14 @@
        WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
   </delete>
 
-  <!-- parent_path 由语句内表达式派生（不作调用方参数，见文件头注释）。 -->
-  <insert id="insertFileEntry">
-    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+  <!-- 单条插入：文件 / 目录 / 复活共用（entry_kind 与列值由调用方给）；parent_path 由语句内表达式派生。 -->
+  <insert id="insert">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
        VALUES (#{path},
                CASE WHEN #{path} = '/' THEN ''
                     WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
-               'file', #{contentHash}, #{headVersion}, #{mtimeMs})
-  </insert>
-
-  <!-- 目录行恒 content_hash NULL、head_version 0（目录无版本；存量目录行迁移时同样置 0）。 -->
-  <insert id="insertDirectoryEntry">
-    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
-       VALUES (#{path},
-               CASE WHEN #{path} = '/' THEN ''
-                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
-                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
-               'directory', NULL, 0, #{mtimeMs})
+               #{entryKind}, #{contentHash}, #{headVersion}, #{mtimeMs}, #{ruleJson})
   </insert>
 
   <!-- 9 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、contentHash、headVersion、mtimeMs、ruleJson；
@@ -164,27 +80,16 @@
             'directory', NULL, 0, ?, ?)
   </insert>
 
-  <!-- 改写条目上的规则（原样存取：内容是否合法由规则管理器负责，这里不解释）。 -->
-  <update id="updateRuleJson">
-    UPDATE vfs_entry SET rule_json = #{ruleJson} WHERE path = #{path}
-  </update>
-
-  <!-- 元信息的选择性更新：一条语句只改一列，调用方没给的字段不发语句 -->
-  <update id="updateHeadVersion">
-    UPDATE vfs_entry SET head_version = #{headVersion} WHERE path = #{path}
-  </update>
-
-  <update id="updateMtimeMs">
-    UPDATE vfs_entry SET mtime_ms = #{mtimeMs} WHERE path = #{path}
-  </update>
-
-  <!-- 写推进：只推文件行（目录行无版本）。 -->
-  <update id="updateHead">
+  <!-- 动态更新：只改写传了值的列（undefined 视为没传）；fileOnly 为 true 时只更新文件行。 -->
+  <update id="update">
     UPDATE vfs_entry
-       SET content_hash = #{contentHash},
-           head_version = #{headVersion},
-           mtime_ms = #{mtimeMs}
-       WHERE path = #{path} AND entry_kind = 'file'
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="ruleJson !== undefined">rule_json = #{ruleJson},</if>
+      <if test="headVersion !== undefined">head_version = #{headVersion},</if>
+      <if test="mtimeMs !== undefined">mtime_ms = #{mtimeMs},</if>
+      <if test="contentHash !== undefined">content_hash = #{contentHash},</if>
+    </trim>
+    WHERE path = #{path}<if test="fileOnly === true"> AND entry_kind = 'file'</if>
   </update>
 
   <!-- 批量写回文件行 head（record 批量记版本后统一落 head）：一条 UPDATE 按 path 分派三列新值，
@@ -197,24 +102,6 @@
      WHERE path IN (<foreach collection="rows" item="r" separator=", ">#{r.path}</foreach>)
   </update>
 
-  <!-- 只写内容哈希与时间，不动版本号（mv / cp / 目录改名随后由 VfsVersionManager 记版本的写前落盘）。 -->
-  <update id="updateContentHashAndMtime">
-    UPDATE vfs_entry
-       SET content_hash = #{contentHash},
-           mtime_ms = #{mtimeMs}
-     WHERE path = #{path} AND entry_kind = 'file'
-  </update>
-
-  <!-- 按路径复活 entry 行（entry 已硬删时按路径原位重建；entry_id 由 AUTOINCREMENT 新分配，
-       新模型下 entry_id 不再被检查点/历史引用）。parent_path 同样由表达式派生。 -->
-  <insert id="reviveEntryAtPath">
-    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
-       VALUES (#{path},
-               CASE WHEN #{path} = '/' THEN ''
-                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
-                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
-               'file', #{contentHash}, #{headVersion}, #{mtimeMs})
-  </insert>
 
   <!-- 单文件/单目录改名：path 与 parent_path 同一条 UPDATE（parent_path 按新路径派生）。
        不发版本行——版本行的发号与落行是 rename 链的另一段（变更点 15），不归本语句。 -->

@@ -43,10 +43,6 @@ export class DefaultCloudSyncService implements CloudSyncService {
         return this.config.saveConfig(input);
     }
 
-    isConfigured(): Promise<boolean> {
-        return this.config.isConfigured();
-    }
-
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>> {
         return this.config.testConnection();
     }

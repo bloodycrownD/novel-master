@@ -41,14 +41,14 @@ export class VfsExportManager extends BaseManager {
             }
             selectedPaths.push(normalized.value);
         }
-        const headers = await this.entryRepository.findEntryHeadersByPaths(selectedPaths);
+        const headers = await this.entryRepository.findByPaths(selectedPaths);
         if (!headers.ok) {
             return Result.err(headers.error);
         }
         const selectedContentHashes: string[] = [];
         for (const selectedPath of selectedPaths) {
             const header = headers.value.get(selectedPath);
-            if (header?.kind === "file" && header.contentHash != null && header.contentHash.length > 0) {
+            if (header?.entryKind === "file" && header.contentHash != null && header.contentHash.length > 0) {
                 selectedContentHashes.push(header.contentHash);
             }
         }
@@ -71,7 +71,7 @@ export class VfsExportManager extends BaseManager {
                 return Result.err(parent.error);
             }
             let rows: Array<{ path: string; content: string }>;
-            if (header.kind === "file") {
+            if (header.entryKind === "file") {
                 const emptyHash = header.contentHash == null || header.contentHash.length === 0;
                 if (emptyHash) {
                     return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: "vfs 正文损坏：active 文件 content 与 content_hash 均为 NULL" }));
@@ -82,13 +82,13 @@ export class VfsExportManager extends BaseManager {
                 }
                 rows = [{ path: selectedPath, content }];
             } else {
-                const listed = await this.entryRepository.listEntryHeadersUnderSubtree(selectedPath);
+                const listed = await this.entryRepository.listUnderPrefix(selectedPath);
                 if (!listed.ok) {
                     return Result.err(listed.error);
                 }
                 const listedFiles: Array<{ readonly path: string; readonly contentHash: string }> = [];
                 for (const entry of listed.value) {
-                    if (entry.kind === "file" && entry.contentHash != null && entry.contentHash.length > 0) {
+                    if (entry.entryKind === "file" && entry.contentHash != null && entry.contentHash.length > 0) {
                         listedFiles.push({ path: entry.path, contentHash: entry.contentHash });
                     }
                 }
@@ -119,17 +119,16 @@ export class VfsExportManager extends BaseManager {
                 seenFiles.add(row.path);
                 files.push({ path: row.path, relativePath: relative.value, content: row.content });
             }
-            if (header.kind === "directory") {
-                const listedDirectories = await this.entryRepository.listDirectoryPathsUnderPrefix(selectedPath);
+            if (header.entryKind === "directory") {
+                const listedDirectories = await this.entryRepository.listUnderPrefix(selectedPath);
                 if (!listedDirectories.ok) {
                     return Result.err(listedDirectories.error);
                 }
-                for (const directoryPath of listedDirectories.value) {
-                    if (seenDirectories.has(directoryPath)) {
-                        continue;
+                for (const entry of listedDirectories.value) {
+                    if (entry.entryKind === "directory" && !seenDirectories.has(entry.path)) {
+                        seenDirectories.add(entry.path);
+                        directoryPaths.push(entry.path);
                     }
-                    seenDirectories.add(directoryPath);
-                    directoryPaths.push(directoryPath);
                 }
             }
         }

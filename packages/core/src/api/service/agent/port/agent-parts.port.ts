@@ -8,7 +8,6 @@
  */
 
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -28,8 +27,6 @@ export interface AgentRulesService {
     resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
     /** 解析对话 Agent 的 savedModelId（agent pin → session 覆盖）。 */
     resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>>;
-    /** 会话级 agentId → registry 取 definition（两层解析；失败收 AGENT_REFERENCED_NOT_FOUND）。 */
-    resolveForProject(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>>;
 }
 
 /**
@@ -44,8 +41,6 @@ export interface AgentActivityService {
     increment(): void;
     /** 运行结束：计数 -1（已归零时幂等忽略），1→0 时通知订阅者。 */
     decrement(): void;
-    /** 直接覆盖运行标记（迁移期兼容：true→1，false→0）；状态变化时通知。 */
-    setActive(active: boolean): void;
     /** 是否正在运行。 */
     isActive(): boolean;
 }

@@ -13,8 +13,6 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
-import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -62,20 +60,8 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
         return this.manager.reorderRules(orderedIds);
     }
 
-    async exportRules(): Promise<Result<SmartSortRuleBundleDocument, AppError>> {
-        return this.manager.exportRules();
-    }
-
-    async importRules(raw: unknown) {
-        return this.manager.importRules(raw);
-    }
-
     async resetDefaults(): Promise<Result<void, AppError>> {
         return this.manager.resetDefaults();
-    }
-
-    async listCompiledRules(): Promise<Result<CompiledSmartSortRule[], AppError>> {
-        return this.manager.listCompiledRules();
     }
 
     async exportYaml(): Promise<Result<string, AppError>> {

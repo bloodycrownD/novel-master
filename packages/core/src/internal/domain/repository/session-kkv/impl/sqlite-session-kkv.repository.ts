@@ -236,17 +236,6 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
         return Result.ok(result.changes);
     }
 
-    async listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>> {
-        if (domain === SESSION_KKV_DOMAIN_FILE_CACHE) {
-            // 键集合口径不变：键名即 `{status}:{path}`。退化路径（codec null）
-            // 写入旧表的键必须并入——既有调用方对任意字符串 set 后 listKeys
-            // 都要能列出（T-CC4/T-IC3 以裸字符串预置缓存），UNION 自带去重。
-            const rows = await this.tdbcTemplate.query<{ key: string }>(SessionKkvSql.listKeysWithFileCache, { sessionId, domain });
-            return Result.ok(rows.map((row) => String(row.key)));
-        }
-        const rows = await this.tdbcTemplate.query<{ key: string }>(SessionKkvSql.listKeysByDomain, { sessionId, domain });
-        return Result.ok(rows.map((row) => String(row.key)));
-    }
 
     /** 原 `session_kkv_entry` 单行查询（分流前的 get 逻辑，原样保留）。 */
     private async getLegacyEntry(sessionId: string, domain: string, key: string): Promise<Result<SessionKkvEntry | null, AppError>> {

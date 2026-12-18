@@ -55,12 +55,4 @@ export class SqliteSessionKkv implements SessionKkvPort {
     clearDomain(sessionId: string, domain: string): Promise<Result<void, AppError>> {
         return this.repos.get(SqliteSessionKkvRepository).clearDomain(sessionId, domain);
     }
-
-    clearSession(sessionId: string): Promise<Result<void, AppError>> {
-        return this.repos.get(SqliteSessionKkvRepository).clearSession(sessionId);
-    }
-
-    listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>> {
-        return this.repos.get(SqliteSessionKkvRepository).listKeys(sessionId, domain);
-    }
 }

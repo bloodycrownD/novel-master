@@ -9,9 +9,7 @@
  * @module api/service/smart-sort-rule/port/smart-sort-parts.port
  */
 
-import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
-import type { SmartSortRuleLogicError } from "@/internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.js";
-import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
@@ -25,9 +23,6 @@ export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/inter
  * `Result` 通道回传，错误码与文案不变；方法体是原调用表达式逐字转调。
  */
 export interface SmartSortPartsService {
-    /** 编译启用规则（workplace 排序输入）；失败走 `Result.err`。 */
-    compile(rule: SmartSortRule): Result<CompiledSmartSortRule, SmartSortRuleLogicError>;
-
     /** 草稿校验（name/flags/正则可编译/smart 档捕获组）。 */
     validateDraft(fields: { readonly name: string; readonly pattern: string; readonly flags: string; readonly captureKind?: SmartSortCaptureKind }, options?: { ruleId?: string }): Result<void, AppError>;
 }

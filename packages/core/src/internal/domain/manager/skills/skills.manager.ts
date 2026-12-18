@@ -739,7 +739,7 @@ export class SkillsManager extends BaseManager {
 
     /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在）。 */
     private async skillDirExists(prefix: string): Promise<Result<boolean, AppError>> {
-        const entries = await this.repos.get(SqliteVfsEntryRepository).listEntryMetaUnderPrefix(prefix);
+        const entries = await this.repos.get(SqliteVfsEntryRepository).listUnderPrefix(prefix);
         if (!entries.ok) {
             return Result.err(entries.error);
         }

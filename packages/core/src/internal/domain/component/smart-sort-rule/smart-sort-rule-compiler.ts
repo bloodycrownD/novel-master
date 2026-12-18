@@ -11,8 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
-import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
+import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** Draft fields accepted by {@link SmartSortRuleCompiler.validateDraft}. */
 interface SmartSortRuleValidationFields {
@@ -70,18 +69,4 @@ export const SmartSortRuleCompiler = {
         return Result.ok(undefined);
     },
 
-    /**
-   * Compiles a persisted {@link SmartSortRule} into a {@link CompiledSmartSortRule}
-   * (workplace comparator input). Assumes the rule passed validation at write
-   * time; a stale/uncompilable row surfaces as Err INVALID_PATTERN here.
-   */
-    compile(rule: SmartSortRule): Result<CompiledSmartSortRule, SmartSortRuleLogicError> {
-        try {
-            const regex = new RegExp(rule.pattern, rule.flags);
-            return Result.ok({ ruleId: rule.ruleId, name: rule.name, regex, captureKind: rule.captureKind });
-        } catch (e: unknown) {
-            const msg = e instanceof Error ? e.message : String(e);
-            return Result.err(new AppError("SMART_SORT_RULE_INVALID_PATTERN", {detail: `Invalid regular expression in rule ${rule.ruleId}: ${msg}`, ruleId: rule.ruleId}));
-        }
-    },
 } as const;

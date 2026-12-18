@@ -30,11 +30,6 @@ export class AgentActivityService implements AgentActivityServicePort {
         this.tracker.decrement();
     }
 
-    /** 直接覆盖运行标记（迁移期兼容：true→1，false→0）；状态变化时通知。 */
-    setActive(active: boolean): void {
-        this.tracker.setActive(active);
-    }
-
     /** 是否正在运行。 */
     isActive(): boolean {
         return this.tracker.isActive();

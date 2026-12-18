@@ -2,8 +2,8 @@
  * VFS revision repository port (append-only file history).
  *
  * 统一路径与全局发号形态：版本按全局 `version` 寻址、版本行直接记 `path`；
- * 无 ref_count 账本与 (entryId, version) 复合寻址。范围语句（maxVersionUnderPrefix
- * / deleteUnderPrefix）的上界 `rangeEnd` 由调用方按 §3.1 后继公式算好传入：
+ * 无 ref_count 账本与 (entryId, version) 复合寻址。范围查询（maxVersion /
+ * deleteUnderPrefix）的上界 `rangeEnd` 由调用方按 §3.1 后继公式算好传入：
  * `rangeEnd = succ(rootPath + '/')`（对「rootPath + '/'」整体取末字节 +1）。
  *
  * @module domain/repo/vfs/vfs-revision.port
@@ -27,21 +27,20 @@ export type VfsRevisionAppendInput = {
     readonly contentHash: string | null;
 };
 
-/**
- * revision 行轻量元数据（不解 ContentStore 正文）。
- */
-export type VfsRevisionPointerMeta = {
-    readonly status: VfsRevisionStatus;
-    readonly contentHash: string | null;
+/** 版本行查询条件：path / version / pairs 都是可选字段，按需组合。 */
+export type VfsRevisionListQuery = {
+    readonly path?: string;
+    readonly version?: number;
+    readonly pairs?: ReadonlyArray<VfsRevisionPathVersionPair>;
 };
 
-/**
- * (path, version) 批量 meta 查询的 map 键：`${path}:${version}`。
- *
- * 库内 path 以 `/` 开头且 version 为纯数字，末段数字即定界符，键无歧义；
- * 消费方（restore prefetch / reconcile plan）与 {@link VfsRevisionPort.findMetasByPathVersions}
- * 共用此约定。
- */
+/** MAX(version) 查询条件：不带范围取全表，带 rootPath + rangeEnd 取前缀子树。 */
+export type VfsRevisionMaxVersionQuery = {
+    readonly rootPath?: string;
+    readonly rangeEnd?: string;
+};
+
+/** (path, version) 查询对（批量查询条件）。 */
 export type VfsRevisionPathVersionPair = {
     readonly path: string;
     readonly version: number;
@@ -57,12 +56,12 @@ export type VfsRevisionPathVersionStatus = VfsRevisionPathVersionPair & {
  */
 export interface VfsRevisionPort {
     /**
-   * 全局发号：`MAX(version) + 1`（空表为 1）。
-   *
-   * 全仓单连接 + AsyncMutex 串行化写，不会撞号（无 per-entry 防撞号分配器）。
-   * 批量播种在同一事务内按「基准号 + 序数」连续取号。
-   */
-    selectMaxVersion(): Promise<Result<number, AppError>>;
+     * 全局发号或子树观测：`MAX(version)`（空表 / 空子树为 0）。
+     *
+     * 全仓单连接 + AsyncMutex 串行化写，不会撞号（无 per-entry 防撞号分配器）。
+     * 批量播种在同一事务内按「基准号 + 序数」连续取号；带范围条件时范围含前缀根自身。
+     */
+    maxVersion(query?: VfsRevisionMaxVersionQuery): Promise<Result<number, AppError>>;
 
     /** Appends a new revision row; never updates existing rows（blob 触发器按 content_hash 自动计数）。 */
     append(input: VfsRevisionAppendInput): Promise<Result<void, AppError>>;
@@ -71,49 +70,20 @@ export interface VfsRevisionPort {
     appendMany(inputs: ReadonlyArray<VfsRevisionAppendInput>): Promise<Result<void, AppError>>;
 
     /**
-   * (path, version) 双键点查——单文件还原 / 回滚按路径恢复的取数口。
-   *
-   * @returns 版本行事实（不解正文；正文由调用方按 contentHash 取）；无该行时为 `null`。
-   */
-    findByPathAndVersion(path: string, version: number): Promise<Result<VfsRevision | null, AppError>>;
-
-    /**
-   * 读取指定 (path, version) 的 status / content_hash（不解正文）。
-   *
-   * @returns 行不存在时为 `null`
-   */
-    findMetaByPathAndVersion(path: string, version: number): Promise<Result<VfsRevisionPointerMeta | null, AppError>>;
-
-    /**
-   * 批量读取 (path, version) 的 status / content_hash（不解正文）。
-   *
-   * @returns 键为 `${path}:${version}`（见 {@link VfsRevisionPathVersionPair}）；
-   *   不存在的 pair 不在 map 中。调用方按 chunk 分片（实现侧单语句 OR 展开）。
-   */
-    findMetasByPathVersions(pairs: ReadonlyArray<VfsRevisionPathVersionPair>): Promise<Result<Map<string, VfsRevisionPointerMeta>, AppError>>;
-
-    /**
-     * 文件历史数据面：按 path 的版本序列（墓碑参与序列；version 升序 = 时间序，
-     * 走 idx_vfs_revision_path）。
+     * 按条件查版本行（不分正文）：按 version / path / (path, version) 批量 pairs 组合，
+     * 结果按 path, version 有序（同 path 下 version 升序即时间序）。
      */
-    listByPath(path: string): Promise<Result<ReadonlyArray<VfsRevisionHistoryEntry>, AppError>>;
+    list(query: VfsRevisionListQuery): Promise<Result<ReadonlyArray<VfsRevision>, AppError>>;
 
     /** 批量取每条路径最新一行（version 最大）；不存在的路径不在结果中。 */
     findLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>>;
 
     /**
-   * 回滚乐观锁观测面：子树内 `MAX(version)` 单行查询——子树内任何
-   * 写入 / 删除 / rename 都会推高该值，其他会话的写入不落本子树、不误报。
-   * 范围含前缀根自身；空子树返回 0。
-   */
-    maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number, AppError>>;
-
-    /**
-   * 引用现算后的删除口（version 单键）：清理任务与补偿链按应用层算出的
-   * 「无引用版本集合」删行，blob 回收由触发器接管。
-   *
-   * @returns 删除行数
-   */
+     * 引用现算后的删除口（version 单键）：清理任务与补偿链按应用层算出的
+     * 「无引用版本集合」删行，blob 回收由触发器接管。
+     *
+     * @returns 删除行数
+     */
     deleteByVersions(versions: ReadonlyArray<number>): Promise<Result<number, AppError>>;
 
     /**
@@ -132,9 +102,9 @@ export interface VfsRevisionPort {
     deleteUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number, AppError>>;
 
     /**
-   * version-cleanup 的候选迭代面：全表 `(version, path, status)` 轻量行（不解
-   * 正文），`ORDER BY path, version` 走 idx_vfs_revision_path。引用集现算在
-   * 应用层（现算路线：不加反向索引），本方法只供按路径分组的候选清单。
-   */
+     * version-cleanup 的候选迭代面：全表 `(version, path, status)` 轻量行（不解
+     * 正文），`ORDER BY path, version` 走 idx_vfs_revision_path。引用集现算在
+     * 应用层（现算路线：不加反向索引），本方法只供按路径分组的候选清单。
+     */
     listAllPathVersions(): Promise<Result<ReadonlyArray<VfsRevisionPathVersionStatus>, AppError>>;
 }

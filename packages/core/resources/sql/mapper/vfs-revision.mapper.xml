@@ -6,7 +6,7 @@
   结构约定与 chat-message.mapper.xml 一致：
   - 语句 id 与 repo 方法同名（camelCase）；生成物在
     src/infra/sql-template/generated/vfs_revision.mapper.generated.ts，repo 内只留引用。
-  - version 是全局递增主键：写入时先 selectMaxVersion 取 MAX(version)+1，再 append 落行
+  - version 是全局递增主键：写入时先 maxVersion 取 MAX(version)+1，再 append 落行
     （全库单连接 + AsyncMutex 串行化写，不会撞号；per-entry 发号器已退役）。
   - 版本行直接记 path（与 vfs_entry 同一坐标系、含 /workplace 段）；文件历史按 path 查
     版本序列，走 idx_vfs_revision_path（该索引不在 canonical DDL，落点契约见 vfs.sql 头注释）。
@@ -14,18 +14,24 @@
     现算（当前版本 ∨ 被存活检查点锚点 record 引用，按 version 单键匹配），删除走
     deleteByVersions 的 version 集合形态，且语句内自带同一口径的 SQL 层再验（风险 4
     双保险，见 deleteByVersions 注释）。
-  - 范围语句（maxVersionUnderPrefix / deleteUnderPrefix）的上界 rangeEnd 由调用方按
+  - 范围语句（maxVersion / deleteUnderPrefix）的上界 rangeEnd 由调用方按
     §3.1 后继公式算好传入：rangeEnd = succ(rootPath || '/')，即对「rootPath + '/'」整体
     取末字节 +1（如 /ch → /ch0，而非 /ci——用 /ci 会把 /chapter 兄弟子树误扫进区间）；
     下界含前缀根自身（回滚乐观锁、purge 按会话/项目前缀删版本都用同一形态）。
+  - 读查询统一走 `list` 动态 SQL（version / path / pairs 可选条件，ORDER BY path, version）；
+    MAX 聚合统一走 `maxVersion`（可带范围条件）。
   - 动态 IN 清单走 <foreach>（集合吃 params，空集合不渲染），调用处按 chunk 分片。
   - XML 保留字符转义：< → &lt;（必须）。
 -->
 <mapper namespace="vfs_revision">
 
-  <!-- 全局发号入口：写路径、删除墓碑、导入补种、fork/copy 播种统一走 MAX(version)+1。 -->
-  <select id="selectMaxVersion">
+  <!-- 全局发号 / 子范围观测共用：可选范围条件（rootPath + rangeEnd 含前缀根自身），
+       不带条件时取全表 MAX(version)。 -->
+  <select id="maxVersion">
     SELECT MAX(version) AS max_version FROM vfs_revision
+    <where>
+      <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
+    </where>
   </select>
 
   <insert id="append">
@@ -38,43 +44,17 @@
 INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
   </insert>
 
-  <select id="findByVersion">
+  <!-- 统一版本行读查询：version / path / pairs（(path, version) 批量）可选条件，
+       共用同一投影与 ORDER BY path, version（同 path 下即 version 升序 = 时间序）。 -->
+  <select id="list">
     SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
-       WHERE version = #{version}
-  </select>
-
-  <!-- 单文件还原 / 回滚按路径恢复的取数口：(path, version) 双键点查。 -->
-  <select id="findByPathAndVersion">
-    SELECT version, path, content_hash, status, mtime_ms, source
-       FROM vfs_revision
-       WHERE path = #{path} AND version = #{version}
-  </select>
-
-  <!-- 轻量 meta 点查（status / content_hash，不解正文）：restore 链 hash 短路与
-       backfill 存在性探测用。 -->
-  <select id="findMetaByPathAndVersion">
-    SELECT status, content_hash
-       FROM vfs_revision
-       WHERE path = #{path} AND version = #{version}
-  </select>
-
-  <!-- 批量 meta（restore prefetch / reconcile plan）：pairs 由调用方分块（≤100），
-       OR 展开为普通谓词（两驱动语句面保守，不吃 row-value IN）；
-       path 等值可吃 idx_vfs_revision_path。空集合由调用方早退，不进本语句。 -->
-  <select id="findMetasByPathVersions">
-    SELECT path, version, status, content_hash
-       FROM vfs_revision
-       WHERE <foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>
-  </select>
-
-  <!-- 文件历史数据面：按 path 列版本序列（删除墓碑参与序列；相邻同 content_hash 在展示层合并）。
-       ORDER BY version 即时间序——全局发号按写入顺序递增。 -->
-  <select id="listByPath">
-    SELECT version, status, content_hash, mtime_ms, source
-       FROM vfs_revision
-       WHERE path = #{path}
-       ORDER BY version
+    <where>
+      <if test="version != null"> AND version = #{version}</if>
+      <if test="path != null"> AND path = #{path}</if>
+      <if test="pairs != null"> AND (<foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>)</if>
+    </where>
+    ORDER BY path, version
   </select>
 
   <!-- 批量取每条路径最新一行（version 最大）：record 批量判最新版本用；调用处按 200 分片。 -->
@@ -86,15 +66,6 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
               WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
               GROUP BY path) m
          ON m.path = r.path AND m.max_version = r.version
-  </select>
-
-  <!-- 回滚乐观锁观测面（变更点 23）：子树内 MAX(version) 单行查询——子树内任何写入/删除/
-       rename 都会推高该值，其他会话的写入不落本子树、不误报。上界 rangeEnd 按后继公式传参，
-       下界含前缀根自身。 -->
-  <select id="maxVersionUnderPrefix">
-    SELECT MAX(version) AS max_version
-       FROM vfs_revision
-       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
   </select>
 
   <!-- 引用现算后的删除口（version 单键）：清理任务按应用层算出的「无引用版本集合」

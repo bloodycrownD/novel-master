@@ -92,10 +92,6 @@ export class DefaultProviderModelService implements ProviderModelService {
         return this.providerModelManager.getTokenCounterMode(savedModelId);
     }
 
-    async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return CoreContainer.get("savedModelUuid").assert(savedModelId);
-    }
-
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
         // R19：三处镜像（desktop modelListPicker/modelSetCurrent、mobile ModelPickerModal/
         // useAgentEditorFormState）合并后的一份拼行编排，住管理器；返回形状是两端口形状的超集。

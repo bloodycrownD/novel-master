@@ -29,6 +29,4 @@ export interface SessionKkvRepository {
 
     /** 删除该会话下全部行（所有 domain）。 */
     clearSession(sessionId: string): Promise<Result<void, AppError>>;
-
-    listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>>;
 }

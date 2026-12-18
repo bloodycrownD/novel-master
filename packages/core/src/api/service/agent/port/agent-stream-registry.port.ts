@@ -30,7 +30,7 @@ export interface AgentStreamPartial {
 export type AgentStreamRegistryHandle = string;
 
 /**
- * Agent run stream registry 端口：注册 / 追加 / 查询 / 反注册当前 in-flight
+ * Agent run stream registry 端口：注册 / 追加 / 反注册当前 in-flight
  * run 的流式累积文本。所有方法对未注册的 sessionId 静默 no-op。
  */
 export interface AgentStreamRegistryPort {
@@ -63,15 +63,6 @@ export interface AgentStreamRegistryPort {
    * 未注册的 sessionId 静默 no-op。
    */
     append(sessionId: string, delta: Partial<AgentStreamPartial>): void;
-
-    /**
-   * 查询某个 sessionId 的当前流式累积文本（只读快照）。
-   * 未注册返回 undefined。
-   */
-    get(sessionId: string): AgentStreamPartial | undefined;
-
-    /** 该 sessionId 当前是否注册了 in-flight partial。 */
-    has(sessionId: string): boolean;
 
     /**
    * 反注册：移除某个 sessionId 的 partial（run 结束时调用）。

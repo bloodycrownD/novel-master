@@ -41,14 +41,6 @@ export class AgentActivityTracker {
         }
     };
 
-    /** 直接覆盖运行标记（迁移期兼容：true→1，false→0）；状态变化时通知。 */
-    readonly setActive = (active: boolean): void => {
-        const wasActive = this.refCount > 0;
-        this.refCount = active ? 1 : 0;
-        if (wasActive !== active) {
-            this.notify(active);
-        }
-    };
 
     /** 是否正在运行。 */
     readonly isActive = (): boolean => this.refCount > 0;

@@ -61,7 +61,7 @@ export class SkillRegisterGc extends BaseManager {
                 }
             }
             if (prefix != null) {
-                const entries = await entryRepo.listEntryMetaUnderPrefix(prefix);
+                const entries = await entryRepo.listUnderPrefix(prefix);
                 if (!entries.ok) {
                     return Result.err(entries.error);
                 }

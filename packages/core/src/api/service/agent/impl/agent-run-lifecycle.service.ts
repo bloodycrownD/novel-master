@@ -12,16 +12,13 @@
 import { AgentRunLifecyclePolicy } from "@/internal/domain/component/agent/agent-run-lifecycle.policy.js";
 import type { AgentRunLifecycleService, ShouldApplyTranscriptReloadOptions } from "../port/agent-run-lifecycle.port.js";
 
-/** Agent run 生命周期判定服务实现：四个判定成员逐字转调零件。 */
+/** Agent run 生命周期判定服务实现：三个判定成员逐字转调零件。 */
 export class DefaultAgentRunLifecycleServiceImpl implements AgentRunLifecycleService {
     shouldAccept(activeRunId: string | null, runId: string | null | undefined): boolean {
         return AgentRunLifecyclePolicy.shouldAccept(activeRunId, runId);
     }
     shouldIgnoreStale(uiRunning: boolean, activeRunId: string | null): boolean {
         return AgentRunLifecyclePolicy.shouldIgnoreStale(uiRunning, activeRunId);
-    }
-    shouldReload(uiRunning: boolean): boolean {
-        return AgentRunLifecyclePolicy.shouldReload(uiRunning);
     }
     shouldApply(uiRunning: boolean, freezeCount: number | null, opts?: ShouldApplyTranscriptReloadOptions): boolean {
         return AgentRunLifecyclePolicy.shouldApply(uiRunning, freezeCount, opts);

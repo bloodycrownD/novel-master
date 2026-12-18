@@ -20,18 +20,6 @@ export const SessionKkvSql = {
     FROM session_kkv_entry
     WHERE session_id = #{sessionId}
 `,
-    listKeysWithFileCache: `SELECT key
-    FROM session_file_cache_entry
-    WHERE session_id = #{sessionId} UNION SELECT key
-    FROM session_kkv_entry
-    WHERE session_id = #{sessionId} AND domain = #{domain}
-    ORDER BY key
-`,
-    listKeysByDomain: `SELECT key
-    FROM session_kkv_entry
-    WHERE session_id = #{sessionId} AND domain = #{domain}
-    ORDER BY key
-`,
     getByKey: `SELECT session_id, domain, key, value
     FROM session_kkv_entry
     WHERE session_id = #{sessionId} AND domain = #{domain} AND key = #{key}
@@ -49,8 +37,6 @@ export const SessionKkvSqlParams = {
     deleteLegacyByKey: ["sessionId", "domain", "key"],
     deleteByDomain: ["sessionId", "domain"],
     deleteBySession: ["sessionId"],
-    listKeysWithFileCache: ["sessionId", "domain"],
-    listKeysByDomain: ["sessionId", "domain"],
     getByKey: ["sessionId", "domain", "key"],
     upsert: ["sessionId", "domain", "key", "value"],
 } as const;

@@ -60,13 +60,6 @@ export interface UsageStatsService {
     ): Promise<Result<UsageStatsRequestPage, AppError>>;
 
     /**
-   * 可选模型列表：来自当前服务商配置的已保存模型（vendor_model_id 去重，
-   * 与全局模型选择器同源），不从历史消息 distinct——历史已下线模型不出现；
-   * 「其他」桶由 UI 侧补齐。
-   */
-    listModels(): Promise<Result<string[], AppError>>;
-
-    /**
    * 会话维度用量详情（metric-detail-sheet 弹窗）：最近一条 usage 行 +
    * 可见消息数 + 工具调用数（会话 KKV 缓存优先，miss 现算回填）。会话
    * 累计输入/输出已移除（2026-09-29 拍板，含 hidden 的累计对用户无意义）。

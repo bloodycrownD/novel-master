@@ -45,7 +45,7 @@ export class VfsTreeManager extends BaseManager {
         const to = resolvedTo.value;
         const entryRepo = this.container.get("vfsEntryRepository");
 
-        const entries = await entryRepo.listEntryMetaUnderPrefix(from);
+        const entries = await entryRepo.listUnderPrefix(from);
         if (!entries.ok) {
             return Result.err(entries.error);
         }
@@ -54,7 +54,7 @@ export class VfsTreeManager extends BaseManager {
         for (const meta of entries.value) {
             let targetPath: string;
             if (meta.path === from) {
-                if (meta.kind !== "directory") {
+                if (meta.entryKind !== "directory") {
                     continue;
                 }
                 targetPath = to;
@@ -73,7 +73,7 @@ export class VfsTreeManager extends BaseManager {
                 }
                 targetPath = targetJoin.value;
             }
-            if (meta.kind === "directory") {
+            if (meta.entryKind === "directory") {
                 directoryTargets.push({ path: targetPath, ruleJson: VfsRuleCodec.serialize(meta.rule) });
             } else {
                 fileTargets.push({ targetPath, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: VfsRuleCodec.serialize(meta.rule) });
@@ -81,13 +81,13 @@ export class VfsTreeManager extends BaseManager {
         }
 
         const sourcePaths = fileTargets.map((file) => file.sourcePath);
-        const hashes = sourcePaths.length === 0 ? Result.ok(new Map<string, string | null>()) : await entryRepo.findContentHashesByPaths(sourcePaths);
+        const hashes = await entryRepo.findByPaths(sourcePaths);
         if (!hashes.ok) {
             return Result.err(hashes.error);
         }
         const mappedFiles: Array<{ readonly path: string; readonly contentHash: string; readonly mtimeMs: number; readonly ruleJson: string | null }> = [];
         for (const file of fileTargets) {
-            const contentHash = hashes.value.get(file.sourcePath) ?? null;
+            const contentHash = hashes.value.get(file.sourcePath)?.contentHash ?? null;
             if (contentHash == null) {
                 return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `source file has no content hash: ${file.sourcePath}` }));
             }
@@ -95,7 +95,7 @@ export class VfsTreeManager extends BaseManager {
         }
 
         const allTargetPaths = [...directoryTargets.map((dir) => dir.path), ...mappedFiles.map((file) => file.path)];
-        const existing = await entryRepo.findExistingPaths(allTargetPaths);
+        const existing = await entryRepo.findByPaths(allTargetPaths);
         if (!existing.ok) {
             return Result.err(existing.error);
         }

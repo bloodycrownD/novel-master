@@ -88,10 +88,6 @@ export class DefaultChatPartsService implements ChatPartsService {
         return SkillToolRefResolver.fromInput(toolName, input, projectId);
     }
 
-    fromOutput(toolName: string, output: unknown, projectId?: string) {
-        return SkillToolRefResolver.fromOutput(toolName, output, projectId);
-    }
-
     read(raw: Record<string, unknown> | null | undefined) {
         return MessageMetadata.read(raw);
     }
