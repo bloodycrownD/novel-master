@@ -30,14 +30,14 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 const mockShowToast = jest.fn();
 
-const mockGetLlmStreamEnabled = jest.fn();
-const mockSetLlmStreamEnabled = jest.fn();
-const mockGetSubagentStreamEnabled = jest.fn();
-const mockSetSubagentStreamEnabled = jest.fn();
-const mockGetThinkingContextEnabled = jest.fn();
-const mockSetThinkingContextEnabled = jest.fn();
-const mockGetConditions = jest.fn();
-const mockSetConditions = jest.fn();
+const mockGetLlmStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetLlmStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetSubagentStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetSubagentStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetThinkingContextEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetThinkingContextEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetConditions = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetConditions = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // mockRuntime 是喂给 ChatConfigService 的偏好/压缩条件替身（registry mock 的
 // chatConfig 槽用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
@@ -195,14 +195,14 @@ function openTextDialog(renderer: TestRenderer.ReactTestRenderer, testID: string
 function resetMocks() {
     mockShowToast.mockReset();
     mockGetLlmStreamEnabled.mockReset().mockResolvedValue({ok: true, value: false});
-    mockSetLlmStreamEnabled.mockReset().mockResolvedValue(undefined);
+    mockSetLlmStreamEnabled.mockReset().mockResolvedValue({ok: true, value: undefined});
     // 子会话流式偏好默认开（chat.subagentStream 未设时 true），get 默认 resolve true。
     mockGetSubagentStreamEnabled.mockReset().mockResolvedValue({ok: true, value: true});
-    mockSetSubagentStreamEnabled.mockReset().mockResolvedValue(undefined);
+    mockSetSubagentStreamEnabled.mockReset().mockResolvedValue({ok: true, value: undefined});
     mockGetThinkingContextEnabled.mockReset().mockResolvedValue({ok: true, value: false});
-    mockSetThinkingContextEnabled.mockReset().mockResolvedValue(undefined);
+    mockSetThinkingContextEnabled.mockReset().mockResolvedValue({ok: true, value: undefined});
     mockGetConditions.mockReset().mockResolvedValue({ok: true, value: SAVED_CONDITIONS});
-    mockSetConditions.mockReset().mockResolvedValue(undefined);
+    mockSetConditions.mockReset().mockResolvedValue({ok: true, value: undefined});
     resetFakeServices();
     fakeServices('chatConfig', buildChatConfig());
 }

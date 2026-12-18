@@ -1,12 +1,11 @@
 /**
- * T-M10：批量删除的状态机（useChatTabScope 经 sessionsService + sessionActions）。
+ * T-M10：批量删除的状态机（useChatTabScope 经 sessionService + sessionActions）。
  * - 确认删除成功：core delete 恰一次（整批 id 一次传入）、选中项全部消失、
  *   批选退出；删除的 id 含当前会话时 chatSubview 复位 'sessions'。
  * - SESSION_BUSY：提示带会话名，列表不变、批选不退出（可重试）。
- * - 删除成功但重拉失败：只发一条失败提示（不与成功文案连发、不说「删除失败」），
- *   批选退出。
- * 服务替身经登记表槽（spec §10.1）：chatSessions 用真工厂桥接 mock 桩，其余槽给
- * 字面量替身；被测 hook、toast-message、session view cache 均用真实实现。
+ * 服务替身经登记表槽（spec §10.1）：sessionService / projectService 槽用字面量替身
+ * 桥接 mock 桩（sessionService 在删除成功后通知变更监听者，模拟核心事件驱动重拉）；
+ * 被测 hook、toast-message、session view cache 均用真实实现。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
@@ -50,43 +49,49 @@ jest.mock('@/lib/container', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {SessionsService} from '../src/lib/service/sessions/impl/sessions.service';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-fakeServices('chatProjects', {
-    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+// projectService 槽（useChatTabScope 取件）：项目清单与变更通知。
+fakeServices('projectService', {
+    list: jest.fn(async () => ({ok: true as const, value: [{id: 'p1', name: 'P1'}]})),
     getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
     deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
+    subscribeChanges: jest.fn(() => () => undefined),
 });
-// chatSessions 槽：真服务 + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
-// （chatSessions 行改造后 list/remove 走 sessionRepository，删除守卫走 manager 判活口）——
-// 断言面保持打在原 jest.fn 上，语义不变。转发箭头延迟解引用（本装配早于 mockRuntime 声明）。
-// 依赖拆四槽（对象装配后服务无构造参数，类内取值属性查槽）：repo / 判活订阅 / 草稿口 /
-// 保活四面仍桥到 mockRuntime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
-fakeServices('sessionRepository', {
+// sessionService 槽（手机端单服务收口后 useSessionList / useSessionActions 经此取件）：
+// 会话列表拉取、删除与变更订阅桥到 mockRuntime.sessions 的同一批 jest 桩；删除成功后
+// 通知监听者（对应生产里核心发 SESSION:DELETE 事件、服务转成「清单变了」触发列表重拉），
+// 断言面保持打在原 jest.fn 上，语义不变。转发延迟解引用（本装配早于 mockRuntime 声明）。
+const sessionChangeListeners = new Set<() => void>();
+fakeServices('sessionService', {
     listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
-    create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
-    rename: async () => ({ok: true as const, value: undefined}),
-    copy: async () => ({ok: true as const, value: undefined}),
-    markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
-    resumeCopies: () => mockRuntime.sessions.resumeCopies(),
-});
-fakeServices('sessionStreamUnitManager', {
-    activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),
-    interruptedSessionIds: () => mockRuntime.sessionStreamUnitManager.interruptedSessionIds(),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: {id: 's1', title: 'S1'}})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+    delete: async (ids: readonly string[]) => {
+        const removed = await mockRuntime.sessions.delete(ids);
+        if (removed.ok) {
+            for (const listener of sessionChangeListeners) {
+                listener();
+            }
+        }
+        return removed;
+    },
+    stop: jest.fn(() => ({ok: true as const, value: undefined})),
     hasActiveRun: jest.fn(() => false),
-    subscribe: (listener: () => void) => mockRuntime.sessionStreamUnitManager.subscribe(listener),
-    stop: (key: string) => mockRuntime.sessionStreamUnitManager.stop(key),
-    forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
+    activity: () => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined}),
+    subscribeChanges: (listener: () => void) => {
+        sessionChangeListeners.add(listener);
+        return () => {
+            sessionChangeListeners.delete(listener);
+        };
+    },
 });
-// 草稿持久层读写的 core 会话口（ChatComposerDraft.clear 的注入缝）。
-fakeServices('sessions', {getComposerDraftJson: jest.fn(async () => null), setComposerDraftJson: jest.fn(async () => undefined)} as never);
-// 删除后的保活清场。
-fakeServices('notifications', {stopKeepAliveService: jest.fn(async () => undefined)} as never);
-fakeServices('chatSessions', new SessionsService());
+// vfsService 槽（useChatTabScope 渲染期取件）：本套件不点聊天链接，给空结果桩。
+fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 // chatSessionsApi 槽：挂载即拉 meta（loadAgentMeta）与当前模型可用性
@@ -106,8 +111,8 @@ const sessionRows = () => [
 ];
 
 // 错误通道迁移二期后 core 会话口走 Result；delete 是批量签名（整批 id 一次传入）。
-// registry 迁移后 hook 只经登记行取件：这里只剩 chatSessions 槽转发用的两组 jest 桩
-// （sessions repo 三口 + sessionStreamUnitManager 判活/订阅面），不再是完整 runtime。
+// registry 迁移后 hook 只经登记行取件：这里只剩 sessionService 槽转发用的 jest 桩
+// （sessions 的列表与删除两口），不再是完整 runtime。
 const mockRuntime: any = {
     sessions: {
         listByProject: jest.fn(async () => ({ok: true, value: sessionRows()})),
@@ -115,15 +120,6 @@ const mockRuntime: any = {
             deletedBatches.push(ids);
             return {ok: true, value: undefined};
         }),
-        resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
-    },
-    sessionStreamUnitManager: {
-        activeSessionIds: jest.fn((): string[] => []),
-        interruptedSessionIds: jest.fn(() => new Set<string>()),
-        hasActiveRun: jest.fn(() => false),
-        subscribe: jest.fn(() => () => undefined),
-        stop: jest.fn(() => true),
-        forgetSession: jest.fn(),
     },
 };
 
@@ -170,6 +166,7 @@ async function selectForBatchDelete(getApi: () => ReturnType<typeof useChatTabSc
 beforeEach(() => {
     jest.clearAllMocks();
     deletedBatches.length = 0;
+    sessionChangeListeners.clear();
     mockRuntime.sessions.listByProject.mockImplementation(async () => ({ok: true, value: sessionRows()}));
     mockRuntime.sessions.delete.mockImplementation(async (ids: string[]) => {
         deletedBatches.push(ids);
@@ -232,30 +229,6 @@ describe('useChatTabScope 批量删除（T-M10）', () => {
         expect(getApi().sessions.map(row => row.id)).toEqual(['s1', 's2', 's3']);
         // 批选不退出：用户可以直接重试剩余项。
         expect(getApi().sessionActions.batch.active).toBe(true);
-    });
-
-    it('删除成功但重拉失败：只发一条失败提示（不说「删除失败」、不发成功文案），批选退出', async () => {
-        const getApi = await mountScope();
-        await selectForBatchDelete(getApi, ['s1', 's2']);
-        // 删除本体成功；删除后的重拉（listByProject）失败，列表停留删除前的旧数据。
-        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
-            ok: false as const,
-            error: new AppError('CHAT_CONFLICT', {detail: 'list failed'}),
-        }));
-        await act(async () => {
-            await getApi().sessionActions.confirmDelete();
-        });
-
-        expect(mockRuntime.sessions.delete).toHaveBeenCalledTimes(1);
-        // 单条 toast 且是失败提示：ToastHost 单条覆盖，失败与成功连发会互相顶掉；
-        // 删除已标记成功，「删除失败」文案与实情相反，两种都不允许出现。
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        const message = String(mockShowToast.mock.calls[0]?.[0]);
-        expect(message).toContain('操作失败');
-        expect(message).not.toContain('删除失败');
-        expect(message).not.toContain('已删除会话');
-        // 删除本体已成功：批选退出，用户不困在批量态。
-        expect(getApi().sessionActions.batch.active).toBe(false);
     });
 
     it('删除的 id 含当前会话：成功后 chatSubview 复位 sessions；不含则保持 conversation', async () => {

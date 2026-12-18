@@ -11,8 +11,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
-const mockSetMode = jest.fn();
-const mockSetFollowSystem = jest.fn();
+const mockSetMode = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetFollowSystem = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockShowToast = jest.fn();
 // jest.mock 工厂引用的出作用域变量必须以 mock 开头；用例里直接改值切场景。
 let mockManualMode: 'light' | 'dark' = 'light';
@@ -64,18 +64,18 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-const mockGetLlmStreamEnabled = jest.fn();
-const mockSetLlmStreamEnabled = jest.fn();
-const mockGetSubagentStreamEnabled = jest.fn();
-const mockSetSubagentStreamEnabled = jest.fn();
-const mockGetThinkingContextEnabled = jest.fn();
-const mockSetThinkingContextEnabled = jest.fn();
-const mockGetConditions = jest.fn();
-const mockSetConditions = jest.fn();
-const mockGetPreference = jest.fn();
-const mockSetPreference = jest.fn();
+const mockGetLlmStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetLlmStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetSubagentStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetSubagentStreamEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetThinkingContextEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetThinkingContextEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetConditions = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetConditions = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetPreference = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetPreference = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // mockRuntime 是喂给 ChatConfigService 的偏好/压缩条件替身（下方 chatConfig 槽
 // 用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
@@ -103,16 +103,16 @@ const mockRuntime = {
     },
 };
 
-const mockReadBoolPref = jest.fn();
-const mockWriteBoolPref = jest.fn();
+const mockReadBoolPref = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockWriteBoolPref = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 // 富文本 / 消息通知的读写走 chatConfig 的 uiPref 依赖（方法体现取）：mock 打在 store 自己的
 // readBoolPref / writeBoolPref 实例方法上（ui-pref fold 后 UiPrefStore 自带四 helper）。
 const mockAppUi = {get: jest.fn(), set: jest.fn(), readBoolPref: (...args: unknown[]) => mockReadBoolPref(...args), writeBoolPref: (...args: unknown[]) => mockWriteBoolPref(...args)};
 
 // 入口页在焦点上读当前模型 / 智能体名称。
-const mockGetCurrentModelId = jest.fn();
-const mockModelLabel = jest.fn();
-const mockCurrentDisplayLabel = jest.fn();
+const mockGetCurrentModelId = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockModelLabel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCurrentDisplayLabel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 页面已切 registry 取件（Container.get('chatConfig')/get('notifications')/…）：测试按槽给替身
 // （spec §10.1），读未填槽即抛。chatConfig 行用上面同一套 mock 装配真实服务：core 偏好 /
@@ -120,8 +120,16 @@ const mockCurrentDisplayLabel = jest.fn();
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
 fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
-fakeServices('chatConfig', new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)({preferences: mockRuntime.preferences, compactionConditionsRepository: mockRuntime.compactionConditionsRepository, uiPref: mockAppUi}));
-fakeServices('notifications', {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')});
+fakeServices('preferences', mockRuntime.preferences);
+fakeServices('compactionConditionsRepository', mockRuntime.compactionConditionsRepository);
+fakeServices('uiPrefRepository', mockAppUi);
+fakeServices('chatConfig', new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)());
+fakeServices('notifications', {
+    setResidentEnabled: jest.fn<(enabled: boolean) => Promise<void>>().mockResolvedValue(undefined),
+    ensurePermission: jest.fn<() => Promise<boolean>>().mockResolvedValue(true),
+    getPermissionStatus: jest.fn<() => Promise<'authorized' | 'denied'>>().mockResolvedValue('authorized'),
+    requestPermissionManually: jest.fn<() => Promise<'authorized' | 'denied'>>().mockResolvedValue('authorized'),
+});
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: mockAppUi, status: 'ready'}),

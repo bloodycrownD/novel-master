@@ -27,19 +27,20 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Tokens} from '@/ui/theme/tokens';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockGetSummary = jest.fn();
-const mockGetDailyBuckets = jest.fn();
-const mockGetHourlyBuckets = jest.fn();
-const mockGetModelBreakdown = jest.fn();
-const mockProvidersList = jest.fn();
-const mockListByProvider = jest.fn();
-const mockListRequestUsage = jest.fn();
+const mockGetSummary = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetDailyBuckets = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetHourlyBuckets = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetModelBreakdown = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockProvidersList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockListByProvider = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockListRequestUsage = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 错误通道迁移二期后 usageStats 各端口走 Result（screen 侧 `!ok` 即 throw）；
 // 桩仍按裸值配置，出口统一包成 ok——reject 语义原样透传。
-const wireOk = async (fn: any, ...args: unknown[]) => ({
+const wireOk = async (fn: (...args: unknown[]) => Promise<unknown>, ...args: unknown[]) => ({
     ok: true as const,
     value: await fn(...args),
 });
@@ -1261,22 +1262,6 @@ describe('T-S7 MonthRangePickerSheet 组件级', () => {
                     visible
                     onClose={onClose}
                     onConfirm={onConfirm}
-                    tokens={{
-                        background: '#fff',
-                        bgSecondary: '#eee',
-                        surface: '#f8f8f8',
-                        surfaceElevated: '#fff',
-                        text: '#111',
-                        textSecondary: '#666',
-                        textTertiary: '#999',
-                        border: '#ccc',
-                        borderLight: '#e0e0e0',
-                        primary: '#007aff',
-                        selection: '#007aff55',
-                        success: '#34c759',
-                        warning: '#f80',
-                        danger: '#f00',
-                    }}
                 />,
             );
         });
@@ -1337,6 +1322,7 @@ describe('T-S7 MonthRangePickerSheet 组件级', () => {
 
 describe('T-M7 PieChart 组件级', () => {
     const CHART_TOKENS = {
+        ...Tokens.forMode('light'),
         background: '#fff',
         bgSecondary: '#eee',
         surface: '#f8f8f8',

@@ -8,7 +8,7 @@ import {jest} from '@jest/globals';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows'
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 
-const mockPrepare = jest.fn((content: string) => `<p>${content}</p>`);
+const mockPrepare = jest.fn((content: string): string | undefined => `<p>${content}</p>`);
 
 jest.mock('@/lib/logic/rich-content/prepare-transcript-rich-html', () => {
     const legacy = {

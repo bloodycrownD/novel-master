@@ -4,7 +4,6 @@ describe('buildFrontMatterDocumentHtml', () => {
     it('renders key/value rows and escapes HTML', () => {
         const html = FrontMatterDocumentHtml.build({
             fields: [{key: 'title', value: '<script>'}],
-            invalid: false,
             empty: false,
         });
         expect(html).toContain('fm-card');
@@ -17,7 +16,6 @@ describe('buildFrontMatterDocumentHtml', () => {
         expect(
             FrontMatterDocumentHtml.build({
                 fields: [],
-                invalid: false,
                 empty: false,
             }),
         ).toBe('');

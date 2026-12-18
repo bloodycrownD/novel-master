@@ -1,4 +1,4 @@
-import {type WorkplaceDirRule} from '@novel-master/core/model/workplace';
+import type {VfsEntryRule} from '@novel-master/core/model/vfs';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form'
 
 describe('DirRuleForm.normalizeFillPolicy', () => {
@@ -15,31 +15,30 @@ describe('DirRuleForm.normalizeFillPolicy', () => {
 
 describe('DirRuleForm.toForm', () => {
     it('maps historical full fill to hidden in form', () => {
-        // 历史遗留值 `full` 不在现行 FillPolicy 联合里：模拟旧持久化行的边界断言。
+        // 历史遗留值 `full` 不在现行 FillPolicy 联合里：模拟旧持久化规则的边界断言。
         const form = DirRuleForm.toForm({
-            dirPath: '/docs',
+            kind: 'directory',
+            enabled: true,
             sortField: 'name',
             sortOrder: 'asc',
             headCount: 1,
             tailCount: 0,
             fillPolicy: 'full',
-            ruleEnabled: true,
-        } as WorkplaceDirRule);
-        expect(form.fillPolicy).toBe('hidden');
-        // 新键形（Step 12）：dirPath 原样回填进表单初值。
-        expect(form.dirPath).toBe('/docs');
+        } as VfsEntryRule);
+        expect(form).toEqual({
+            kind: 'directory',
+            enabled: true,
+            sortField: 'name',
+            sortOrder: 'asc',
+            headCount: 1,
+            tailCount: 0,
+            fillPolicy: 'hidden',
+        });
+    });
+
+    it('文件规则不经归一化，原样返回', () => {
+        const rule: VfsEntryRule = {kind: 'file', inclusionMode: 'hide'};
+        expect(DirRuleForm.toForm(rule)).toBe(rule);
     });
 });
 
-describe('DirRuleForm.defaults', () => {
-    it('uses Core default header fill', () => {
-        expect(DirRuleForm.defaults('/docs').fillPolicy).toBe('header');
-        expect(DirRuleForm.defaults('/docs').ruleEnabled).toBe(true);
-    });
-});
-
-describe('DirRuleForm.empty', () => {
-    it('无持久化规则时 ruleEnabled 为 false', () => {
-        expect(DirRuleForm.empty('/docs').ruleEnabled).toBe(false);
-    });
-});

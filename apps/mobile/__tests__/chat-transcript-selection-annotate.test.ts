@@ -10,7 +10,9 @@ describe('chat-transcript-selection-menu (copy-only)', () => {
             {label: '复制', key: 'copy'},
         ]);
         expect(
-            CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS.some(i => i.key === 'annotate'),
+            CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS.some(
+                i => (i.key as string) === 'annotate',
+            ),
         ).toBe(false);
     });
 });

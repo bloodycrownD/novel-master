@@ -14,7 +14,7 @@ const mockPickerRows = jest.fn(async () => ({
 function service(sessionAgentConfig: {agentId: string; modelId?: string}) {
     const sessions = {
         getSessionAgentConfig: jest.fn(async () => ({ok: true as const, value: sessionAgentConfig})),
-        updateSessionAgentConfig: jest.fn(async () => sessionAgentConfig),
+        setSessionAgentConfig: jest.fn(async () => ({ok: true as const, value: sessionAgentConfig})),
     };
     const state = {getCurrentAgentId: jest.fn(async () => 'workspace-agent'), setCurrentAgentId: jest.fn(), getCurrentModelId: jest.fn()};
     // 对象装配改道（原 new AgentsServiceImpl(deps)）：假件逐名登记进登记表后取 agents 行（类内取值属性调用时现取）。
@@ -46,12 +46,10 @@ describe('session 级 agent picker', () => {
     it('selectSessionAgent：写会话 agentId，不动 workspace 全局指针', async () => {
         const {svc, sessions, state} = service({agentId: 'agent-b'});
         await svc.picker.selectSession('sess-1', 'agent-a');
-        expect(sessions.updateSessionAgentConfig).toHaveBeenCalledWith(
-            'sess-1',
-            {
-                agentId: 'agent-a',
-            },
-        );
+        expect(sessions.setSessionAgentConfig).toHaveBeenCalledWith('sess-1', {
+            agentId: 'agent-a',
+            modelId: undefined,
+        });
         // 不该碰 workspace 全局 state：picker.selectSession 闭包只触达 sessions。
         expect(state.getCurrentAgentId).not.toHaveBeenCalled();
         expect(state.setCurrentAgentId).not.toHaveBeenCalled();

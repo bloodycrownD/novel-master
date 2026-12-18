@@ -107,7 +107,7 @@ describe('取值属性只许取件静态守卫（对象装配方案 spec 守卫�
         expect(files.length).toBeGreaterThan(0);
         expect(files).toContain('src/lib/container/index.ts');
         expect(files).toContain('src/lib/manager/agent-run.manager.ts');
-        expect(files).toContain('src/lib/repository/vfs/impl/vfs.repository.ts');
+        expect(files).toContain('src/lib/repository/agents/impl/agents.repository.ts');
     });
 
     it('真实树：三层全部取值属性的方法体都是一行取件（违规清单见 console.error）', () => {

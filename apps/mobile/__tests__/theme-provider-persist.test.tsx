@@ -13,8 +13,9 @@ import {useTheme, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 const store = new Map<string, string>();
 const mockAppUi = {
     get: jest.fn(async (key: string) => ({ok: true, value: store.get(key)})),
-    set: jest.fn(async (key: string, value: string) => {
+    set: jest.fn(async (key: string, value: string): Promise<Result<void, Error>> => {
         store.set(key, value);
+        return Result.ok(undefined);
     }),
     listKeys: jest.fn(async () => [] as string[]),
 };
@@ -25,7 +26,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: mockRuntimeStatus}),
 }));
 
-import {LogFactory} from '@novel-master/core/common';
+import {LogFactory, Result} from '@novel-master/core/common';
 import {AppearanceService} from '@/lib/service/appearance/impl/appearance.service';
 import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
@@ -40,7 +41,7 @@ jest.mock('@/lib/container', () => ({
 type SystemScheme = 'light' | 'dark' | null;
 // RN 的 Jest 预设把 useColorScheme 整个模块换成了恒返回 light 的 jest.fn；这里拿到那个 fn 改返回值，
 // 再靠父组件重渲染 ThemeProvider 模拟系统明暗切换。
-const mockUseColorScheme = jest.requireMock('react-native/Libraries/Utilities/useColorScheme').default as jest.Mock<[SystemScheme], SystemScheme | undefined>;
+const mockUseColorScheme = (jest.requireMock('react-native/Libraries/Utilities/useColorScheme') as {default: jest.Mock<(next?: SystemScheme) => SystemScheme | undefined>}).default;
 let bumpShell: (() => void) | undefined;
 
 function Harness() {
@@ -92,6 +93,7 @@ beforeEach(() => {
     store.clear();
     mockAppUi.set.mockImplementation(async (key: string, value: string) => {
         store.set(key, value);
+        return Result.ok(undefined);
     });
     setSystem('light');
 });
@@ -239,9 +241,7 @@ describe('ThemeProvider 明暗仲裁', () => {
 
 describe('ThemeProvider 持久化失败不冒泡', () => {
     beforeEach(() => {
-        mockAppUi.set.mockImplementation(async () => {
-            throw new Error('kv busy');
-        });
+        mockAppUi.set.mockImplementation(async () => Result.err(new Error('kv busy')));
     });
 
     it('setMode：appUi.set reject 时 warn 有日志、无 unhandled rejection、乐观切换生效', async () => {

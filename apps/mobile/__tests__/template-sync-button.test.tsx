@@ -12,8 +12,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {fakeServices} from '../test-utils/fake-services';
 
 const mockShowToast = jest.fn();
-const mockPushTemplate = jest.fn();
-const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
+const mockPushTemplate = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockPullTemplate = jest.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ok: true as const, value: undefined}));
 const mockUnifiedToolTurn = jest.fn((): boolean => false);
 
 jest.mock('@react-navigation/native', () => ({
@@ -34,22 +34,10 @@ fakeServices('files', {
     unifiedToolTurnEnabled: mockUnifiedToolTurn,
 });
 
-// vfs 三个子 hook 已切登记行：核心行 vfs / workplaceAt / userVfsTurn 登假件、手机端
-// 条目与假件行填槽后取真类实例（行体只剩 new；模板同步断言仍落 files 槽的
-// mockPushTemplate）。标签/校验三口随零件单例退役改经核心行现取。
-CoreServices.register('vfs', (() => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)})) as never);
-CoreServices.register('workplaceAt', (() => ({})) as never);
-CoreServices.register('userVfsTurnService', {} as never);
-fakeServices('vfs', (() => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)})) as never);
-fakeServices('workplace', (() => ({})) as never);
-fakeServices('vfsRepository', new VfsRepository());
-fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());
-fakeServices('userVfsTurnManager', new UserVfsTurnManager());
-fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
-fakeServices('annotateDraftRepository', {union: (attachments: readonly unknown[]) => attachments} as never);
-fakeServices('vfsList', new VfsListManager());
-fakeServices('vfsEntries', new VfsEntryManager());
-fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn(), inclusionModeLabel: mode => CoreServices.get('workplaceOpsService').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOpsService').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsService').validateEntryName(name)});
+// 依赖登记槽：useVfsFileManager 渲染期取 files / vfsList（模板同步断言仍落
+// files 槽的 mockPushTemplate）。
+fakeServices('vfsList', {reloadRows: jest.fn(async () => ({ok: true as const, value: []}))});
+fakeServices('vfsService', {});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -100,6 +88,7 @@ type CapturedConfirm = {
     title: string;
     message?: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     danger?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
@@ -121,16 +110,9 @@ jest.mock('@/ui/dialog/ChoiceDialog', () => ({
     ChoiceDialog: () => null,
 }));
 
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Path} from '@novel-master/core/common';
-import {CoreServices} from '@novel-master/core/registry';
-import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
-import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 
 const list = jest.fn(async () => ({ok: true as const, value: []}));
 

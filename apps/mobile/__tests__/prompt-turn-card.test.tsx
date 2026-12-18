@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import type {MessageLike} from '@novel-master/core/common';
+import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
@@ -68,7 +69,7 @@ function flattenStyle(style: unknown): Record<string, unknown> {
 // 以 ` · ` 拼接；fixture 用单段字符串保持展示文案与旧断言一致。
 const META_TEXT = '#12 · 工具调用 0 次 · 6 字';
 
-const TURN = {
+const TURN: PromptPreviewTurn = {
     id: 'turn-12',
     kind: 'assistant' as const,
     items: [
@@ -85,7 +86,7 @@ const TURN = {
 };
 
 function renderCard(
-    overrides: Partial<typeof TURN> = {},
+    overrides: Partial<PromptPreviewTurn> = {},
     expanded = false,
 ): TestRenderer.ReactTestRenderer {
     const turn = {...TURN, ...overrides};

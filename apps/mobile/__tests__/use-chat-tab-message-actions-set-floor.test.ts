@@ -6,13 +6,14 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
+import {type Result, type AppError} from '@novel-master/core/common';
 
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
-const mockSetMessageFloorAtMessage = jest.fn();
-const mockReloadMessages = jest.fn();
+const mockSetMessageFloorAtMessage = jest.fn<(...args: unknown[]) => Promise<{ok: boolean; value?: {hiddenCount: number; shownCount: number}; error?: unknown}>>();
+const mockReloadMessages = jest.fn<(force?: boolean) => Promise<unknown>>();
 const mockBumpWorktreeUiToken = jest.fn();
-const mockRefreshChatTokenLabel = jest.fn();
+const mockRefreshChatTokenLabel = jest.fn<() => Promise<void>>();
 const mockShowToast = jest.fn();
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
@@ -34,7 +35,7 @@ require('../test-utils/fake-services').fakeServices('projectComposerStatus', {
 });
 
 // 确认弹窗桥替身：自动按「置位」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<'confirm' | 'middle' | 'cancel' | null>>();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
@@ -53,8 +54,8 @@ function mountActions() {
             showToast: mockShowToast,
             refreshChatTokenLabel: mockRefreshChatTokenLabel,
             bumpWorktreeUiToken: mockBumpWorktreeUiToken,
-            reloadLists: jest.fn(),
-            setCurrentSession: jest.fn(),
+            reloadLists: jest.fn<() => Promise<Result<void, AppError>>>(),
+            setCurrentSession: jest.fn<(sessionId: string) => Promise<void>>(),
             setChatSubview: jest.fn(),
             setConversationPanel: jest.fn(),
             setMessageEditPrompt: jest.fn(),

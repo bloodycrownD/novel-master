@@ -38,7 +38,7 @@ jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => {
             if (mockRingState.armed) {
                 (jest.requireActual('@/lib/container') as typeof import('@/lib/container')).Container.get('uiPrefRepository');
             }
-            return new target(...args);
+            return Reflect.construct(target, args);
         },
     });
     return {UiPrefRepository};
@@ -336,6 +336,12 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
     const rows = __rowEntries();
 
     describe('(a) 惰性哨兵取件器档：纯装配、不抛、返回非空普通对象', () => {
+        beforeEach(() => {
+            // 新单服务构造期会经 Container.get 取 eventBus 等条目（ChangeNotifier 构造持有），
+            // (a) 档像 (b) 档一样先装一份全哨兵条目表，保证行工厂本身不因缺条目抛。
+            Container.install(stubEntries as unknown as MobileRuntimeCore);
+        });
+
         it.each(rows)('%s 行', name => {
             const created = __callRow(name, stubAccessor); // 不抛由「执行到这里没有错误」保证，抛错即本用例红
             expect(typeof created).toBe('object');

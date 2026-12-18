@@ -14,7 +14,7 @@ import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 const mockSetStackOverride = jest.fn();
-const mockAddBackHandler = jest.fn(() => ({remove: jest.fn()}));
+const mockAddBackHandler = jest.fn<(...args: unknown[]) => {remove: () => void}>(() => ({remove: jest.fn()}));
 
 jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,

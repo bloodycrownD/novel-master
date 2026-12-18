@@ -65,7 +65,7 @@ function createManager(opts: {
     // runRepository 假件：hydrateRunStates 一次回灌 settled 行（settled 速率段缺省 = 省略，不造数）；
     // isRunActive 供收尾校准探针轮询（本套件无在途 run）。
     Container.register('runRepository', {
-        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: opts.settledSessions.map(sid => ({row: settledRow(sid), finalRateTokensPerSecond: null}))})),
+        hydrateRunStates: jest.fn(async () => ({ok: true as const, value: {interruptedRows: [], settledRows: opts.settledSessions.map(sid => ({row: settledRow(sid), finalRateTokensPerSecond: null}))}})),
         isRunActive: jest.fn(() => false),
     } as never);
     Container.register('sessions', {get: jest.fn(async (id: string) => ({id, title: id}))} as never);

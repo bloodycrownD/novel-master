@@ -16,7 +16,7 @@
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {Result, SimpleEventBus, type AppError} from '@novel-master/core/common';
 import {StreamFinalRate} from '@novel-master/core/model/chat';
 import {
     SESSION_KKV_DOMAIN_STREAM_METRICS,
@@ -28,7 +28,7 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 // writeFinalRate 的序列化都在这层 core 管理器内）：测试经 core internal 直引桥出
 // AgentTurnService 的 run 态成员（与 core tdbc-conformance 套件「从 internal 直引」
 // 同一口径），KKV 矩阵不桩化复刻。
-import {SessionRunUnitManager} from '@/internal/domain/manager/session-run-state/session-run-unit.manager';
+import {SessionRunUnitManager} from '../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
@@ -38,11 +38,11 @@ const TEST_SETTLED_GRACE_MS = 5_000;
 
 /** 与 manager 构造参数同形的 run 状态服务窄口（实现类型模块私有）。 */
 interface TestRunStateStore {
-    upsert(state: SessionRunState): Promise<void>;
-    settle(input: SessionRunStateSettleInput): Promise<void>;
+    upsert(state: SessionRunState): Promise<Result<void, AppError>>;
+    settle(input: SessionRunStateSettleInput): Promise<Result<void, AppError>>;
     listByStatuses(
         statuses: readonly SessionRunStatus[],
-    ): Promise<SessionRunState[]>;
+    ): Promise<Result<SessionRunState[], AppError>>;
 }
 
 /** 内存版 run 状态服务（真实 upsert/settle/listByStatuses 语义）。 */
@@ -51,6 +51,7 @@ function createFakeRunStateStore() {
     const store: TestRunStateStore = {
         async upsert(state) {
             rows.set(state.sessionId, {...state});
+            return Result.ok(undefined);
         },
         async settle(input) {
             rows.set(input.sessionId, {
@@ -68,11 +69,13 @@ function createFakeRunStateStore() {
                 pendingChildrenJson: null,
                 updatedAtMs: input.updatedAtMs,
             });
+            return Result.ok(undefined);
         },
         async listByStatuses(statuses) {
-            return [...rows.values()]
+            const rowsByStatus = [...rows.values()]
                 .filter(row => (statuses as readonly string[]).includes(row.status))
                 .map(row => ({...row}));
+            return Result.ok(rowsByStatus);
         },
     };
     return store;
@@ -89,18 +92,24 @@ function createFakeSessionKkv() {
             values.get(cacheKey(sessionId, SESSION_KKV_DOMAIN_STREAM_METRICS, STREAM_METRICS_FINAL_RATE_KEY)),
         service: {
             async get(sessionId: string, domain: string, key: string) {
-                return values.get(cacheKey(sessionId, domain, key)) ?? null;
+                return Result.ok(values.get(cacheKey(sessionId, domain, key)) ?? null);
             },
             async set(sessionId: string, domain: string, key: string, value: string) {
                 values.set(cacheKey(sessionId, domain, key), value);
+                return Result.ok(undefined);
             },
             async delete(sessionId: string, domain: string, key: string) {
                 values.delete(cacheKey(sessionId, domain, key));
+                return Result.ok(undefined);
             },
-            async clearDomain() {},
-            async clearSession() {},
+            async clearDomain() {
+                return Result.ok(undefined);
+            },
+            async clearSession() {
+                return Result.ok(undefined);
+            },
             async listKeys() {
-                return [];
+                return Result.ok([]);
             },
         },
     };
@@ -121,12 +130,14 @@ function buildHarness(options?: {
     // null = 内存模式（writeFinalRate no-op）。
     const runUnit = new SessionRunUnitManager();
     CoreServices.register('sessionRunStateService', (options?.runStateStore ?? {
-        async upsert() {},
+        async upsert() {
+            return Result.ok(undefined);
+        },
         async listByStatuses() {
-            return [];
+            return Result.ok([]);
         },
     }) as never);
-    CoreServices.register('sessionKkv', (options?.sessionKkv ?? null) as never);
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('sessionKkv', options?.sessionKkv ?? null);
     CoreServices.register('agentTurnService', {isRunActive: () => false} as never);
     const runRepository = {
         canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),

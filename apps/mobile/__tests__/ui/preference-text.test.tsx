@@ -13,6 +13,7 @@ import {StyleSheet, Text as RNText, TextInput as RNTextInput} from 'react-native
 import {Button as PaperButton} from 'react-native-paper';
 import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import {UiHost, UI_TOKENS, treeText} from '../helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
@@ -22,7 +23,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 jest.mock('@/lib/utils/i18n/core', () => ({coreT: ({key, params}: {key: string; params?: Record<string, string>}) => (params ? `${key}|${params.name ?? ''}` : key)}));
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 function styleOf(node: TestRenderer.ReactTestInstance) {
     const s = node.props.style;
@@ -62,7 +63,7 @@ function mount(element: React.ReactElement) {
     return {renderer, update};
 }
 
-const draft = <T,>(value: T, onChange: (next: T) => void) => ({mode: 'draft', value, onChange}) as const;
+const draft = (value: string, onChange: (next: string) => void): Preference<string> => ({mode: 'draft', value, onChange});
 
 /** 立即生效宿主：模拟页面「落盘成功后父级追上」。 */
 function CommitHost({initial, onCommit, children}: {initial: string; onCommit: (next: string) => Promise<Result<void, AppError>>; children: (preference: {mode: 'commit'; value: string; onCommit: (next: string) => Promise<Result<void, AppError>>}) => React.ReactNode}) {
@@ -220,7 +221,7 @@ describe('PreferenceTextRow · 交互', () => {
 describe('PreferenceTextRow · 立即生效', () => {
     it('发起时 toast「已保存」；成功后父级追上，值保持新值', async () => {
         let resolve!: (r: Result<void, AppError>) => void;
-        const onCommit = jest.fn().mockImplementationOnce(() => new Promise<Result<void, AppError>>(res => { resolve = res; }));
+        const onCommit = jest.fn<(next: string) => Promise<Result<void, AppError>>>().mockImplementationOnce(() => new Promise<Result<void, AppError>>(res => { resolve = res; }));
         const {renderer} = commitSetup('名称', onCommit, '旧');
         act(() => {
             rowPressable(renderer).props.onPress();
@@ -242,8 +243,8 @@ describe('PreferenceTextRow · 立即生效', () => {
     });
 
     it('失败：值回到旧值，再 toast「设置失败」', async () => {
-        const error = new AppError('KKV_NOT_FOUND', {detail: 'x'});
-        const onCommit = jest.fn().mockResolvedValue(Result.err(error));
+        const error = new AppError('KKV_NOT_FOUND', {module: 'settings', key: 'name'});
+        const onCommit = jest.fn<(next: string) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.err(error));
         const {renderer} = commitSetup('名称', onCommit, '旧');
         act(() => {
             rowPressable(renderer).props.onPress();

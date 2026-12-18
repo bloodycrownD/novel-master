@@ -13,7 +13,7 @@ import {Platform} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 // guard 的确认弹窗桥替身（仅断言调用；回填「无选择」= 用户没确认，不派发导航）。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 mockAppConfirm.mockResolvedValue(null);
 

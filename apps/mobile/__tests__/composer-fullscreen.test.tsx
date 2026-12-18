@@ -31,6 +31,8 @@
  * `prompt-editor-screen.test.tsx` 的 composer 变体用例里。
  */
 import React from 'react';
+import {StyleSheet} from 'react-native';
+import type {ViewStyle} from 'react-native';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {SimpleEventBus} from '@novel-master/core/common';
@@ -262,24 +264,30 @@ jest.mock('@/lib/container', () => ({
 
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-fakeServices('chatProjects', {
+// projectService 槽（useChatTabScope 取件）：项目清单与变更通知。
+fakeServices('projectService', {
     list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
     getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    subscribeChanges: jest.fn(() => () => undefined),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
     deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
-fakeServices('chatSessions', {
-    // 会话列表（useSessionList 经 chatSessions.list 拉取）：进会话子视图要点行 S1。
-    list: jest.fn(async () => ({ok: true as const, value: [{id: 's1', title: 'S1', updatedAtMs: 1}]})),
+// sessionService 槽（useSessionList / useSessionActions 取件）：会话列表经 listByProject 拉取，
+// 草稿读写与 mockSessionsDeps 共用同一份内存 Map。
+fakeServices('sessionService', {
+    ...mockSessionsDeps,
+    listByProject: jest.fn(async () => ({ok: true as const, value: [{id: 's1', title: 'S1', updatedAtMs: 1}]})),
     activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+    subscribeChanges: jest.fn(() => () => undefined),
     create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
-    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
     stop: jest.fn(() => true),
-    remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+    delete: jest.fn(async () => ({ok: true as const, value: undefined})),
 });
+// vfsService 槽（useChatTabScope 取件）：本套件不点聊天链接，探测口给空结果桩。
+fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 // agentActivity 槽（ChatTabProvider 取件）：isActive 恒 false、subscribe 返回退订函数。
@@ -288,7 +296,7 @@ fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => und
 // 记录是回填断言面）；getCurrentModelId / resolveModelDisplayLabel 是树内 hook
 // 已调用、impl 尚未真化的两个方法，先按调用面供桩（Result 形态，恒放行）。
 fakeServices('chatSessionsApi', {
-    ...new SessionsApi({sessions: mockSessionsDeps} as never),
+    ...new SessionsApi(),
     getCurrentModelId: jest.fn(async () => ({ok: true as const, value: 'openai/gpt-4o-mini'})),
     resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
 });
@@ -306,7 +314,7 @@ fakeServices('uiPrefRepository', {readBoolPref: jest.fn(async () => false), writ
 fakeServices('chatConfig', new ChatConfigService());
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
-        ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
+        ...jest.requireActual<Record<string, unknown>>('@/lib/repository/ui-pref/impl/ui-pref.repository'),
         readBoolPref: jest.fn(async () => false),
     },
 }));

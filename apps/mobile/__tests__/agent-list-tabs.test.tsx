@@ -14,6 +14,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
+import {Result, type AppError} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
@@ -23,13 +24,13 @@ jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}
 // 偏好行组件（ui/）从 ui/theme/ThemeContext 取主题。
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockListAgentIds = jest.fn();
-const mockGetRawWire = jest.fn();
+const mockListAgentIds = jest.fn<(projectId?: string) => Promise<Result<readonly string[], AppError>>>();
+const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
     return {
@@ -40,9 +41,10 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
-const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+type HeaderOverride = {title?: string; onBack?: () => void; action?: React.ReactElement};
+const headerOverrides: Array<HeaderOverride | undefined> = [];
 jest.mock('@/components/context/HeaderContext', () => ({
-    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+    useStackOverrideSetter: () => (override: HeaderOverride | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 
@@ -52,8 +54,8 @@ jest.mock('@/lib/container', () => ({
 }));
 
 // 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
-const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-const mockProvidersService = {modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
+const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
+const mockProvidersService = {modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
@@ -101,12 +103,12 @@ async function pressHeaderNew() {
 }
 /** 收集子树里全部文本（宿主 Text 节点），用于整行文本断言。 */
 function collectRowText(row: TestRenderer.ReactTestInstance): string {
-    return row.findAll(node => node.type === 'Text').flatMap(node => node.children ?? []).filter((child): child is string => typeof child === 'string').join('');
+    return row.findAll(node => String(node.type) === 'Text').flatMap(node => node.children ?? []).filter((child): child is string => typeof child === 'string').join('');
 }
 
 async function renderAgentList(onCreate?: (tab: 'primary' | 'subagent') => void) {
-    mockListAgentIds.mockResolvedValue(allIds);
-    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(wireById[id] ?? null));
+    mockListAgentIds.mockResolvedValue(Result.ok(allIds));
+    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(Result.ok(wireById[id] ?? null)));
     let renderer!: TestRenderer.ReactTestRenderer;
     // 等 reload 的异步链路（listAgentIds → getCurrentModelId → 逐 id getRawWire → modelLabel）落地。
     await act(async () => {

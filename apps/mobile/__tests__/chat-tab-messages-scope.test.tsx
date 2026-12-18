@@ -82,7 +82,7 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
     it('在途 tail 加载期间并行查看另一会话：结果只落属主视图，不串进当前会话', async () => {
         const messagesOfA = [makeMessage('sess-A', 1), makeMessage('sess-A', 2)];
         const messagesOfB = [makeMessage('sess-B', 7)];
-        let releaseA: ((list: ChatMessageData[]) => void) | null = null;
+        let releaseA: (list: ChatMessageData[]) => void = () => undefined;
         const {manager} = createHarness(sid => {
             if (sid === 'sess-A') {
                 return new Promise(resolve => {
@@ -106,7 +106,7 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
         ).toBe(true);
 
         // A 的 DB 结果此时才返回：只落 A 的 idle 视图与 view cache。
-        releaseA?.(messagesOfA);
+        releaseA(messagesOfA);
         await pendingA;
         const snapA = manager.readMessagesSnapshot('sess-A');
         expect(snapA?.messages).toEqual(messagesOfA);
@@ -128,7 +128,7 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
     it('在途分页期间切换查看另一会话：分页结果只 prepend 回属主视图', async () => {
         const rowsB = [makeMessage('sess-B', 5), makeMessage('sess-B', 6)];
         const olderB = [makeMessage('sess-B', 3)];
-        let releaseOlder: ((list: ChatMessageData[]) => void) | null = null;
+        let releaseOlder: (list: ChatMessageData[]) => void = () => undefined;
         const {manager} = createHarness(async () => []);
         // listBySessionPage 受控（分页在途）
         (
@@ -154,7 +154,7 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
         const pendingOlder = manager.loadOlderSessionMessages('sess-B', 'proj-1');
         await manager.loadSessionTailMessages('sess-A', {projectId: 'proj-1'});
 
-        releaseOlder?.(olderB);
+        releaseOlder(olderB);
         await pendingOlder;
 
         // B 的更早行 prepend 进 B 的视图；A 的快照不含 B 的行。

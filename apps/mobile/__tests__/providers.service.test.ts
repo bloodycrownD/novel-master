@@ -15,9 +15,9 @@ const deps = () => {
             delete: jest.fn(),
         },
         providerModels: {
-            getSavedById: jest.fn(async () => Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: true})),
+            getSavedById: jest.fn(async (): Promise<Result<{providerId: string; modelName: string; enabled: boolean} | null, never>> => Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: true})),
             savedList: jest.fn(async () => Result.ok([{id: 'm1', providerId: 'p1', modelName: 'gpt-4', vendorModelId: 'gpt-4', enabled: true}])),
-            modelPickerRows: jest.fn(async () => Result.ok({rows: [], selectedId: undefined})),
+            modelPickerRows: jest.fn(async (): Promise<Result<{rows: {savedModelId: string; label: string}[]; selectedId?: string}, never>> => Result.ok({rows: [], selectedId: undefined})),
             setDefaultModel: jest.fn(async () => Result.ok(undefined)),
         },
         state: {getCurrentModelId: jest.fn()},
@@ -30,6 +30,11 @@ const deps = () => {
     Container.register('sessions', d.sessions as never);
     return d;
 };
+
+/** 最小假件只供 ModelDisplayLabel 读 displayName / modelName / enabled，按窄口参数类型做一次测试边界断言。 */
+function modelDisplayLabelDeps(d: ReturnType<typeof deps>): Parameters<typeof ModelDisplayLabel.resolve>[0] {
+    return {providers: d.coreProviders, providerModels: d.providerModels} as unknown as Parameters<typeof ModelDisplayLabel.resolve>[0];
+}
 
 describe('providers service', () => {
     it('五成员换手机端窄口：UI 拿不到 core 裸对象，调用经闭包薄委托透传 deps', async () => {
@@ -71,7 +76,7 @@ describe('providers service', () => {
         const d = deps();
         const service = new ProvidersService();
         // ModelDisplayLabel 参数保持 {providers, providerModels} 成员名，实现侧由 coreProviders 转接（spec §3.2 chatSessionsApi 先例）。
-        expect(await service.modelLabelText('m1')).toEqual((await ModelDisplayLabel.resolve({providers: d.coreProviders, providerModels: d.providerModels}, 'm1')).label);
+        expect(await service.modelLabelText('m1')).toEqual((await ModelDisplayLabel.resolve(modelDisplayLabelDeps(d), 'm1')).label);
         expect(d.providerModels.getSavedById).toHaveBeenCalledWith('m1');
         expect(d.coreProviders.get).toHaveBeenCalledWith('p1');
     });
@@ -80,7 +85,7 @@ describe('providers service', () => {
 describe('ModelDisplayLabel（已关闭与已删除不区分，不回退裸 UUID）', () => {
     it('存在且启用：label 是服务商前缀真名，exists=true', async () => {
         const d = deps();
-        const resolved = await ModelDisplayLabel.resolve({providers: d.coreProviders, providerModels: d.providerModels}, 'm1');
+        const resolved = await ModelDisplayLabel.resolve(modelDisplayLabelDeps(d), 'm1');
         expect(resolved).toEqual({label: expect.stringContaining('gpt-4'), exists: true});
         expect(resolved.label).not.toBe('m1');
     });
@@ -88,18 +93,18 @@ describe('ModelDisplayLabel（已关闭与已删除不区分，不回退裸 UUID
     it('存在但关闭：与已删除同样显示「模型不存在」（无括号）、exists=false', async () => {
         const d = deps();
         d.providerModels.getSavedById.mockResolvedValueOnce(Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: false}));
-        expect(await ModelDisplayLabel.resolve({providers: d.coreProviders, providerModels: d.providerModels}, 'm1')).toEqual({label: '模型不存在', exists: false});
+        expect(await ModelDisplayLabel.resolve(modelDisplayLabelDeps(d), 'm1')).toEqual({label: '模型不存在', exists: false});
     });
 
     it('不存在：占位 label「模型不存在」+ exists=false，不返回裸 UUID、不报错', async () => {
         const d = deps();
         d.providerModels.getSavedById.mockResolvedValueOnce(Result.ok(null));
-        expect(await ModelDisplayLabel.resolve({providers: d.coreProviders, providerModels: d.providerModels}, 'm1')).toEqual({label: '模型不存在', exists: false});
+        expect(await ModelDisplayLabel.resolve(modelDisplayLabelDeps(d), 'm1')).toEqual({label: '模型不存在', exists: false});
     });
 
     it('服务商读不到：同样落占位', async () => {
         const d = deps();
         d.providerModels.getSavedById.mockResolvedValueOnce(Result.ok({providerId: 'p404', modelName: 'gpt-4', enabled: true}));
-        expect(await ModelDisplayLabel.resolve({providers: d.coreProviders, providerModels: d.providerModels}, 'm1')).toEqual({label: '模型不存在', exists: false});
+        expect(await ModelDisplayLabel.resolve(modelDisplayLabelDeps(d), 'm1')).toEqual({label: '模型不存在', exists: false});
     });
 });

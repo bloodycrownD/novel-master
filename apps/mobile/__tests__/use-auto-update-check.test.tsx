@@ -4,22 +4,24 @@ import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository
 import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/ui-pref/app-ui-keys';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/common';
+import {Result, type UpdateCheckData} from '@novel-master/core/common';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
 import {UpdatesService} from '@/lib/service/updates/impl/updates.service';
 import {fakeServices} from '../test-utils/fake-services';
 
 /** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */
 type MockGetResult = {ok: true; value: string | undefined} | {ok: false; error: Error};
-const mockGet = jest.fn<Promise<MockGetResult>, [string]>(async () => ({ok: true, value: undefined}));
-const mockSet = jest.fn<Promise<void>, []>(async () => undefined);
+const mockGet = jest.fn<(key: string) => Promise<MockGetResult>>(async () => ({ok: true, value: undefined}));
+const mockSet = jest.fn<(key: string, value: string) => Promise<Result<void, Error>>>(async () => Result.ok(undefined));
 // 真仓储实例叠 mock 的 get / set：服务方法体调的 readBoolPref / writeBoolPref 是仓储的真方法
 // （ui-pref fold 后折进 UiPrefStore），mock 只截数据原语，'true'/'false' 解析口径保持真实。
 // 对象装配拍板①后工厂 create 退役：行体 new（零参构造，kkv 类内现取——get/set 已覆写，触不到）。
 const mockStore = Object.assign(new UiPrefRepository(), {get: mockGet, set: mockSet}) as unknown as UiPrefStore;
 
-const mockCheckForUpdates = jest.fn();
-const mockShowToast = jest.fn();
+type CheckData = Pick<UpdateCheckData, 'status' | 'remoteVersion'> & Partial<Pick<UpdateCheckData, 'releaseUrl' | 'releaseNotesExcerpt'>>;
+const mockCheckForUpdates = jest.fn<(...args: unknown[]) => Promise<Result<CheckData, Error>>>();
+const mockShowToast = jest.fn<(message: string, options?: ToastOptions) => void>();
 
 let modalProps: {
     visible?: boolean;
@@ -87,7 +89,7 @@ describe('useAutoUpdateCheck', () => {
         modalProps = null;
         mockCheckForUpdates.mockClear();
         mockGet.mockClear().mockResolvedValue({ok: true as const, value: undefined});
-        mockSet.mockClear().mockResolvedValue(undefined);
+        mockSet.mockClear().mockResolvedValue(Result.ok(undefined));
         // checkForUpdates 已知失败走 Result（错误通道迁移六期），mock 同步包一层。
         mockCheckForUpdates.mockResolvedValue(
             Result.ok({
@@ -342,7 +344,7 @@ describe('useAutoUpdateCheck', () => {
         const toastOptions = mockShowToast.mock.calls[0]?.[1];
         expect(toastOptions?.onAction).toBeInstanceOf(Function);
         act(() => {
-            toastOptions.onAction();
+            toastOptions?.onAction?.();
         });
 
         expect(mockAppConfirm).toHaveBeenCalledTimes(1);

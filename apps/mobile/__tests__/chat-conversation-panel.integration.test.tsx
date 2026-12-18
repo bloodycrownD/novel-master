@@ -179,11 +179,11 @@ import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/model/chat';
 import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
-import {ChatPresentationService} from '@novel-master/core/service/chat';
+import {Tokens} from '@/ui/theme/tokens';
 import {coreT} from '@/lib/utils/i18n/core';
 
 // descriptor 化兼容 shim：断言与组件实现同口径（attachmentChip → coreT 渲染）。
-const chipText = (d: ReturnType<typeof ChatPresentationService.attachmentChip>): string => (d == null ? '' : coreT(d as never));
+const chipText = (d: ReturnType<typeof AttachmentChip.fromAttachment>): string => (d == null ? '' : coreT(d as never));
 
 /** chatSessionsApi 薄委托的 sessions 假件（草稿读写口，水化/自愈用例按需替换成员）。 */
 const mockSessionsDeps: Record<string, jest.Mock> = {};
@@ -238,6 +238,7 @@ function installFakeServices(): void {
 }
 
 const tokens = {
+    ...Tokens.forMode('light'),
     background: '#000',
     surface: '#111',
     surfaceElevated: '#111',
@@ -434,7 +435,7 @@ function lastComposerProps(): Record<string, unknown> {
 function TestHost() {
     const workspaceVfsRef = useRef<VfsFileManagerHandle>(null);
     mockUseChatTabContext.mockReturnValue(
-        makeMockContext(workspaceVfsRef) as ReturnType<typeof useChatTabContext>,
+        makeMockContext(workspaceVfsRef) as unknown as ReturnType<typeof useChatTabContext>,
     );
     return <ChatConversationPanel tokens={tokens} />;
 }
@@ -862,7 +863,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         });
 
         await act(async () => {
-            lastComposerProps().onDockAction('needModel');
+            (lastComposerProps().onDockAction as (action: string) => unknown)('needModel');
         });
 
         expect(onNeedModel).toHaveBeenCalledTimes(1);
@@ -875,7 +876,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         });
 
         await act(async () => {
-            lastComposerProps().onComposerChangeText('hello');
+            (lastComposerProps().onComposerChangeText as (text: string) => void)('hello');
         });
 
         expect(ChatComposerDraft.readState('s1').text).toBe('hello');
@@ -901,13 +902,13 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         });
 
         await act(async () => {
-            lastComposerProps().onComposerChangeText('你好');
+            (lastComposerProps().onComposerChangeText as (text: string) => void)('你好');
         });
         // 有正文 → 发送钮可用（canSend = !sendDisabled，resolveComposerSendIntent 语义）
         expect(lastComposerProps().canSend).toBe(true);
 
         await act(async () => {
-            await lastComposerProps().onDockAction('send');
+            await (lastComposerProps().onDockAction as (action: string) => unknown)('send');
             await flushPromises();
         });
 
@@ -1021,7 +1022,8 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         );
         expect(lastComposerProps().tokenRanges).toEqual([]);
         // 并且过滤结果写回草稿，坏区间不会在 store 里永久循环
-        const writtenJson = draftWrite.mock.calls.at(-1)?.[1] as
+        const lastCall = draftWrite.mock.calls.at(-1) as unknown[] | undefined;
+        const writtenJson = lastCall?.[1] as
             | string
             | null
             | undefined;

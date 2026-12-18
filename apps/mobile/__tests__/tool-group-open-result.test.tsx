@@ -18,7 +18,9 @@ import {DEFAULT_LABELS} from '../src/web/chat-transcript/webview/ui/labels';
  * 真实渲染的 data-* 键须再调一层 `type(props)` 展开；卡片逻辑内联进 map 后
  * child 已是最终的 `div` vnode（`type` 为字符串），直接用。
  */
-function itemVNodes(tools: object[]): VNode[] {
+type ItemVNode = {readonly props: Record<string, unknown>};
+
+function itemVNodes(tools: object[]): ItemVNode[] {
     const section = ToolGroup({
         tools: tools as never[],
         groupKey: 'g1',
@@ -33,7 +35,7 @@ function itemVNodes(tools: object[]): VNode[] {
         typeof el.type === 'function'
             ? (el.type as (props: unknown) => VNode)(el.props)
             : el,
-    );
+    ) as unknown as ItemVNode[];
 }
 
 describe('ToolGroup 结果阅读兜底渲染分支 (T-TGO)', () => {

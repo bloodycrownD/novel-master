@@ -22,12 +22,13 @@ const mockSessionsGet = jest.fn(async () => ({
     value: {id: 's1', title: '我的会话'},
 }));
 const mockSessionsRename = jest.fn(async () => undefined);
-const mockSessionsGetSessionAgentConfig = jest.fn(async () => ({
+const mockSessionsGetSessionAgentConfig = jest.fn(async (_id: string): Promise<{ok: true; value: {agentId: string; modelId: string}} | {ok: false; error: Error}> => ({
     ok: true as const,
-    value: {agentId: 'workspace-agent'},
+    value: {agentId: 'workspace-agent', modelId: 'model-session'},
 }));
-const mockSessionsUpdateSessionAgentConfig = jest.fn(async () => ({
-    agentId: 'workspace-agent',
+const mockSessionsSetSessionAgentConfig = jest.fn(async (_id: string, _config: {agentId: string; modelId?: string}) => ({
+    ok: true as const,
+    value: {agentId: 'workspace-agent', modelId: 'model-session'},
 }));
 const mockStateGetCurrentAgentId = jest.fn(async () => ({
     ok: true as const,
@@ -37,7 +38,7 @@ const mockStateGetCurrentModelId = jest.fn(async () => ({
     ok: true as const,
     value: 'model-ws',
 }));
-const mockStateSetCurrentModelId = jest.fn(async () => undefined);
+const mockStateSetCurrentModelId = jest.fn(async (_id: string) => undefined);
 const mockStateSetCurrentAgentId = jest.fn(async () => undefined);
 // 技能汇总：两条有效（一条禁用）+ 一条无效，验证 n/m 剔除无效口径
 const mockEffectiveSkills = jest.fn(async () => [
@@ -51,7 +52,7 @@ const mockRuntime = {
         get: mockSessionsGet,
         rename: mockSessionsRename,
         getSessionAgentConfig: mockSessionsGetSessionAgentConfig,
-        updateSessionAgentConfig: mockSessionsUpdateSessionAgentConfig,
+        setSessionAgentConfig: mockSessionsSetSessionAgentConfig,
     },
     state: {
         getCurrentAgentId: mockStateGetCurrentAgentId,
@@ -117,7 +118,7 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-const mockLoadChatAgentMeta = jest.fn();
+const mockLoadChatAgentMeta = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 // chatSessionsApi 槽替身：get/rename/loadAgentMeta 与旧 RuntimeHolder 注入的
 // 同一组 jest.fn，断言面不变（spec §10.4）。
 const mockChatSessionsApi = {
@@ -568,8 +569,9 @@ describe('T-M5 picker select 分流', () => {
     it('会话内 agent 选择：selectSessionAgent 写 session agentId，不碰 workspace 全局', async () => {
         // 对象装配改道（原字面量 runtime 直构）：类内取值属性经 fake-services 槽现取，零参直构。
         await new AgentsServiceImpl().picker.selectSession('s1', 'agent-a');
-        expect(mockSessionsUpdateSessionAgentConfig).toHaveBeenCalledWith('s1', {
+        expect(mockSessionsSetSessionAgentConfig).toHaveBeenCalledWith('s1', {
             agentId: 'agent-a',
+            modelId: 'model-session',
         });
         expect(mockStateGetCurrentAgentId).not.toHaveBeenCalled();
     });
@@ -577,30 +579,29 @@ describe('T-M5 picker select 分流', () => {
     it('全局 agent 选择：selectWorkspaceAgent 调 setCurrentAgentId，不写 session 绑定', async () => {
         await new AgentsServiceImpl().picker.selectWorkspace('agent-a');
         expect(mockStateSetCurrentAgentId).toHaveBeenCalledWith('agent-a');
-        expect(mockSessionsUpdateSessionAgentConfig).not.toHaveBeenCalled();
+        expect(mockSessionsSetSessionAgentConfig).not.toHaveBeenCalled();
     });
 
     it('会话内 model 选择：写全量 session 配置（保留 agentId 换 modelId）', async () => {
         // ModelPickerModal 的 select 在 session 模式下需要先读 current config 再写回全量
         const current = await mockRuntime.sessions.getSessionAgentConfig('s1');
-        await mockRuntime.sessions.updateSessionAgentConfig('s1', {
-            agentId: current.agentId,
+        if (!current.ok) throw current.error;
+        const config = {
+            agentId: current.value.agentId,
             modelId: 'model-x',
-        });
-        expect(mockSessionsUpdateSessionAgentConfig).toHaveBeenCalledWith('s1', {
-            agentId: current.agentId,
-            modelId: 'model-x',
-        });
+        };
+        await mockRuntime.sessions.setSessionAgentConfig('s1', config);
+        expect(mockSessionsSetSessionAgentConfig).toHaveBeenCalledWith('s1', config);
     });
 
     it('全局 model 选择：调 setCurrentModelId，不写 session 绑定', async () => {
         mockStateSetCurrentModelId.mockClear();
-        mockSessionsUpdateSessionAgentConfig.mockClear();
+        mockSessionsSetSessionAgentConfig.mockClear();
         // ModelPickerModal 的 select 在 workspace 模式下调
         // runtime.state.setCurrentModelId(savedModelId)
         await mockRuntime.state.setCurrentModelId('model-x');
         expect(mockStateSetCurrentModelId).toHaveBeenCalledWith('model-x');
-        expect(mockSessionsUpdateSessionAgentConfig).not.toHaveBeenCalled();
+        expect(mockSessionsSetSessionAgentConfig).not.toHaveBeenCalled();
     });
 });
 

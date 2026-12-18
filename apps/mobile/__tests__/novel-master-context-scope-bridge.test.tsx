@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {AppError, Result, SimpleEventBus} from '@novel-master/core/common';
 import notifee from '@notifee/react-native';
 import {Platform} from 'react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
@@ -80,12 +80,16 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
         const coreCommon = jest.requireActual('@novel-master/core/common') as typeof import('@novel-master/core/common');
         const {CoreServices} = coreRegistry;
         const {SimpleEventBus} = coreCommon;
-        const skspDb = {map: new Map<string, string>(), get: async (ref: string) => skspDb.map.get(ref) ?? null, set: async (ref: string, plain: string) => {skspDb.map.set(ref, plain);}, delete: async (ref: string) => {skspDb.map.delete(ref);}, has: async (ref: string) => skspDb.map.has(ref)};
+        const skspDb = {map: new Map<string, string>(), get: async (ref: string) => skspDb.map.get(ref) ?? null, set: async (ref: string, plain: string) => {skspDb.map.set(ref, plain);}, delete: async (ref: string) => skspDb.map.delete(ref), has: async (ref: string) => skspDb.map.has(ref)};
         CoreServices.install({conn: mockRuntime.conn, eventBus: new SimpleEventBus(), requestFnFor: (timeoutMs: number): never => {throw new Error(`requestFnFor is not wired in this test (timeoutMs=${timeoutMs})`);}, skspDb});
         // 补登 sessionRunState 行（真装配要 DB 依赖）：app-entry 装配链经
         // CoreServices.get('sessionRunStateService') 取件（原 createSessionRunStateService({conn})），
         // register 只进条目不动行缓存，取件时拿到这里的替身。
-        CoreServices.register('sessionRunStateService', {});
+        CoreServices.register('sessionRunStateService', {
+            upsert: async () => coreCommon.Result.ok(undefined),
+            settle: async () => coreCommon.Result.ok(undefined),
+            listByStatuses: async () => coreCommon.Result.ok([]),
+        });
         return {ok: true as const, value: mockRuntime};
     })},
 }));
@@ -93,7 +97,7 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
 const {NovelMasterProvider, useNovelMaster} = require('@/components/app/novel-master-context');
 const managerModule = require('@/lib/service/chat/impl/session-stream-unit-manager.service');
 
-/** 会话行：Session 形状 + copyStatus（core 落地前测试先行）。 */
+/** 会话行：完整 Session 形状。 */
 type SessionRow = {
     id: string;
     projectId: string;
@@ -101,25 +105,31 @@ type SessionRow = {
     parentSessionId: string | null;
     createdAtMs: number;
     updatedAtMs: number;
-    copyStatus?: 'copying' | 'failed' | null;
+    deletedAtMs: null;
+    agentConfig: null;
+    copyStatus: 'copying' | 'failed' | null;
+    copySourceSessionId: string | null;
+    copySourceSeq: number | null;
 };
 
 const sessionRows: SessionRow[] = [
-    {id: 's-alive', projectId: 'p1', title: 'A', parentSessionId: null, createdAtMs: 1, updatedAtMs: 100, copyStatus: null},
-    {id: 's-new', projectId: 'p1', title: 'B', parentSessionId: null, createdAtMs: 1, updatedAtMs: 300, copyStatus: null},
+    {id: 's-alive', projectId: 'p1', title: 'A', parentSessionId: null, createdAtMs: 1, updatedAtMs: 100, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
+    {id: 's-new', projectId: 'p1', title: 'B', parentSessionId: null, createdAtMs: 1, updatedAtMs: 300, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
 ];
 
 let persistedSessionId: string | null = null;
 const state = {
     getCurrentProjectId: jest.fn(async () => ({ok: true as const, value: 'p1'})),
     getCurrentSessionId: jest.fn(async () => ({ok: true as const, value: persistedSessionId})),
-    setCurrentProjectId: jest.fn(async () => undefined),
+    setCurrentProjectId: jest.fn(async () => ({ok: true as const, value: undefined})),
     setCurrentSessionId: jest.fn(async (id: string) => {
         persistedSessionId = id;
+        return {ok: true as const, value: undefined};
     }),
-    resetCurrentProjectId: jest.fn(async () => undefined),
+    resetCurrentProjectId: jest.fn(async () => ({ok: true as const, value: undefined})),
     resetCurrentSessionId: jest.fn(async () => {
         persistedSessionId = null;
+        return {ok: true as const, value: undefined};
     }),
 };
 
@@ -144,7 +154,7 @@ const mockRuntime = {
     // configService.closeAll）：最小 stub，行为不读。
     mcpConfig: {configService: {closeAll: jest.fn(async () => undefined)}, connectionManager: {closeAll: jest.fn(async () => undefined)}},
     projects: {
-        list: jest.fn(async () => [{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}]),
+        list: jest.fn(async () => Result.ok([{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}])),
     },
     sessions: {
         listByProject: jest.fn(async (projectId: string) => ({
@@ -206,10 +216,7 @@ beforeEach(() => {
     managerModule.__prefBridges.length = 0;
     // Manager 改类后复位口是实例方法（类本身不存状态，方法只是模块 holder 的行为入口），现造实例调用。
     new AgentFinishedNotification().resetKeepAliveStateForTests();
-    mockRuntime.sessions.listByProject = jest.fn(async (projectId: string) => ({
-        ok: true as const,
-        value: sessionRows.filter(row => row.projectId === projectId),
-    }));
+    mockRuntime.sessions.listByProject = jest.fn(async (projectId: string) => Result.ok(sessionRows.filter(row => row.projectId === projectId)));
 });
 
 describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
@@ -246,7 +253,7 @@ describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
 
     it('在用列表读失败：不写指针，走 refreshScope 后静默保持', async () => {
         const {bridge} = await renderReadyProvider();
-        mockRuntime.sessions.listByProject = jest.fn(async () => ({ok: false as const, error: new Error('db closed')}));
+        mockRuntime.sessions.listByProject = jest.fn(async () => Result.err(new AppError('INFRA_UNEXPECTED_ERROR')));
         // bootstrap 的 MobileScope.load 已写一次指针（落回退会话）；桥这次调用不得再写。
         const writesBefore = state.setCurrentSessionId.mock.calls.length;
 
@@ -280,8 +287,9 @@ describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
         (Platform as {OS: string}).OS = 'android';
         mockUiPrefStore.readBoolPref.mockResolvedValue(true);
         await renderReadyProvider();
-        await waitFor(() => notifee.displayNotification.mock.calls.length > 0);
-        expect(notifee.displayNotification).toHaveBeenCalledWith(
+        const displayNotification = notifee.displayNotification as unknown as jest.Mock;
+        await waitFor(() => displayNotification.mock.calls.length > 0);
+        expect(displayNotification).toHaveBeenCalledWith(
             expect.objectContaining({
                 id: 'nm-agent-keepalive',
                 android: expect.objectContaining({asForegroundService: true, ongoing: true}),

@@ -17,10 +17,11 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
+import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionUsageDetail} from '@novel-master/core/service/chat';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockGetSessionUsageDetail = jest.fn();
+const mockGetSessionUsageDetail = jest.fn<(sessionId: string) => Promise<Result<SessionUsageDetail, AppError>>>();
 
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
@@ -121,7 +122,7 @@ async function renderSheet(
 describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
     it('visible 翻真时按 sessionId 自取一次，渲染最近请求段（cache_creation 缺失出「—」）', async () => {
         // 错误通道迁移二期后走 Result（`!ok` 即 throw）。
-        mockGetSessionUsageDetail.mockResolvedValue({ok: true, value: DETAIL});
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok(DETAIL));
         const {texts} = await renderSheet();
         expect(mockGetSessionUsageDetail).toHaveBeenCalledWith('s1');
         expect(mockGetSessionUsageDetail).toHaveBeenCalledTimes(1);
@@ -138,7 +139,7 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
 
     it('会话累计段：可见消息数 / 工具调用（累计输入输出与口径脚注已移除）', async () => {
         // 错误通道迁移二期后走 Result（`!ok` 即 throw）。
-        mockGetSessionUsageDetail.mockResolvedValue({ok: true, value: DETAIL});
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok(DETAIL));
         const {texts} = await renderSheet();
         const line = texts.join('');
         expect(line).toContain('消息数（可见）11');
@@ -153,16 +154,13 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
 
     it('「上下文占用」行直渲染传入读数（与 chip 同源，不取新数）', async () => {
         // 错误通道迁移二期后走 Result（`!ok` 即 throw）。
-        mockGetSessionUsageDetail.mockResolvedValue({ok: true, value: DETAIL});
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok(DETAIL));
         const {texts} = await renderSheet();
         expect(texts.join('')).toContain('上下文占用远程 = 24k / 128k (19%)');
     });
 
     it('空态：last 为 null 出占位行，contextTokenLabel 缺省出「—」', async () => {
-        mockGetSessionUsageDetail.mockResolvedValue({
-            ok: true,
-            value: {last: null, visibleMessageCount: 0, toolUseCount: 0},
-        });
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok<SessionUsageDetail>({last: null, visibleMessageCount: 0, toolUseCount: 0}));
         const {texts} = await renderSheet({contextTokenLabel: undefined});
         const line = texts.join('');
         expect(line).toContain('暂无请求记录');
@@ -170,10 +168,10 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
     });
 
     it('加载态：promise 未落地时显示「加载中…」', async () => {
-        let resolveDetail: (d: SessionUsageDetail) => void = () => undefined;
+        let resolveDetail: (value: Result<SessionUsageDetail, AppError>) => void = () => undefined;
         mockGetSessionUsageDetail.mockImplementation(
             () =>
-                new Promise<{ok: true; value: SessionUsageDetail}>(resolve => {
+                new Promise<Result<SessionUsageDetail, AppError>>(resolve => {
                     resolveDetail = resolve;
                 }),
         );
@@ -188,7 +186,7 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
             .map(node => String(node.props.children));
         expect(pendingTexts.join()).toContain('加载中');
         await act(async () => {
-            resolveDetail({ok: true, value: DETAIL});
+            resolveDetail(Result.ok(DETAIL));
         });
         const readyTexts = tree.root
             .findAllByType(Text)
@@ -216,7 +214,7 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
 
     it('sheet 触发：指标条 Pressable onPress 打开 sheet（Bar → Sheet 装配）；弹窗开关不改指标条 metrics props', async () => {
         // 错误通道迁移二期后走 Result（`!ok` 即 throw）。
-        mockGetSessionUsageDetail.mockResolvedValue({ok: true, value: DETAIL});
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok(DETAIL));
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = TestRenderer.create(<TriggerHarness />);

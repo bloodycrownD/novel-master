@@ -23,7 +23,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 
 let mockInsets = {top: 0, bottom: 0, left: 0, right: 0};
 // 只换 insets，其余（SafeAreaProvider 等 paper 要用的）保留真实实现。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => mockInsets}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => mockInsets}));
 
 function styleOf(node: TestRenderer.ReactTestInstance) {
     const s = node.props.style;
@@ -148,7 +148,7 @@ describe('SettingsFooter', () => {
         const primary = paperOf(renderer, 'f-primary');
         expect(primary.props.testID).toBe('f-primary');
         expect(treeText(primary)).toBe('完成');
-        expect(styleOf(primary.parent.parent)).toMatchObject({flex: 1});
+        expect(styleOf(primary.parent!.parent!)).toMatchObject({flex: 1});
     });
 
     it('给 secondary：两个按钮，次要按钮定宽 96 且点它走 onSecondary', () => {
@@ -157,7 +157,7 @@ describe('SettingsFooter', () => {
         const renderer = renderFooter({label: '新建', onPress, secondaryLabel: '取消', onSecondary, testID: 'f'});
         expect(renderer.root.findAllByType(PaperButton)).toHaveLength(2);
         const secondary = paperOf(renderer, 'f-secondary');
-        expect(styleOf(secondary.parent.parent)).toMatchObject({flexGrow: 0, flexShrink: 0, flexBasis: 96});
+        expect(styleOf(secondary.parent!.parent!)).toMatchObject({flexGrow: 0, flexShrink: 0, flexBasis: 96});
         expect(treeText(secondary)).toBe('取消');
         act(() => {
             secondary.props.onPress();
@@ -199,7 +199,7 @@ describe('SettingsFooter', () => {
 
     it('动作栏布局：gap 10、左右 12、上 10、下 20', () => {
         const renderer = renderFooter({label: '完成', onPress: jest.fn(), testID: 'f'});
-        const bar = paperOf(renderer, 'f-primary').parent.parent.parent.parent;
+        const bar = paperOf(renderer, 'f-primary').parent!.parent!.parent!.parent!;
         expect(styleOf(bar)).toMatchObject({gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20, flexDirection: 'row', alignItems: 'center'});
     });
 });

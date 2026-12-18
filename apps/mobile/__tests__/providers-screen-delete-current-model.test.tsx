@@ -18,14 +18,14 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
 
 // 确认弹窗桥替身：用例里按「确认」自动收场（对齐旧 Alert 手动点删除钮后的链路）。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
@@ -104,10 +104,12 @@ function makeFakeRuntime() {
             resetCurrentProviderId: jest.fn(async () => {
                 callOrder.push('resetCurrentProviderId');
                 state.currentProviderId = undefined;
+                return {ok: true as const, value: undefined};
             }),
             resetCurrentModelId: jest.fn(async () => {
                 callOrder.push('resetCurrentModelId');
                 state.currentModelId = undefined;
+                return {ok: true as const, value: undefined};
             }),
         },
     };
@@ -190,8 +192,8 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
         fakeServices('providers', mockFake.runtime);
         mockFake.state.currentModelId = 'M1';
         mockFake.runtime.providerModels.getSavedById = jest.fn(async () => ({
-            id: 'M1',
-            providerId: 'P-OTHER',
+            ok: true as const,
+            value: {id: 'M1', providerId: 'P-OTHER'},
         })) as never;
 
         await openDeleteConfirm();

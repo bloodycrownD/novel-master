@@ -17,7 +17,7 @@ import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {StackedBars} from '@/ui/charts/StackedBars';
 
-function findBarCol(root: ReactTestRenderer.ReactTestInstance, key: string) {
+function findBarCol(root: TestRenderer.ReactTestInstance, key: string) {
     return root.findAll(node => node.props.testID === `bar-col-${key}`)[0];
 }
 
@@ -33,7 +33,7 @@ function styleValue(style: unknown, key: string): unknown {
 }
 
 /** 拼接节点子树文本。 */
-function nodeTextOf(node: ReactTestRenderer.ReactTestInstance): string {
+function nodeTextOf(node: TestRenderer.ReactTestInstance): string {
     let out = '';
     for (const child of node.children) {
         if (typeof child === 'string') {
@@ -47,7 +47,7 @@ function nodeTextOf(node: ReactTestRenderer.ReactTestInstance): string {
 
 describe('StackedBars 无障碍属性', () => {
     it('可点选柱子标 button，label 与 desktop bucketTooltip 同口径', () => {
-        let tree!: ReactTestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(
                 <StackedBars
@@ -65,7 +65,7 @@ describe('StackedBars 无障碍属性', () => {
     });
 
     it('无 onSelect 的柱子不标 button，calls 缺省时不拼调用段', () => {
-        let tree!: ReactTestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(
                 <StackedBars
@@ -83,7 +83,7 @@ describe('StackedBars 无障碍属性', () => {
 /** 触发滚动区 onLayout 设定绘图区宽（测量点在 ScrollView 自身，
  * 不含右侧固定刻度列——T-MB1/T-MB2 的 minWidth 语义基于该宽度）。 */
 function layoutContainer(
-    tree: ReactTestRenderer.ReactTestRenderer,
+    tree: TestRenderer.ReactTestRenderer,
     width: number,
 ): void {
     act(() => {
@@ -95,9 +95,9 @@ function layoutContainer(
 
 /** 收集节点全部祖先（含根）。 */
 function ancestorsOf(
-    node: ReactTestRenderer.ReactTestInstance,
-): ReactTestRenderer.ReactTestInstance[] {
-    const out: ReactTestRenderer.ReactTestInstance[] = [];
+    node: TestRenderer.ReactTestInstance,
+): TestRenderer.ReactTestInstance[] {
+    const out: TestRenderer.ReactTestInstance[] = [];
     let cur = node.parent;
     while (cur) {
         out.push(cur);
@@ -107,7 +107,7 @@ function ancestorsOf(
 }
 
 /** 找 barsRow：style 含 minWidth 的行容器（柱子总宽的父级）。 */
-function findBarsRow(tree: ReactTestRenderer.ReactTestRenderer) {
+function findBarsRow(tree: TestRenderer.ReactTestRenderer) {
     return tree.root.findAll(
         node => styleValue(node.props.style, 'minWidth') !== undefined,
     )[0];
@@ -115,7 +115,7 @@ function findBarsRow(tree: ReactTestRenderer.ReactTestRenderer) {
 
 describe('StackedBars 居中与滚动（T-MB1/2/3）', () => {
     it('barsRow 含 justifyContent: center 且 minWidth: 滚动区宽保留（T-MB1 贴左根因）', () => {
-        let tree!: ReactTestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(
                 <StackedBars
@@ -147,7 +147,7 @@ describe('StackedBars 居中与滚动（T-MB1/2/3）', () => {
             key: `d${i}`,
             primary: 10 + i,
         }));
-        let tree!: ReactTestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(<StackedBars data={data} />);
         });
@@ -167,7 +167,7 @@ describe('StackedBars 居中与滚动（T-MB1/2/3）', () => {
 
     it('长按柱子触发 onLongPress 回调并携带 key（T-MB3）', () => {
         const onLongPress = jest.fn();
-        let tree!: ReactTestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(
                 <StackedBars
@@ -190,7 +190,7 @@ describe('StackedBars 纵坐标三档刻度（T-MC1/2/3）', () => {
     function renderBars(
         data: readonly {key: string; primary: number; secondary?: number}[],
     ) {
-        let tree!: ReactTestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(<StackedBars data={data} />);
         });
@@ -199,11 +199,11 @@ describe('StackedBars 纵坐标三档刻度（T-MC1/2/3）', () => {
 
     /** 按 testID 前缀收集去重后的节点列表（findAll 双层命中去重，取首个）。 */
     function nodesByTestIdPrefix(
-        root: ReactTestRenderer.ReactTestInstance,
+        root: TestRenderer.ReactTestInstance,
         prefix: string,
     ) {
         const seen = new Set<string>();
-        const out: ReactTestRenderer.ReactTestInstance[] = [];
+        const out: TestRenderer.ReactTestInstance[] = [];
         for (const node of root.findAll(
             n =>
                 typeof n.props.testID === 'string' && n.props.testID.startsWith(prefix),

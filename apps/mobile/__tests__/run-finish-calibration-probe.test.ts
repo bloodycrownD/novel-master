@@ -24,8 +24,8 @@ import {Container} from '@/lib/container';
 // abort registry（与生产装配同源，session-stream-unit-persist.test 同款 harness）。
 // 本套件的「registry 已无注册」用真实例的自然态表达（用例全程不 register）。
 const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: unknown): void; writeThroughRunState(state: unknown): void; flushRunState(sessionId: string): void; settleRunState(input: unknown): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
-const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
-const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
+const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-scope-registry.js') as {AbortRegistry: new () => unknown};
+const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-run-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 function flushTimers(ms: number): Promise<void> {
     return new Promise<void>(resolve => {
@@ -218,14 +218,14 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
         // 逐名 Container.register 盖同名（构造 params 无必填项）。
         Container.register('eventBus', eventBus);
-        Container.register('runRepository', runRepository);
-        Container.register('sessions', sessions);
-        Container.register('projects', projects);
+        Container.register('runRepository', runRepository as never);
+        Container.register('sessions', sessions as never);
+        Container.register('projects', projects as never);
         Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
         // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，
         // 挂起实现保持「终态只由校准兜底驱动」的现场。
         Container.register('agentRunManager', {run: runAgentTurn} as never);
-        Container.register('messages', {listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
+        Container.register('messages', {listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
         Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
         Container.register('tokenEstimatorFactory', {createForSession: () => null});
         const manager = new SessionStreamUnitManager();

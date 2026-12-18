@@ -17,7 +17,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockGoBack = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -37,10 +37,10 @@ const SUGGESTIONS = [
 // 模型列表里已有的模型：页面打开就标「已添加」、不可勾、全选跳过。
 const SAVED = [{id: 'm1', providerId: 'p1', vendorModelId: 'gpt-4o', modelName: 'gpt-4o', settings: {}}];
 
-const mockFetch = jest.fn();
-const mockSuggestList = jest.fn();
-const mockSavedList = jest.fn();
-const mockSave = jest.fn();
+const mockFetch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSuggestList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSave = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockRuntime = {providers: {providerModels: {fetch: mockFetch, suggestList: mockSuggestList, save: mockSave, savedList: mockSavedList}}};
 
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。

@@ -19,13 +19,17 @@ jest.mock('sanitize-html', () => {
 });
 
 import React from 'react';
-import {create, act} from 'react-test-renderer';
+import {create, act, type ReactTestRenderer} from 'react-test-renderer';
 import {Text} from 'react-native';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {RICH_CONTENT_MAX_CHARS} from '@/lib/logic/rich-content/rich-content-limits';
-import {RichContentStyles} from '@/web/shared/rich-content-styles';
 import {LANG_ALIAS, HighlightCode} from '@/lib/logic/rich-content/highlight-code';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {RichContentStyles} = require('@/web/shared/rich-content-styles') as {
+    RichContentStyles: {buildCssRules: (selectors: readonly string[]) => string};
+};
 
 /** 双端统一验收样例（与 desktop test/code-block-render.test.tsx 保持同文）。 */
 const UNIFIED_SAMPLE = [
@@ -342,7 +346,7 @@ describe('code block render (mobile)', () => {
 
     it('T-CB12: RN 回退路径维持纯文本——超长/rn 引擎只渲染 Text，无 pre/code/HTML', () => {
         const long = 'a'.repeat(RICH_CONTENT_MAX_CHARS + 1);
-        let renderer: React.ReactTestRenderer;
+        let renderer: ReactTestRenderer;
         act(() => {
             renderer = create(
                 <RichContentBody content={long} />,
@@ -375,7 +379,7 @@ describe('code block render (mobile)', () => {
         expect(texts.some(t => t.includes('内容过长'))).toBe(true);
 
         // 普通长度：仅源码 Text，无提示
-        let plain: React.ReactTestRenderer;
+        let plain: ReactTestRenderer;
         act(() => {
             plain = create(
                 <RichContentBody

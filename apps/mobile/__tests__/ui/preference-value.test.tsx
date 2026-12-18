@@ -31,7 +31,7 @@ function CommitProbe({preference}: {preference: Preference<number> | Preference<
     return null;
 }
 
-function SourceProbe({read, write}: {read: () => Promise<Result<number, AppError>>; write: (next: number) => Promise<Result<void, AppError>>}) {
+function SourceProbe<T>({read, write}: {read: () => Promise<Result<T, Error>>; write: (next: T) => Promise<Result<void, Error>>}) {
     latestSource = usePreferenceSource(read, write) as unknown as SourceResult;
     return null;
 }
@@ -81,7 +81,7 @@ describe('usePreferenceCommit', () => {
 
     it('立即生效 · 成功：先乐观显示，父级未追上时保持乐观值，追上后仍是新值', async () => {
         const first = deferred<Result<void, AppError>>();
-        const onCommit = jest.fn().mockImplementationOnce(() => first.promise);
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockImplementationOnce(() => first.promise);
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: false, onCommit: onCommit as never}} />);
@@ -110,7 +110,7 @@ describe('usePreferenceCommit', () => {
     });
 
     it('成功后外部改成别的值：显示父级的新值', async () => {
-        const onCommit = jest.fn().mockResolvedValue(Result.ok(undefined));
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockResolvedValue(Result.ok(undefined));
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
@@ -129,7 +129,7 @@ describe('usePreferenceCommit', () => {
     it('同一个 act 里连调两次：前一次写完接着写最后一次', async () => {
         const first = deferred<Result<void, AppError>>();
         const second = deferred<Result<void, AppError>>();
-        const onCommit = jest.fn().mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
         });
@@ -156,7 +156,7 @@ describe('usePreferenceCommit', () => {
 
     it('排队只留最后一次：连点 2、3、4 只提交 2 与 4', async () => {
         const first = deferred<Result<void, AppError>>();
-        const onCommit = jest.fn().mockImplementationOnce(() => first.promise).mockResolvedValue(Result.ok(undefined));
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockImplementationOnce(() => first.promise).mockResolvedValue(Result.ok(undefined));
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
         });
@@ -175,8 +175,8 @@ describe('usePreferenceCommit', () => {
 
     it('失败：值回到原值、toast「设置失败」一次、onFailed 收到该错误', async () => {
         const error = new AppError('CHAT_INVALID_ARGUMENT', {detail: 'x'});
-        const onFailed = jest.fn();
-        const onCommit = jest.fn().mockResolvedValue(Result.err(error));
+        const onFailed = jest.fn<(error: Error) => void>();
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockResolvedValue(Result.err(error));
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never, onFailed}} />);
         });
@@ -197,7 +197,7 @@ describe('usePreferenceCommit', () => {
 
     it('排队时第一次失败：排队中的值不再提交，值回到原值', async () => {
         const first = deferred<Result<void, AppError>>();
-        const onCommit = jest.fn().mockImplementationOnce(() => first.promise);
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockImplementationOnce(() => first.promise);
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
         });
@@ -213,7 +213,7 @@ describe('usePreferenceCommit', () => {
     });
 
     it('失败且没传 onFailed、onCommit 抛 Error：不往上抛，toast 带错误信息', async () => {
-        const onCommit = jest.fn().mockRejectedValue(new Error('boom'));
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockRejectedValue(new Error('boom'));
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
         });
@@ -225,8 +225,8 @@ describe('usePreferenceCommit', () => {
     });
 
     it('onCommit 抛非 Error 值：包成 Error 交给 onFailed，toast 带原因', async () => {
-        const onFailed = jest.fn();
-        const onCommit = jest.fn().mockRejectedValue('quota');
+        const onFailed = jest.fn<(error: Error) => void>();
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockRejectedValue('quota');
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never, onFailed}} />);
         });
@@ -243,7 +243,7 @@ describe('usePreferenceCommit', () => {
     });
 
     it('next 等于当前值时不提交', () => {
-        const onCommit = jest.fn().mockResolvedValue(Result.ok(undefined));
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockResolvedValue(Result.ok(undefined));
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
         });
@@ -255,7 +255,7 @@ describe('usePreferenceCommit', () => {
 
     it('写入期间父级给了第三个值：写完后以父级为准', async () => {
         const first = deferred<Result<void, AppError>>();
-        const onCommit = jest.fn().mockImplementationOnce(() => first.promise);
+        const onCommit = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockImplementationOnce(() => first.promise);
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
@@ -276,8 +276,8 @@ describe('usePreferenceCommit', () => {
 
 describe('usePreferenceSource', () => {
     it('首读：加载中无值，读到后给出 commit 模式的 preference', async () => {
-        const read = jest.fn().mockResolvedValue(Result.ok('a'));
-        const write = jest.fn();
+        const read = jest.fn<() => Promise<Result<string, Error>>>().mockResolvedValue(Result.ok('a'));
+        const write = jest.fn<(next: string) => Promise<Result<void, Error>>>();
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(<SourceProbe read={read} write={write} />);
@@ -293,9 +293,9 @@ describe('usePreferenceSource', () => {
 
     it('read 返回 err：error 是该 AppError，preference 为 undefined', async () => {
         const error = new AppError('CHAT_INVALID_ARGUMENT', {detail: 'x'});
-        const read = jest.fn().mockResolvedValue(Result.err(error));
+        const read = jest.fn<() => Promise<Result<number, Error>>>().mockResolvedValue(Result.err(error));
         act(() => {
-            TestRenderer.create(<SourceProbe read={read} write={jest.fn()} />);
+            TestRenderer.create(<SourceProbe read={read} write={jest.fn<(next: number) => Promise<Result<void, Error>>>()} />);
         });
         await flush();
         expect(latestSource?.error).toBe(error);
@@ -304,8 +304,8 @@ describe('usePreferenceSource', () => {
     });
 
     it('写入成功后本地写回，不再重读', async () => {
-        const read = jest.fn().mockResolvedValue(Result.ok(1));
-        const write = jest.fn().mockResolvedValue(Result.ok(undefined));
+        const read = jest.fn<() => Promise<Result<number, Error>>>().mockResolvedValue(Result.ok(1));
+        const write = jest.fn<(next: number) => Promise<Result<void, Error>>>().mockResolvedValue(Result.ok(undefined));
         act(() => {
             TestRenderer.create(<SourceProbe read={read} write={write} />);
         });
@@ -319,9 +319,9 @@ describe('usePreferenceSource', () => {
     });
 
     it('reload 再调一次 read', async () => {
-        const read = jest.fn().mockResolvedValue(Result.ok(1));
+        const read = jest.fn<() => Promise<Result<number, Error>>>().mockResolvedValue(Result.ok(1));
         act(() => {
-            TestRenderer.create(<SourceProbe read={read} write={jest.fn()} />);
+            TestRenderer.create(<SourceProbe read={read} write={jest.fn<(next: number) => Promise<Result<void, Error>>>()} />);
         });
         await flush();
         expect(read).toHaveBeenCalledTimes(1);

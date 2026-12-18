@@ -32,7 +32,7 @@ const mockStateGetCurrentModelId = jest.fn(async () => ({ok: true as const, valu
 const mockStateSetCurrentModelId = jest.fn(async () => undefined);
 const mockStateSetCurrentAgentId = jest.fn(async () => undefined);
 const mockEffectiveSkills = jest.fn(async () => []);
-const mockLoadChatAgentMeta = jest.fn();
+const mockLoadChatAgentMeta = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockShowToast = jest.fn();
 // core 压缩执行服务的桩（R21：runManualCompaction/cancelManualCompaction 成员；
 // 深度读取与 runCompaction 编排收进核心，壳侧经这一组桩驱动在途/取消/成功三态）。
@@ -129,9 +129,9 @@ import {ManualCompactionManager as MobileManualCompactionManager} from '@/lib/ma
 
 // agentActivity 槽同语义返回 false（旧 services holder mock 的 isActive 替身）。
 fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
-// chatSessions 槽：详情页压缩入口按「本会话是否有进行中的 run」拦截（hasActiveRun）。
+// sessionService 槽：详情页压缩入口按「本会话是否有进行中的 run」拦截（hasActiveRun）。
 const mockHasActiveRun = jest.fn((_sessionId: string) => false);
-fakeServices('chatSessions', {hasActiveRun: mockHasActiveRun});
+fakeServices('sessionService', {hasActiveRun: mockHasActiveRun});
 // chatSessionsApi 槽：load() 首屏读 get / loadAgentMeta（同一组 jest.fn）。
 fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRename, loadAgentMeta: mockLoadChatAgentMeta});
 // chatMessages 槽：对象装配后服务/管理器无构造参数，依赖拆槽——真 MessagesService +
@@ -167,7 +167,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 // 确认弹窗桥替身：自动按「压缩」（确认位）收场——被测的是压缩在途的取消入口，不是确认框本身。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));

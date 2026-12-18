@@ -24,7 +24,7 @@ const TRANSCRIPT_KEYS = [
     'label.transcript.thinking_header',
     'label.transcript.empty',
     'label.transcript.load_older',
-];
+] as const;
 
 /** 四个用户可见文案（zh-CN）：册值 + 硬编码残留扫描共用。 */
 const ZH_VALUES = ['生成中', '思考过程', '暂无消息', '加载更早消息'];
@@ -87,7 +87,7 @@ describe('宿主 labels 装配（T-SP22）', () => {
             // 波 3-1 起桥随发共享 portal 的 ui.common.close，键域不再限于 transcript 段；
             // p27 附件 chip descriptor 化后桥随发 label.attachment.*（action 词与模板，AttachGroup 两步渲染）。
             expect(key).toMatch(/^(ui|label)\./);
-            expect(built.ui[key]).toBe(zh[key]);
+            expect(built.ui[key]).toBe(zh[key as keyof typeof zh]);
         }
     });
 

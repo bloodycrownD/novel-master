@@ -10,7 +10,7 @@ import {
 } from '@novel-master/core/model/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
-import {SessionsService} from '../src/lib/service/sessions/impl/sessions.service';
+import {coreT} from '../src/lib/utils/i18n/core';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {DefaultChatService} from '../src/lib/service/chat/impl/chat.service';
 import {ChatRepository} from '../src/lib/repository/chat/impl/chat.repository';
@@ -40,8 +40,8 @@ const mockOlderMessage = {
     role: 'user',
     content: {blocks: [{type: 'text', text: 'old'}]},
 };
-const mockLoadTail = jest.fn(async () => [mockTailMessage]);
-const mockLoadPage = jest.fn(async () => [mockOlderMessage]);
+const mockLoadTail = jest.fn(async (..._args: unknown[]) => [mockTailMessage]);
+const mockLoadPage = jest.fn(async (..._args: unknown[]) => [mockOlderMessage]);
 /**
  * BottomSheetMenu 的 props 收集（会话抽屉用；会话行菜单已换 SessionRowMenu）。
  * 用数组而非「最后一个」是因为渲染顺序会变。
@@ -294,7 +294,7 @@ jest.mock('react-native-paper', () => {
 // useAgentStreamMetrics（StreamMetricsLine）、composer-draft（ComposerDraftSchema）
 // 都从这里 import，整模块替换会把它们抹成 undefined。
 jest.mock('@novel-master/core/model/chat', () => ({
-    ...jest.requireActual('@novel-master/core/model/chat'),
+    ...jest.requireActual<Record<string, unknown>>('@novel-master/core/model/chat'),
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
 }));
 
@@ -402,13 +402,14 @@ import {fakeServices} from '../test-utils/fake-services';
 fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-fakeServices('chatProjects', {
+fakeServices('projectService', {
     list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
     getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
     deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
+    subscribeChanges: jest.fn(() => () => undefined),
 });
 // chatSessions 槽：真服务 class 零参构造（依赖改类内取值属性后经登记表现取），
 // sessionRepository 槽给 mockRuntime.sessions 同一批 jest 桩桥接的 repo 形态（chatSessions
@@ -425,7 +426,29 @@ fakeServices('sessionRepository', {
 });
 fakeServices('sessions', mockRuntime.sessions);
 fakeServices('notifications', {stopKeepAliveService: jest.fn(async () => undefined)});
-fakeServices('chatSessions', new SessionsService());
+// 手机端单服务收口：sessionService 槽的假件把会话方法转发到 mockRuntime.sessions 的
+// jest 桩（断言面不变），补齐 hook 要的 activity / subscribeChanges 两个窄口。
+fakeServices('sessionService', {
+    listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
+    create: (projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}) => mockRuntime.sessions.create(projectId, options ?? {autoTitlePrefix: coreT('label.chat.new_session')}),
+    rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
+    copy: (id: string) => mockRuntime.sessions.copy(id),
+    delete: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
+    stop: (sessionId: string) => {
+        mockRuntime.sessionStreamUnitManager.stop(sessionId);
+        return {ok: true as const, value: undefined};
+    },
+    hasActiveRun: (sessionId: string) => Boolean(mockRuntime.sessionStreamUnitManager.hasActiveRun(sessionId)),
+    activity: () => {
+        const manager = mockRuntime.sessionStreamUnitManager as SessionStreamUnitManager;
+        return {
+            activeIds: new Set(manager.activeSessionIds()),
+            interruptedIds: new Set(manager.interruptedSessionIds()),
+            subscribe: (listener: () => void) => manager.subscribe(listener),
+        };
+    },
+    subscribeChanges: () => () => undefined,
+});
 // chat 槽：真链路替身（chat 服务行 → chatRepository → core ChatParts 纯包装）——partition /
 // isPlainUserText / toolCardPath / detectQuery 等纯逻辑成员按真实现走（依赖改类内
 // 取值属性后两行体零参构造，chatRepository 槽给真仓储）。
@@ -460,6 +483,8 @@ fakeServices('chatSessionsApi', {
 });
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+// 手机端单服务：useChatTabScope 链接探测直接取 vfsService 行；本套件不驱动 VFS 探测，给空壳。
+fakeServices('vfsService', {});
 // agentActivity / chatConfig 两槽：与旧 services mock 同语义（isActive 恒 false、
 // subscribe 返回退订函数；richText.read 返回 false——同 appUi 'false' 的旧链，富文本关）。
 fakeServices('agentActivity', {isActive: jest.fn(() => false), subscribe: jest.fn(() => () => undefined)});
@@ -478,7 +503,7 @@ fakeServices('projectComposerStatus', {
 fakeServices('workplaceBlock', {clearSessionKkv: jest.fn(async () => undefined)});
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
-        ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
+        ...jest.requireActual<Record<string, unknown>>('@/lib/repository/ui-pref/impl/ui-pref.repository'),
         readBoolPref: jest.fn(async () => false),
     },
 }));
@@ -531,8 +556,11 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
 // 断言「返回状态注册」读到了项目工作区的句柄。toolbar / batch 模型是模块级
 // 可换引用的对象（getter 读取）：用例换对象引用即可驱动 onModelState 快照流动。
-const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null};
-let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
+type MockMenuItem = {key: string; label?: string; disabled?: boolean; subMenu?: MockMenuModel};
+type MockMenuModel = {open: jest.Mock; close: jest.Mock; onSelect: jest.Mock; visible: boolean; items: MockMenuItem[]};
+type MockBatchModel = {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.Mock; remove: jest.Mock; selectAll: jest.Mock; exit: jest.Mock};
+const mockVfsToolbar: {busy: boolean; moreMenu: MockMenuModel | null} = {busy: false, moreMenu: null};
+let mockVfsBatchModel: MockBatchModel = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),
     // 句柄上的工具栏 / 批量模型与 hook 返回的是同一份（宿主经 ref 读「更多」菜单项与批量态）。
@@ -544,12 +572,6 @@ const mockVfsHandle = {
     },
     goUp: () => undefined,
     reload: async () => undefined,
-    get toolbar() {
-        return mockVfsToolbar;
-    },
-    get batch() {
-        return mockVfsBatchModel;
-    },
 };
 jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({handle: mockVfsHandle, toolbar: mockVfsToolbar, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', crumbs: [], goTo: () => undefined, canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, importSheetTarget: null, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, confirm: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onConfirmAccept: () => undefined, onConfirmCancel: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined}}),
@@ -1178,8 +1200,8 @@ describe('ChatTabScreen integration', () => {
         // 隐藏样式永远写不上，两个面板会叠在一起。
         const {SessionListPanel} = jest.requireActual('@/components/chat/SessionListPanel') as typeof import('@/components/chat/SessionListPanel');
         const {WorkspacePanel} = jest.requireActual('@/components/chat/WorkspacePanel') as typeof import('@/components/chat/WorkspacePanel');
-        const hidden = (node: React.ReactTestInstance): boolean => {
-            const flat = StyleSheet.flatten(node.props.style as unknown as Record<string, unknown> | undefined);
+        const hidden = (node: TestRenderer.ReactTestInstance): boolean => {
+            const flat = StyleSheet.flatten(node.props.style as never) as {display?: string} | undefined;
             return flat?.display === 'none';
         };
         let tree: TestRenderer.ReactTestRenderer;

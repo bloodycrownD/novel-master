@@ -20,7 +20,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 let mockServerId: string | undefined = 'demo';
 const mockGoBack = jest.fn();
@@ -40,30 +40,30 @@ const HTTP_CONFIG: McpServerConfig = {id: 'demo', description: '演示服务器'
 const TOOLS: readonly McpToolSnapshot[] = [{serverId: 'demo', toolName: 'a', toolDescription: '工具 A'}, {serverId: 'demo', toolName: 'b', toolDescription: ''}] as unknown as readonly McpToolSnapshot[];
 
 let mockConfig: McpServerConfig | undefined = HTTP_CONFIG;
-const mockCreate = jest.fn();
-const mockSave = jest.fn();
-const mockRename = jest.fn();
-const mockConnect = jest.fn();
-const mockSetToolDisabled = jest.fn();
-const mockDisabledTools = jest.fn();
-const mockHasBearerKey = jest.fn();
-const mockSetBearerKey = jest.fn();
-const mockClearBearerKey = jest.fn();
-const mockOauthAuthorized = jest.fn();
-const mockOauthStart = jest.fn();
-const mockRemove = jest.fn();
+const mockCreate = jest.fn<(config: McpServerConfig) => Promise<unknown>>();
+const mockSave = jest.fn<(config: McpServerConfig) => Promise<unknown>>();
+const mockRename = jest.fn<(serverId: string, config: McpServerConfig, afterRename?: () => Promise<void>) => Promise<unknown>>();
+const mockConnect = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockSetToolDisabled = jest.fn<(serverId: string, toolName: string, disabled: boolean) => Promise<unknown>>();
+const mockDisabledTools = jest.fn<() => readonly string[]>();
+const mockHasBearerKey = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockSetBearerKey = jest.fn<(serverId: string, key: string) => Promise<unknown>>();
+const mockClearBearerKey = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockOauthAuthorized = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockOauthStart = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockRemove = jest.fn<(serverId: string) => Promise<unknown>>();
 
 // 页面把 Container.get('mcp').mcp 当稳定依赖（生产里服务对象只建一次）；槽值必须回同一个对象，否则每次渲染都重新加载。
 const mockMcp = {
     servers: () => (mockConfig == null ? [] : [mockConfig]),
     connectionManager: {serverTools: () => TOOLS, serverStatuses: () => []},
     disabledTools: () => mockDisabledTools(),
-    setToolDisabled: (...args: unknown[]) => mockSetToolDisabled(...args),
-    create: (...args: unknown[]) => mockCreate(...args),
-    save: (...args: unknown[]) => mockSave(...args),
-    rename: (...args: unknown[]) => mockRename(...args),
-    connect: (...args: unknown[]) => mockConnect(...args),
-    remove: (...args: unknown[]) => mockRemove(...args),
+    setToolDisabled: (serverId: string, toolName: string, disabled: boolean) => mockSetToolDisabled(serverId, toolName, disabled),
+    create: (config: McpServerConfig) => mockCreate(config),
+    save: (config: McpServerConfig) => mockSave(config),
+    rename: (serverId: string, config: McpServerConfig, afterRename?: () => Promise<void>) => mockRename(serverId, config, afterRename),
+    connect: (serverId: string) => mockConnect(serverId),
+    remove: (serverId: string) => mockRemove(serverId),
 };
 
 // 屏幕已切 registry 取件（Container.get('mcp')）：测试按槽给替身（spec §10.1），读未填槽即抛。
@@ -88,7 +88,7 @@ function rowOf(root: TestRenderer.ReactTestInstance, testID: string): TestRender
 }
 
 const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID).length > 0;
-const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
+const t = (key: Extract<Parameters<typeof settingsTranslator>[0], {readonly key: string}>['key']) => settingsTranslator({key});
 
 async function render() {
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -125,12 +125,12 @@ beforeEach(() => {
     resetFakeServices();
     fakeServices('mcp', {
         mcp: mockMcp,
-        // 配置操作窄口用 core 真服务实例（归一/校验与生产同源，timeoutMs 断言才有意义；三成员是不碰存储的纯函数，存储依赖给空壳；生产 impl 经 mcpConfigRepository 逐字转调）。
-        config: new DefaultMcpConfigService({configStore: {}, secretStore: {}, invalidate: () => undefined} as unknown as ConstructorParameters<typeof DefaultMcpConfigService>[0]),
-        hasBearerKey: (...args: unknown[]) => mockHasBearerKey(...args),
-        setBearerKey: (...args: unknown[]) => mockSetBearerKey(...args),
-        clearBearerKey: (...args: unknown[]) => mockClearBearerKey(...args),
-        oauth: {authorized: (...args: unknown[]) => mockOauthAuthorized(...args), start: (...args: unknown[]) => mockOauthStart(...args)},
+        // 配置操作窄口用 core 真服务实例（归一/校验与生产同源，timeoutMs 断言才有意义；三成员是不碰存储的纯函数；生产 impl 经 mcpConfigRepository 逐字转调）。
+        config: new DefaultMcpConfigService(),
+        hasBearerKey: (serverId: string) => mockHasBearerKey(serverId),
+        setBearerKey: (serverId: string, key: string) => mockSetBearerKey(serverId, key),
+        clearBearerKey: (serverId: string) => mockClearBearerKey(serverId),
+        oauth: {authorized: (serverId: string) => mockOauthAuthorized(serverId), start: (serverId: string) => mockOauthStart(serverId)},
     });
     mockHeaderOverrides.length = 0;
     mockServerId = 'demo';
@@ -155,7 +155,7 @@ describe('McpServerDetailScreen · 分组卡片头（与服务商配置表单同
     it('三个分组的组名都是卡内第一行：连接组带连接状态小字、认证组行尾是当前认证方式的图标（不重复写方式名）、工具组不带', async () => {
         const renderer = await render();
         // 带该 testID 的实例有两个（组件实例与它渲染的 View），只取最外层那个的文本。
-        const headerTexts = (testID: string) => renderer.root.findAll(node => node.props?.testID === testID)[0].findAll(child => child.type === 'Text').map(node => String(node.props.children));
+        const headerTexts = (testID: string) => renderer.root.findAll(node => node.props?.testID === testID)[0].findAll(child => (child.type as string) === 'Text').map(node => String(node.props.children));
         expect(headerTexts('mcp-server-connection-header')).toEqual([t('settings.mcp.detail.connection_section')]);
         expect(headerTexts('mcp-server-auth-header')).toEqual([t('settings.mcp.detail.auth_section')]);
         // 行尾图标（Svg 会带嵌套的同 testID 节点，按「有」判定）。
@@ -174,7 +174,7 @@ describe('McpServerDetailScreen · 连接组', () => {
         const tabIds = [...new Set(renderer.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('mcp-server-transport-segment-') && n.props.accessibilityRole === 'tab').map(n => n.props.testID))];
         expect(tabIds).toEqual(['mcp-server-transport-segment-http', 'mcp-server-transport-segment-sse']);
         expect(renderer.root.find(n => n.props.testID === 'mcp-server-transport-segment-http' && n.props.accessibilityRole === 'tab').props.accessibilityState.selected).toBe(true);
-        expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === '120').length).toBeGreaterThan(0);
+        expect(renderer.root.findAll(n => (n.type as string) === 'Text' && n.children[0] === '120').length).toBeGreaterThan(0);
     });
 
     it('编辑态即选即存：分段选 sse 落库并重连，步进器 +5 秒再落库 timeoutMs 125000', async () => {
@@ -212,7 +212,7 @@ describe('McpServerDetailScreen · 新建模式', () => {
         mockConfig = undefined;
         const renderer = await render();
         expect(has(renderer.root, 'mcp-server-tools')).toBe(false);
-        expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === t('settings.mcp.detail.create_action')).length).toBeGreaterThan(0);
+        expect(renderer.root.findAll(n => (n.type as string) === 'Text' && n.children[0] === t('settings.mcp.detail.create_action')).length).toBeGreaterThan(0);
         await press(renderer.root, 'mcp-server-detail-save-primary');
         expect(mockCreate).not.toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.validation.id_required'), {kind: 'error'});
@@ -298,7 +298,7 @@ describe('McpServerDetailScreen · 工具组', () => {
 describe('McpServerDetailScreen · 顶栏删除', () => {
     /** 顶栏动作位里的按钮（顶栏本体不在本测试树里，从交给顶栏的配置上取）。 */
     function headerDeleteButton(): {props: {onPress: () => void}} {
-        const action = mockHeaderOverrides.at(-1)?.action as React.ReactElement<{onPress: () => void}> | undefined;
+        const action = mockHeaderOverrides.at(-1)?.action as React.ReactElement<{onPress: () => void; testID?: string}> | undefined;
         expect(action?.props.testID).toBe('mcp-server-detail-delete');
         return action as unknown as {props: {onPress: () => void}};
     }

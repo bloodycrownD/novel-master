@@ -32,14 +32,14 @@ import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 const mockGoBack = jest.fn();
 const mockSetStackOverride = jest.fn();
 /** 交给顶栏的配置序列（标题、动作位）；顶栏本体不在本树里，从这里取动作位。 */
 const mockHeaderOverrides: {action?: React.ReactNode}[] = [];
-const mockConfirm = jest.fn();
+const mockConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 // 删除确认走命令式入口：只记录请求，由各用例决定用户选了什么。
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockConfirm(...args)}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -70,15 +70,15 @@ jest.mock('@/components/context/HeaderContext', () => ({
 // searchConfig store（core `SearchConfigStore` 形状）：readConfig 的 bocha
 // hasKey 随 saveEngineKey 调用次数动态变化，模拟「key 已落库生效」状态；
 // 预置/自定义写方法提具名 mock，供零改动保存「不发任何写调用」断言。
-const mockReadConfig = jest.fn();
-const mockSaveEngineKey = jest.fn();
-const mockClearEngineKey = jest.fn();
-const mockCreateCustomEngine = jest.fn();
-const mockSetEngineBaseUrl = jest.fn();
-const mockUpdateCustomEngine = jest.fn();
-const mockUpdatePresetOverride = jest.fn();
-const mockResetPresetOverride = jest.fn();
-const mockDeleteCustomEngine = jest.fn();
+const mockReadConfig = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSaveEngineKey = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockClearEngineKey = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCreateCustomEngine = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEngineBaseUrl = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateCustomEngine = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdatePresetOverride = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockResetPresetOverride = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteCustomEngine = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 const mockSearchStore = {
     readConfig: (...args: unknown[]) => mockReadConfig(...args),
@@ -89,7 +89,7 @@ const mockSearchStore = {
     setEngineBaseUrl: (...args: unknown[]) => mockSetEngineBaseUrl(...args),
     // 模板校验走 core 真身（生产 DefaultSearchPartsService.validateTemplate 转调
     // SearchEngine 零件；对象装配后出口单例退役，测试直调同一零件——校验规则不桩化复刻）。
-    validateTemplate: (raw: unknown) => require('@/internal/domain/component/tool/search/types.js').SearchEngine.validateTemplate(raw),
+    validateTemplate: (raw: unknown) => require('../../../packages/core/dist/internal/domain/component/tool/search/search-engine-contract.js').SearchEngine.validateTemplate(raw),
     createCustomEngine: (...args: unknown[]) => mockCreateCustomEngine(...args),
     updateCustomEngine: (...args: unknown[]) => mockUpdateCustomEngine(...args),
     deleteCustomEngine: (...args: unknown[]) => mockDeleteCustomEngine(...args),
@@ -594,7 +594,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         const {renderer} = await renderScreen();
         // 页面里不再有删除行：删除入口在顶栏动作位（顶栏本体不在本树里，从交给顶栏的配置上取）。
         expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-delete').length).toBe(0);
-        const action = mockHeaderOverrides.at(-1)?.action as React.ReactElement<{onPress: () => void}> | undefined;
+        const action = mockHeaderOverrides.at(-1)?.action as React.ReactElement<{testID?: string; onPress: () => void}> | undefined;
         expect(action?.props.testID).toBe('search-engine-detail-delete');
 
         mockConfirm.mockResolvedValueOnce('cancel');

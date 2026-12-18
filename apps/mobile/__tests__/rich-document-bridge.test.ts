@@ -59,8 +59,8 @@ describe('rich-document-bridge', () => {
                     {
                         id: 'a1',
                         originalText: 'hello',
-                        startLine: 1,
-                        endLine: 3,
+                        renderStart: 0,
+                        renderEnd: 5,
                     },
                 ],
                 sourceText: 'line1\nhello\nline3\n',

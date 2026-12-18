@@ -1,21 +1,20 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Result} from '@novel-master/core/common';
 import {FileEditorScreen} from '@/screens/files/FileEditorScreen';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
+import type {VfsService} from '@/api/vfs/vfs.service';
+import type {FilesService} from '@/lib/service/files';
 import {fakeServices} from '../test-utils/fake-services';
 
 const mockDismiss = jest.fn();
 const mockShowToast = jest.fn();
 const mockCodeEditorBlur = jest.fn();
 
-const mockRead = jest.fn(async () => ({
-    content: '# Hello\n\nworld',
-    version: 1,
-    mtimeMs: 1_700_000_000_000,
-}));
+const mockRead = jest.fn<VfsService['read']>();
 
-const mockWrite = jest.fn(async () => ({ok: true as const, value: {version: 1}}));
+const mockWrite = jest.fn<VfsService['write']>().mockResolvedValue(Result.ok(undefined));
 
 // 路由参数可变：默认根路径文件（无会话身份），会话工作区用例自行覆盖。
 const mockRouteParams: {
@@ -80,17 +79,17 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-// 屏幕改经登记表 files 行（Container.get('files')，渲染期现取）：
-// sessionVfs 镜像 core vfs 工厂，读写与 vfs.write 分支共用同一组 mock；
-// sessionSaveFile / unifiedToolTurnEnabled 是 session 域保存那一支的替身，
+// 屏幕改经登记表取件（渲染期现取）：文件树读写走 vfsService 行（read / write 共用同一组 mock）；
+// files 行的 sessionSaveFile / unifiedToolTurnEnabled 是 session 域保存那一支的替身，
 // 顶层 const 让用例直接改实现（槽对象引用同一批 jest.fn）。
-const mockSessionSaveFile = jest.fn();
-const mockUnifiedToolTurnEnabled = jest.fn((): boolean => false);
+const mockSessionSaveFile = jest.fn<FilesService['sessionSaveFile']>();
+const mockUnifiedToolTurnEnabled = jest.fn<FilesService['unifiedToolTurnEnabled']>(() => false);
 
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {sessionSaveFile: mockSessionSaveFile, sessionVfs: () => ({read: mockRead, write: mockWrite}), unifiedToolTurnEnabled: mockUnifiedToolTurnEnabled});
+fakeServices('vfsService', {read: mockRead, write: mockWrite});
 
 jest.mock('@/components/vfs/FileMarkdownPreview', () => {
     const mockReact = require('react');
@@ -277,14 +276,12 @@ describe('FileEditorScreen', () => {
         mockCodeEditorBlur.mockClear();
         mockRouteParams.path = '/notes/readme.md';
         delete (mockRouteParams as Record<string, unknown>).sessionId;
-        mockRead.mockResolvedValue({
-            ok: true,
-            value: {
-                content: '# Hello\n\nworld',
-                version: 1,
-                mtimeMs: 1_700_000_000_000,
-            },
-        });
+        mockRead.mockResolvedValue(Result.ok({
+            path: mockRouteParams.path,
+            content: '# Hello\n\nworld',
+            version: 1,
+            mtimeMs: 1_700_000_000_000,
+        }));
     });
 
     afterEach(() => {
@@ -498,7 +495,7 @@ describe('FileEditorScreen', () => {
         // 会话工作区文件（路径前缀反解会话身份）+ 统一工具回合开关打开（否则走 vfs.write 另一支，不触发回调）。
         mockRouteParams.path = '/projects/p1/sessions/s1/workplace/notes/a.md';
         mockUnifiedToolTurnEnabled.mockReturnValue(true);
-        mockSessionSaveFile.mockResolvedValue({ok: true, value: undefined});
+        mockSessionSaveFile.mockResolvedValue(Result.ok(undefined));
 
         // 挂载前写入回调（模拟 openFileEditor 在 navigate 前 setter）
         const spy = jest.fn();
@@ -532,7 +529,7 @@ describe('FileEditorScreen', () => {
         mockUnifiedToolTurnEnabled.mockReturnValue(true);
         // 前一条用例（T-FEPar-2）在同一 mock 上留有调用计数，先清零。
         mockSessionSaveFile.mockClear();
-        mockSessionSaveFile.mockResolvedValue({ok: true, value: undefined});
+        mockSessionSaveFile.mockResolvedValue(Result.ok(undefined));
 
         const tree = await renderLoadedScreen();
         await switchToEditMode(tree);

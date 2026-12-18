@@ -72,7 +72,8 @@ describe('db-maintenance.service', () => {
     beforeEach(() => {
         mockGetPath.mockReset().mockResolvedValue('/db/novel_master_vfs');
         mockStat.mockReset().mockResolvedValue({size: 1024});
-        mockGetStorageStats.mockReset().mockResolvedValue(STORAGE_STATS);
+        // 核心包 storageStats 口已收成 Result：假件照新端口契约返回 Result.ok。
+        mockGetStorageStats.mockReset().mockResolvedValue({ok: true as const, value: STORAGE_STATS});
         mockRunMaintenance.mockReset().mockResolvedValue(MAINTENANCE_OUTCOME);
     });
 

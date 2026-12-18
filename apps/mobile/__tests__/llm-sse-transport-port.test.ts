@@ -27,7 +27,8 @@
  */
 
 import assert from "node:assert/strict";
-import {  MobileTransport, type SseByteHandler, type SseTransport  } from "@/lib/driver/transport/mobile-transport";
+import { MobileTransport, type SseTransport } from "@/lib/driver/transport/mobile-transport";
+import type { SseByteHandler } from "@novel-master/core/driver/transport";
 import {  STREAM_IDLE_TIMEOUT_MS, AppErrorOps, RequestAbort  } from "@novel-master/core/common";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
@@ -363,7 +364,7 @@ describe("T-N2: transport 超时错误映射 PROVIDER_STREAM_TIMEOUT 分级", ()
                 );
                 assert.match(err.message, /native timeout:/, "detail 标记来源并透传真实信息");
                 // 不冒充用户取消（isRequestAborted 三判据全不命中）
-                assert.ok(!(err instanceof Error && err.name === "AbortError"));
+                assert.ok(!(err instanceof Error && String(err.name) === "AbortError"));
                 return true;
             },
         );

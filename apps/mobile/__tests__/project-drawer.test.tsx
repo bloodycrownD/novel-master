@@ -62,7 +62,7 @@ const projects: Project[] = [
 type Props = React.ComponentProps<typeof ProjectDrawer>;
 
 /** useProjectDrawer 经 useToast 取提示通道：测试树里垫一个 no-op Provider。 */
-function withToast(node: ReactNode): ReactNode {
+function withToast(node: ReactNode): React.ReactElement {
     return React.createElement(
         ToastContext.Provider,
         {value: {showToast: jest.fn()}},
@@ -281,7 +281,7 @@ describe('ProjectDrawer T-S1', () => {
     });
 
     it('批量复制：胶囊「复制」逐条调 onCopyProject（防重收进核心包，手机端不再跳过）', async () => {
-        const onCopyProject = jest.fn(async () => true);
+        const onCopyProject = jest.fn(async (_projectId: string) => true);
         const {renderer} = await mount({
             onCopyProject,
         });
@@ -367,7 +367,7 @@ describe('ProjectDrawer T-S2 复制中', () => {
         });
         // 行是一张 Pressable 卡片：「正在复制项目…」只出现在复制中的那一行。
         const rowTexts = (id: string) =>
-            renderer.root.findByProps({testID: `project-row-${id}`}).findAll(node => node.type === 'Text').map(node => String(node.props.children));
+            renderer.root.findByProps({testID: `project-row-${id}`}).findAll(node => String(node.type) === 'Text').map(node => String(node.props.children));
         expect(rowTexts('p1')).toContain('正在复制项目…');
         expect(rowTexts('p2')).not.toContain('正在复制项目…');
         expect(
@@ -394,7 +394,7 @@ describe('ProjectDrawer T-S2 复制中', () => {
             pressPopoverItem(card, '复制项目');
         });
         expect(props.onCopyProject).toHaveBeenCalledWith('p1');
-        expect(renderer.root.findByProps({testID: 'project-row-p1'}).findAll(node => node.type === 'Text').map(node => String(node.props.children))).toContain('正在复制项目…');
+        expect(renderer.root.findByProps({testID: 'project-row-p1'}).findAll(node => String(node.type) === 'Text').map(node => String(node.props.children))).toContain('正在复制项目…');
         expect(
             renderer.root.findByProps({testID: 'project-menu-p1'}).props
                 .disabled,

@@ -51,8 +51,8 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 // 真管理器 + 真 agent abort registry（与生产装配同源，session-stream-unit-persist.test
 // 同款 harness），runRepository 按 AgentTurnService 成员名做同参适配。
 const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
-const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
-const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
+const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-scope-registry.js') as {AbortRegistry: new () => unknown};
+const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-run-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
 const SESSION_STREAM_INGRESS_COALESCE_MS = 32;
@@ -123,10 +123,11 @@ function makeMessageStore(db: Map<string, ChatMessageData[]>) {
                 options: {limit: number; beforeSeq?: number},
             ): Promise<{kind: 'completed'; value: ChatMessageData[]}> => {
                 const rows = [...(db.get(sid) ?? [])].sort((a, b) => a.seq - b.seq);
+                const beforeSeq = options.beforeSeq;
                 const filtered =
-                    options.beforeSeq == null
+                    beforeSeq == null
                         ? rows
-                        : rows.filter(r => r.seq < options.beforeSeq);
+                        : rows.filter(r => r.seq < beforeSeq);
                 return {kind: 'completed' as const, value: filtered.slice(-options.limit)};
             },
         ),
@@ -194,10 +195,10 @@ function createHarness(options?: {
     // 逐名 Container.register 盖同名（构造 params 只剩 settledGraceMs / runStateService /
     // yieldQuantum）。
     Container.register('eventBus', eventBus);
-    Container.register('runRepository', runRepository);
-    Container.register('sessions', sessions);
-    Container.register('projects', projects);
-    Container.register('messages', messages);
+    Container.register('runRepository', runRepository as never);
+    Container.register('sessions', sessions as never);
+    Container.register('projects', projects as never);
+    Container.register('messages', messages as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 runAgentTurn 上。
@@ -373,13 +374,17 @@ describe('T-U5: 单元消息隔离（T-X 等价断言）', () => {
         startRunningRun(h, 'sess-b', 'rb', 'p1');
 
         // 命中：直接采纳缓存行，不回源
-        const rowsA = (await h.manager.loadSessionTailMessages('sess-a')).value;
+        const loadedA = await h.manager.loadSessionTailMessages('sess-a');
+        if (!loadedA.ok) throw loadedA.error;
+        const rowsA = loadedA.value;
         expect(rowsA).toHaveLength(1);
         expect(rowsA?.[0].seq).toBe(9);
         expect(h.messages.listBySessionTail).not.toHaveBeenCalled();
 
         // miss：回源 DB + 单查询 hasMore 判定 + 写缓存
-        const rowsB = (await h.manager.loadSessionTailMessages('sess-b')).value;
+        const loadedB = await h.manager.loadSessionTailMessages('sess-b');
+        if (!loadedB.ok) throw loadedB.error;
+        const rowsB = loadedB.value;
         expect(rowsB).toHaveLength(2);
         expect(h.messages.listBySessionTail).toHaveBeenCalledWith('sess-b', {
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
@@ -446,7 +451,9 @@ describe('T-U5: 后台收尾缓存刷新（消息丢失回归）', () => {
 
         // 重进（非 force load）：缓存命中返回最终行、不再回源 DB
         const tailCallsBefore = h.messages.listBySessionTail.mock.calls.length;
-        const rows = (await h.manager.loadSessionTailMessages('sess-b')).value;
+        const loadedTail = await h.manager.loadSessionTailMessages('sess-b');
+        if (!loadedTail.ok) throw loadedTail.error;
+        const rows = loadedTail.value;
         expect(rows).toHaveLength(2);
         expect(h.messages.listBySessionTail.mock.calls.length).toBe(
             tailCallsBefore,
@@ -613,9 +620,11 @@ describe('cr2-E-1: 缓存水合的窗口化只限冷启动', () => {
             .toHaveLength(grown);
 
         // 非 force 重进/切会话：缓存命中水合——面已非空，必须整面收下
-        const rows = (await h.manager.loadSessionTailMessages('sess-a', {
+        const loadedRows = await h.manager.loadSessionTailMessages('sess-a', {
             projectId: 'p1',
-        })).value;
+        });
+        if (!loadedRows.ok) throw loadedRows.error;
+        const rows = loadedRows.value;
         expect(rows).toHaveLength(grown);
         snap = h.manager.snapshot('sess-a');
         expect(snap?.messages).toHaveLength(grown); // 没被截回 40
@@ -640,9 +649,11 @@ describe('cr2-E-1: 缓存水合的窗口化只限冷启动', () => {
         expect(grown).toBeGreaterThan(SESSION_STREAM_MESSAGES_PAGE_SIZE);
 
         // 非 force + 带 projectId：命中缓存水合，idle 面非空 → 整面收下
-        const rows = (await h.manager.loadSessionTailMessages('sess-a', {
+        const loadedRows = await h.manager.loadSessionTailMessages('sess-a', {
             projectId: 'p1',
-        })).value;
+        });
+        if (!loadedRows.ok) throw loadedRows.error;
+        const rows = loadedRows.value;
         expect(rows).toHaveLength(grown);
         const view = h.manager.readMessagesSnapshot('sess-a');
         expect(view?.messages).toHaveLength(grown);
@@ -658,10 +669,12 @@ describe('T-H4: idle tail 单查询多取（init-busy-yield Step 2）', () => {
             Array.from({length: 50}, (_, i) => makeMessage('sess-a', i + 1)),
         );
         // 不 startRun（无单元）→ loadSessionTailMessages 走 manager 的 idle 路径
-        const rows = (await h.manager.loadSessionTailMessages('sess-a', {
+        const loadedTail = await h.manager.loadSessionTailMessages('sess-a', {
             force: true,
             projectId: 'p1',
-        })).value;
+        });
+        if (!loadedTail.ok) throw loadedTail.error;
+        const rows = loadedTail.value;
 
         // 一次往返：tail 查询 limit = 页大小 + 1，无第二次探针查询
         expect(h.messages.listBySessionTail).toHaveBeenCalledTimes(1);
@@ -688,10 +701,12 @@ describe('T-H4: idle tail 单查询多取（init-busy-yield Step 2）', () => {
     it('不足一页时 hasMore=false 原样采纳（无裁剪），缓存口径不变', async () => {
         const h = createHarness();
         h.db.set('sess-a', [makeMessage('sess-a', 1), makeMessage('sess-a', 2)]);
-        const rows = (await h.manager.loadSessionTailMessages('sess-a', {
+        const loadedTail = await h.manager.loadSessionTailMessages('sess-a', {
             force: true,
             projectId: 'p1',
-        })).value;
+        });
+        if (!loadedTail.ok) throw loadedTail.error;
+        const rows = loadedTail.value;
         expect(rows).toHaveLength(2);
         expect(rows?.[0].seq).toBe(1);
         expect(h.messages.listBySessionPage).not.toHaveBeenCalled();
@@ -807,10 +822,11 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
                 floodIdleViews(h, CAP + 1);
                 entriesSizeDuringWindow = h.manager.idleMessageViewsSize();
                 const rows = [...(h.db.get(sid) ?? [])].sort((a, b) => a.seq - b.seq);
+                const beforeSeq = options.beforeSeq;
                 const filtered =
-                    options.beforeSeq == null
+                    beforeSeq == null
                         ? rows
-                        : rows.filter(r => r.seq < options.beforeSeq);
+                        : rows.filter(r => r.seq < beforeSeq);
                 return new Promise<{kind: 'completed'; value: ChatMessageData[]}>(
                     resolve => {
                         releasePage = () =>
@@ -851,11 +867,11 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
             projectId: 'p1',
         });
 
-        let releasePage: (() => void) | null = null;
+        let releasePage!: () => void;
         h.messages.listBySessionPage.mockImplementation(
             () =>
-                new Promise<ChatMessageData[]>(resolve => {
-                    releasePage = () => resolve([]);
+                new Promise<{kind: 'completed'; value: ChatMessageData[]}>(resolve => {
+                    releasePage = () => resolve({kind: 'completed', value: []});
                 }),
         );
 
@@ -880,7 +896,7 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
         await Promise.resolve();
         expect(h.messages.listBySessionPage).toHaveBeenCalledTimes(1);
 
-        releasePage?.();
+        releasePage();
         await pending;
         expect(
             h.manager.readMessagesSnapshot('sess-a')?.loadingMoreMessages,

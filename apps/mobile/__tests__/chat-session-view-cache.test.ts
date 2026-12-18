@@ -94,10 +94,11 @@ describe('chat-session-view-cache', () => {
                         return {kind: 'completed' as const, value: db.slice(-options.limit)};
                     },
                     listBySessionPage: async (_sid, options) => {
+                        const beforeSeq = options.beforeSeq;
                         const filtered =
-                            options.beforeSeq == null
+                            beforeSeq == null
                                 ? db
-                                : db.filter(row => row.seq < options.beforeSeq);
+                                : db.filter(row => row.seq < beforeSeq);
                         return {kind: 'completed' as const, value: filtered.slice(-options.limit)};
                     },
                 },
@@ -119,7 +120,11 @@ describe('chat-session-view-cache', () => {
             });
             const {unit, tailCalls} = makeUnit(seqMessages(0));
 
-            const rows = (await unit.loadTailMessages()).value;
+            const loaded = await unit.loadTailMessages();
+            if (!loaded.ok) {
+                throw loaded.error;
+            }
+            const rows = loaded.value;
 
             // 采纳 40 条（尾部一屏），不是整面 120 条；缓存命中不回源 DB
             expect(rows).toHaveLength(SESSION_VIEW_HYDRATE_WINDOW);
@@ -148,7 +153,11 @@ describe('chat-session-view-cache', () => {
                 messages: full,
                 hasMoreMessages: false,
             });
-            const rows = (await unit.loadTailMessages()).value;
+            const loaded = await unit.loadTailMessages();
+            if (!loaded.ok) {
+                throw loaded.error;
+            }
+            const rows = loaded.value;
 
             expect(rows).toHaveLength(full.length);
             const snap = unit.snapshot();

@@ -14,13 +14,14 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
+import {Result} from '@novel-master/core/common';
 import {lightTheme} from '@/ui/theme/tokens';
 import {SmartSortRuleService} from '@/lib/service/smart-sort-rule/impl/smart-sort-rule.service';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockListRules = jest.fn();
-const mockCreateRule = jest.fn();
-const mockUpdateRule = jest.fn();
+const mockListRules = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCreateRule = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateRule = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockGoBack = jest.fn();
 
 const mockRuleService = {
@@ -48,7 +49,7 @@ jest.mock('@/lib/errors/toast-message', () => {
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 屏幕已切 registry 取件（Container.get('smartSortRule')）：测试按槽给替身（spec §10.1）。
 jest.mock('@/lib/container', () => ({
@@ -58,7 +59,7 @@ jest.mock('@/lib/container', () => ({
 // validateDraft / matchPattern 用核心真源替身（R5 后是服务行成员，界面直引已改道）：
 // SmartSortParts 经公开服务路径、SmartSortPattern 内部零件 dist 直引（manual-compaction.test
 // 先例）——rule CRUD 仍走 mock，匹配/校验断言钉住真实正则行为。
-const {SmartSortPattern} = require('../../../packages/core/dist/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js') as {SmartSortPattern: {match: (pattern: string, flags: string, text: string, captureKind?: 'smart' | 'fixed') => unknown}};
+const {SmartSortPattern} = require('../../../packages/core/dist/internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.js') as {SmartSortPattern: {match: (pattern: string, flags: string, text: string, captureKind?: 'smart' | 'fixed') => unknown}};
 // 对象装配后服务无构造参数：coreSmartSortRule/yamlDocumentManager 拆槽（matchPattern
 // 真源替身经 SmartSortPattern 零件 dist 直引），smartSortParts 核心行自取真件（高亮/校验
 // 断言仍钉真实正则行为）；原出口单例 SmartSortParts 引用随退役删除。
@@ -106,8 +107,8 @@ const pickerProps: {
 }[] = [];
 
 jest.mock('@/ui/dialog/PickerListModal', () => ({
-    PickerListModal: (props: {onPick: (item: unknown) => void}) => {
-        pickerProps[0] = props as {onPick: (item: never) => void};
+    PickerListModal: (props: {onPick: (item: {value: string; label: string}) => void}) => {
+        pickerProps[0] = props;
         return null;
     },
 }));
@@ -135,7 +136,7 @@ const SAVED_RULE: SmartSortRule = {ruleId: 'rule-1', name: '旧名', pattern: '�
 
 function textContents(root: TestRenderer.ReactTestInstance): string[] {
     return root
-        .findAll(node => node.type === 'Text')
+        .findAll(node => (node.type as string) === 'Text')
         .map(node =>
             (node.children ?? [])
                 .filter(child => typeof child === 'string')
@@ -206,7 +207,7 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
         jest.clearAllMocks();
         pickerProps.length = 0;
         mockRouteParams.ruleId = undefined;
-        mockListRules.mockResolvedValue([]);
+        mockListRules.mockResolvedValue(Result.ok([]));
     });
 
     it('改正则后旧结果清空，结果区回 idle 占位文案', async () => {
@@ -238,7 +239,7 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
             const seg = tree.root
                 .findAll(
                     node =>
-                        node.type === 'Text' &&
+                        (node.type as string) === 'Text' &&
                         (node.children ?? []).includes(matched),
                 )
                 .find(node => node.props.style?.color === lightTheme.primary);
@@ -253,10 +254,10 @@ describe('SmartSortRuleEditorScreen 加载失败与提交校验（mobile/B-1 改
         jest.clearAllMocks();
         pickerProps.length = 0;
         mockRouteParams.ruleId = 'rule-1';
-        mockListRules.mockRejectedValue(new Error('boom'));
+        mockListRules.mockResolvedValue(Result.err(new Error('boom')));
     });
 
-    it('listRules reject 时只 toast；编辑态提交被必填校验拦下（无草稿态、无「未保存的更改」）', async () => {
+    it('listRules 返回 err 时只 toast；编辑态提交被必填校验拦下（无草稿态、无「未保存的更改」）', async () => {
         const tree = await renderEditor();
 
         expect(mockListRules).toHaveBeenCalledTimes(1);
@@ -279,9 +280,9 @@ describe('SmartSortRuleEditorScreen 编辑态逐字段提交', () => {
         jest.clearAllMocks();
         pickerProps.length = 0;
         mockRouteParams.ruleId = 'rule-1';
-        mockListRules.mockResolvedValue([]);
-        mockUpdateRule.mockResolvedValue(undefined);
-        mockCreateRule.mockResolvedValue(undefined);
+        mockListRules.mockResolvedValue(Result.ok([]));
+        mockUpdateRule.mockResolvedValue(Result.ok(SAVED_RULE));
+        mockCreateRule.mockResolvedValue(Result.ok(SAVED_RULE));
     });
 
     it('正则输入框拒绝编译不过的正则，草稿不变', async () => {
@@ -295,7 +296,7 @@ describe('SmartSortRuleEditorScreen 编辑态逐字段提交', () => {
     });
 
     it('编辑态逐字段提交：名称/正则行确认即按解析结果提交给 updateRule，不回列表', async () => {
-        mockListRules.mockResolvedValue([SAVED_RULE]);
+        mockListRules.mockResolvedValue(Result.ok([SAVED_RULE]));
         const tree = await renderEditor();
         await submitRowInput(tree.root, 'smart-sort-rule-name', '章节');
         await submitRowInput(tree.root, 'smart-sort-rule-regex', '/第(\\d+)章/i');

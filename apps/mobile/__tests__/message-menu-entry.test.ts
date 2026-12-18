@@ -10,7 +10,6 @@
  * 消息菜单只剩 web 文档内这一张。
  */
 import {readFileSync} from 'node:fs';
-import {RowsClick} from '@web/chat-transcript/webview/runtime/render/rows-click';
 import {join} from 'node:path';
 import {Menu} from '../src/web/chat-transcript/webview/runtime/menu/menu';
 import {state} from '../src/web/chat-transcript/webview/runtime/state/state';

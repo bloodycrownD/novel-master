@@ -37,33 +37,40 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
 });
 
 // hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
-// chatPromptTokens / promptUpgrade / chatProjects / chatSessions / files 五槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+// sessionService / projectService / chatSessionsApi / chatPromptTokens / promptUpgrade / vfsService 承接树内取用。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
+fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ({ok: true as const, value: ''})), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-fakeServices('chatProjects', {
-    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+fakeServices('sessionService', {
+    listByProject: jest.fn(async () => ({ok: true as const, value: []})),
+    activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+    subscribeChanges: jest.fn(() => () => undefined),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+    stop: jest.fn(() => ({ok: true as const, value: undefined})),
+    delete: jest.fn(async () => ({ok: true as const, value: undefined})),
+});
+fakeServices('projectService', {
+    list: jest.fn(async () => ({ok: true as const, value: [{id: 'p1', name: 'P1'}]})),
     getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
     create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
     deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
+    subscribeChanges: jest.fn(() => () => undefined),
 });
-fakeServices('chatSessions', {
-    list: jest.fn(async () => ({ok: true as const, value: []})),
-    activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
-    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
-    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
-    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
-    stop: jest.fn(() => true),
-    remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+fakeServices('chatSessionsApi', {
+    loadAgentMeta: jest.fn(async () => ({ok: true as const, value: {source: 'session', agentId: 'a1', agentName: 'Agent', modelLabel: 'Model', tokenLabel: '', hasDedicatedModel: false, modelSource: 'session'}})),
+    getCurrentModelId: jest.fn(async () => ({ok: false as const, error: new Error('本用例不验模型可用性')})),
+    resolveModelDisplayLabel: jest.fn(async () => ({label: '', exists: false})),
 });
-// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
-fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+// vfsService 槽：渲染期取件挂在返回值上；本用例只验证 openFileEditor 保存回调接线，不触 VFS 行为。
+fakeServices('vfsService', {});
 
 describe('openFileEditor 保存回调接线（N-P1-03）', () => {
     beforeEach(() => {
@@ -73,11 +80,10 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
 
     it('T-FEPar-4 session scope：navigate 被调用前回调已写入', async () => {
         let cbAtNavigateTime: unknown = 'navigate-not-called';
-        const navigation = {
-            navigate: jest.fn(() => {
-                cbAtNavigateTime = fileEditorOnSessionVfsSavedSlot.take();
-            }),
-        } as never;
+        const navigate = jest.fn(() => {
+            cbAtNavigateTime = fileEditorOnSessionVfsSavedSlot.take();
+        });
+        const navigation = {navigate} as unknown as Parameters<typeof useChatTabScope>[0]['navigation'];
 
         let api: ReturnType<typeof useChatTabScope> | undefined;
         function Harness() {
@@ -101,7 +107,7 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
             api!.openFileEditor('/projects/p1/sessions/s1/a.md', 'session');
         });
 
-        expect(navigation.navigate).toHaveBeenCalledWith('FileEditor', {
+        expect(navigate).toHaveBeenCalledWith('FileEditor', {
             path: '/projects/p1/sessions/s1/a.md',
             sessionId: 's1',
         });
@@ -109,7 +115,8 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
     });
 
     it('T-FEPar-4 project scope：不需要保存回调（只覆盖 session 域刷新）', async () => {
-        const navigation = {navigate: jest.fn()} as never;
+        const navigate = jest.fn();
+        const navigation = {navigate} as unknown as Parameters<typeof useChatTabScope>[0]['navigation'];
         let api: ReturnType<typeof useChatTabScope> | undefined;
         function Harness() {
             api = useChatTabScope({
@@ -132,7 +139,7 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
             api!.openFileEditor('/projects/p1/workplace/a.md', 'project');
         });
 
-        expect(navigation.navigate).toHaveBeenCalledWith('FileEditor', {
+        expect(navigate).toHaveBeenCalledWith('FileEditor', {
             path: '/projects/p1/workplace/a.md',
         });
         // project 域不写回调：避免上一次 session 打开的回调被误消费

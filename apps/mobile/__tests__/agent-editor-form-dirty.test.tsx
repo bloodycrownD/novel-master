@@ -10,11 +10,14 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/common';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
+import type {SavedModel} from '@novel-master/core/model/provider';
+import type {ModelPickerRows, ProviderListItem} from '@novel-master/core/service/provider';
 import {UiHost} from './helpers/ui-test-utils';
 
 
-const mockGetRawWire = jest.fn();
+const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
 const mockGoBack = jest.fn();
 const mockPush = jest.fn();
 
@@ -37,16 +40,16 @@ const mockRuntime = {
         getRawWire: mockGetRawWire,
         listAgentIds: jest.fn(),
         delete: jest.fn(),
-        upsert: jest.fn().mockResolvedValue(undefined),
+        upsert: jest.fn<(agentId: string, def: AgentDefinition) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined)),
     },
-    providers: {list: jest.fn().mockResolvedValue(Result.ok([]))},
+    providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))},
     providerModels: {
         // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
         // 替身直接给拼好的行（rows=空即无可选模型）。
-        modelPickerRows: jest.fn().mockResolvedValue(Result.ok({rows: []})),
-        getSavedById: jest.fn().mockResolvedValue(Result.ok(null)),
+        modelPickerRows: jest.fn<(params: {currentId?: string; selectedId?: string}) => Promise<Result<ModelPickerRows, AppError>>>().mockResolvedValue(Result.ok({rows: []})),
+        getSavedById: jest.fn<(savedModelId: string) => Promise<Result<SavedModel | null, AppError>>>().mockResolvedValue(Result.ok(null)),
     },
-    state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
+    state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))},
 };
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
@@ -87,7 +90,7 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 弹层外壳在 jest 里渲染不出内容（RN 原生 Modal），换成透传 View。
 jest.mock('@/ui/dialog/AppModal', () => {
@@ -146,7 +149,7 @@ function pressFullscreenButton(root: TestRenderer.ReactTestInstance) {
 }
 
 async function renderAgentEditor() {
-    mockGetRawWire.mockResolvedValue(validWire);
+    mockGetRawWire.mockResolvedValue(Result.ok(validWire));
     let tree!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         tree = TestRenderer.create(
@@ -236,7 +239,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
     });
 
     it('onDirtyChange 通知外层：内联键入（乐观并入）后 true、去抖提交落库后 false', async () => {
-        mockGetRawWire.mockResolvedValue(validWire);
+        mockGetRawWire.mockResolvedValue(Result.ok(validWire));
         const onDirtyChange = jest.fn();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -289,11 +292,11 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
     });
 
     it('按真实 id 走 registry 拉取：getRawWire 被调、无保存栏（改了就存）、控件可用（内容可编辑，§3.4 内容不设防）', async () => {
-        mockGetRawWire.mockResolvedValue({
+        mockGetRawWire.mockResolvedValue(Result.ok({
             schemaVersion: 1,
             name: DEFAULT_SUBAGENT_DEFINITION.name,
             prompts: {system: longSystem, persist: {}, dynamic: {}},
-        });
+        }));
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = TestRenderer.create(

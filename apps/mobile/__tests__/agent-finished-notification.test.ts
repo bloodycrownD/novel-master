@@ -5,12 +5,16 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {AppState, Platform} from 'react-native';
-import notifee, {
-    displayNotification,
-    createChannel,
-    EventType,
-} from '@notifee/react-native';
+import notifee, {EventType} from '@notifee/react-native';
 import {Container} from '@/lib/container';
+
+type DisplayedNotification = {id?: string; title?: string; body?: string; android: {asForegroundService?: boolean; ongoing?: boolean}};
+type PermissionSettings = {authorizationStatus: number};
+const displayNotification = notifee.displayNotification as unknown as jest.Mock<(notification: DisplayedNotification) => Promise<string>>;
+const createChannel = notifee.createChannel as unknown as jest.Mock<(channel: Record<string, unknown>) => Promise<string>>;
+const requestPermissionMock = notifee.requestPermission as unknown as jest.Mock<() => Promise<PermissionSettings>>;
+const getNotificationSettingsMock = notifee.getNotificationSettings as unknown as jest.Mock<() => Promise<PermissionSettings>>;
+const stopForegroundServiceMock = notifee.stopForegroundService as unknown as jest.Mock<() => Promise<void>>;
 
 // 对象装配改道：类不再有静态入口，实例经登记表 notifications 行取（模块级状态住 holder，任意一代实例行为一致）。
 const notifications = Container.get('notifications');
@@ -26,10 +30,9 @@ function setAppState(state: string): void {
  * onBackgroundEvent 的模块级注册发生在 import 时，beforeEach 的
  * clearAllMocks 会清掉调用记录，必须在顶层立即捕获 observer。
  */
-const backgroundObserver: (event: {
-    type: number;
-    detail?: {notification?: {data?: Record<string, unknown>}};
-}) => Promise<void> = (notifee.onBackgroundEvent as jest.Mock).mock.calls[0][0];
+type BackgroundEvent = {type: number; detail?: {notification?: {data?: Record<string, unknown>}}};
+type BackgroundObserver = (event: BackgroundEvent) => Promise<void>;
+const backgroundObserver: BackgroundObserver = (notifee.onBackgroundEvent as unknown as jest.Mock<(observer: BackgroundObserver) => void>).mock.calls[0][0];
 
 const backgroundAppStateListener = (
     AppState.addEventListener as jest.Mock
@@ -186,14 +189,14 @@ describe('agent-finished-notification', () => {
         });
 
         it('授权后返回 true', async () => {
-            (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+            requestPermissionMock.mockResolvedValueOnce({
                 authorizationStatus: 1, // AUTHORIZED
             });
             await expect(notifications.ensurePermission()).resolves.toBe(true);
         });
 
         it('拒绝后降级：返回 false 且后续不再申请', async () => {
-            (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+            requestPermissionMock.mockResolvedValueOnce({
                 authorizationStatus: 0, // DENIED（与真实枚举一致）
             });
             await expect(notifications.ensurePermission()).resolves.toBe(false);
@@ -205,7 +208,7 @@ describe('agent-finished-notification', () => {
 
         describe('T-K7: 权限状态查询与手动申请', () => {
             it('状态查询两态：AUTHORIZED/PROVISIONAL → authorized，DENIED → denied', async () => {
-                (notifee.getNotificationSettings as jest.Mock)
+                getNotificationSettingsMock
                     .mockResolvedValueOnce({authorizationStatus: 1}) // AUTHORIZED
                     .mockResolvedValueOnce({authorizationStatus: 2}) // PROVISIONAL
                     .mockResolvedValueOnce({authorizationStatus: 0}); // DENIED
@@ -243,7 +246,7 @@ describe('agent-finished-notification', () => {
             });
 
             it('手动申请 authorized：返回 authorized 且不跳设置页', async () => {
-                (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+                requestPermissionMock.mockResolvedValueOnce({
                     authorizationStatus: 1, // AUTHORIZED
                 });
                 await expect(
@@ -253,7 +256,7 @@ describe('agent-finished-notification', () => {
             });
 
             it('手动申请 denied：openNotificationSettings 被调（不带 channelId）并返回 denied', async () => {
-                (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+                requestPermissionMock.mockResolvedValueOnce({
                     authorizationStatus: 0, // DENIED
                 });
                 await expect(
@@ -265,13 +268,13 @@ describe('agent-finished-notification', () => {
 
             it('permissionDenied 降级不影响手动路径：降级后手动仍直发 requestPermission', async () => {
                 // 自动申请被拒一次，置起 permissionDenied 降级标记
-                (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+                requestPermissionMock.mockResolvedValueOnce({
                     authorizationStatus: 0, // DENIED
                 });
                 await expect(notifications.ensurePermission()).resolves.toBe(false);
 
                 // 手动路径绕过降级：仍直接调 requestPermission
-                (notifee.requestPermission as jest.Mock).mockResolvedValueOnce({
+                requestPermissionMock.mockResolvedValueOnce({
                     authorizationStatus: 1, // AUTHORIZED
                 });
                 await expect(
@@ -337,7 +340,7 @@ describe('agent-finished-notification', () => {
 
     describe('MF-3: 后台点按（onBackgroundEvent）', () => {
         it('PRESS 携带 sessionId 时触发 tapHandler（与前台共用同一入口）', async () => {
-            const onTap = jest.fn();
+            const onTap = jest.fn<(sessionId: string) => void>();
             notifications.registerTapHandling(onTap);
 
             await backgroundObserver({
@@ -348,7 +351,7 @@ describe('agent-finished-notification', () => {
         });
 
         it('非 PRESS 事件与无 sessionId 的 PRESS 不触发 tapHandler', async () => {
-            const onTap = jest.fn();
+            const onTap = jest.fn<(sessionId: string) => void>();
             notifications.registerTapHandling(onTap);
 
             await backgroundObserver({type: EventType.DISMISSED, detail: undefined});
@@ -360,7 +363,7 @@ describe('agent-finished-notification', () => {
         });
 
         it('后台点按记录待导航意图，回前台后消费一次', async () => {
-            const onTap = jest.fn();
+            const onTap = jest.fn<(sessionId: string) => void>();
             notifications.registerTapHandling(onTap);
             await backgroundObserver({
                 type: EventType.PRESS,
@@ -393,7 +396,7 @@ describe('agent-finished-notification', () => {
             // 关开关的 stop 真正进入在途（stopForegroundService 已发出、挂起未决）
             // 后再重新开
             let resolveStop: () => void = () => undefined;
-            (notifee.stopForegroundService as jest.Mock).mockImplementationOnce(
+            stopForegroundServiceMock.mockImplementationOnce(
                 () =>
                     new Promise<void>(resolve => {
                         resolveStop = resolve;
@@ -416,7 +419,7 @@ describe('agent-finished-notification', () => {
 
         it('stopForegroundService reject 后标记复位，后续重新拉起仍能发起', async () => {
             await notifications.setResidentEnabled(true);
-            (notifee.stopForegroundService as jest.Mock).mockRejectedValueOnce(
+            stopForegroundServiceMock.mockRejectedValueOnce(
                 new Error('stop failed'),
             );
             await expect(notifications.setResidentEnabled(false)).rejects.toThrow(
@@ -570,7 +573,7 @@ describe('保活通知内容与多会话（常驻 resident 模式）', () => {
         await notifications.setResidentEnabled(true); // calls[0]：空闲拉起
         await notifications.startKeepAliveService('s1', {sessionTitle: 'S1'}); // calls[1]
         let resolveStop: () => void = () => undefined;
-        (notifee.stopForegroundService as jest.Mock).mockImplementationOnce(
+        stopForegroundServiceMock.mockImplementationOnce(
             () =>
                 new Promise<void>(resolve => {
                     resolveStop = resolve;

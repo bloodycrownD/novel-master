@@ -7,7 +7,6 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Path} from '@novel-master/core/common';
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
@@ -84,22 +83,16 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-import {VfsParts} from '@novel-master/core/service/vfs';
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {fakeServices} from '../test-utils/fake-services';
-import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {WorkplaceOpsService, type WorkplacePort} from '@novel-master/core/service/workplace';
 
 // 挂载即触两条 registry 读：useVfsFileManager 的 files.unifiedToolTurnEnabled()（会话子树开关，
-// 给真开关的镜像值）与 useVfsDirNavigation 挂载 effect 的 vfsList.reloadRows（真工厂 + 字面量假
-// deps，spec §10.1；空列表收场——本套件只钉工具栏并排，行集合不参与断言）。workplace 工厂本
-// 用例不触（Host 不传）；fakeVfs 与 Host 的 vfs prop 共用同一 fake（对齐 breadcrumb 套件打法）。
-const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []})), relativePath: (path: string, base: string) => Path.relative(base, path)};
+// 给真开关的镜像值）与 useVfsDirNavigation 挂载 effect 的 vfsList.reloadRows（空列表收场——
+// 本套件只钉工具栏并排，行集合不参与断言）。
 fakeServices('files', {unifiedToolTurnEnabled: () => true});
-fakeServices('vfsApi', new VfsRepositoryApi({vfsRepository: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepository: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
-fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplacePort, workplaceOps: WorkplaceOpsService}));
+fakeServices('vfsList', {reloadRows: jest.fn(async () => ({ok: true as const, value: []}))});
+const fakeVfs = {ls: jest.fn(async () => ({ok: true as const, value: []}))};
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

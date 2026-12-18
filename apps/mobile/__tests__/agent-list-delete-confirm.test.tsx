@@ -7,6 +7,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
 import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 
@@ -14,12 +16,12 @@ const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', 
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockListAgentIds = jest.fn();
-const mockGetRawWire = jest.fn();
+const mockListAgentIds = jest.fn<(projectId?: string) => Promise<Result<readonly string[], AppError>>>();
+const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
 const mockShowToast = jest.fn();
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
     return {
@@ -36,8 +38,8 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-const mockProvidersService = {modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
+const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
+const mockProvidersService = {modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
@@ -45,8 +47,8 @@ import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agen
 import {AgentList} from '@/components/agents/AgentList';
 
 // 确认弹窗桥替身：默认按「无选择」收场（取消侧，组件不继续动作）。
-const mockAppConfirm = jest.fn();
-jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
+const mockAppConfirm = jest.fn<(request: AppConfirmRequest) => Promise<AppConfirmChoice>>();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: AppConfirmRequest) => mockAppConfirm(request)}}));
 
 const agentId = 'agent-1730123456789';
 const agentName = '我的写作助手';
@@ -55,8 +57,8 @@ const namelessWire = {schemaVersion: 1, name: '   ', prompts: {blocks: {}}};
 
 /** 渲染列表并点行尾 ⋮ 打开 PopoverMenu，返回浮窗卡片节点。 */
 async function openRowMenu(wire: unknown) {
-    mockListAgentIds.mockResolvedValue([agentId]);
-    mockGetRawWire.mockResolvedValue(wire);
+    mockListAgentIds.mockResolvedValue(Result.ok([agentId]));
+    mockGetRawWire.mockResolvedValue(Result.ok(wire));
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {

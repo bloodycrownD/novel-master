@@ -9,19 +9,22 @@
  * 登记表后取 files 行（类内取值属性调用时现取）。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {AppError, Result} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 
-const mockPull = jest.fn();
-const mockPush = jest.fn();
+const mockPull = jest.fn<(sessionId: string) => Promise<Result<void, AppError>>>();
+const mockPush = jest.fn<(sessionId: string) => Promise<Result<void, AppError>>>();
 
 Container.register('sessions', {pullSessionTemplate: mockPull, pushSessionTemplate: mockPush} as never);
 const files = Container.get('files');
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+    jest.clearAllMocks();
+});
 
 describe('FilesService 模板同步两口的同参委托', () => {
     it('sessionTemplatePull 把 sessionId 原样透传给 sessions.pullSessionTemplate，成功 Result 原样返回', async () => {
-        const result = {ok: true as const, value: undefined};
+        const result = Result.ok(undefined);
         mockPull.mockResolvedValueOnce(result);
         await expect(files.sessionTemplatePull('s-1')).resolves.toBe(result);
         expect(mockPull).toHaveBeenCalledTimes(1);
@@ -29,7 +32,7 @@ describe('FilesService 模板同步两口的同参委托', () => {
     });
 
     it('sessionTemplatePush 把 sessionId 原样透传给 sessions.pushSessionTemplate，失败 Result 同样原样透传', async () => {
-        const failure = {ok: false as const, error: new Error('push failed')};
+        const failure = Result.err(new AppError('PROVIDER_HTTP_ERROR', {detail: 'push failed'}));
         mockPush.mockResolvedValueOnce(failure);
         await expect(files.sessionTemplatePush('s-2')).resolves.toBe(failure);
         expect(mockPush).toHaveBeenCalledTimes(1);

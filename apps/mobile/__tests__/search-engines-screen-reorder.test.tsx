@@ -22,7 +22,7 @@ import type {SearchConfigPublic} from '@novel-master/core/model/search';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import './helpers/ui-test-utils';
 
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -93,8 +93,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-const mockSetStackOverride = jest.fn();
-const mockConfirm = jest.fn();
+const mockSetStackOverride = jest.fn<(override: {title?: string; showMenu?: boolean; onMenu: () => void}) => void>();
+const mockConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 确认弹窗（删除自定义实例走命令式入口）与返回键退出多选：只记录调用。
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockConfirm(...args)}}));
@@ -115,10 +115,10 @@ jest.mock('@/ui/dialog/ModalShell', () => {
 });
 
 // searchConfig store（core createSearchConfigStore 形状）：本套件只替换注册表上的该实例。
-const mockReadConfig = jest.fn();
-const mockSetEnabled = jest.fn();
-const mockSetEngineOrder = jest.fn();
-const mockDeleteCustomEngine = jest.fn();
+const mockReadConfig = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEngineOrder = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteCustomEngine = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 const mockSearchStore = {
         readConfig: (...args: unknown[]) => mockReadConfig(...args),
@@ -245,7 +245,8 @@ function rowTitles(root: TestRenderer.ReactTestInstance): string[] {
     return rowsOf(root).map(node => node.props.title as string);
 }
 
-const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
+type SettingsKey = Exclude<Parameters<typeof settingsTranslator>[0], string>['key'];
+const t = (key: SettingsKey) => settingsTranslator({key});
 
 /** 长按一行进入多选并勾上它。 */
 async function enterBatch(root: TestRenderer.ReactTestInstance, engineId: string): Promise<void> {

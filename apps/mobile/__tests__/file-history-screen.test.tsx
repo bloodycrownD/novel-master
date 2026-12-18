@@ -7,13 +7,16 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Result} from '@novel-master/core/common';
 import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
+import type {VfsFileHistoryService} from '@novel-master/core/service/vfs';
+import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
 import {fakeServices} from '../test-utils/fake-services';
 
 const mockDismiss = jest.fn();
 
-const mockList = jest.fn();
-const mockRestore = jest.fn();
+const mockList = jest.fn<VfsFileHistoryService['listHistory']>();
+const mockRestore = jest.fn<VfsFileHistoryService['restoreToVersion']>();
 
 // 路由参数可变：归属根用例与「不属于任何业务根」用例各自覆盖。
 const mockRouteParams: {path: string} = {path: '/projects/p1/sessions/s9/workplace/notes/a.md'};
@@ -25,14 +28,14 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('fileHistory', {
-    list: (...args: unknown[]) => mockList(...args),
-    restoreToVersion: (...args: unknown[]) => mockRestore(...args),
+fakeServices('fileHistoryService', {
+    listHistory: mockList,
+    restoreToVersion: mockRestore,
 });
 
 // 还原确认桥替身：记录 confirm 的文案参数，回填「取消」不真还原。
-const mockConfirm = jest.fn();
-jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockConfirm(...args)}}));
+const mockConfirm = jest.fn<(request: AppConfirmRequest) => Promise<AppConfirmChoice>>();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: AppConfirmRequest) => mockConfirm(request)}}));
 
 // 空态/错误态组件引 ui/button（react-native-paper），Jest 下 paper 的 token 表加载
 // 即炸；本套件只走正常列表分支，替身成 null 即可。
@@ -100,7 +103,7 @@ describe('FileHistoryScreen 路径展示文案（vfs-path-interface §8.2）', (
         mockRestore.mockReset();
         mockConfirm.mockReset();
         mockConfirm.mockResolvedValue('cancel');
-        mockList.mockResolvedValue({ok: true as const, value: [entry(1, {isCurrent: false}), entry(2)]});
+        mockList.mockResolvedValue(Result.ok([entry(1, {isCurrent: false}), entry(2)]));
     });
 
     it('标题显示归属根下的相对路径，不露 /projects 内部段', async () => {

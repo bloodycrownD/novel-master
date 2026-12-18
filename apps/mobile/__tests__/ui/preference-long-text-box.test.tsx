@@ -54,7 +54,7 @@ function mount(element: React.ReactElement) {
     return renderer;
 }
 
-const draft = <T,>(value: T, onChange: (next: T) => void) => ({mode: 'draft', value, onChange}) as const;
+const draft = (value: string, onChange: (next: string) => void) => ({mode: 'draft', value, onChange}) as const;
 
 const setup = (props: Partial<React.ComponentProps<typeof PreferenceLongTextBoxRow>> = {}, value = '') => {
     const onChange = jest.fn();
@@ -123,7 +123,7 @@ describe('PreferenceLongTextBoxRow · 渲染', () => {
     });
 
     it('preference 为 undefined：显示「未填」、整行置灰、铅笔与文本区都不可点', () => {
-        const renderer = mount(<PreferenceLongTextBoxRow testID="row" accessibilityLabel="说明" title="说明" />);
+        const renderer = mount(<PreferenceLongTextBoxRow testID="row" accessibilityLabel="说明" title="说明" preference={undefined} />);
         expect(textNode(renderer, 'ui.common.unfilled')).toBeDefined();
         expect(styleOf(rowHost(renderer)).opacity).toBe(0.45);
         expect(pressableOf(renderer, 'row-edit')).toBeUndefined();
@@ -208,7 +208,7 @@ describe('PreferenceLongTextBoxRow · 交互', () => {
 
 describe('PreferenceLongTextBoxRow · 立即生效', () => {
     it('点确定发起 onCommit 并 toast「已保存」；成功后父级追上，文本区显示新值', async () => {
-        const onCommit = jest.fn().mockResolvedValue(Result.ok(undefined));
+        const onCommit = jest.fn<(next: string) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined));
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(

@@ -17,16 +17,17 @@ import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/service/skills';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/lib/utils/i18n/core';
-import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
+import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
+import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
 
-const mockListSkills = jest.fn();
-const mockListProjects = jest.fn();
-const mockDeleteSkill = jest.fn();
-const mockSetDisabled = jest.fn();
-const mockExportZip = jest.fn();
+const mockListSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockListProjects = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteSkill = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetDisabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockExportZip = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 确认弹窗桥替身：本套件只断言「删除入口弹了确认」与「说明弹窗是单按钮告知」，不点确认（回填取消侧即可）。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
@@ -47,7 +48,7 @@ fakeServices('skills', {
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff', surfaceVariant: '#eee', primaryContainer: '#dde8ff', onPrimaryContainer: '#123', errorContainer: '#fdd', onErrorContainer: '#900', onSurfaceVariant: '#345'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -72,7 +73,7 @@ jest.mock('@/components/context/HeaderContext', () => ({
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 // 「导入 ZIP」入口的选包动作替身：注入 picked 载荷，断言写槽 + 导航。
-const mockPickZip = jest.fn();
+const mockPickZip = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/hooks/skills/use-skill-zip-pick', () => ({useSkillZipPick: () => ({picking: false, pick: mockPickZip})}));
 
 import {SkillsSettingsScreen} from '@/screens/skills/SkillsSettingsScreen';
@@ -139,8 +140,8 @@ beforeEach(() => {
     mockAppConfirm.mockResolvedValue(null);
     mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});
     mockSetDisabled.mockResolvedValue({ok: true, value: undefined});
-    mockExportZip.mockResolvedValue({ok: true, value: 'saved'});
-    mockListProjects.mockResolvedValue([]);
+    mockExportZip.mockResolvedValue({ok: true, value: {kind: 'completed', value: undefined}});
+    mockListProjects.mockResolvedValue({ok: true, value: []});
     mockListSkills.mockResolvedValue(completed([]));
 });
 
@@ -156,7 +157,7 @@ describe('SkillsSettingsScreen 页签与分组', () => {
     });
 
     it('默认全局页签只列全局技能；切到项目页签按项目分卡（卡头项目名 + N 个技能，卡身技能行）', async () => {
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}, {id: 'p2', name: '随笔乙'}]);
+        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}, {id: 'p2', name: '随笔乙'}]});
         mockListSkills.mockImplementation(async (scope: unknown) => {
             if (scope === 'global') {
                 return completed([skill('outline'), skill('polish')]);
@@ -209,7 +210,7 @@ describe('SkillsSettingsScreen 页签与分组', () => {
     });
 
     it('项目页签有效行点击进编辑页（带 projectId 定位）', async () => {
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
+        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
         mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline')])));
         const renderer = await render();
         await press(renderer.root, 'skills-settings-tab-project');
@@ -280,7 +281,7 @@ describe('SkillsSettingsScreen 空态与入口', () => {
 
 describe('SkillsSettingsScreen 行开关', () => {
     it('拨项目行开关：setDisabled({projectId}, name, true)；成功只翻本行、不重拉列表', async () => {
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
+        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
         mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline')])));
         const renderer = await render();
         await press(renderer.root, 'skills-settings-tab-project');
@@ -403,7 +404,7 @@ describe('SkillsSettingsScreen 批量态', () => {
     });
 
     it('项目页签多选（4C）：卡头不动，技能行尾开关换勾选圈；长按进入', async () => {
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
+        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
         mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline'), skill('polish')])));
         const renderer = await render();
         await press(renderer.root, 'skills-settings-tab-project');
@@ -421,7 +422,7 @@ describe('SkillsSettingsScreen 批量态', () => {
     });
 
     it('失效技能行带 error 徽标；同时被覆盖时徽标只放失效、被覆盖文案进小字', async () => {
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
+        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
         mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([skill('broken', {valid: false})]) : completed([skill('broken')])));
         const renderer = await render();
 

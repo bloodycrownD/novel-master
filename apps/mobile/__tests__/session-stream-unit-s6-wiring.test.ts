@@ -28,10 +28,10 @@ function buildHarness(): {
     manager: SessionStreamUnitManager;
     eventBus: SimpleEventBus;
     runRepository: {
-        canAcceptRun: jest.Mock;
-        acceptRun: jest.Mock;
-        isRunActive: jest.Mock;
-        abortRun: jest.Mock;
+        canAcceptRun: jest.Mock<() => boolean>;
+        acceptRun: jest.Mock<(p: {sessionId: string}) => Set<string>>;
+        isRunActive: jest.Mock<(sessionId: string) => boolean>;
+        abortRun: jest.Mock<(sessionId: string) => Promise<void>>;
     };
 } {
     const eventBus = new SimpleEventBus();

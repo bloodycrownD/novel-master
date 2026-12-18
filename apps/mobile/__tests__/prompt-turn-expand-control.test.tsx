@@ -13,14 +13,14 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {View} from 'react-native';
 import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
-import {PromptPreviewTurns} from '@/internal/domain/component/prompt/prompt-preview-turns.js';
+import {PromptPreviewTurns} from '../../../packages/core/dist/internal/domain/component/prompt/tool-args-preview-formatter.js';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {fakeServices} from '../test-utils/fake-services';
 
 const mockNavigate = jest.fn();
-const mockBuildTurns = jest.fn(async () => [] as unknown[]);
+const mockBuildTurns = jest.fn<(...args: unknown[]) => Promise<unknown>>(async () => [] as unknown[]);
 /**
  * 最近一次注册的 useFocusEffect 回调（focus 桩自己登记，供用例手动模拟
  * 「聚焦回流」）。只留最新一个：模拟回流只需最新那个。

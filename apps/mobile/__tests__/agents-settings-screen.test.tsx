@@ -13,7 +13,12 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
+import {Result, AppError} from '@novel-master/core/common';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
+import type {SavedModel} from '@novel-master/core/model/provider';
+import type {ProviderListItem} from '@novel-master/core/service/provider';
+import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
+import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 
 import {coreT} from '@/lib/utils/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
@@ -23,21 +28,21 @@ const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', 
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockListAgentIds = jest.fn();
-const mockGetRawWire = jest.fn();
-const mockDelete = jest.fn();
-const mockCreateBlank = jest.fn();
+const mockListAgentIds = jest.fn<(projectId?: string) => Promise<Result<readonly string[], AppError>>>();
+const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
+const mockDelete = jest.fn<(agentId: string, projectId?: string) => Promise<Result<void, AppError>>>();
+const mockCreateBlank = jest.fn<(mode?: AgentMode) => Promise<Result<string, AppError>>>();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
 // 确认弹窗桥替身：批量删除用例里按「确认」自动收场（对齐旧 Alert 自动点删除钮的打法）。
-const mockAppConfirm = jest.fn();
-jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
+const mockAppConfirm = jest.fn<(request: AppConfirmRequest) => Promise<AppConfirmChoice>>();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: AppConfirmRequest) => mockAppConfirm(request)}}));
 
 // 真实的 toast 文案格式化替换身保留（断言只比标题里的文案键）。
 jest.mock('@/lib/errors/toast-message', () => ({ToastMessage: {toast: (title: string, error: unknown) => `${title}：${String(error)}`}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
     return {
@@ -61,9 +66,9 @@ jest.mock('@/ui/dialog/AppModal', () => {
 
 // 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）；组件已切 registry 取件（spec §10.4），Container.get 接 fake-services 槽。
 // 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
-const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
-const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
+const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, createBlank: (mode?: AgentMode) => mockCreateBlank(mode), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
+const mockProviders = {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([])), modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
+const mockProviderModels = {savedList: jest.fn<(providerId: string) => Promise<Result<SavedModel[], AppError>>>().mockResolvedValue(Result.ok([]))};
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
@@ -117,9 +122,9 @@ function checkboxOf(root: TestRenderer.ReactTestInstance, testID: string): TestR
 }
 
 async function renderScreen() {
-    mockListAgentIds.mockResolvedValue(['general', ...Object.keys(wireById).filter(id => id !== 'general')]);
-    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(wireById[id] ?? null));
-    mockCreateBlank.mockResolvedValue({ok: true, value: 'agent-new'});
+    mockListAgentIds.mockResolvedValue(Result.ok(['general', ...Object.keys(wireById).filter(id => id !== 'general')]));
+    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(Result.ok(wireById[id] ?? null)));
+    mockCreateBlank.mockResolvedValue(Result.ok('agent-new'));
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         renderer = TestRenderer.create(
@@ -160,7 +165,7 @@ describe('AgentsSettingsScreen', () => {
         expect(has(root, 'agent-row-agent-primary')).toBe(false);
         const rows = root.findAll(node => typeof node.type === 'string' && typeof node.props.testID === 'string' && node.props.testID.startsWith('agent-row-'));
         expect(rows[0].props.testID).toBe('agent-row-general');
-        expect(root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!.findAll(node => node.type === 'Text').map(node => node.children.join('')).join('')).toContain(DEFAULT_SUBAGENT_DEFINITION.name);
+        expect(root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!.findAll(node => String(node.type) === 'Text').map(node => node.children.join('')).join('')).toContain(DEFAULT_SUBAGENT_DEFINITION.name);
 
         // 批量态（长按普通行进入）：general 真实条目照普通条目可勾选（哨兵「不可勾选」随合成行退役）。
         await longPress(root, 'agent-row-agent-sub');
@@ -183,7 +188,7 @@ describe('AgentsSettingsScreen', () => {
 
     it('② 新建失败只 toast「创建失败」，不跳转', async () => {
         const {root} = await renderScreen();
-        mockCreateBlank.mockResolvedValue({ok: false, error: new Error('写不进去')});
+        mockCreateBlank.mockResolvedValue(Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: '写不进去'})));
 
         await pressHeaderNew();
         expect(mockShowToast).toHaveBeenCalledTimes(1);
@@ -193,7 +198,7 @@ describe('AgentsSettingsScreen', () => {
 
     it('③ 长按进批量：顶栏标题换已选计数、返回键退出、动作位换全选开关；底部胶囊删除确认后逐条 registry.delete 并退出批量', async () => {
         const {root} = await renderScreen();
-        mockDelete.mockResolvedValue(undefined);
+        mockDelete.mockResolvedValue(Result.ok(undefined));
 
         // 「管理」按钮退役：长按普通行进入批量。
         expect(has(root, 'agents-manage')).toBe(false);

@@ -10,11 +10,14 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/common';
+import {Result, AppError} from '@novel-master/core/common';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
+import type {LlmProvider, SavedModel, SavedModelSettings} from '@novel-master/core/model/provider';
+import type {ModelPickerRows, ProviderListItem} from '@novel-master/core/service/provider';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 
-const mockGetRawWire = jest.fn();
+const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
 
 const CLOSED_MODEL_ID = '00000000-0000-4000-8000-0000000000c1';
 const MISSING_MODEL_ID = '00000000-0000-4000-8000-0000000000f1';
@@ -25,21 +28,28 @@ const baseWire = {
     prompts: {system: '一\n二\n三', persist: {}, dynamic: {}},
 };
 
+const providerFixture: LlmProvider = {id: 'p1', builtinKey: null, protocol: 'openai', baseUrl: 'https://api.example.com', displayName: '网关', secretRef: null, headers: {}, bodyParams: {}, isBuiltin: false, createdAtMs: 0, updatedAtMs: 0};
+const providerListItemFixture: ProviderListItem = {...providerFixture, apiKeyStatus: 'set'};
+const savedModelSettingsFixture: SavedModelSettings = {schemaVersion: 2, internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}};
+
 const mockRuntime = {
     agentRegistry: {
         getRawWire: mockGetRawWire,
         listAgentIds: jest.fn(),
         delete: jest.fn(),
-        upsert: jest.fn().mockResolvedValue(undefined),
+        upsert: jest.fn<(agentId: string, def: AgentDefinition) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined)),
     },
-    providers: {list: jest.fn().mockResolvedValue(Result.ok([{id: 'p1', displayName: '网关', protocol: 'openai'}])), get: jest.fn().mockResolvedValue(Result.ok({id: 'p1', displayName: '网关', protocol: 'openai'}))},
+    providers: {
+        list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([providerListItemFixture])),
+        get: jest.fn<(id: string) => Promise<Result<LlmProvider, AppError>>>().mockResolvedValue(Result.ok(providerFixture)),
+    },
     providerModels: {
         // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
         // 替身直接给拼好的行（rows=空即无可选模型），关闭 / 不存在的模型不在 rows 里。
-        modelPickerRows: jest.fn().mockResolvedValue(Result.ok({rows: []})),
-        getSavedById: jest.fn(),
+        modelPickerRows: jest.fn<(params: {currentId?: string; selectedId?: string}) => Promise<Result<ModelPickerRows, AppError>>>().mockResolvedValue(Result.ok({rows: []})),
+        getSavedById: jest.fn<(savedModelId: string) => Promise<Result<SavedModel | null, AppError>>>(),
     },
-    state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
+    state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))},
 };
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, warning: '#ff9500', primaryContainer: '#e0f0ff', onPrimaryContainer: '#003355', success: '#34c759'};
@@ -77,7 +87,7 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 弹层外壳在 jest 里渲染不出内容（RN 原生 Modal），换成透传 View。
 jest.mock('@/ui/dialog/AppModal', () => {
@@ -115,8 +125,14 @@ function modelRow(root: TestRenderer.ReactTestInstance) {
 }
 
 async function renderEditorWithModel(model: string | undefined, saved: {id: string; enabled: boolean} | null) {
-    mockGetRawWire.mockResolvedValue(model != null ? {...baseWire, model} : baseWire);
-    mockRuntime.providerModels.getSavedById.mockImplementation(async (id: string) => (saved != null && id === saved.id ? Result.ok({id: saved.id, providerId: 'p1', modelName: 'gpt-x', vendorModelId: 'gpt-x', enabled: saved.enabled, settings: {}}) : Result.ok(null)));
+    mockGetRawWire.mockResolvedValue(Result.ok(model != null ? {...baseWire, model} : baseWire));
+    mockRuntime.providerModels.getSavedById.mockImplementation(async (id: string) => {
+        if (saved == null || id !== saved.id) {
+            return Result.ok(null);
+        }
+        const model: SavedModel = {id: saved.id, providerId: 'p1', modelName: 'gpt-x', vendorModelId: 'gpt-x', enabled: saved.enabled, settings: savedModelSettingsFixture, createdAtMs: 0, updatedAtMs: 0};
+        return Result.ok(model);
+    });
     let tree!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         tree = TestRenderer.create(
@@ -211,7 +227,7 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
     });
 
     it('列表加载失败不清基线：错误上报到 loadError，原绑定仍在表单值里（裁定 C）', async () => {
-        mockRuntime.providerModels.modelPickerRows.mockResolvedValue(Result.err(new Error('服务商读取失败')));
+        mockRuntime.providerModels.modelPickerRows.mockResolvedValue(Result.err(new AppError('PROVIDER_INVALID_ARGUMENT', {detail: '服务商读取失败'})));
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         // 错误沿返回值上报（页面进报错态）。
         expect(treeText(tree.root)).toContain('服务商读取失败');

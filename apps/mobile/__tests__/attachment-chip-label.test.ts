@@ -1,9 +1,21 @@
 /**
  * attachmentChipLabel：消息附件中文 action:path。
  */
-import {describe, expect, it} from '@jest/globals';
-import {RowLogic} from '@/web/chat-transcript/webview/runtime/render/row-logic';
+import {describe, expect, it, jest} from '@jest/globals';
 import {CORE_CATALOGS, createTranslator} from '@novel-master/core/common';
+
+type AttachmentChipInput = {
+    source?: string;
+    type?: string;
+    name?: string;
+    path?: string;
+    action?: string;
+    content?: string | null;
+};
+type RowLogicLike = {
+    attachmentChipDescriptor(a: AttachmentChipInput): unknown;
+};
+const {RowLogic} = jest.requireActual<{RowLogic: RowLogicLike}>('@web/chat-transcript/webview/runtime/render/row-logic');
 
 const zhT = createTranslator(CORE_CATALOGS, 'zh-CN');
 // descriptor 化兼容 shim：断言保持旧字符串口径（zh 渲染逐字一致）。

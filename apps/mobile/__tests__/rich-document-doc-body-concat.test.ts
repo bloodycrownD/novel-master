@@ -11,8 +11,34 @@
  *   （2026-09-19 修复的回归，此处为守卫断言）。
  * 并从 webview-dist 产物断言 DocumentApp 的分支接线经由 buildDocumentBody。
  */
-import {DocumentModel} from '@/web/rich-document/webview/runtime/document-model';
 import {readWebViewDistFile} from './helpers/read-webview-dist';
+
+type DocumentBody =
+    | {
+          readonly kind: 'html';
+          readonly html: string;
+          readonly layout: 'plain' | 'rich' | undefined;
+      }
+    | {readonly kind: 'plain'; readonly fmHtml: string; readonly text: string};
+
+type DocumentPayload = {
+    frontMatterHtml?: string;
+    mode?: string;
+    overLimit?: boolean;
+    html?: string;
+    plain?: string;
+    layout?: 'plain' | 'rich';
+};
+
+type DocumentModelLike = {
+    concatBodyHtml: (frontMatterHtml: string, body: string) => string;
+    buildBody: (payload: DocumentPayload) => DocumentBody | null;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {DocumentModel} = require('@/web/rich-document/webview/runtime/document-model') as {
+    DocumentModel: DocumentModelLike;
+};
 
 describe('concatDocBodyHtml (T-FA4 html 分支 fm+body 拼接)', () => {
     it('有 FM 时把 FM 置于正文之前、拼成同一条 HTML', () => {

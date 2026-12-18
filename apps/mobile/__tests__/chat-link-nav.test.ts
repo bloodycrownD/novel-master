@@ -12,6 +12,8 @@
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {AppError, Result} from '@novel-master/core/common';
+import type {VfsEntryMeta} from '@novel-master/core/model/vfs';
 import {type ChatLinkProbeVfs, ChatLinkNav} from '@/lib/logic/chat/chat-link-nav'
 // 对象装配改道（原核心包出口单例 ChatParts 随「两端不引核心包实例」退役）：
 // 直测注入核心登记表 chatParts 常驻行实例（成员逐字同参）。
@@ -24,26 +26,24 @@ const rnSrc = (rel: string) =>
 const SESSION_ROOT = '/projects/p1/sessions/s1/workplace';
 const PROJECT_ROOT = '/projects/p1/workplace';
 
-/** 单层 list stub：entries 形如 {path, kind}（树内绝对路径）；throwDirs 列举会抛错的目录。 */
+/** 单层 ls stub：entries 形如 {path, kind}（树内绝对路径）；throwDirs 列举会报错的目录。 */
 function makeVfs(
     entries: ReadonlyArray<{path: string; kind: 'file' | 'directory'}>,
     throwDirs: string[] = [],
-): ChatLinkProbeVfs & {list: jest.Mock} {
+): ChatLinkProbeVfs & {ls: jest.Mock} {
+    const metaOf = (entry: {path: string; kind: 'file' | 'directory'}): VfsEntryMeta => {
+        if (entry.kind === 'file') {
+            return {path: entry.path, kind: 'file', mtimeMs: 0, version: 0, rule: {kind: 'file', inclusionMode: 'auto'}};
+        }
+        return {path: entry.path, kind: 'directory', mtimeMs: 0, version: 0, rule: {kind: 'directory', enabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}};
+    };
     const impl = {
-        list: jest.fn(async (dir: string) => {
+        ls: jest.fn(async (dir: string): Promise<Result<VfsEntryMeta[], AppError>> => {
             if (throwDirs.includes(dir)) {
-                // 错误通道迁移四期：list 已知失败走 Result.err（不再 throw）。
-                return {
-                    ok: false,
-                    error: new Error(`NOT_FOUND: ${dir}`),
-                } as const;
+                // 错误通道迁移四期：ls 已知失败走 Result.err（不再 throw）。
+                return Result.err(new AppError('VFS_NOT_FOUND', {path: dir}));
             }
-            return {
-                ok: true,
-                value: entries.filter(e =>
-                    e.path.startsWith(`${dir === '/' ? '' : dir}/`),
-                ),
-            } as const;
+            return Result.ok(entries.filter(e => e.path.startsWith(`${dir === '/' ? '' : dir}/`)).map(metaOf));
         }),
     };
     return impl;
@@ -63,8 +63,8 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
             scope: 'session',
             path: `${SESSION_ROOT}/续写/chapter.md`,
         });
-        // list 探测的是父目录（单层、非递归）
-        expect(vfs.list).toHaveBeenCalledWith(`${SESSION_ROOT}/续写`);
+        // ls 探测的是父目录（单层、非递归）
+        expect(vfs.ls).toHaveBeenCalledWith(`${SESSION_ROOT}/续写`);
     });
 
     it('仅项目工作区命中 → file/project 意图', async () => {
@@ -104,7 +104,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
             projectRoot: PROJECT_ROOT,
         });
         expect(https).toEqual({kind: 'external', url: 'https://example.com/y'});
-        expect(vfs.list).not.toHaveBeenCalled();
+        expect(vfs.ls).not.toHaveBeenCalled();
     });
 
     it('HTTP:// 大写与带空白的外链均外跳', async () => {
@@ -167,7 +167,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
             projectRoot: PROJECT_ROOT,
         });
         expect(intent).toEqual({kind: 'file', scope: 'session', path: `${SESSION_ROOT}/a.md`});
-        expect(vfs.list).toHaveBeenCalledWith(SESSION_ROOT);
+        expect(vfs.ls).toHaveBeenCalledWith(SESSION_ROOT);
     });
 
     it('锚点 + 路径混合 href：剥锚点后命中', async () => {
@@ -196,14 +196,10 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         // 外跳失败静默兜底（与原导航守卫语义一致）
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)\.catch\(\(\) => undefined\)/);
         expect(src).toContain('openChatLink');
-        // 统一路径模型 + vfs-path-interface：候选根按编号向核心层要——
-        // 服务绑定经登记表 files 行的 openWorkplace（根仍按纪律取自核心层
-        // VfsRoots，等价于原 forSession 便捷方法 workplace(VfsRoots.sessionWorkplace(…))），
-        // 链接探测的 sessionRoot / projectRoot 走 VfsRoots.sessionWorkplace /
-        // projectWorkplace（不许自拼模板）。
-        expect(src).toMatch(
-            /Container\.get\('files'\)\.openWorkplace\(VfsRoots\.sessionWorkplace\(projectId, sessionId\)\)/,
-        );
+        // 统一路径模型 + 手机端单服务：文件树探测直接取登记表 vfsService 行（根仍按纪律
+        // 取自核心层 VfsRoots），链接探测的 sessionRoot / projectRoot 走
+        // VfsRoots.sessionWorkplace / projectWorkplace（不许自拼模板）。
+        expect(src).toMatch(/const vfs = Container\.get\('vfsService'\);/);
         expect(src).toMatch(/VfsRoots\.sessionWorkplace\(projectId, sessionId\)/);
         expect(src).toMatch(/VfsRoots\.projectWorkplace\(projectId\)/);
     });

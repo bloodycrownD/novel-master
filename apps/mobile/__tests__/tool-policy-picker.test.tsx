@@ -14,7 +14,7 @@ import {BUILTIN_TOOL_CATALOG} from '@/lib/logic/agents/agent-tool-catalog';
 import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: {text: '#111', textSecondary: '#666', textTertiary: '#999', surface: '#fff', surfaceVariant: '#eee', border: '#ccc', borderLight: '#ddd', primary: '#007aff', alwaysWhite: '#fff', radiusFull: 999}})}));
 
 import {ToolPolicyPicker} from '@/components/agents/ToolPolicyPicker';

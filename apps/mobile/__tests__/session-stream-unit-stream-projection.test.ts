@@ -92,10 +92,10 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
     // 逐名 Container.register 盖同名（构造 params 只剩 settledGraceMs / yieldQuantum）。
     Container.register('eventBus', eventBus);
-    Container.register('runRepository', runRepository);
-    Container.register('sessions', {get: async (sessionId: string) => ({id: sessionId})});
-    Container.register('projects', {get: async (projectId: string) => ({id: projectId})});
-    Container.register('messages', messages);
+    Container.register('runRepository', runRepository as never);
+    Container.register('sessions', {get: async (sessionId: string) => ({id: sessionId})} as never);
+    Container.register('projects', {get: async (projectId: string) => ({id: projectId})} as never);
+    Container.register('messages', messages as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
     Container.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);

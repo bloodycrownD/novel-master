@@ -24,7 +24,9 @@ import {LLM_NATIVE_FETCH_CALL_TIMEOUT_MS, type LlmNativeRequestDeps, type LlmNat
 import {MobileTransport} from '@/lib/driver/transport/mobile-transport';
 
 /** 测试里把依赖绑成 fetch 形状（与装配点 setup-llm-fetch.ts 的那一行包装同形）。 */
-const bindNativeFetch = (deps: LlmNativeRequestDeps): typeof globalThis.fetch => ((input, init) => LlmNativeFetchShim.performRequest(deps, input, init)) as unknown as typeof globalThis.fetch;
+type FetchArgs = Parameters<typeof globalThis.fetch>;
+const bindNativeFetch = (deps: LlmNativeRequestDeps): typeof globalThis.fetch =>
+    ((input: FetchArgs[0], init?: FetchArgs[1]) => LlmNativeFetchShim.performRequest(deps, input, init)) as unknown as typeof globalThis.fetch;
 
 /** native request 迟到 settle 用的 deferred（测取消时序）。 */
 function createDeferred<T>() {

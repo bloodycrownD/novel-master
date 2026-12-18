@@ -15,7 +15,7 @@ import {AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import {CoreServices} from '@novel-master/core/registry';
 import {type McpConfigService, type McpRequestFn} from '@novel-master/core/service/mcp';
-import {type McpServerConfig} from '@novel-master/core/model/mcp';
+import {type McpServerConfig, type McpServerStatus} from '@novel-master/core/model/mcp';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
 import {Container} from '@/lib/container';
 import type {McpRuntimeHandle} from '@/lib/service/mcp/port/mcp.port';
@@ -33,21 +33,22 @@ class InMemoryKkv implements KkvService {
         return `${module}\u0000${key}`;
     }
 
-    async listKeys(module: string): Promise<string[]> {
-        return [...this.map.keys()].filter(slot => slot.startsWith(`${module}\u0000`)).map(slot => slot.slice(module.length + 1));
+    async listKeys(module: string) {
+        return Result.ok([...this.map.keys()].filter(slot => slot.startsWith(`${module}\u0000`)).map(slot => slot.slice(module.length + 1)));
     }
 
     async get(module: string, key: string) {
         const value = this.map.get(this.slot(module, key));
-        return value === undefined ? Result.err(new AppError('KKV_NOT_FOUND', {detail: `KKV key not found: ${module}/${key}`})) : Result.ok(value);
+        return value === undefined ? Result.err(new AppError('KKV_NOT_FOUND', {detail: `KKV key not found: ${module}/${key}`, module, key})) : Result.ok(value);
     }
 
-    async set(module: string, key: string, value: string): Promise<void> {
+    async set(module: string, key: string, value: string) {
         this.map.set(this.slot(module, key), value);
+        return Result.ok(undefined);
     }
 
     async delete(module: string, key: string) {
-        return this.map.delete(this.slot(module, key)) ? Result.ok(undefined) : Result.err(new AppError('KKV_NOT_FOUND', {detail: `KKV key not found: ${module}/${key}`}));
+        return this.map.delete(this.slot(module, key)) ? Result.ok(undefined) : Result.err(new AppError('KKV_NOT_FOUND', {detail: `KKV key not found: ${module}/${key}`, module, key}));
     }
 
     inject(module: string, key: string, value: string): void {
@@ -68,9 +69,7 @@ function createSecretStore(initial: Record<string, string> = {}) {
         set: jest.fn(async (ref: string, value: string) => {
             map.set(ref, value);
         }),
-        delete: jest.fn(async (ref: string) => {
-            map.delete(ref);
-        }),
+        delete: jest.fn(async (ref: string) => map.delete(ref)),
     };
 }
 
@@ -78,7 +77,9 @@ function createSecretStore(initial: Record<string, string> = {}) {
 const fakeRequestFn: McpRequestFn = async () => ({status: 500, headers: {}, bodyText: ''});
 
 /** ref 构造的模块级真服务（buildSecretRef 是不碰存储的纯函数成员；值断言与生产同源）。di 改道（原 createMcpRuntime({kkv, secretStore, requestFnFor})）：三个依赖装成一代条目后取 mcp 行。 */
-CoreServices.install({kkv: new InMemoryKkv(), secretStore: createSecretStore() as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
+CoreServices.install({requestFnFor: () => fakeRequestFn});
+CoreServices.register('kkvService', new InMemoryKkv());
+CoreServices.register('compositeSecretStore', createSecretStore() as unknown as SecretStore);
 const refConfigService: McpConfigService = CoreServices.get('mcpRuntime').configService;
 
 function serverConfig(id: string): McpServerConfig {
@@ -100,9 +101,9 @@ interface SliceHarness {
     configService: McpConfigService;
     kkv: InMemoryKkv;
     secretStore: ReturnType<typeof createSecretStore>;
-    invalidate: jest.Mock;
-    connect: jest.Mock;
-    connectUnconnected: jest.Mock;
+    invalidate: jest.SpiedFunction<(serverId: string) => void>;
+    connect: jest.SpiedFunction<(serverId: string) => Promise<McpServerStatus>>;
+    connectUnconnected: jest.SpiedFunction<() => Promise<void>>;
 }
 
 async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: Record<string, readonly string[]>; secrets?: Record<string, string>} = {}): Promise<SliceHarness> {
@@ -111,7 +112,9 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
     if (seed.disabledTools != null) kkv.inject(KKV_MODULE, KEY_DISABLED_TOOLS, JSON.stringify(seed.disabledTools));
     const secretStore = createSecretStore(seed.secrets ?? {});
     // di 改道（原 createMcpRuntime）：install 清行缓存即一代新实例，装配路径与生产同款。
-    CoreServices.install({kkv, secretStore: secretStore as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
+    CoreServices.install({requestFnFor: () => fakeRequestFn});
+    CoreServices.register('kkvService', kkv);
+    CoreServices.register('compositeSecretStore', secretStore as unknown as SecretStore);
     const seams = CoreServices.get('mcpRuntime');
     // 装配与运行同读一份（红线 R2③）：镜像首读走 prime，与生产装配路径同款。
     await seams.configService.prime();

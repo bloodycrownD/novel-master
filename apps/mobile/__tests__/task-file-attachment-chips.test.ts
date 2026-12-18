@@ -19,10 +19,47 @@ import type {VNode} from 'preact';
 import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
 import {MessageAttachmentSchema} from '../test-utils/core-shim';
 import {MessageBlocks} from '@/lib/logic/chat/message-blocks'
-import {MessageRow} from '@/web/chat-transcript/webview/ui/render/MessageRow';
-import {AttachGroup} from '@/web/chat-transcript/webview/ui/render/AttachGroup';
-import {DEFAULT_LABELS} from '@/web/chat-transcript/webview/ui/labels';
-import type {AttachmentChip} from '@/web/chat-transcript/webview/runtime/state/state';
+
+type TranscriptLabelsLike = {
+    generating: string;
+    thinking: string;
+    empty: string;
+    loadOlder: string;
+    ui: Readonly<Record<string, string>>;
+};
+
+type AttachmentChipLike = {
+    source?: string;
+    type?: string;
+    name?: string;
+    path?: string;
+    skillName?: string;
+    action?: string;
+    content?: string | null;
+};
+
+type AttachGroupProps = {
+    labels: TranscriptLabelsLike;
+    attachments: AttachmentChipLike[];
+    groupKey: string;
+    expanded: boolean;
+    showDividerAbove: boolean;
+};
+
+type AttachGroupComponent = (props: AttachGroupProps) => VNode;
+
+type MessageRowComponent = (props: {row: unknown}) => VNode;
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {MessageRow} = require('../src/web/chat-transcript/webview/ui/render/MessageRow') as {
+    MessageRow: MessageRowComponent;
+};
+const {AttachGroup} = require('../src/web/chat-transcript/webview/ui/render/AttachGroup') as {
+    AttachGroup: AttachGroupComponent;
+};
+const {DEFAULT_LABELS} = require('../src/web/chat-transcript/webview/ui/labels') as {
+    DEFAULT_LABELS: TranscriptLabelsLike;
+};
 
 /** 子会话屏里 task 挂上来的文本附件（与 core `attachmentsFromPaths` 出口同形）。 */
 function userAttachAttachment(path: string): MessageAttachment {
@@ -117,7 +154,7 @@ function collectVNodes(node: unknown, out: VNode[] = []): VNode[] {
  * 再调 `CollapsibleSection` 拿到展开体容器，最后递归收集每枚 chip 的全部文本（不按下标穿透 chip 内部结构）。
  */
 function renderChipLabels(
-    attachments: AttachmentChip[],
+    attachments: AttachmentChipLike[],
     expanded = true,
 ): string[] {
     const sectionEl = AttachGroup({
@@ -148,7 +185,7 @@ describe('T-TA4 子会话附件 chip 行渲染（task fileAttachment）', () => 
         const row = rows[0]!;
         expect(row.kind).toBe('message');
         // 牙齿（与 T-TA1 同源）：name 必须仍是 storageName 口径，basename 形态落库会被拒。
-        const chips = (row as {attachments?: AttachmentChip[]}).attachments!;
+        const chips = (row as {attachments?: AttachmentChipLike[]}).attachments!;
         expect(chips[0]).toMatchObject({
             source: 'attach',
             type: 'text',
@@ -161,7 +198,7 @@ describe('T-TA4 子会话附件 chip 行渲染（task fileAttachment）', () => 
         // 行渲染：user 行挂 AttachGroup → chip 文案走 row-logic 的 attachmentChipLabel。
         const attachGroup = pickAttachGroup(MessageRow({row: row as never}));
         const attachProps = attachGroup.props as unknown as {
-            attachments: AttachmentChip[];
+            attachments: AttachmentChipLike[];
         };
         expect(attachProps.attachments).toHaveLength(1);
         // 集合语义：chip 递归文本可能含徽标等附加文案，断言包含即可（消除下标精确匹配的白盒耦合）。
@@ -174,7 +211,7 @@ describe('T-TA4 子会话附件 chip 行渲染（task fileAttachment）', () => 
         const path = '/notes/setting.md';
         // 直接对照 core 状态 chip：userAttach 在状态口径里返回空串（不进状态 chip）。
         // 所以 @path 只可能来自 row-logic 的 `a.source === 'attach'` 分支。
-        const chips: AttachmentChip[] = [userAttachAttachment(path)];
+        const chips: AttachmentChipLike[] = [userAttachAttachment(path)];
         const label = renderChipLabels(chips)[0]!;
         expect(label).toContain(`@${path}`);
         expect(label).not.toBe('');
@@ -182,7 +219,7 @@ describe('T-TA4 子会话附件 chip 行渲染（task fileAttachment）', () => 
 
     it('对照组：同形态的 workplace 附件仍走中文状态 chip（attach 不是通用兜底）', () => {
         const path = '/notes/setting.md';
-        const workplace: AttachmentChip[] = [
+        const workplace: AttachmentChipLike[] = [
             {
                 name: path,
                 source: 'workplace',
@@ -197,7 +234,7 @@ describe('T-TA4 子会话附件 chip 行渲染（task fileAttachment）', () => 
 
     it('二进制附件同样出 `@path` chip（子会话屏按路径渲染，不区分类型）', () => {
         const path = '/assets/cover.png';
-        const atts: AttachmentChip[] = [
+        const atts: AttachmentChipLike[] = [
             {
                 name: MessageAttachmentSchema.storageName(path),
                 source: 'attach',

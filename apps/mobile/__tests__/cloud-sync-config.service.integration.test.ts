@@ -9,7 +9,7 @@
 import {AppError, Result} from '@novel-master/core/common';
 import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
 import type {CloudSyncService as CloudSyncCoreService} from '@novel-master/core/service/cloud-sync';
-import type {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
+import type {CloudSyncService} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
@@ -26,8 +26,9 @@ class InMemoryKkv {
         }
         return Result.ok(value);
     }
-    async set(module: string, key: string, value: string): Promise<void> {
+    async set(module: string, key: string, value: string): Promise<Result<void, AppError>> {
         this.map.set(`${module}/${key}`, value);
+        return Result.ok(undefined);
     }
     async delete(module: string, key: string) {
         this.map.delete(`${module}/${key}`);

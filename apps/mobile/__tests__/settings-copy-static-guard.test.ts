@@ -9,6 +9,7 @@
 import {existsSync, readFileSync, readdirSync, statSync} from 'fs';
 import {join, relative, sep} from 'path';
 import {describe, expect, it} from '@jest/globals';
+import type {Node as TsNode} from 'typescript';
 
 const MOBILE_ROOT = join(__dirname, '..');
 const SRC = join(MOBILE_ROOT, 'src');
@@ -91,7 +92,7 @@ function findCjk(sourceText: string, file: string): Hit[] {
     const sf = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const hits: Hit[] = [];
     const report = (start: number, text: string) => hits.push({line: sf.getLineAndCharacterOfPosition(start).line + 1, text});
-    const visit = (node: ts.Node) => {
+    const visit = (node: TsNode) => {
         // `/** */` 文档注释在语法树里是独立的 JSDocComment 节点，不是 MultiLineCommentTrivia。
         if (node.kind === ts.SyntaxKind.SingleLineCommentTrivia || node.kind === ts.SyntaxKind.MultiLineCommentTrivia || ts.isJSDoc(node)) return;
         const isLeaf = node.getChildCount(sf) === 0;

@@ -19,7 +19,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-const mockBuildSegments = jest.fn(async () => ({
+type BuildSegmentsResult = {ok: true; value: unknown[]};
+const mockBuildSegments = jest.fn<() => Promise<BuildSegmentsResult>>(async () => ({
     ok: true as const,
     value: [] as unknown[],
 }));
@@ -298,7 +299,7 @@ describe('RealPromptScreen focus 重载（preview-refresh）', () => {
         // 第二轮挂住不落定：只有取数在途时才看得见「静默档」——非静默档会在
         // refocus 瞬间把整列表换成全屏 spinner，等取数回来又换回来，事后断言
         // 什么都看不见（这条断言的全部价值就在这个在途窗口里）。
-        const second = deferred<unknown[]>();
+        const second = deferred<BuildSegmentsResult>();
         mockBuildSegments.mockImplementationOnce(() => second.promise);
         const tree = await renderScreen();
         // 首焦恰好一轮：换成 useFocusEffect 之后若忘了删挂载 effect，这里会是 2。
@@ -319,8 +320,8 @@ describe('RealPromptScreen focus 重载（preview-refresh）', () => {
     });
 
     it('T-PR2 竞态守卫：先发后到的旧响应被丢弃，屏上留最后一次结果', async () => {
-        const first = deferred<unknown[]>();
-        const second = deferred<unknown[]>();
+        const first = deferred<BuildSegmentsResult>();
+        const second = deferred<BuildSegmentsResult>();
         mockBuildSegments.mockImplementationOnce(() => first.promise);
         mockBuildSegments.mockImplementationOnce(() => second.promise);
         const tree = await renderScreen();
@@ -339,8 +340,8 @@ describe('RealPromptScreen focus 重载（preview-refresh）', () => {
     });
 
     it('T-PR2b 过期请求的失败不覆盖新一轮成功结果', async () => {
-        const first = deferred<unknown[]>();
-        const second = deferred<unknown[]>();
+        const first = deferred<BuildSegmentsResult>();
+        const second = deferred<BuildSegmentsResult>();
         mockBuildSegments.mockImplementationOnce(() => first.promise);
         mockBuildSegments.mockImplementationOnce(() => second.promise);
         const tree = await renderScreen();

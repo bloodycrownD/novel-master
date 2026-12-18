@@ -44,26 +44,32 @@ jest.mock('../src/web/chat-transcript/webview/ui/render/MessageRow', () => {
 const actualMessageRow = (
     jest.requireActual(
         '../src/web/chat-transcript/webview/ui/render/MessageRow',
-    ) as typeof import('../src/web/chat-transcript/webview/ui/render/MessageRow')
+    ) as {MessageRow: (props: {row: unknown}) => unknown}
 ).MessageRow;
 const actualStreamingRow = jest.requireActual(
     '../src/web/chat-transcript/webview/ui/stream/StreamingMessageRow',
-) as typeof import('../src/web/chat-transcript/webview/ui/stream/StreamingMessageRow');
+) as {StreamingMessageRow: (props: {row: unknown}) => unknown};
 const ActualToolInvokingBar = (
     jest.requireActual(
         '../src/web/chat-transcript/webview/ui/render/ToolInvokingBar',
-    ) as typeof import('../src/web/chat-transcript/webview/ui/render/ToolInvokingBar')
+    ) as {ToolInvokingBar: unknown}
 ).ToolInvokingBar;
 const realState = (
     jest.requireActual(
         '../src/web/chat-transcript/webview/runtime/state/state',
-    ) as typeof import('../src/web/chat-transcript/webview/runtime/state/state')
+    ) as {state: {thinkingExpanded: Record<string, boolean>; flags: {richText: boolean}}}
 ).state;
 
 type VNodeLike = {
     type: unknown;
     key?: string;
     props: Record<string, unknown> & {style?: {height?: string}};
+};
+
+type AnyVNode = {
+    type: unknown;
+    key?: string;
+    props?: Record<string, any>;
 };
 
 type TranscriptRowData = {
@@ -74,13 +80,69 @@ type TranscriptRowData = {
     status?: 'streaming' | 'finished';
 };
 
+type RowWindowRange = {start: number; end: number};
+type RowWindowMove = {startDelta: number; endDelta: number};
+type RowWindowPositioning =
+    | {kind: 'tail'}
+    | {kind: 'fromBottom'; offsetFromBottom: number; clientHeight: number};
+
+type RowWindowModule = {
+    RowWindow: {
+        getRange: (total: number) => RowWindowRange;
+        planMove: (total: number, start: number, end: number, v: number) => RowWindowMove | null;
+        resetForSnapshot: (total: number, positioning: RowWindowPositioning) => void;
+        retarget: (total: number, firstRow: number) => void;
+        handleScroll: () => boolean;
+        measure: () => void;
+        getAvgSlotPx: () => number;
+        notePrependHeightDelta: (
+            heightDeltaPx: number,
+            prependedRows: number,
+            topSpacerBefore?: {rows: number; spacerPx: number},
+        ) => void;
+    };
+};
+
+type SnapshotPayload = {
+    generation: number;
+    chunkIndex: number;
+    chunkTotal: number;
+    sessionKey: string;
+    hasMore: boolean;
+    rows: TranscriptRowData[];
+    scrollIntent: string;
+};
+
+type SnapshotModule = {
+    Snapshot: {
+        applyPrependPage: (payload: {rows: TranscriptRowData[]}) => void;
+        applyAppendTailRows: (payload: {rows: TranscriptRowData[]}) => void;
+        handlePayload: (payload: SnapshotPayload) => void;
+    };
+};
+
+type ScrollModule = {
+    Scroll: {on: () => void};
+};
+
+type StreamModule = {
+    Stream: {applyReset: (payload: {streamIds?: string[]}) => void};
+};
+
+type TranscriptStateLike = {
+    rows: TranscriptRowData[];
+    hasMore: boolean;
+    nearBottom: boolean;
+    streamCheckpoint: {id: string; seq: number; status: 'streaming' | 'finished'} | null;
+};
+
 type Modules = {
-    windowing: typeof import('../src/web/chat-transcript/webview/runtime/render/row-windowing');
-    state: typeof import('../src/web/chat-transcript/webview/runtime/state/state')['state'];
+    windowing: RowWindowModule;
+    state: TranscriptStateLike;
     RowList: () => VNodeLike[];
-    snapshot: typeof import('../src/web/chat-transcript/webview/runtime/render/snapshot');
-    scroll: typeof import('../src/web/chat-transcript/webview/runtime/scroll/scroll');
-    stream: typeof import('../src/web/chat-transcript/webview/runtime/stream/stream');
+    snapshot: SnapshotModule;
+    scroll: ScrollModule;
+    stream: StreamModule;
     renderRows: ReturnType<typeof jest.fn>;
     /** isolate 内 bridge post（与 snapshot/scroll 实际引用同一 mock 实例）。 */
     post: ReturnType<typeof jest.fn>;
@@ -579,12 +641,6 @@ describe('RowList 窗口化（init-busy-yield Step 7, T-W1）', () => {
     });
 
     describe('StreamingMessageRow / MessageRow 分派（T-SP11 / C25/C26）', () => {
-        type AnyVNode = {
-            type: unknown;
-            key?: string;
-            props?: Record<string, any>;
-        };
-
         function vnodeChildren(vnode: AnyVNode): AnyVNode[] {
             const out: AnyVNode[] = [];
             const walk = (node: unknown): void => {

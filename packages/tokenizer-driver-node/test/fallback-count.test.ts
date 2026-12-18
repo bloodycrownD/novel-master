@@ -17,7 +17,7 @@ import { before, describe, it } from "node:test";
 import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
 import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/render-prompt.manager.js";
-import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/token-count-tools-serializer.js";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { ApproximationCounter } from "../src/impl/approximation-counter.js";
 import { SentencepieceFamilyCounter } from "../src/impl/sentencepiece-family-counter.js";

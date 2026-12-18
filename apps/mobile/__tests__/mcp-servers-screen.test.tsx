@@ -22,7 +22,7 @@ import {UiHost, treeText} from './helpers/ui-test-utils';
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -45,18 +45,18 @@ jest.mock('@react-navigation/native', () => {
 
 let mockServers: McpServerConfig[] = [];
 let mockStatuses: McpServerStatus[] = [];
-const mockReload = jest.fn();
+const mockReload = jest.fn<() => Promise<unknown>>();
 const mockConnectUnconnected = jest.fn(async () => undefined);
-const mockConnect = jest.fn();
-const mockSetEnabled = jest.fn();
-const mockRemove = jest.fn();
+const mockConnect = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockSetEnabled = jest.fn<(serverId: string, enabled: boolean) => Promise<unknown>>();
+const mockRemove = jest.fn<(serverId: string) => Promise<unknown>>();
 const mockMcp = {
-    reload: (...args: unknown[]) => mockReload(...args),
+    reload: () => mockReload(),
     servers: () => mockServers,
     connectionManager: {connectUnconnected: mockConnectUnconnected, serverStatuses: () => mockStatuses},
-    connect: (...args: unknown[]) => mockConnect(...args),
-    setEnabled: (...args: unknown[]) => mockSetEnabled(...args),
-    remove: (...args: unknown[]) => mockRemove(...args),
+    connect: (serverId: string) => mockConnect(serverId),
+    setEnabled: (serverId: string, enabled: boolean) => mockSetEnabled(serverId, enabled),
+    remove: (serverId: string) => mockRemove(serverId),
 };
 
 // 屏幕已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，mcp 槽承接树内取用。
@@ -78,7 +78,7 @@ function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRen
 }
 
 const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID).length > 0;
-const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
+const t = (key: Extract<Parameters<typeof settingsTranslator>[0], {readonly key: string}>['key']) => settingsTranslator({key});
 
 async function render() {
     let renderer!: TestRenderer.ReactTestRenderer;

@@ -10,6 +10,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
+import type {CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
 import {coreT} from '@/lib/utils/i18n/core';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {UiHost} from './helpers/ui-test-utils';
@@ -24,18 +25,18 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 
 jest.mock('@react-navigation/native', () => ({useFocusEffect: () => undefined, useNavigation: () => ({goBack: jest.fn()})}));
 // SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距（保留其余导出：paper 的 Provider 要读 SafeAreaInsetsContext）。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-const mockGetConfig = jest.fn();
-const mockSaveConfig = jest.fn();
-const mockTestConnection = jest.fn();
+const mockGetConfig = jest.fn<() => Promise<Result<CloudSyncConfig, Error>>>();
+const mockSaveConfig = jest.fn<(input: CloudSyncConfigInput) => Promise<Result<CloudSyncConfig, Error>>>();
+const mockTestConnection = jest.fn<() => Promise<Result<CloudSyncTestOutcome, Error>>>();
 
 // 页面以 Container.get('cloudSync') 的具名取用为稳定依赖；mock 必须回同一个对象，否则每次渲染都重新加载。
 const mockCloudSync = {
     defaultPathPrefix: 'novel-master',
     getConfig: () => mockGetConfig(),
-    saveConfig: (...args: unknown[]) => mockSaveConfig(...args),
-    testConnection: (...args: unknown[]) => mockTestConnection(...args),
+    saveConfig: (input: CloudSyncConfigInput) => mockSaveConfig(input),
+    testConnection: () => mockTestConnection(),
 };
 
 // 屏幕已切 registry 具名取件：jest.mock registry + fake-services 槽（spec §10.1/§10.4）。
@@ -46,17 +47,17 @@ jest.mock('@/lib/container', () => ({
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {CloudSyncConfigScreen} from '@/screens/cloud-sync/CloudSyncConfigScreen';
 
-const SAVED_CONFIG = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', hasSecretKey: false, forcePathStyle: false, deviceLabel: 'phone'};
+const SAVED_CONFIG: CloudSyncConfig = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', hasSecretKey: false, forcePathStyle: false, deviceLabel: 'phone', deviceId: '', enabled: false, lastSyncedRev: 0, lastPullAt: '', lastPushAt: '', lastPullResult: '', lastPushResult: ''};
 
 /** 最外层带该 testID 且挂了按压回调（onPress）的节点。 */
-function tappable(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function');
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
 
 /** 行基座节点（最外层带该 testID 且 props 里有 value / valueEmpty 的 PreferenceRow 实例）。 */
-function rowOf(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
+function rowOf(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === testID && 'valueEmpty' in n.props);
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
@@ -86,7 +87,7 @@ async function render(hasSecretKey = false) {
     return renderer;
 }
 
-async function press(root: TestRenderer.ReactTestRenderer, testID: string) {
+async function press(root: TestRenderer.ReactTestInstance, testID: string) {
     await act(async () => {
         tappable(root, testID).props.onPress();
     });
@@ -94,7 +95,7 @@ async function press(root: TestRenderer.ReactTestRenderer, testID: string) {
 }
 
 /** 模拟在行的弹窗里输入并点「确定」：直接调行传给弹窗的 onSubmit（弹窗内部由 ui 测试覆盖）。 */
-async function typeRow(root: TestRenderer.ReactTestRenderer, testID: string, value: string) {
+async function typeRow(root: TestRenderer.ReactTestInstance, testID: string, value: string) {
     await press(root, testID);
     const dialog = root.findAll(n => n.props && n.props.testID === `${testID}-dialog` && typeof n.props.onSubmit === 'function');
     expect(dialog.length).toBeGreaterThanOrEqual(1);
@@ -123,7 +124,7 @@ describe('CloudSyncConfigScreen · 提交校验（跨字段约束）', () => {
     });
 
     it('页面根是 SettingsPage（testID cloud-sync-config），加载态不渲染表单行', async () => {
-        mockGetConfig.mockImplementation(() => new Promise(() => undefined));
+        mockGetConfig.mockImplementation(() => new Promise<Result<CloudSyncConfig, Error>>(() => undefined));
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(

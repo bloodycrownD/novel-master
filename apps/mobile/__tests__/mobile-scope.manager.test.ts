@@ -27,14 +27,14 @@ let sessionRows: SessionRow[] = [];
 const state = {
     getCurrentProjectId: jest.fn(async () => ({ok: true as const, value: 'p1'})),
     getCurrentSessionId: jest.fn(async () => ({ok: true as const, value: null as string | null})),
-    setCurrentProjectId: jest.fn(async () => undefined),
-    setCurrentSessionId: jest.fn(async () => undefined),
-    resetCurrentProjectId: jest.fn(async () => undefined),
-    resetCurrentSessionId: jest.fn(async () => undefined),
+    setCurrentProjectId: jest.fn(async () => ({ok: true as const, value: undefined})),
+    setCurrentSessionId: jest.fn(async () => ({ok: true as const, value: undefined})),
+    resetCurrentProjectId: jest.fn(async () => ({ok: true as const, value: undefined})),
+    resetCurrentSessionId: jest.fn(async () => ({ok: true as const, value: undefined})),
 };
 
 const projects = {
-    list: jest.fn(async () => [{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}]),
+    list: jest.fn(async () => ({ok: true as const, value: [{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}]})),
 };
 
 const sessions = {

@@ -1,4 +1,20 @@
-import {CHAT_TRANSCRIPT_RICH_CSS, RICH_DOCUMENT_RICH_CSS, RichContentStyles} from '@/web/shared/rich-content-styles';
+type RichContentStylesLike = {
+    buildCssRules: (selectors: readonly string[]) => string;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {
+    CHAT_TRANSCRIPT_RICH_CSS,
+    RICH_DOCUMENT_RICH_CSS,
+    RichContentStyles,
+} = require('../src/web/shared/rich-content-styles') as {
+    CHAT_TRANSCRIPT_RICH_CSS: string;
+    RICH_DOCUMENT_RICH_CSS: string;
+    RichContentStyles: RichContentStylesLike;
+};
+
+// 本文件只有 require() 没有 import/export，不加这一句就是全局脚本，顶层声明会落进全局。
+export {};
 
 /** 抠出选择器**独占整行开头**的规则声明体；命中同名前缀（如 `th, td` 里含 `td`）时跳过。 */
 function cssBlock(css: string, selector: string): string {

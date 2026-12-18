@@ -618,7 +618,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         const sources = repoSources();
         expect(sources).toContain('src/screens/chat/ChatTabScreen.tsx');
         // （:599 C5：仓储分包后「有牙」路径带功能层——§11/§9.2 有牙行随搬家更新。）
-        expect(sources).toContain('src/lib/repository/vfs/impl/vfs.repository.ts');
+        expect(sources).toContain('src/lib/repository/chat/impl/chat.repository.ts');
         expect(sources).toContain('src/components/vfs/VfsFileManager.tsx');
         expect(sources).toContain('src/components/chrome/AppHeader.tsx');
         expect(sources).toContain('src/components/app/novel-master-context.tsx');
@@ -786,8 +786,9 @@ describe('T-U0: 目录迁移静态守卫', () => {
         for (const domain of SERVICE_DOMAINS) {
             expect(readdirSync(join(SRC, 'lib/service', domain)).sort()).toEqual(['impl', 'index.ts', 'port']);
         }
-        // 2026-12 服务层形态收口：vfs 域实现清单锁 impl/（五件编排服务）。
-        expect(readdirSync(join(SRC, 'lib/service/vfs/impl')).sort()).toEqual(['user-vfs-turn.service.ts', 'vfs-entry.service.ts', 'vfs-list.service.ts', 'vfs-repository.service.ts', 'workplace-block.service.ts']);
+        // 2026-12 规则并入条目后：文件树 / 元信息 / 导入导出 / 用户回合 / 文件历史五件改为核心端口的手机端实现，住 src/api/vfs；
+        // vfs 域 impl 只剩列表装配与工作区块两件编排服务。
+        expect(readdirSync(join(SRC, 'lib/service/vfs/impl')).sort()).toEqual(['vfs-list.service.ts', 'workplace-block.service.ts']);
         expect(readdirSync(join(SRC, 'lib/hooks/files')).sort()).toEqual(['file-editor-saved-callback.ts']);
         // 2026-12 components 收口：prompt-turn-callback 与既有回调槽同住。
         expect(readdirSync(join(SRC, 'lib/hooks/prompt')).sort()).toEqual(['prompt-editor-callback.ts', 'prompt-turn-callback.ts']);
@@ -953,7 +954,7 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
     it('lib/repository/<功能>/port 十目录只有类型导出，且不产生任何值 import', () => {
         // service-rules（本次）：§3.2 新增 chat（chat 行/仓储行配套）与 maintenance（R10/R11 维护通道）
         // 两个功能目录，按 T-U0 清单纪律增入扫描面。
-        const REPO_PORTS = ['appearance-pref', 'chat', 'document-io', 'file-io', 'maintenance', 'project', 'session', 'ui-pref', 'vfs', 'vfs-io'];
+        const REPO_PORTS = ['agents', 'annotate-draft', 'appearance-pref', 'chat', 'cloud-sync', 'compaction', 'compaction-conditions', 'document-io', 'file-io', 'maintenance', 'mcp-config', 'prompt', 'prompt-usage', 'run', 'ui-pref'];
         for (const feature of REPO_PORTS) {
             const portFiles = collectFiles(join(SRC, 'lib/repository', feature, 'port'));
             // 守卫有牙：每个功能目录的 port 扫描面非空（目录被改名/清空时这里报警，不静默缩水）。
@@ -1105,7 +1106,16 @@ const NAMED_GET = /Container\s*\.\s*get\s*\(\s*['"]([a-zA-Z]+)['"]\s*\)/g;
 /** 规则十一③清单（真源 = service-set.port.ts 的 ServiceRows 41 个服务行键；仓储行不进界面取用面）。
  *  service-rules（本次）：sessionLifecycle 行随 B10 删除流合并进 SessionsService.remove 删除（41→40），
  *  chat 服务行随 R8/R9「chat 行」裁决新增（40→41，spec §3.3 界面取用面同步）。 */
-const SERVICE_ROW_NAMES = new Set(['appearance', 'chatConfig', 'updates', 'storage', 'agents', 'cloudSync', 'usageStats', 'smartSortRule', 'providers', 'search', 'mcp', 'skills', 'notifications', 'agentActivity', 'dbBackup', 'yamlDocumentManager', 'chat', 'chatMessages', 'chatSessionsApi', 'annotateDraft', 'chatPromptTokens', 'promptUpgrade', 'chatTranscriptEngine', 'manualCompaction', 'messageRollback', 'promptPreview', 'sessionPromptInput', 'chatSessions', 'chatProjects', 'projectComposerStatus', 'scope', 'workplaceBlock', 'agentTurn', 'agentRun', 'files', 'fileHistory', 'vfsMarkdownPreview', 'vfsApi', 'vfsEntries', 'vfsList', 'userVfsTurnManager']);
+const SERVICE_ROW_NAMES = mobileServiceRowNames();
+/** 规则十一③清单（真源 = service-set.port.ts 的 ServiceRows 行键，从类型解析，不许回退守卫内字面量名单）。 */
+function mobileServiceRowNames(): Set<string> {
+    const source = readFileSync(join(SRC, 'lib/service/service-set.port.ts'), 'utf8');
+    const block = source.match(/export interface ServiceRows \{[\s\S]*?\n\}/)?.[0];
+    expect(block).toBeDefined();
+    const names = new Set([...(block ?? '').matchAll(/^\s*readonly\s+([a-zA-Z]+)\s*:/gm)].map(match => match[1]));
+    expect(names.size).toBeGreaterThan(0);
+    return names;
+}
 /** 规则十一③白名单条目（§16.2-6）：仅此文件、仅锁内成员合法。 */
 const GET_WHITELIST_NAME = 'messageTranscriptEffects';
 const GET_WHITELIST_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
@@ -1217,23 +1227,49 @@ function mobileEntryRowNames(): Set<string> {
     return names;
 }
 
+/** 核心端口转发行名字集合：从 service-set.port.ts 解析——行在 ServiceRows 里、且声明类型
+ *  是一个从 '@/api/…' 导入的类（手机端 src/api/* 直接实现核心包端口的服务行：sessionService /
+ *  projectService / vfsService / vfsMetaService / vfsIoService / fileHistoryService /
+ *  userVfsTurnService）。手机端单服务收口后 lib/impl 服务调用这些行是既定方向，不算同层依赖。 */
+function mobileApiPortRowNames(): Set<string> {
+    const source = readFileSync(join(SRC, 'lib/service/service-set.port.ts'), 'utf8');
+    const apiTypes = new Set<string>();
+    for (const match of source.matchAll(/import\s+type\s*\{([^}]*)\}\s*from\s*'@\/api\/[^']*'/g)) {
+        for (const part of match[1].split(',')) {
+            const name = part.trim();
+            if (name.length > 0) apiTypes.add(name);
+        }
+    }
+    expect(apiTypes.size).toBeGreaterThan(0);
+    const block = source.match(/export interface ServiceRows \{[\s\S]*?\n\}/)?.[0] ?? '';
+    const names = new Set<string>();
+    for (const match of block.matchAll(/^\s*readonly\s+([a-zA-Z]+)\s*:\s*([a-zA-Z]+)\s*;/gm)) {
+        if (apiTypes.has(match[2])) names.add(match[1]);
+    }
+    expect(names.size).toBeGreaterThan(0);
+    return names;
+}
+
 /** 规则十二④判定（对象装配后的取件名字纪律）：原「impl|port 不取登记表」随取值属性成为
  *  spec 拍板的装配形态退役，原来查的事「impl 不得越纪律拿依赖」由名字纪律承接（spec
  *  守卫节「手机端服务实现里的 Container.get 只许取 Repo、Manager 结尾的行，或条目行」）：
  *  剥注释后抽 Container.get('名字') 字面量，放行集合 = MobileEntryRows 解析的条目行 ∪
- *  Repo/Manager 后缀行（原「行名拍板不改」的 uiPref/appearancePref/logExport 已随同层
- *  整改收口改名 uiPrefRepository/appearancePrefRepository/logExportManager，notifications 进条目
- *  名单，legacy 放行集随之清空删除）；取另一个域服务行（chat / storage / skills 等）
- *  即红——同层依赖整改的禁令原样保留。registry import 不再单独红。 */
+ *  Repo/Manager 后缀行 ∪ 核心端口转发行（src/api/* 直接实现核心端口的服务行，按判据从
+ *  ServiceRows 类型解析，不写字面名单）（原「行名拍板不改」的 uiPref/appearancePref/logExport
+ *  已随同层整改收口改名 uiPrefRepository/appearancePrefRepository/logExportManager，
+ *  notifications 进条目名单，legacy 放行集随之清空删除）；取另一个域服务行（chat / storage /
+ *  skills 等，如手机端 smartSortRule 域行）即红——同层依赖整改的禁令原样保留。
+ *  registry import 不再单独红。 */
 function registryAccessViolations(files: UiSourceFile[]): string[] {
     const entries = mobileEntryRowNames();
+    const apiPorts = mobileApiPortRowNames();
     return files
         .filter(({rel}) => /\/(impl|port)\/[^/]+\.ts$/.test(rel))
         .flatMap(({rel, content}) =>
             [...stripComments(content).matchAll(/(?<![A-Za-z0-9_$])Container\s*\.\s*get\s*\(\s*['"]([a-zA-Z]+)['"]/g)]
                 .map(match => match[1])
-                .filter(name => !(entries.has(name) || /(?:Repo|Repository|Manager)$/.test(name)))
-                .map(name => `${rel} :: ${name} 服务实现取件越纪律（只许条目行 / Repo|Manager 行）`),
+                .filter(name => !(entries.has(name) || apiPorts.has(name) || /(?:Repo|Repository|Manager)$/.test(name)))
+                .map(name => `${rel} :: ${name} 服务实现取件越纪律（只许条目行 / 核心端口转发行 / Repo|Manager 行）`),
         );
 }
 
@@ -1304,7 +1340,7 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         expect(repositoryImplImportViolations(collectFiles(join(SRC, 'lib/service')).map(full => ({rel: toRepoRel(full), content: readFileSync(full, 'utf8')})))).toEqual([]);
     });
 
-    it('规则十二④：impl|port 内取件守纪律（条目行 / Repo|Manager 行之外即红；剥注释）', () => {
+    it('规则十二④：impl|port 内取件守纪律（条目行 / 核心端口转发行 / Repo|Manager 行之外即红；剥注释）', () => {
         expect(registryAccessViolations(collectFiles(join(SRC, 'lib/service')).map(full => ({rel: toRepoRel(full), content: readFileSync(full, 'utf8')})))).toEqual([]);
     });
 
@@ -1358,14 +1394,18 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         // 登记债绿：db-file-path（MIGRATION_DEBT_MOVED_IMPL 在账；log-sink 一条已随
         // 对象装配改道清账删行，同款语句在它身上现在就是红，不再作放行探针）。
         expect(repositoryImplImportViolations([{rel: 'src/lib/infra/db/db-file-path.ts', content: "import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';\n"}])).toEqual([]);
-        // ④ impl 内取件纪律：取另一个域服务行红；条目行 / Repo|Manager 行 / 拍板不改的
-        // 仓储子件行绿；注释里的历史口径绿；registry import 不再单独红（取值属性经登记表
+        // ④ impl 内取件纪律：取另一个域服务行红；条目行 / 核心端口转发行 / Repo|Manager 行 /
+        // 拍板不改的仓储子件行绿；注释里的历史口径绿；registry import 不再单独红（取值属性经登记表
         // 现取是 spec 拍板装配形态）；registry.ts 本体不在扫面。
-        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "const s = Container.get('chatMessages');\n"}])).toEqual(['src/lib/service/chat/impl/fake.service.ts :: chatMessages 服务实现取件越纪律（只许条目行 / Repo|Manager 行）']);
+        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "const s = Container.get('chatMessages');\n"}])).toEqual(['src/lib/service/chat/impl/fake.service.ts :: chatMessages 服务实现取件越纪律（只许条目行 / 核心端口转发行 / Repo|Manager 行）']);
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "// 界面经 Container.get('chatMessages') 取件\nconst a = 1;\n"}])).toEqual([]);
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {Container} from '@/lib/container';\n"}])).toEqual([]);
-        // 放行面两档各钉一例：条目行（conn，MobileEntryRows 真源解析）、Repo/Manager 后缀行
-        // （vfsRepository；原「拍板不改」的 uiPref 已改名 uiPrefRepository，按后缀档放行）。
+        // 放行面三档各钉一例：条目行（conn，MobileEntryRows 真源解析）、Repo/Manager 后缀行
+        // （vfsRepository；原「拍板不改」的 uiPref 已改名 uiPrefRepository，按后缀档放行）、
+        // 核心端口转发行（vfsService，ServiceRows 类型来自 @/api/ 解析）；手机端其它域服务行
+        // smartSortRule 不在其中，仍红。
+        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get vfs() { return Container.get('vfsService'); }\n"}])).toEqual([]);
+        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get rules() { return Container.get('smartSortRule'); }\n"}]).length).toBe(1);
         // 换一种越纪律写法仍然红：换名服务行 chat 同样红。
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get conn() { return Container.get('conn'); }\n"}])).toEqual([]);
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get repo() { return Container.get('vfsRepository'); }\n"}])).toEqual([]);
@@ -1407,72 +1447,72 @@ const GB_COMMON_BARREL_FROM = /from\s*['"]@novel-master\/core\/common['"]/;
 /** G-B 桶面钉样（复核补强 2026-12-11）：桶的 export 行全集钉死——原先允许集从桶
  *  export 行动态生成，「桶里加一行业务符号转出」会自动放行；钉样后桶面任何增删改
  *  一行都先红，合法的公开面变更改一行钉样即显式留痕（与 G-A 文件钉样同纪律）。 */
+// 2026-12-18 common 归位（common 归位线）：api/common 散文件并入子目录、errors/either→errors/result、
+// Outcome 数据类导出落地，桶面按现状重钉（排序后逐行一致）。
 const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
-    "export type { EventSubscription } from \"./events.js\";",
+    "export type { EventSubscription } from \"../model/events/event-bus.js\";",
+    "export type { KkvService } from \"../model/kkv/kkv.js\";",
     "export type { Logger, LogFileEntry, LogLevel, LogRecord } from \"./log/index.js\";",
-    "export type { MessageCatalog } from \"./i18n.js\";",
-    "export { AbortError } from \"./errors/abort-error.js\";",
-    "export { AbortScopeFactory } from \"./cancel/create-abort-scope.js\";",
-    "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",
-    "export { CORE_CATALOGS } from \"./i18n/index.js\";",
-    "export { ChunkCount } from \"./tokenizer/chunk-count.js\";",
-    "export { Coerce } from \"./coerce.js\";",
-    "export { Concurrency } from \"./concurrency.js\";",
-    "export { DateTime } from \"./datetime.js\";",
-    "export { Encoding } from \"./encoding.js\";",
-    "export { ErrorCodes, type ErrorKey } from \"./errors/error-codes.js\";",
-    "export { ErrorGuards } from \"./errors/guards.js\";",
-    "export { ErrorMessage } from \"./i18n/index.js\";",
-    "export { Errors } from \"./errors.js\";",
-    "export { FrontMatter } from \"./front-matter.js\";",
-    "export { Guards } from \"./guards.js\";",
-    "export { IncrementalTokenCounter } from \"./tokenizer/incremental-token-counter.js\";",
-    "export { Kkv } from \"./kkv.js\";",
-    "export { LogFactory, LogFilePolicy } from \"./log/index.js\";",
-    "export { Number, STORAGE_BYTES } from \"./number.js\";",
-    "export { OpenAiStyleMessageCount } from \"./tokenizer/count-openai-style-message.js\";",
-    "export { Outcome, type Interrupt } from \"./errors/outcome.js\";",
-    "export { Path } from \"./path.js\";",
-    "export { RequestAbort } from \"./cancel/request-abort.js\";",
-    "export { Result } from \"./errors/either.js\";",
-    "export { SerializationParseText } from \"./serialization/parse-text.js\";",
-    "export { SerializationStringifyText } from \"./serialization/stringify-text.js\";",
-    "export { SimpleEventBus } from \"./events.js\";",
-    // di 登记表引擎两行（2026-12-12）：桶面钉样改一行显式留痕——公共层导出快照（core 侧
-    // COMMON_FACE_CONTRACT 51 符号）同步加入 LazyRegistry / RegistryAccessor / RegistryRow。
-    "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
     "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
-    // 驱动系统整改 15 行（driver-system wave-1-core 随桶扩张改钉样留痕）：桶面新增
-    // 驱动通用工具（AsyncMutex / TdbcBindings / TdbcOpen——自 internal/infra/tdbc 平移，
-    // 不再从驱动出口转）、tokenizer 驱动件（CHARACTERS_PER_TOKEN_RATIO /
-    // HeuristicTokenCounter / EncodingRegistry / TokenizerFamilyResolver——自
-    // driver/nmtp 出口移入）与 net 传输零件（HttpUtil / DebugFetch / SseDispatch /
-    // SseChunkEmitter / SseDataLine / SseLineBuffer / StreamWatchdog / ToolArguments）。
-    "export { AsyncMutex } from \"./concurrency.js\";",
+    "export type { SessionKkvService } from \"../model/session-kkv/session-kkv.js\";",
+    "export { AbortError } from \"./errors/abort-error.js\";",
+    "export { AbortScopeFactory } from \"./cancel/abort-scope-factory.js\";",
+    "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",
+    "export { AsyncMutex } from \"./util/concurrency.js\";",
     "export { CHARACTERS_PER_TOKEN_RATIO } from \"./tokenizer/heuristic-token-count.js\";",
+    "export { CORE_CATALOGS } from \"./i18n/index.js\";",
+    "export { ChangeNotifier } from \"./util/change-notifier.js\";",
+    "export { ChunkCount } from \"./tokenizer/chunk-count.js\";",
+    "export { Coerce } from \"./util/coerce.js\";",
+    "export { Concurrency } from \"./util/concurrency.js\";",
+    "export { DateTime } from \"./util/datetime.js\";",
     "export { DebugFetch } from \"./net/debug-fetch.js\";",
+    "export { Encoding } from \"./util/encoding.js\";",
     "export { EncodingRegistry, type EncodingHandle } from \"./tokenizer/encoding-registry.js\";",
+    "export { ErrorCodes, type ErrorKey } from \"./errors/error-codes.js\";",
+    "export { ErrorGuards } from \"./errors/error-guards.js\";",
+    "export { ErrorMessage } from \"./i18n/index.js\";",
+    "export { Errors } from \"./errors/index.js\";",
+    "export { FrontMatter } from \"./util/front-matter.js\";",
+    "export { Guards } from \"./util/guards.js\";",
     "export { HeuristicTokenCounter } from \"./tokenizer/heuristic-token-counter.js\";",
     "export { HttpUtil } from \"./net/http-util.js\";",
+    "export { IncrementalTokenCounter } from \"./tokenizer/incremental-token-counter.js\";",
+    "export { Kkv } from \"../model/kkv/kkv.js\";",
+    "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
+    "export { LogFactory, LogFilePolicy } from \"./log/index.js\";",
+    "export { Number, STORAGE_BYTES } from \"./util/number.js\";",
+    "export { OpenAiStyleMessageCount } from \"./tokenizer/open-ai-style-message-count.js\";",
+    "export { Outcome, Completed, Failed, Cancelled, Replaced, type Interrupt } from \"./errors/outcome.js\";",
+    "export { Path } from \"./util/path.js\";",
+    "export { RequestAbort } from \"./cancel/request-abort.js\";",
+    "export { Result } from \"./errors/result.js\";",
+    "export { SerializationParseText } from \"./serialization/serialization-parse-text.js\";",
+    "export { SerializationStringifyText } from \"./serialization/serialization-stringify-text.js\";",
+    "export { SimpleEventBus } from \"./events/simple-event-bus.js\";",
+    "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
     "export { SseChunkEmitter, DEFAULT_TICK_MS } from \"./net/sse-chunk-emitter.js\";",
     "export { SseDataLine } from \"./net/sse-data-line.js\";",
-    "export { SseDispatch } from \"./net/dispatch-sse-chunk.js\";",
+    "export { SseDispatch } from \"./net/sse-dispatch.js\";",
     "export { SseLineBuffer } from \"./net/sse-line-buffer.js\";",
     "export { StreamWatchdog, STREAM_IDLE_TIMEOUT_MS } from \"./net/stream-watchdog.js\";",
-    "export { TdbcBindings } from \"./tdbc-bindings.js\";",
-    "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc-open.js\";",
-    "export { TokenizerFamilyResolver } from \"./tokenizer/resolve-tokenizer-family.js\";",
-    // 驱动系统整改补一行（promptUsage 收口轮）：驱动未装配兜底与 core promptUsage 行
-    // 同源零件，自本桶取 TokenizerTextCount（驱动不取服务登记表）——桶面加一行，
-    // 钉样同步留痕。
-    "export { TokenizerTextCount } from \"./tokenizer/count-text-with-tokenizer.js\";",
-    "export { ToolArguments } from \"./net/tool-arguments-parse.js\";",
-    "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
-    "export { Text } from \"./text.js\";",
-    "export { TokenFormat } from \"./token-format.js\";",
-    "export { UpdateCheck, type FetchFn, type UpdateCheckData } from \"./update-check.js\";",
-    "export { assert, AssertionError } from \"./assert.js\";",
-    "export { createTranslator, type MessageLike } from \"./i18n/index.js\";",
+    "export { TdbcBindings } from \"./tdbc/tdbc-bindings.js\";",
+    "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc/tdbc-open.js\";",
+    "export { Text } from \"./util/text.js\";",
+    "export { TokenFormat } from \"./tokenizer/token-format.js\";",
+    "export { TokenizerFamilyResolver } from \"./tokenizer/tokenizer-family-resolver.js\";",
+    "export { TokenizerTextCount } from \"./tokenizer/tokenizer-text-count.js\";",
+    "export { ToolArguments } from \"./net/tool-arguments.js\";",
+    "export { UpdateCheck, type FetchFn, type UpdateCheckData } from \"./update-check/update-check.js\";",
+    "export { WorkplaceEval } from \"./workplace/workplace-eval.js\";",
+    "export { WorkplaceLabels } from \"./workplace/workplace-labels.js\";",
+    "export { ZIP_MAX_UNCOMPRESSED_BYTES, ZIP_MAX_ENTRY_COUNT, ZIP_MAX_ENTRY_PATH_LEN, DEFAULT_ZIP_LIMITS, type ZipLimits } from \"./zip/zip-limits.js\";",
+    "export { ZipBuild } from \"./zip/zip-build.js\";",
+    "export { ZipCentralDir } from \"./zip/zip-central-dir.js\";",
+    "export { ZipFilenameDecode } from \"./zip/zip-filename-decode.js\";",
+    "export { ZipParse } from \"./zip/zip-parse.js\";",
+    "export { assert, AssertionError } from \"./util/assert.js\";",
+    "export { createTranslator, type MessageCatalog, type MessageLike } from \"./i18n/index.js\";",
 ];
 
 /** core api/common 桶真源（monorepo 根相对 apps/mobile）。 */
@@ -1754,7 +1794,7 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * （引 lib/logic/chat/message-blocks 已删 re-export 名）清零后再删；PromptService 暂留：
  * PromptToolGroupCard.tsx:52 尚在值引（chat 行 formatToolUsePreviewJson 成员未接线）。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'WorkplaceEval', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary']);
 // 删条先例（§七「符号不再被界面值引后删条按先例注释记录」）：composerAtPath / composerChips
 // 两条目随 §一表 6/7 改道完成删除（2026-12-11，FileReferencePicker / AttachmentDraftChips
 // 改经 chat 服务行后 core/common 值引归零，A2 复核 0 命中），符号不可再回白名单。

@@ -125,10 +125,16 @@ describe('db-backup.service', () => {
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register(
         'providerTableBackupManager',
         {
-            dump: async (conn: unknown) => mockDumpSnapshot(conn),
-            restore: async (conn: unknown, snapshot: unknown) => mockRestoreSnapshot(conn, snapshot),
-            scrubInDatabase: async (conn: unknown, attachPath: unknown, alias: unknown) =>
-                mockScrubInDatabase(conn, attachPath, alias),
+            // 三方法随仓储统一返回 Result 收口：假件按端口契约包 Result.ok，断言面仍打在 mock* 上。
+            dump: async (conn: unknown) => ({ok: true as const, value: await mockDumpSnapshot(conn)}),
+            restore: async (conn: unknown, snapshot: unknown) => {
+                await mockRestoreSnapshot(conn, snapshot);
+                return {ok: true as const, value: undefined};
+            },
+            scrubInDatabase: async (conn: unknown, attachPath: unknown, alias: unknown) => {
+                await mockScrubInDatabase(conn, attachPath, alias);
+                return {ok: true as const, value: undefined};
+            },
         },
     );
     const backup = Container.get('dbBackup');

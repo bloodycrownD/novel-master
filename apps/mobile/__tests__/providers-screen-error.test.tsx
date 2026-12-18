@@ -44,8 +44,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 
-const mockList = jest.fn();
-const mockSavedList = jest.fn();
+const mockList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 const mockRuntime = {
     providers: {list: mockList},

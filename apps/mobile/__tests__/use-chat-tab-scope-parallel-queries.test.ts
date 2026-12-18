@@ -42,9 +42,7 @@ jest.mock('@/lib/container', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {SessionsService} from '../src/lib/service/sessions/impl/sessions.service';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
-import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
         ok: true as const,
@@ -53,10 +51,12 @@ fakeServices('chatPromptTokens', {
     isAgentRunInFlight: jest.fn(() => false),
 });
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-// chatProjects / chatSessions / chatSessionsApi 槽在 mountScopeHarness 内按当轮
+// projectService / sessionService / chatSessionsApi 槽在 mountScopeHarness 内按当轮
 // runtime 桥接（本套件的 runtime 是每用例独立建造的）。
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+// vfsService 槽（useChatTabScope 渲染期取件）：本套件不点聊天链接，给空结果桩。
+fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});
 
 const loadChatAgentMetaMock = ChatAgentMeta.load as jest.Mock;
 
@@ -86,7 +86,7 @@ type Deferred<T> = ReturnType<typeof createDeferred<T>>;
 function buildRuntime() {
     const pendingProjectGet: Deferred<unknown>[] = [];
     const pendingSessionsList: Deferred<unknown>[] = [];
-    const pendingModelId: Deferred<string>[] = [];
+    const pendingModelId: Deferred<{ok: boolean; value?: string}>[] = [];
     const runtime: any = {
         projects: {
             list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
@@ -110,7 +110,7 @@ function buildRuntime() {
         },
         state: {
             getCurrentModelId: jest.fn(() => {
-                const deferred = createDeferred<string>();
+                const deferred = createDeferred<{ok: boolean; value?: string}>();
                 pendingModelId.push(deferred);
                 return deferred.promise;
             }),
@@ -141,46 +141,35 @@ async function mountScopeHarness(
     runtime: any,
     initial: {projectId?: string; sessionId?: string},
 ) {
-    // hook 取件全走登记表槽（spec §10.4）；三个 chat 槽：真工厂 + 本轮 runtime 桥接
-    // （断言面保持打在原 jest.fn 上）。chatProjects：reloadLists 的 list/getById；
-    // deleteByIds 不在本套件观测面。
-    // 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：repo/判活订阅
-    // 各面仍桥到本轮 runtime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
-    fakeServices('projectRepository', {
-        list: () => runtime.projects.list(),
+    // hook 取件全走登记表槽（spec §10.4）；手机端单服务收口后，sessionService / projectService
+    // 槽以字面量假件桥接本轮 runtime（断言面保持打在原 jest.fn 上）：
+    // projectService 承接 reloadLists 的 list/getById；
+    // sessionService 承接会话列表拉取与变更订阅（activity / subscribeChanges）。
+    fakeServices('projectService', {
+        list: async () => ({ok: true as const, value: await runtime.projects.list()}),
         getById: (id: string) => runtime.projects.get(id),
         create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
-        rename: async () => ({ok: true as const, value: undefined}),
+        rename: async () => ({ok: true as const, value: {id: 'p1', name: 'N'}}),
         deleteByIds: async () => ({ok: true as const, value: undefined}),
-        copy: async () => ({ok: true as const, value: undefined}),
+        copy: async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}}),
+        subscribeChanges: () => () => undefined,
     });
-    fakeServices('sessionStreamUnitManager', {
-        activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
-        interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
-        hasActiveRun: jest.fn(() => false),
-        subscribe: (listener: () => void) => runtime.sessionStreamUnitManager.subscribe(listener),
-        stop: (sessionId: string) => runtime.sessionStreamUnitManager.stop(sessionId),
-        forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
-    });
-    fakeServices('chatProjects', new ProjectsService());
-    // chatSessions：真服务类无参构造，四面依赖拆槽桥接本轮 runtime（断言面不变）。
-    fakeServices('sessionRepository', {
+    fakeServices('sessionService', {
         listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
         create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
-        rename: async () => ({ok: true as const, value: undefined}),
-        copy: async () => ({ok: true as const, value: undefined}),
-        markDeleted: (ids: readonly string[]) => runtime.sessions.delete(ids),
-        resumeCopies: () => runtime.sessions.resumeCopies(),
+        rename: async () => ({ok: true as const, value: {id: 's1', title: 'S1'}}),
+        copy: async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}}),
+        delete: (ids: readonly string[]) => runtime.sessions.delete(ids),
+        stop: () => ({ok: true as const, value: undefined}),
+        hasActiveRun: () => false,
+        activity: () => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined}),
+        subscribeChanges: () => () => undefined,
     });
-    fakeServices('sessions', runtime.sessions);
-    fakeServices('notifications', {stopKeepAliveService: jest.fn()});
-    fakeServices('chatSessions', new SessionsService());
     // chatSessionsApi：真服务类 + 字面量假 deps 桥接本轮 runtime。loadAgentMeta 经真
     // 实现转 ChatAgentMeta.load（已 mock 成受控 deferred，calls[2] 的 sessionId 断言
     // 面不变）；getCurrentModelId 桥到本轮 runtime.state（断言面不变）；
-    // resolveModelDisplayLabel 服务 impl 还没落（hook 超前于服务，tsc TS2339 待补），
-    // 替身先补恒可解析，对齐旧 runtime 通道的「指针存在」语义。
-    // SessionsApi 无参化后 loadAgentMeta 的参数求值经取值属性查 agentRegistry 行：
+    // resolveModelDisplayLabel 替身补恒可解析，对齐旧 runtime 通道的「指针存在」语义。
+    // loadAgentMeta 的参数求值经取值属性查 agentRegistry 行：
     // load 顶层被 mock 接管（不读 deps），槽给最小假件保住取件链。
     fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
     fakeServices('chatSessionsApi', {

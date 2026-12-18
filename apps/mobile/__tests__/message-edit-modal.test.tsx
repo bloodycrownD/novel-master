@@ -74,7 +74,7 @@ function findTextInput(root: TestRenderer.ReactTestInstance) {
 function findSaveLabelText(root: TestRenderer.ReactTestInstance) {
     return root.find(
         node =>
-            node.type === 'Text' &&
+            (node.type as string) === 'Text' &&
             (node.props.children === '保存' || node.props.children === '保存中…'),
     );
 }
@@ -85,7 +85,7 @@ function findSavePressable(root: TestRenderer.ReactTestInstance) {
         return undefined;
     }
     let node: TestRenderer.ReactTestInstance | null = label;
-    while (node && node.type !== 'Pressable') {
+    while (node && (node.type as string) !== 'Pressable') {
         node = node.parent;
     }
     return node ?? undefined;
@@ -95,7 +95,7 @@ function findSavePressable(root: TestRenderer.ReactTestInstance) {
 function hasScrollViewAncestor(node: TestRenderer.ReactTestInstance): boolean {
     let current: TestRenderer.ReactTestInstance | null = node.parent;
     while (current) {
-        if (current.type === 'ScrollView') {
+        if ((current.type as string) === 'ScrollView') {
             return true;
         }
         current = current.parent;
@@ -118,7 +118,7 @@ describe('MessageEditModal', () => {
                     confirmLabel="保存"
                     initialValue="hello"
                     onClose={jest.fn()}
-                    onConfirm={jest.fn()}
+                    onConfirm={jest.fn<(value: string) => void>()}
                 />,
             );
         });
@@ -135,7 +135,7 @@ describe('MessageEditModal', () => {
                     title="编辑消息"
                     confirmLabel="保存"
                     onClose={jest.fn()}
-                    onConfirm={jest.fn()}
+                    onConfirm={jest.fn<(value: string) => void>()}
                 />,
             );
         });
@@ -155,7 +155,7 @@ describe('MessageEditModal', () => {
                     confirmLabel="保存"
                     initialValue="   "
                     onClose={jest.fn()}
-                    onConfirm={jest.fn()}
+                    onConfirm={jest.fn<(value: string) => void>()}
                 />,
             );
         });
@@ -207,7 +207,7 @@ describe('MessageEditModal', () => {
                     title="编辑消息"
                     confirmLabel="保存"
                     onClose={jest.fn()}
-                    onConfirm={jest.fn()}
+                    onConfirm={jest.fn<(value: string) => void>()}
                 />,
             );
         });
@@ -219,7 +219,7 @@ describe('MessageEditModal', () => {
         // 从输入框往上找第一个带 style 的 Pressable，即 backdrop（内层 stopPropagation 的 Pressable 无 style）。
         while (
             backdrop &&
-            !(backdrop.type === 'Pressable' && backdrop.props.style != null)
+            !((backdrop.type as string) === 'Pressable' && backdrop.props.style != null)
         ) {
             backdrop = backdrop.parent;
         }
@@ -237,7 +237,7 @@ describe('MessageEditModal', () => {
                     title="编辑消息"
                     confirmLabel="保存"
                     onClose={jest.fn()}
-                    onConfirm={jest.fn()}
+                    onConfirm={jest.fn<(value: string) => void>()}
                 />,
             );
         });
@@ -274,17 +274,17 @@ describe('MessageEditModal', () => {
             ]),
         );
         const editLabel = tree.root.find(
-            node => node.type === 'Text' && node.props.children === '编辑',
+            node => (node.type as string) === 'Text' && node.props.children === '编辑',
         );
         const delLabel = tree.root.find(
-            node => node.type === 'Text' && node.props.children === '删除',
+            node => (node.type as string) === 'Text' && node.props.children === '删除',
         );
         let editBtn: TestRenderer.ReactTestInstance | null = editLabel;
-        while (editBtn && editBtn.type !== 'Pressable') {
+        while (editBtn && (editBtn.type as string) !== 'Pressable') {
             editBtn = editBtn.parent;
         }
         let delBtn: TestRenderer.ReactTestInstance | null = delLabel;
-        while (delBtn && delBtn.type !== 'Pressable') {
+        while (delBtn && (delBtn.type as string) !== 'Pressable') {
             delBtn = delBtn.parent;
         }
         expect(editBtn?.props.onPress).toEqual(expect.any(Function));

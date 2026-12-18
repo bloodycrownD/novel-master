@@ -29,13 +29,13 @@ import {
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
-import type {SessionStreamUnitView} from '../src/lib/service/chat/port/session-stream-unit-manager.port';
+import type {SessionStreamMessageProjection, SessionStreamUnitView} from '../src/lib/service/chat/port/session-stream-unit-manager.port';
 
 const CHILD_SESSION_ID = 'child-1';
 
 let mockManager: SessionStreamUnitManager | undefined;
 /** metric-detail-sheet 用例的 usageStats 自取 stub（子会话统计断言）。 */
-const mockGetSessionUsageDetail = jest.fn();
+const mockGetSessionUsageDetail = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 /** ChatConversationWebView 哑组件收到的 props 流水（变体装配断言面）。 */
 const mockChatWebViewProps: Array<Record<string, unknown>> = [];
 /** 子会话屏的 navigation.navigate 断言面（handler 行为验证）。 */
@@ -722,7 +722,7 @@ describe('SubagentSessionScreen 消费侧投影接线（P1-3/P2-5/P2-18c）', ()
     it('P2-18c：streamingRows/streamRowIds 的内容真传到宿主（不止 defined/instanceof）', async () => {
         const h = buildHarness();
         installManager(h.manager);
-        const streamRows = [
+        const streamRows: readonly SessionStreamMessageProjection[] = [
             {
                 streamId: 'st-1',
                 status: 'streaming',

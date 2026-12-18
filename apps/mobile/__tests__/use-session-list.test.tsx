@@ -8,7 +8,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type { Session } from '@novel-master/core/model/session';
 import {useSessionList, type SessionListState} from '@/lib/hooks/chat/useSessionList';
-import type {SessionsService} from '@/lib/service/sessions/impl/sessions.service';
+import type {SessionService} from '@/api/session/session.service';
 
 const mockFocusCallbacks: Array<() => void> = [];
 
@@ -40,8 +40,8 @@ beforeEach(() => {
 });
 
 const sessions: Session[] = [
-    {id: 's1', projectId: 'p1', title: '会话一', parentSessionId: null, createdAtMs: 1, updatedAtMs: 2, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
-    {id: 's2', projectId: 'p1', title: '会话二', parentSessionId: null, createdAtMs: 3, updatedAtMs: 4, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
+    {id: 's1', projectId: 'p1', title: '会话一', parentSessionId: null, createdAtMs: 1, updatedAtMs: 2, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
+    {id: 's2', projectId: 'p1', title: '会话二', parentSessionId: null, createdAtMs: 3, updatedAtMs: 4, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
 ];
 
 function makeFakeService() {
@@ -49,12 +49,12 @@ function makeFakeService() {
     const changeListeners = new Set<() => void>();
     let active = new Set<string>();
     let interrupted = new Set<string>();
-    const list = jest.fn(async () => ({ok: true as const, value: sessions}));
-    const service: SessionsService = {
-        list,
+    const list = jest.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ok: true as const, value: sessions}));
+    const service = {
+        listByProject: list,
         create: async () => ({ok: true as const, value: sessions[0]!}),
         rename: async () => ({ok: true as const, value: sessions[0]!}),
-        remove: async () => ({ok: true as const, value: undefined}),
+        delete: async () => ({ok: true as const, value: undefined}),
         copy: async () => ({ok: true as const, value: sessions[0]!}),
         stop: () => ({ok: true as const, value: undefined}),
         activity: () => ({
@@ -73,7 +73,7 @@ function makeFakeService() {
                 changeListeners.delete(listener);
             };
         },
-    };
+    } as unknown as SessionService;
     return {
         service,
         list,
@@ -223,7 +223,10 @@ describe('useSessionList GWT-7 回归：判活只看活跃集合', () => {
         const api = mountList(fake, 'p1');
         await act(async () => {});
         fake.list.mockImplementationOnce(async () => ({ok: false as const, error: Object.assign(new Error('db'), {key: 'CHAT_CONFLICT'})}));
-        const result = await act(async () => api().reload());
+        let result!: Awaited<ReturnType<SessionListState['reload']>>;
+        await act(async () => {
+            result = await api().reload();
+        });
         expect(result.ok).toBe(false);
         // 上一轮的列表不被失败冲掉。
         expect(api().sessions.map(session => session.id)).toEqual(['s1', 's2']);

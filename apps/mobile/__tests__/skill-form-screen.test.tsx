@@ -21,7 +21,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/service/skills';
-import {AppError} from '@novel-master/core/common';
+import {AppError, type Result} from '@novel-master/core/common';
 import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
 import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -32,13 +32,13 @@ import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-const mockListSkills = jest.fn();
-const mockListProjects = jest.fn();
-const mockImportSkillZip = jest.fn();
-const mockCreateSkillDoc = jest.fn();
-const mockUpdateSkillInfo = jest.fn();
-const mockDeleteSkill = jest.fn();
-const mockMoveSkill = jest.fn();
+const mockListSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockListProjects = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockImportSkillZip = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCreateSkillDoc = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateSkillInfo = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteSkill = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockMoveSkill = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockPickBytes = jest.fn();
 const mockSessionSaveFile = jest.fn();
 
@@ -51,12 +51,12 @@ jest.mock('@/lib/container', () => ({
 }));
 
 // 确认弹窗桥替身：编辑页顶栏删除走 AppConfirm（回填取消 / 确认两侧）。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', fieldCornerRadius: 10, tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -119,11 +119,19 @@ function rowPressable(root: TestRenderer.ReactTestInstance, testID: string): Tes
     return nodes[0];
 }
 
+type TestPreference = {
+    readonly mode: 'draft' | 'commit';
+    readonly value: string;
+    readonly onChange: (next: string) => void;
+    readonly onCommit: (next: string) => Promise<Result<void, Error>>;
+};
+type TestRowProps<T extends {testID: string}> = Omit<T, 'preference'> & {readonly preference: TestPreference};
+
 /** 带该 testID 的行实例 props（draft 行经 preference 读写；commit 行读 preference.mode / onCommit）。 */
-function rowPropsOf<T extends {testID: string}>(root: TestRenderer.ReactTestInstance, type: React.ComponentType<T>, testID: string): T {
+function rowPropsOf<T extends {testID: string}>(root: TestRenderer.ReactTestInstance, type: React.ComponentType<T>, testID: string): TestRowProps<T> {
     const nodes = root.findAll(n => n.type === type && n.props.testID === testID);
     expect(nodes.length).toBeGreaterThanOrEqual(1);
-    return nodes[0]!.props as unknown as T;
+    return nodes[0]!.props as unknown as TestRowProps<T>;
 }
 
 /** 元素树直读工具（不开第二个 TestRenderer）：沿 props.children 找第一个命中的元素。 */
@@ -219,7 +227,7 @@ beforeEach(() => {
     mockAppConfirm.mockResolvedValue(null);
     mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});
     mockMoveSkill.mockResolvedValue({ok: true, value: undefined});
-    mockListProjects.mockResolvedValue([{id: 'p1', name: '长夜余火'}, {id: 'p2', name: '诡秘之主'}]);
+    mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '长夜余火'}, {id: 'p2', name: '诡秘之主'}]});
     mockListSkills.mockResolvedValue(completed([]));
     // R2 提交编排成员：mock 回 Result 形态（成功带 written / skipped 计数）。
     mockImportSkillZip.mockResolvedValue({ok: true, value: {written: 1, skipped: 0}});
@@ -405,7 +413,7 @@ describe('SkillFormScreen 名称生成与置灰（风格稿 1A）', () => {
     it('项目域提交带 projectId；目标域重名核心回 err：只 toast 核心层错误、不返回（无行下红字）', async () => {
         mockRouteParams = {mode: 'create', fromTab: 'project'};
         // 查重随 R2 进核心编排（核心内部按 domain + projectId 查）；重名核心回 SKILL_ALREADY_EXISTS。
-        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {descriptor: {key: 'error.skill.already_exists', params: {skill_name: 'outline'}}})});
+        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {skillName: 'outline', descriptor: {key: 'error.skill.already_exists', params: {skill_name: 'outline'}}})});
         const renderer = await render();
         await act(async () => {
             rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name').preference.onChange('Outline');
@@ -590,7 +598,7 @@ describe('SkillFormScreen 编辑模式（就地提交，风格稿 2A/2B）', () 
 
     it('名称 commit 失败（弹窗提交走真实 commit 机器）：toast「设置失败」（含核心层错误）、无行下红字、skillName 不变', async () => {
         const renderer = await openEdit();
-        mockUpdateSkillInfo.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {descriptor: {key: 'error.skill.already_exists', params: {skill_name: 'dup'}}})});
+        mockUpdateSkillInfo.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {skillName: 'dup', descriptor: {key: 'error.skill.already_exists', params: {skill_name: 'dup'}}})});
 
         await submitViaDialog(renderer, 'skill-form-skill-name', 'dup');
 
@@ -607,7 +615,7 @@ describe('SkillFormScreen 编辑模式（就地提交，风格稿 2A/2B）', () 
 
     it('展示名 commit 失败：toast「设置失败」、无行下红字', async () => {
         const renderer = await openEdit();
-        mockUpdateSkillInfo.mockResolvedValue({ok: false, error: new AppError('SKILL_DISPLAY_NAME_DUPLICATE', {descriptor: {key: 'error.skill.display_name_duplicate', params: {skill_name: '新展示名'}}})});
+        mockUpdateSkillInfo.mockResolvedValue({ok: false, error: new AppError('SKILL_DISPLAY_NAME_DUPLICATE', {skillName: '新展示名', descriptor: {key: 'error.skill.display_name_duplicate', params: {skill_name: '新展示名'}}})});
 
         await submitViaDialog(renderer, 'skill-form-display-name', '新展示名');
 
@@ -778,7 +786,7 @@ describe('SkillFormScreen 编辑态范围搬移（moveSkill）', () => {
     });
 
     it('搬移失败（目标范围已有同名技能）：弹核心层错误文案，范围保持原值、定位不变', async () => {
-        mockMoveSkill.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {descriptor: {key: 'error.skill.move_target_exists', params: {skill_name: 'outline'}}})});
+        mockMoveSkill.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {skillName: 'outline', descriptor: {key: 'error.skill.move_target_exists', params: {skill_name: 'outline'}}})});
         const renderer = await openEditGlobal();
         await press(renderer.root, 'skill-form-scope-value');
         await press(renderer.root, 'skill-form-scope-move-option-p1');
@@ -797,7 +805,7 @@ describe('SkillFormScreen 编辑态范围搬移（moveSkill）', () => {
 describe('SkillFormScreen 创建失败只 toast（不假成功）', () => {
     it('createSkillDoc 失败（保留名 / 普通错误）：toast 核心层错误、不 toast created、不返回', async () => {
         // 保留名分支（保留名门随 R2 编排住核心，create 提交撞上时核心层 AppError 带 descriptor，错误原文进 toast）。
-        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new AppError('SKILL_BUILTIN_NAME_RESERVED', {descriptor: {key: 'error.skill.builtin_name_reserved', params: {skill_name: 'outline'}}})});
+        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new AppError('SKILL_BUILTIN_NAME_RESERVED', {skillName: 'outline', descriptor: {key: 'error.skill.builtin_name_reserved', params: {skill_name: 'outline'}}})});
         let renderer = await render();
         await act(async () => {
             rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name').preference.onChange('outline');
@@ -813,7 +821,7 @@ describe('SkillFormScreen 创建失败只 toast（不假成功）', () => {
 
         // 普通 Error 分支（FormatError 兜底取 message）。
         jest.clearAllMocks();
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '长夜余火'}]);
+        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '长夜余火'}]});
         mockCreateSkillDoc.mockResolvedValue({ok: false, error: new Error('disk full')});
         renderer = await render();
         await act(async () => {

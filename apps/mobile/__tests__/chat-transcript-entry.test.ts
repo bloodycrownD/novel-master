@@ -18,7 +18,6 @@
  * 宽松丢弃是 runtime 既有纪律），此处不再重复行为跑。
  */
 import {readFileSync} from 'node:fs';
-import {HostMessageChannel} from '@web/shared/host-message-channel';
 import {join} from 'node:path';
 import {readWebViewDistFile} from './helpers/read-webview-dist';
 
@@ -36,7 +35,11 @@ jest.mock(
     }),
 );
 
-import {TRANSCRIPT_ENTRY_BRIDGE_V, TRANSCRIPT_RUNTIME_BRIDGE_V, HostDowntranslate} from '../src/web/chat-transcript/webview/host-downtranslate';
+const {TRANSCRIPT_ENTRY_BRIDGE_V, TRANSCRIPT_RUNTIME_BRIDGE_V, HostDowntranslate} = require('../src/web/chat-transcript/webview/host-downtranslate') as {
+    readonly TRANSCRIPT_ENTRY_BRIDGE_V: number;
+    readonly TRANSCRIPT_RUNTIME_BRIDGE_V: number;
+    readonly HostDowntranslate: {raw: (raw: unknown) => void};
+};
 
 function bootScript(): string {
     return readWebViewDistFile('chat-transcript', 'app.js');

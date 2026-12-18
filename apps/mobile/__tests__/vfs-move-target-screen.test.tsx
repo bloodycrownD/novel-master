@@ -11,12 +11,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError, Result} from '@novel-master/core/common';
-import {Path} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText} from './helpers/ui-test-utils';
-// 对象装配改道（原核心包出口单例 VfsParts / WorkplaceOpsService 随「两端不引核心包
-// 实例」退役）：VfsRepositoryApi / VfsListManager 的零件与规则依赖改走核心常驻行。
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 
 // 屏幕与浏览器 hook 已切登记表取件（spec §10.1/§10.4）：mock registry + fake-services
@@ -28,7 +24,7 @@ jest.mock('@/lib/container', () => ({
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff', scrimMenu: '#000', surfaceVariant: '#eee', fieldCornerRadius: 10};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -70,8 +66,7 @@ const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; rela
 };
 
 const mockFakeVfs = {
-    list: jest.fn(async (path: string) => ({ok: true as const, value: listByPath[path] ?? []})),
-    relativePath: (path: string, base: string) => Path.relative(base, path),
+    ls: jest.fn(async (path: string) => ({ok: true as const, value: listByPath[path] ?? []})),
     read: jest.fn(async (path: string) => (path.endsWith('.md') ? {ok: true as const, value: {path, content: 'x', version: 1, mtimeMs: 0}} : {ok: false as const, error: new AppError('VFS_IS_DIRECTORY', {path})})),
     delete: jest.fn(async () => Result.ok(undefined)),
     renamePath: jest.fn(async () => ({ok: true as const, value: undefined})),
@@ -82,18 +77,10 @@ import {VfsMoveTargetScreen} from '@/screens/files/VfsMoveTargetScreen';
 import {fakeServices} from '../test-utils/fake-services';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 
-// skills 行：屏幕经 Container.get('skills').vfs() 现取单树 VFS（与技能详情页同一出口），
-// 断言仍落 mockFakeVfs 的调用记录（面包屑与行渲染不变）。
-fakeServices('skills', {vfs: () => mockFakeVfs});
-// vfsList 行：真类零参构造（对象装配拍板②，依赖经类内取值属性现取）+ 槽给字面量
-// 假 deps（spec §10.2）——本页无 workplace，reloadRows 走 vfs.list 权威源分支，行映射
-// 与 orphan 排序走真实现；workplace 分支本页不可达，给空壳。workplaceOps / vfsParts
-// 随原核心包出口单例退役改走核心常驻行（真行零装配直用）。
-fakeServices('vfsRepository', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
-fakeServices('vfsIoRepository', {} as never);
-fakeServices('vfsApi', new VfsRepositoryApi());
-fakeServices('vfs', (() => mockFakeVfs) as never);
-fakeServices('workplace', (() => ({})) as never);
+// 屏幕经 Container.get('vfsService') 现取单树 VFS（统一路径模型唯一服务），断言落
+// mockFakeVfs 的调用记录。vfsList 行真类零参构造：本页无 workplace，reloadRows 走
+// vfsService.ls 权威源分支，行映射与 orphan 排序走真实现。
+fakeServices('vfsService', mockFakeVfs);
 fakeServices('vfsList', new VfsListManager());
 
 function has(root: TestRenderer.ReactTestInstance, testID: string) {

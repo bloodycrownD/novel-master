@@ -50,7 +50,7 @@ const THEME: ConversationTheme = {
     borderLight: '#222222',
 };
 
-type ComposerOverrides = Partial<NativeChatComposerProps>;
+type ComposerOverrides = Partial<NativeChatComposerProps> & {ref?: React.Ref<NativeChatComposerInstance>};
 
 const makeElement = (
     onChange: (text: string) => void,

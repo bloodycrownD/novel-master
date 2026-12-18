@@ -19,8 +19,8 @@ import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 
-const mockRunManualCompaction = jest.fn();
-const mockCancelManualCompaction = jest.fn();
+const mockRunManualCompaction = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCancelManualCompaction = jest.fn<(...args: unknown[]) => unknown>();
 
 /** 压缩执行仓储假件（对象装配改道：hooks→Outcome 映射住 manualCompactionManager 行，压缩本体缝 = compactionRepository 行；壳经 manualCompaction 行驱动，取件链壳 → manager → 本假件）。 */
 function stubDeps(): void {
@@ -34,19 +34,19 @@ function stubDeps(): void {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {ManualCompactionManager} = require('../../../packages/core/dist/internal/domain/manager/compaction-conditions/manual-compaction.manager.js') as {ManualCompactionManager: new () => {readonly registry: {abort(key: unknown): void; has(key: unknown): boolean}; runManualCompaction(params: unknown): Promise<unknown>}};
 
-const mockGetHideStartDepth = jest.fn();
-const mockClearDomain = jest.fn();
-const mockHideRange = jest.fn();
+const mockGetHideStartDepth = jest.fn<() => Promise<unknown>>();
+const mockClearDomain = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockHideRange = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 /** 核心编排的登记假件（与原端上编排同形状；sessionKkv 其余方法兜底空实现）。 */
 function stubCoreManager() {
-    CoreServices.register('compactionConditionsService', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)} as never);
+    CoreServices.register('compactionConditionsService', {getHideStartDepth: () => mockGetHideStartDepth()} as never);
     CoreServices.register('messageRuntimeService', {
-        listMessageHeadersBySession: jest.fn(async () => []),
+        listMessageHeadersBySession: jest.fn(async () => ({ok: true, value: []})),
         listBySessionFromSeq: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         hideRange: mockHideRange,
     } as never);
-    const sessionKkv: Record<string, jest.fn> = {
+    const sessionKkv: Record<string, jest.Mock> = {
         get: jest.fn(),
         set: jest.fn(),
         delete: jest.fn(),
@@ -81,9 +81,9 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
 
     it('压缩本体返回失败：只走 onFailed + onFinally，error 为 undefined（明确失败哨兵）', async () => {
         mockRunManualCompaction.mockResolvedValue({kind: 'completed', value: {ok: false}});
-        const onSucceeded = jest.fn();
-        const onFailed = jest.fn();
-        const onFinally = jest.fn();
+        const onSucceeded = jest.fn<() => void>();
+        const onFailed = jest.fn<(error: unknown) => void>();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
         stubDeps();
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-fail'}, {
             onSucceeded,
@@ -99,8 +99,8 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
     it('压缩链失败（核心 failed 态）：错误原样透传给 onFailed', async () => {
         const boom = new Error('compaction boom');
         mockRunManualCompaction.mockResolvedValue({kind: 'failed', error: boom});
-        const onFailed = jest.fn();
-        const onFinally = jest.fn();
+        const onFailed = jest.fn<(error: unknown) => void>();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
         stubDeps();
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-throw'}, {
             onFailed,
@@ -113,8 +113,8 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
     it('成功尾巴自身抛错：补一次 onFailed；onFinally 不跑（旧码同样不跑 load()）', async () => {
         mockRunManualCompaction.mockResolvedValue({kind: 'completed', value: {ok: true}});
         const boom = new Error('tail boom');
-        const onFailed = jest.fn();
-        const onFinally = jest.fn();
+        const onFailed = jest.fn<(error: unknown) => void>();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
         stubDeps();
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-tail'}, {
             onSucceeded: () => {
@@ -133,7 +133,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         const onFailed = jest.fn(() => {
             throw new Error('toast boom');
         });
-        const onFinally = jest.fn();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
         stubDeps();
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-tailfail'}, {
             onFailed,
@@ -150,7 +150,7 @@ describe('ManualCompactionService（r3-orc-1，R21 端上壳）', () => {
         const onFailed = jest.fn(() => {
             throw new Error('toast boom');
         });
-        const onFinally = jest.fn();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
         stubDeps();
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-tailboom'}, {
             onSucceeded: () => {
@@ -169,26 +169,25 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
         jest.clearAllMocks();
         mockGetHideStartDepth.mockResolvedValue({ok: true, value: 3});
         mockHideRange.mockResolvedValue({ok: true, value: 0});
-        mockClearDomain.mockResolvedValue(undefined);
+        mockClearDomain.mockResolvedValue({ok: true, value: undefined});
     });
 
-    it('T-CR7：编排层是手动入口，压缩必须收到 trigger:"manual"（manual 清 rule_snapshot + file_cache 两域）', async () => {
-        // 少了 trigger，core 走默认 auto 分支**不清** `rule_snapshot` /
-        // `file_cache` 两域——手动压缩后 workplace 块仍吃旧快照，新文件不进清单，
+    it('T-CR7：编排层是手动入口，压缩必须收到 trigger:"manual"（manual 清 file_cache 域）', async () => {
+        // 少了 trigger，core 走默认 auto 分支**不清** `file_cache`——手动压缩后新文件不进清单，
         // 且这件事在编排层没有任何报错，属于静默失效，故在此钉死。
-        // 断言对象搬核心（T8）：trigger 的可见效果 = 压缩本体清两域（auto 不清），
-        // 以 `clearDomain` 逐域断言替代旧「runCompaction options 形状」断言。
+        // 断言对象搬核心（T8）：trigger 的可见效果 = 压缩本体清 file_cache（auto 不清），
+        // 以 `clearDomain` 断言替代旧「runCompaction options 形状」断言。
+        // `rule_snapshot` 域已随「规则并入条目」整个不存在，不再断言。
         const {manager} = stubCoreManager();
         await manager.runManualCompaction({projectId: 'p', sessionId: 's-manual'});
-        expect(mockClearDomain).toHaveBeenCalledWith('s-manual', 'rule_snapshot');
         expect(mockClearDomain).toHaveBeenCalledWith('s-manual', 'file_cache');
-        expect(mockClearDomain).toHaveBeenCalledTimes(2);
+        expect(mockClearDomain).toHaveBeenCalledTimes(1);
     });
 
     it('getHideStartDepth 抛错：压缩本体不被调，错误透传 onFailed（核心 catch 转码 AppError、cause 挂原错误）', async () => {
         const boom = new Error('evaluator boom');
         mockGetHideStartDepth.mockRejectedValue(boom);
-        const onFailed = jest.fn();
+        const onFailed = jest.fn<(error: unknown) => void>();
         const {manager} = stubCoreManager();
         Container.register('compactionRepository', manager as never);
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-depth'}, {
@@ -213,9 +212,9 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
             registry.abort(ABORT_KEY.compaction(sessionId));
             return {ok: true, value: 3};
         });
-        const onSucceeded = jest.fn();
-        const onFailed = jest.fn();
-        const onFinally = jest.fn();
+        const onSucceeded = jest.fn<() => void>();
+        const onFailed = jest.fn<(error: unknown) => void>();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
 
         Container.register('compactionRepository', manager as never);
         const outcome = await Container.get('manualCompaction').run({projectId: 'p', sessionId}, {onSucceeded, onFailed, onFinally});
@@ -247,8 +246,8 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
     it('getHideStartDepth 返回已知失败：onFailed 收到 err、不抛（业务失败不走取消通道）', async () => {
         const depthError = new Error('depth read failed');
         mockGetHideStartDepth.mockResolvedValue({ok: false, error: depthError});
-        const onFailed = jest.fn();
-        const onFinally = jest.fn();
+        const onFailed = jest.fn<(error: unknown) => void>();
+        const onFinally = jest.fn<(outcome: {ok: boolean; error: unknown}) => void>();
         const {manager} = stubCoreManager();
         Container.register('compactionRepository', manager as never);
         await Container.get('manualCompaction').run({projectId: 'p', sessionId: 's-depth-result'}, {onFailed, onFinally});

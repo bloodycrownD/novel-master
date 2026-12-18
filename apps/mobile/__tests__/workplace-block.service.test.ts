@@ -16,7 +16,7 @@ describe('workplace-block.service', () => {
     it('clearSessionWorkplaceKkv 经 resetSessionCache 清会话缓存并刷新状态条', async () => {
         const resetSessionCache = jest.fn(async () => undefined);
         // 对象装配改道（原字面量假 deps 直构）：假件逐名登记进登记表，实例经 workplaceBlock 行取（类内取值属性调用时现取）。
-        Container.register('userVfsTurnRepository', {resetSessionCache} as never);
+        Container.register('userVfsTurnService', {resetSessionCache} as never);
         Container.register('projectComposerStatusManager', {refreshAfterSessionKkvCleared: mockRefresh} as never);
         const service = Container.get('workplaceBlock');
 

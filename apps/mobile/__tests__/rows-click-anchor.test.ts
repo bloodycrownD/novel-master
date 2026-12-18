@@ -7,7 +7,17 @@
  * 上抛通道经 window.ReactNativeWebView.postMessage（@web/shared/post 出口）
  * 捕获断言。
  */
-import {RowsClick} from '../src/web/chat-transcript/webview/runtime/render/rows-click';
+type RowsClickLike = {
+    on: (event: MouseEvent) => void;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {RowsClick} = require(
+    '../src/web/chat-transcript/webview/runtime/render/rows-click',
+) as {RowsClick: RowsClickLike};
+
+// 本文件只有 require() 没有 import/export，不加这一句就是全局脚本，顶层声明会落进全局。
+export {};
 
 type FakeElement = {
     tagName: string;

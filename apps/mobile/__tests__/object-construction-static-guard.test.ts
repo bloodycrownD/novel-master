@@ -26,9 +26,8 @@ import {join, relative} from 'path';
 import {describe, expect, it} from '@jest/globals';
 
 const MOBILE_ROOT = join(__dirname, '..');
-const LIB = join(MOBILE_ROOT, 'src/lib');
-/** 扫描三层（相对 src/lib）：对象装配方案的范围 = 服务、管理器、仓储。 */
-const LAYER_DIRS = ['container', 'service', 'manager', 'repository'];
+/** 扫描范围（相对 src）：对象装配方案的范围 = api 服务层 + container + lib 三层（服务、管理器、仓储）。 */
+const SCAN_DIRS = ['api', 'lib/container', 'lib/service', 'lib/manager', 'lib/repository'];
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -45,9 +44,9 @@ function toMobileRel(full: string): string {
     return relative(MOBILE_ROOT, full).split('\\').join('/');
 }
 
-/** 三层生产源文件（相对 apps/mobile 的 POSIX 路径 + 全文）。 */
+/** 扫描范围内生产源文件（相对 apps/mobile 的 POSIX 路径 + 全文）。 */
 function layerSources(): Array<{rel: string; content: string}> {
-    return LAYER_DIRS.flatMap(dir => collectFiles(join(LIB, dir))).map(full => ({rel: toMobileRel(full), content: readFileSync(full, 'utf8')}));
+    return SCAN_DIRS.flatMap(dir => collectFiles(join(MOBILE_ROOT, 'src', dir))).map(full => ({rel: toMobileRel(full), content: readFileSync(full, 'utf8')}));
 }
 
 /** 按字节剥注释与字符串字面量内容（转义感知）：判定只在真实代码文本上做，
@@ -106,8 +105,9 @@ describe('对象构造静态守卫（对象装配方案 spec 守卫节）', () =
         const rels = layerSources().map(({rel}) => rel);
         expect(rels.length).toBeGreaterThan(0);
         expect(rels).toContain('src/lib/container/index.ts');
+        expect(rels).toContain('src/api/project/project.service.ts');
         expect(rels).toContain('src/lib/manager/agent-run.manager.ts');
-        expect(rels).toContain('src/lib/repository/vfs/impl/vfs.repository.ts');
+        expect(rels).toContain('src/lib/repository/agents/impl/agents.repository.ts');
     });
 
     it('真实树：三层生产代码零模块级实例导出、零换名转发、零工厂函数（违规清单见 console.error）', () => {

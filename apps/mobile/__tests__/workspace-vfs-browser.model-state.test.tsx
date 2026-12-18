@@ -54,9 +54,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 // hook 链已切登记表取件（spec §10.4）：jest.mock registry + fake-services 槽。
-// vfs/workplace 句柄仍按组件 props 传入（WorkspaceVfsBrowser 签名如此），挂载期只读
-// 句柄上的 relativePath（面包屑）；列表走 vfsList 槽，增删改走 vfsEntries / vfsApi 槽
-// （本文件不触发，fakeGet 读未填槽即红，缺哪个名字看消息）。
+// 单树 vfs 句柄仍按组件 props 传入（WorkspaceVfsBrowser 签名如此），列表走 vfsList 槽
+// （本文件不触发增删改，fakeGet 读未填槽即红，缺哪个名字看消息）。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
@@ -66,19 +65,12 @@ import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceLabels} from '@/internal/domain/component/workplace/workplace-labels.js';
-import {WorkplaceRuleOps} from '@/internal/domain/manager/workplace/workplace-rule-ops.manager.js';
 
-// vfs/workplace 句柄仍按组件 props 传入；挂载期只读 relativePath（面包屑），其余
-// 操作已走 vfsList / vfsEntries 槽。
+// vfs 句柄仍按组件 props 传入；本文件只走列表装配（vfsList 槽）。
 const fakeVfs = {
+    ls: jest.fn(async () => ({ok: true as const, value: []})),
+    tree: jest.fn(async () => ({ok: true as const, value: []})),
     relativePath: (path: string, root: string) => Path.relative(root, path),
-};
-
-// 引用必须稳定（reload 依赖它，换引用会无限重刷）。
-// relativePath 参照点 = 项目工作区根（WorkspaceVfsBrowser 按 projectId=p1 经 VfsRoots 取根）。
-const fakeWorkplace = {
-    relativePath: (path: string) => Path.relative('/projects/p1/workplace', path),
 };
 
 // vfsList 槽（vfs-list 行）：挂载 reloadRows 的行集合数据源（原 RuntimeHolder.vfs 的
@@ -91,13 +83,6 @@ fakeServices('vfsList', {
             {path: '/note.md', name: 'note.md', kind: 'file' as const, subtitle: '', badge: null, ruleEnabled: false, inclusionMode: 'auto' as const},
         ],
     })),
-});
-
-// vfsApi 槽（VfsFileManager 实体菜单的包含模式标签）：判定与文案真源在核心零件
-// WorkplaceLabels / WorkplaceRuleOps（workplaceOps 行的成员本体，与生产同源直调），只露菜单用到的两个成员。
-fakeServices('vfsApi', {
-    inclusionModeLabel: (mode: 'auto' | 'show' | 'hide') => WorkplaceLabels.inclusionModeLabel(mode),
-    nextInclusionMode: (current: 'auto' | 'show' | 'hide') => WorkplaceRuleOps.nextInclusionMode(current),
 });
 
 function flushPromises(): Promise<void> {
@@ -121,7 +106,7 @@ function ProbeHost({onSnapshot, handleRef}: {onSnapshot: (snapshot: VfsModelStat
             <WorkspaceVfsBrowser
                 projectId="p1"
                 vfs={fakeVfs as never}
-                workplace={fakeWorkplace as never}
+                workplaceRootPath="/projects/p1/workplace"
                 onOpenFile={() => undefined}
                 onOpenFileHistory={() => undefined}
                 handleRef={handleRef}

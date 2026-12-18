@@ -62,17 +62,18 @@ type StreamMarkdownModule =
     typeof import('../src/web/chat-transcript/webview/runtime/stream/stream-markdown');
 type BridgeModule =
     typeof import('../src/web/chat-transcript/webview/runtime/bridge');
-type StreamingRowModule =
-    typeof import('../src/web/chat-transcript/webview/ui/stream/StreamingMessageRow');
+type StreamingRowModule = {
+    StreamingMessageRow: (props: {row: MessageRow}) => unknown;
+};
 type FinishedStreamRowDomModule =
     typeof import('../src/web/chat-transcript/webview/runtime/render/finished-stream-row-dom');
 
 type Loaded = {
     state: StateModule['state'];
-    snapshot: SnapshotModule;
-    stream: StreamModule;
+    snapshot: SnapshotModule['Snapshot'];
+    stream: StreamModule['Stream'];
     streamMarkdown: StreamMarkdownModule;
-    bridge: BridgeModule;
+    bridge: BridgeModule['Bridge'];
     finishedStreamRowDom: FinishedStreamRowDomModule['FinishedStreamRowDom'];
     StreamingMessageRow: StreamingRowModule['StreamingMessageRow'];
 };
@@ -756,7 +757,7 @@ describe('web 流式投影 runtime（T-SP7~T-SP14 / T-SP23~T-SP25 / T-SP30 / T-S
             });
             expect(
                 stream.getThinkingBody(
-                    doc.getElementById('stream-tail')!.querySelector('.bubble')!,
+                    doc.getElementById('stream-tail')!.querySelector('.bubble')! as unknown as Element,
                 ),
             ).toBeNull();
             (RowLogic.render as jest.Mock).mockClear();

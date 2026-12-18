@@ -1,6 +1,6 @@
-import {USER_VFS_TURN_ACK_TEXT} from '@novel-master/core';
+import {USER_VFS_TURN_ACK_TEXT} from '../test-utils/core-shim';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import {type BuildChatListItemsOptions, type ChatListItem, MessageBlocks} from '@/lib/logic/chat/message-blocks';
+import {type BuildChatListItemsOptions, type ChatListItem, type ToolCallView, MessageBlocks} from '@/lib/logic/chat/message-blocks';
 // message-blocks 收敛纯展示后（T-U1：logic 层不经 Container）：成败判定 / 工具卡
 // 路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts / chatPresentation
 // 常驻行——与仓储包装逐字同一真源），注入点随 options 传入，断言与期望值零改动。
@@ -9,8 +9,8 @@ import {CoreServices} from '@novel-master/core/registry';
 const chatParts = CoreServices.get('chatPartsService');
 const chatPresentation = CoreServices.get('chatPresentationService');
 const resolveOk = (block: Parameters<typeof chatPresentation.resolveOk>[0]): boolean => chatPresentation.resolveOk(block);
-const vfsToolFilePath = (tool: {name: string; input: Record<string, unknown> | null | undefined}): string | undefined => chatParts.toolCardPath(tool.name, tool.input);
-const skillToolRef = (tool: {skillRef?: unknown; name: string; input: Record<string, unknown> | null | undefined}, projectId?: string): ReturnType<typeof chatParts.fromInput> => (tool.skillRef as ReturnType<typeof chatParts.fromInput>) ?? chatParts.fromInput(tool.name, tool.input, projectId);
+const vfsToolFilePath = (tool: ToolCallView): string | undefined => chatParts.toolCardPath(tool.name, tool.input);
+const skillToolRef = (tool: ToolCallView, projectId?: string): ReturnType<typeof chatParts.fromInput> => (tool.skillRef as ReturnType<typeof chatParts.fromInput>) ?? chatParts.fromInput(tool.name, tool.input, projectId);
 
 // 备行 options 统一注入同源成败判定（resolveOk）——与生产 ChatConversationWebView
 // 的 transcriptListOptions 注入同款，用例的 options 变体与期望值零改动。
@@ -1032,7 +1032,7 @@ function legacyBuildChatListItems(
             MessageBlocks.isDisplayableAttachment,
         );
         const hasAttachments = displayAttachments.length > 0;
-        const unpairedStatus = hasToolUse
+        const unpairedStatus: ToolCallView['status'] | undefined = hasToolUse
             ? runUiStopped
                 ? 'error'
                 : legacyIsTurnToolExecuting(message, messages, agentRunning)

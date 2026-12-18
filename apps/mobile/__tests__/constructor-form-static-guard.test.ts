@@ -36,8 +36,39 @@ import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'fs';
 import {tmpdir} from 'os';
 import {dirname, join} from 'path';
 import {describe, expect, it} from '@jest/globals';
-import type {EndConfig, RestrictedSource} from '../../../packages/core/test/architecture/ctor-form-lib';
-import {scanAllowlist, scanEnd} from '../../../packages/core/test/architecture/ctor-form-lib';
+
+// 共用引擎在 packages/core/test 下（不在 mobile tsconfig 文件清单内），走 require 引入避开 TS6307；
+// 下面按引擎公开面做本地结构类型声明，保持配置与结果断言仍有类型约束。
+type RestrictedSource = {
+    kind: string;
+    family: 'storage' | 'object';
+    matchesRel?: (rel: string) => boolean;
+    matchesSpec?: (spec: string, names: string[]) => boolean;
+};
+
+type EndConfig = {
+    end: string;
+    srcRoot: string;
+    rowTables: Array<{abs: string; objectName: string}>;
+    serviceDirs: string[];
+    managerDirs: string[];
+    restricted: RestrictedSource[];
+    allowlist: string[];
+};
+
+type Violation = {rule: string; rel: string; line: number; what: string; why: string};
+
+type CtorFormLib = {
+    scanAllowlist: (config: EndConfig) => Violation[];
+    scanEnd: (config: EndConfig) => {
+        violations: Violation[];
+        rowCount: number;
+        rowNewClassCount: number;
+        managerClassCount: number;
+    };
+};
+
+const {scanAllowlist, scanEnd} = require('../../../packages/core/test/architecture/ctor-form-lib') as CtorFormLib;
 
 const MOBILE_ROOT = join(__dirname, '..');
 const SRC_ROOT = join(MOBILE_ROOT, 'src');

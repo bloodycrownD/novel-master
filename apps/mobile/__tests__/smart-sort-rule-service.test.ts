@@ -6,10 +6,10 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
 
-const mockImportWithDialog = jest.fn();
-const mockExportWithDialog = jest.fn();
-const mockRuleImportYaml = jest.fn();
-const mockRuleExportYaml = jest.fn();
+const mockImportWithDialog = jest.fn<(consume: (yaml: string) => Promise<unknown>) => Promise<unknown>>();
+const mockExportWithDialog = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRuleImportYaml = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRuleExportYaml = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // YAML 解析/拼装已串进核心（R5）：core 桩只露 importYaml / exportYaml 两个序列化成员
 // 与 rule 句柄用到的 listRules。
@@ -18,7 +18,7 @@ const mockParts = {validateDraft: jest.fn()};
 
 // YAML 编排的假依赖按字面量传进工厂（spec §10.2），成员写成调用时再转手的箭头。
 const fakeYamlDocumentManager = {
-    importWithDialog: (...args: unknown[]) => mockImportWithDialog(...args),
+    importWithDialog: (consume: (yaml: string) => Promise<unknown>) => mockImportWithDialog(consume),
     exportWithDialog: (...args: unknown[]) => mockExportWithDialog(...args),
 };
 
@@ -35,7 +35,7 @@ import {fakeServices} from '../test-utils/fake-services';
 const makeService = () => {
     fakeServices('coreSmartSortRule', mockRule as never);
     fakeServices('yamlDocumentManager', fakeYamlDocumentManager as never);
-    CoreServices.install({smartSortParts: mockParts as never});
+    CoreServices.install({smartSortPartsService: mockParts as never});
     return new SmartSortRuleService();
 };
 

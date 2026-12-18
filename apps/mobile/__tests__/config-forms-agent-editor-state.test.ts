@@ -447,14 +447,12 @@ it("T-CA2f: formSnapshotJson 的 mode 缺省显式为 all（不得被 JSON.strin
 it("T-CA2d: 只开 customAttachEnabled 不影响 hasAnyPromptRegionEnabled 门闩", () => {
     const base = AgentEditorState.createDefaultAgentEditorPrompts();
     // 三区全关，仅 customAttach 开 → 门闩仍为 false（customAttach 不是区域）
-    assert.equal(AgentEditorState.hasAnyPromptRegionEnabled({ ...base, customAttachEnabled: true }), false);
+    const onlyCustomAttach = { ...base, customAttachEnabled: true };
+    assert.equal(AgentEditorState.hasAnyPromptRegionEnabled(onlyCustomAttach), false);
     // 同时打开 system 才变 true
+    const systemWithCustomAttach = { ...base, systemEnabled: true, customAttachEnabled: true };
     assert.equal(
-        AgentEditorState.hasAnyPromptRegionEnabled({
-            ...base,
-            systemEnabled: true,
-            customAttachEnabled: true,
-        }),
+        AgentEditorState.hasAnyPromptRegionEnabled(systemWithCustomAttach),
         true
     );
 });
@@ -707,7 +705,7 @@ it("countFormPromptSources counts all regions and respects exclusions", () => {
         systemContent: "sys",
         workplaceEnabled: true,
         workplaceAssistantText: DEFAULT_WORKPLACE_ASSISTANT_TEXT,
-        persist: [{ name: "p1", type: "text", role: "user", content: "a" }],
+        persist: [{ name: "p1", type: "text" as const, role: "user" as const, content: "a" }],
         dynamic: [
             {
                 name: "d1",
@@ -745,7 +743,7 @@ it("countFormPromptSources counts all regions and respects exclusions", () => {
 it("buildAgentDefinitionFromForm round-trips persistEnabled/dynamicEnabled", () => {
     const input = {
         name: "writer",
-        mode: "all",
+        mode: "all" as const,
         maxSteps: "20",
         modelEnabled: false,
         providerId: "",

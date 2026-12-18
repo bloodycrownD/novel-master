@@ -1,6 +1,17 @@
 import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge} from '@/lib/hooks/chat/ComposerInputBridge';
-// 单源一致性：web 侧模型（webview bundle 打包真源）同文件参与断言
-import {BRIDGE_V} from '@web/composer-input/webview/runtime/model';
+import type {ComposerInputToHostMessage, HostToComposerInputMessage} from '@/lib/hooks/chat/ComposerInputBridge';
+// 单源一致性：web 侧模型（webview bundle 打包真源）同文件参与断言。
+// 用 require 避开 mobile tsconfig 对 src/web/** 的 exclude 引用误报。
+const {BRIDGE_V} = require('@web/composer-input/webview/runtime/model') as {BRIDGE_V: number};
+
+type InitMessage = Extract<HostToComposerInputMessage, {type: 'init'}>;
+
+function expectInit(message: HostToComposerInputMessage): InitMessage {
+    if (message.type !== 'init') {
+        throw new Error(`期望 init 消息，实际为 ${message.type}`);
+    }
+    return message;
+}
 
 const THEME = {
     background: '#ffffff',
@@ -38,9 +49,7 @@ describe('composer-input-bridge', () => {
                 placeholder: '问点什么…',
             },
         };
-        const parsed = composerInputBridge.decodeToClient(
-            composerInputBridge.encodeToClient(message),
-        );
+        const parsed = expectInit(composerInputBridge.decodeToClient(composerInputBridge.encodeToClient(message)));
         expect(parsed).toEqual(message);
         expect(parsed.payload.mode).toBe('composer-token');
         expect(parsed.payload.disabled).toBe(true);
@@ -59,9 +68,7 @@ describe('composer-input-bridge', () => {
                 placeholder: '',
             },
         };
-        const parsed = composerInputBridge.decodeToClient(
-            composerInputBridge.encodeToClient(message),
-        );
+        const parsed = expectInit(composerInputBridge.decodeToClient(composerInputBridge.encodeToClient(message)));
         expect(parsed.payload.metrics.maxHeight).toBeNull();
         expect(parsed.payload.mode).toBe('prompt-macro');
     });
@@ -87,25 +94,25 @@ describe('composer-input-bridge', () => {
     });
 
     it('T-CB2：RN→Web setSelection / setDisabled / themeUpdate / blur 往返', () => {
-        const messages = [
+        const messages: HostToComposerInputMessage[] = [
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'setSelection' as const,
+                type: 'setSelection',
                 payload: {start: 0, end: 0},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'setDisabled' as const,
+                type: 'setDisabled',
                 payload: {disabled: false},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'themeUpdate' as const,
+                type: 'themeUpdate',
                 payload: {theme: THEME},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'blur' as const,
+                type: 'blur',
                 payload: {},
             },
         ];
@@ -117,35 +124,35 @@ describe('composer-input-bridge', () => {
     });
 
     it('T-CB3：Web→RN 全消息往返（ready/change/selectionChange/focus/blur/heightChange）', () => {
-        const messages = [
+        const messages: ComposerInputToHostMessage[] = [
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'ready' as const,
+                type: 'ready',
                 payload: {version: 1},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'change' as const,
+                type: 'change',
                 payload: {text: '你好 @a.rb'},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'selectionChange' as const,
+                type: 'selectionChange',
                 payload: {start: 3, end: 8},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'focus' as const,
+                type: 'focus',
                 payload: {},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'blur' as const,
+                type: 'blur',
                 payload: {},
             },
             {
                 v: COMPOSER_INPUT_BRIDGE_VERSION,
-                type: 'heightChange' as const,
+                type: 'heightChange',
                 payload: {height: 78},
             },
         ];

@@ -29,10 +29,12 @@ class InMemoryKkv implements KkvService {
         return `${module}\u0000${key}`;
     }
 
-    async listKeys(module: string): Promise<string[]> {
-        return [...this.map.keys()]
-            .filter(slot => slot.startsWith(`${module}\u0000`))
-            .map(slot => slot.slice(module.length + 1));
+    async listKeys(module: string): Promise<Result<string[], AppError>> {
+        return Result.ok(
+            [...this.map.keys()]
+                .filter(slot => slot.startsWith(`${module}\u0000`))
+                .map(slot => slot.slice(module.length + 1)),
+        );
     }
 
     async get(module: string, key: string) {
@@ -43,8 +45,9 @@ class InMemoryKkv implements KkvService {
         return Result.ok(value);
     }
 
-    async set(module: string, key: string, value: string): Promise<void> {
+    async set(module: string, key: string, value: string): Promise<Result<void, AppError>> {
         this.map.set(this.slot(module, key), value);
+        return Result.ok(undefined);
     }
 
     async delete(module: string, key: string) {
@@ -169,8 +172,8 @@ describe('云同步配置 KKV 持久化往返', () => {
 
         // SK 明文不落 KKV，只写 SKSP
         expect(await secretStore.get(CLOUD_SYNC_SECRET_REF)).toBe('SK-plain');
-        for (const key of await kkv.listKeys(CLOUD_SYNC_KKV_MODULE)) {
-            expect(await kkv.get(CLOUD_SYNC_KKV_MODULE, key)).not.toContain('SK-plain');
+        for (const key of await thenable(kkv.listKeys(CLOUD_SYNC_KKV_MODULE))) {
+            expect(await thenable(kkv.get(CLOUD_SYNC_KKV_MODULE, key))).not.toContain('SK-plain');
         }
 
         // 再次读回与首次返回一致，且 deviceId 稳定
@@ -288,7 +291,7 @@ describe('云同步配置容错', () => {
                 expect((r.error.details as {detail?: string}).detail).toMatch(/不能为空/);
             }
         }
-        expect(await kkv.listKeys(CLOUD_SYNC_KKV_MODULE)).toEqual([]);
+        expect(await thenable(kkv.listKeys(CLOUD_SYNC_KKV_MODULE))).toEqual([]);
         expect(await secretStore.has(CLOUD_SYNC_SECRET_REF)).toBe(false);
     });
 

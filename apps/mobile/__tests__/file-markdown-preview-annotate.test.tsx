@@ -8,9 +8,11 @@ import {CoreServices} from '@novel-master/core/registry';
 import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
+import type {VfsMarkdownPreviewEngine} from '@/lib/service/files';
+import {Tokens, type ThemeTokens} from '@/ui/theme/tokens';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockReadEngine = jest.fn(async () => 'webview' as const);
+const mockReadEngine = jest.fn<() => Promise<VfsMarkdownPreviewEngine>>(async () => 'webview');
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
@@ -75,7 +77,8 @@ const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<
     typeof RichDocumentWebView
 >;
 
-const tokens = {
+const tokens: ThemeTokens = {
+    ...Tokens.forMode('light'),
     background: '#000',
     surface: '#111',
     bgSecondary: '#222',

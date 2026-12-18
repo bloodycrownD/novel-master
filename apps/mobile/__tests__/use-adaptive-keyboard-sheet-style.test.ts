@@ -20,7 +20,7 @@ function mountStyle(
     ratio: number,
     opts?: Parameters<typeof useAdaptiveKeyboardSheetStyle>[1],
 ): {
-    read: () => Style;
+    read: () => unknown;
     rerender: () => void;
     unmount: () => void;
 } {
@@ -34,7 +34,7 @@ function mountStyle(
         root = TestRenderer.create(React.createElement(Harness));
     });
     return {
-        read: () => holder.style as Style,
+        read: () => holder.style,
         rerender: () => {
             act(() => {
                 root.update(React.createElement(Harness));

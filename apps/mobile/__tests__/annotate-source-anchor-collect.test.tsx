@@ -9,9 +9,24 @@ import React from 'react';
 import { CoreServices } from '@novel-master/core/registry';
 // 出口单例已随「不许模块级导出实例」退役：经核心常驻行 annotateDraft 现取（构造不读条目）。
 const annotateDraftService = CoreServices.get('annotateDraftService');
-import {AnnotateCollect} from '../src/web/rich-document/webview/runtime/annotate-collect';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+
+type AnnotateSelectionCollectPayload = {
+    readonly originalText: string;
+    readonly mode: 'plain' | 'markdown';
+    readonly selectionStart?: number;
+    readonly selectionEnd?: number;
+    readonly contextBefore?: string;
+    readonly contextAfter?: string;
+};
+type AnnotateCollectLike = {
+    getSelectionOffsetsInElement(element: Element, selection?: Selection | null): {readonly start: number; readonly end: number} | null;
+    collectSelection(mode: 'plain' | 'markdown'): AnnotateSelectionCollectPayload | null;
+    reportCreateFromSelection(): void;
+    bindBridge(): void;
+};
+const {AnnotateCollect} = jest.requireActual<{AnnotateCollect: AnnotateCollectLike}>('@web/rich-document/webview/runtime/annotate-collect');
 
 const mockWebViewProps: Array<Record<string, unknown>> = [];
 
@@ -129,7 +144,7 @@ type PostedEnvelope = {
 
 function installPostCapture(): PostedEnvelope[] {
     const posts: PostedEnvelope[] = [];
-    const prev = (global as {window?: Record<string, unknown>}).window ?? {};
+    const prev = (global as unknown as {window?: Record<string, unknown>}).window ?? {};
     (global as {window?: unknown}).window = {
         ...prev,
         ReactNativeWebView: {
@@ -223,7 +238,7 @@ describe('reportRecogitoCreateFromSelection（mobile/B-1 / G-1）', () => {
         installMiniDom('x', 0, 1);
         installPostCapture();
         AnnotateCollect.bindBridge();
-        expect(typeof window.__nmCollectRecogitoSelection).toBe('function');
+        expect(typeof (window as {__nmCollectRecogitoSelection?: unknown}).__nmCollectRecogitoSelection).toBe('function');
         expect(
             (window as {__nmCollectAnnotateSelection?: unknown})
                 .__nmCollectAnnotateSelection,

@@ -6,9 +6,24 @@ import TestRenderer, {act} from 'react-test-renderer';
 import React from 'react';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {AnnotateRecogitoMap} from '@/web/rich-document/webview/runtime/annotate-recogito-map';
 import {CoreServices} from '@novel-master/core/registry';
+import {Tokens} from '@/ui/theme/tokens';
 import {fakeServices} from '../test-utils/fake-services';
+
+type RecogitoSelector = {readonly quote: string; readonly start: number; readonly end: number};
+type RecogitoAnnotation = {readonly id: string; readonly target: {readonly selector: readonly RecogitoSelector[]}};
+type RecogitoRenderDraft = {readonly id: string; readonly originalText: string; readonly renderStart: number; readonly renderEnd: number};
+type RecogitoDraft = {readonly id: string; readonly originalText: string; readonly renderStart?: number; readonly renderEnd?: number};
+type RecogitoAnnotationInput =
+    | {readonly id?: string; readonly target?: {readonly selector?: readonly {readonly quote?: string; readonly start?: number; readonly end?: number}[]}}
+    | null
+    | undefined;
+type AnnotateRecogitoMapLike = {
+    draftToAnnotation(draft: RecogitoRenderDraft): RecogitoAnnotation;
+    annotationToDraftFields(annotation: RecogitoAnnotationInput): RecogitoRenderDraft | null;
+    draftsToAnnotations(drafts: readonly RecogitoDraft[]): RecogitoAnnotation[];
+};
+const {AnnotateRecogitoMap} = jest.requireActual<{AnnotateRecogitoMap: AnnotateRecogitoMapLike}>('@web/rich-document/webview/runtime/annotate-recogito-map');
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
@@ -73,6 +88,7 @@ const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<
 >;
 
 const tokens = {
+    ...Tokens.forMode('light'),
     background: '#000',
     surface: '#111',
     bgSecondary: '#222',

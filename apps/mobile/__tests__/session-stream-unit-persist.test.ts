@@ -21,7 +21,7 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA} from '@novel-master/core/model/events';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory, SimpleEventBus} from '@novel-master/core/common';
+import {AbortScopeFactory, Result, SimpleEventBus, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {CoreServices} from '@novel-master/core/registry';
@@ -42,8 +42,8 @@ import {fakeServices} from '../test-utils/fake-services';
 // store——T-U7/T-H 系列断言的节流/降频/settle 行语义/水合行恢复钉的还是真实现
 // （manual-compaction.test 的 dist 直构先例）。
 const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new () => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
-const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
-const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
+const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-scope-registry.js') as {AbortRegistry: new () => unknown};
+const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-run-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 /** 时钟起点（fake timers 的 Date.now 从此起算，断言可精确）。 */
 const CLOCK_START_MS = 1_000_000;
@@ -62,11 +62,11 @@ const SESSION_STREAM_APPLY_INTERVAL_MS = 64;
 
 /** 与 manager 构造参数同形的 run 状态服务窄口（实现类型模块私有）。 */
 interface TestRunStateStore {
-    upsert(state: SessionRunState): Promise<void>;
-    settle(input: SessionRunStateSettleInput): Promise<void>;
+    upsert(state: SessionRunState): Promise<Result<void, AppError>>;
+    settle(input: SessionRunStateSettleInput): Promise<Result<void, AppError>>;
     listByStatuses(
         statuses: readonly SessionRunStatus[],
-    ): Promise<SessionRunState[]>;
+    ): Promise<Result<SessionRunState[], AppError>>;
 }
 
 /** 推过两段缓冲（32ms 合并 + 64ms apply）所需的全部时间。 */
@@ -103,6 +103,7 @@ function createFakeRunStateStore() {
                 throw new Error('db closed');
             }
             rows.set(state.sessionId, {...state});
+            return Result.ok(undefined);
         },
         async settle(input) {
             calls.push({op: 'settle', at: Date.now(), sessionId: input.sessionId});
@@ -127,6 +128,7 @@ function createFakeRunStateStore() {
                 updatedAtMs: input.updatedAtMs,
                 ...(previous == null ? {} : {projectId: previous.projectId}),
             });
+            return Result.ok(undefined);
         },
         async listByStatuses(statuses) {
             calls.push({
@@ -134,10 +136,11 @@ function createFakeRunStateStore() {
                 at: Date.now(),
                 statuses: [...statuses],
             });
-            return [...rows.values()]
+            const rowsByStatus = [...rows.values()]
                 .filter(row => (statuses as readonly string[]).includes(row.status))
                 .sort((a, b) => (a.sessionId < b.sessionId ? -1 : 1))
                 .map(row => ({...row}));
+            return Result.ok(rowsByStatus);
         },
     };
     return {
@@ -196,9 +199,13 @@ function createHarness(options?: {
     // abort registry（与下方 mobile runRepository 适配器同源，生产装配同语义）；sessionKkv
     // 给空读写假件（速率段缺失即省略，走「KKV 缺失」分支）。
     const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
-    registerInternalRow('sessionRunState', options.runStateStore);
-    registerInternalRow('agentTurn', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
-    registerInternalRow('sessionKkv', {get: async () => null, set: async () => undefined, delete: async () => undefined});
+    registerInternalRow('sessionRunStateService', options.runStateStore);
+    registerInternalRow('agentTurnService', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
+    registerInternalRow('sessionKkv', {
+        get: async () => ({ok: true as const, value: null}),
+        set: async () => ({ok: true as const, value: undefined}),
+        delete: async () => ({ok: true as const, value: undefined}),
+    });
     const coreRunUnit = new SessionRunUnitManager();
     const runRepository = {
         isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
@@ -346,7 +353,7 @@ describe('run-state-writethrough（coalescer 三态）', () => {
     });
 
     it('节流合并：窗口内多次 append 只一次写，落盘为最新快照；窗口滚动后再写', () => {
-        const write = jest.fn(async () => undefined);
+        const write = jest.fn(async (_state: SessionRunState) => undefined);
         const wt = RunStateWritethrough.create(write);
 
         wt.append(makeRow('s', 'p', {textChars: 1, partialText: 'a'}));
@@ -377,7 +384,7 @@ describe('run-state-writethrough（coalescer 三态）', () => {
     });
 
     it('flush：同步发起写并清 pending（定时器不再触发第二次）；空 pending no-op', () => {
-        const write = jest.fn(async () => undefined);
+        const write = jest.fn(async (_state: SessionRunState) => undefined);
         const wt = RunStateWritethrough.create(write);
 
         wt.append(makeRow('s', 'p', {partialText: 'x'}));
@@ -399,7 +406,7 @@ describe('run-state-writethrough（coalescer 三态）', () => {
     });
 
     it('dispose：丢弃未写数据，此后 append/flush 均为僵尸 no-op（防旧写覆盖新行）', () => {
-        const write = jest.fn(async () => undefined);
+        const write = jest.fn(async (_state: SessionRunState) => undefined);
         const wt = RunStateWritethrough.create(write);
 
         wt.append(makeRow('s', 'p', {partialText: '将丢弃'}));

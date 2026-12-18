@@ -7,13 +7,31 @@
  * token 明文为 `$技能名$` / `@路径@`（触发符开头、同字符收尾），区间含收尾
  * 触发符；无尾终止符的旧格式不再命中（不高亮 / 无原子删除区间）。
  */
-import {ComposerEditor} from '@web/composer-input/webview/runtime/editor';
-import type {ComposerMetrics} from '@web/composer-input/webview/runtime/model';
+import type {ComposerInputMetrics, ComposerInputMode} from '@/lib/hooks/chat/ComposerInputBridge';
+
+type AtomicDeleteRange = {
+    readonly start: number;
+    readonly end: number;
+    readonly value?: string;
+};
+
+type ComposerEditorApi = {
+    readonly renderHighlightHtml: (text: string, mode: ComposerInputMode) => string;
+    readonly atomicDeleteRanges: (text: string, mode: ComposerInputMode) => readonly AtomicDeleteRange[];
+    readonly resolveAtomicDelete: (prev: string, next: string, mode: ComposerInputMode) => string | null;
+    readonly resolveAtomicCaret: (prev: string, raw: string, resolved: string) => number;
+    readonly shouldReportChange: (next: string, last: string, suppress: boolean) => boolean;
+    readonly resolveReportedHeight: (contentHeight: number, metrics: ComposerInputMetrics) => number | null;
+    readonly resolveUnbounded: (metrics: ComposerInputMetrics) => boolean;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const ComposerEditor = (require('@web/composer-input/webview/runtime/editor') as {ComposerEditor: ComposerEditorApi}).ComposerEditor;
 
 const TOKEN_SPAN = (inner: string) =>
     `<span class="composer-input__token">${inner}</span>`;
 
-const METRICS: ComposerMetrics = {
+const METRICS: ComposerInputMetrics = {
     fontSize: 16,
     lineHeight: 22,
     paddingH: 4,

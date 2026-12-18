@@ -31,26 +31,33 @@ import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
-import {bindCoreContainer} from '@/api/registry/core-container.js';
-import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
-import {AttachmentHydrator} from '@/internal/domain/manager/chat/attachment-hydrator.manager.js';
-import {PromptBuilder} from '@/internal/domain/manager/prompt/render-prompt.manager.js';
-import {DynamicMacrosExpansion} from '@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js';
+import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';
+import type {CoreSet} from '../../../packages/core/dist/api/registry/core-set.port.js';
+import {PromptAssembler} from '../../../packages/core/dist/internal/domain/manager/chat/prompt-assembler.manager.js';
+import {AttachmentHydrator} from '../../../packages/core/dist/internal/domain/manager/chat/attachment-hydrator.manager.js';
+import {PromptBuilder} from '../../../packages/core/dist/internal/domain/manager/prompt/render-prompt.manager.js';
+import {DynamicMacrosExpansion} from '../../../packages/core/dist/internal/domain/manager/prompt/expand-dynamic-macros.manager.js';
 
 // 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：对象装配后 SessionPromptInputManager
 // 的依赖改类内取值属性（CoreContainer.get），测试把字面量假件登记进假表——条目先于一切，
 // 每用例经 makeStubDeps 重灌。
 const coreEntries = new Map<string, unknown>();
-bindCoreContainer({get: (name: string) => {
-    const value = coreEntries.get(name);
-    if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
-    return value;
-}});
+const rowGetCounts = new Map<string, number>();
+const fakeRegistry: ContainerRegistry = {
+    get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
+        rowGetCounts.set(name, (rowGetCounts.get(name) ?? 0) + 1);
+        const value = coreEntries.get(name);
+        if (value === undefined) throw new Error(`测试假登记缺条目：${String(name)}`);
+        return value as unknown as CoreSet[K];
+    },
+    openScoped: () => undefined,
+};
+bindCoreContainer(fakeRegistry);
 
 // workplaceManager 改内部登记行（rootPath 逐方法首参，不再按根现造）：组装段对行的
 // 唯一消费是 evaluateRuleView（快照 miss 必调）——行值进假登记表，evaluateRuleView
 // 转 mock 前缀 holder，供各用例设置返回值并承接「workplace 段执行/未执行」观察点。
-const mockEvaluateRuleView = jest.fn();
+const mockEvaluateRuleView = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {
@@ -81,9 +88,7 @@ type WorkplaceStatus = 'full' | 'header' | 'filename';
 /** 段界观察点汇总（条目表的 jest 桩引用 + prepare 段入口计数）。 */
 type StubDeps = {
     readonly messages: {readonly listBySession: jest.Mock};
-    readonly vfs: jest.Mock;
     readonly sessionKkv: {readonly getMany: jest.Mock};
-    readonly promptAssembler: {readonly prepare: jest.Mock};
     readonly prepareEntries: () => number;
 };
 
@@ -145,6 +150,7 @@ function makeStubDeps(options?: {
     ];
     // 每用例重灌假登记（上例条目不漏进本例）；workplace 替身的观察线同步清零重设。
     coreEntries.clear();
+    rowGetCounts.clear();
     mockEvaluateRuleView.mockReset().mockResolvedValue({ok: true as const, value: ruleView});
     const messages = {
         listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
@@ -152,7 +158,7 @@ function makeStubDeps(options?: {
     // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
     // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
     // 这里保持同款降级路径。
-    const vfs = jest.fn(() => ({
+    const vfs = {
         read: jest.fn(async (path: string) => ({
             ok: true as const,
             value: {
@@ -162,14 +168,14 @@ function makeStubDeps(options?: {
         })),
         // 附件预算探测（T-A8）：null = 未知长度，预算段保守放行。
         findContentSize: jest.fn(async () => ({ok: true as const, value: null})),
-    }));
+    };
     // skillAttach hydrate（`$技能` 首次引用附全文）已随对象装配改 manager 内部现造
     // SkillsManager；本用例消息无 skillAttach 附件，prepare 惰性预算不会真正调用。
     // prepare 段入口观察点换成 promptAssembler.prepare 包装计数：prepareRuntime 字面量
     // 构造后 build 立即调 promptAssembler.prepare（组装/消息段不读，段界观察点等价）。
     const sessionKkv = {
-        get: jest.fn(async () => null),
-        getMany: jest.fn(async () => prefetched),
+        get: jest.fn(async () => ({ok: true as const, value: null})),
+        getMany: jest.fn(async () => ({ok: true as const, value: prefetched})),
         set: jest.fn(async () => undefined),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
         clearSession: jest.fn(async () => undefined),
@@ -180,8 +186,8 @@ function makeStubDeps(options?: {
     // build 恒读的两个新取件口：promptBuilder 给真实现（bundle.input 由它产出，断言钉真实渲染）；
     // skills 给 skillAttach hydrate 的读切片——本文件消息无 skillAttach 附件，切片成员不应被调，
     // 一旦被调直接红（同「读未填槽即抛」的响红口径）。
-    coreEntries.set('messages', messages);
-    coreEntries.set('vfs', vfs);
+    coreEntries.set('messageRuntimeService', messages);
+    coreEntries.set('vfsManager', vfs);
     coreEntries.set('sessionKkv', sessionKkv);
     // workplaceManager 内部行（零参真行，rootPath 逐方法首参）：本链路唯一消费
     // evaluateRuleView，行值转 mock holder；组装段执行与否落在它的调用计数上。
@@ -193,18 +199,18 @@ function makeStubDeps(options?: {
     coreEntries.set('attachmentHydrator', new AttachmentHydrator());
     coreEntries.set('promptAssembler', {prepare: promptPrepare});
     coreEntries.set('promptBuilder', new PromptBuilder());
+    // 版本管理器：文件缓存 meta 探测（stat）在替身里走失败分支 → 保守放行原路径（与旧无探测行为一致）。
+    coreEntries.set('vfsVersionManager', {stat: jest.fn(async () => ({ok: false as const, error: new Error('no version in stub')}))});
     // customAttach 宏展开口（无依赖、无内存状态）：给真实例，extra-info 展开语义照真。
     coreEntries.set('dynamicMacrosExpansion', new DynamicMacrosExpansion());
-    coreEntries.set('skills', {
+    coreEntries.set('skillsService', {
         effectiveSkills: () => { throw new Error('测试假登记：skills.effectiveSkills 不应被调（无 skillAttach 附件）'); },
         readSkillFile: () => { throw new Error('测试假登记：skills.readSkillFile 不应被调（无 skillAttach 附件）'); },
         listSkills: () => { throw new Error('测试假登记：skills.listSkills 不应被调（无 skillAttach 附件）'); },
     });
     return {
         messages,
-        vfs,
         sessionKkv,
-        promptAssembler: {prepare: promptPrepare},
         prepareEntries: () => promptPrepare.mock.calls.length,
     };
 }
@@ -212,12 +218,15 @@ function makeStubDeps(options?: {
 describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
     it('definition.prompts.customAttach 非空时预览路径 messages 含 <extra-info> 块', async () => {
         const deps = makeStubDeps();
-        const definition =
+        const baseDefinition =
             DefaultAgentDefinition.build('extra-info-agent');
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
-        definition.prompts = {
-            ...definition.prompts,
-            customAttach: '这是常驻附加信息：优先级最高',
+        const definition = {
+            ...baseDefinition,
+            prompts: {
+                ...baseDefinition.prompts,
+                customAttach: '这是常驻附加信息：优先级最高',
+            },
         };
 
         const bundleResult = await new SessionPromptInputManager().build(
@@ -225,7 +234,8 @@ describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
             definition,
         )
         if (!bundleResult.ok) throw bundleResult.error;
-        const bundle = bundleResult.value;;
+        const bundle = bundleResult.value;
+        if (bundle == null) throw new Error('expected non-null bundle');
 
         const userBody = bundle.ctx.messages
             .filter(m => m.role === 'user')
@@ -258,11 +268,10 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         makeStubDeps({workplaceFiles: WORKPLACE_FILES});
 
     const makeBailDefinition = () => {
-        const definition = DefaultAgentDefinition.build('bail-agent');
+        const base = DefaultAgentDefinition.build('bail-agent');
         // 显式开 workplace 块：不这样的话组装短路、检查点只剩 build 的 4 道，
         // 断言含义就跟着 fixture 形态跑了（r4-app-3）。
-        definition.prompts = {...definition.prompts, workplace: '【工作区】'};
-        return definition;
+        return {...base, prompts: {...base.prompts, workplace: '【工作区】'}};
     };
 
     const buildWithBailAt = async (bailAtCall: number) => {
@@ -273,7 +282,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
             listBySession: () => (deps.messages.listBySession as jest.Mock).mock.calls.length,
             // 组装段对 workplaceManager 行的唯一消费：evaluateRuleView（快照 miss 必调）。
             workplace: () => mockEvaluateRuleView.mock.calls.length,
-            vfs: () => (deps.vfs as jest.Mock).mock.calls.length,
+            // build 跑组装段时取过 vfsManager 行（旧口径是取过 vfs 造实例行一次）。
+            vfs: () => rowGetCounts.get('vfsManager') ?? 0,
             // prepare 段入口：prepareRuntime 字面量构造时读一次 deps.skills。
             prepare: () => deps.prepareEntries(),
             // 组装段的 file_cache 批量预取次数（> 0 即证明组装真跑进了文件循环）。
@@ -302,7 +312,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
             {shouldBail},
         )
         if (!bundleResult.ok) throw bundleResult.error;
-        const bundle = bundleResult.value;;
+        const bundle = bundleResult.value;
+        if (bundle == null) throw new Error('expected non-null bundle');
         expect(bundle.input).toBeDefined();
         // 构成：build 的四道段界检查点（resolve 后 / messages 后 / 组装后 /
         // prepare 后）+ 组装内 checkpoint（快照加载后 1 次 + 每文件 1 次）。
@@ -365,7 +376,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
             definition,
         )
         if (!bundleResult.ok) throw bundleResult.error;
-        const bundle = bundleResult.value;;
+        const bundle = bundleResult.value;
+        if (bundle == null) throw new Error('expected non-null bundle');
         // rawMessages 字段随读口薄壳退役收掉（CR r2 finding 1，与 desktop 同款）：
         // 可见消息口径改看组装产物 ctx.messages（单条可见消息 prepare 后仍 1 进 1 出）。
         expect(bundle.ctx.messages).toHaveLength(1);
@@ -437,7 +449,8 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
             definition,
         )
         if (!bundleResult.ok) throw bundleResult.error;
-        const bundle = bundleResult.value;;
+        const bundle = bundleResult.value;
+        if (bundle == null) throw new Error('expected non-null bundle');
 
         const attachXml = bundle.ctx.messages[0]?.attachments?.[0]?.content ?? '';
         // ① 降级文案：与实发链同一份 OVERSIZED_ATTACH_NOTE。
@@ -498,16 +511,17 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
             ],
             vfsBodies: {[HEADER_PATH]: 'HEADER-BODY'},
         });
-        const definition = DefaultAgentDefinition.build('s0-agent');
+        const baseDefinition = DefaultAgentDefinition.build('s0-agent');
         // 显式开 workplace 块：不开则组装短路，两集合恒为 []，本用例没有牙齿。
-        definition.prompts = {...definition.prompts, workplace: '【工作区】'};
+        const definition = {...baseDefinition, prompts: {...baseDefinition.prompts, workplace: '【工作区】'}};
 
         const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
         if (!bundleResult.ok) throw bundleResult.error;
-        const bundle = bundleResult.value;;
+        const bundle = bundleResult.value;
+        if (bundle == null) throw new Error('expected non-null bundle');
 
         const [workplaceMsg, attachMsg] = bundle.ctx.messages;
         // ① workplace 侧读 workplaceSeen（= visiblePaths，全量可见档）：header

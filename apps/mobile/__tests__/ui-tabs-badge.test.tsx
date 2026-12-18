@@ -19,6 +19,7 @@ import {StyleSheet as VariantStyleSheet} from 'react-native-unistyles';
 import {Badge} from '@/ui/badge/Badge';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {Scheme} from '@/ui/theme/scheme';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {UI_TOKENS} from './helpers/ui-test-utils';
 
 /** 各 token 一个独立 sentinel 值：断言「来自哪个 token」而不是「来自某个 token」。 */
@@ -63,7 +64,7 @@ const BADGE_PATH = join(__dirname, '../src/ui/badge/Badge.tsx');
 // exp/unistyles：Badge 的色面走 unistyles variants（jest 全局替身 test-utils/unistyles-jest-mock
 // 会就地解析）。这里把注册表覆盖成 sentinel 主题（解析取首个注册主题），tone×variant → token
 // 的映射表断言「来自哪个 token」而不是「来自某个 token」；下一测试文件的 setupFiles 会刷新注册表。
-VariantStyleSheet.configure({themes: {light: SENTINEL, dark: SENTINEL}});
+VariantStyleSheet.configure({themes: {light: SENTINEL as unknown as ThemeTokens, dark: SENTINEL as unknown as ThemeTokens}});
 
 const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/;
 const FUNC_LITERAL = /\brgba?\s*\(/;
@@ -94,7 +95,7 @@ describe('T-U1 Badge 色面来自 token', () => {
             tree = TestRenderer.create(<Badge tone={tone} variant={variant} testID={`badge-${tone}-${variant}`}>标签</Badge>);
         });
         // testID 同时挂在 Badge 函数节点与 mock 的 host Text 上，取承载 style 的 host 节点。
-        const node = tree.root.findAllByProps({testID: `badge-${tone}-${variant}`}).find(instance => instance.type === 'Text');
+        const node = tree.root.findAllByProps({testID: `badge-${tone}-${variant}`}).find(instance => (instance.type as string) === 'Text');
         expect(node).toBeDefined();
         const style = flattenStyle(node!);
         expect(style.backgroundColor).toBe(SENTINEL[background]);
@@ -154,7 +155,7 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         const tree = renderTabs('workspace');
         expect(findTab(tree, true).props.testID).toBe('chat-tabs-workspace');
         // 胶囊槽是 tab 的父级：host 层（type 'View'）恰有一条 backgroundColor 来自 surfaceVariant 的容器。
-        const rowViews = tree.root.findAll(node => flattenStyle(node).backgroundColor === UI_TOKENS.surfaceVariant && node.type === 'View');
+        const rowViews = tree.root.findAll(node => flattenStyle(node).backgroundColor === UI_TOKENS.surfaceVariant && (node.type as string) === 'View');
         expect(rowViews).toHaveLength(1);
         expect(flattenStyle(rowViews[0]).borderRadius).toBe(UI_TOKENS.radiusFull);
         expect(flattenStyle(rowViews[0]).borderBottomWidth).toBeUndefined();
@@ -215,7 +216,7 @@ describe('Tabs settle 落点缓存', () => {
 
     /** 滑块落点：同 rowViews 口径，只取 type 为 'View' 的宿主节点（合成组件带同一份 props）。 */
     function thumbOf(tree: TestRenderer.ReactTestRenderer): {x: number; width: number} {
-        const thumbs = tree.root.findAll(node => node.props.pointerEvents === 'none' && node.type === 'View');
+        const thumbs = tree.root.findAll(node => node.props.pointerEvents === 'none' && (node.type as string) === 'View');
         expect(thumbs).toHaveLength(1);
         const style = flattenStyle(thumbs[0]);
         return {x: (style.transform as ReadonlyArray<{translateX: number}>)[0].translateX, width: style.width as number};

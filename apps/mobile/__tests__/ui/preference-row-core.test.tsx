@@ -50,8 +50,8 @@ const rowOf = (renderer: TestRenderer.ReactTestRenderer, testID = 'row') => host
 // 可点行的函数式 style 只在 Pressable 合成层上。
 const pressableOf = (renderer: TestRenderer.ReactTestRenderer, testID = 'row') => renderer.root.findAll(node => node.props.testID === testID && typeof node.props.style === 'function')[0];
 const hostOf = (renderer: TestRenderer.ReactTestRenderer, testID: string) => hosts(renderer, node => node.props.testID === testID)[0];
-const titleOf = (renderer: TestRenderer.ReactTestRenderer, title: string) => hosts(renderer, node => node.type === 'Text' && node.children[0] === title)[0];
-const textChildren = (renderer: TestRenderer.ReactTestRenderer) => hosts(renderer, node => node.type === 'Text').map(node => node.children[0]);
+const titleOf = (renderer: TestRenderer.ReactTestRenderer, title: string) => hosts(renderer, node => (node.type as string) === 'Text' && node.children[0] === title)[0];
+const textChildren = (renderer: TestRenderer.ReactTestRenderer) => hosts(renderer, node => (node.type as string) === 'Text').map(node => node.children[0]);
 
 describe('PreferenceRow', () => {
     it('完整可点行：role、朗读文案、行尺寸与标题样式', () => {
@@ -110,7 +110,7 @@ describe('PreferenceRow', () => {
 
     it('行尾图标：18 宽的槽里一枚 18 的单线图标，描边 textTertiary；不传是同宽的空白占位（为了各行右对齐），传了内联控件则槽位归控件', () => {
         const withChevron = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', trailingIcon: 'chevron'});
-        const box = hosts(withChevron, node => node.type === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)[0];
+        const box = hosts(withChevron, node => (node.type as string) === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)[0];
         const icon = box.findByProps({testID: 'line-icon-chevron'});
         expect(icon.props.stroke).toBe(UI_TOKENS.textTertiary);
         expect(icon.props.width).toBe(18);
@@ -123,7 +123,7 @@ describe('PreferenceRow', () => {
 
         // 不传：占位盒子还在（宽度不变），但里面没有图标。
         const without = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't'});
-        expect(hosts(without, node => node.type === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)).toHaveLength(1);
+        expect(hosts(without, node => (node.type as string) === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)).toHaveLength(1);
         expect(without.root.findAllByType(PaperIcon)).toHaveLength(0);
     });
 
@@ -158,7 +158,7 @@ describe('PreferenceRow', () => {
 });
 
 describe('PreferenceGroup', () => {
-    const rows = (count: number, icon?: string) => Array.from({length: count}, (_, index) => <PreferenceLinkRow key={index} testID={`r${index}`} accessibilityLabel={`行${index}`} title={`行${index}`} icon={icon} onPress={jest.fn()} />);
+    const rows = (count: number, icon?: React.ComponentProps<typeof PreferenceLinkRow>['icon']) => Array.from({length: count}, (_, index) => <PreferenceLinkRow key={index} testID={`r${index}`} accessibilityLabel={`行${index}`} title={`行${index}`} icon={icon} onPress={jest.fn()} />);
 
     // exp/unistyles：分隔线的 hairlineWidth 来自样式表（替身常量 1；与 RN 的 0.5 同义细线）。
     const dividersOf = (renderer: TestRenderer.ReactTestRenderer) => hosts(renderer, node => styleOf(node).height === UnistylesStyleSheet.hairlineWidth && styleOf(node).marginLeft === 16);

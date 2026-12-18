@@ -12,17 +12,18 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
+import {Result} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-const mockListRules = jest.fn();
-const mockSetEnabled = jest.fn();
-const mockSetEnabledBatch = jest.fn();
+const mockListRules = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEnabledBatch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 确认弹窗桥替身：本套件只断言「删除入口弹了确认」，不点确认（回填取消侧即可）。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 // 屏幕已切 registry 取件（Container.get('smartSortRule')）：测试按槽给替身（spec §10.1），
@@ -58,18 +59,18 @@ jest.mock('@/components/context/HeaderContext', () => ({
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 行菜单与顶栏库级菜单已统一到 PopoverMenu（真实组件渲染）。
 
 /** 底部胶囊（BatchActionCapsule）里的操作项节点；置灰项被卸掉 onPress，按需选带 onPress 的节点。 */
-function capsuleNode(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
+function capsuleNode(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === testID);
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
 
-const capsuleItem = (root: TestRenderer.ReactTestRenderer, testID: string) => root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function')[0]!;
+const capsuleItem = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function')[0]!;
 
 import {SmartSortRulesScreen} from '@/screens/smart-sort/SmartSortRulesScreen';
 
@@ -120,13 +121,13 @@ beforeEach(() => {
     fakeServices('smartSortRule', {rule: {listRules: (...args: unknown[]) => mockListRules(...args), setEnabled: (...args: unknown[]) => mockSetEnabled(...args), setEnabledBatch: (...args: unknown[]) => mockSetEnabledBatch(...args)}});
     headerOverrides.length = 0;
     mockAppConfirm.mockResolvedValue(null);
-    mockSetEnabled.mockResolvedValue(undefined);
-    mockSetEnabledBatch.mockResolvedValue(undefined);
+    mockSetEnabled.mockResolvedValue(Result.ok(undefined));
+    mockSetEnabledBatch.mockResolvedValue(Result.ok(undefined));
 });
 
 describe('SmartSortRulesScreen 列表与行菜单', () => {
     it('空态显示空提示；「新建」在顶栏动作位（与页面同底色）、没有「管理」按钮；导入/导出/恢复默认收进顶栏菜单；新建跳编辑器', async () => {
-        mockListRules.mockResolvedValue([]);
+        mockListRules.mockResolvedValue(Result.ok([]));
         const renderer = await render();
 
         expect(has(renderer.root, 'smart-sort-rules-state')).toBe(true);
@@ -152,7 +153,7 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
     });
 
     it('内置规则的行菜单没有删除；自建规则有删除（danger 色 trash 图标）；选「编辑」跳编辑器', async () => {
-        mockListRules.mockResolvedValue([rule('builtin-chapter', {name: '章节'}), rule('rule-mine', {name: '我的'})]);
+        mockListRules.mockResolvedValue(Result.ok([rule('builtin-chapter', {name: '章节'}), rule('rule-mine', {name: '我的'})]));
         const renderer = await render();
 
         const builtinCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-builtin-chapter', 'smart-sort-rule-menu-content-builtin-chapter');
@@ -172,7 +173,7 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
     });
 
     it('行内小字带内置前缀；点行跳编辑器', async () => {
-        mockListRules.mockResolvedValue([rule('builtin-chapter', {name: '章节', description: '第X章'})]);
+        mockListRules.mockResolvedValue(Result.ok([rule('builtin-chapter', {name: '章节', description: '第X章'})]));
         const renderer = await render();
 
         const row = renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-builtin-chapter')[0]!;
@@ -184,7 +185,7 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
 
 describe('SmartSortRulesScreen 开关与批量', () => {
     it('开关失败回滚并提示', async () => {
-        mockListRules.mockResolvedValue([rule('rule-mine')]);
+        mockListRules.mockResolvedValue(Result.ok([rule('rule-mine')]));
         // 写入挂在手上：先看乐观翻转，再让它失败看回滚。
         let rejectWrite: (error: Error) => void = () => undefined;
         mockSetEnabled.mockReturnValue(new Promise<undefined>((_resolve, reject) => { rejectWrite = reject; }));
@@ -208,7 +209,7 @@ describe('SmartSortRulesScreen 开关与批量', () => {
     });
 
     it('长按行进入多选：顶栏标题换已选计数、返回键退出、动作位换全选开关；底部胶囊直接摆删除 / 启用 / 停用三颗', async () => {
-        mockListRules.mockResolvedValue([rule('rule-a'), rule('rule-b')]);
+        mockListRules.mockResolvedValue(Result.ok([rule('rule-a'), rule('rule-b')]));
         const renderer = await render();
 
         // 长按一行进入多选并勾上按中的行（「管理」按钮已退役）。

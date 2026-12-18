@@ -150,7 +150,7 @@ describe('BatchCheckbox', () => {
 });
 
 describe('BatchHeader（顶部两态组合件）', () => {
-    type HeaderProps = React.ComponentProps<typeof BatchHeader>;
+    type HeaderProps = Omit<React.ComponentProps<typeof BatchHeader>, 'onExit' | 'onSelectAll'>;
 
     function setup(props: HeaderProps) {
         const onExit = jest.fn();

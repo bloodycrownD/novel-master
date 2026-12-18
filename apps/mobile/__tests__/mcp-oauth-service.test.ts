@@ -137,7 +137,7 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('授权成功 → 触发重连（作废随 core connect 内部完成），不等连接结果（connect 挂起时成功 toast 已出，T-MO3）', async () => {
         const h = makeHarness();
         listen(h);
-        let releaseConnect: (() => void) | undefined;
+        let releaseConnect: ((value: unknown) => void) | undefined;
         h.connect.mockImplementation(() => {
             return new Promise(resolve => {
                 releaseConnect = resolve;

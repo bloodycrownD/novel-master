@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import {Result, type AppError} from '@novel-master/core/common';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 
@@ -27,7 +28,7 @@ jest.mock('@/lib/errors/toast-message', () => {
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
-const deleteOne = jest.fn<(id: string) => Promise<{ok: boolean; value?: undefined; error?: unknown}>>();
+const deleteOne = jest.fn<(id: string) => Promise<Result<void, AppError>>>();
 const onDone = jest.fn(() => Promise.resolve());
 
 /** 每次 confirm 调用挂一个可手动回填的 promise；返回「按确认 / 按取消」两个触发器（只挂最近一次）。 */
@@ -81,7 +82,7 @@ beforeEach(() => {
 
 describe('useBatchDeleteConfirm', () => {
     it('确认：确认请求带条目数文案，逐条删除后回调 onDone，不弹 toast', async () => {
-        deleteOne.mockResolvedValue({ok: true, value: undefined});
+        deleteOne.mockResolvedValue(Result.ok(undefined));
         const confirm = mountConfirm();
 
         confirm(['a', 'b']);
@@ -99,7 +100,7 @@ describe('useBatchDeleteConfirm', () => {
     });
 
     it('取消：点取消按钮（或不确认）不触发删除与 onDone', async () => {
-        deleteOne.mockResolvedValue({ok: true, value: undefined});
+        deleteOne.mockResolvedValue(Result.ok(undefined));
         const confirm = mountConfirm();
 
         confirm(['a']);
@@ -112,7 +113,7 @@ describe('useBatchDeleteConfirm', () => {
     });
 
     it('中途失败：顺序删除到失败项即中断，toast 删除失败，不回调 onDone', async () => {
-        deleteOne.mockResolvedValueOnce({ok: true, value: undefined});
+        deleteOne.mockResolvedValueOnce(Result.ok(undefined));
         deleteOne.mockRejectedValueOnce(new Error('boom'));
         const confirm = mountConfirm();
 

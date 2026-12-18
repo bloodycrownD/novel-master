@@ -1,9 +1,11 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import type {VfsMarkdownPreviewEngine} from '@/lib/service/files';
+import {Tokens, type ThemeTokens} from '@/ui/theme/tokens';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockReadEngine = jest.fn(async () => 'webview' as const);
+const mockReadEngine = jest.fn<() => Promise<VfsMarkdownPreviewEngine>>(async () => 'webview');
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
@@ -52,7 +54,8 @@ jest.mock('@/ui/rich-content/RichContentBody', () => ({
     },
 }));
 
-const tokens = {
+const tokens: ThemeTokens = {
+    ...Tokens.forMode('light'),
     background: '#000',
     surface: '#111',
     bgSecondary: '#222',
@@ -176,7 +179,7 @@ ${novelBody}`;
             overLimit: false,
         });
         expect(typeof lastCall?.html).toBe('string');
-        expect(lastCall?.html.length).toBeGreaterThan(0);
+        expect(lastCall?.html?.length ?? 0).toBeGreaterThan(0);
     });
 
     it('renderKind txt shows plain source and does not mount RichDocumentWebView', async () => {
@@ -426,7 +429,7 @@ title: x
         ).toBeTruthy();
         const lastCall = mockRichDocumentWebView.mock.calls.at(-1)?.[0];
         expect(typeof lastCall?.html).toBe('string');
-        expect(lastCall?.html.length).toBeGreaterThan(0);
+        expect(lastCall?.html?.length ?? 0).toBeGreaterThan(0);
         expect(lastCall?.overLimit).toBe(false);
         // rich 档不做 front-matter 拆分（没有 fm-card）。
         expect(lastCall?.frontMatterHtml).toBeUndefined();

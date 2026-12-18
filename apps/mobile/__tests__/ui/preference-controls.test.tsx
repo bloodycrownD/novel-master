@@ -31,7 +31,7 @@ jest.mock('@/lib/utils/i18n/core', () => ({coreT: ({key}: {key: string}) => key}
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => true}));
 // 只换 insets：paper 的 Provider 还要用这个包的 SafeAreaContext，整个替掉会缺 Consumer。
 jest.mock('react-native-safe-area-context', () => ({
-    ...jest.requireActual('react-native-safe-area-context'),
+    ...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'),
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
@@ -82,13 +82,13 @@ const PROVIDERS: ReadonlyArray<Provider> = [
 ];
 
 // AppError 的 key 必须是登记过的，否则构造时就抛；这里借用一个现成的键，只用它的 err 通道。
-const err = () => Result.err<void, AppError>(new AppError('CLOUD_SYNC_ALREADY_UP_TO_DATE', {detail: 'x'}));
-const ok = () => Result.ok<void, AppError>(undefined);
+const err = (): Result<void, AppError> => Result.err(new AppError('CLOUD_SYNC_ALREADY_UP_TO_DATE', {detail: 'x'}));
+const ok = (): Result<void, AppError> => Result.ok(undefined);
 
 /** 每次调用给一个手动 resolve 的 Promise。 */
 function manualCommits() {
     const resolvers: Array<(r: Result<void, AppError>) => void> = [];
-    const onCommit = jest.fn(() => new Promise<Result<void, AppError>>(res => {
+    const onCommit = jest.fn<(next: unknown) => Promise<Result<void, AppError>>>(() => new Promise<Result<void, AppError>>(res => {
         resolvers.push(res);
     }));
     return {resolvers, onCommit};
@@ -341,7 +341,7 @@ describe('PreferenceStepperRow', () => {
 
     it('49 立即生效：点一次写一次，推进 1000ms 仍只一次（连发关闭）', async () => {
         jest.useFakeTimers();
-        const onCommit = jest.fn(async () => ok());
+        const onCommit = jest.fn(async (_next: number) => ok());
         const renderer = mount(<PreferenceStepperRow testID={id} accessibilityLabel="温度" title="温度" min={0} max={10} preference={{mode: 'commit', value: 1, onCommit}} />);
         act(() => {
             tappable(renderer, `${id}-stepper-inc`).props.onPressIn();
@@ -424,7 +424,7 @@ describe('PreferencePickerRow', () => {
 
     it('52b 选项多、带说明或要搜索时仍弹底部列表', () => {
         const many = Array.from({length: 7}, (_, index) => ({value: `p${index}`, label: `P${index}`}));
-        const base = {testID: id, accessibilityLabel: '服务商', title: '服务商', sheetTitle: '选择服务商', preference: {mode: 'draft', value: 'zhipu', onChange: jest.fn()} as Preference<Provider['value']>};
+        const base = {testID: id, accessibilityLabel: '服务商', title: '服务商', sheetTitle: '选择服务商', preference: {mode: 'draft', value: 'zhipu', onChange: jest.fn()} as Preference<string>};
         expect(mount(<UiHost><PreferencePickerRow {...base} items={many} /></UiHost>).root.findAllByType(PickerListModal)).toHaveLength(1);
         expect(mount(<UiHost><PreferencePickerRow {...base} items={[{value: 'zhipu', label: '智普', help: '说明'}]} /></UiHost>).root.findAllByType(PickerListModal)).toHaveLength(1);
         expect(mount(<UiHost><PreferencePickerRow {...base} items={PROVIDERS} searchable /></UiHost>).root.findAllByType(PickerListModal)).toHaveLength(1);

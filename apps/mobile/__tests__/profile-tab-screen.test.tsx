@@ -10,8 +10,8 @@ import {Platform} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
-const mockSetMode = jest.fn();
-const mockSetFollowSystem = jest.fn();
+const mockSetMode = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetFollowSystem = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockShowToast = jest.fn();
 // jest.mock 工厂引用的出作用域变量必须以 mock 开头；用例里直接改值切场景。
 let mockManualMode: 'light' | 'dark' = 'light';
@@ -60,16 +60,16 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@/components/chrome/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: jest.fn()}));
 
 // 两个弹层只断言 visible 与 onSelected 接线，不渲染内部列表。
-const mockModelPicker = jest.fn();
+const mockModelPicker = jest.fn<(props: {visible: boolean; onSelected: () => void}) => void>();
 const mockAgentPicker = jest.fn();
 jest.mock('@/components/provider/ModelPickerModal', () => ({
-    ModelPickerModal: (props: {visible: boolean}) => {
+    ModelPickerModal: (props: {visible: boolean; onSelected: () => void}) => {
         mockModelPicker(props);
         return null;
     },
@@ -86,19 +86,19 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-const mockGetCurrentModelId = jest.fn();
-const mockModelLabel = jest.fn();
-const mockCurrentDisplayLabel = jest.fn();
-const mockRichTextRead = jest.fn();
-const mockRichTextWrite = jest.fn();
-const mockNotificationsRead = jest.fn();
-const mockNotificationsWrite = jest.fn();
-const mockRetentionRead = jest.fn();
-const mockRetentionWrite = jest.fn();
-const mockSetResidentEnabled = jest.fn();
-const mockEnsurePermission = jest.fn();
-const mockGetPermissionStatus = jest.fn();
-const mockRequestPermissionManually = jest.fn();
+const mockGetCurrentModelId = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockModelLabel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCurrentDisplayLabel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRichTextRead = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRichTextWrite = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockNotificationsRead = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockNotificationsWrite = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRetentionRead = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRetentionWrite = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetResidentEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockEnsurePermission = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockGetPermissionStatus = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockRequestPermissionManually = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 页面已切 registry 取件（Container.get('chatConfig')/get('notifications')/…）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
@@ -202,12 +202,12 @@ describe('ProfileTabScreen 分卡与行', () => {
         const renderer = await renderScreen();
         const groups = renderer.root.findAllByProps({testID: 'profile-groups'})[0];
         // 分组卡片：PreferenceGroup 的卡片宿主 View（unistyles 解析后的单对象样式带 shadowColor）。
-        const cards = groups.findAll(node => node.type === 'View' && !Array.isArray(node.props.style) && node.props.style?.shadowColor != null);
+        const cards = groups.findAll(node => String(node.type) === 'View' && !Array.isArray(node.props.style) && node.props.style?.shadowColor != null);
         expect(cards.length).toBe(10);
         const orderedIds = cards.flatMap(card => card.findAll(node => (ROW_IDS as string[]).includes(node.props.testID)).map(node => node.props.testID).filter((id, index, all) => all.indexOf(id) === index));
         expect(orderedIds).toEqual(ROW_IDS);
         // 图标块：IconTile 的 40×40 View（unistyles 解析后的单对象样式）。
-        const tiles = renderer.root.findAll(node => node.type === 'View' && !Array.isArray(node.props.style) && node.props.style?.width === 40 && node.props.style?.height === 40);
+        const tiles = renderer.root.findAll(node => String(node.type) === 'View' && !Array.isArray(node.props.style) && node.props.style?.width === 40 && node.props.style?.height === 40);
         expect(tiles.length).toBe(20);
         expect(tiles.some(tile => EMOJI.test(treeText(tile)))).toBe(false);
         expect(treeText(renderer.root)).not.toMatch(EMOJI);
@@ -254,8 +254,8 @@ describe('ProfileTabScreen 分卡与行', () => {
     it('三条新键的分组标题卡：按行 testID 断言分组（模型卡 2 行、智能体卡 2 行、数据卡 4 行、对话偏好卡 2 行、界面卡 5 行（iOS））', async () => {
         const renderer = await renderScreen();
         // 分组卡片：PreferenceGroup 的卡片宿主 View；往上两层（Fragment → 分组 View）是分组，有小标题时第一个子节点是标题 Text。
-        const cards = renderer.root.findAll(node => node.type === 'View' && !Array.isArray(node.props.style) && node.props.style?.shadowColor != null);
-        const titled = cards.map(card => ({group: card.parent.parent, card})).filter(({group}) => group.children.length === 2).map(({group, card}) => ({title: treeText(group.children[0]), rows: card.findAll(node => (ROW_IDS as string[]).includes(node.props.testID)).map(node => node.props.testID).filter((id, index, all) => all.indexOf(id) === index)}));
+        const cards = renderer.root.findAll(node => String(node.type) === 'View' && !Array.isArray(node.props.style) && node.props.style?.shadowColor != null);
+        const titled = cards.map(card => ({group: card.parent!.parent!, card})).filter(({group}) => group.children.length === 2).map(({group, card}) => ({title: treeText(group.children[0]), rows: card.findAll(node => (ROW_IDS as string[]).includes(node.props.testID)).map(node => node.props.testID).filter((id, index, all) => all.indexOf(id) === index)}));
         // 三条新键的标题取 coreT 的返回值（core 重建前它回显键名），不写死文案。
         const title = (key: 'ui.nav.profile_agents' | 'ui.nav.profile_chat' | 'ui.nav.profile_appearance' | 'ui.common.model' | 'ui.nav.settings_data') => coreT({key});
         expect(titled).toEqual([

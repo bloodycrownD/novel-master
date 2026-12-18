@@ -18,7 +18,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {__setKeyboardHeightForTests} from '../test-utils/react-native-keyboard-controller-mock';
 import {Result} from '@novel-master/core/common';
-import {type ComposerDraftTokenRange} from '@novel-master/core/model/chat';
+import {type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
 import {fakeServices} from '../test-utils/fake-services';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -648,7 +648,7 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         });
         await flush();
 
-        expect(current().composerState.chips.map(c => c.id)).toEqual(['c1']);
+        expect(current().composerState.chips.map(c => (c as MessageAttachment & {id?: string}).id)).toEqual(['c1']);
     });
 });
 

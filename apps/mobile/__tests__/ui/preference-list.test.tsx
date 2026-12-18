@@ -27,7 +27,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 });
 // 只换 insets：paper 的 Provider 还要用这个包的 SafeAreaContext，整个替掉会缺 Consumer。
 jest.mock('react-native-safe-area-context', () => ({
-    ...jest.requireActual('react-native-safe-area-context'),
+    ...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'),
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 jest.mock('@/lib/utils/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));

@@ -18,7 +18,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/service/skills';
 
-const mockListSkills = jest.fn();
+const mockListSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
@@ -57,7 +57,7 @@ jest.mock('@/components/context/HeaderContext', () => ({
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 // SettingsPage 之外的 BatchMode 读底部安全区；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@/ui/list-card/ListStateView', () => ({ListStateView: () => null}));
 
@@ -179,6 +179,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     resetFakeServices();
     fakeServices('skills', mockSkills);
+    fakeServices('vfsService', {});
     capturedVfsManagerProps.length = 0;
     mockFmParams.length = 0;
     headerOverrides.length = 0;
@@ -331,14 +332,14 @@ describe('SkillDetailScreen 统一多选框架（BatchMode）', () => {
 });
 
 describe('SkillDetailScreen 系统返回三条（硬件返回键 / 侧滑）', () => {
-    let backHandler: (() => boolean) | null = null;
-    let addSpy: jest.SpyInstance;
+    let backHandler: (() => boolean | null | undefined) | null = null;
+    let addSpy: jest.SpiedFunction<typeof BackHandler.addEventListener>;
 
     beforeEach(() => {
         backHandler = null;
-        addSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event: string, handler: () => boolean) => {
+        addSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
             backHandler = handler;
-            return {remove: jest.fn()};
+            return {remove: () => undefined};
         });
     });
 

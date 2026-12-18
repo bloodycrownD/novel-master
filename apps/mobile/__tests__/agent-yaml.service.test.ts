@@ -26,7 +26,7 @@ jest.mock('@react-native-documents/picker', () => ({
     types: {plainText: 'text/plain'},
 }));
 
-import {AppError} from '@novel-master/core/common';
+import {AppError, Result} from '@novel-master/core/common';
 import {ErrorMessage} from '@novel-master/core/common';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import {FormatError} from '@/lib/errors/format-error';
@@ -42,7 +42,7 @@ function yamlService(repo: Partial<AgentRegistryService>): AgentsService {
 describe('agent-yaml.service（端上壳：平台对话框与错误映射）', () => {
     it('exports yaml via temp file + picker save flow', async () => {
         // yaml 与 fileName 由核心 exportYaml 编排给出（红线 R9）；壳只管临时文件与另存框。
-        const exportYaml = jest.fn(async () => ({ok: true as const, value: {yaml: 'name: A\nprompts: {}\n', fileName: 'a1.agent.yaml'}}));
+        const exportYaml = jest.fn(async () => Result.ok({yaml: 'name: A\nprompts: {}\n', fileName: 'a1.agent.yaml'}));
         await expect(yamlService({exportYaml}).exportYaml('a1')).resolves.toEqual({ok: true, value: 'saved'});
         expect(mockWriteFile).toHaveBeenCalledWith('/tmp/a1.agent.yaml', 'name: A\nprompts: {}\n', 'utf8');
         expect(mockSaveDocuments).toHaveBeenCalled();
@@ -50,7 +50,7 @@ describe('agent-yaml.service（端上壳：平台对话框与错误映射）', (
     });
 
     it('exportYaml 已知失败套「YAML 导出失败」前缀沿 Result 接力（红线 R8 映射留宿主）', async () => {
-        const exportYaml = jest.fn(async () => ({ok: false as const, error: new AppError('AGENT_NOT_FOUND', {detail: 'missing'})}));
+        const exportYaml = jest.fn(async () => Result.err(new AppError('AGENT_NOT_FOUND', {agentId: 'a1', detail: 'missing'})));
         const result = await yamlService({exportYaml}).exportYaml('a1');
         expect(result.ok).toBe(false);
         if (result.ok) return;
@@ -61,7 +61,7 @@ describe('agent-yaml.service（端上壳：平台对话框与错误映射）', (
         mockPick.mockResolvedValueOnce([
             {uri: 'file:///sdcard/readme.txt', name: 'readme.txt'},
         ]);
-        const importYaml = jest.fn(async () => ({ok: true as const, value: {name: 'x', prompts: {persist: [], dynamic: []}}}));
+        const importYaml = jest.fn(async () => Result.ok({name: 'x', prompts: {persist: [], dynamic: []}}));
         await expect(yamlService({importYaml}).importYaml('a1')).rejects.toThrow(/\.yaml/);
         expect(mockKeepLocalCopy).not.toHaveBeenCalled();
         expect(importYaml).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe('agent-yaml.service（端上壳：平台对话框与错误映射）', (
         mockReadFile.mockResolvedValueOnce(
             'schemaVersion: 1\nname: imported\nprompts: {}\n',
         );
-        const importYaml = jest.fn(async () => ({ok: true as const, value: {name: 'imported', prompts: {persist: [], dynamic: []}}}));
+        const importYaml = jest.fn(async () => Result.ok({name: 'imported', prompts: {persist: [], dynamic: []}}));
         await yamlService({importYaml}).importYaml('a1');
         expect(mockPick).toHaveBeenCalled();
         expect(mockKeepLocalCopy).toHaveBeenCalled();
@@ -135,7 +135,7 @@ tools:
 
     it('导入：mcp 工具集 yaml 全文经壳转调进核心 importYaml', async () => {
         stubPickRead(MCP_TOOLS_YAML);
-        const importYaml = jest.fn(async () => ({ok: true as const, value: {name: 'mcp-agent', prompts: {persist: [], dynamic: []}}}));
+        const importYaml = jest.fn(async () => Result.ok({name: 'mcp-agent', prompts: {persist: [], dynamic: []}}));
         const result = await yamlService({importYaml}).importYaml('a1');
         expect(result.ok).toBe(true);
         expect(importYaml).toHaveBeenCalledWith({agentId: 'a1', yaml: MCP_TOOLS_YAML});
@@ -143,7 +143,7 @@ tools:
 
     it('导入：不含 mcp 的 yaml 全文经壳转调进核心 importYaml', async () => {
         stubPickRead(PLAIN_TOOLS_YAML);
-        const importYaml = jest.fn(async () => ({ok: true as const, value: {name: 'plain-agent', prompts: {persist: [], dynamic: []}}}));
+        const importYaml = jest.fn(async () => Result.ok({name: 'plain-agent', prompts: {persist: [], dynamic: []}}));
         const result = await yamlService({importYaml}).importYaml('a1');
         expect(result.ok).toBe(true);
         expect(importYaml).toHaveBeenCalledWith({agentId: 'a1', yaml: PLAIN_TOOLS_YAML});
@@ -161,7 +161,7 @@ tools:
         // 核心写入门禁（AGENT_INVALID_TOOL_POLICY，文案含未知名）的拒绝语义由
         // agent-tool-policy.test.ts 锁定；此处锁宿主映射：normalizeYaml 把原文放进 {reason}，
         // 界面经 FormatError 取 descriptor 翻译。
-        const importYaml = jest.fn(async () => ({ok: false as const, error: new AppError('AGENT_INVALID_TOOL_POLICY', {detail: 'Unknown tool: no_such_tool_xyz'})}));
+        const importYaml = jest.fn(async () => Result.err(new AppError('AGENT_INVALID_TOOL_POLICY', {detail: 'Unknown tool: no_such_tool_xyz'})));
         const result = await yamlService({importYaml}).importYaml('a1');
         expect(result.ok).toBe(false);
         if (result.ok) return;

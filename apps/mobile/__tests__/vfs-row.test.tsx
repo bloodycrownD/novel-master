@@ -7,8 +7,6 @@ import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
-// 行标签与生产同源（registry.ts:228 vfsList 行 workplaceOps 注入 core 单例）。
-import {WorkplaceLabels} from '@/internal/domain/component/workplace/workplace-labels.js';
 import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper';
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
@@ -35,10 +33,8 @@ afterEach(async () => {
     });
 });
 
-const dirRule = (ruleEnabled: boolean) => ({dirPath: '/sub', ruleEnabled, sortField: 'name' as const, sortOrder: 'asc' as const, headCount: 0, tailCount: 1000, fillPolicy: 'header' as const});
-
-const dirEntryOn: WorkplaceDirEntry = {kind: 'dir', path: '/sub', relativePath: 'sub', mtimeMs: 0, rule: dirRule(true), fileCount: 3};
-const dirEntryOffEmpty: WorkplaceDirEntry = {kind: 'dir', path: '/sub', relativePath: 'sub', mtimeMs: 0, rule: dirRule(false), fileCount: 0};
+const dirEntryOn: WorkplaceDirEntry = {kind: 'dir', path: '/sub', relativePath: 'sub', mtimeMs: 0, ruleState: 'rule_on', fileCount: 3};
+const dirEntryOffEmpty: WorkplaceDirEntry = {kind: 'dir', path: '/sub', relativePath: 'sub', mtimeMs: 0, ruleState: 'rule_off', fileCount: 0};
 const fileEntryShow: WorkplaceDirEntry = {kind: 'file', path: '/note.md', relativePath: 'note.md', mtimeMs: 0, inclusionMode: 'show', displayState: 'full'};
 const fileEntryHide: WorkplaceDirEntry = {kind: 'file', path: '/secret.md', relativePath: 'secret.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'hidden'};
 const fileEntryFollow: WorkplaceDirEntry = {kind: 'file', path: '/draft.md', relativePath: 'draft.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'};
@@ -60,12 +56,12 @@ function renderRow(row: MappedVfsRow, overrides: RowOverrides = {}) {
 
 /** 文案断言：渲染树里 children 为该串的 Text 节点数。 */
 function textCount(renderer: TestRenderer.ReactTestRenderer, value: string): number {
-    return renderer.root.findAll(node => node.props.children === value && node.type === 'Text').length;
+    return renderer.root.findAll(node => node.props.children === value && (node.type as string) === 'Text').length;
 }
 
 describe('VfsRow 卡片行（T-M4）', () => {
     it('目录行：folder 图标块、标题、文件数副标题、「开启」徽标', () => {
-        const renderer = renderRow(VfsRowMapper.mapDirEntry(dirEntryOn, WorkplaceLabels));
+        const renderer = renderRow(VfsRowMapper.mapDirEntry(dirEntryOn));
         expect(renderer.root.findAllByProps({icon: 'folder'}).length).toBeGreaterThan(0);
         expect(textCount(renderer, 'sub')).toBeGreaterThan(0);
         expect(textCount(renderer, '3个文件')).toBeGreaterThan(0);
@@ -73,28 +69,28 @@ describe('VfsRow 卡片行（T-M4）', () => {
     });
 
     it('无规则目录：「关闭」徽标；fileCount 为 0 时不渲染副标题行', () => {
-        const renderer = renderRow(VfsRowMapper.mapDirEntry(dirEntryOffEmpty, WorkplaceLabels));
+        const renderer = renderRow(VfsRowMapper.mapDirEntry(dirEntryOffEmpty));
         expect(textCount(renderer, '关闭')).toBeGreaterThan(0);
-        expect(renderer.root.findAll(node => node.props.children === '' && node.type === 'Text')).toEqual([]);
+        expect(renderer.root.findAll(node => node.props.children === '' && (node.type as string) === 'Text')).toEqual([]);
     });
 
     it('文件行：file-document-outline 图标块、纳入·展示副标题、徽标按纳入方式三态', () => {
-        const show = renderRow(VfsRowMapper.mapDirEntry(fileEntryShow, WorkplaceLabels));
+        const show = renderRow(VfsRowMapper.mapDirEntry(fileEntryShow));
         expect(show.root.findAllByProps({icon: 'file-document-outline'}).length).toBeGreaterThan(0);
         expect(textCount(show, '展示·全内容')).toBeGreaterThan(0);
         expect(textCount(show, '展示')).toBeGreaterThan(0);
 
-        const hidden = renderRow(VfsRowMapper.mapDirEntry(fileEntryHide, WorkplaceLabels));
+        const hidden = renderRow(VfsRowMapper.mapDirEntry(fileEntryHide));
         expect(textCount(hidden, '隐藏·不展示')).toBeGreaterThan(0);
         expect(textCount(hidden, '隐藏')).toBeGreaterThan(0);
 
-        const follow = renderRow(VfsRowMapper.mapDirEntry(fileEntryFollow, WorkplaceLabels));
+        const follow = renderRow(VfsRowMapper.mapDirEntry(fileEntryFollow));
         expect(textCount(follow, '跟随·全内容')).toBeGreaterThan(0);
         expect(textCount(follow, '跟随')).toBeGreaterThan(0);
     });
 
     it('行尾槽：常态 ⋯ 浮层菜单由 onMenu 决定渲染（打开是锚定浮窗卡片，项以 accessibilityLabel 断言），批量态换成勾选框；卡片与 e2e 锚 testID 各就各位', async () => {
-        const row = VfsRowMapper.mapDirEntry(fileEntryShow, WorkplaceLabels);
+        const row = VfsRowMapper.mapDirEntry(fileEntryShow);
         const withMenu = renderRow(row, {onMenu: () => undefined});
         // paper IconButton 会把 testID 透传给多个内部节点，断言到「可点击的那一个」为止。
         expect(withMenu.root.findAll(node => node.props.testID === 'vfs-row-menu-note.md' && node.props.onPress != null).length).toBeGreaterThan(0);

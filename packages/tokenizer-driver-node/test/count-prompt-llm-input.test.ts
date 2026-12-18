@@ -12,9 +12,9 @@ import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tok
 import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/render-prompt.manager.js";
 import { TokenizerTextCount } from "../../core/dist/api/common/tokenizer/count-text-with-tokenizer.js";
 import { ChunkSplitter } from "../../core/dist/api/common/tokenizer/chunk-splitter.js";
-import { ContextWindow } from "../../core/dist/internal/domain/component/tokenizer/resolve-context-window.js";
+import { ContextWindow } from "../../core/dist/internal/domain/component/tokenizer/context-window-resolver.js";
 import { TokenChunkCache } from "../../core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
-import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/token-count-tools-serializer.js";
 import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";

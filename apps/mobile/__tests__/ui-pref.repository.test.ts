@@ -9,16 +9,28 @@ type GetResult = {ok: true; value: string | undefined} | {ok: false; error: unkn
 
 /** di 取件口径装一代：假 kkv 登记为核心条目（install 顺带清行缓存，用例之间不串代），再 new 仓储——类内 kkv 取值属性现取核心行，每代拿到本用例的假件。 */
 function makePrefs(kkv: KkvService): UiPrefRepository {
-    CoreServices.install({kkv});
+    CoreServices.install({kkvService: kkv});
     return new UiPrefRepository();
+}
+
+/** createMemoryKkv 的 set 现返回裸 undefined；仓储读写契约已统一走 Result，这里把 set 补成 Result.ok。 */
+function memoryKkv(): KkvService {
+    const base = createMemoryKkv();
+    return {
+        ...base,
+        set: async (module: string, key: string, value: string) => {
+            await base.set(module, key, value);
+            return Result.ok(undefined);
+        },
+    };
 }
 
 /** 注入点在 KKV：假 kkv 转发 get 给断言用 mock（仓储构造走登记表，kkv 即依赖注入点）。 */
 function kkvWithGet(get: jest.Mock<Promise<GetResult>, [string]>): KkvService {
     return {
         get: (_module: string, key: string) => get(key),
-        set: jest.fn(async () => undefined),
-        listKeys: jest.fn(async () => []),
+        set: jest.fn(async () => Result.ok(undefined)),
+        listKeys: jest.fn(async () => Result.ok([])),
     } as unknown as KkvService;
 }
 
@@ -28,7 +40,7 @@ function failingKkv(): KkvService {
 
 describe('UiPrefRepository（核心行 kkv 现取）', () => {
     it('returns default theme when key is missing', async () => {
-        const prefs = makePrefs(createMemoryKkv());
+        const prefs = makePrefs(memoryKkv());
         await expect(prefs.get(APP_UI_KEY_THEME)).resolves.toEqual({
             ok: true,
             value: APP_UI_DEFAULTS[APP_UI_KEY_THEME],
@@ -36,7 +48,7 @@ describe('UiPrefRepository（核心行 kkv 现取）', () => {
     });
 
     it('round-trips set and get', async () => {
-        const kkv = createMemoryKkv();
+        const kkv = memoryKkv();
         const prefs = makePrefs(kkv);
         await prefs.set(APP_UI_KEY_THEME, 'dark');
         await expect(prefs.get(APP_UI_KEY_THEME)).resolves.toEqual({
@@ -48,7 +60,7 @@ describe('UiPrefRepository（核心行 kkv 现取）', () => {
     });
 
     it('returns undefined for unknown keys', async () => {
-        const prefs = makePrefs(createMemoryKkv());
+        const prefs = makePrefs(memoryKkv());
         await expect(prefs.get('unknown-key')).resolves.toEqual({
             ok: true,
             value: undefined,
@@ -116,7 +128,7 @@ describe('UiPrefStore readBoolPref', () => {
 
 describe('UiPrefStore writeBoolPref', () => {
     it('persists true/false as strings', async () => {
-        const kkvSet = jest.fn(async () => undefined);
+        const kkvSet = jest.fn(async () => Result.ok(undefined));
         const prefs = makePrefs({set: kkvSet} as unknown as KkvService);
 
         await prefs.writeBoolPref('chatRichText', true);
@@ -127,9 +139,7 @@ describe('UiPrefStore writeBoolPref', () => {
 
     it('returns Err (and warns) when KKV set fails', async () => {
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        const kkvSet = jest.fn(async () => {
-            throw new Error('disk full');
-        });
+        const kkvSet = jest.fn(async () => Result.err(new Error('disk full')));
         const prefs = makePrefs({set: kkvSet} as unknown as KkvService);
 
         const saved = await prefs.writeBoolPref('chatRichText', true);
@@ -149,9 +159,10 @@ describe('UiPrefStore syncAppVersionForRichRender', () => {
             },
             async set(_module: string, key: string, value: string) {
                 data[key] = value;
+                return Result.ok(undefined);
             },
             async listKeys() {
-                return Object.keys(data);
+                return Result.ok(Object.keys(data));
             },
         } as unknown as KkvService;
     }

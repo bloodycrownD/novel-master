@@ -50,7 +50,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
 // VfsFileManager 未切完 import 前会拿到 undefined 组件；补齐导出让渲染不中断
 // （迁移完成后本垫片自动失效，可删）。
 jest.mock('../src/ui/icons/TabIcons', () => ({
-    ...jest.requireActual('../src/ui/icons/TabIcons'),
+    ...jest.requireActual<Record<string, unknown>>('../src/ui/icons/TabIcons'),
     ParentDirIcon: () => null,
     SyncPullIcon: () => null,
     SyncPushIcon: () => null,
@@ -164,10 +164,8 @@ const mockNavigate = jest.fn();
 
 // 模板同步两口已收进 files 服务（编排骨架经登记表现取，fake-services 槽）：
 // 拉取/推送断言落在这两个替身上（断言意图与原 sessions.pull/pushSessionTemplate 一致）。
-// 旧 runtime-holder 与 vfs-io 仓储 mock 已随 C4 删除：vfs 三个子 hook（目录导航/条目
-// 动作/传输）同批切登记行，槽填充见下方 vfsApi / vfsList / vfsEntries。
-const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
-const mockPushTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
+const mockPullTemplate = jest.fn(async (..._args: unknown[]) => ({ok: true as const, value: undefined}));
+const mockPushTemplate = jest.fn(async (..._args: unknown[]) => ({ok: true as const, value: undefined}));
 const mockUnifiedToolTurn = jest.fn((): boolean => false);
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
@@ -178,35 +176,44 @@ fakeServices('files', {
     unifiedToolTurnEnabled: mockUnifiedToolTurn,
 });
 
-// vfs 三个子 hook（目录导航/条目动作/传输）同批切登记行：vfsApi 槽用 jest.fn 三件套
-// （导入导出断言落它）；vfsList / vfsEntries 槽用真工厂 + 字面量假 deps（reload /
-// 删除断言仍落 fakeVfs 与 fakeProjectWorkplace 的调用记录上）。workplace 条目假件
-// 镜像 runtime.workplace 形态（构造参数整改后核心行 workplace 缓存的就是实例，
-// rootPath 逐方法上传）：listDir / relativePath 引用同一批 jest.fn，再补 deleteRules
-// 清理口（userVfsTurn 通道的规则清理走它）——假件本体在 fakeProjectWorkplace 定义处组装。
+// 导入导出经手机端单服务：vfsIoService 转发核心端口、vfsIoDocumentManager 管系统选择器/另存为。
 const mockPickImportBytes = jest.fn();
-const mockImportBytes = jest.fn();
-const mockExportBytes = jest.fn();
-// 标签/校验三口随零件单例退役改经核心行现取（workplaceOps / vfsParts 常驻行，构造零条目依赖）。
-fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOpsService').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOpsService').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsService').validateEntryName(name)});
-// 对象装配改道（原工厂直构）：假件登记后取真行——核心行 vfs / userVfsTurn
-// 登进 CoreServices，手机端条目（vfs；workplace 假件见 fakeProjectWorkplace 处）与
-// 假件行（projectComposerStatusManager / annotateDraftRepository）填进 fake-services 槽；
-// vfsList / vfsEntries / vfsRepository / userVfsTurnRepository / userVfsTurnManager 五个真类实例
-// 的类内取值属性调用时现取（reload / 删除断言仍落 fakeVfs 与 fakeProjectWorkplace
-// 的调用记录上）。
-CoreServices.register('vfs', (() => fakeVfs) as never);
-CoreServices.register('userVfsTurnService', {} as never);
-fakeServices('vfs', (() => fakeVfs) as never);
-fakeServices('vfsRepository', new VfsRepository());
-fakeServices('userVfsTurnRepository', new UserVfsTurnRepository());
-fakeServices('userVfsTurnManager', new UserVfsTurnManager());
-fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
-fakeServices('annotateDraftRepository', {union: (attachments: readonly unknown[]) => attachments} as never);
-fakeServices('vfsList', new VfsListManager());
-fakeServices('vfsEntries', new VfsEntryManager());
+const mockImportZip = jest.fn();
+const mockImportCharacterCard = jest.fn();
+const mockImportFiles = jest.fn();
+const mockExportZip = jest.fn();
+const mockExportFiles = jest.fn();
+const mockSaveExportBytes = jest.fn();
+fakeServices('vfsIoService', {
+    importZip: (...args: unknown[]) => mockImportZip(...args),
+    importCharacterCard: (...args: unknown[]) => mockImportCharacterCard(...args),
+    importFiles: (...args: unknown[]) => mockImportFiles(...args),
+    exportZip: (...args: unknown[]) => mockExportZip(...args),
+    exportFiles: (...args: unknown[]) => mockExportFiles(...args),
+});
+fakeServices('vfsIoDocumentManager', {
+    pickImportBytes: (...args: unknown[]) => mockPickImportBytes(...args),
+    saveExportBytes: (...args: unknown[]) => mockSaveExportBytes(...args),
+});
+// 行校验/规则写入两槽：提示 validate 经 vfsService.validateEntryName；toggle 规则经 vfsMetaService.update。
+fakeServices('vfsService', {
+    validateEntryName: (name: string) => {
+        if (name.trim() === '' || name !== name.trim()) {
+            return {ok: false as const, reason: {key: 'error.vfs.invalid_name.edge_spaces'}};
+        }
+        return {ok: true as const};
+    },
+});
+fakeServices('vfsMetaService', {update: jest.fn(async () => Result.ok(undefined))});
+fakeServices('userVfsTurnService', {
+    refreshComposerStatus: jest.fn(async () => undefined),
+    delete: jest.fn(async () => Result.ok(undefined)),
+    rename: jest.fn(async () => Result.ok(undefined)),
+    moveBatch: jest.fn(async () => Result.ok(undefined)),
+    createFile: jest.fn(async () => Result.ok(undefined)),
+    mkdir: jest.fn(async () => Result.ok(undefined)),
+});
 
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsBatchState} from '@/lib/model/vfs/vfs-batch';
@@ -214,20 +221,12 @@ import {type VfsToolbarModel} from '@/lib/model/vfs/vfs-file-manager';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {coreT} from '@/lib/utils/i18n/core';
-import {AppError, Result} from '@novel-master/core/common';
-import {Path} from '@novel-master/core/common';
-import {type WorkplacePort} from '@novel-master/core/service/workplace';
-import {CoreServices} from '@novel-master/core/registry';
-import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
-import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
+import {AppError, Cancelled, Completed, Path, Result} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';
 
 /**
- * fake Vfs：list 按目录返回固定行；delete / renamePath 记录调用（global 域写路径
- * 直达 repository，断言最贴近真实 IO 形状）。
+ * fake Vfs（单树端口形态）：ls 按目录返回固定行；rm / mv 记录调用（写路径直接走
+ * VfsService 端口，断言落调用记录）。
  */
 const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; relativePath?: string}[]> = {
     '/': [
@@ -238,24 +237,49 @@ const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; rela
 };
 
 const fakeVfs = {
-    list: jest.fn(async (path: string) => ({ok: true as const, value: listByPath[path] ?? []})),
-    // 面包屑同步换算（spec vfs-path-interface §5.3）：相对入参 base，走核心层 Path.relative。
-    relativePath: (path: string, base: string) => Path.relative(base, path),
-    // VfsMove.move 改名前会 read 源与目标判冲突：read 必须按「真实存在性」返回，
-    // 否则目标恒 ok 会被当成 VFS_ALREADY_EXISTS 拦下；目录以 VFS_IS_DIRECTORY 表达。
-    read: jest.fn(async (path: string) => {
-        if (path === '/note.md' || path === '/sub/inner.md') {
-            return {ok: true as const, value: {path, content: 'x', version: 1, mtimeMs: 0}};
+    ls: jest.fn(async (path: string) => ({ok: true as const, value: listByPath[path] ?? []})),
+    rm: jest.fn(async (_path: string, _options?: {recursive?: boolean}): Promise<Result<void, AppError>> => Result.ok(undefined)),
+    mv: jest.fn(async (from: string | readonly string[], _to: string): Promise<Result<void | {moved: number; skipped: number; movedPaths: readonly string[]}, AppError>> => {
+        if (typeof from === 'string') {
+            return Result.ok(undefined);
         }
-        if (path === '/sub') {
-            return {ok: false as const, error: new AppError('VFS_IS_DIRECTORY', {path})};
-        }
-        return {ok: false as const, error: new AppError('VFS_NOT_FOUND', {path})};
+        return Result.ok({moved: from.length, skipped: 0, movedPaths: [...from]});
     }),
-    delete: jest.fn(async (_path: string, _options?: {recursive?: boolean; cleanupRules?: unknown}): Promise<Result<void, AppError>> => Result.ok(undefined)),
-    renamePath: jest.fn(async (_from: string, _to: string) => ({ok: true as const, value: undefined})),
-    renamePrefix: jest.fn(async (_from: string, _to: string) => ({ok: true as const, value: undefined})),
+    write: jest.fn(async () => Result.ok(undefined)),
+    mkdir: jest.fn(async () => Result.ok(undefined)),
+    validateEntryName: (name: string) => {
+        if (name.trim() === '' || name !== name.trim()) {
+            return {ok: false as const, reason: {key: 'error.vfs.invalid_name.edge_spaces'}};
+        }
+        return {ok: true as const};
+    },
 };
+
+/** 列表装配替身：走 fakeVfs.ls 取条目后映射成行（目录在前、文件在后）。 */
+function mappedRows(entries: readonly {path: string; kind: 'file' | 'directory'}[]) {
+    const rows = entries.map(entry => {
+        const isDir = entry.kind === 'directory';
+        return {
+            path: entry.path,
+            name: Path.basename(entry.path),
+            kind: isDir ? 'dir' as const : 'file' as const,
+            subtitle: '',
+            badge: null,
+            ruleEnabled: false,
+            ...(isDir ? {} : {inclusionMode: 'auto' as const}),
+        };
+    });
+    return [...rows.filter(row => row.kind === 'dir'), ...rows.filter(row => row.kind === 'file')];
+}
+fakeServices('vfsList', {
+    reloadRows: async ({path}: {path: string}) => {
+        const listed = await fakeVfs.ls(path);
+        if (!listed.ok) {
+            return listed;
+        }
+        return Result.ok(mappedRows(listed.value));
+    },
+});
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
@@ -268,22 +292,10 @@ async function settle(tree: TestRenderer.ReactTestRenderer): Promise<void> {
     void tree;
 }
 
-/** project 宿主的 fake workplace：引用必须稳定（reload 依赖它，换引用会无限重刷）。 */
-const fakeProjectWorkplace = {
-    rootPath: '/',
-    listDir: jest.fn(async () => ({ok: true as const, value: []})),
-    // 面包屑同步换算：参照点固定 rootPath（spec vfs-path-interface §5.3）。
-    relativePath: (path: string) => Path.relative('/', path),
-};
-// 手机端 workplace 条目假件（核心行实例形态，rootPath 逐方法上传）：reload / 删除
-// 编排经 Container.get('workplace') 直调本假件，listDir 与上方 prop 同一批 jest.fn
-// （断言落同一处）；deleteRules 清理口与原工厂返回体一致。
-fakeServices('workplace', {...fakeProjectWorkplace, deleteRules: async () => ({ok: true as const, value: undefined})} as never);
-
 function Host({project}: {project?: boolean} = {}) {
     const fm = useVfsFileManager({
         vfs: fakeVfs as never,
-        workplace: project ? (fakeProjectWorkplace as never) : undefined,
+        workplaceRootPath: project ? '/' : undefined,
         rootPath: '/',
         // 接通「移动」入口（独立选择页）：面包屑根一级任意定名。
         moveTargetLabel: '根',
@@ -301,10 +313,9 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
     beforeEach(() => {
         mockShowToast.mockClear();
-        fakeVfs.list.mockClear();
-        fakeVfs.delete.mockClear();
-        fakeVfs.renamePath.mockClear();
-        fakeVfs.renamePrefix.mockClear();
+        fakeVfs.ls.mockClear();
+        fakeVfs.rm.mockClear();
+        fakeVfs.mv.mockClear();
         capturedImportSheet = undefined;
         mockCapturedSheets = [];
         capturedPrompt = undefined;
@@ -313,11 +324,16 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         mockNavigate.mockReset();
         // container ref 替身（编程式导航）：isReady 为真、navigate 收载荷。
         (navigationContainerRef as {current: unknown}).current = {navigate: mockNavigate, isReady: () => true};
-        mockFn(mockPickImportBytes).mockReset();
-        mockFn(mockImportBytes).mockReset();
-        mockFn(mockExportBytes).mockReset();
         mockFn(mockPullTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
         mockFn(mockPushTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
+        mockFn(mockPickImportBytes).mockReset();
+        mockFn(mockImportZip).mockReset();
+        mockFn(mockImportCharacterCard).mockReset();
+        mockFn(mockImportFiles).mockReset();
+        mockFn(mockExportZip).mockReset();
+        mockFn(mockExportFiles).mockReset();
+        mockFn(mockSaveExportBytes).mockReset();
+        mockFn(mockSaveExportBytes).mockResolvedValue({ok: true as const, value: new Completed(undefined)});
     });
 
     afterEach(() => {
@@ -371,21 +387,22 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
     it('reload：挂载即 list 当前目录并渲染行', async () => {
         await renderHost();
-        expect(fakeVfs.list).toHaveBeenCalledWith('/');
+        expect(fakeVfs.ls).toHaveBeenCalledWith('/');
         // 目录行 + 文件行都在列表里。
         expect(tree!.root.findByProps({testID: 'vfs-row-item-sub'})).toBeDefined();
         expect(tree!.root.findByProps({testID: 'vfs-row-item-note.md'})).toBeDefined();
     });
 
     it('切目录时旧目录的在途 reload 回来后不覆盖新目录的行（cr-fix-spec M8）', async () => {
-        const listImpl = fakeVfs.list.getMockImplementation()!;
+        const listImpl = fakeVfs.ls.getMockImplementation()!;
+        let capturedHandle: VfsFileManagerHandle | undefined;
         let releaseSub: (value: {ok: true; value: typeof listByPath[string]}) => void = () => undefined;
         function HandleHost() {
             const fm = useVfsFileManager({vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
             capturedHandle = fm.handle;
             return <VfsFileManager fm={fm} />;
         }
-        fakeVfs.list.mockImplementation(async (path: string) => (path === '/sub' ? new Promise(resolve => {
+        fakeVfs.ls.mockImplementation(async (path: string) => (path === '/sub' ? new Promise(resolve => {
             releaseSub = resolve;
         }) : listImpl(path)));
         try {
@@ -410,12 +427,12 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             expect(tree!.root.findByProps({testID: 'vfs-row-item-note.md'})).toBeDefined();
             expect(tree!.root.findAllByProps({testID: 'vfs-row-item-inner.md'})).toHaveLength(0);
         } finally {
-            fakeVfs.list.mockImplementation(listImpl);
+            fakeVfs.ls.mockImplementation(listImpl);
         }
     });
 
     it('路径展示只取根以下各级：根以上的 /projects/<项目>/workplace 不展示，goTo("/") 回到根', async () => {
-        const listImpl = fakeVfs.list.getMockImplementation()!;
+        const listImpl = fakeVfs.ls.getMockImplementation()!;
         const root = '/projects/p1/workplace';
         let fmSeen: ReturnType<typeof useVfsFileManager> | null = null;
         function HandleHost() {
@@ -423,8 +440,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             fmSeen = fm;
             return <VfsFileManager fm={fm} />;
         }
-        const underRoot = (path: string) => ({ok: true, value: (listByPath[path === root ? '/' : path.slice(root.length)] ?? []).map(entry => ({...entry, path: `${root}${entry.path}`}))});
-        fakeVfs.list.mockImplementation(async (path: string) => (path.startsWith(root) ? underRoot(path) : listImpl(path)));
+        const underRoot = (path: string) => ({ok: true as const, value: (listByPath[path === root ? '/' : path.slice(root.length)] ?? []).map(entry => ({...entry, path: `${root}${entry.path}`}))});
+        fakeVfs.ls.mockImplementation(async (path: string) => (path.startsWith(root) ? underRoot(path) : listImpl(path)));
         try {
             await act(async () => {
                 tree = TestRenderer.create(<HandleHost />);
@@ -444,7 +461,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             });
             expect(fmSeen!.currentPath).toBe(root);
         } finally {
-            fakeVfs.list.mockImplementation(listImpl);
+            fakeVfs.ls.mockImplementation(listImpl);
         }
     });
 
@@ -506,10 +523,10 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         await pressConfirm();
         await settle(tree!);
 
-        expect(fakeVfs.delete).toHaveBeenCalledWith('/note.md', {recursive: true, cleanupRules: true});
+        expect(fakeVfs.rm).toHaveBeenCalledWith('/note.md', {recursive: true});
         // 删除后批量态退出、列表刷新（list 再次以根目录调用）。
         expect(tree!.root.findAllByProps({accessibilityLabel: '删除'}).length).toBe(0);
-        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
+        expect(mockFn(fakeVfs.ls).mock.calls.at(-1)?.[0]).toBe('/');
     });
 
     it('单个删除：行菜单 → 确认弹窗（文案带条目名，danger）→ 确认后删除并刷新', async () => {
@@ -527,18 +544,18 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
         await pressConfirm();
         await settle(tree!);
-        expect(fakeVfs.delete).toHaveBeenCalledWith('/note.md', {recursive: true, cleanupRules: true});
-        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
+        expect(fakeVfs.rm).toHaveBeenCalledWith('/note.md', {recursive: true});
+        expect(mockFn(fakeVfs.ls).mock.calls.at(-1)?.[0]).toBe('/');
     });
 
     it('T-M10：删除失败时提示且列表不变（不 reload）', async () => {
-        const originalDelete = fakeVfs.delete.getMockImplementation();
-        fakeVfs.delete.mockImplementation(async (path: string, _options?: {recursive?: boolean; cleanupRules?: unknown}) =>
+        const originalDelete = fakeVfs.rm.getMockImplementation();
+        fakeVfs.rm.mockImplementation(async (path: string, _options?: {recursive?: boolean}) =>
             path === '/note.md' ? Result.err(new AppError('VFS_NOT_FOUND', {path})) : Result.ok(undefined));
 
         await renderHost();
         // 挂载 reload 之后记基准：失败路径不应再触发任何新的 list 调用。
-        const listCallsAfterMount = mockFn(fakeVfs.list).mock.calls.length;
+        const listCallsAfterMount = mockFn(fakeVfs.ls).mock.calls.length;
         await longPressRow('note.md');
         const deleteBtn = tree!.root.findAllByProps({accessibilityLabel: '删除'})[0];
         await act(async () => {
@@ -550,9 +567,9 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
         // 失败提示 + 不刷新（列表停在删除前的行）。
         expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('删除失败'), {kind: 'error'});
-        expect(mockFn(fakeVfs.list).mock.calls.length).toBe(listCallsAfterMount);
+        expect(mockFn(fakeVfs.ls).mock.calls.length).toBe(listCallsAfterMount);
         expect(tree!.root.findByProps({testID: 'vfs-row-item-note.md'})).toBeDefined();
-        fakeVfs.delete.mockImplementation(originalDelete!);
+        fakeVfs.rm.mockImplementation(originalDelete!);
     });
 
     it('T-M12：批量移动：勾选混有目录与文件全部移入目标目录并刷新源目录', async () => {
@@ -577,11 +594,10 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             onConfirmDir!('/archive');
             await flushPromises();
         });
-        // 目录走 renamePrefix（整树前缀改名）、文件走 renamePath，两项全部移入目标目录。
-        expect(fakeVfs.renamePrefix).toHaveBeenCalledWith('/sub', '/archive/sub');
-        expect(fakeVfs.renamePath).toHaveBeenCalledWith('/note.md', '/archive/note.md');
+        // 批量移动走单树 VfsService.mv(paths, targetDir)：勾选两项全部移入目标目录。
+        expect(fakeVfs.mv).toHaveBeenCalledWith(['/note.md', '/sub'], '/archive');
         // 移动后批量态退出并刷新源目录（list 再以源目录调用）。
-        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
+        expect(mockFn(fakeVfs.ls).mock.calls.at(-1)?.[0]).toBe('/');
         expect(mockShowToast).toHaveBeenCalledWith('已移动 2 项', {kind: 'success'});
     });
 
@@ -601,8 +617,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             capturedPrompt!.onSubmit('renamed.md');
             await flushPromises();
         });
-        expect(fakeVfs.renamePath).toHaveBeenCalledWith('/note.md', '/renamed.md');
-        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
+        expect(fakeVfs.mv).toHaveBeenCalledWith('/note.md', '/renamed.md');
+        expect(mockFn(fakeVfs.ls).mock.calls.at(-1)?.[0]).toBe('/');
     });
 
     it('命名弹窗校验内联：非法名字 validate 返回文案（不 toast），合法名字放行', async () => {
@@ -621,9 +637,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
     });
 
     it('行菜单「导入」开 ChoiceDialog：单文件 / ZIP 包 / 角色卡 三项带图标，点击分派并收起', async () => {
-        // project 宿主行来自 workplace.listDir：mock 出一个目录行（行菜单才有「导入」项）。
-        mockFn(fakeProjectWorkplace.listDir).mockResolvedValue({ok: true as const, value: [{kind: 'dir' as const, path: '/sub', relativePath: 'sub', mtimeMs: 0, rule: undefined, fileCount: 0}]});
-        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: null});
+        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: new Cancelled('user-stop')});
         await renderHost({project: true});
         await openRowMenu('sub');
         await act(async () => {
@@ -652,9 +666,9 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
     it('导入冲突 confirm：先选文件，首调未确认，needs-confirm 才弹确认框，确认后同一份字节落库', async () => {
         const pickedBytes = new Uint8Array([7]);
-        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: pickedBytes, fileName: 'note.md'}});
-        mockFn(mockImportBytes).mockResolvedValue({ok: true as const, value: {kind: 'done' as const, written: 1, skipped: 0}});
-        mockFn(mockImportBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: ['/note.md', '/note2.md'], unit: 'file' as const}});
+        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: new Completed({bytes: pickedBytes, fileName: 'note.md'})});
+        mockFn(mockImportFiles).mockResolvedValue({ok: true as const, value: {kind: 'done' as const, written: ['/note.md'], skippedBinary: []}});
+        mockFn(mockImportFiles).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: ['/note.md', '/note2.md']}});
 
         // 带 workplace 的宿主才有导入入口（more 菜单「导入」项 + 一层子菜单）。
         await renderHost({project: true});
@@ -674,8 +688,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             await flushPromises();
         });
 
-        // 首调（confirmed:false）已发生；确认弹窗带同名文件数。
-        expect(mockFn(mockImportBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'file', confirmed: false, bytes: pickedBytes}));
+        // 首调（overwriteConfirmed:false）已发生；确认弹窗带同名文件数。
+        expect(mockFn(mockImportFiles)).toHaveBeenLastCalledWith({targetDir: '/', entries: [{relativePath: 'note.md', kind: 'file', bytes: pickedBytes}], overwriteConfirmed: false});
         expect(capturedConfirm).toBeDefined();
         expect(capturedConfirm!.message).toContain('2');
         expect(capturedConfirm!.confirmLabel).toBe('导入');
@@ -683,15 +697,15 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
         await pressConfirm();
         await settle(tree!);
-        // 确认后同一份字节二次调用（confirmed:true）。
-        expect(mockFn(mockImportBytes)).toHaveBeenCalledTimes(2);
-        expect(mockFn(mockImportBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'file', confirmed: true, bytes: pickedBytes}));
+        // 确认后同一份字节二次调用（overwriteConfirmed:true）。
+        expect(mockFn(mockImportFiles)).toHaveBeenCalledTimes(2);
+        expect(mockFn(mockImportFiles)).toHaveBeenLastCalledWith({targetDir: '/', entries: [{relativePath: 'note.md', kind: 'file', bytes: pickedBytes}], overwriteConfirmed: true});
         expect(mockShowToast).toHaveBeenCalledWith('已导入单文件', {kind: 'success'});
     });
 
     it('角色卡导入失败：二次调用返回 err 弹 import_failed，不 reload 不出成功 toast', async () => {
-        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: new Uint8Array([1]), fileName: 'card.json'}});
-        mockFn(mockImportBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
+        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: new Completed({bytes: new Uint8Array([1]), fileName: 'card.json'})});
+        mockFn(mockImportCharacterCard).mockResolvedValueOnce({ok: true as const, value: {status: 'needs-confirm' as const, conflicts: [] as string[]}});
 
         await renderHost({project: true});
         await act(async () => {
@@ -709,15 +723,16 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             await flushPromises();
         });
 
-        mockFn(mockImportBytes).mockResolvedValue({
+        mockFn(mockImportCharacterCard).mockResolvedValue({
             ok: false as const,
             error: new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: '坏卡片'}),
         });
         // 确认弹窗（角色卡导入确认文案）确认 → 二次调用 err → 弹「导入失败」并停在原状态。
         await pressConfirm();
         await settle(tree!);
-        expect(mockFn(mockImportBytes)).toHaveBeenCalledTimes(2);
-        expect(mockFn(mockImportBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'character-card', confirmed: true}));
+        expect(mockFn(mockPickImportBytes)).toHaveBeenCalledWith('characterCard');
+        expect(mockFn(mockImportCharacterCard)).toHaveBeenCalledTimes(2);
+        expect(mockFn(mockImportCharacterCard)).toHaveBeenLastCalledWith(expect.objectContaining({targetPath: '/', overwriteConfirmed: true}));
         expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('导入失败'), {kind: 'error'});
         expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('已导入角色卡'));
     });
@@ -729,14 +744,14 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             tree!.root.findByProps({testID: 'vfs-row-item-sub'}).props.onPress();
             await flushPromises();
         });
-        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/sub');
+        expect(mockFn(fakeVfs.ls).mock.calls.at(-1)?.[0]).toBe('/sub');
 
         // 换 key 重挂（宿主内层组件的 key 形态）：hook 状态整体重置，回到根目录。
         await act(async () => {
             tree!.update(<Host key="session-vfs-next" />);
             await flushPromises();
         });
-        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
+        expect(mockFn(fakeVfs.ls).mock.calls.at(-1)?.[0]).toBe('/');
         expect(tree!.root.findAllByProps({testID: 'vfs-current-path'})[0].props.children).toBe('/');
     });
 
@@ -755,7 +770,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         capturedHandle!.reload();
         await flushPromises();
         // reload 触发新一轮 list。
-        expect(mockFn(fakeVfs.list).mock.calls.length).toBeGreaterThanOrEqual(2);
+        expect(mockFn(fakeVfs.ls).mock.calls.length).toBeGreaterThanOrEqual(2);
     });
 });
 
@@ -775,8 +790,8 @@ describe('T-M5：批量状态机与行内表现', () => {
 
     beforeEach(() => {
         mockShowToast.mockClear();
-        fakeVfs.list.mockClear();
-        fakeVfs.delete.mockClear();
+        fakeVfs.ls.mockClear();
+        fakeVfs.rm.mockClear();
         capturedConfirm = undefined;
         fmCapture = undefined;
         listByPath['/'] = [
@@ -880,7 +895,7 @@ describe('T-M5：批量状态机与行内表现', () => {
         await settle(tree!);
 
         // 勾选的两项各删一次，批量条消失（自动退出），列表为空。
-        expect(fakeVfs.delete).toHaveBeenCalledTimes(2);
+        expect(fakeVfs.rm).toHaveBeenCalledTimes(2);
         expect(fmCapture!.batch.active).toBe(false);
         expect(tree!.root.findAllByProps({accessibilityLabel: '全选'})).toEqual([]);
         expect(tree!.root.findAllByProps({testID: 'vfs-row-item-note.md'})).toEqual([]);
@@ -905,12 +920,12 @@ describe('T-M5：批量状态机与行内表现', () => {
  * reload 走 vfs.list（不调 workplace.listDir），排序保持目录在前文件在后，
  * 行无徽标与工作区副标题，面包屑 label 仍来自 list 的合成目录行。
  */
-describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
+describe('T-M3：无 workplace 宿主（vfsService.ls + orphan 排序）', () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;
 
     beforeEach(() => {
         mockShowToast.mockClear();
-        fakeVfs.list.mockClear();
+        fakeVfs.ls.mockClear();
     });
 
     afterEach(() => {
@@ -923,14 +938,14 @@ describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
         jest.restoreAllMocks();
     });
 
-    it('reload 走 vfs.list：排序目录在前文件在后、行无徽标、面包屑 label 来自 list', async () => {
-        const originalList = fakeVfs.list.getMockImplementation();
-        // 物理树合成目录行带 label（项目名）；list 原序文件在前，orphan 排序把目录提前。
-        fakeVfs.list.mockImplementation(async (path: string) =>
+    it('reload 走 vfsService.ls：排序目录在前文件在后、行无徽标', async () => {
+        const originalList = fakeVfs.ls.getMockImplementation();
+        // list 原序文件在前；orphan 排序把目录提前。
+        fakeVfs.ls.mockImplementation(async (path: string) =>
             path === '/'
                 ? {ok: true as const, value: [
                     {path: '/z-file.md', kind: 'file' as const},
-                    {path: '/proj', kind: 'directory' as const, label: '我的小说'},
+                    {path: '/proj', kind: 'directory' as const},
                 ]}
                 : {ok: true as const, value: []});
 
@@ -943,22 +958,21 @@ describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
             await flushPromises();
         });
 
-        // 数据源断言：reload 只发 vfs.list，无任何 workplace 调用（宿主未传 workplace）。
-        expect(fakeVfs.list).toHaveBeenCalledWith('/');
-        // 排序与改前一致：目录在前、文件在后（行 testID 用展示名，嵌套节点去重保序）。
+        // 数据源断言：reload 只发 vfsService.ls，无任何 workplace 调用（宿主未传 workplaceRootPath）。
+        expect(fakeVfs.ls).toHaveBeenCalledWith('/');
+        // 排序与改前一致：目录在前、文件在后（行 testID 用 basename，嵌套节点去重保序）。
         const rowIds = [...new Set(tree!.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('vfs-row-item-')).map(node => node.props.testID))];
-        expect(rowIds).toEqual(['vfs-row-item-我的小说', 'vfs-row-item-z-file.md']);
+        expect(rowIds).toEqual(['vfs-row-item-proj', 'vfs-row-item-z-file.md']);
         // 行无徽标：file 行的「跟随」徽标被剥掉（非工作区域无纳入语义）。
         expect(tree!.root.findAll(node => node.props.children === '跟随')).toHaveLength(0);
 
-        // 进入带 label 的合成目录行：面包屑 label 来自 list（项目名替换路径段）。
+        // 进入目录后路径按绝对路径显示（无 label 替换语义）。
         await act(async () => {
-            tree!.root.findByProps({testID: 'vfs-row-item-我的小说'}).props.onPress();
+            tree!.root.findByProps({testID: 'vfs-row-item-proj'}).props.onPress();
             await flushPromises();
         });
-        // 单段路径的 label 替换保留根斜杠前缀（pathWithLabels 逐段替换语义）。
-        expect(tree!.root.findAllByProps({testID: 'vfs-current-path'})[0].props.children).toBe('/我的小说');
-        fakeVfs.list.mockImplementation(originalList!);
+        expect(tree!.root.findAllByProps({testID: 'vfs-current-path'})[0].props.children).toBe('/proj');
+        fakeVfs.ls.mockImplementation(originalList!);
     });
 });
 
@@ -968,10 +982,13 @@ describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
  * 返回与路径），false 时照旧渲染（A16）。
  */
 describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
+    let tree: TestRenderer.ReactTestRenderer | undefined;
+    let fmCapture: VfsFileManagerController | undefined;
+
     function MenuHost({readOnly, project}: {readOnly?: boolean; project?: boolean}) {
         fmCapture = useVfsFileManager({
             vfs: fakeVfs as never,
-            workplace: project ? (fakeProjectWorkplace as never) : undefined,
+            workplaceRootPath: project ? '/' : undefined,
             rootPath: '/',
             readOnly,
             onOpenFile: jest.fn(),
@@ -981,7 +998,7 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
 
     beforeEach(() => {
         mockShowToast.mockClear();
-        fakeVfs.list.mockClear();
+        fakeVfs.ls.mockClear();
         mockCapturedSheets = [];
         capturedPrompt = undefined;
         capturedConfirm = undefined;
@@ -1026,8 +1043,8 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
 
     it('项目工作区「更多」的导入带一层 subMenu；子菜单选择 ZIP 走既有确认链', async () => {
         // 两段式（Step 12）：确认框在首调 needs-confirm 之后弹，先 mock pick + 首调。
-        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: new Uint8Array([1]), fileName: 'x.zip'}});
-        mockFn(mockImportBytes).mockResolvedValue({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
+        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: new Completed({bytes: new Uint8Array([1]), fileName: 'x.zip'})});
+        mockFn(mockImportZip).mockResolvedValue({ok: true as const, value: {status: 'needs-confirm' as const, conflicts: [] as string[]}});
         await renderMenuHost({project: true});
         const moreMenu = fmCapture!.toolbar.moreMenu!;
         const importItem = moreMenu.items.find(item => item.key === 'import')!;
@@ -1105,12 +1122,13 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
  */
 describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;
+    let fmCapture: VfsFileManagerController | undefined;
 
     /** 会话工作区形态（模板拉取入口）；project 时带 workplace（导入导出菜单入口）。 */
     function TransferHost({project, pull, push}: {project?: boolean; pull?: boolean; push?: boolean} = {}) {
         fmCapture = useVfsFileManager({
             vfs: fakeVfs as never,
-            workplace: project ? (fakeProjectWorkplace as never) : undefined,
+            workplaceRootPath: project ? '/' : undefined,
             rootPath: '/',
             ...(pull ? {sessionId: 's1', pullFromParent: {sessionId: 's1'}} : {}),
             ...(push ? {sessionId: 's1', pushToParent: {sessionId: 's1'}} : {}),
@@ -1121,15 +1139,21 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
 
     beforeEach(() => {
         mockShowToast.mockClear();
-        fakeVfs.list.mockClear();
+        fakeVfs.ls.mockClear();
         mockCapturedSheets = [];
         capturedImportSheet = undefined;
         capturedConfirm = undefined;
         fmCapture = undefined;
-        mockFn(mockPickImportBytes).mockReset();
-        mockFn(mockImportBytes).mockReset();
-        mockFn(mockExportBytes).mockReset();
         mockFn(mockPullTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
+        mockFn(mockPushTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
+        mockFn(mockPickImportBytes).mockReset();
+        mockFn(mockImportZip).mockReset();
+        mockFn(mockImportCharacterCard).mockReset();
+        mockFn(mockImportFiles).mockReset();
+        mockFn(mockExportZip).mockReset();
+        mockFn(mockExportFiles).mockReset();
+        mockFn(mockSaveExportBytes).mockReset();
+        mockFn(mockSaveExportBytes).mockResolvedValue({ok: true as const, value: new Completed(undefined)});
     });
 
     afterEach(() => {
@@ -1176,12 +1200,12 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
     }
 
     it('T-M8：导入进行中 transfer 非空、toolbar.busy 为 true，再次触发被忽略；结束后归零并弹 toast', async () => {
-        let release!: (v: {ok: true; value: {bytes: Uint8Array; fileName: string}}) => void;
-        const gate = new Promise<{ok: true; value: {bytes: Uint8Array; fileName: string}}>(resolve => {
+        let release!: (v: {ok: true; value: Completed<{bytes: Uint8Array; fileName: string}>}) => void;
+        const gate = new Promise<{ok: true; value: Completed<{bytes: Uint8Array; fileName: string}>}>(resolve => {
             release = resolve;
         });
         mockFn(mockPickImportBytes).mockReturnValue(gate as never);
-        mockFn(mockImportBytes).mockResolvedValue({ok: true as const, value: {kind: 'done' as const, written: 1, skipped: 0}});
+        mockFn(mockImportZip).mockResolvedValue({ok: true as const, value: {status: 'applied' as const, written: 1}});
         await renderTransferHost({project: true});
         await triggerImport('zip');
 
@@ -1196,13 +1220,13 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(mockFn(mockPickImportBytes)).toHaveBeenCalledTimes(1);
 
         // 放行 → done → 归零 + 成功 toast。
-        release({ok: true, value: {bytes: new Uint8Array([1]), fileName: 'x.zip'}});
+        release({ok: true, value: new Completed({bytes: new Uint8Array([1]), fileName: 'x.zip'})});
         await settle(tree!);
         expect(fmCapture!.transfer).toBeNull();
         expect(fmCapture!.toolbar.busy).toBe(false);
         expect(tree!.root.findAllByProps({testID: 'vfs-transfer-banner'})).toEqual([]);
-        expect(mockFn(mockImportBytes)).toHaveBeenCalledTimes(1);
-        expect(mockFn(mockImportBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', confirmed: false}));
+        expect(mockFn(mockImportZip)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockImportZip)).toHaveBeenLastCalledWith({bytes: new Uint8Array([1]), targetPath: '/', overwriteConfirmed: false});
         expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成', {kind: 'success'});
     });
 
@@ -1276,7 +1300,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         function SyncHost(): React.ReactElement {
             fmCapture = useVfsFileManager({
                 vfs: fakeVfs as never,
-                workplace: fakeProjectWorkplace as never,
+                workplaceRootPath: '/projects/p1/sessions/s1/workplace',
                 rootPath: '/projects/p1/sessions/s1/workplace',
                 sessionId: 's1',
                 pullFromParent: {sessionId: 's1', onPulled},
@@ -1322,7 +1346,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         const gate = new Promise<{ok: false; error: AppError}>(resolve => {
             release = resolve;
         });
-        mockFn(mockExportBytes).mockReturnValue(gate as never);
+        mockFn(mockExportZip).mockReturnValue(gate as never);
         await renderTransferHost({project: true});
 
         // more 菜单「导出」→ ZIP 导出当前目录。
@@ -1338,14 +1362,14 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(fmCapture!.transfer).toEqual({kind: 'export'});
         expect(fmCapture!.toolbar.busy).toBe(true);
         expect(tree!.root.findAllByProps({testID: 'vfs-transfer-banner'}).length).toBeGreaterThan(0);
-        expect(mockFn(mockExportBytes)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockExportZip)).toHaveBeenCalledTimes(1);
 
-        // 连点第二次：exportBytes 仍只调一次。
+        // 连点第二次：exportZip 仍只调一次。
         await act(async () => {
             moreSheet.onSelect('export');
             await flushPromises();
         });
-        expect(mockFn(mockExportBytes)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockExportZip)).toHaveBeenCalledTimes(1);
 
         // 失败放行 → 失败 toast + 归零（横幅消失）。
         release({ok: false, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})});
@@ -1357,14 +1381,14 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
 
     it('T-M13：zip 两段式：先选文件，首调未确认，needs-confirm 才弹框；取消不写入（end 收尾）；确认后同一份字节二次调用', async () => {
         const zipBytes = new Uint8Array([1, 2, 3]);
-        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: zipBytes, fileName: 'x.zip'}});
-        mockFn(mockImportBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
+        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: new Completed({bytes: zipBytes, fileName: 'x.zip'})});
+        mockFn(mockImportZip).mockResolvedValueOnce({ok: true as const, value: {status: 'needs-confirm' as const, conflicts: [] as string[]}});
         await renderTransferHost({project: true});
 
-        // 先选文件 → 首调（confirmed:false）→ needs-confirm 弹确认弹窗（文案与改前一致）。
+        // 先选文件 → 首调（overwriteConfirmed:false）→ needs-confirm 弹确认弹窗（文案与改前一致）。
         await triggerImport('zip');
         expect(mockFn(mockPickImportBytes)).toHaveBeenCalledWith('zip');
-        expect(mockFn(mockImportBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: false}));
+        expect(mockFn(mockImportZip)).toHaveBeenLastCalledWith({bytes: zipBytes, targetPath: '/', overwriteConfirmed: false});
         expect(capturedConfirm).toBeDefined();
         expect(capturedConfirm!.message).toContain('全部文件');
 
@@ -1374,19 +1398,19 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
             await flushPromises();
         });
         await settle(tree!);
-        expect(mockFn(mockImportBytes)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockImportZip)).toHaveBeenCalledTimes(1);
         expect(fmCapture!.transfer).toBeNull();
         expect(mockShowToast).not.toHaveBeenCalled();
 
-        // 第二轮确认：同一份字节 confirmed:true 写入 → 成功 toast。
-        mockFn(mockImportBytes).mockReset();
-        mockFn(mockImportBytes).mockResolvedValue({ok: true as const, value: {kind: 'done' as const, written: 3, skipped: 0}});
-        mockFn(mockImportBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
-        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: zipBytes, fileName: 'x.zip'}});
+        // 第二轮确认：同一份字节 overwriteConfirmed:true 写入 → 成功 toast。
+        mockFn(mockImportZip).mockReset();
+        mockFn(mockImportZip).mockResolvedValueOnce({ok: true as const, value: {status: 'needs-confirm' as const, conflicts: [] as string[]}});
+        mockFn(mockImportZip).mockResolvedValueOnce({ok: true as const, value: {status: 'applied' as const, written: 3}});
+        mockFn(mockPickImportBytes).mockResolvedValue({ok: true as const, value: new Completed({bytes: zipBytes, fileName: 'x.zip'})});
         await triggerImport('zip');
         await pressTransferConfirm();
         await settle(tree!);
-        expect(mockFn(mockImportBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: true}));
+        expect(mockFn(mockImportZip)).toHaveBeenLastCalledWith({bytes: zipBytes, targetPath: '/', overwriteConfirmed: true});
         expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成', {kind: 'success'});
     });
 });
@@ -1400,6 +1424,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
  */
 describe('toolbar / batch 引用稳定（快照推送链回归锁）', () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;
+    let fmCapture: VfsFileManagerController | undefined;
     let batchRefs: VfsBatchState[];
     let toolbarRefs: VfsToolbarModel[];
 
@@ -1408,7 +1433,7 @@ describe('toolbar / batch 引用稳定（快照推送链回归锁）', () => {
     const probeOnOpenFile = jest.fn();
 
     function RefHost(): null {
-        fmCapture = useVfsFileManager({vfs: fakeVfs as never, workplace: fakeProjectWorkplace as never, rootPath: '/', onOpenFile: probeOnOpenFile});
+        fmCapture = useVfsFileManager({vfs: fakeVfs as never, workplaceRootPath: '/', rootPath: '/', onOpenFile: probeOnOpenFile});
         batchRefs.push(fmCapture.batch);
         toolbarRefs.push(fmCapture.toolbar);
         return null;
@@ -1416,7 +1441,7 @@ describe('toolbar / batch 引用稳定（快照推送链回归锁）', () => {
 
     beforeEach(() => {
         mockShowToast.mockClear();
-        fakeVfs.list.mockClear();
+        fakeVfs.ls.mockClear();
         fmCapture = undefined;
         batchRefs = [];
         toolbarRefs = [];

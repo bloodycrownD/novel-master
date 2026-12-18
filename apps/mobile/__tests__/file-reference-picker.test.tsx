@@ -1,6 +1,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import type {VfsEntryMeta, VfsEntryRule} from '@novel-master/core/model/vfs';
+import {WorkplaceEval} from '@novel-master/core/common';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
 // composerAtPath 已随 service-rules §一表 6 收进 internal，tokensFromPickerSelection
@@ -11,10 +13,10 @@ import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockBuildListRows = jest.fn(async () => ({
-    ok: true as const,
-    value: [] as WorkplaceListRow[],
-}));
+// 选择器改经登记表取数：vfsService.tree 给全根条目、smartSortRule.rule.listRules 给排序规则，
+// 平铺行由组件用 WorkplaceEval 推导（事件回调内现取）。
+const mockTree = jest.fn(async () => ({ok: true as const, value: [] as VfsEntryMeta[]}));
+const mockListRules = jest.fn(async () => ({ok: true as const, value: []}));
 
 jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
@@ -69,15 +71,11 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-// 选择器改经登记表 files 行（Container.get('files').openWorkplace，事件回调内现取）。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('files', {
-    openWorkplace: () => ({
-        buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
-    }),
-});
+fakeServices('vfsService', {tree: mockTree});
+fakeServices('smartSortRule', {rule: {listRules: mockListRules}});
 // chat 槽走真链路替身（chat 服务行 → chatRepository 行 → core chatParts 行纯包装）：确认产出的
 // @token 断言走真组装逻辑（token 行为本身由上方 ChatParts 直测用例锁）。
 // 对象装配改道（原两类构造注入 deps）：两行都零参直造，chatRepository 填槽供 chat 的类内取值属性现取。
@@ -87,34 +85,27 @@ fakeServices('chat', new DefaultChatService());
 // at-ref 的工作区根是会话子树绝对路径（统一路径模型），fixture 行路径同口径。
 const ROOT = '/projects/p1/sessions/s1/workplace';
 
-const fixtureRows: WorkplaceListRow[] = [
-    {kind: 'dir', path: ROOT, ruleState: 'rule_on'},
-    {kind: 'dir', path: `${ROOT}/notes`, ruleState: 'rule_on'},
-    {
-        kind: 'file',
-        path: `${ROOT}/a.md`,
-        inclusionMode: 'show',
-        displayState: 'full',
-    },
-    {
-        kind: 'file',
-        path: `${ROOT}/notes/b.md`,
-        inclusionMode: 'show',
-        displayState: 'full',
-    },
-    {
-        kind: 'file',
-        path: `${ROOT}/notes/c.md`,
-        inclusionMode: 'show',
-        displayState: 'full',
-    },
-    {
-        kind: 'file',
-        path: `${ROOT}/hidden.md`,
-        inclusionMode: 'hide',
-        displayState: 'hidden',
-    },
+const dirRule: VfsEntryRule = {kind: 'directory', enabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'};
+
+const entry = (path: string, rule: VfsEntryRule): VfsEntryMeta => ({path, kind: rule.kind === 'directory' ? 'directory' : 'file', mtimeMs: 0, version: 0, rule});
+
+const fixtureEntries: VfsEntryMeta[] = [
+    entry(ROOT, dirRule),
+    entry(`${ROOT}/notes`, dirRule),
+    entry(`${ROOT}/a.md`, {kind: 'file', inclusionMode: 'show'}),
+    entry(`${ROOT}/notes/b.md`, {kind: 'file', inclusionMode: 'show'}),
+    entry(`${ROOT}/notes/c.md`, {kind: 'file', inclusionMode: 'show'}),
+    entry(`${ROOT}/hidden.md`, {kind: 'file', inclusionMode: 'hide'}),
 ];
+
+// 平铺行与组件同一条路：条目经 WorkplaceEval 评估后 buildListRows 推导。
+function fixtureListRows(): WorkplaceListRow[] {
+    const evaluated = WorkplaceEval.evaluate(ROOT, fixtureEntries, []);
+    if (!evaluated.ok) {
+        throw evaluated.error;
+    }
+    return WorkplaceEval.buildListRows(evaluated.value);
+}
 
 function findByTestId(root: TestRenderer.ReactTestInstance, testID: string) {
     return root.findByProps({testID});
@@ -122,10 +113,10 @@ function findByTestId(root: TestRenderer.ReactTestInstance, testID: string) {
 
 describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     it('只列出 cwd 直子（含隐藏文件，不含 cwd 自身）', () => {
-        const atRoot = PickerRows.listPickerChildRows(fixtureRows, ROOT);
+        const atRoot = PickerRows.listPickerChildRows(fixtureListRows(), ROOT);
         expect(atRoot.map(r => r.path)).toEqual([`${ROOT}/notes`, `${ROOT}/a.md`, `${ROOT}/hidden.md`]);
 
-        const inNotes = PickerRows.listPickerChildRows(fixtureRows, `${ROOT}/notes`);
+        const inNotes = PickerRows.listPickerChildRows(fixtureListRows(), `${ROOT}/notes`);
         expect(inNotes.map(r => r.path)).toEqual([`${ROOT}/notes/b.md`, `${ROOT}/notes/c.md`]);
     });
 
@@ -141,8 +132,8 @@ describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
 
 describe('FileReferencePicker', () => {
     beforeEach(() => {
-        mockBuildListRows.mockReset();
-        mockBuildListRows.mockResolvedValue({ok: true, value: fixtureRows});
+        mockTree.mockReset();
+        mockTree.mockResolvedValue({ok: true, value: fixtureEntries});
     });
 
     it('点目录进入改 cwd；勾选目录确认产出 @path/ token', async () => {

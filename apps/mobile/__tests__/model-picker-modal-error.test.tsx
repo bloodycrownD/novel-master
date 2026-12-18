@@ -60,9 +60,9 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-const mockGetCurrentModelId = jest.fn();
-const mockModelPickerRows = jest.fn();
-const mockSetDefaultModel = jest.fn();
+const mockGetCurrentModelId = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockModelPickerRows = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetDefaultModel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 const mockRuntime = {
     state: {

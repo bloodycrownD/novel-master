@@ -37,9 +37,6 @@ jest.mock('../src/web/chat-transcript/webview/runtime/bridge', () => ({
     post: jest.fn(),
 }));
 
-import {RowLogic} from '../src/web/chat-transcript/webview/runtime/render/row-logic';
-import {Snapshot} from '@web/chat-transcript/webview/runtime/render/snapshot';
-import {post} from '../src/web/chat-transcript/webview/runtime/bridge';
 import {
     createFakeDocument,
     createRowShell,
@@ -47,24 +44,66 @@ import {
     uninstallFakeDocument,
 } from './helpers/fake-transcript-dom';
 
-type SnapshotModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/render/snapshot');
-type StateModule =
-    typeof import('../src/web/chat-transcript/webview/runtime/state/state');
+type RowLogicLike = {
+    render: jest.Mock;
+};
+
+type TranscriptRowLike = {
+    kind?: string;
+    id: string;
+    role?: string;
+    text?: string;
+    status?: string;
+};
+
+type SnapshotPayload = {
+    generation?: number;
+    chunkIndex?: number;
+    chunkTotal?: number;
+    sessionKey: string;
+    hasMore: boolean;
+    rows: TranscriptRowLike[];
+    scrollIntent?: string;
+    stream?: {id: string; seq: number; status: string};
+};
+
+type SnapshotLike = {
+    handlePayload: (payload: SnapshotPayload) => void;
+    applyAppendTailRows: (payload: {rows: TranscriptRowLike[]}) => void;
+};
+
+type TranscriptStateLike = {
+    rows: TranscriptRowLike[];
+    hasMore: boolean;
+    streamCheckpoint: {id: string; seq: number; status: string} | null;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {RowLogic} = require('../src/web/chat-transcript/webview/runtime/render/row-logic') as {
+    RowLogic: RowLogicLike;
+};
+const {post} = require('../src/web/chat-transcript/webview/runtime/bridge') as {
+    post: jest.Mock;
+};
 
 /** 每个用例取全新模块实例（拼装状态与 state 单例都随 isolate 重建）。 */
 function loadFreshModules(): {
-    snapshot: SnapshotModule;
-    state: StateModule['state'];
+    snapshot: SnapshotLike;
+    state: TranscriptStateLike;
 } {
-    let snapshot: SnapshotModule | null = null;
-    let state: StateModule['state'] | null = null;
+    let snapshot: SnapshotLike | null = null;
+    let state: TranscriptStateLike | null = null;
     jest.isolateModules(() => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        snapshot = require('../src/web/chat-transcript/webview/runtime/render/snapshot').Snapshot;
+        const snapshotModule = require('../src/web/chat-transcript/webview/runtime/render/snapshot') as {
+            Snapshot: SnapshotLike;
+        };
+        snapshot = snapshotModule.Snapshot;
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        state =
-            require('../src/web/chat-transcript/webview/runtime/state/state').state;
+        const stateModule = require('../src/web/chat-transcript/webview/runtime/state/state') as {
+            state: TranscriptStateLike;
+        };
+        state = stateModule.state;
     });
     return {snapshot: snapshot!, state: state!};
 }

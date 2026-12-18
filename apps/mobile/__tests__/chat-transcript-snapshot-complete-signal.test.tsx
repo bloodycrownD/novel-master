@@ -118,7 +118,10 @@ function sampleMessage(id: string, seq: number): ChatMessageData {
 }
 
 /** 统一宿主的最小 props 面（流式行投影由 Step 3 的 props 驱动，本套件用缺省）。 */
-function baseProps(overrides: Record<string, unknown> = {}) {
+type ConversationWebViewProps = React.ComponentProps<typeof ChatConversationWebView>;
+function baseProps(
+    overrides: Pick<ConversationWebViewProps, 'messages'> & Partial<ConversationWebViewProps>,
+): ConversationWebViewProps {
     return {
         sessionKey: 'p1:s1',
         ...overrides,

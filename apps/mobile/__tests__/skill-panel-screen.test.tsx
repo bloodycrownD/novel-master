@@ -17,8 +17,8 @@ import {treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/lib/utils/i18n/core';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-const mockEffectiveSkills = jest.fn();
-const mockSetDisabled = jest.fn();
+const mockEffectiveSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetDisabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 /** skills 行替身：service 走 effectiveSkills / setDisabled 两个 mock（对齐组件的 service() 消费面，spec §10.1）。 */
 const mockSkillsRow = {service: () => ({
@@ -30,7 +30,7 @@ jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require(
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -55,7 +55,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
@@ -185,7 +185,7 @@ describe('SkillPanelScreen 行', () => {
     it('开关乐观翻转，写入失败（业务失败 Result.err 通道）同样回滚并提示', async () => {
         // 核心层业务失败沿 Result.err resolve（不 reject）：实现必须解包 r.ok 才能进 catch 回滚。
         mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
-        mockSetDisabled.mockResolvedValue(Result.err(new AppError('SKILL_NOT_FOUND', {detail: 'registry write failed'})));
+        mockSetDisabled.mockResolvedValue(Result.err(new AppError('SKILL_NOT_FOUND', {skillName: 'alpha', detail: 'registry write failed'})));
         const renderer = await render();
 
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);

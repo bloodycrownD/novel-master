@@ -9,18 +9,20 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {TextInput as DialogInput} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
 import {Result} from '@novel-master/core/common';
+import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
+import type {HeaderOverride} from '@/components/context/HeaderContext';
 
 // 确认弹窗桥替身：批量删除用例里按「确认」自动收场（对齐旧 Alert 自动点删除钮的打法）。
-const mockAppConfirm = jest.fn();
-jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
+const mockAppConfirm = jest.fn<(request: AppConfirmRequest) => Promise<AppConfirmChoice>>();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: AppConfirmRequest) => mockAppConfirm(request)}}));
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-const mockSetStackOverride = jest.fn();
+const mockSetStackOverride = jest.fn<(override: HeaderOverride | undefined) => void>();
 jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: jest.fn()}));
@@ -34,8 +36,8 @@ const provider = {
     bodyParams: {temperature: 0.7, thinking: {type: 'enabled'}, broken: '{oops'},
     isBuiltin: false,
 };
-const mockGet = jest.fn();
-const mockEdit = jest.fn();
+const mockGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockEdit = jest.fn<(id: string, patch: Record<string, unknown>) => Promise<unknown>>();
 /** 当前服务商记录：edit 按整表替换语义合并，get 返回最新（与 core 行为一致）。 */
 let current = provider;
 // 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
@@ -127,7 +129,7 @@ describe('键值判型规则（入参 codec）', () => {
 
 /** 顶栏动作位是调用方给的 React 元素（真实顶栏由它渲染；测试里直调它的回调）。 */
 function headerAction(): React.ReactElement<{onPress: () => void}> {
-    return mockSetStackOverride.mock.calls.at(-1)![0].action;
+    return mockSetStackOverride.mock.calls.at(-1)![0]?.action as React.ReactElement<{onPress: () => void}>;
 }
 
 /** 点顶栏「新建」（经 stack override 的动作位）。 */
@@ -266,7 +268,7 @@ describe('KeyValueListScreen 多选态（无勾选框，选中 = 描边）', () 
     it('长按进多选：顶栏换已选数 + 返回退出 + 全选动作；行箭头收起、无勾选框', async () => {
         const renderer = await render(HEADERS_PROPS);
         await longPressCard(renderer, 'provider-headers-row-Referer');
-        const batching = mockSetStackOverride.mock.calls.at(-1)![0] as {title: string; onBack: () => void; action: React.ReactElement};
+        const batching = mockSetStackOverride.mock.calls.at(-1)![0] as {title: string; onBack: () => void; action: React.ReactElement<{testID: string}>};
         expect(batching.title).toBe('已选 1 项');
         expect(typeof batching.onBack).toBe('function');
         expect(batching.action.props.testID).toBe('provider-headers-select-all');

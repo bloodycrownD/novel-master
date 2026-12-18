@@ -36,7 +36,7 @@ function assistant(id: string, seq: number): ChatMessageData {
     return message(id, seq, {role: 'assistant'});
 }
 
-type OpenInput = Parameters<typeof planOpenSnapshot>[0];
+type OpenInput = Parameters<typeof ChatConversationUpdatePlan.planOpenSnapshot>[0];
 
 function openInput(overrides: Partial<OpenInput> = {}): OpenInput {
     return {
@@ -57,7 +57,7 @@ function openPlan(overrides: Partial<OpenInput> = {}) {
     return plan;
 }
 
-type UpdateInput = Parameters<typeof planMessagesUpdate>[0];
+type UpdateInput = Parameters<typeof ChatConversationUpdatePlan.planMessagesUpdate>[0];
 
 function updateInput(overrides: Partial<UpdateInput> = {}): UpdateInput {
     return {

@@ -1,15 +1,13 @@
 /**
  * T-S2 复制与 T-D1 删除的拦截、清内存编排已收进核心包（复制防重 PROJECT_BUSY_COPYING、
- * 删除只做标记 + EVENT_PROJECT_DELETE 事件驱动清缓存），手机端服务退为项目仓储的
- * 直通面：这里断言各方法对 projectRepository / core 条目的转调形态与错误透传。core 项目
- * 假件登记为核心条目（真仓储读条目），假件成员名用改名后的 getById / deleteByIds。
+ * 删除只做标记 + EVENT_PROJECT_DELETE 事件驱动清缓存），手机端服务退为项目端口的
+ * 直通面：这里断言各方法对核心 projectService 条目的转调形态与错误透传。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {AppError} from '@novel-master/core/common';
+import {AppError, SimpleEventBus} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {fakeServices} from '../test-utils/fake-services';
-import {ProjectRepository} from '@/lib/repository/project/impl/project.repository';
-import {ProjectsService} from '@/lib/service/projects/impl/projects.service';
+import {Container} from '@/lib/container';
+import {ProjectService} from '@/api/project/project.service';
 
 const busyError = new AppError('PROJECT_BUSY');
 
@@ -33,10 +31,9 @@ function makeDeps(): Deps {
             value: {id: 'copy', name: 'P (copy)'},
         })),
     };
-    // 真仓储读核心条目假件：成员名与改名后的 core 端口一致（getById / deleteByIds），
-    // core 假件上的断言原样保留。
-    CoreServices.install({projects: projects as never});
-    fakeServices('projectRepository', new ProjectRepository());
+    // 手机端服务直接薄转发核心 projectService 条目；eventBus 条目供服务构造期初始化变更通知。
+    CoreServices.install({projectService: projects as never});
+    Container.register('eventBus', new SimpleEventBus());
     return {projects} as unknown as Deps;
 }
 
@@ -56,12 +53,12 @@ beforeEach(() => {
     jest.clearAllMocks();
 });
 
-describe('ProjectsService copy（T-S2）', () => {
+describe('ProjectService copy（T-S2）', () => {
     it('复制未完成时再次触发不再被手机端拦截（防重收进核心包）：core.copy 每次触发都调', async () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: {id: string}}>();
         deps.projects.copy.mockImplementation(() => pending.promise);
-        const service = new ProjectsService();
+        const service = new ProjectService();
 
         const first = service.copy('p1');
         expect(deps.projects.copy).toHaveBeenCalledTimes(1);
@@ -77,7 +74,7 @@ describe('ProjectsService copy（T-S2）', () => {
 
     it('复制成功：副本项目原样带回', async () => {
         const deps = makeDeps();
-        const service = new ProjectsService();
+        const service = new ProjectService();
         expect(await service.copy('p1')).toEqual({
             ok: true,
             value: {id: 'copy', name: 'P (copy)'},
@@ -92,7 +89,7 @@ describe('ProjectsService copy（T-S2）', () => {
             ok: false as const,
             error: new AppError('CHAT_NOT_FOUND'),
         }));
-        const service = new ProjectsService();
+        const service = new ProjectService();
         const copied = await service.copy('p1');
         expect(copied.ok).toBe(false);
         if (!copied.ok) {
@@ -101,12 +98,12 @@ describe('ProjectsService copy（T-S2）', () => {
     });
 });
 
-describe('ProjectsService deleteByIds（T-D1）', () => {
+describe('ProjectService deleteByIds（T-D1）', () => {
     it('成功：一次标记整批、参数原样透传（清内存改由核心包 EVENT_PROJECT_DELETE 事件订阅承接）', async () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: undefined}>();
         deps.projects.deleteByIds.mockImplementation(() => pending.promise);
-        const service = new ProjectsService();
+        const service = new ProjectService();
 
         const flow = service.deleteByIds(['p1', 'p2']);
         // 标记完成前：调用已发出，一次整批。
@@ -123,7 +120,7 @@ describe('ProjectsService deleteByIds（T-D1）', () => {
             ok: false as const,
             error: busyError,
         }));
-        const service = new ProjectsService();
+        const service = new ProjectService();
 
         const deleted = await service.deleteByIds(['p1']);
         expect(deleted.ok).toBe(false);
@@ -136,7 +133,7 @@ describe('ProjectsService deleteByIds（T-D1）', () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: undefined}>();
         deps.projects.deleteByIds.mockImplementation(() => pending.promise);
-        const service = new ProjectsService();
+        const service = new ProjectService();
 
         const first = service.deleteByIds(['p1']);
         // 手机端不再拦（原静默忽略分支已删）：第二次照常发出。核心包按
@@ -152,7 +149,7 @@ describe('ProjectsService deleteByIds（T-D1）', () => {
 
     it('其他失败：错误原样带回', async () => {
         const deps = makeDeps();
-        const service = new ProjectsService();
+        const service = new ProjectService();
         deps.projects.deleteByIds.mockImplementation(async () => ({
             ok: false as const,
             error: new AppError('CHAT_NOT_FOUND'),

@@ -6,8 +6,39 @@
  * resultContent——本组用例钉住「DOM 属性 ↔ state 反查 ↔ post 载荷」三方
  * 约定（ucu 迭代 P0 事故即死在渲染键与读取键不一致）。
  */
-import {RowsClick} from '../src/web/chat-transcript/webview/runtime/render/rows-click';
-import {state} from '../src/web/chat-transcript/webview/runtime/state/state';
+type RowsClickLike = {
+    on: (event: MouseEvent) => void;
+};
+
+type ToolRowLike = {
+    toolUseId?: string;
+    name?: string;
+    resultContent?: unknown;
+    summary?: string;
+    input?: unknown;
+};
+
+type TranscriptRowLike = {
+    kind: string;
+    id: string;
+    role: string;
+    tools?: ToolRowLike[];
+};
+
+type TranscriptStateLike = {
+    rows: TranscriptRowLike[];
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {RowsClick} = require('../src/web/chat-transcript/webview/runtime/render/rows-click') as {
+    RowsClick: RowsClickLike;
+};
+const {state} = require('../src/web/chat-transcript/webview/runtime/state/state') as {
+    state: TranscriptStateLike;
+};
+
+// 本文件只有 require() 没有 import/export，不加这一句就是全局脚本，顶层声明会落进全局。
+export {};
 
 type FakeElement = {
     tagName: string;

@@ -14,15 +14,16 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
+import {type Result, type AppError} from '@novel-master/core/common';
 import {SnapshotCompleteSignal} from '../src/lib/logic/chat/snapshot-complete-signal'
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockRollbackWithDraft = jest.fn();
-const mockReloadMessages = jest.fn();
-const mockSetDraftRestoreToken = jest.fn();
+const mockRollbackWithDraft = jest.fn<(...args: unknown[]) => Promise<{ok: boolean; value?: unknown}>>();
+const mockReloadMessages = jest.fn<(force?: boolean) => Promise<unknown>>();
+const mockSetDraftRestoreToken = jest.fn<(updater: number | ((t: number) => number)) => void>();
 const mockShowToast = jest.fn();
-const mockRefreshChatTokenLabel = jest.fn();
+const mockRefreshChatTokenLabel = jest.fn<() => Promise<void>>();
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
     __esModule: true,
@@ -61,7 +62,7 @@ fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
 fakeServices('annotateDraft', require('@novel-master/core/registry').CoreServices.get('annotateDraftService'));
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<'confirm' | 'middle' | 'cancel' | null>>();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
@@ -99,8 +100,8 @@ function mountActions(chatMessages: ChatMessageData[], options?: MountOptions) {
             refreshChatTokenLabel: mockRefreshChatTokenLabel,
             snapshotCompleteSignal: options?.snapshotCompleteSignal,
             bumpWorktreeUiToken: jest.fn(),
-            reloadLists: jest.fn(),
-            setCurrentSession: jest.fn(),
+            reloadLists: jest.fn<() => Promise<Result<void, AppError>>>(),
+            setCurrentSession: jest.fn<(sessionId: string) => Promise<void>>(),
             setChatSubview: jest.fn(),
             setConversationPanel: jest.fn(),
             setMessageEditPrompt: jest.fn(),

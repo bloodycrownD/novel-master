@@ -76,31 +76,28 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(flatSrc(HOOK_SRC)).toContain('closeOverlays(); closeImportSheet(); exitBatch();');
     });
 
-    it('T-MM5：导入三种形式的确认文案各自独立（zip / 角色卡 / 单文件），按格式在两段式首调后弹出', () => {
+    it('T-MM5：zip / 角色卡共用整棵替换确认文案、单文件按同名冲突数，确认回执由核心 needs-confirm 驱动', () => {
         const importCopy = readSrc(IMPORT_COPY_SRC);
-        // 三份文案语义各异（i18n 后锁三份 coreT 取模板的调用形态+键名+占位实参）：
-        // ZIP 覆盖全部文件、角色卡只覆盖同名角色卡、单文件报数量。
-        // （nm-code-style 对象化：namespace 收敛成 const 对象后，三个 builder 是
-        // VfsImportCopy 的方法成员，签名断言随新形态。）
+        // 文案 builder（i18n 后锁 coreT 取模板的调用形态+键名+占位实参）：ZIP 覆盖全部文件、单文件报数量；
+        // 角色卡与 ZIP 共用整棵替换确认文案（核心实现是整棵替换目标目录，旧只覆盖同名卡的文案已不接线）。
         expect(importCopy).toContain('zipImportConfirmCopy(path: string): string {');
-        expect(importCopy).toContain('characterCardImportConfirmCopy(path: string): string {');
         expect(importCopy).toContain(
             'singleFileImportConfirmCopy(conflictCount: number): string {',
         );
         expect(importCopy).toContain(`coreT({key: "ui.vfs.import_overwrite_confirm", params: {target: importTargetLabel(path)}})`);
-        expect(importCopy).toContain(`coreT({key: "ui.vfs.import_card_confirm", params: {target: importTargetLabel(path)}})`);
         expect(importCopy).toContain(`coreT({key: "ui.vfs.conflict_confirm", params: {count: conflictCount}})`);
         // 二进制跳过明示（D6，i18n 后锁 skipped 分支的 coreT 形态+键名；Step 12 起计数来自 core done.skipped）。
         expect(importCopy).toContain(`coreT({key: "ui.vfs.single_import_skipped", params: {count: skipped}})`);
 
         const transfer = readSrc(TRANSFER_SRC);
         const flatTransfer = flatSrc(TRANSFER_SRC);
-        // 两段式（Step 12）：confirmImport 按 format 选文案（既有三份文案不变）。
+        // 确认文案按格式分派：zip / 角色卡共用整棵替换确认文案，单文件按冲突数。
+        expect(flatTransfer).toContain("if (format === 'zip' || format === 'character-card') {");
         expect(flatTransfer).toContain(
-            "if (format === 'zip') { return {title: coreT({key: \"ui.vfs.import_zip_title\"}), copy: VfsImportCopy.zipImportConfirmCopy(targetPath)}; }",
+            "const title = format === 'zip' ? coreT({key: \"ui.vfs.import_zip_title\"}) : coreT({key: \"ui.vfs.import_card_title\"});",
         );
         expect(flatTransfer).toContain(
-            "if (format === 'character-card') { return {title: coreT({key: \"ui.vfs.import_card_title\"}), copy: VfsImportCopy.characterCardImportConfirmCopy(targetPath)}; }",
+            'return {title, copy: VfsImportCopy.zipImportConfirmCopy(targetPath)};',
         );
         expect(flatTransfer).toContain(
             'return {title: coreT({key: "ui.vfs.import_single_title"}), copy: VfsImportCopy.singleFileImportConfirmCopy(conflicts.length)};',
@@ -111,14 +108,17 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).not.toMatch(/Alert[.]/);
         expect(transfer).toContain(`coreT({key: "ui.vfs.zip_import_done"})`);
         expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
-        // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）；写口经
-        // registry 的 vfsApi 行（hooks→service 分层收口：hook 经 Container.get('vfsApi')
-        // 取件，不再触 repository 与 RuntimeHolder）。
+        // 导入经登记行 vfsIoService（核心 VfsImportOutcome 的 needs-confirm 驱动确认）：
+        // 整树由核心 importZip / importCharacterCard 判别，确认后带 overwriteConfirmed: true 重调；
+        // 单文件首调未确认探测冲突、确认后同一份字节二次调用。
         expect(flatTransfer).toContain(
-            'const first = await Container.get(\'vfsApi\').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});',
+            "const imported = format === 'zip' ? await io.importZip(request) : await io.importCharacterCard(request);",
         );
         expect(flatTransfer).toContain(
-            'const applied = await Container.get(\'vfsApi\').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});',
+            'const first = await Container.get(\'vfsIoService\').importFiles({targetDir, entries, overwriteConfirmed: false});',
+        );
+        expect(flatTransfer).toContain(
+            'const applied = await Container.get(\'vfsIoService\').importFiles({targetDir: targetPath, entries, overwriteConfirmed: true});',
         );
     });
 
@@ -141,10 +141,11 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).not.toContain('exportingZip');
         expect(transfer).not.toContain('const [exporting');
         expect(flatTransfer.match(/if \(!begin\(\{kind: 'export'\}\)\) \{ return; \}/g)?.length).toBe(1);
-        // 服务调用与成功文案：经 registry 的 vfsApi 行 exportBytes（统一路径模型：无 scope / projects
-        // 形参；hooks→service 分层收口后 hook 只见 service 出口）；batchPaths 非空带 paths 走
-        // 多选 zip（MEXP），收参分流由 vfs-more-export-batch 运行时断言覆盖。
-        expect(flatTransfer).toContain('Container.get(\'vfsApi\').exportBytes(params)');
+        // 服务调用与成功文案：经 registry 的 vfsIoService 行 exportFiles / exportZip（单树路径模型：
+        // baseDirectory + paths；hooks→service 分层收口后 hook 只见 service 出口）；batchPaths 非空带
+        // paths 走多选 zip（MEXP），收参分流由 vfs-more-export-batch 运行时断言覆盖。
+        expect(flatTransfer).toContain('const exported = await io.exportFiles({paths: [targetPath]});');
+        expect(flatTransfer).toContain('const exported = await io.exportZip({baseDirectory: directoryPath, paths});');
         expect(transfer).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
         expect(transfer).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);
         expect(transfer).toContain(`coreT({key: "ui.common.zip_saved"})`);

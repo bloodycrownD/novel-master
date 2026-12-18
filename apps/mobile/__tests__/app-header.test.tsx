@@ -31,6 +31,7 @@ const mockChatNav: ChatTabNavigationContextValue = {
         backFromConversation: jest.fn(),
         showChatPanel: jest.fn(),
         closeSessionDrawer: jest.fn(),
+        closeMermaidViewer: jest.fn(),
         closeProjectDrawer: jest.fn(),
         showSessionsPanel: jest.fn(),
         openDrawer: jest.fn(),
@@ -94,7 +95,7 @@ jest.mock('@/ui/icons/TabIcons', () => {
 });
 
 function headerTitle(root: TestRenderer.ReactTestInstance): string {
-    const texts = root.findAll(node => node.type === 'Text');
+    const texts = root.findAll(node => String(node.type) === 'Text');
     const title = texts.find(node => node.props.accessibilityRole === 'header');
     return String(title?.props.children ?? '');
 }
@@ -274,7 +275,7 @@ describe('AppHeader', () => {
             const title = titleInstance(tree);
             const bar = title.parent!.parent!;
             expect(bar.children).toHaveLength(1);
-            expect(bar.children[0].children).toContain(title);
+            expect((bar.children[0] as TestRenderer.ReactTestInstance).children).toContain(title);
         });
     });
 
@@ -403,7 +404,7 @@ describe('AppHeader', () => {
                     </HeaderProvider>,
                 );
             });
-            expect(tree.root.findAll(node => node.type === 'Text' && node.props.accessibilityRole === 'header').map(node => String(node.props.children))).toEqual(['服务商配置', 'OpenAI']);
+            expect(tree.root.findAll(node => String(node.type) === 'Text' && node.props.accessibilityRole === 'header').map(node => String(node.props.children))).toEqual(['服务商配置', 'OpenAI']);
 
             // 详情屏退栈卸载（它的清空只清自己那份）：列表屏的覆盖不受影响。
             act(() => {

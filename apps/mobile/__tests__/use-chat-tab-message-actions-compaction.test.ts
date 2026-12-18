@@ -24,33 +24,38 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {CoreSet} from '@novel-master/core/registry';
 import {ManualCompactionManager, type AbortRegistry} from '../test-utils/core-shim';
-import {bindCoreContainer} from '@/api/registry/core-container.js';
+import {bindCoreContainer} from '../../../packages/core/dist/api/registry/core-container.js';
 import {ManualCompactionManager as MobileManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 // 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：核心编排的 conditions 依赖
 // （CoreContainer.get("compactionConditionsService")）经假表按需覆盖。
 const coreEntries = new Map<string, unknown>();
-bindCoreContainer({get: (name: string) => {
-    const value = coreEntries.get(name);
-    if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
-    return value;
-}});
+bindCoreContainer({
+    get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
+        const value = coreEntries.get(name);
+        if (value === undefined) throw new Error(`测试假登记缺条目：${String(name)}`);
+        return value as CoreSet[K];
+    },
+    openScoped: () => undefined,
+});
 import {MessagesService as MessagesServiceImpl} from '@/lib/service/chat/impl/messages.service';
-import type {MessagesService, MessagesServiceDeps} from '@/lib/service/chat/port/messages.port';
+import type {MessagesService} from '@/lib/service/chat/port/messages.port';
 
-const mockRunCompaction = jest.fn();
-const mockGetHideStartDepth = jest.fn();
-const mockReloadMessages = jest.fn();
-const mockRefreshChatTokenLabel = jest.fn();
+const mockRunCompaction = jest.fn<(...args: unknown[]) => Promise<{ok: boolean}>>();
+const mockGetHideStartDepth = jest.fn<(...args: unknown[]) => Promise<{ok: boolean; value?: number}>>();
+const mockReloadMessages = jest.fn<(force?: boolean) => Promise<unknown>>();
+const mockRefreshChatTokenLabel = jest.fn<() => Promise<void>>();
 const mockShowToast = jest.fn();
 
 // 压缩本体单点在核心 run-compaction.manager 的 CompactionOps：mock 该深文件的类，
 // run 转接 spy 面不变（对象装配后编排不再方法内 new，改从登记行 compactionOps 取，
 // 见 makeChatMessages 里的假表登记）。
 jest.mock('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js', () => {
-    const actual = jest.requireActual('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js');
+    const actual = jest.requireActual<Record<string, unknown>>('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js');
     return {
         ...actual,
         CompactionOps: class {
@@ -79,7 +84,7 @@ jest.mock('@/lib/container', () => ({
 fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: mockRefreshAfterFloorOrCompaction, refreshAfterSessionKkvCleared: mockRefreshAfterSessionKkvCleared});
 
 // 确认弹窗桥替身：自动按「压缩」（确认位）收场——被测的是压缩在途的取消入口，不是确认框本身。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<'confirm' | 'middle' | 'cancel' | null>>();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
@@ -112,7 +117,7 @@ function flushPromises(): Promise<void> {
 function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: MessagesService} {
     const coreManual = new ManualCompactionManager();
     coreEntries.clear();
-    coreEntries.set('compactionConditions', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
+    coreEntries.set('compactionConditionsService', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
     // 编排取压缩本体走 CoreContainer.get("compactionOps")（构造参数整改：CompactionOps
     // 登记成行，manual-compaction.manager 类内取行）：假表登记 mock 过的类实例，
     // run 仍转接 mockRunCompaction。
@@ -145,8 +150,8 @@ function mountActions(chatMessages: MessagesService) {
             showToast: mockShowToast,
             refreshChatTokenLabel: mockRefreshChatTokenLabel,
             bumpWorktreeUiToken: jest.fn(),
-            reloadLists: jest.fn(),
-            setCurrentSession: jest.fn(),
+            reloadLists: jest.fn<() => Promise<Result<void, AppError>>>(),
+            setCurrentSession: jest.fn<(sessionId: string) => Promise<void>>(),
             setChatSubview: jest.fn(),
             setConversationPanel: jest.fn(),
             setMessageEditPrompt: jest.fn(),

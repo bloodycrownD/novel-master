@@ -3,7 +3,16 @@
  * 胶囊边界 = 消息附件（skillName/path 与正文捕获逐字相等），不再正则猜测——
  * 尾随文字无空白也精确切分，与输入框 chip 模型语义一致。
  */
-import {RefTokenText, RefTokenSpans} from '@/web/chat-transcript/webview/ui/render/RefTokenText';
+type AttachedRefTokens = {skills: Set<string>; paths: Set<string>};
+type RefTokenSpan = {kind: 'text'; text: string} | {kind: 'path' | 'skill'; text: string; displayText?: string};
+type AttachLike = {source?: string; action?: string; skillName?: string; name?: string; path?: string};
+const {RefTokenText, RefTokenSpans} = require('@/web/chat-transcript/webview/ui/render/RefTokenText') as {
+    RefTokenText: (props: {text: string; attached?: AttachedRefTokens}) => unknown;
+    RefTokenSpans: {
+        fromAttachments: (attachments: readonly AttachLike[]) => AttachedRefTokens;
+        split: (text: string, attached: AttachedRefTokens) => RefTokenSpan[];
+    };
+};
 
 const NONE = {skills: new Set<string>(), paths: new Set<string>()};
 

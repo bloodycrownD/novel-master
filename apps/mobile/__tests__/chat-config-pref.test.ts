@@ -5,10 +5,23 @@ import {CoreServices} from '@novel-master/core/registry';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {APP_UI_KKV_MODULE} from '@/lib/repository/ui-pref/app-ui-keys';
 import {Container} from '@/lib/container';
+import {Result} from '@novel-master/core/common';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
+/** createMemoryKkv 的 set 现返回裸 undefined；仓储读写契约已统一走 Result，这里把 set 补成 Result.ok。 */
+function memoryKkv(): KkvService {
+    const base = createMemoryKkv();
+    return {
+        ...base,
+        set: async (module: string, key: string, value: string) => {
+            const saved = await base.set(module, key, value);
+            return saved ?? Result.ok(undefined);
+        },
+    };
+}
+
 /** 注入点在 KKV（ui-pref fold 后 readBoolPref / writeBoolPref 闭包捕获 kkv 读写，同 ui-pref.repository.test 口径）：get 脚本 raw 值，set 传 spy 供持久化断言。 */
-function storeWith(raw: Record<string, string | undefined>, set = jest.fn(async () => undefined)): UiPrefStore {
+function storeWith(raw: Record<string, string | undefined>, set = jest.fn(async () => ({ok: true as const, value: undefined}))): UiPrefStore {
     const kkv = {
         get: async (_module: string, key: string) => ({
             // 错误通道迁移四期：appUi.get 走 Result（未写值归一 undefined，读失败归 err）。
@@ -29,6 +42,7 @@ function prefsWith(raw: Record<string, string | undefined>): PersistentPreferenc
         getPreference: jest.fn(async (key: string) => ({ok: true as const, value: raw[key]})),
         setPreference: jest.fn(async (key: string, value: string) => {
             raw[key] = value;
+            return {ok: true as const, value: undefined};
         }),
     } as unknown as PersistentPreferences;
 }
@@ -51,13 +65,13 @@ function serviceWithPrefs(preferences: PersistentPreferences) {
 
 describe('chat-rich-text-pref', () => {
     it('defaults to false when key is missing', async () => {
-        CoreServices.register('kkvService', createMemoryKkv());
+        CoreServices.register('kkvService', memoryKkv());
         const store = Container.get('uiPrefRepository');
         await expect(serviceWith(store).richText.read()).resolves.toBe(false);
     });
 
     it('round-trips true after write', async () => {
-        CoreServices.register('kkvService', createMemoryKkv());
+        CoreServices.register('kkvService', memoryKkv());
         const store = Container.get('uiPrefRepository');
         const service = serviceWith(store);
         await service.richText.write(true);
@@ -80,7 +94,7 @@ describe('message-notification-pref', () => {
     });
 
     it('写入按 true/false 字符串持久化', async () => {
-        const set = jest.fn(async () => undefined);
+        const set = jest.fn(async () => ({ok: true as const, value: undefined}));
         const store = storeWith({}, set);
         await serviceWith(store).notifications.write(false);
         expect(set).toHaveBeenCalledWith(APP_UI_KKV_MODULE, 'messageNotification', 'false');
@@ -106,7 +120,7 @@ describe('message-notification-pref', () => {
     });
 
     it('KKV 未写值：get 走 NOT_FOUND 回退 APP_UI_DEFAULTS，默认关', async () => {
-        CoreServices.register('kkvService', createMemoryKkv());
+        CoreServices.register('kkvService', memoryKkv());
         const store = Container.get('uiPrefRepository');
         // 锁 defaults 表翻转：若 APP_UI_DEFAULTS 仍为 'true'，get 回退命中
         // readBoolPref 的 raw === 'true' 分支直返 true，本断言即挂。
@@ -115,9 +129,9 @@ describe('message-notification-pref', () => {
 
     it('写失败沿 Result.err 回传', async () => {
         jest.spyOn(console, 'warn').mockImplementation(() => {});
-        const set = jest.fn(async () => undefined);
+        const set = jest.fn(async () => ({ok: true as const, value: undefined}));
         const store = storeWith({}, set);
-        (set as jest.Mock).mockRejectedValue(new Error('disk full'));
+        (set as jest.Mock).mockResolvedValue({ok: false as const, error: new Error('disk full')});
         const saved = await serviceWith(store).notifications.write(true);
         expect(saved.ok).toBe(false);
         jest.restoreAllMocks();
@@ -155,14 +169,14 @@ describe('version-retention-limit-pref', () => {
     it('读失败走回落默认 20', async () => {
         const prefs = {
             getPreference: jest.fn(async () => ({ok: false as const, error: new Error('kkv down')})),
-            setPreference: jest.fn(async () => undefined),
+            setPreference: jest.fn(async () => ({ok: true as const, value: undefined})),
         } as unknown as PersistentPreferences;
         await expect(serviceWithPrefs(prefs).versionRetentionLimit.read()).resolves.toBe(VFS_VERSION_RETENTION_DEFAULT);
     });
 
     it('写失败沿 Result.err 回传', async () => {
         const prefs = prefsWith({});
-        (prefs.setPreference as jest.Mock).mockRejectedValue(new Error('disk full'));
+        (prefs.setPreference as jest.Mock).mockResolvedValue({ok: false as const, error: new Error('disk full')});
         const saved = await serviceWithPrefs(prefs).versionRetentionLimit.write(5);
         expect(saved.ok).toBe(false);
     });

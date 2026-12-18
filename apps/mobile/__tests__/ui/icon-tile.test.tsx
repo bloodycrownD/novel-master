@@ -35,7 +35,11 @@ function styleOf(node: ReactTestInstance) {
 
 function renderTile(props: {icon?: string | React.ReactNode; line?: LineIconName; tintByName?: string; danger?: boolean; bare?: boolean}) {
     const renderer = render(<IconTile {...props} />);
-    return {renderer, root: renderer.root.findByType(IconTile).children[0]};
+    const child = renderer.root.findByType(IconTile).children[0];
+    if (typeof child === 'string') {
+        throw new Error('IconTile 子节点不应为字符串');
+    }
+    return {renderer, root: child};
 }
 
 describe('NameTint', () => {

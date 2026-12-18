@@ -14,9 +14,9 @@ jest.mock('@react-native-documents/picker', () => ({
 }));
 
 const mockKnownTypesForExtension = jest.fn((_ext: string) => ['application/yaml']);
-const mockExportBytes = jest.fn();
-const mockPickAndReadText = jest.fn();
-const mockWriteFile = jest.fn();
+const mockExportBytes = jest.fn<(options: ExportViaPickerOptions) => Promise<'saved' | 'cancelled'>>();
+const mockPickAndReadText = jest.fn<(options: PickLocalFileOptions) => Promise<string | null>>();
+const mockWriteFile = jest.fn<(path: string, content: string, encoding: string) => Promise<unknown>>();
 
 // 树内实现已切登记表取件：Container.get 接 fake-services 槽（读未填槽即抛，缺哪个一秒定位）。
 jest.mock('@/lib/container', () => ({
@@ -24,7 +24,7 @@ jest.mock('@/lib/container', () => ({
 }));
 import {fakeServices} from '../test-utils/fake-services';
 import {Result} from '@novel-master/core/common';
-import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
+import type {DocumentIoPort, ExportViaPickerOptions, PickLocalFileOptions} from '@/lib/repository/document-io/port/document-io.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
@@ -83,15 +83,14 @@ describe('YamlDocumentManager', () => {
             options.assertFileName?.('notes.txt');
             return 'a: 1';
         });
-        const consume = jest.fn();
-
+        const consume = jest.fn<(yamlText: string) => Promise<Result<void, Error>>>();
         await expect(manager.importWithDialog(consume)).rejects.toMatchObject({key: 'INFRA_VALIDATION_FAILED'});
         expect(consume).not.toHaveBeenCalled();
     });
 
     it('importWithDialog：用户取消返回 ok 且不调 consume', async () => {
         mockPickAndReadText.mockResolvedValue(null);
-        const consume = jest.fn();
+        const consume = jest.fn<(yamlText: string) => Promise<Result<void, Error>>>();
 
         const imported = await manager.importWithDialog(consume);
 
@@ -102,7 +101,7 @@ describe('YamlDocumentManager', () => {
     it('importWithDialog：consume 的失败沿 Result.err 原样接力', async () => {
         mockPickAndReadText.mockResolvedValue('a: 1');
         const failure = new Error('bad yaml');
-        const consume = jest.fn(async () => Result.err<void, Error>(failure));
+        const consume = jest.fn<(yamlText: string) => Promise<Result<void, Error>>>(async () => Result.err(failure));
 
         const imported = await manager.importWithDialog(consume);
 

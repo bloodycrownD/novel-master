@@ -84,7 +84,7 @@ describe('ScreenFormLayout (T-KB1)', () => {
 
         const footerIndex = orderedNodes.findIndex(
             n =>
-                n.type === 'Text' &&
+                String(n.type) === 'Text' &&
                 n.props?.children === 'FOOTER' &&
                 !Array.isArray(n.props?.children),
         );

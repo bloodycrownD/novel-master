@@ -34,10 +34,39 @@ jest.mock('../src/web/chat-transcript/webview/runtime/bridge', () => ({
 
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import type {MessageRow as MessageRowModel} from '../src/web/chat-transcript/webview/runtime/state/state';
-import {state} from '../src/web/chat-transcript/webview/runtime/state/state';
-import {MessageRow} from '../src/web/chat-transcript/webview/ui/render/MessageRow';
-import {StreamingMessageRow} from '../src/web/chat-transcript/webview/ui/stream/StreamingMessageRow';
+
+type MessageRowModel = {
+    kind: 'message';
+    id: string;
+    messageId?: string;
+    role?: string;
+    status?: 'streaming' | 'finished';
+    text?: string;
+    textHtml?: string;
+    thinking?: string;
+    hidden?: boolean;
+    tools?: Array<{name?: string; status?: string; toolUseId?: string}>;
+};
+
+type TranscriptStateLike = {
+    streamCheckpoint: {id: string; seq: number; status: 'streaming' | 'finished'} | null;
+    plainReseedStreamId: string | null;
+    flags: {richText: boolean};
+    labels: {thinking: string} & Record<string, unknown>;
+};
+
+type MessageRowComponent = (props: {row: MessageRowModel}) => unknown;
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {state} = require('../src/web/chat-transcript/webview/runtime/state/state') as {
+    state: TranscriptStateLike;
+};
+const {MessageRow} = require('../src/web/chat-transcript/webview/ui/render/MessageRow') as {
+    MessageRow: MessageRowComponent;
+};
+const {StreamingMessageRow} = require(
+    '../src/web/chat-transcript/webview/ui/stream/StreamingMessageRow',
+) as {StreamingMessageRow: MessageRowComponent};
 
 type AnyVNode = {
     type: unknown;

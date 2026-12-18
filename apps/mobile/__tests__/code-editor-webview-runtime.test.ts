@@ -205,11 +205,20 @@ jest.mock('@web/code-editor/webview/runtime/post', () => ({
     post: (...args: unknown[]) => mockPost(...args),
 }));
 
+import {EditorView as StubEditorView} from '@codemirror/view';
+
 /* ------------------------------------------------------------------ *
  * 被测 runtime（桩装好之后再 import，拿到的是带 facet 的扩展）
  * ------------------------------------------------------------------ */
-import {CodeEditor} from '@web/code-editor/webview/runtime/editor';
-import {EditorView as StubEditorView} from '@codemirror/view';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {CodeEditor} = require('@web/code-editor/webview/runtime/editor') as {
+    CodeEditor: {
+        mount(parent: unknown, text: string, path: string): void;
+        destroy(): void;
+        setDocument(text: string, path: string): void;
+        blur(): void;
+    };
+};
 
 type StubView = InstanceType<any> & {
     state: {doc: {toString: () => string}};

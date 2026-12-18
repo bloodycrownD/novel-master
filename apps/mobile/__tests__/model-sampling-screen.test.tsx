@@ -16,27 +16,29 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockGoBack = jest.fn();
 jest.mock('@react-navigation/native', () => ({useFocusEffect: (cb: () => void | (() => void)) => require('react').useEffect(cb, [cb]), useNavigation: () => ({goBack: mockGoBack}), useRoute: () => ({params: {savedModelId: 'm1'}}), useIsFocused: () => true}));
 
+type HeaderActionElement = React.ReactElement<{onPress: () => void; accessibilityLabel?: string}>;
 /** 顶栏覆盖的写入序列：取最后一个非 undefined 的 action 就是当前顶栏动作。 */
-const mockHeaderOverrides: Array<{action?: React.ReactNode} | undefined> = [];
-jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override)}));
-const mockConfirm = jest.fn();
-jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: unknown) => mockConfirm(request)}}));
+const mockHeaderOverrides: Array<{action?: HeaderActionElement} | undefined> = [];
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: HeaderActionElement}) => mockHeaderOverrides.push(override)}));
+const mockConfirm = jest.fn<(request: {message?: string}) => Promise<string>>();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: {message?: string}) => mockConfirm(request)}}));
 
 const currentHeaderAction = () => mockHeaderOverrides.filter(entry => entry != null).at(-1)?.action;
 const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
 /** 自定义采样已打开并保存过显式参数的记录（生成参数组「已自定义」、恢复默认行出现的形态）。 */
 const customSamplingModel = {...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: {enabled: true, params: {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}}}}}};
-const mockGetSavedById = jest.fn();
-const mockProviderGet = jest.fn();
-const mockEditSaved = jest.fn();
-const mockUpdateSettings = jest.fn();
-const mockReset = jest.fn();
-const mockDeleteSaved = jest.fn();
+type UpdateSettingsPatch = {sampling: {enabled: boolean; params: {protocol: string; openai: {temperature: number; top_p: number; max_tokens: number}}}};
+const mockGetSavedById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockProviderGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockEditSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateSettings = jest.fn<(savedModelId: string, patch: UpdateSettingsPatch) => Promise<unknown>>();
+const mockReset = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, deleteSaved: mockDeleteSaved}};
 
 // 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。

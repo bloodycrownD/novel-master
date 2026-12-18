@@ -11,7 +11,7 @@ const mockWarnings: unknown[][] = [];
 // 只换 LogFactory 收警告；Result 用真实现——manager 的 resumeCopies 兜底走 Result.err，
 // 整模块 mock 会把 Result 一并 mock 掉（读 err 报 undefined）。
 jest.mock('@novel-master/core/common', () => ({
-    ...jest.requireActual('@novel-master/core/common'),
+    ...jest.requireActual<Record<string, unknown>>('@novel-master/core/common'),
     LogFactory: {create: () => ({warn: (...args: unknown[]) => mockWarnings.push(args)})},
 }));
 
@@ -31,7 +31,7 @@ function makeSessionRepository(): SessionRepository {
 }
 
 function makeAppUi(keys: string[] = []): AppUi {
-    return {listKeys: jest.fn(async () => keys), set: jest.fn(async () => undefined)};
+    return {listKeys: jest.fn(async () => ({ok: true as const, value: keys})), set: jest.fn(async () => ({ok: true as const, value: undefined}))};
 }
 
 /** 文件桩：目录存在、可列出给定文件、记录 unlink 调用。 */
@@ -42,9 +42,9 @@ function makeFileIo(files: string[] = [], opts: {dirExists?: boolean} = {}) {
     return {fileIo: {blobFs: () => ({dirs: {DocumentDir: '/doc/files'}, ls, unlink, exists})}, ls, unlink, exists};
 }
 
-/** 依赖经登记表现取（构造注入退役）：sessions / appUi / fileIo 三假件登记进行表再跑 run()。 */
-function stubRows(sessionRepository: SessionRepository, appUi: AppUi, fileIo: unknown): void {
-    Container.register('sessionRepository', sessionRepository as never);
+/** 依赖经登记表现取（构造注入退役）：sessionService / uiPrefRepository / fileIoRepository 三假件登记进行表再跑 run()。 */
+function stubRows(sessionService: SessionRepository, appUi: AppUi, fileIo: unknown): void {
+    Container.register('sessionService', sessionService as never);
     Container.register('uiPrefRepository', appUi as never);
     Container.register('fileIoRepository', fileIo as never);
 }
@@ -94,7 +94,7 @@ describe('图标扫尾（功能已删的存量清理）', () => {
         const sessions = makeSessionRepository();
         const appUi = makeAppUi();
         appUi.listKeys.mockImplementation(async () => {
-            throw new Error('kkv busy');
+            return {ok: false as const, error: new Error('kkv busy')};
         });
         stubRows(sessions, appUi, makeFileIo(undefined, {dirExists: false}).fileIo);
         await expect(new StartupCleanupManager().run()).resolves.toBeUndefined();

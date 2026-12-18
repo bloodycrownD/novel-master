@@ -9,6 +9,8 @@ import {coreT} from '@/lib/utils/i18n/core';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {AgentPickerRows} from '@/lib/service/agents';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -57,8 +59,8 @@ jest.mock('@/ui/dialog/AppModal', () => {
 // 空态文案是组件自己的展示文案（经 coreT 取），与报错态互斥。
 const EMPTY_MESSAGE = coreT({key: "ui.session.agent_picker_empty"});
 
-const mockLoad = jest.fn();
-const mockSelect = jest.fn();
+const mockLoad = jest.fn<() => Promise<Result<AgentPickerRows, AppError>>>();
+const mockSelect = jest.fn<(agentId: string) => Promise<void>>();
 
 // 选择器的读写都经 agents.picker；isRowSelected 的旧桩只认 agentId === currentId。
 const mockPicker = {
@@ -176,7 +178,7 @@ describe('AgentPickerModal 错误处理', () => {
     beforeEach(() => {
         resetFakeServices();
         fakeServices('agents', {picker: mockPicker});
-        mockLoad.mockReset().mockResolvedValue({ok: true, value: {currentId: undefined, rows: []}});
+        mockLoad.mockReset().mockResolvedValue(Result.ok({currentId: undefined, rows: []}));
         mockSelect.mockReset().mockResolvedValue(undefined);
         mockShowToast.mockReset();
     });
@@ -193,13 +195,10 @@ describe('AgentPickerModal 错误处理', () => {
     it('B-1: 点重试成功后恢复列表', async () => {
         mockLoad
             .mockRejectedValueOnce(new Error('读档失败'))
-            .mockResolvedValueOnce({
-                ok: true,
-                value: {
-                    currentId: 'a1',
-                    rows: [{agentId: 'a1', label: 'Writer'}],
-                },
-            });
+            .mockResolvedValueOnce(Result.ok({
+                currentId: 'a1',
+                rows: [{agentId: 'a1', label: 'Writer'}],
+            }));
         const {renderer} = await renderPicker();
         expect(json(renderer)).toContain('读档失败');
 
@@ -211,13 +210,10 @@ describe('AgentPickerModal 错误处理', () => {
     });
 
     it('B-2: 选中写入失败 toast「设置失败」且不回调不关闭', async () => {
-        mockLoad.mockResolvedValue({
-            ok: true,
-            value: {
-                currentId: 'a1',
-                rows: [{agentId: 'a1', label: 'Writer'}],
-            },
-        });
+        mockLoad.mockResolvedValue(Result.ok({
+            currentId: 'a1',
+            rows: [{agentId: 'a1', label: 'Writer'}],
+        }));
         mockSelect.mockRejectedValueOnce(new Error('写入炸了'));
         const {renderer, onClose, onSelected} = await renderPicker();
 
@@ -231,13 +227,10 @@ describe('AgentPickerModal 错误处理', () => {
     });
 
     it('B-2: 写入成功才 onSelected + onClose', async () => {
-        mockLoad.mockResolvedValue({
-            ok: true,
-            value: {
-                currentId: 'a1',
-                rows: [{agentId: 'a1', label: 'Writer'}],
-            },
-        });
+        mockLoad.mockResolvedValue(Result.ok({
+            currentId: 'a1',
+            rows: [{agentId: 'a1', label: 'Writer'}],
+        }));
         const {renderer, onClose, onSelected} = await renderPicker();
 
         await act(async () => {

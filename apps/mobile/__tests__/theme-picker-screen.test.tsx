@@ -4,6 +4,7 @@
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
+import {Result} from '@novel-master/core/common';
 import TestRenderer, {act} from 'react-test-renderer';
 import {APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/ui-pref/app-ui-keys';
 import {Scheme} from '@/ui/theme/scheme';
@@ -14,8 +15,9 @@ import {ThemePickerScreen} from '@/screens/appearance/ThemePickerScreen';
 const store = new Map<string, string>();
 const mockAppUi = {
     get: jest.fn(async (key: string) => ({ok: true, value: store.get(key)})),
-    set: jest.fn(async (key: string, value: string) => {
+    set: jest.fn(async (key: string, value: string): Promise<Result<void, Error>> => {
         store.set(key, value);
+        return Result.ok(undefined);
     }),
     listKeys: jest.fn(async () => [] as string[]),
 };
@@ -42,7 +44,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('reanimated-color-picker', () => {
     const mockReact = require('react');
@@ -208,9 +210,7 @@ describe('ThemePickerScreen T-T6', () => {
     });
 
     it('持久化失败：toast 保存失败，不抛出', async () => {
-        mockAppUi.set.mockImplementation(async () => {
-            throw new Error('kv busy');
-        });
+        mockAppUi.set.mockImplementation(async () => Result.err(new Error('kv busy')));
         jest.spyOn(console, 'warn').mockImplementation(() => {});
         const mounted = await mount();
         await act(async () => {

@@ -2,13 +2,14 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Linking} from 'react-native';
 import {describe, expect, it, jest} from '@jest/globals';
+import {Result} from '@novel-master/core/common';
 import {AboutScreen} from '@/screens/about/AboutScreen';
 import {fakeServices} from '../test-utils/fake-services';
 
 const mockUpdates = {
     app: {version: '0.0.0-test', links: {repo: 'https://repo', releases: 'https://releases', license: 'https://license'}},
     readAboutState: jest.fn(async () => ({autoCheck: true, lastStatus: undefined, lastRemote: undefined})),
-    setAutoCheck: jest.fn(async () => ({ok: true, value: undefined})),
+    setAutoCheck: jest.fn(async (_next: boolean): Promise<Result<void, Error>> => Result.ok(undefined)),
     check: {check: jest.fn()},
     persistFailed: jest.fn(async () => undefined),
     persistResult: jest.fn(async () => undefined),
@@ -32,7 +33,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 // SettingsPage 读底部安全区；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
 function treeText(node: TestRenderer.ReactTestInstance | string | number): string {
@@ -108,7 +109,7 @@ describe('AboutScreen', () => {
     });
 
     it('「自动检查更新」写入失败：开关回到已保存值并提示「设置失败」', async () => {
-        mockUpdates.setAutoCheck.mockResolvedValueOnce({ok: false, error: new Error('盘炸了')});
+        mockUpdates.setAutoCheck.mockResolvedValueOnce(Result.err(new Error('盘炸了')));
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = TestRenderer.create(<AboutScreen />);

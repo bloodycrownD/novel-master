@@ -4,15 +4,40 @@
  * 消毒管线、主题推断与按源码去重为真实单测。
  */
 import {readFileSync} from 'node:fs';
-import {ThemeMode} from '@web/shared/theme-mode';
 import {join} from 'node:path';
-import {
-    CHAT_TRANSCRIPT_RICH_CSS,
-    RICH_DOCUMENT_RICH_CSS,
-} from '../src/web/shared/rich-content-styles';
-import {MermaidCore} from '../src/web/shared/mermaid-core';
 import {TranscriptRichHtml} from '../src/lib/logic/rich-content/prepare-transcript-rich-html';
 import {readWebViewDistFile} from './helpers/read-webview-dist';
+
+type ThemeModeLike = {
+    parseColorToRgb: (color: string) => [number, number, number] | null;
+};
+
+type MermaidOutcome = {ok: true; svg: string} | {ok: false; error: unknown};
+
+type MermaidSourceCacheLike = {
+    lookup: (theme: 'dark' | 'default', source: string) => string | null;
+    isFailed: (theme: 'dark' | 'default', source: string) => boolean;
+    getOrCreate: (
+        theme: 'dark' | 'default',
+        source: string,
+        render: (id: string) => Promise<string>,
+    ) => Promise<MermaidOutcome>;
+};
+
+type MermaidCoreLike = {
+    inferThemeFromBg: (bg: string | null | undefined) => 'dark' | 'default';
+    extractErrorMessage: (err: unknown) => string;
+    createSourceCache: () => MermaidSourceCacheLike;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {ThemeMode} = require('@web/shared/theme-mode') as {ThemeMode: ThemeModeLike};
+const {CHAT_TRANSCRIPT_RICH_CSS, RICH_DOCUMENT_RICH_CSS} = require(
+    '../src/web/shared/rich-content-styles',
+) as {CHAT_TRANSCRIPT_RICH_CSS: string; RICH_DOCUMENT_RICH_CSS: string};
+const {MermaidCore} = require('../src/web/shared/mermaid-core') as {
+    MermaidCore: MermaidCoreLike;
+};
 
 const webSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src/web', rel), 'utf8');

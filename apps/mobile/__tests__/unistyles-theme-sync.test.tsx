@@ -18,6 +18,7 @@ const mockAppUi = {
     get: jest.fn(async (key: string) => ({ok: true, value: store.get(key)})),
     set: jest.fn(async (key: string, value: string) => {
         store.set(key, value);
+        return {ok: true as const, value: undefined};
     }),
     listKeys: jest.fn(async () => [] as string[]),
 };
@@ -81,8 +82,8 @@ describe('exp/unistyles 动态主题接线', () => {
         expect(updateTheme.mock.calls.filter(([name]) => name === 'dark')).toHaveLength(1);
         const light = updateTheme.mock.calls.find(([name]) => name === 'light')!;
         const dark = updateTheme.mock.calls.find(([name]) => name === 'dark')!;
-        expect((light[1]({}) as Record<string, unknown>)).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light'));
-        expect((dark[1]({}) as Record<string, unknown>)).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'dark'));
+        expect(light[1](Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light'))).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light'));
+        expect(dark[1](Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'dark'))).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'dark'));
         mounted.unmount();
     });
 
@@ -117,8 +118,8 @@ describe('exp/unistyles 动态主题接线', () => {
         expect(updateTheme).toHaveBeenCalledTimes(2);
         expect(updateTheme.mock.calls[0]![0]).toBe('light');
         expect(updateTheme.mock.calls[1]![0]).toBe('dark');
-        expect((updateTheme.mock.calls[0]![1]({}) as Record<string, unknown>)).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light'));
-        expect((updateTheme.mock.calls[1]![1]({}) as Record<string, unknown>)).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'dark'));
+        expect(updateTheme.mock.calls[0]![1](Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light'))).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light'));
+        expect(updateTheme.mock.calls[1]![1](Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'dark'))).toEqual(Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'dark'));
         mounted.unmount();
     });
 });

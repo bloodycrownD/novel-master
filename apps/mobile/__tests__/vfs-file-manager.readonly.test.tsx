@@ -97,14 +97,12 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 import {fakeServices} from '../test-utils/fake-services';
-import {Path} from '@novel-master/core/common';
 
-// 物理树根目录形态：虚拟目录 + 全局文件（list 为唯一数据源，workplace 不传）。
+// 物理树根目录形态：虚拟目录 + 全局文件（ls 为唯一数据源，workplace 不传）。
 const list = jest.fn(async () => ({
     ok: true as const,
     value: [
@@ -117,20 +115,12 @@ const list = jest.fn(async () => ({
 
 const onOpenFile = jest.fn();
 
-// 单树 VFS 假件：vfsList 行经取值属性现取的 vfs 槽与 Host 的 vfs 形参共用同一实例（list 是唯一数据源）。
-const vfsFake = {
-    list,
-    relativePath: (path: string, base: string) => Path.relative(base, path),
-};
+// 单树 VFS 假件：vfsService 槽与 Host 的 vfs 形参共用同一实例（ls 是唯一数据源）。
+const vfsFake = {ls: list};
 
-// vfsList / vfsApi 槽装真实装配服务（零参类，reloadRows 内部现取 vfs 槽走上面的
-// list fake）；无 workplace 宿主不传 workplaceRootPath，workplace 工厂不会被
-// 调——被调即红（测试漏配依赖）。
-fakeServices('vfsApi', new VfsRepositoryApi());
-fakeServices('vfs', () => vfsFake as never);
-fakeServices('workplace', () => {
-    throw new Error('vfs-file-manager.readonly 测试是无 workplace 宿主，workplace 工厂不应被调');
-});
+// vfsList 行装真实装配服务（零参类，reloadRows 内部现取 vfsService 槽走上面的
+// list fake）；无 workplace 宿主不传 workplaceRootPath，不会触 tree / smartSortRule。
+fakeServices('vfsService', vfsFake);
 fakeServices('vfsList', new VfsListManager());
 
 function flushPromises(): Promise<void> {

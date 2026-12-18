@@ -32,7 +32,7 @@ const mockRunAgentTurn = jest.fn(
 
 let mockManager: SessionStreamUnitManager | undefined;
 /** MetricDetailSheet 经 Container.get('usageStats').service 自取（弹窗用例注入 stub）。 */
-const mockGetSessionUsageDetail = jest.fn();
+const mockGetSessionUsageDetail = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 片5：组件改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
 // 替身随之换到包内服务文件，manager 仍按用例经 mockManager 注入。

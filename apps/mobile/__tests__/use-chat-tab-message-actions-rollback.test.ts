@@ -5,10 +5,10 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {CoreServices} from '@novel-master/core/registry';
-import {AttachmentXmlCodec} from '@/internal/domain/component/chat/attachment/attachment-xml-codec.js';
+import {AttachmentXmlCodec} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-xml-codec.js';
 import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
 import {MessageAttachmentSchema} from '../test-utils/core-shim';
-import {Result} from '@novel-master/core/common';
+import {Result, type AppError} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 
 // 核心出口单例随对象装配退役：annotateDraft 经常驻行现取（与生产装配同源，进程级单例语义一致）。
@@ -21,11 +21,11 @@ import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-statu
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
 
-const mockRollbackWithDraft = jest.fn();
-const mockReloadMessages = jest.fn();
-const mockSetDraftRestoreToken = jest.fn();
+const mockRollbackWithDraft = jest.fn<(...args: unknown[]) => Promise<{ok: boolean; value?: unknown}>>();
+const mockReloadMessages = jest.fn<(force?: boolean) => Promise<unknown>>();
+const mockSetDraftRestoreToken = jest.fn<(updater: number | ((t: number) => number)) => void>();
 const mockShowToast = jest.fn();
-const mockRefreshChatTokenLabel = jest.fn();
+const mockRefreshChatTokenLabel = jest.fn<() => Promise<void>>();
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
     __esModule: true,
@@ -40,8 +40,8 @@ jest.mock('@/lib/container', () => ({
 // 草稿落库句柄（旧 runtime.sessions 同缝搬进槽 deps，Result 端口形状）：落库
 // payload 断言落 mockSessions.setComposerDraftJson。
 const mockSessions = {
-    getComposerDraftJson: jest.fn(async () => Result.ok(null)),
-    setComposerDraftJson: jest.fn(async () => Result.ok(true)),
+    getComposerDraftJson: jest.fn(async (_id: string) => Result.ok<string | null>(null)),
+    setComposerDraftJson: jest.fn(async (_id: string, _draftJson: string | null) => Result.ok(true)),
 };
 
 // messageRollback 槽给字面量替身（R20 后 hook 只在回滚失败分流时触三查询；rollback
@@ -73,7 +73,7 @@ fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager())
 fakeServices('projectComposerStatus', new ProjectComposerStatusService());
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
-const mockAppConfirm = jest.fn();
+const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<'confirm' | 'middle' | 'cancel' | null>>();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
@@ -124,8 +124,8 @@ function mountActions(chatMessages: ChatMessageData[]) {
             showToast: mockShowToast,
             refreshChatTokenLabel: mockRefreshChatTokenLabel,
             bumpWorktreeUiToken: jest.fn(),
-            reloadLists: jest.fn(),
-            setCurrentSession: jest.fn(),
+            reloadLists: jest.fn<() => Promise<Result<void, AppError>>>(),
+            setCurrentSession: jest.fn<(sessionId: string) => Promise<void>>(),
             setChatSubview: jest.fn(),
             setConversationPanel: jest.fn(),
             setMessageEditPrompt: jest.fn(),
@@ -309,8 +309,8 @@ describe('useChatTabMessageActions rollback', () => {
                 showToast: mockShowToast,
                 refreshChatTokenLabel: mockRefreshChatTokenLabel,
                 bumpWorktreeUiToken: jest.fn(),
-                reloadLists: jest.fn(),
-                setCurrentSession: jest.fn(),
+                reloadLists: jest.fn<() => Promise<Result<void, AppError>>>(),
+                setCurrentSession: jest.fn<(sessionId: string) => Promise<void>>(),
                 setChatSubview: jest.fn(),
                 setConversationPanel: jest.fn(),
                 setMessageEditPrompt,

@@ -1,4 +1,3 @@
-import {WorkplaceLabels} from '@/internal/domain/component/workplace/workplace-labels.js';
 import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper'
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row'
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
@@ -9,7 +8,7 @@ describe('vfs-row-mapper', () => {
         path: '/shared',
         relativePath: 'shared',
         mtimeMs: 0,
-        rule: {dirPath: '/shared', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'},
+        ruleState: 'rule_on',
         fileCount: 3,
     };
 
@@ -41,14 +40,14 @@ describe('vfs-row-mapper', () => {
     };
 
     it('maps directory badge and file count subtitle', () => {
-        const mapped = VfsRowMapper.mapDirEntry(dirEntry, WorkplaceLabels);
+        const mapped = VfsRowMapper.mapDirEntry(dirEntry);
         expect(mapped.subtitle).toBe('3个文件');
         expect(mapped.badge).toEqual({label: '开启', tone: 'in'});
         expect(mapped.ruleEnabled).toBe(true);
     });
 
     it('patches directory rule badge without remapping the whole row', () => {
-        const mapped = VfsRowMapper.mapDirEntry(dirEntry, WorkplaceLabels);
+        const mapped = VfsRowMapper.mapDirEntry(dirEntry);
         const patched = VfsRowMapper.patchDirRuleRow(mapped, false);
         expect(patched.subtitle).toBe('3个文件');
         expect(patched.badge).toEqual({label: '关闭', tone: 'muted'});
@@ -56,28 +55,28 @@ describe('vfs-row-mapper', () => {
     });
 
     it('maps directory rule off badge without count subtitle when zero files', () => {
-        const off: WorkplaceDirEntry = {...dirEntry, rule: undefined, fileCount: 0};
-        const mapped = VfsRowMapper.mapDirEntry(off, WorkplaceLabels);
+        const off: WorkplaceDirEntry = {...dirEntry, ruleState: 'rule_off', fileCount: 0};
+        const mapped = VfsRowMapper.mapDirEntry(off);
         expect(mapped.subtitle).toBe('');
         expect(mapped.badge).toEqual({label: '关闭', tone: 'muted'});
         expect(mapped.ruleEnabled).toBe(false);
     });
 
     it('maps inherit file badge as follow tone without expanding display', () => {
-        const mapped = VfsRowMapper.mapDirEntry(fileEntryAuto, WorkplaceLabels);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryAuto);
         expect(mapped.subtitle).toBe('跟随·全内容');
         expect(mapped.badge).toEqual({label: '跟随', tone: 'follow'});
         expect(mapped.inclusionMode).toBe('auto');
     });
 
     it('maps show file badge as in tone', () => {
-        const mapped = VfsRowMapper.mapDirEntry(fileEntryShow, WorkplaceLabels);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryShow);
         expect(mapped.badge).toEqual({label: '展示', tone: 'in'});
         expect(mapped.inclusionMode).toBe('show');
     });
 
     it('maps hide file badge as muted tone', () => {
-        const mapped = VfsRowMapper.mapDirEntry(fileEntryHide, WorkplaceLabels);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryHide);
         expect(mapped.badge).toEqual({label: '隐藏', tone: 'muted'});
         expect(mapped.inclusionMode).toBe('hide');
     });
@@ -88,14 +87,14 @@ describe('vfs-row-mapper', () => {
     });
 
     it('maps plain vfs path file entry', () => {
-        const mapped: MappedVfsRow = VfsRowMapper.mapVfsListEntry({path: '/new.md', kind: 'file'});
+        const mapped: MappedVfsRow = VfsRowMapper.mapVfsEntryMeta({path: '/new.md', kind: 'file', mtimeMs: 0, version: 0, rule: {kind: 'file', inclusionMode: 'auto'}});
         expect(mapped.name).toBe('new.md');
         expect(mapped.subtitle).toBe('跟随·全内容');
         expect(mapped.inclusionMode).toBeUndefined();
     });
 
     it('maps vfs list directory entry', () => {
-        const mapped = VfsRowMapper.mapVfsListEntry({path: '/drafts', kind: 'directory'});
+        const mapped = VfsRowMapper.mapVfsEntryMeta({path: '/drafts', kind: 'directory', mtimeMs: 0, version: 0, rule: {kind: 'directory', enabled: false, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}});
         expect(mapped.kind).toBe('dir');
         expect(mapped.name).toBe('drafts');
         expect(mapped.subtitle).toBe('');

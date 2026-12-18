@@ -77,6 +77,9 @@ describe('DirectoryRuleSheet (mobile) — C-2 flexShrink 契约', () => {
     });
 });
 
+/** 初值必须是完整的目录规则（kind 为 directory 才会被表单采用，其余取默认）。 */
+const DIR_RULE = {kind: 'directory', enabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'} as const;
+
 describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
     it('点「智能」分段后保存，onSave 收到 sortField smart（不再弹 PickerListModal）', async () => {
         const onSave = jest.fn(async () => true);
@@ -84,7 +87,7 @@ describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
-                <DirectoryRuleSheet visible logicalPath="novel://project-x/原著" initial={{sortField: 'name'}} onClose={onClose} onSave={onSave} />,
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/原著" initial={{...DIR_RULE, sortField: 'name'}} onClose={onClose} onSave={onSave} />,
             );
         });
         // 旧值行 / 弹层选项不存在（排序方式改为分段按钮）。
@@ -97,14 +100,15 @@ describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
         await act(async () => {
             renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
         });
+        // onSave 收整份目录规则（规则是条目元信息，不再带 dirPath；目录规则默认启用）。
         expect(onSave).toHaveBeenCalledWith({
-            dirPath: 'novel://project-x/原著',
+            kind: 'directory',
+            enabled: true,
             sortField: 'smart',
             sortOrder: 'asc',
             headCount: 0,
             tailCount: 1000,
             fillPolicy: 'header',
-            ruleEnabled: false,
         });
         expect(onClose).toHaveBeenCalled();
     });
@@ -116,7 +120,7 @@ describe('DirectoryRuleSheet (mobile) — 数量步进器', () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
-                <DirectoryRuleSheet visible logicalPath="novel://project-x/" initial={{headCount: 2000, tailCount: -5}} onClose={jest.fn()} onSave={onSave} />,
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/" initial={{...DIR_RULE, headCount: 2000, tailCount: -5}} onClose={jest.fn()} onSave={onSave} />,
             );
         });
         await act(async () => {
@@ -135,7 +139,7 @@ describe('DirectoryRuleSheet (mobile) — 数量步进器', () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
-                <DirectoryRuleSheet visible logicalPath="novel://project-x/" initial={{headCount: 1000}} onClose={jest.fn()} onSave={onSave} />,
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/" initial={{...DIR_RULE, headCount: 1000}} onClose={jest.fn()} onSave={onSave} />,
             );
         });
         await act(async () => {

@@ -143,12 +143,12 @@ module.exports = {
     ),
     // core dist 产物按 tsc 行为保留源码的 `@/` paths 别名（packages/core/tsconfig.json
     // '@/*' → './*'，tsc 编译不重写 paths；构建链的 tsc-alias 负责改写，产物若半新半旧
-    // 会残留 from "@/api|internal/…"）。这两条必须排在下方 '^@/(.*)$'（指向 mobile/src）
-    // 之前：mobile/src 顶层没有 api/internal 目录（实测零 '@/api|@/internal' 用法，键零
-    // 冲突），不落则残留别名的 core dist 文件被错解到 mobile/src 下不存在的路径，
-    // 凡 import @novel-master/core 的套件在 jest-resolve 即挂（形态与 metro.config.js
-    // resolveCorePathAlias 的 dist 优先候选序一致）。
-    '^@/api/(.*)$': path.join(repoRoot, 'packages/core/dist/api/$1'),
+    // 会残留 from "@/internal/…"）。这一条必须排在下方 '^@/(.*)$'（指向 mobile/src）
+    // 之前：mobile/src 顶层没有 internal 目录，不落则残留别名的 core dist 文件被错解到
+    // mobile/src 下不存在的路径，凡 import @novel-master/core 的套件在 jest-resolve 即挂
+    // （形态与 metro.config.js resolveCorePathAlias 的 dist 优先候选序一致）。
+    // '@/api/…' 不在此列：手机端自己的 src/api 正当使用该别名（tsconfig 的 @/* → src/*），
+    // core dist 产物里已无 '@/api' 残留，不再映射到 packages/core/dist/api。
     '^@/internal/(.*)$': path.join(repoRoot, 'packages/core/dist/internal/$1'),
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@novel-master/sksp-android$': path.join(

@@ -9,8 +9,28 @@
  * 跑的是**真 runtime**（editor + bridge + shared 通道全不 mock）——负面断言因此有牙：
  * 同一条测高序列在默认参数下确实会 post heightChange。
  */
-import {ComposerEditor} from '@web/composer-input/webview/runtime/editor';
-import {ComposerFactory} from '@web/composer-input/webview/runtime/factory';
+import type {ComposerInputMetrics, ComposerInputMode} from '@/lib/hooks/chat/ComposerInputBridge';
+
+type ComposerEditorApi = {
+    readonly applyInit: (payload: Partial<{mode: ComposerInputMode; disabled: boolean; metrics: ComposerInputMetrics; placeholder: string}>) => void;
+    readonly destroy: () => void;
+};
+
+type ComposerFactoryHandle = {
+    readonly parent: HTMLElement | null;
+    readonly mounted: boolean;
+    readonly heightReport: boolean;
+    readonly bindChannel: boolean;
+    readonly emitReady: boolean;
+};
+
+type ComposerFactoryApi = {
+    readonly create: (host: HTMLElement | string, options?: {readonly heightReport?: boolean; readonly bindChannel?: boolean; readonly emitReady?: boolean}) => ComposerFactoryHandle;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const ComposerEditor = (require('@web/composer-input/webview/runtime/editor') as {ComposerEditor: ComposerEditorApi}).ComposerEditor;
+const ComposerFactory = (require('@web/composer-input/webview/runtime/factory') as {ComposerFactory: ComposerFactoryApi}).ComposerFactory;
 
 type AnyFn = (event?: unknown) => void;
 

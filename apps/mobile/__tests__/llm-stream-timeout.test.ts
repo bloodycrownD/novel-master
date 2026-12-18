@@ -9,8 +9,9 @@
  *   `enable({apis:["setTimeout"]})` 口径）；
  * ② post→postSse 更名、返回按 HttpTransport 端口收成 Promise<void>——原
  *   `result.status === 200` 断言的意图（成功收尾）由 await 兑现承载；
- * ③ adapter 层用例：AnthropicProtocolAdapter → 行表 anthropicProtocolService
- *   （构造去参、流式走 TransportRegistry），假 native transport 经
+ * ③ adapter 层用例：AnthropicProtocolAdapter → AnthropicProtocolService 实现类
+ *   （构造去参、流式走 TransportRegistry；该行是内部行，不入 CoreServices 公开取件口，
+ *   测试直接构造实现类），假 native transport 经
  *   MobileTransport.register 进三分支择优的 native 格，被测链路
  *   TransportRegistry.get()（MobileTransport）→ native 格 → 公共层超时分级不变；
  *   LlmChatRequest.scope 必填 → AbortScopeFactory.create 补装；
@@ -31,10 +32,10 @@
  */
 
 import assert from "node:assert/strict";
-import {  AppErrorOps, STREAM_IDLE_TIMEOUT_MS, LogFactory, type LogRecord, AbortScopeFactory  } from "@novel-master/core/common";
-import { TransportRegistry } from "@novel-master/core/driver/transport";
-import {  MobileTransport, type SseByteHandler, type SseTransport  } from "@/lib/driver/transport/mobile-transport";
-import { CoreServices } from "@novel-master/core/registry";
+import { AppErrorOps, STREAM_IDLE_TIMEOUT_MS, LogFactory, type LogRecord, AbortScopeFactory } from "@novel-master/core/common";
+import { TransportRegistry, type SseByteHandler } from "@novel-master/core/driver/transport";
+import { MobileTransport, type SseTransport } from "@/lib/driver/transport/mobile-transport";
+import { AnthropicProtocolService } from "../../../packages/core/dist/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
 
@@ -538,7 +539,7 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
         });
         TransportRegistry.register(new MobileTransport(fetchFn as unknown as typeof fetch));
 
-        const service = CoreServices.get("anthropicProtocolService");
+        const service = new AnthropicProtocolService();
         const chatPromise = service.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

@@ -33,10 +33,11 @@ import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/lib/logic/chat/chat-transc
 import {TranscriptLabelsFactory} from '@/lib/logic/chat/transcript-labels'
 import {CORE_CATALOGS} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
-import {
-    TRANSCRIPT_CAPABILITIES,
-    TRANSCRIPT_READY_VERSION,
-} from '@/web/chat-transcript/transcript-capabilities';
+
+const {TRANSCRIPT_CAPABILITIES, TRANSCRIPT_READY_VERSION} = require('@/web/chat-transcript/transcript-capabilities') as {
+    readonly TRANSCRIPT_CAPABILITIES: readonly string[];
+    readonly TRANSCRIPT_READY_VERSION: string;
+};
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -275,8 +276,8 @@ function baseProps(overrides: Record<string, unknown> = {}) {
 }
 
 const ClipboardMock = require('@react-native-clipboard/clipboard').default as {
-    setString: jest.Mock;
-    getString: jest.Mock;
+    setString: jest.Mock<(text: string) => void>;
+    getString: jest.Mock<() => Promise<string>>;
 };
 
 /** 遥测 mock：本文件已整体 mock 掉 chat-transcript-telemetry（见顶部 jest.mock）。 */
@@ -408,8 +409,9 @@ describe('ChatConversationWebView · ready 握手与兜底', () => {
         const labelsSrc = readFileSync(join(__dirname, '../src/lib/logic/chat/transcript-labels.ts'), 'utf8');
         const keysArray = labelsSrc.slice(labelsSrc.indexOf('const UI_LABEL_KEYS'), labelsSrc.indexOf('] as const;'));
         const bridgeKeys = [...keysArray.matchAll(/'((?:ui|label)\.[a-z0-9_.]+)'/g)].map(match => match[1]);
-        const zhUi = Object.fromEntries(bridgeKeys.map(key => [key, zh[key]]));
-        expect(Object.keys(init!.payload.labels!.ui).sort()).toEqual([...bridgeKeys].sort());
+        const zhUi = Object.fromEntries(bridgeKeys.map(key => [key, zh[key as keyof typeof zh]]));
+        const initLabels = init!.payload.labels as {ui: Record<string, unknown>};
+        expect(Object.keys(initLabels.ui).sort()).toEqual([...bridgeKeys].sort());
         expect(init?.payload.labels).toEqual({
             generating: zh['label.transcript.generating'],
             thinking: zh['label.transcript.thinking_header'],
@@ -715,7 +717,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
         expect(errorCount(tree)).toBe(0);
         expect(
             telemetryMock.mock.calls
-                .map(call => (call as [{name?: string}][])[0])
+                .map(call => (call as [{name?: string}])[0])
                 .filter(event => event?.name === 'render_process_gone'),
         ).toHaveLength(1);
 
@@ -737,7 +739,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
             tools: [],
             messageId: null,
         };
-        let tree: TestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
                 TestRenderer.create(
@@ -881,7 +883,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
 
     it('T-SP18: 前台 hidden 但 hidden 期间零推送 → 恢复可见无任何动作（可见期推送已被 hidden 清零）', async () => {
         const ref = React.createRef<ChatConversationWebViewHandle>();
-        let tree: TestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
                 TestRenderer.create(
@@ -946,7 +948,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
 
     it('T-SP18: 后台 hidden（非 active）且有推送 → 恢复可见仍脏重挂，重新握手后照常下行', async () => {
         const ref = React.createRef<ChatConversationWebViewHandle>();
-        let tree: TestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
                 TestRenderer.create(
@@ -1119,7 +1121,7 @@ describe('ChatConversationWebView · 安全守卫与加载源', () => {
         const openUrl = jest
             .spyOn(Linking, 'openURL')
             .mockImplementation(async () => true as never);
-        let tree: TestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
                 TestRenderer.create(<ChatConversationWebView {...baseProps()} />),
@@ -1145,7 +1147,7 @@ describe('ChatConversationWebView · 安全守卫与加载源', () => {
     });
 
     it('加载源为 chat-transcript 包 URI + C′ #bg 参数（fix-D 白闪修正轮）', async () => {
-        let tree: TestRenderer.ReactTestRenderer;
+        let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
                 TestRenderer.create(<ChatConversationWebView {...baseProps()} />),

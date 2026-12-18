@@ -59,6 +59,7 @@ function makeSession(overrides: Partial<Session> = {}): Session {
         createdAtMs: 1,
         updatedAtMs: 2,
         deletedAtMs: null,
+        agentConfig: null,
         copyStatus: null,
         copySourceSessionId: null,
         copySourceSeq: null,

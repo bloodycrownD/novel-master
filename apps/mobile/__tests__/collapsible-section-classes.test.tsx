@@ -5,18 +5,44 @@
  * 标题退化成正文样式（黑色正体）。本测试直接调用函数组件取 vnode 树，
  * 断言最终渲染 class 与 transcript.css 的选择器一一对应。
  */
-import type {VNode} from 'preact';
-import {
-    CollapsibleHeader,
-    CollapsibleSection,
-} from '../src/web/chat-transcript/webview/ui/render/CollapsibleSection';
+import type {ComponentChildren, VNode} from 'preact';
 
-function classNames(vnode: VNode): {
+type TestVNode = VNode<Record<string, unknown>>;
+
+type CollapsibleHeaderProps = {
+    headerClass: string;
+    title: string;
+    action: string;
+    dataKey: string;
+    dataValue: string;
+    expanded: boolean;
+};
+
+type CollapsibleSectionProps = {
+    title: string;
+    action: string;
+    dataKey: string;
+    dataValue: string;
+    expanded: boolean;
+    sectionClass: string;
+    dividedClass: string;
+    children: ComponentChildren;
+};
+
+// runtime 真源在 src/web/**（mobile tsconfig exclude），走 require 引入避开 TS6307。
+const {CollapsibleHeader, CollapsibleSection} = require(
+    '../src/web/chat-transcript/webview/ui/render/CollapsibleSection',
+) as {
+    CollapsibleHeader: (props: CollapsibleHeaderProps) => TestVNode;
+    CollapsibleSection: (props: CollapsibleSectionProps) => TestVNode;
+};
+
+function classNames(vnode: TestVNode): {
     root: string;
     title: string;
     chevron: string;
 } {
-    const children = vnode.props.children as VNode[];
+    const children = vnode.props.children as TestVNode[];
     if (!Array.isArray(children) || children.length < 2) {
         throw new Error('CollapsibleHeader 子节点结构不符合预期');
     }
@@ -74,7 +100,7 @@ describe('CollapsibleSection DOM 骨架', () => {
         expect(String(vnode.props.className)).toBe(
             'tool-group-section tool-group-divided',
         );
-        const headerEl = (vnode.props.children as VNode[])[0];
+        const headerEl = (vnode.props.children as TestVNode[])[0];
         // section 首子节点为 CollapsibleHeader 元素，class 由其 headerClass 决定（已由上方用例锁定）
         expect(headerEl.props.headerClass).toBe('tool-group-header');
     });

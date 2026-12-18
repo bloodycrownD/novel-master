@@ -164,7 +164,7 @@ describe('PromptWorkplaceCard（T-WP1）', () => {
         const flatten = (style: unknown): Record<string, unknown> =>
             Array.isArray(style)
                 ? Object.assign({}, ...style.map(flatten))
-                : (style ?? {});
+                : (style ?? {}) as Record<string, unknown>;
         const group = flatten(
             tree.root.findByProps({testID: 'prompt-workplace-card'}).props.style,
         );

@@ -28,6 +28,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import type {SessionPromptScope} from '@/lib/service/chat/port/session-prompt-input.port';
+import type {TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-tokens.port';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const HOOK_PATH = join(
@@ -55,9 +57,12 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-const loadChatAgentMetaMock = ChatAgentMeta.load as jest.Mock;
+type LoadedMeta = {tokenLabel: string; modelName?: string; agentName?: string; projectName?: string; modelLabel?: string};
+type LoadMetaResult = {ok: boolean; value?: LoadedMeta};
+type LoadChatAgentMeta = (deps: unknown, projectId: string, sessionId: string) => Promise<LoadMetaResult>;
+const loadChatAgentMetaMock = ChatAgentMeta.load as unknown as jest.Mock<LoadChatAgentMeta>;
 // 错误通道迁移四期：读口走 Result（hook 按 `!ok` 清标签），桩按线上结构配置。
-const loadLabelMock = jest.fn(async () => ({
+const loadLabelMock = jest.fn<(scope: SessionPromptScope, options?: TokenLabelOptions) => Promise<{ok: boolean; value: string}>>(async () => ({
     ok: true as const,
     value: '1K tokens · 预估',
 }));
@@ -114,25 +119,28 @@ async function mountScopeHarness(options?: {
     resetFakeServices();
     fakeServices('chatPromptTokens', {loadResilient: loadLabelMock, isAgentRunInFlight: isAgentRunInFlightMock});
     fakeServices('promptUpgrade', {cancelDelay: cancelDelayMock, cancel: cancelMock});
-    // 会话/项目两槽是 hook 挂载链的取用面（chatSessions/chatProjects 行）：按 hook
-    // 消费面给最小假件——projects.list 裸数组（reloadLists 直接 setState），其余 Result 形态。
-    fakeServices('chatProjects', {
-        list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-        getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
-        create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
-        rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
-        copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+    // 会话/项目两槽是 hook 挂载链的取用面（sessionService/projectService 行）：按 hook
+    // 消费面给最小假件——list / getById / listByProject 等全部 Result 形态。
+    fakeServices('projectService', {
+        list: jest.fn(async () => ({ok: true as const, value: [{id: 'p1', name: 'P1', createdAtMs: 0, updatedAtMs: 0}]})),
+        getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1', createdAtMs: 0, updatedAtMs: 0}})),
+        subscribeChanges: jest.fn(() => () => undefined),
+        create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N', createdAtMs: 0, updatedAtMs: 0}})),
+        rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N', createdAtMs: 0, updatedAtMs: 0}})),
+        copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N', createdAtMs: 0, updatedAtMs: 0}})),
         deleteByIds: jest.fn(async () => ({ok: true as const, value: undefined})),
     });
-    fakeServices('chatSessions', {
-        list: jest.fn(async () => ({ok: true as const, value: []})),
+    fakeServices('sessionService', {
+        listByProject: jest.fn(async () => ({ok: true as const, value: []})),
         activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+        subscribeChanges: jest.fn(() => () => undefined),
         create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
-        rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+        rename: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
         copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
-        stop: jest.fn(() => true),
-        remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+        stop: jest.fn(() => ({ok: true as const, value: undefined})),
+        delete: jest.fn(async () => ({ok: true as const, value: undefined})),
     });
+    fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});
     // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），
     // 给空壳工厂桩即可。
     fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
@@ -166,7 +174,7 @@ async function mountScopeHarness(options?: {
             setCurrentSession: jest.fn(async () => undefined),
             refreshScope: jest.fn(async () => undefined),
             showToast: showToastMock,
-            navigation: {navigate: jest.fn()} as any,
+            navigation: {navigate: jest.fn()} as never,
         });
         return null;
     };
@@ -200,7 +208,7 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         jest.useFakeTimers();
         // meta 查询挂起：refreshChatMeta 停在 getCurrentModelId，不链触发标签刷新。
         loadChatAgentMetaMock.mockImplementation(
-            () => createDeferred<unknown>().promise,
+            () => createDeferred<never>().promise,
         );
     });
 
@@ -214,9 +222,9 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         harness = await mountScopeHarness();
 
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(100); // 窗口内：第二击落进同一窗口并重置计时
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(50);
             await flushMicrotasks();
         });
@@ -238,7 +246,7 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
 
         await act(async () => {
             for (let i = 0; i < 5; i++) {
-                void harness.api().refreshChatTokenLabel();
+                void harness!.api().refreshChatTokenLabel();
             }
             await flushMicrotasks();
         });
@@ -256,7 +264,7 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
 
         // 第一击：窗口过后必产生一次计算（最终一致性，不悬挂）。
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -264,7 +272,7 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
 
         // 第二击（上一轮已完成、无在途）：同样不被吞，又产生一次计算。
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -431,7 +439,7 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         jest.useFakeTimers();
         // meta 查询挂起：refreshChatMeta 停在 getCurrentModelId，不链触发标签刷新。
         loadChatAgentMetaMock.mockImplementation(
-            () => createDeferred<unknown>().promise,
+            () => createDeferred<never>().promise,
         );
     });
 
@@ -528,11 +536,11 @@ describe('useChatTabScope refreshChatMeta 会话身份闸（r4-app-1）', () => 
    * 推进到 meta 落定那一步。
    */
     function hangMetaBySession() {
-        const metaBySession = new Map<string, Deferred<ChatAgentMeta>>();
+        const metaBySession = new Map<string, Deferred<LoadMetaResult>>();
         loadChatAgentMetaMock.mockImplementation(
             // ChatAgentMeta.load 新签名（声明式 deps，spec chatSessionsApi 行）：首参已不是 runtime。
             (_deps: unknown, _projectId: string, sid: string) => {
-                const deferred = createDeferred<ChatAgentMeta>();
+                const deferred = createDeferred<LoadMetaResult>();
                 metaBySession.set(sid, deferred);
                 return deferred.promise;
             },
@@ -629,7 +637,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         jest.useFakeTimers();
         // meta 查询挂起：refreshChatMeta 停在 getCurrentModelId，不链触发标签刷新。
         loadChatAgentMetaMock.mockImplementation(
-            () => createDeferred<unknown>().promise,
+            () => createDeferred<never>().promise,
         );
     });
 
@@ -645,7 +653,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
 
         // run 前一轮正常刷新：刷出标签（hasLabel 判据置位）。
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -656,11 +664,11 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         await act(async () => {
             abortState.inFlight = true;
             for (let i = 0; i < 3; i++) {
-                void harness.api().refreshChatTokenLabel();
+                void harness!.api().refreshChatTokenLabel();
             }
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -670,7 +678,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         // 触发（onSettled / 末条转录事件）照常计算，chip 补上新读数。
         await act(async () => {
             abortState.inFlight = false;
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -683,7 +691,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         // 首帧照算：hasLabel 尚未置位，冻结不生效——否则切进运行中会话时
         // chip 会一直空白到 run 结束。
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -691,7 +699,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
 
         // 首帧刷出标签后：同样 run 在途，第二击起冻结。
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -723,17 +731,17 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
             value: '10K tokens · deepseek',
         });
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
-        expect(harness.api().agentMeta?.tokenLabel).toBe('10K tokens · deepseek');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('10K tokens · deepseek');
 
         // 第二轮读数挂起——模拟 build + 计数还在路上。
         const pending = createDeferred<{ok: true; value: string}>();
         loadLabelMock.mockImplementationOnce(() => pending.promise);
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
@@ -745,7 +753,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
             pending.resolve({ok: true as const, value: '30K tokens · gpt ≈'});
             await flushMicrotasks();
         });
-        expect(harness.api().agentMeta?.tokenLabel).toBe('10K tokens · deepseek');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('10K tokens · deepseek');
     });
 
     it('中途弃权（服务返回空串哨兵）：chip 保留旧标签，不清空', async () => {
@@ -763,11 +771,11 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
 
         // 第一轮正常刷出标签。
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
-        expect(harness.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
 
         // 第二轮被 run 起步打断（服务层 shouldBail 命中返回 ''）：旧标签保留，
         // 绝不能把 chip 清成空/占位。
@@ -776,7 +784,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
             value: '',
         }));
         await act(async () => {
-            void harness.api().refreshChatTokenLabel();
+            void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });

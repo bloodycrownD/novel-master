@@ -24,7 +24,8 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {Platform} from 'react-native';
-import notifee, {onForegroundEventUnsubscribe} from '@notifee/react-native';
+import notifee from '@notifee/react-native';
+import {onForegroundEventUnsubscribe} from '../test-utils/notifee-mock';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import {fakeServices} from '../test-utils/fake-services';
 
@@ -32,6 +33,10 @@ import {fakeServices} from '../test-utils/fake-services';
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+type DisplayedNotification = {id?: string; title?: string; body?: string; android?: Record<string, unknown>};
+const displayNotificationMock = notifee.displayNotification as unknown as jest.Mock<(notification: DisplayedNotification) => Promise<string>>;
+const stopForegroundServiceMock = notifee.stopForegroundService as unknown as jest.Mock<() => Promise<void>>;
 
 /** 与实现同值的默认宽限销毁时长（单元模块私有的 30s 默认值）。 */
 const DEFAULT_SETTLED_GRACE_PERIOD_MS = 30_000;
@@ -61,7 +66,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
         flushRunState: jest.fn(),
         settleRunState: jest.fn(),
         forgetRunState: jest.fn(),
-        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+        hydrateRunStates: jest.fn(async () => ({ok: true as const, value: {interruptedRows: [], settledRows: []}})),
         writeSessionFinalRate: jest.fn(),
     };
     // 消息读口（对象装配拍板②：manager 经登记行 messages 现取）：两读口回 completed 空集。
@@ -76,6 +81,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
             ok: true as const,
             value: {id: sessionId, title: `会话-${sessionId}`},
         })),
+        setComposerDraftJson: jest.fn(async () => ({ok: true as const, value: true})),
     };
     const projects = {
         getById: jest.fn(async (projectId: string) => ({
@@ -83,8 +89,8 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
             value: {id: projectId, name: `项目-${projectId}`},
         })),
     };
-    const runAgentTurn = jest.fn(
-        async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
+    const runAgentTurn = jest.fn<(_runtime: unknown, _scope: unknown, _content: string) => Promise<unknown>>(
+        async () => undefined,
     );
     // 服务依赖拆槽（对象装配拍板②）：yieldQuantum 是数据参数留构造；notifications 给真
     // 实例（状态住模块 holder，进程级语义与旧行为一致）。
@@ -291,7 +297,7 @@ describe('SessionStreamUnitManager', () => {
             flushRunState: jest.fn(),
             settleRunState: jest.fn(),
             forgetRunState: jest.fn(),
-            hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+            hydrateRunStates: jest.fn(async () => ({ok: true as const, value: {interruptedRows: [], settledRows: []}})),
             writeSessionFinalRate: jest.fn(),
         };
         const runAgentTurn = jest.fn(async () => {
@@ -947,7 +953,7 @@ describe('SessionStreamUnitManager', () => {
             // 常驻前置（模拟开关开/启动拉起）：空闲文案先上屏 1 次
             await new AgentFinishedNotification().setResidentEnabled(true);
             expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
-            const idle = notifee.displayNotification.mock.calls[0][0];
+            const idle = displayNotificationMock.mock.calls[0][0];
             expect(idle.title).toBe('novel master · 空闲');
             expect(idle.body).toBeUndefined();
             expect(idle.android).toEqual(
@@ -955,7 +961,7 @@ describe('SessionStreamUnitManager', () => {
             );
 
             const idleNotificationId = idle.id;
-            notifee.displayNotification.mockClear();
+            displayNotificationMock.mockClear();
 
             h.manager.startRun('a', 'p', 'hi');
             await flushAsync();
@@ -963,12 +969,12 @@ describe('SessionStreamUnitManager', () => {
             // no-op——受理零新增刷新；标签查回后带标签刷新恰好 1 次，同 id 原位
             // 切「正在生成 · 会话-a」
             expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
-            const labeled = notifee.displayNotification.mock.calls[0][0];
+            const labeled = displayNotificationMock.mock.calls[0][0];
             expect(labeled.id).toBe(idleNotificationId);
             expect(labeled.title).toBe('正在生成 · 会话-a');
             expect(labeled.body).toContain('项目-p · 会话-a');
 
-            notifee.displayNotification.mockClear();
+            displayNotificationMock.mockClear();
             publishStarted(h.eventBus, 'a', 'r1');
             publishFinished(h.eventBus, 'a', 'r1');
             await flushAsync();
@@ -976,7 +982,7 @@ describe('SessionStreamUnitManager', () => {
             // 完成通知未发（前台口径独立于开关）；常驻语义反转（原断言停服）：
             // 摘标签后服务不停，通知内容刷回空闲文案
             expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
-            expect(notifee.displayNotification.mock.calls[0][0].title).toBe(
+            expect(displayNotificationMock.mock.calls[0][0].title).toBe(
                 'novel master · 空闲',
             );
             expect(notifee.stopForegroundService).not.toHaveBeenCalled();
@@ -1014,7 +1020,7 @@ describe('SessionStreamUnitManager', () => {
 
             // 常驻前置：空闲文案 1 次后清零，聚焦受理窗口内的增量
             await new AgentFinishedNotification().setResidentEnabled(true);
-            notifee.displayNotification.mockClear();
+            displayNotificationMock.mockClear();
 
             h.manager.startRun('a', 'p', 'hi');
             await flushAsync();
@@ -1039,7 +1045,7 @@ describe('SessionStreamUnitManager', () => {
             await flushAsync();
 
             expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
-            const refreshed = notifee.displayNotification.mock.calls[0][0];
+            const refreshed = displayNotificationMock.mock.calls[0][0];
             expect(refreshed.id).toBe('nm-agent-keepalive');
             expect(refreshed.title).toBe('正在生成 · 会话-a');
             expect(refreshed.body).toContain('项目-p · 会话-a');
@@ -1081,11 +1087,11 @@ describe('SessionStreamUnitManager', () => {
             await flushAsync();
             // 常驻前置空闲 1 次 + 带标签刷新 1 次，最后一条为「正在生成」
             expect(notifee.displayNotification).toHaveBeenCalledTimes(2);
-            expect(notifee.displayNotification.mock.calls[1][0].title).toBe(
+            expect(displayNotificationMock.mock.calls[1][0].title).toBe(
                 '正在生成 · 会话-a',
             );
 
-            notifee.stopForegroundService.mockClear();
+            stopForegroundServiceMock.mockClear();
             h1.manager.dispose();
             await flushAsync();
             expect(notifee.stopForegroundService).toHaveBeenCalledTimes(1);
@@ -1103,8 +1109,8 @@ describe('SessionStreamUnitManager', () => {
             h2.manager.startRun('b', 'p', 'hi');
             await flushAsync();
 
-            notifee.stopForegroundService.mockClear();
-            notifee.displayNotification.mockClear();
+            stopForegroundServiceMock.mockClear();
+            displayNotificationMock.mockClear();
             new AgentFinishedNotification().resetKeepAliveStateForTests();
             expect(() => h2.manager.dispose()).not.toThrow();
             await flushAsync();

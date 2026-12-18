@@ -14,7 +14,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -33,12 +33,12 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverl
 
 const provider = {id: 'p1', displayName: '网关', protocol: 'openai', baseUrl: 'https://api.example.com/v1', headers: {}, bodyParams: {}, isBuiltin: false};
 const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
-const mockGet = jest.fn();
-const mockList = jest.fn();
-const mockSavedList = jest.fn();
-const mockEdit = jest.fn();
-const mockSave = jest.fn();
-const mockSetEnabled = jest.fn();
+const mockGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockEdit = jest.fn<(id: string, patch: Record<string, unknown>) => Promise<unknown>>();
+const mockSave = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEnabled = jest.fn<(savedModelId: string, enabled: boolean) => Promise<unknown>>();
 const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList, deleteSaved: jest.fn(), save: mockSave, setEnabled: mockSetEnabled}};
 
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services holder mock 随 C4 删除。
@@ -328,8 +328,10 @@ describe('ProviderDetailScreen', () => {
 });
 
 /** 栈顶覆盖里的动作位是调用方给的 React 元素（顶栏由它渲染）；模型页签下它是包着「新建」按钮的浮窗菜单。 */
-function headerAction(): {props: {visible: boolean; items: ReadonlyArray<{testID?: string; onPress: () => void}>; children: React.ReactElement<{onPress: () => void}>}} | undefined {
-    return mockSetStackOverride.mock.calls.at(-1)?.[0]?.action;
+type HeaderAction = {props: {visible: boolean; items: ReadonlyArray<{testID?: string; onPress: () => void}>; children: React.ReactElement<{onPress: () => void}>}};
+function headerAction(): HeaderAction | undefined {
+    const last = mockSetStackOverride.mock.calls.at(-1)?.[0] as {action?: HeaderAction} | undefined;
+    return last?.action;
 }
 
 function headerActionEntry() {
