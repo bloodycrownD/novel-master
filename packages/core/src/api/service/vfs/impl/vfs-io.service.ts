@@ -1,129 +1,199 @@
 /**
- * 统一 VFS IO 服务：按 format 分支的 import/export，批量协议转发三个内部协作管理器。
+ * 文件树导入导出服务：负责 zip / 角色卡整树导入、批量文件导入，以及 zip / 文件导出。
+ * 目标合不合法、目标下已有哪些文件、落库事务在导入管理器；导出取数在导出管理器；本服务只做解析与编排。
  *
- * 实现不重写任何既有链路——zip / 角色卡 / 批量三个 *Manager 协作对象（裁定五下沉，
- * 住 manager/vfs）保持原方法，本类只做分支、确认协议与体积闸先后口径（角色卡
- * 48MB 原始输入闸先于 needs-confirm；ZIP 解压后总量 / 条数闸在确认后的那次调用返回）。
- *
- * @module service/vfs/impl/vfs-io.service
+ * @module api/service/vfs/impl/vfs-io.service
  */
 
+import { Encoding } from "@/api/common/util/encoding.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-limits.js";
-import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
-import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Path } from "@/api/common/util/path.js";
+import { ZipBuild } from "@/api/common/zip/zip-build.js";
+import { ZipParse } from "@/api/common/zip/zip-parse.js";
+import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
+import { CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_INPUT_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES, CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES } from "@/api/model/vfs/character-card-limits.js";
+import type { VfsExportedFiles, VfsImportFileEntry, VfsImportFilesOutcome, VfsImportOutcome } from "@/api/model/vfs/vfs-io.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { VfsZipPathCalculator } from "@/internal/domain/component/vfs/vfs-zip-path-calculator.js";
-import type {
-    BatchApplyOptions,
-    BatchApplyReport,
-    BatchApplyWithWriterParams,
-    BatchExportPlan,
-    BatchIngestPlan,
-    BatchIngestRawEntry,
-    VfsExportRequest,
-    VfsExportZipOfPathsRequest,
-    VfsImportOutcome,
-    VfsImportRequest,
-    VfsIoPort,
-} from "@/api/service/vfs/port/vfs-io.port.js";
-import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
-import { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
-import { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
+import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
+import { CharacterCardToMdTree } from "@/internal/domain/component/character-card/character-card-md-tree-parser.js";
+import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
 
-export class DefaultVfsIoService implements VfsIoPort {
-    // 构造参数整改：构造函数清空（行表 vfsIo 行体拍平成 () => new DefaultVfsIoService()）。
-    // 三个协作管理器改经内部行取（vfsZipIoManager / characterCardImportManager /
-    // vfsBatchIoManager，各类构造零参自取依赖）；测试缝 testHook 与 baseline 回填开关
-    // 随管理器经可选条目 vfsIoTestHook 自取，本类不再中转。
-    private get zip(): VfsZipIoManager { return CoreContainer.get("vfsZipIoManager"); }
-    private get card(): CharacterCardImportManager { return CoreContainer.get("characterCardImportManager"); }
-    private get batch(): VfsBatchIoManager { return CoreContainer.get("vfsBatchIoManager"); }
+export class DefaultVfsIoService implements VfsIoService {
+    private get vfsImportManager() {
+        return CoreContainer.get("vfsImportManager");
+    }
 
-    async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {
-        const dirResult = VfsZipPathCalculator.resolveDirectoryPath(req.targetDir);
-        if (!dirResult.ok) return Result.err(dirResult.error);
-        // 单文件：plan → 有冲突且未确认回 needs-confirm{unit:'file'}；report.failed 非空回 err。
-        if (req.format === "file") {
-            const planned = await this.batch.planBatchIngest(dirResult.value, [{relativePath: req.fileName, kind: "file", bytes: req.bytes}]);
-            if (!planned.ok) return Result.err(planned.error);
-            const plan = planned.value;
-            if (plan.conflicts.length > 0 && !req.overwriteConfirmed) {
-                return Result.ok({kind: "needs-confirm", conflicts: plan.conflicts.map((c) => c.logicalPath), unit: "file"});
+    private get vfsExportManager() {
+        return CoreContainer.get("vfsExportManager");
+    }
+
+    async importZip(p: { bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean }): Promise<Result<VfsImportOutcome, AppError>> {
+        const target = await this.vfsImportManager.checkTarget(p.targetPath);
+        if (!target.ok) {
+            return Result.err(target.error);
+        }
+        const parsed = ZipParse.parse(p.bytes);
+        if (!parsed.ok) {
+            return Result.err(parsed.error);
+        }
+        const files = new Map<string, string>();
+        const directoryPaths = new Set<string>();
+        for (const [entryName, bytes] of parsed.value) {
+            const lowerName = entryName.toLowerCase();
+            if (lowerName === "__macosx" || lowerName.startsWith("__macosx/") || lowerName === ".ds_store" || lowerName.endsWith("/.ds_store")) {
+                continue;
             }
-            const applied = await this.batch.applyBatchIngest(dirResult.value, plan, {overwriteConfirmed: req.overwriteConfirmed});
-            if (!applied.ok) return Result.err(applied.error);
-            if (applied.value.failed.length > 0) {
-                const first = applied.value.failed[0]!;
-                if (typeof first.message === "string") return Result.err(new AppError("VFS_IMPORT_FAILED", {detail: first.message}));
-                return Result.err(new AppError("VFS_IMPORT_FAILED", {descriptor: first.message}));
+            const isDirectory = entryName.endsWith("/");
+            if (!isDirectory && entryName.length === 0) {
+                continue;
             }
-            return Result.ok({kind: "done", written: applied.value.written.length, skipped: applied.value.skipped.length});
+            const relativePath = isDirectory ? entryName.replace(/\/+$/, "") : entryName;
+            if (this.vfsImportManager.hasProjectsTopPrefix(relativePath)) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `cross-domain path prefix in ZIP entry: ${entryName}` }));
+            }
+            if (relativePath.length > ZIP_MAX_ENTRY_PATH_LEN) {
+                return Result.err(new AppError("VFS_ZIP_PAYLOAD_TOO_LARGE", { detail: `ZIP entry path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
+            }
+            const name = VfsEntryNameChecker.validateRelativePath(relativePath);
+            if (!name.ok) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid ZIP entry path: ${entryName}` }));
+            }
+            const logical = Path.join(target.value.targetPath, relativePath);
+            if (!logical.ok) {
+                return Result.err(logical.error);
+            }
+            if (isDirectory) {
+                if (bytes.byteLength > 0) {
+                    return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: `ZIP directory entry "${entryName}" must be empty (${bytes.byteLength} bytes)` }));
+                }
+                directoryPaths.add(logical.value);
+                continue;
+            }
+            const decoded = Encoding.decodeUtf8Text(bytes);
+            if (decoded == null) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_UTF8", { detail: `ZIP entry "${entryName}" is not valid UTF-8 text (${bytes.byteLength} bytes)` }));
+            }
+            files.set(logical.value, decoded);
         }
-        // 解析前能判的体积闸先于 needs-confirm（角色卡 48MB 原始输入）；ZIP 的
-        // 32MB / 5000 条闸要解析才能判，留到确认后的那次调用（zip 分支内部）。
-        if (req.format === "character-card" && req.bytes.length > CHARACTER_CARD_MAX_INPUT_BYTES) {
-            const oversizedInput = {
-                descriptor: {
-                    key: "error.vfs.character_card_too_large.input" as const,
-                    params: {size_bytes: req.bytes.length, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES},
-                },
-            };
-            return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", oversizedInput));
+        if (p.overwriteConfirmed === true || target.value.conflicts.length === 0) {
+            const replaced = await this.vfsImportManager.replaceSubtree({ targetPath: target.value.targetPath, files: { files, directoryPaths: [...directoryPaths] }.files, directoryPaths: { files, directoryPaths: [...directoryPaths] }.directoryPaths });
+            return replaced.ok ? Result.ok({ status: "applied", written: replaced.value }) : Result.err(replaced.error);
         }
-        // 未确认无条件 needs-confirm，不解析字节（损坏字节也一样先回待确认）。
-        if (!req.overwriteConfirmed) {
-            return Result.ok({kind: "needs-confirm", conflicts: [], unit: "subtree"});
+        return Result.ok({ status: "needs-confirm", conflicts: target.value.conflicts });
+    }
+
+    async importCharacterCard(p: { bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean }): Promise<Result<VfsImportOutcome, AppError>> {
+        const target = await this.vfsImportManager.checkTarget(p.targetPath);
+        if (!target.ok) {
+            return Result.err(target.error);
         }
-        if (req.format === "zip") {
-            const imported = await this.zip.import(req.bytes, {confirmed: true, directoryPath: dirResult.value});
-            if (!imported.ok) return Result.err(imported.error);
-            return Result.ok({kind: "done", written: imported.value.written, skipped: imported.value.skipped});
+        if (p.bytes.length > CHARACTER_CARD_MAX_INPUT_BYTES) {
+            return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", { descriptor: { key: "error.vfs.character_card_too_large.input", params: { size_bytes: p.bytes.length, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES } } }));
         }
-        const imported = await this.card.importFromBytes(req.bytes, {confirmed: true, directoryPath: dirResult.value});
-        if (!imported.ok) return Result.err(imported.error);
-        return Result.ok({kind: "done", written: imported.value.written, skipped: imported.value.skipped});
-    }
-
-    async export(req: VfsExportRequest): Promise<Result<Uint8Array, AppError>> {
-        if (req.format === "zip") {
-            return this.zip.export({directoryPath: req.path});
+        const parsed = CharacterCardToMdTree.parse(p.bytes);
+        if (!parsed.ok) {
+            return Result.err(parsed.error);
         }
-        // 单文件：plan 单条目 → 恰好一条文件 → UTF-8 字节（与逐明文写盘字节一致）。
-        const planned = await this.batch.planBatchExport([req.path]);
-        if (!planned.ok) return Result.err(planned.error);
-        if (planned.value.files.length !== 1) {
-            return Result.err(new AppError("VFS_SINGLE_FILE_EXPORT_TARGET_INVALID", {logicalPath: req.path}));
+        if (parsed.value.size > CHARACTER_CARD_MAX_FILE_COUNT) {
+            return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", { descriptor: { key: "error.vfs.character_card_too_large.file_count", params: { count: parsed.value.size, limit: CHARACTER_CARD_MAX_FILE_COUNT } } }));
         }
-        return Result.ok(new TextEncoder().encode(planned.value.files[0]!.content));
+        const files = new Map<string, string>();
+        let totalBytes = 0;
+        for (const [relativePath, content] of parsed.value) {
+            if (relativePath.length > ZIP_MAX_ENTRY_PATH_LEN) {
+                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `md tree path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
+            }
+            const name = VfsEntryNameChecker.validateRelativePath(relativePath);
+            if (!name.ok) {
+                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid character card path: ${relativePath}` }));
+            }
+            const logical = Path.join(target.value.targetPath, relativePath);
+            if (!logical.ok) {
+                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: logical.error.message }));
+            }
+            const sizeBytes = Encoding.utf8ByteLength(content);
+            totalBytes += sizeBytes;
+            if (sizeBytes > CHARACTER_CARD_MAX_SINGLE_FILE_BYTES) {
+                return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", { descriptor: { key: "error.vfs.character_card_too_large.single_file", params: { logical: logical.value, size_bytes: sizeBytes, limit_bytes: CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } } }));
+            }
+            if (totalBytes > CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES) {
+                return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", { descriptor: { key: "error.vfs.character_card_too_large.total_content", params: { total_bytes: totalBytes, limit_bytes: CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES } } }));
+            }
+            files.set(logical.value, content);
+        }
+        if (p.overwriteConfirmed === true || target.value.conflicts.length === 0) {
+            const replaced = await this.vfsImportManager.replaceSubtree({ targetPath: target.value.targetPath, files: { files, directoryPaths: [] }.files, directoryPaths: { files, directoryPaths: [] }.directoryPaths });
+            return replaced.ok ? Result.ok({ status: "applied", written: replaced.value }) : Result.err(replaced.error);
+        }
+        return Result.ok({ status: "needs-confirm", conflicts: target.value.conflicts });
     }
 
-    async exportZipOfPaths(req: VfsExportZipOfPathsRequest): Promise<Result<Uint8Array, AppError>> {
-        return this.zip.exportZipOfPaths(req);
+    async importFiles(p: { targetDir: string; entries: readonly VfsImportFileEntry[]; overwriteConfirmed: boolean }): Promise<Result<VfsImportFilesOutcome, AppError>> {
+        const target = Path.normalize(p.targetDir);
+        if (!target.ok) {
+            return Result.err(target.error);
+        }
+        const files = new Map<string, string>();
+        const directoryPaths: string[] = [];
+        const skippedBinary: string[] = [];
+        for (const entry of p.entries) {
+            const name = VfsEntryNameChecker.validateRelativePath(entry.relativePath);
+            if (!name.ok) {
+                return Result.err(new AppError("VFS_INVALID_PATH", { path: entry.relativePath, descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid import path: ${entry.relativePath}` }));
+            }
+            const logical = Path.join(target.value, entry.relativePath);
+            if (!logical.ok) {
+                return Result.err(logical.error);
+            }
+            if (entry.kind === "directory") {
+                directoryPaths.push(logical.value);
+                continue;
+            }
+            const content = Encoding.decodeUtf8Text(entry.bytes);
+            if (content == null) {
+                skippedBinary.push(entry.relativePath);
+                continue;
+            }
+            files.set(logical.value, content);
+        }
+        const outcome = await this.vfsImportManager.writeFiles({ targetDir: target.value, files, directoryPaths, overwrite: p.overwriteConfirmed });
+        if (!outcome.ok) {
+            return Result.err(outcome.error);
+        }
+        if (p.overwriteConfirmed || outcome.value.conflicts.length === 0) {
+            return Result.ok({ kind: "done", written: outcome.value.written, skippedBinary });
+        }
+        return Result.ok({ kind: "needs-confirm", conflicts: outcome.value.conflicts });
     }
 
-    async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
-        return this.batch.planBatchIngest(targetDir, entries);
+    async exportZip(p: { baseDirectory: string; paths: readonly string[] }): Promise<Result<Uint8Array, AppError>> {
+        const exported = await this.vfsExportManager.export(p.paths);
+        if (!exported.ok) {
+            return Result.err(exported.error);
+        }
+        const files = new Map<string, string>();
+        for (const file of exported.value.files) {
+            const relative = Path.relative(p.baseDirectory, file.path);
+            if (!relative.ok) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: relative.error.message }));
+            }
+            if (relative.value.length === 0) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `export base path is a file, not a directory: ${file.path}` }));
+            }
+            files.set(relative.value, file.content);
+        }
+        const directoryEntryNames = new Set<string>();
+        for (const directoryPath of exported.value.directoryPaths) {
+            const relative = Path.relative(p.baseDirectory, directoryPath);
+            if (relative.ok && relative.value.length > 0) {
+                directoryEntryNames.add(`${relative.value}/`);
+            }
+        }
+        return Result.ok(ZipBuild.build(files, [...directoryEntryNames]));
     }
 
-    async applyBatchIngest(targetDir: string, plan: BatchIngestPlan, options: BatchApplyOptions): Promise<Result<BatchApplyReport, AppError>> {
-        return this.batch.applyBatchIngest(targetDir, plan, options);
-    }
-
-    async applyBatchIngestWithWriter(p: BatchApplyWithWriterParams): Promise<Result<BatchApplyReport, AppError>> {
-        return this.batch.applyBatchIngestWithWriter(p);
-    }
-
-    async planBatchExport(logicalPaths: readonly string[]): Promise<Result<BatchExportPlan, AppError>> {
-        return this.batch.planBatchExport(logicalPaths);
-    }
-
-    async exportZipArchive(p: {path: string; fallbackName?: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<{bytes: Uint8Array; fileName: string}, AppError>> {
-        return this.zip.exportZipArchive(p);
-    }
-
-    async importZipArchive(p: {bytes: Uint8Array; targetPath: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<VfsZipImportOutcome, AppError>> {
-        return this.zip.importZipArchive(p);
+    exportFiles(p: { paths: readonly string[] }): Promise<Result<VfsExportedFiles, AppError>> {
+        return this.vfsExportManager.export(p.paths);
     }
 }

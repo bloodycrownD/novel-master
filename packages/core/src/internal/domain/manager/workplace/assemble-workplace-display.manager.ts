@@ -9,12 +9,13 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { Path } from "@/api/common/path.js";
+import { Path } from "@/api/common/util/path.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
-import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
+import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-file-block-formatter.js";
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { VfsReadSlice } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
+import type { VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { Outcome, Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */
@@ -23,8 +24,10 @@ export interface AssembleWorkplaceDisplayDeps {
     readonly workplace: Pick<WorkplaceManager, "evaluateRuleView">;
     /** 规则评估的会话工作区根。 */
     readonly workplaceRootPath: string;
-    /** file_cache 回填的 VFS 读口（VfsReadSlice 窄切片；agent 链传受限包装、组装链传行现造实例）。 */
+    /** file_cache 回填的 VFS 读口（VfsReadSlice 窄切片；agent 链与组装链都传行实例）。 */
     readonly vfs: VfsReadSlice;
+    /** agent 链传会话可见前缀，回填读取先过 VfsPathScopePolicy；不传不限制。 */
+    readonly allowedPaths?: VfsPathPrefixes;
     /** Agent layout；`workplace` 未开则短路返回空且不写 kkv。 */
     readonly layout: Pick<AgentPromptLayout, "workplace">;
 }
@@ -186,7 +189,7 @@ export const WorkplaceDisplayAssembler = {
             // 冷 miss 后先服务于读者：正文已读到即用于组装，压缩+落库交给
             // 后台 fire-and-forget（推迟一个宏任务，不跟同轮读链抢 JS 线程）。
             // file_cache 只是加速层，丢了下次再回填。
-            const fillDeps = { sessionId: kkvSessionId, vfs: deps.vfs, path: entry.path, status: entry.status };
+            const fillDeps = { sessionId: kkvSessionId, vfs: deps.vfs, allowedPaths: deps.allowedPaths, path: entry.path, status: entry.status };
             const payload = cached?.ok === true ? cached.value : await FileCache.fillFromVfs(fillDeps, { deferBackfillWrite: true });
             const fileBody = WorkplaceDisplay.renderFileBlockBody({ logicalPath: entry.path, display: entry.status, content: payload.body });
             blocks.push(WorkplaceDisplay.renderFileBlock({ logicalPath: entry.path, mtimeMs: payload.mtimeMs, display: entry.status, content: payload.body }));

@@ -5,7 +5,7 @@
  * @module domain/manager/chat/message-transcript-effects
  */
 
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";

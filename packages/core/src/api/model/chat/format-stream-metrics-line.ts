@@ -11,7 +11,7 @@
  */
 
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
-import { Number } from "@/api/common/number.js";
+import { Number } from "@/api/common/util/number.js";
 
 /** 流式 metrics 展示切片。 */
 export type StreamMetricsLineInput = {

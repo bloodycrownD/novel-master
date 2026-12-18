@@ -28,7 +28,7 @@ import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /**
  * 内置 agent-config 技能正文：智能体定义文件（meta/agents/*.yaml）管理指南。

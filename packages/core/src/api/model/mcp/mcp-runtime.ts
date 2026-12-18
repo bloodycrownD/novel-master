@@ -7,7 +7,7 @@
  * @module api/model/mcp/mcp-runtime
  */
 
-import type { KkvService } from "@/api/common/kkv.js";
+import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpConfigService } from "@/api/service/mcp/port/mcp-config.port.js";
 import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";

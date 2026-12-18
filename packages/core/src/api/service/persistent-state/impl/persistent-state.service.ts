@@ -10,7 +10,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { PersistentStateService } from "../port/persistent-state.port.js";
 
 /** 工作区指针持久化服务：逐方法转调内部行 `persistentState`（服务层不碰存储守卫：api/service 零仓储触碰；行体 `new PersistentStateRepository(kkv, sessionKkv)` 的装配语义不变）。 */

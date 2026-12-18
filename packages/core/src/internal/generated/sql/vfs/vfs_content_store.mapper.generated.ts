@@ -13,6 +13,8 @@ export const VfsContentStoreSql = {
     putInsert: `INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
          VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
 `,
+    putMany: `INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
+`,
     get: `SELECT encoding, bytes
     FROM vfs_content_blob
     WHERE content_hash = #{contentHash}
@@ -42,6 +44,7 @@ export const VfsContentStoreSql = {
 export const VfsContentStoreSqlParams = {
     putSelectExisting: ["contentHash"],
     putInsert: ["contentHash", "encoding", "bytes", "byteLen"],
+    putMany: [],
     get: ["contentHash"],
     getMany: ["h"],
     findExistingBlobHashes: ["h"],

@@ -12,8 +12,8 @@
  * @module domain/component/vfs/vfs-roots
  */
 
-import { assert } from "@/api/common/assert.js";
-import { Path } from "@/api/common/path.js";
+import { assert } from "@/api/common/util/assert.js";
+import { Path } from "@/api/common/util/path.js";
 
 /** 两域技能的逻辑根前缀（全局域技能根；项目域由 {@link VfsRoots.skillRoot} 派生）。 */
 export const SKILLS_ROOT = "/meta/skills";
@@ -68,6 +68,9 @@ export const VfsRoots = {
 
     /** 会话工作区根。 */
     sessionWorkplace: (projectId: string, sessionId: string): string => joinRoot(VfsRoots.sessionRoot(projectId, sessionId), "workplace"),
+
+    /** 会话可见的绝对路径前缀集合：本会话子树（含 meta 与 workplace）+ 项目与全局的 meta / workplace。 */
+    sessionAllowedPaths: (projectId: string, sessionId: string): readonly string[] => [VfsRoots.sessionRoot(projectId, sessionId), VfsRoots.projectMeta(projectId), VfsRoots.projectWorkplace(projectId), VfsRoots.globalMeta(), VfsRoots.globalWorkplace()],
 
     /**
    * 路径 → 会话上下文：等于会话根或在会话根 `/<…>` 之下才返回（段边界比对，

@@ -14,10 +14,10 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { EnvSecretStoreLike } from "@/api/driver/sksp.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SkspPlatform, type PlatformSkspName } from "@/internal/domain/component/sksp/platform.js";
+import { SkspPlatform, type PlatformSkspName } from "@/internal/domain/component/sksp/sksp-platform-resolver.js";
 
 /**
  * 解析平台字符串 → SKSP driver 名称（desktop 启动装配用）。platform 由调用方

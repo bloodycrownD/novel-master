@@ -14,8 +14,8 @@
  * @module errors/outcome
  */
 
-import { assert } from "../assert.js";
-import { Result } from "./either.js";
+import { assert } from "../util/assert.js";
+import { Result } from "./result.js";
 import type { AppError } from "./app-error.js";
 
 /** 中断原因：user-stop 用户停止 / timeout 超时 / shutdown 退出 / parent 上级取消。 */

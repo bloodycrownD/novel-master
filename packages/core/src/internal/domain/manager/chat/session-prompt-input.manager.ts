@@ -14,7 +14,7 @@
  * @module domain/manager/chat/session-prompt-input
  */
 
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
@@ -25,7 +25,7 @@ import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workp
 import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 
 /** 会话提示词输入组装的产物（形状类型真源在 api/model/chat，此处按原路径再导出保既有 import 方）。 */

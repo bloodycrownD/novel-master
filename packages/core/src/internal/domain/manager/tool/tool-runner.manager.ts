@@ -5,9 +5,9 @@
  */
 
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolPathPolicy } from "../../component/tool/tool-path-policy.js";
@@ -105,7 +105,7 @@ export class ToolRunner<Ctx = unknown> {
         }
 
         // path 白名单二次校验（自带工具 schema 之后的第二道闸；外部工具没有 schema 闸，这里是唯一一道）。
-        // ctx 上没有 allowedPaths 时 ToolPathPolicy.check 直接返回 null，向后兼容。
+        // ctx 上没有 allowedPaths 时 ToolPathPolicy.check 直接返回 null，向后兼容。路径是否越界只由 VfsPathScopePolicy 判。
         const disallowedPath = ToolPathPolicy.check(runInput, ctx);
         if (disallowedPath !== null) {
             return Result.err(new AppError("TOOL_FORBIDDEN", {toolName: name, path: disallowedPath, detail: `Tool path outside allowed scope: ${name} -> ${disallowedPath}`}));

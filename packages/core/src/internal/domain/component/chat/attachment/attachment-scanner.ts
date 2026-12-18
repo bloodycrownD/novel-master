@@ -6,12 +6,12 @@
  * @module domain/component/chat/attachment/attachment-scanner
  */
 
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { MessageAttachmentSchema, type MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import { promptPathSeen } from "@/internal/domain/component/chat/attachment/prompt-path-seen.js";
+import { promptPathSeen } from "@/internal/domain/component/chat/attachment/prompt-path-seen-tracker.js";
 
 type ChatLogicError = AppError<"CHAT_INVALID_ARGUMENT">;
 

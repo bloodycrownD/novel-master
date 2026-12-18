@@ -7,7 +7,7 @@
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 

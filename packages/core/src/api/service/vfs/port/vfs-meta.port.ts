@@ -5,7 +5,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { VfsEntryRule } from "@/api/model/vfs/vfs-entry-meta.js";
 
 export interface VfsMetaService {

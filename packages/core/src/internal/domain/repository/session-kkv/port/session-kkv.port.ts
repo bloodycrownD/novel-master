@@ -5,7 +5,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { SessionKkvEntry } from "../../../model/session-kkv/session-kkv-entry.js";
 
 /**

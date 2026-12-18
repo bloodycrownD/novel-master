@@ -14,8 +14,8 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
+import { Result } from "@/api/common/errors/result.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { SavedModelDisplayName } from "@/api/model/provider/format-saved-model-display-name.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
@@ -24,13 +24,13 @@ import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-m
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
-import { Random } from "@/api/common/random.js";
+import { Random } from "@/api/common/util/random.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
+import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id-codec.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，agent-registry.manager 同款先例）。 */

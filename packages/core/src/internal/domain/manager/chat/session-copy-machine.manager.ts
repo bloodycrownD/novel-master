@@ -13,12 +13,12 @@
  * @module domain/manager/chat/session-copy-machine
  */
 
-import { Random } from "@/api/common/random.js";
+import { Random } from "@/api/common/util/random.js";
 import type { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { Result } from "@/api/common/errors/result.js";
+import { ErrorGuards } from "@/api/common/errors/error-guards.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";

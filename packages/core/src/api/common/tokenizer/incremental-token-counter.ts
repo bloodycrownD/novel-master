@@ -54,7 +54,7 @@
  * @module api/common/tokenizer/incremental-token-counter
  */
 
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 // 读口契约类型住 api/model/tokenizer（对外数据契约）；值位（工厂与内部纯函数）留本文件。
 import type {
     IncrementalTokenCounter as IncrementalTokenCounterContract,

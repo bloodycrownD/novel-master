@@ -30,7 +30,7 @@
  * @module domain/manager/compaction-conditions/run-compaction
  */
 
-import { DepthSlice } from "@/internal/domain/component/depth/depth-slice.js";
+import { DepthSlice } from "@/internal/domain/component/depth/depth-slice-parser.js";
 import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -38,11 +38,11 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("compaction.run");
 

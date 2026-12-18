@@ -33,19 +33,19 @@
  * @module domain/manager/tool/search/search-tool
  */
 
-import { Encoding } from "@/api/common/encoding.js";
+import { Encoding } from "@/api/common/util/encoding.js";
 import { z } from "zod";
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
+import { Result } from "@/api/common/errors/result.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "../builtin-tool-context.manager.js";
 import { OverflowSink } from "../overflow-sink.manager.js";
-import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/types.js";
-import { ToolWiring } from "../../../component/tool/tool-wiring.js";
+import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/search-engine-contract.js";
+import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { SearchDispatch, SEARCH_NOT_CONFIGURED_MESSAGE } from "./engines/dispatch.manager.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("tool.search");
 

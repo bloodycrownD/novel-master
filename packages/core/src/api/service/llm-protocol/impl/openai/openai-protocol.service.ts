@@ -11,8 +11,8 @@
  * @module api/service/llm-protocol/impl/openai/openai-protocol.service
  */
 
-import { assert } from "@/api/common/assert.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { assert } from "@/api/common/util/assert.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";

@@ -8,9 +8,9 @@
  * @module infra/log
  */
 
-export { LogFactory } from "./logger.js";
-export type { Logger } from "./logger.js";
-export { LogSanitize } from "./sanitize-log.js";
+export { LogFactory } from "./log-factory.js";
+export type { Logger } from "./log-factory.js";
+export { LogSanitize } from "./log-sanitize.js";
 export { LogFilePolicy } from "./log-file-policy.js";
 export type { LogFileEntry, LogFilePlan } from "./log-file-policy.js";
 export type { LogDetail, LogLevel, LogRecord, LogSink } from "./log-record.js";

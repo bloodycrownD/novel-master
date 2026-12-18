@@ -15,7 +15,7 @@
  * @module api/driver/tdbc
  */
 
-import { createDriverRegistry } from "@/api/common/driver-registry.js";
+import { createDriverRegistry } from "@/internal/infra/driver-registry.js";
 
 // —— 值与结果类型（自 internal/infra/tdbc/types.ts 逐字搬入）——
 

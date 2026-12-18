@@ -8,7 +8,7 @@
  * @module api/service/chat/port/message.port
  */
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type {

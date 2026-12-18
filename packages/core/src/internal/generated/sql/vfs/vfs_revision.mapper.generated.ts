@@ -11,6 +11,8 @@ export const VfsRevisionSql = {
     append: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
        VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
 `,
+    appendMany: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
+`,
     findByVersion: `SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
        WHERE version = #{version}
@@ -31,6 +33,14 @@ export const VfsRevisionSql = {
        FROM vfs_revision
        WHERE path = #{path}
        ORDER BY version
+`,
+    findLatestByPaths: `SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
+       FROM vfs_revision r
+       JOIN (SELECT path, MAX(version) AS max_version
+               FROM vfs_revision
+              WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+              GROUP BY path) m
+         ON m.path = r.path AND m.max_version = r.version
 `,
     maxVersionUnderPrefix: `SELECT MAX(version) AS max_version
        FROM vfs_revision
@@ -66,11 +76,13 @@ export const VfsRevisionSql = {
 export const VfsRevisionSqlParams = {
     selectMaxVersion: [],
     append: ["version", "path", "contentHash", "status", "mtimeMs", "source"],
+    appendMany: [],
     findByVersion: ["version"],
     findByPathAndVersion: ["path", "version"],
     findMetaByPathAndVersion: ["path", "version"],
     findMetasByPathVersions: [],
     listByPath: ["path"],
+    findLatestByPaths: ["p"],
     maxVersionUnderPrefix: ["rootPath", "rangeEnd"],
     listVersionsUnderPrefix: ["rootPath", "rangeEnd"],
     deleteByVersions: ["v"],

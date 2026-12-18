@@ -17,9 +17,9 @@ import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { SmartSortImportOutcome, SmartSortRuleMoveTarget, SmartSortRuleService } from "../port/smart-sort-rule.port.js";
-import type { MatchSmartSortPatternResult, SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
+import type { MatchSmartSortPatternResult, SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.js";
 
 /** Smart sort rule service：编排全部在管理器，本类是逐方法转调面。 */
 export class DefaultSmartSortRuleService implements SmartSortRuleService {

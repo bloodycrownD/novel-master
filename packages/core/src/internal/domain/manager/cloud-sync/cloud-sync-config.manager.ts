@@ -12,9 +12,9 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { Coerce, Kkv, Path } from "@/api/common/index.js";
-import { Random } from "@/api/common/random.js";
+import { Random } from "@/api/common/util/random.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";

@@ -14,7 +14,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";

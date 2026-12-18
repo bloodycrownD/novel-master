@@ -9,7 +9,7 @@
  * @module domain/manager/chat/message-fork
  */
 
-import { Random } from "@/api/common/random.js";
+import { Random } from "@/api/common/util/random.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -17,7 +17,7 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
+import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 

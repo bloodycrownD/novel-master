@@ -11,7 +11,7 @@
  * @module i18n/keys
  */
 
-import type { MessageDescriptor } from "@/api/common/i18n.js";
+import type { MessageDescriptor } from "@/api/common/i18n/index.js";
 
 /** keyRule 的可执行形态；Catalog.parseCore 与 catalog 测试共用。 */
 export const CORE_MESSAGE_KEY_PATTERN = /^(error|label|ui)\.[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,3}$/;

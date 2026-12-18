@@ -9,18 +9,18 @@
  * @module domain/manager/chat/message.manager
  */
 
-import { Random } from "@/api/common/random.js";
-import { MessageContentParse } from "@/internal/domain/component/chat/content/parse-message-content.js";
+import { Random } from "@/api/common/util/random.js";
+import { MessageContentParse } from "@/internal/domain/component/chat/content/message-content-parser.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/api/model/chat/message.js";
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
+import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
@@ -28,8 +28,8 @@ import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteUsageRecordRepository } from "@/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { LogFactory } from "@/api/common/log/logger.js";
-import { UsageRecord } from "@/internal/domain/component/usage/build-usage-record.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
+import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
 
 const log = LogFactory.create("chat.message");
 

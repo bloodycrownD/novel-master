@@ -18,10 +18,10 @@
 
 import { Project } from "@/api/model/project/project.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
+import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 
 export class ProjectManager extends BaseManager {
     protected readonly row = "projectManager";

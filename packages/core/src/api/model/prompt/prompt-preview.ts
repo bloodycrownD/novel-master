@@ -1,4 +1,4 @@
-import type { MessageLike } from "@/api/common/i18n.js";
+import type { MessageLike } from "@/api/common/i18n/index.js";
 
 /** One collapsible preview card in CLI / mobile real-prompt UI. */
 export interface PromptPreviewSegment {

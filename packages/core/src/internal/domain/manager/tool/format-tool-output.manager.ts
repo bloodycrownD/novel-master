@@ -11,10 +11,10 @@
  * @module domain/manager/tool/format-tool-output
  */
 
-import { VfsErrorForLlm } from "@/internal/domain/component/vfs/format-vfs-error-for-llm.js";
+import { VfsErrorForLlm } from "@/internal/domain/component/vfs/vfs-llm-error-formatter.js";
 import { AppErrorOps } from "@/api/common/errors/app-error.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { TdbcError } from "@/api/driver/tdbc.js";
 import type { ZodIssue } from "zod";

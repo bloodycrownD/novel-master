@@ -21,7 +21,7 @@
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";

@@ -17,13 +17,13 @@
  * @module domain/repo/mcp/mcp-config-store
  */
 
-import { Kkv, type KkvService } from "@/api/common/kkv.js";
-import { McpConfigParser } from "@/internal/domain/component/mcp/parse-mcp-server-config.js";
+import { Kkv, type KkvService } from "@/api/model/kkv/kkv.js";
+import { McpConfigParser } from "@/internal/domain/component/mcp/mcp-server-config-parser.js";
 import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRenameOutcome } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 
 /** 工厂依赖：调用方注入 kkv 与 secretStore 实例（desktop / mobile runtime 装配）。 */

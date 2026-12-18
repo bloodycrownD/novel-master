@@ -11,10 +11,18 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { VfsEntry } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
 import type { VfsEntryMeta, VfsEntryMetaChanges } from "@/api/model/vfs/vfs-entry-meta.js";
+
+/** 批量写回文件行 head 的单项（record 批量记版本后统一落 head 用）。 */
+export type VfsHeadUpdate = {
+    readonly path: string;
+    readonly version: number;
+    readonly contentHash: string;
+    readonly mtimeMs: number;
+};
 
 /**
  * Persistence contract for vfs_entry rows. Implemented by SQLite adapter only.
@@ -28,6 +36,9 @@ export interface VfsEntryPort {
 
     /** 按路径取条目头信息（不解正文）；不存在返回 null。 */
     findEntryHeader(path: string): Promise<Result<(VfsEntryMeta & { readonly contentHash: string | null }) | null, AppError>>;
+
+    /** 批量按路径取条目头信息（不解正文，含 content_hash）；不存在的路径不在结果中。 */
+    findEntryHeadersByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsEntryMeta & { readonly contentHash: string | null }>, AppError>>;
 
     /** 某前缀下（含前缀自身那一行）全部条目的元信息，按路径有序。 */
     listEntryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<VfsEntryMeta>, AppError>>;
@@ -114,6 +125,9 @@ export interface VfsEntryPort {
    */
     setHeadContentHash(path: string, input: { version: number; contentHash: string | null; mtimeMs: number }): Promise<Result<void, AppError>>;
 
+    /** 批量写回文件行 head（head_version / content_hash / mtime_ms）；一条 UPDATE 分片完成。 */
+    setHeadsContentHash(inputs: ReadonlyArray<VfsHeadUpdate>): Promise<Result<void, AppError>>;
+
     /**
      * 只写文件条目的 content_hash 与 mtime_ms，不动 head_version；条目不存在时以 head_version 0 插入文件行。
      */
@@ -146,6 +160,12 @@ export interface VfsEntryPort {
     listAllPaths(): Promise<Result<string[], AppError>>;
 
     listDirectoryPathsUnderPrefix(pathPrefix: string): Promise<Result<string[], AppError>>;
+
+    /** 按 path 前缀一次取子树内所有文件行的 path 与正文（vfs_entry JOIN vfs_content_blob，导出用）。 */
+    listFileContentsUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>>;
+
+    /** 按一组绝对路径一次取回文件行的 path 与正文（vfs_entry JOIN vfs_content_blob，导出用）；超过绑定上限时内部分批，blob 缺失的路径不在结果中。 */
+    listFileContentsByPaths(paths: ReadonlyArray<string>): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>>;
 
     /** Lists directory paths with mtimes under a prefix (dir time sort, spec D7). */
     listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>>;

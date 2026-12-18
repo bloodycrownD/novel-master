@@ -10,9 +10,9 @@
  * @module api/driver/cloud-sync
  */
 
-import { createDriverRegistry } from "@/api/common/driver-registry.js";
+import { createDriverRegistry } from "@/internal/infra/driver-registry.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 
 /** Head 对象结果 */

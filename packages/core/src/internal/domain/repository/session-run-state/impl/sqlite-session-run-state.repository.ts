@@ -7,9 +7,9 @@
 import type { Row } from "@/api/driver/tdbc.js";
 import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import { Coerce } from "@/api/common/coerce.js";
+import { Coerce } from "@/api/common/util/coerce.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStatePort } from "../port/session-run-state.port.js";
 

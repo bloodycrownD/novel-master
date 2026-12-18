@@ -6,11 +6,11 @@
  * @module api/service/search/port/search-parts.port
  */
 
-import type { SearchTemplateValidationError } from "@/internal/domain/component/tool/search/types.js";
-import type { CurlCommandDraft, CurlParseError } from "@/internal/domain/component/tool/search/curl-import.js";
+import type { SearchTemplateValidationError } from "@/internal/domain/component/tool/search/search-engine-contract.js";
+import type { CurlCommandDraft, CurlParseError } from "@/internal/domain/component/tool/search/curl-import-parser.js";
 
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** 解析的已知失败沿原零件的 `Result` 通道回传（curl 草稿类型随零件同居 internal）。 */
 export type { CurlCommandDraft, CurlParseError };

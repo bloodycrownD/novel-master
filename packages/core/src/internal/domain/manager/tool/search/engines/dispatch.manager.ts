@@ -10,8 +10,8 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/types.js";
+import { Result } from "@/api/common/errors/result.js";
+import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/search-engine-contract.js";
 import { Duckduckgo } from "./duckduckgo.manager.js";
 import { TemplateEngine } from "./template-engine.manager.js";
 

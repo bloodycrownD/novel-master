@@ -49,7 +49,8 @@ export const CREATE_ENTRY_NEW_TABLE_SQL = `CREATE TABLE vfs_entry_new (
   entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file','directory')),
   content_hash TEXT,
   head_version INTEGER NOT NULL DEFAULT 0,
-  mtime_ms INTEGER NOT NULL
+  mtime_ms INTEGER NOT NULL,
+  rule_json TEXT NULL
 )`;
 
 export const DROP_OLD_ENTRY_TABLE_SQL = "DROP TABLE vfs_entry";

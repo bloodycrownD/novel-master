@@ -16,11 +16,11 @@
  * @module bootstrap/schema-migrations/vfs-unified-path-v1/consistency-verifier
  */
 
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
+import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
 import { LegacyReader } from "./legacy-reader.js";
 import type { AnchorBuildStat } from "./legacy-table-rebuild.js";
 import type { MigrationStats } from "./migration-stats.js";

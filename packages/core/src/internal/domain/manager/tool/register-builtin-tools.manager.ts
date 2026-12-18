@@ -9,11 +9,11 @@
  * @module domain/manager/tool/register-builtin-tools
  */
 
-import {McpToolSlug} from "@/internal/domain/component/mcp/slugify-mcp-tool-name.js";
+import {McpToolSlug} from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import {McpToolAdapter} from "@/internal/domain/manager/mcp/to-nm-tool.manager.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type {McpToolSnapshot} from "@/api/model/mcp/mcp-tool-snapshot.js";
-import {LogFactory} from "@/api/common/log/logger.js";
+import {LogFactory} from "@/api/common/log/log-factory.js";
 import type {RegisteredTool} from "@/internal/domain/manager/tool/tool.manager.js";
 import type {BuiltinToolContext} from "./builtin-tool-context.manager.js";
 import {FileTools} from "./vfs-tools.manager.js";

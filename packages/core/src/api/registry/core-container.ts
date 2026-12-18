@@ -11,7 +11,7 @@
  *
  * @module api/registry/core-container
  */
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { CoreSet } from "./core-set.port.js";
 

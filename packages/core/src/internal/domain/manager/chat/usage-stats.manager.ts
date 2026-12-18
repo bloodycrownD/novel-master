@@ -11,13 +11,13 @@
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
-import { DateTime } from "@/api/common/datetime.js";
-import { MessageContentParse } from "@/internal/domain/component/chat/content/parse-message-content.js";
+import { DateTime } from "@/api/common/util/datetime.js";
+import { MessageContentParse } from "@/internal/domain/component/chat/content/message-content-parser.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { Result } from "@/api/common/errors/result.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteUsageStatsRepository } from "@/internal/domain/repository/usage-stats/impl/sqlite-usage-stats.repository.js";
 import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repository/usage-stats/port/usage-stats.port.js";
@@ -37,8 +37,8 @@ import type {
 } from "@/internal/domain/model/chat/usage-stats.js";
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 
 const log = LogFactory.create("chat.usage-stats");
 

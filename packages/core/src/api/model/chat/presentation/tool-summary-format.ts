@@ -14,7 +14,7 @@
  * 差异由 `test/chat/tool-summary.test.ts` 的「空串 path 回落语义」用例钉住。
  */
 
-import { Text } from "@/api/common/text.js";
+import { Text } from "@/api/common/util/text.js";
 
 /** 摘要入参（取三份旧签名的并集：WebView 侧允许 null/undefined）。 */
 export type ToolInput = Record<string, unknown> | null | undefined;

@@ -17,7 +17,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /**

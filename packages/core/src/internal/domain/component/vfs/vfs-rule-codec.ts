@@ -9,9 +9,9 @@
 
 import {z} from "zod";
 import {AppError} from "@/api/common/errors/app-error.js";
-import {Result} from "@/api/common/errors/either.js";
-import {Json} from "@/api/common/json.js";
-import {SerializationDecode} from "@/api/common/serialization/decode.js";
+import {Result} from "@/api/common/errors/result.js";
+import {Json} from "@/api/common/util/json.js";
+import {SerializationDecode} from "@/api/common/serialization/serialization-decode.js";
 import {DEFAULT_WORKPLACE_DIR_RULE} from "@/api/model/workplace/default-dir-rule.js";
 import type {VfsEntryKind, VfsEntryRule} from "@/api/model/vfs/vfs-entry-meta.js";
 

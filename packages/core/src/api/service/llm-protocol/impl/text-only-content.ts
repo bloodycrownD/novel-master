@@ -6,7 +6,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 

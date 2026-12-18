@@ -8,7 +8,7 @@
  * @module domain/repo/llm/gemini-sse-parser
  */
 
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
@@ -17,7 +17,7 @@ import { StreamPartialBlocks } from "@/api/service/llm-protocol/impl/stream-part
 import { SseJsonEvents } from "@/api/service/llm-protocol/impl/sse-json-events.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
 import { SseParseErrors, type SseFinishResult, type SseParseDiagnostics } from "@/api/service/llm-protocol/impl/sse-parse-errors.js";
-import { ToolArguments } from "@/api/common/net/tool-arguments-parse.js";
+import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { UsageParser } from "@/api/service/llm-protocol/impl/usage-parser.js";
 
 type FunctionCallAccumulator = {

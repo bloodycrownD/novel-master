@@ -5,7 +5,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { ProviderModel, type LlmProvider } from "@/api/model/provider/provider.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SecretStore } from "@/api/driver/sksp.js";

@@ -13,7 +13,7 @@ import type { MessageAttachment } from "@/api/model/chat/message-attachment.sche
 import type { ComposerSendIntent, ComposerSendIntentInput } from "@/api/model/chat/composer-send-intent.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { ComposerSendScanOutcome } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import type { ChatAttachmentScanService as ChatAttachmentScanServicePort } from "../port/composer-scan.port.js";
 

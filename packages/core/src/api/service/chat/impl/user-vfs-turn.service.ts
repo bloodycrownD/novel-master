@@ -10,7 +10,7 @@
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "../port/user-vfs-turn.port.js";
 import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { UserVfsTurnService } from "../port/user-vfs-turn.port.js";
 
@@ -51,6 +51,11 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
     /** 会话 file_cache 清场。 */
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
         return this.manager.resetSessionCache(params);
+    }
+
+    /** 会话提示词缓存清场（文件缓存 + 接口提示词占用 + 工具调用次数）。 */
+    async clearPromptCaches(sessionId: string): Promise<Result<void, AppError>> {
+        return this.manager.clearPromptCaches(sessionId);
     }
 
     /** §一表 31：装配期读偏好写旗标快照（旗标单例只经本服务触达）。 */

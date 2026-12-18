@@ -5,10 +5,10 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { WorkplaceDisplay } from "../../component/workplace/workplace-display.js";
+import { WorkplaceDisplay } from "../../component/workplace/workplace-file-block-formatter.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 
 export const WorkplaceMaterializeEngine = {
@@ -21,7 +21,7 @@ export const WorkplaceMaterializeEngine = {
         // 对象装配拍板②：读取用仓储经事务入口 repos 行取件（无状态 helper 对象，取值收在
         // 方法体内；调用点在事务外——物化读的是提交后的当前 VFS 正文）。
         const vfs = CoreContainer.get("repositoryManager").get(SqliteVfsEntryRepository);
-        const contentStore = CoreContainer.get("vfsContentStore");
+        const contentStore = CoreContainer.get("vfsContentRepository");
         const blocks: string[] = [];
         for (const row of view.rows) {
             if (row.kind !== "file") {

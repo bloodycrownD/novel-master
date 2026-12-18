@@ -40,7 +40,7 @@
  * @module api/common/tokenizer/encoding-registry
  */
 
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("tokenizer.encoding-registry");
 

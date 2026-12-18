@@ -7,11 +7,11 @@
 
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { Result } from "@/api/common/errors/result.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
 import { KEY_CURRENT_AGENT_ID, KEY_CURRENT_MODEL_ID, KEY_CURRENT_PROJECT_ID, KEY_CURRENT_PROVIDER_ID, KEY_CURRENT_SESSION_ID, WORKSPACE_STATE_MODULE } from "@/internal/domain/model/kkv/workspace-state-keys.js";
 

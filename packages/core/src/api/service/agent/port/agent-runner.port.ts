@@ -12,7 +12,7 @@
 
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 
 /** Agent runner 能力契约：单轮 run 编排（实现宿主 DefaultAgentRunner）。 */

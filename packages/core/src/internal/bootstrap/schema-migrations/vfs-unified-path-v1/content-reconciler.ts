@@ -19,14 +19,14 @@
  */
 
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import { Hash } from "@/api/common/hash.js";
+import { Hash } from "@/api/common/util/hash.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
 import { DROP_PACK_MEMBER_TABLE_SQL, DROP_PACK_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
@@ -43,7 +43,7 @@ interface PackMemberRow {
 export const ContentReconciler = {
     /** 步骤 9：打包抽回（只物化被新表引用的成员哈希；零引用不物化；pack 两表 DROP）。 */
     // nm-style: keep-public — spec §6.1 步骤 9 的独立 IO 管线（pack 分组解码 + 内容寻址校验 + 物化），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
-    async unpackPacks(tx: TdbcConnection, contentStore: SqliteVfsContentStore, stats: MigrationStats): Promise<Result<void, AppError>> {
+    async unpackPacks(tx: TdbcConnection, contentStore: SqliteVfsContentRepository, stats: MigrationStats): Promise<Result<void, AppError>> {
         const tdbcTemplate = new TdbcTemplate(tx);
         const members = await tdbcTemplate.query<{ contentHash: SqlValue; packId: SqlValue; format: SqlValue; bytes: SqlValue; offset: SqlValue; length: SqlValue }>(VfsUnifiedPathMigrationSql.listPackMembers, {});
         if (members.length === 0) {

@@ -13,7 +13,7 @@
  * @module errors/app-error
  */
 
-import type { MessageParams } from "@/api/common/i18n.js";
+import type { MessageParams } from "@/api/common/i18n/index.js";
 import type { ZodIssue } from "zod";
 import { CORE_MESSAGE_KEY_PATTERN, type CoreMessageDescriptor, type CoreMessageKey } from "@/api/common/i18n/keys.js";
 import { ErrorCodes, type ErrorCodeDef, type ErrorKey, type ErrorNumber } from "./error-codes.js";

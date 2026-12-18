@@ -12,7 +12,7 @@
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpAuthType, McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";

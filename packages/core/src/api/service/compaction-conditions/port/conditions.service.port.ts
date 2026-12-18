@@ -9,7 +9,7 @@
 
 import type { CompactionConditions } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 

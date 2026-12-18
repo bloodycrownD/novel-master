@@ -18,14 +18,16 @@
  * @module api/common/errors
  */
 
-export { Result } from "./either.js";
+export { Result } from "./result.js";
 // Interrupt 与 Outcome 同源（errors/outcome.ts 唯一权威定义处），
 // 是 apps 的公开消费类型，随 Outcome 一起出公开面（public/abort 注释承诺从 errors 取）。
 export { Outcome, type Interrupt } from "./outcome.js";
 export { AppError, AppErrorOps } from "./app-error.js";
 // ErrorGuards.domainOf 是域判定唯一入口（spec-3 §3.7，实现随 guards 统一收进 errors/guards.ts）；
 // DOMAIN_RANGES 段表留在 errors/domain.ts，供 core 内部守卫与 test 引用，不进公开面。
-export { ErrorGuards } from "./guards.js";
+export { ErrorGuards } from "./error-guards.js";
 // ErrorKey / ErrorNumber 两个类型定义在 error-codes.ts，不在 app-error.ts（spec-3 §3.4）；
 // ErrorNumber 零外部引用，收敛回 internal。
 export { ErrorCodes, type ErrorKey } from "./error-codes.js";
+// 错误 → 文案 / Error 的归一（Errors 对象）。
+export { Errors } from "./errors.js";

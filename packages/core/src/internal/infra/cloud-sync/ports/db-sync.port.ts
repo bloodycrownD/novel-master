@@ -4,7 +4,7 @@
  * @module infra/cloud-sync/ports/db-sync.port
  */
 import { type AppError } from "@/api/common/errors/app-error.js";
-import { type Result } from "@/api/common/errors/either.js";
+import { type Result } from "@/api/common/errors/result.js";
 
 /**
  * 整库备份导出/导入抽象；导出产物须经 scrub 后上传。

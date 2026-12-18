@@ -8,17 +8,18 @@
 import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
+import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-file-block-formatter.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 
 /** hydrate 链的 VFS 读窄切片。 */
 type HydratorVfs = Pick<VfsManager, "ls" | "read">;
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
-import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills-calculator.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
@@ -29,18 +30,18 @@ export interface HydratorSkillServiceSlice {
     readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
     listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
 }
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attach-budget.js";
+import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attachment-budget-tracker.js";
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
-import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
-import { promptPathSeen } from "../../component/chat/attachment/prompt-path-seen.js";
+import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml-codec.js";
+import { promptPathSeen } from "../../component/chat/attachment/prompt-path-seen-tracker.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import { DirAttachTreeRenderer } from "../../component/chat/attachment/render-dir-attach-tree.js";
+import { DirAttachTreeRenderer } from "../../component/chat/attachment/dir-attach-tree-formatter.js";
 import { UserMessageFormatter } from "../../component/chat/prompt/user-message-formatter.js";
 
 /** hydrate 所需的最小运行时依赖。 */
@@ -48,6 +49,8 @@ export interface AttachmentHydratorRuntime {
     readonly sessionId: string;
     readonly sessionKkv: SessionKkvService;
     readonly vfs: HydratorVfs;
+    /** 智能体链传会话可见前缀：越界的附件按读失败 / 空清单处理；不传不限制。 */
+    readonly allowedPaths?: VfsPathPrefixes;
     readonly extraInfo?: string;
     readonly skills?: HydratorSkillServiceSlice;
     readonly projectId?: string;
@@ -229,7 +232,7 @@ export class AttachmentHydrator {
                 // 目录树取数在管理器侧完成（render 只收已取到的条目）：list Err（目录
                 // 不存在）按空清单传入，渲染仍输出根行，便于 prompt 侧感知路径。
                 const root = DirAttachTreeRenderer.normalizeRoot(logicalPath);
-                const listed = await round.runtime.vfs.ls(root);
+                const listed = await VfsPathScopePolicy.listEntries(round.runtime.vfs, root, round.runtime.allowedPaths);
                 const tree = DirAttachTreeRenderer.render({rootDir: root, entries: listed.ok ? listed.value : []});
                 out = {
                     ...attachment,
@@ -342,6 +345,7 @@ export class AttachmentHydrator {
         const cacheRequest = {
             sessionId: round.runtime.sessionId,
             vfs: round.runtime.vfs,
+            allowedPaths: round.runtime.allowedPaths,
             path: logicalPath,
             status,
         };

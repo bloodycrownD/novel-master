@@ -7,8 +7,8 @@
  * @module api/registry/core-set.port
  */
 
-import type { SimpleEventBus } from "@/api/common/events.js";
-import type { KkvService } from "@/api/common/kkv.js";
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
+import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
@@ -18,7 +18,7 @@ import type { SqliteSessionRunStateRepository } from "@/internal/domain/reposito
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
-import type { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
@@ -91,12 +91,12 @@ import type { CoordinatedWrite } from "@/internal/domain/manager/common/coordina
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
 import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
-import type { SessionKkvPort } from "@/api/common/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsService } from "@/api/service/vfs/port/vfs.port.js";
 import type { VfsMetaService } from "@/api/service/vfs/port/vfs-meta.port.js";
-import type { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.service.js";
+import type { FileHistoryService } from "@/api/service/vfs/impl/file-history.service.js";
 import type { WorkplaceService } from "@/api/service/workplace/port/workplace.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
@@ -123,7 +123,7 @@ import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/open
 import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
-import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
+import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-scope-registry.js";
 import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
@@ -137,8 +137,8 @@ import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
 import type { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.js";
 import type { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
-import type { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
-import type { LiveHeadRevisionSeedManager } from "@/internal/domain/manager/vfs/live-head-revision-seed.manager.js";
+import type { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.manager.js";
+import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
 import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
@@ -146,11 +146,7 @@ import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.mana
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
-import type { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
-import type { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
-import type { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
-import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
@@ -184,8 +180,6 @@ export interface CoreEntries {
     readonly sessionFsOptions?: SessionFsServiceOptions;
     /** agentTurn 的两个可选依赖（可选）：桌面装 {secretStore, streamRegistry}，手机不装。 */
     readonly agentTurnExtras?: { readonly secretStore: SecretStore; readonly streamRegistry: AgentStreamRegistryImpl };
-    /** VFS 导入链测试缝（可选条目，构造参数整改）：生产不装 = undefined；测试经 register 注入（zip / 批量 / 角色卡三管理器共用一个 VfsIoTestHook，各类按自身 Pick 切片消费）。 */
-    readonly vfsIoTestHook?: VfsIoTestHook;
 }
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
@@ -234,13 +228,13 @@ export interface CoreRows {
     readonly workplaceManager: WorkplaceManager;
     readonly vfsService: VfsService;
     readonly vfsMetaService: VfsMetaService;
-    readonly fileHistoryView: FileHistoryView;
+    readonly fileHistoryService: FileHistoryService;
     readonly maintenanceService: MaintenanceService;
     /** 云同步服务（负责人拍板新增行：原两端装配段经 CloudSyncServiceFactory 造，工厂退役）。 */
     readonly cloudSyncService: CloudSyncService;
     readonly promptUsageService: PromptUsageService;
     /** 方案行表「新增（公开）」：api/service/{agent,search,smart-sort-rule,prompt}/impl 的模块级单例改行；常驻行（CORE_STICKY_KEYS），行为与原进程级单例一致。 */
-    /** 类型按产物写实现类：mountOrchestration 装配接缝在类上（同 fileHistory 行先例），消费面满足 PromptService 端口。 */
+    /** 类型按产物写实现类：mountOrchestration 装配接缝在类上（同 fileHistoryService 行先例），消费面满足 PromptService 端口。 */
     readonly promptService: DefaultPromptService;
     readonly promptAssembleService: PromptAssembleService;
     readonly searchPartsService: SearchPartsService;
@@ -279,7 +273,7 @@ export interface CoreContainerRows {
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
-    readonly vfsContentStore: SqliteVfsContentStore;
+    readonly vfsContentRepository: SqliteVfsContentRepository;
     readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
     /** 消息删除链事务体（原 MessageDeletionChain 静态对象补成类）。 */
     readonly messageDeletionChain: MessageDeletionChain;
@@ -378,11 +372,10 @@ export interface CoreContainerRows {
     readonly vfsMetaManager: VfsMetaManager;
     /** VFS 版本管理器（版本记录唯一入口、版本查询、还原、指针拨回、物理删除）。 */
     readonly vfsVersionManager: VfsVersionManager;
-    /** 父目录链补建（统一路径模型下逐级建真实目录行；容器感知，事务内外同一方法）。 */
-    /** live head 版本播种（ZIP / 角色卡导入快路径）。 */
-    readonly liveHeadRevisionSeedManager: LiveHeadRevisionSeedManager;
-    /** 导入目录规则补行编排（角色卡 / ZIP 导入的新增目录统一补默认启用规则行）。 */
-    readonly importDirRuleEnsurer: ImportDirRuleEnsurer;
+    /** 导入管理器（vfs/vfs-import.manager；整棵替换目标子树与批量写文件，导入事务体）。 */
+    readonly vfsImportManager: VfsImportManager;
+    /** VFS 导出管理器（vfs/vfs-export.manager；只读，进事务范围名单）。 */
+    readonly vfsExportManager: VfsExportManager;
     // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
     /** 数据库维护链：存储统计 + 孤儿行清理 → 缓存 GC → checkpoint → VACUUM（原 DbMaintenance 对象与 create(conn) 工厂补成类；conn 在类内经取值属性取）。 */
     readonly dbMaintenance: DbMaintenance;
@@ -435,7 +428,7 @@ export interface CoreContainerRows {
     readonly templatePullManager: TemplatePullManager;
     /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly abortRegistry: AbortRegistryPort;
-    /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistory / prompt 行先例）。 */
+    /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistoryService / prompt 行先例）。 */
     readonly mcpConfigService: DefaultMcpConfigService;
     // —— 以下为驱动系统整改线新增内部行：大模型协议是核心包里的服务（端口 LlmProtocolService 加
     // 每家一个实现类，底下走 transport 驱动），自 repo/llm/registry 的 Registry 迁来登记；类型写
@@ -461,12 +454,6 @@ export interface CoreContainerRows {
     readonly attachmentHydrator: AttachmentHydrator;
     /** 回滚单路径恢复操作对象（message-checkpoint/restore-path.manager；事务通道由 rollback-flow 在事务回调内按 tx 取件组装、逐方法上传）。 */
     readonly restorePathOps: RestorePathOps;
-    /** 角色卡导入管理器（vfs/character-card-import.manager；测试缝经可选条目 vfsIoTestHook 取值属性自取）。 */
-    readonly characterCardImportManager: CharacterCardImportManager;
-    /** 批量导入协议管理器（vfs/vfs-batch-io.manager；测试缝同上）。 */
-    readonly vfsBatchIoManager: VfsBatchIoManager;
-    /** ZIP 导入导出管理器（vfs/vfs-zip-io.manager；测试缝同上）。 */
-    readonly vfsZipIoManager: VfsZipIoManager;
     /** env 只读密钥库（manager/sksp/sksp-factory.manager 的 EnvSecretStore；「管理器全部托管」——桌面装 skspEnv 条目的实例经 sksp-startup.createEnvSecretStore 从本行取，生产代码不 new 管理器类）。 */
     readonly envSecretStore: EnvSecretStore;
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */

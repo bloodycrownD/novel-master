@@ -6,7 +6,7 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { SmartSortRulePort } from "../port/smart-sort-rule.port.js";

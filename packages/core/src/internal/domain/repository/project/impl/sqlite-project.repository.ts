@@ -6,9 +6,9 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { Coerce } from "@/api/common/coerce.js";
+import { Coerce } from "@/api/common/util/coerce.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { Project } from "@/api/model/project/project.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { ProjectChanges, ProjectPort } from "../port/project.port.js";

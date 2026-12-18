@@ -7,7 +7,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PullResult, PushOptions, PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";

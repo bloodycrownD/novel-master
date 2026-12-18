@@ -48,10 +48,10 @@
  * @module domain/manager/tokenizer/token-chunk-cache
  */
 
-import { Hash } from "@/api/common/hash.js";
+import { Hash } from "@/api/common/util/hash.js";
 import { SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { LogFactory } from "@/api/common/log/logger.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { TokenizerFamily } from "@/api/driver/nmtp.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { SeedOnceKkv } from "@/internal/domain/repository/tokenizer/impl/seed-once-kkv.repository.js";

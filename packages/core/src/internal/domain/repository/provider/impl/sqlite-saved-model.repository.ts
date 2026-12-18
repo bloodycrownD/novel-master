@@ -7,8 +7,8 @@
 import type { Row } from "@/api/driver/tdbc.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { Result } from "@/api/common/errors/result.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { BaseRepository } from "../../common/base.repository.js";

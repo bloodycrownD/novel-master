@@ -10,9 +10,9 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { SkspSql } from "@/internal/generated/sql/sksp/sksp.mapper.generated.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { SkspSecretsPort } from "../port/sksp-secrets.port.js";
 

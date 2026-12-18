@@ -5,7 +5,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { CoreContainer } from "@/api/registry/core-container.js";

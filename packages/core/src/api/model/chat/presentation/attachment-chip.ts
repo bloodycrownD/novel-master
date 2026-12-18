@@ -7,10 +7,10 @@
  * @module domain/component/chat/presentation/attachment-chip
  */
 
-import {Text} from "@/api/common/text.js";
+import {Text} from "@/api/common/util/text.js";
 import type {MessageAttachment, MessageAttachmentAction} from "@/api/model/chat/message-attachment.schema.js";
-import {attachmentPath} from "@/internal/domain/component/chat/message/attachment-path.js";
-import type {MessageDescriptor} from "@/api/common/i18n.js";
+import {attachmentPath} from "@/internal/domain/component/chat/message/attachment-path-calculator.js";
+import type {MessageDescriptor} from "@/api/common/i18n/index.js";
 import {CHIP_ACTION_KEYS, CHIP_TEMPLATE_KEY, CHIP_BARE_KEY} from "./chip-keys.js";
 
 /** chip descriptor（嵌套：action 位递归取二字词，模板 `{action}:{path}` 插值）。 */

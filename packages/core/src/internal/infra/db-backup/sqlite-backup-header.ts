@@ -10,7 +10,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 const SQLITE_MAGIC = "SQLite format 3";
 const SQLITE_HEADER_BYTES = 16;

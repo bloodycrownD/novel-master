@@ -9,9 +9,9 @@
  * @module domain/manager/common/base.manager
  */
 
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { Completed, Failed, Outcome } from "@/api/common/errors/outcome.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup, ScopeAware } from "@/api/registry/core-container.js";

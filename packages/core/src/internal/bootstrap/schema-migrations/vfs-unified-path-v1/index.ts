@@ -27,9 +27,9 @@
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { SchemaMigration } from "../schema-migration.types.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
 import { AgentMaterializer } from "./agent-materializer.js";
 import { ContentReconciler } from "./content-reconciler.js";
 import { ConsistencyVerifier } from "./consistency-verifier.js";
@@ -58,7 +58,7 @@ export const VfsUnifiedPathV1: SchemaMigration = {
         // 步骤通知：只供测试注入（hooks 由 bootstrap 调用方传入），生产为 no-op。
         const notifyStep = hooks?.onStep;
         const stats = MigrationStats.empty();
-        const contentStore = new SqliteVfsContentStore(tdbcTemplate);
+        const contentStore = new SqliteVfsContentRepository(tdbcTemplate);
         log.error("开始执行统一路径迁移（旧五域形态已探明）");
 
         // 步骤 1 + 2：前置断言（content 死列全空）→ 基线计数 → rev_map 构建。

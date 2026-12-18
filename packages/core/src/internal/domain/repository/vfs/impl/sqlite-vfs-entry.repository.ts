@@ -12,15 +12,17 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { SqlValue } from "@/api/driver/tdbc.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import { Coerce } from "@/api/common/coerce.js";
-import { Path } from "@/api/common/path.js";
+import { Coerce } from "@/api/common/util/coerce.js";
+import { Path } from "@/api/common/util/path.js";
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
+import { ZlibCodec } from "@/internal/domain/component/common/zlib-codec.js";
 import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
 import type { VfsEntryMeta, VfsEntryMetaChanges } from "@/api/model/vfs/vfs-entry-meta.js";
-import type { VfsEntryPort } from "../port/vfs-entry.port.js";
+import type { VfsEntryPort, VfsHeadUpdate } from "../port/vfs-entry.port.js";
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import { VfsContentStoreSql } from "@/internal/generated/sql/vfs/vfs_content_store.mapper.generated.js";
 
@@ -43,6 +45,30 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
         const meta = this.toEntryMeta(row);
         if (!meta.ok) return Result.err(meta.error);
         return Result.ok({ ...meta.value, contentHash: Coerce.nullableText(row.content_hash) });
+    }
+
+    async findEntryHeadersByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsEntryMeta & { readonly contentHash: string | null }>, AppError>> {
+        const result = new Map<string, VfsEntryMeta & { readonly contentHash: string | null }>();
+        if (paths.length > 0) {
+            const normalizedValues: string[] = [];
+            for (const path of paths) {
+                const resolved = Path.normalize(path);
+                if (!resolved.ok) return Result.err(resolved.error);
+                normalizedValues.push(resolved.value);
+            }
+            const normalized = [...new Set(normalizedValues)];
+            const chunkSize = 200;
+            for (let offset = 0; offset < normalized.length; offset += chunkSize) {
+                const chunk = normalized.slice(offset, offset + chunkSize);
+                const rows = await this.tdbcTemplate.query<VfsEntryMetaRow & { content_hash: string | null }>(VfsEntrySql.findEntryHeadersByPaths, { paths: chunk });
+                for (const row of rows) {
+                    const meta = this.toEntryMeta(row);
+                    if (!meta.ok) return Result.err(meta.error);
+                    result.set(String(row.path), { ...meta.value, contentHash: Coerce.nullableText(row.content_hash) });
+                }
+            }
+        }
+        return Result.ok(result);
     }
 
     /** nm-style: keep-public — 实现 VfsEntryPort.findByPath 端口方法；内联会把点查 SQL 搬进调用层。 */
@@ -236,6 +262,26 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
         return Result.ok(undefined);
     }
 
+    async setHeadsContentHash(inputs: ReadonlyArray<VfsHeadUpdate>): Promise<Result<void, AppError>> {
+        if (inputs.length > 0) {
+            // 同一 path 多次出现时以最后一次为准（与逐条写回 head 的最终结果一致）。
+            const byPath = new Map<string, VfsHeadUpdate>();
+            for (const input of inputs) {
+                const resolved = Path.normalize(input.path);
+                if (!resolved.ok) return Result.err(resolved.error);
+                byPath.set(resolved.value, { ...input, path: resolved.value });
+            }
+            const normalized = [...byPath.values()];
+            // 每条 7 个绑定变量（三个 CASE 各 2 + IN 1），900 上限内每片 128 条。
+            const chunkSize = 128;
+            for (let offset = 0; offset < normalized.length; offset += chunkSize) {
+                const chunk = normalized.slice(offset, offset + chunkSize);
+                await this.tdbcTemplate.execute(VfsEntrySql.setHeadsContentHash, { rows: chunk });
+            }
+        }
+        return Result.ok(undefined);
+    }
+
     /** 只写文件条目的 content_hash 与 mtime_ms，不动 head_version；条目不存在时以 head_version 0 插入文件行。 */
     async setContentHashAndMtime(path: string, input: { contentHash: string | null; mtimeMs: number }): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(path);
@@ -309,6 +355,53 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
         const base = Path.stripTrailingSlash(pathPrefix);
         const rows = await this.tdbcTemplate.query<{ path: string }>(VfsEntrySql.listDirectoryPathsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
         return Result.ok(rows.map((row) => String(row.path)));
+    }
+
+    async listFileContentsUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>> {
+        const base = Path.stripTrailingSlash(pathPrefix);
+        const rows = await this.tdbcTemplate.query<{ path: string; encoding: string; bytes: SqlValue }>(VfsEntrySql.listFileContentsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        return this.decodeFileContentRows(rows);
+    }
+
+    async listFileContentsByPaths(paths: ReadonlyArray<string>): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>> {
+        const contents: Array<{ path: string; content: string }> = [];
+        if (paths.length === 0) {
+            return Result.ok(contents);
+        }
+        const normalizedValues: string[] = [];
+        for (const path of paths) {
+            const resolved = Path.normalize(path);
+            if (!resolved.ok) return Result.err(resolved.error);
+            normalizedValues.push(resolved.value);
+        }
+        const normalized = [...new Set(normalizedValues)];
+        const chunkSize = 200;
+        for (let offset = 0; offset < normalized.length; offset += chunkSize) {
+            const chunk = normalized.slice(offset, offset + chunkSize);
+            const rows = await this.tdbcTemplate.query<{ path: string; encoding: string; bytes: SqlValue }>(VfsEntrySql.listFileContentsByPaths, { paths: chunk });
+            const decoded = this.decodeFileContentRows(rows);
+            if (!decoded.ok) return Result.err(decoded.error);
+            contents.push(...decoded.value);
+        }
+        return Result.ok(contents);
+    }
+
+    /** 文件行 JOIN 正文 blob 的查询结果 → 明文（子树范围与按路径 IN 两条导出语句共用）。 */
+    private decodeFileContentRows(rows: ReadonlyArray<{ path: string; encoding: string; bytes: SqlValue }>): Result<Array<{ path: string; content: string }>, AppError> {
+        const contents: Array<{ path: string; content: string }> = [];
+        for (const row of rows) {
+            const encoding = String(row.encoding);
+            const compressed = ZlibCodec.decodeCompressedBytes(encoding, row.bytes, "vfs_content_blob.bytes");
+            if (!compressed.ok) {
+                return Result.err(compressed.error);
+            }
+            const plainUtf8 = ZlibCodec.decompress(compressed.value);
+            if (!plainUtf8.ok) {
+                return Result.err(plainUtf8.error);
+            }
+            contents.push({ path: String(row.path), content: new TextDecoder().decode(plainUtf8.value) });
+        }
+        return Result.ok(contents);
     }
 
     async listEntryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<VfsEntryMeta>, AppError>> {

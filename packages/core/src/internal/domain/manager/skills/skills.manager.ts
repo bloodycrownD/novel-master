@@ -14,28 +14,31 @@
 
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Path } from "@/api/common/path.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Path } from "@/api/common/util/path.js";
+import { ZipParse } from "@/api/common/zip/zip-parse.js";
+import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
+import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
 import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
-import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
-import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
+import { SkillFrontMatter } from "@/internal/domain/component/skills/skill-front-matter-parser.js";
+import { SkillPaths } from "@/internal/domain/component/skills/skill-paths-resolver.js";
 
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
-import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
-import { NewSkillDoc } from "@/internal/domain/component/skills/build-new-skill-doc.js";
+import { SkillFrontMatterValues } from "@/internal/domain/component/skills/skill-front-matter-rewriter.js";
+import { SkillZip } from "@/internal/domain/component/skills/skill-zip-metadata-scanner.js";
+import { NewSkillDoc } from "@/internal/domain/component/skills/new-skill-doc-builder.js";
 import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
 import type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
-import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills-calculator.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
@@ -677,11 +680,12 @@ export class SkillsManager extends BaseManager {
             if (conflict.value) {
                 return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name }));
             }
-            // 目标技能根可能尚无目录行（该项目还没建过技能）：统一路径模型下
-            // 每层都是真实目录行，搬移前把目标父链落成目录行（ensure 只补父链、
-            // 不含技能目录自身——目录行由 renamePrefix 改写源目录行而来，先建
-            // 会在下一步撞 vfs_entry.path UNIQUE）。
-            const ensured = await self.container.get("vfsManager").ensureDir(toPrefix);
+            // 移动前只保证目标的父目录存在，目标目录本身由 mv 带过去。
+            const toParent = Path.dirname(toPrefix);
+            if (!toParent.ok) {
+                return Result.err(toParent.error);
+            }
+            const ensured = await self.container.get("vfsManager").ensureDir(toParent.value);
             if (!ensured.ok) {
                 return Result.err(ensured.error);
             }
@@ -800,7 +804,66 @@ export class SkillsManager extends BaseManager {
         if (!dirPath.ok) {
             return Result.err(dirPath.error);
         }
-        const imported = await this.container.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
+        const parsedZip = ZipParse.parse(p.bytes);
+        if (!parsedZip.ok) {
+            return Result.err(parsedZip.error);
+        }
+        const files = new Map<string, string>();
+        const directoryPaths = new Set<string>();
+        const seenPaths = new Set<string>();
+        for (const [entryName, bytes] of parsedZip.value) {
+            const lowerName = entryName.toLowerCase();
+            if (lowerName === "__macosx" || lowerName.startsWith("__macosx/") || lowerName === ".ds_store" || lowerName.endsWith("/.ds_store")) {
+                continue;
+            }
+            if (entryName.length > ZIP_MAX_ENTRY_PATH_LEN) {
+                return Result.err(new AppError("VFS_ZIP_PAYLOAD_TOO_LARGE", { detail: `ZIP entry path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${entryName}` }));
+            }
+            if (entryName.startsWith("/") || entryName.includes("..")) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `invalid ZIP entry path: ${entryName}` }));
+            }
+            const isDirectory = entryName.endsWith("/");
+            const relative = entryName.replace(/\/+$/, "");
+            if (relative.length === 0) {
+                continue;
+            }
+            if (relative.toLowerCase().startsWith("projects/")) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `cross-domain path prefix in ZIP entry: ${entryName}` }));
+            }
+            for (const segment of relative.split("/")) {
+                const valid = VfsEntryNameChecker.validate(segment);
+                if (!valid.ok) {
+                    return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `invalid ZIP entry path: ${entryName}` }));
+                }
+            }
+            const joined = Path.join(dirPath.value, relative);
+            if (!joined.ok) {
+                return Result.err(joined.error);
+            }
+            if (seenPaths.has(joined.value)) {
+                return Result.err(new AppError("VFS_ZIP_DUPLICATE_PATH", { detail: `duplicate logical path: ${joined.value}` }));
+            }
+            seenPaths.add(joined.value);
+            if (isDirectory) {
+                if (bytes.byteLength > 0) {
+                    return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: `ZIP directory entry "${entryName}" must be empty (${bytes.byteLength} bytes)` }));
+                }
+                directoryPaths.add(joined.value);
+                continue;
+            }
+            const payload = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes;
+            const decoded = new TextDecoder("utf-8").decode(payload);
+            const roundTrip = new TextEncoder().encode(decoded);
+            let same = payload.length === roundTrip.length;
+            for (let i = 0; same && i < payload.length; i += 1) {
+                same = payload[i] === roundTrip[i];
+            }
+            if (!same) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_UTF8", { detail: `ZIP entry "${entryName}" is not valid UTF-8 text (${bytes.byteLength} bytes)` }));
+            }
+            files.set(joined.value, decoded);
+        }
+        const imported = await this.container.get("vfsImportManager").replaceSubtree({ targetPath: dirPath.value, files, directoryPaths: [...directoryPaths] });
         if (!imported.ok) {
             return Result.err(imported.error);
         }
@@ -815,7 +878,7 @@ export class SkillsManager extends BaseManager {
                 return Result.err(rewritten.error);
             }
         }
-        return Result.ok({written: imported.value.written, skipped: imported.value.skipped});
+        return Result.ok({written: imported.value, skipped: 0});
     }
 
     /**

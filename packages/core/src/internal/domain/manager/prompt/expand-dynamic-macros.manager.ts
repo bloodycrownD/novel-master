@@ -5,10 +5,10 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { DateTime } from "@/api/common/datetime.js";
-import { MacroRender } from "@/api/common/macro.js";
+import { DateTime } from "@/api/common/util/datetime.js";
+import { MacroRender } from "@/api/common/util/macro.js";
 
 
 /** dynamic 宏展开上下文。 */

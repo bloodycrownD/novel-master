@@ -5,7 +5,7 @@
  */
 
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { FilterToolNames } from "@/internal/domain/component/tool/filter-tool-names.js";
+import { FilterToolNames } from "@/internal/domain/component/tool/tool-name-filter.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 /**

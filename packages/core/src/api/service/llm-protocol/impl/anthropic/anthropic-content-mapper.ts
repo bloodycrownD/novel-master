@@ -5,7 +5,7 @@
  * @module api/service/llm-protocol/impl/anthropic/anthropic-content-mapper
  */
 
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AnthropicToolNameWire } from "./anthropic-tool-names.js";

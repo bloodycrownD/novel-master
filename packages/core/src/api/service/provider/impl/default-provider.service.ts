@@ -12,7 +12,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 import { CoreContainer } from "@/api/registry/core-container.js";

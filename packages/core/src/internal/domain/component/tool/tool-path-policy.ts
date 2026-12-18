@@ -10,21 +10,21 @@
  * normalize 消解 `..` 后判定：
  * - 读路径（fs `ls` 的 `path`、glob `options.cwd`、grep `options.pathPrefix`、
  *   task `fileAttachment`）走宽口径——自身命中任一前缀 ∪ 是任一前缀的祖先链
- *   （主闸 `AgentVfsManager` 的 read 口径同款），父链目录放行保导航链；
+ *   （与文件工具入口的读口径同款），父链目录放行保导航链；
  * - 突变路径（write/edit 的 `path`、fs rm/rmdir/mkdir/mv/cp 的 `path`/`from`/`to`/`paths`）
  *   走严格口径 {@link isMutationPathAllowed}——只认自身命中前缀。fs rm 对目录
  *   自动递归删除，祖先目录在 inner 没有「目录冲突」可兜，宽口径放行会让
  *   `rm /projects` 删穿兄弟会话与项目整树。
  * 只要有一条越界就拒绝。`allowedPaths === undefined` 表示不限制（向后兼容）。
  *
- * 智能体链路已接线（`run-agent-turn.ts` 主/子两处装配注入
- * `AgentVfsManager`），主闸是受范围的 `ctx.vfs`（越界读写报
- * VFS_FORBIDDEN），本模块是第二道。
+ * 范围判断只有一处：`VfsPathScopePolicy`（component/vfs）。本模块只负责从 tool input
+ * 抽取路径、决定每条走哪种口径（fs `ls` 的 `path` 读、其余写），再交给它判。
+ * 智能体链路里文件工具入口另有主闸（越界读写报 VFS_FORBIDDEN），本模块是第二道。
  *
  * @module domain/component/tool/tool-path-policy
  */
 
-import { Path } from "@/api/common/path.js";
+import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 
 /** 约定：tool input 顶层这些字段出现时一律视为路径参与校验。 */
 const PATH_FIELDS = ["path", "from", "to"] as const;
@@ -92,7 +92,7 @@ export const ToolPathPolicy = {
    * `allowedPaths === undefined` 表示不限制（向后兼容）。前缀比对前先
    * `Path.normalize` 消解 `..` 段（规范化失败 = 非绝对路径 / 越根，保守拒绝）。
    *
-   * 口径与主闸 `AgentVfsManager` 同款：自身命中任一前缀，
+   * 口径与文件工具入口同款：自身命中任一前缀，
    * **或是任一前缀的祖先链**——allowedPaths 五前缀的父链目录（`/projects`、
    * `/projects/{pid}`、`/projects/{pid}/sessions`）必须放行，从 `/` 逐级 list
    * 走到 `/projects/{pid}/meta` 的导航链（spec §3.3 目录行过滤细则、T-ACC1）
@@ -106,14 +106,7 @@ export const ToolPathPolicy = {
         if (allowedPaths === undefined) {
             return true;
         }
-        const resolved = Path.normalize(path);
-        if (!resolved.ok) {
-            return false;
-        }
-        return allowedPaths.some((prefix) => {
-            const normalized = Path.normalize(prefix);
-            return normalized.ok && (Path.hasPrefix(resolved.value, normalized.value) || Path.hasPrefix(normalized.value, resolved.value));
-        });
+        return VfsPathScopePolicy.allows(path, "read", allowedPaths);
     },
 
     /**
@@ -124,7 +117,7 @@ export const ToolPathPolicy = {
    * 祖先链放行仅服务读导航；写/删/改名若同样宽口径，`rm /projects`（fs rm 对
    * 目录自动递归）会绕过「叶子互不可见」把兄弟会话与项目整树删穿——recursive
    * delete 没有目录冲突可兜，必须在第二道闸按严格口径拒（主闸
-   * `AgentVfsManager` 的 write 口径同款）。
+   * 文件工具入口的写口径同款）。
    *
    * nm-style: keep-public — 严格口径是「读宽突变严」安全不变量的具名判据，
    * 与 {@link isPathAllowed} 构成策略对象的成对口径；
@@ -136,14 +129,7 @@ export const ToolPathPolicy = {
         if (allowedPaths === undefined) {
             return true;
         }
-        const resolved = Path.normalize(path);
-        if (!resolved.ok) {
-            return false;
-        }
-        return allowedPaths.some((prefix) => {
-            const normalized = Path.normalize(prefix);
-            return normalized.ok && Path.hasPrefix(resolved.value, normalized.value);
-        });
+        return VfsPathScopePolicy.allows(path, "write", allowedPaths);
     },
 
     /**

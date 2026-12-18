@@ -4,9 +4,9 @@
  * @module bootstrap/schema-migrations
  */
 
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";
 import { SkillRegisterV1 } from "./skill-register-v1.js";

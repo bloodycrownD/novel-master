@@ -13,7 +13,7 @@
  * （按 key 判定 AppError，沿 cause 链回溯到链尾）。
  */
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 export interface MessageCheckpointService {
     /** capture 事务（扫描持锁 + 建点）。 */

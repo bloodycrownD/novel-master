@@ -4,10 +4,10 @@
  * @module domain/manager/prompt/normalize-for-llm-export
  */
 
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata.js";
+import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata-reader.js";
 import { VFS_SEMANTIC_KINDS } from "@/api/model/chat/message-metadata.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 

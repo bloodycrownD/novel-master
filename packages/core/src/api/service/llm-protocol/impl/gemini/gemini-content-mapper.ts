@@ -6,10 +6,10 @@
  * @module domain/repo/llm/gemini-content-mapper
  */
 
-import { Guards } from "@/api/common/guards.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";

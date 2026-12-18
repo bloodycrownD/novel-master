@@ -10,7 +10,7 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** 聚合谓词参数（fromMs/toMs 为 null 表示不加时间谓词 = 全历史）。 */
 export type UsageStatsAggregateParams = {

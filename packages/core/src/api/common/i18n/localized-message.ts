@@ -8,7 +8,7 @@
  * @module i18n/localized-message
  */
 
-import type { MessageLike, MessageParams } from "@/api/common/i18n.js";
+import type { MessageLike, MessageParams } from "@/api/common/i18n/index.js";
 import { CORE_MESSAGE_KEYS, type CoreMessageDescriptor, type CoreMessageKey } from "./keys.js";
 
 /** 解包结果：`text` 给日志，`messageKey/messageParams` 给 translator。 */

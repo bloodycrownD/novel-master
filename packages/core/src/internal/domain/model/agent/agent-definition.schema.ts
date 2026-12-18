@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
 import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "@/api/model/prompt/agent-prompt-layout.js";
 import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";

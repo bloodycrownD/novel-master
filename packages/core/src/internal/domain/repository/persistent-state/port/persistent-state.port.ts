@@ -9,7 +9,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /**
  * v1 frozen workspace pointers: current project, session, provider, and model.

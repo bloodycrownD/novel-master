@@ -8,8 +8,8 @@
  * @module api/service/search/impl/search-parts.service
  */
 
-import { SearchEngine } from "@/internal/domain/component/tool/search/types.js";
-import { CurlImport } from "@/internal/domain/component/tool/search/curl-import.js";
+import { SearchEngine } from "@/internal/domain/component/tool/search/search-engine-contract.js";
+import { CurlImport } from "@/internal/domain/component/tool/search/curl-import-parser.js";
 import type { SearchPartsService } from "../port/search-parts.port.js";
 
 /** 无状态纯规则服务（编辑界面直连，无 conn 依赖）。 */

@@ -25,21 +25,21 @@
  * @module domain/manager/mcp/to-nm-tool
  */
 
-import { Encoding } from "@/api/common/encoding.js";
-import { Guards } from "@/api/common/guards.js";
-import { Json } from "@/api/common/json.js";
-import { Text } from "@/api/common/text.js";
+import { Encoding } from "@/api/common/util/encoding.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { Json } from "@/api/common/util/json.js";
+import { Text } from "@/api/common/util/text.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import type { ExternalTool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { McpFailure } from "../../model/mcp/mcp-failure.js";
 import type { McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
-import { McpToolResultRenderer } from "../../component/mcp/render-mcp-tool-result.js";
-import { McpToolSlug } from "../../component/mcp/slugify-mcp-tool-name.js";
+import { McpToolResultRenderer } from "../../component/mcp/mcp-tool-result-formatter.js";
+import { McpToolSlug } from "../../component/mcp/mcp-tool-name-formatter.js";
 
 /** 工具结果整理成多行时的行宽（字符）。 */
 const TOOL_RESULT_LINE_WIDTH = 300;

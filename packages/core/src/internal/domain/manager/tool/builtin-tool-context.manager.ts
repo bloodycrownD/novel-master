@@ -12,8 +12,7 @@ import type { MessageAttachment } from "@/api/model/chat/message-attachment.sche
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { AgentVfsManager } from "@/internal/domain/manager/vfs/agent-vfs.manager.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
@@ -22,9 +21,9 @@ import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/types.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine-contract.js";
 
 /** task 工具消费的智能体清单窄切片（AgentRegistryService.list）。 */
 interface SubagentRegistrySlice {
@@ -189,7 +188,7 @@ export interface BuiltinToolSearchContext {
 
 /** 注入到内置工具 `run()` 的运行时上下文。 */
 export type BuiltinToolContext = {
-    readonly vfs: VfsManager | AgentVfsManager;
+    readonly vfs: VfsManager;
     readonly projectId: string;
     readonly sessionId: string;
     /**
@@ -203,9 +202,9 @@ export type BuiltinToolContext = {
    *
    * @remarks
    * 语义是「全树绝对路径前缀」（spec §3.3，如 `/projects/{pid}/meta`），
-   * 生成入口是 `AgentVfsManager.sessionAllowedPaths(projectId, sessionId)`。
+   * 生成入口是 `VfsRoots.sessionAllowedPaths(projectId, sessionId)`；也是后端读口（附件水合、file_cache 回填）的范围依据。
    *
-   * 两道闸（spec §3.3）：主闸是 `ctx.vfs` 上的 `AgentVfsManager`——越界
+   * 两道闸（spec §3.3）：主闸是文件工具入口与后端读口上的 `VfsPathScopePolicy` 校验——越界
    * 读/写/删报 `VFS_FORBIDDEN`，list/glob/grep 结果先过滤再返回；本字段喂
    * `ToolPathPolicy` 第二道闸——`ToolRunner.call()` 在 schema 校验之后从
    * input 抽取 `path` / `from` / `to` 与 `options.cwd` / `options.pathPrefix`
@@ -214,7 +213,7 @@ export type BuiltinToolContext = {
    *
    * `undefined` 表示不限制——用户界面编辑通道（`chat-service-factory.ts` 的
    * resolveToolCtx）**有意**保持不限制（用户通道不接范围包装）；智能体链路
-   *（`run-agent-turn.ts` 主/子两处装配）已注入 `allowedPaths` 且 vfs 换装 `AgentVfsManager`。
+   *（`run-agent-turn.ts` 主/子两处装配）已注入 `allowedPaths`。
    */
     readonly allowedPaths?: readonly string[];
     /**

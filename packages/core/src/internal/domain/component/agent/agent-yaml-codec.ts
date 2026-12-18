@@ -13,14 +13,14 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { SerializationDecode } from "@/api/common/serialization/decode.js";
-import { SerializationEncode } from "@/api/common/serialization/encode.js";
-import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
-import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
+import { Result } from "@/api/common/errors/result.js";
+import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
+import { SerializationEncode } from "@/api/common/serialization/serialization-encode.js";
+import { SerializationParseText } from "@/api/common/serialization/serialization-parse-text.js";
+import { SerializationStringifyText } from "@/api/common/serialization/serialization-stringify-text.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
-import { AgentPromptLayoutValidate } from "./validate-agent-prompt-layout.js";
+import { AgentPromptLayoutValidate } from "./agent-prompt-layout-validator.js";
 
 export const AgentYamlCodec = {
     /** YAML 文本 → {@link AgentDefinition}；语法错、schema 违规与布局违规沿 `Result.err` 返回。 */

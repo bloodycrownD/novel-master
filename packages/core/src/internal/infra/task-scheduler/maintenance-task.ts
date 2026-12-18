@@ -8,7 +8,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** 清理任务 id。 */
 export type MaintenanceTaskId = "version-cleanup" | "blob-gc" | "file-cache-gc" | "checkpoint-record-gc";

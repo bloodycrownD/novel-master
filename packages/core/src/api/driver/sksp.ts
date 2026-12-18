@@ -10,7 +10,7 @@
  * **开发陷阱：** 在 DB 中保存 apiKey 后，shell 环境变量仍可覆盖实际请求所用密钥。
  * **Mobile：** 生产运行时 composite 不传 env store。
  * **env 命名：** `NOVEL_MASTER_PROVIDER_<ID>_API_KEY`（env 变量推导见
- *   internal/domain/component/sksp/ref-to-env.ts 的 toEnvVar）。
+ *   internal/domain/component/sksp/sksp-env-ref-mapper.ts 的 toEnvVar）。
  * **备份：** `sksp_secrets` 含平台绑定密文；跨用户/设备恢复可能 DECRYPT_FAILED；
  *   完整备份导出可能含密文（产品层策略）。
  * **零 native 依赖**；SQLite 编排底座 BaseSqliteSecretStore 与 Node 平台加密件
@@ -30,7 +30,7 @@
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
-import { createDriverRegistry } from "@/api/common/driver-registry.js";
+import { createDriverRegistry } from "@/internal/infra/driver-registry.js";
 
 // —— 异步密钥存储端口（自 internal/domain/model/sksp/secret-store.ts 逐字搬入）——
 
@@ -113,7 +113,7 @@ export class SkspError extends Error {
 }
 
 // —— 驱动入参与登记入口（自 internal/domain/component/sksp/registry.ts 逐字搬入；
-// createDriverRegistry 自 @/api/common/driver-registry.js 引）——
+// createDriverRegistry 自 @/internal/infra/driver-registry.js 引）——
 
 // —— SKSP driver registry (mirrors TDBC registry semantics) ——
 

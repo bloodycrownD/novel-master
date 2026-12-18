@@ -8,7 +8,7 @@
  * @module api/service/smart-sort-rule/impl/smart-sort-parts.service
  */
 
-import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
+import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.js";
 import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { SmartSortPartsService } from "../port/smart-sort-parts.port.js";
 

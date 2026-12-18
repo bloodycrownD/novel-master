@@ -15,7 +15,7 @@
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
 /** 触发器消费的会话窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型；实现方只用 `list()`）。 */

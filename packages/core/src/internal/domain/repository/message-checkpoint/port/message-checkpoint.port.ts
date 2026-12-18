@@ -10,7 +10,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { CheckpointPayloadRecord } from "../../../model/message-checkpoint/message-checkpoint.js";
 
 /** Input for inserting a checkpoint (anchor + record rows, replaces the anchor). */

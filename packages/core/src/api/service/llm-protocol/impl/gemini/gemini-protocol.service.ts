@@ -6,7 +6,7 @@
  * @module domain/repo/llm/gemini.adapter
  */
 
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
@@ -14,7 +14,7 @@ import type { LlmChatRequest, LlmProtocolService } from "../../port/llm-protocol
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { GeminiSseParser } from "./gemini-sse-parser.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import { TransportRegistry } from "@/api/driver/transport.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { ThinkingBody } from "@/api/service/llm-protocol/impl/apply-thinking-to-body.js";

@@ -15,7 +15,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";

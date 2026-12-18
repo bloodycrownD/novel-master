@@ -6,7 +6,7 @@
  * @module i18n/generated-settings-catalog
  */
 
-import type { MessageCatalog } from "@/api/common/i18n.js";
+import type { MessageCatalog } from "@/api/common/i18n/index.js";
 import type { SettingsMessageKey } from "@/api/model/settings/keys.js";
 
 const ZH_CN: MessageCatalog<SettingsMessageKey> = {

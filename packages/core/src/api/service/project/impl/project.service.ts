@@ -11,9 +11,9 @@
 import type { Project } from "@/api/model/project/project.js";
 import { EVENT_PROJECT_COPY, EVENT_PROJECT_CREATE, EVENT_PROJECT_DELETE } from "@/api/model/events/event-types.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { SimpleEventBus } from "@/api/common/events.js";
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ProjectService } from "../port/project.port.js";
 
 /** Project service with VFS template copy on `copy`（门面）。 */

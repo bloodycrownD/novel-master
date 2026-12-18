@@ -23,7 +23,7 @@ export type {
 } from "./port/agent-run-lifecycle.port.js";
 export type { AgentRulesService, AgentActivityService } from "./port/agent-parts.port.js";
 export { AGENT_RUN_RESOLVE_KEYS } from "./port/agent-parts.port.js";
-export type { StoredConfigInvalidCode, StoredConfigHealth } from "@/internal/domain/component/agent/stored-config-validity/types.js";
+export type { StoredConfigInvalidCode, StoredConfigHealth } from "@/internal/domain/model/agent/stored-config-health.js";
 export type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
 export type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 export type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";

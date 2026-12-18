@@ -7,9 +7,9 @@
  * @module domain/manager/maintenance/blob-gc
  */
 
-import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 
@@ -21,7 +21,7 @@ export class BlobGcTask implements MaintenanceTask {
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
     async run(): Promise<Result<{ done: boolean }, AppError>> {
-        const collected = await this.repos.get(SqliteVfsContentStore).gc();
+        const collected = await this.repos.get(SqliteVfsContentRepository).gc();
         if (!collected.ok) {
             return Result.err(collected.error);
         }

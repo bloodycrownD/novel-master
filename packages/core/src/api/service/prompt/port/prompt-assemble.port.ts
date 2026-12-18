@@ -9,7 +9,7 @@
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { PrepareUserMessagesForPromptRuntime } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** prepare 的已知失败（`PROMPT_INVALID_MACRO` 等）沿 `Result.err` 接力。 */
 export type { PrepareUserMessagesForPromptRuntime };

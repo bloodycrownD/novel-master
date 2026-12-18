@@ -7,10 +7,10 @@
 import type { Row } from "@/api/driver/tdbc.js";
 import { LlmProviderSql } from "@/internal/generated/sql/provider/llm_provider.mapper.generated.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
-import { Coerce } from "@/api/common/coerce.js";
+import { Coerce } from "@/api/common/util/coerce.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { Result } from "@/api/common/errors/result.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { ProviderPort } from "../port/provider.port.js";

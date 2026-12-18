@@ -15,19 +15,19 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
+import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
 import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
-import { assert } from "@/api/common/assert.js";
-import { Path } from "@/api/common/path.js";
+import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/rollback-anchor-resolver.js";
+import { assert } from "@/api/common/util/assert.js";
+import { Path } from "@/api/common/util/path.js";
 import type { MessagePort } from "@/internal/domain/repository/chat/port/message.port.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";

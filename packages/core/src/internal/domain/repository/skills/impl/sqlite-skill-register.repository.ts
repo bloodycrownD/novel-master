@@ -8,7 +8,7 @@ import { BaseRepository } from "../../common/base.repository.js";
 import type { SkillRegisterPort, SkillRegisterRow } from "../port/skill-register.port.js";
 import { SkillRegisterSql } from "@/internal/generated/sql/skills/skill_register.mapper.generated.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** TDBC-backed `skill_register` repository。 */
 export class SqliteSkillRegisterRepository extends BaseRepository implements SkillRegisterPort {

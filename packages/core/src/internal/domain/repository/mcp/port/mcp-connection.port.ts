@@ -7,7 +7,7 @@
  * @module domain/model/mcp/mcp-connection.port
  */
 
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { McpFailure } from "../../../model/mcp/mcp-failure.js";

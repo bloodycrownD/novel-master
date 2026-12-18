@@ -22,12 +22,12 @@
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import { SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { LogFactory } from "@/api/common/log/logger.js";
-import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
+import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough-coalescer.js";
 
 const log = LogFactory.create("agent.run-unit-state");
 

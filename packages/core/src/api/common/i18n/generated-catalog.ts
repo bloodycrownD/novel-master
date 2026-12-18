@@ -6,7 +6,7 @@
  * @module i18n/generated-catalog
  */
 
-import type { MessageCatalog } from "@/api/common/i18n.js";
+import type { MessageCatalog } from "@/api/common/i18n/index.js";
 import type { CoreMessageKey } from "./keys.js";
 
 const ZH_CN: MessageCatalog<CoreMessageKey> = {

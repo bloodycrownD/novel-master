@@ -5,7 +5,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workplace/workplace-views.js";
 import { CoreContainer } from "@/api/registry/core-container.js";

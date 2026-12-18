@@ -1,13 +1,13 @@
 /**
  * Agent run 生命周期判定端口（`@novel-master/core/service/agent`）：desktop
  * useAgentRunLifecycle 消费面（layer-exports-plan §4-17，B2 修订）。判定本体
- * 在 component/agent/agent-run-lifecycle-helpers.ts，impl 逐字转调；哨兵常量
+ * 在 component/agent/agent-run-lifecycle-policy.ts，impl 逐字转调；哨兵常量
  * PENDING_RUN_ID 走 `@novel-master/core/model/agent`。
  *
  * @module service/agent/port/agent-run-lifecycle
  */
 
-import type { ShouldApplyTranscriptReloadOptions } from "@/internal/domain/component/agent/agent-run-lifecycle-helpers.js";
+import type { ShouldApplyTranscriptReloadOptions } from "@/internal/domain/component/agent/agent-run-lifecycle-policy.js";
 
 export type { ShouldApplyTranscriptReloadOptions };
 

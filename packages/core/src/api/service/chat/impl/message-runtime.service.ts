@@ -13,7 +13,7 @@ import type { Session } from "@/api/model/session/session.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MessageRuntimeService } from "../port/runtime-slice.port.js";
 

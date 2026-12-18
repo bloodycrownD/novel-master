@@ -6,10 +6,10 @@
 
 import picomatch from "picomatch";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Path } from "@/api/common/path.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Path } from "@/api/common/util/path.js";
 import { VfsEditCalculator } from "@/internal/domain/component/vfs/vfs-edit-calculator.js";
-import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-checker.js";
+import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
 import { VfsGrepCalculator } from "@/internal/domain/component/vfs/vfs-grep-calculator.js";
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -83,7 +83,7 @@ export class VfsManager extends BaseManager {
         if (entry.value.entryKind === "directory") {
             return Result.err(new AppError("VFS_IS_DIRECTORY", { path, detail: `Path is a directory: ${path}` }));
         }
-        const content = await this.container.get("vfsContentStore").getActiveFile(entry.value.contentHash);
+        const content = await this.container.get("vfsContentRepository").getActiveFile(entry.value.contentHash);
         if (!content.ok) {
             return Result.err(content.error);
         }
@@ -158,7 +158,7 @@ export class VfsManager extends BaseManager {
                     return Result.err(parentsReady.error);
                 }
             }
-            const put = await vfs.container.get("vfsContentStore").put(content);
+            const put = await vfs.container.get("vfsContentRepository").put(content);
             if (!put.ok) {
                 return Result.err(put.error);
             }
@@ -474,7 +474,7 @@ export class VfsManager extends BaseManager {
         if (!rows.ok) {
             return Result.err(rows.error);
         }
-        const contents = await this.container.get("vfsContentStore").getActiveFiles(rows.value.map((row) => row.contentHash));
+        const contents = await this.container.get("vfsContentRepository").getActiveFiles(rows.value.map((row) => row.contentHash));
         if (!contents.ok) {
             return Result.err(contents.error);
         }

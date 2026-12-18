@@ -17,10 +17,10 @@
  * @module domain/manager/maintenance/purge-deleted
  */
 
-import { Path } from "@/api/common/path.js";
+import { Path } from "@/api/common/util/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
@@ -30,7 +30,7 @@ import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/im
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 const log = LogFactory.create("maintenance.purge-deleted");

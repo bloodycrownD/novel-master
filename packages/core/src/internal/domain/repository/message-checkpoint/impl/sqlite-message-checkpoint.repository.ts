@@ -9,10 +9,10 @@
  * @module domain/repo/message-checkpoint/sqlite-message-checkpoint.repository
  */
 
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { CheckpointPayload, type CheckpointPayloadRecord } from "../../../component/message-checkpoint/checkpoint-payload.js";
+import { Result } from "@/api/common/errors/result.js";
+import { CheckpointPayload, type CheckpointPayloadRecord } from "../../../component/message-checkpoint/checkpoint-payload-codec.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { MessageCheckpointInsertInput, MessageCheckpointPort } from "../port/message-checkpoint.port.js";
 import { MessageCheckpointSql } from "@/internal/generated/sql/message-checkpoint/message_checkpoint.mapper.generated.js";

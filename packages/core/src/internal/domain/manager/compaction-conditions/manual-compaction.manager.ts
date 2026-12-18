@@ -25,13 +25,13 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { Result } from "@/api/common/errors/either.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
 export type ManualCompactionCancelParams = {

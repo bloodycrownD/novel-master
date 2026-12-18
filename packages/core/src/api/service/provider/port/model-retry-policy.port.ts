@@ -8,7 +8,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 
 export interface ModelRetryPolicyService {

@@ -17,7 +17,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AgentRulesService } from "../port/agent-parts.port.js";
 
 /** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取；本体经内部行 agentRunShared / agentProjectResolver 取，依赖束随拍板②退役）。 */

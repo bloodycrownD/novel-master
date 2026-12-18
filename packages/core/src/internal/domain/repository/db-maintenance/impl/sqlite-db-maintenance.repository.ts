@@ -9,7 +9,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbMaintenancePort } from "../port/db-maintenance.port.js";
 import { DbMaintenanceSql } from "@/internal/generated/sql/db-maintenance/db_maintenance.mapper.generated.js";

@@ -14,14 +14,14 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions, EstimateSessionParams } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import { TokenizerTextCount } from "@/api/common/tokenizer/count-text-with-tokenizer.js";
-import { OpenAiStyleMessageCount } from "@/api/common/tokenizer/count-openai-style-message.js";
+import { TokenizerTextCount } from "@/api/common/tokenizer/tokenizer-text-count.js";
+import { OpenAiStyleMessageCount } from "@/api/common/tokenizer/open-ai-style-message-count.js";
 import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { PromptTokenCountResult } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";

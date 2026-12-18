@@ -8,8 +8,8 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Text } from "@/api/common/text.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Text } from "@/api/common/util/text.js";
 
 /** 预览时最多取的码点数，避免错误信息过长。 */
 const MAX_PREVIEW_CHARS = 100;

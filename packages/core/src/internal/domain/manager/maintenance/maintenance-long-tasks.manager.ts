@@ -19,12 +19,12 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
-import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";

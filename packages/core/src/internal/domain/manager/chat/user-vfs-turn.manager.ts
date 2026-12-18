@@ -14,12 +14,13 @@ import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal
 import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { UserVfsTurnBatchMoveSummary, UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { SessionPromptCaches } from "@/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
 function isBatchMoveOutput(output: unknown): output is UserVfsTurnBatchMoveSummary {
@@ -225,6 +226,15 @@ export class UserVfsTurnManager extends BaseManager {
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
         const cleared = await this.sessionKkv.clearDomain(params.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
         if (!cleared.ok) { return Result.err(cleared.error); }
+        return Result.ok(undefined);
+    }
+
+    /**
+     * 会话提示词缓存清场：file_cache 域 + 接口提示词占用记录 + 工具调用次数缓存。
+     * SessionPromptCaches 内部整体尽力而为（吞错记日志），所以本方法恒返回成功。
+     */
+    async clearPromptCaches(sessionId: string): Promise<Result<void, AppError>> {
+        await SessionPromptCaches.clear(sessionId);
         return Result.ok(undefined);
     }
 

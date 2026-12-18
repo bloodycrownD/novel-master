@@ -19,13 +19,13 @@
  * @module domain/manager/chat/chat-link-route
  */
 
-import { ChatLinkResolver } from "@/internal/domain/component/chat/resolve-chat-link-target.js";
+import { ChatLinkResolver } from "@/internal/domain/component/chat/chat-link-target-resolver.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { Path } from "@/api/common/path.js";
+import { Path } from "@/api/common/util/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** R9 链接路由编排器（探测原语统一为 list 单层列举比对 basename）。 */

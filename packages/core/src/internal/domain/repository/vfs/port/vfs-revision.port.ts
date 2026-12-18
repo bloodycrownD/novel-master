@@ -10,7 +10,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../../../model/vfs/vfs-revision.js";
 
 /**
@@ -67,6 +67,9 @@ export interface VfsRevisionPort {
     /** Appends a new revision row; never updates existing rows（blob 触发器按 content_hash 自动计数）。 */
     append(input: VfsRevisionAppendInput): Promise<Result<void, AppError>>;
 
+    /** 批量追加版本行（导入 / 批量记版本）：多值 INSERT 分块写入。 */
+    appendMany(inputs: ReadonlyArray<VfsRevisionAppendInput>): Promise<Result<void, AppError>>;
+
     /**
    * (path, version) 双键点查——单文件还原 / 回滚按路径恢复的取数口。
    *
@@ -90,10 +93,13 @@ export interface VfsRevisionPort {
     findMetasByPathVersions(pairs: ReadonlyArray<VfsRevisionPathVersionPair>): Promise<Result<Map<string, VfsRevisionPointerMeta>, AppError>>;
 
     /**
-   * 文件历史数据面：按 path 的版本序列（墓碑参与序列；version 升序 = 时间序，
-   * 走 idx_vfs_revision_path）。
-   */
+     * 文件历史数据面：按 path 的版本序列（墓碑参与序列；version 升序 = 时间序，
+     * 走 idx_vfs_revision_path）。
+     */
     listByPath(path: string): Promise<Result<ReadonlyArray<VfsRevisionHistoryEntry>, AppError>>;
+
+    /** 批量取每条路径最新一行（version 最大）；不存在的路径不在结果中。 */
+    findLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>>;
 
     /**
    * 回滚乐观锁观测面：子树内 `MAX(version)` 单行查询——子树内任何

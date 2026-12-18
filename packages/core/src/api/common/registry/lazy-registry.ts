@@ -13,7 +13,7 @@
  *
  * @module api/common/registry
  */
-import { AssertionError } from "../assert.js";
+import { AssertionError } from "../util/assert.js";
 import type { RegistryAccessor, RegistryRow } from "./registry.port.js";
 
 /** 取件器的两种运行时形态：生产 callable（call + pick）；测试档假件对象（{pick, get}，经 as unknown 强转入参）。 */

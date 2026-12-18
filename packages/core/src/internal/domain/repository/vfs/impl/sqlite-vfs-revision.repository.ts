@@ -10,13 +10,13 @@
  */
 
 import {BaseRepository} from "../../common/base.repository.js";
-import {Coerce} from "@/api/common/coerce.js";
+import {Coerce} from "@/api/common/util/coerce.js";
 import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
 import type {VfsRevisionAppendInput, VfsRevisionPathVersionPair, VfsRevisionPathVersionStatus, VfsRevisionPointerMeta, VfsRevisionPort} from "../port/vfs-revision.port.js";
 import {AppError} from "@/api/common/errors/app-error.js";
-import {Result} from "@/api/common/errors/either.js";
-import {Path} from "@/api/common/path.js";
-import {assert} from "@/api/common/assert.js";
+import {Result} from "@/api/common/errors/result.js";
+import {Path} from "@/api/common/util/path.js";
+import {assert} from "@/api/common/util/assert.js";
 import {VfsRevisionSql} from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
 
 /** deleteByVersions / findMetasByPathVersions 的 IN / OR 分块大小（避免单条语句过长）。 */
@@ -57,6 +57,21 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
         assert(resolved.ok, `[invariant] revision append path invalid: ${input.path}`);
         const contentHash = input.status === "active" && input.contentHash != null && input.contentHash.length > 0 ? input.contentHash : null;
         await this.tdbcTemplate.execute(VfsRevisionSql.append, {version: input.version, path: resolved.value, contentHash, status: input.status, mtimeMs: input.mtimeMs, source: input.source});
+        return Result.ok(undefined);
+    }
+
+    async appendMany(inputs: ReadonlyArray<VfsRevisionAppendInput>): Promise<Result<void, AppError>> {
+        if (inputs.length > 0) {
+            const rows: unknown[][] = [];
+            for (const input of inputs) {
+                const resolved = Path.normalize(input.path);
+                // 调用方传本就是库内规范化的 path，此处失败属不变量破坏（与 append 同口径）。
+                assert(resolved.ok, `[invariant] revision append path invalid: ${input.path}`);
+                const contentHash = input.status === "active" && input.contentHash != null && input.contentHash.length > 0 ? input.contentHash : null;
+                rows.push([input.version, resolved.value, contentHash, input.status, input.mtimeMs, input.source]);
+            }
+            await this.tdbcTemplate.insertMultiValues(VfsRevisionSql.appendMany, rows);
+        }
         return Result.ok(undefined);
     }
 
@@ -105,6 +120,34 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
             mtimeMs: Number(row.mtime_ms),
             source: rowToSource(row.source),
         })));
+    }
+
+    async findLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>> {
+        const result = new Map<string, VfsRevisionHistoryEntry>();
+        if (paths.length > 0) {
+            const normalizedValues: string[] = [];
+            for (const path of paths) {
+                const resolved = Path.normalize(path);
+                if (!resolved.ok) return Result.err(resolved.error);
+                normalizedValues.push(resolved.value);
+            }
+            const normalized = [...new Set(normalizedValues)];
+            const chunkSize = 200;
+            for (let offset = 0; offset < normalized.length; offset += chunkSize) {
+                const chunk = normalized.slice(offset, offset + chunkSize);
+                const rows = await this.tdbcTemplate.query<{ path: string; version: number; status: string; content_hash: string | null; mtime_ms: number; source: string }>(VfsRevisionSql.findLatestByPaths, {paths: chunk});
+                for (const row of rows) {
+                    result.set(String(row.path), {
+                        version: Number(row.version),
+                        status: String(row.status) === "deleted" ? "deleted" : "active",
+                        contentHash: Coerce.nullableText(row.content_hash),
+                        mtimeMs: Number(row.mtime_ms),
+                        source: rowToSource(row.source),
+                    });
+                }
+            }
+        }
+        return Result.ok(result);
     }
 
     async maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<Result<number, AppError>> {

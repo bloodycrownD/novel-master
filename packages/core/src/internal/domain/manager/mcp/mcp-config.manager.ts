@@ -16,7 +16,7 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { McpConfigStoreFactory } from "@/internal/domain/repository/mcp/impl/mcp-config-store.repository.js";
 import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
 import { McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
@@ -25,7 +25,7 @@ import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-s
 import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 import { McpServerWriter } from "@/internal/domain/manager/mcp/save-mcp-server.manager.js";
 import { McpServerRename } from "@/internal/domain/manager/mcp/rename-mcp-server.manager.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { McpSecretRefs } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";

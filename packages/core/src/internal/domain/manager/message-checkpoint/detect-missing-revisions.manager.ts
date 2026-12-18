@@ -10,7 +10,7 @@
 
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsRevisionPort } from "@/internal/domain/repository/vfs/port/vfs-revision.port.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";

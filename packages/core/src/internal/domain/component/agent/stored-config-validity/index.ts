@@ -4,7 +4,7 @@
  * @module domain/component/agent/stored-config-validity
  */
 
-export * from "./types.js";
-export * from "./labels.js";
-export { AgentDefinitionWire } from "./assess-agent-definition-wire.js";
-export { DefaultAgentDefinition } from "./build-default-agent-definition.js";
+export * from "@/internal/domain/model/agent/stored-config-health.js";
+
+export { AgentDefinitionWire } from "./agent-definition-wire-validator.js";
+export { DefaultAgentDefinition } from "./default-agent-definition-builder.js";

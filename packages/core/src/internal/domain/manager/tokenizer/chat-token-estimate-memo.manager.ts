@@ -39,7 +39,7 @@
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import { Hash } from "@/api/common/hash.js";
+import { Hash } from "@/api/common/util/hash.js";
 
 /** 记忆条目：与 `ResolvedPromptTokens` 的 local 分支同构（source 恒 local）。 */
 interface ChatTokenEstimateMemoEntry {

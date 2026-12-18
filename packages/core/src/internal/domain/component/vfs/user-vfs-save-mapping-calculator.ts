@@ -5,8 +5,8 @@
  */
 
 import { diffArrays, type ArrayChange } from "diff";
-import { Text } from "@/api/common/text.js";
-import { UserVfsActionXml } from "./user-vfs-action-xml.js";
+import { Text } from "@/api/common/util/text.js";
+import { UserVfsActionXml } from "./user-vfs-action-xml-codec.js";
 import type { ToolUseBlock } from "@/api/model/chat/content-block.js";
 
 /** 保存映射参数对象（>4 参收口）：`replaceAll` 展平为字段。 */

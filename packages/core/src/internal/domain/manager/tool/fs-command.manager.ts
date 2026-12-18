@@ -1,25 +1,23 @@
 /**
  * fs 工具的编排段：跨工具突变分类（write / edit / fs / skill dispatch）、
- * skill 工具分类与 fs 命令执行（走注入的 VfsManager）。
+ * skill 工具分类与 fs 命令执行（走注入的 VfsManager；路径范围由 VfsPathScopePolicy 在每条命令入口校验）。
  *
- * 参数解析与 fs 纯分类在 `domain/component/command/fs-command`（本模块委托它）；
+ * 参数解析与 fs 纯分类在 `domain/component/command/fs-command-parser`（本模块委托它）；
  * dispatch 引 model/tool 的 SKILL_TOOL_NAME 与 component/skills 的 skill-paths。
  *
  * @module domain/manager/tool/fs-command
  */
 
-import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
+import { SkillPaths } from "@/internal/domain/component/skills/skill-paths-resolver.js";
 import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
-import { FsCommand, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command.js";
+import { FsCommand, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command-parser.js";
 import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js"
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { AgentVfsManager } from "@/internal/domain/manager/vfs/agent-vfs.manager.js";
-
-type FsCommandVfs = VfsManager | AgentVfsManager;
+import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
-import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
+import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 export const FsCommandOps = {
     /**
@@ -76,13 +74,18 @@ export const FsCommandOps = {
     /** Executes a parsed fs command against the injected VFS instance.
    * 已知失败走返回值通道（四期门⑦）：VFS `Result` 失败原样接力，由调用方工具闭包 → tool-runner 框架级统一收口。
    */
-    async execute(vfs: FsCommandVfs, parsed: ParsedFsCommand): Promise<Result<FsCommandResult, AppError>> {
+    async execute(vfs: VfsManager, parsed: ParsedFsCommand, prefixes: VfsPathPrefixes): Promise<Result<FsCommandResult, AppError>> {
         switch (parsed.kind) {
             case "rm": {
+                // 范围检查：先探测（读口径）再删除（写口径）。
+                const scoped = VfsPathScopePolicy.check(parsed.path, "read", prefixes);
+                if (!scoped.ok) {
+                    return Result.err(scoped.error);
+                }
                 // `rm` 未带 `-r` 时，若目标是目录则自动递归删除（兼容 Agent 常见用法）。
                 let recursive = parsed.recursive;
                 if (!recursive) {
-                    const read = await vfs.read(parsed.path);
+                    const read = await vfs.read(scoped.value);
                     if (read.ok) {
                         recursive = false;
                     }
@@ -93,16 +96,24 @@ export const FsCommandOps = {
                         return Result.err(read.error);
                     }
                     else {
-                        const entries = await vfs.tree(parsed.path);
-                        if (entries.ok) {
-                            recursive = entries.value.length > 0;
+                        const scopedTree = VfsPathScopePolicy.check(parsed.path, "read", prefixes);
+                        if (!scopedTree.ok) {
+                            return Result.err(scopedTree.error);
                         }
-                        else if (entries.error.key !== "VFS_NOT_FOUND") {
+                        const entries = await vfs.tree(scopedTree.value);
+                        if (!entries.ok && entries.error.key !== "VFS_NOT_FOUND") {
                             return Result.err(entries.error);
+                        }
+                        if (entries.ok) {
+                            recursive = VfsPathScopePolicy.filterEntries(entries.value, prefixes).length > 0;
                         }
                     }
                 }
-                const deleted = await vfs.rm(parsed.path, { recursive });
+                const writable = VfsPathScopePolicy.check(parsed.path, "write", prefixes);
+                if (!writable.ok) {
+                    return Result.err(writable.error);
+                }
+                const deleted = await vfs.rm(writable.value, { recursive, source: "agent" });
                 if (!deleted.ok) {
                     return Result.err(deleted.error);
                 }
@@ -110,21 +121,45 @@ export const FsCommandOps = {
             }
             case "rmdir": {
                 // WHY: rmdir maps to non-recursive delete — VFS rejects non-empty directories.
-                const deleted = await vfs.rm(parsed.path, { recursive: false });
+                const writable = VfsPathScopePolicy.check(parsed.path, "write", prefixes);
+                if (!writable.ok) {
+                    return Result.err(writable.error);
+                }
+                const deleted = await vfs.rm(writable.value, { recursive: false, source: "agent" });
                 if (!deleted.ok) {
                     return Result.err(deleted.error);
                 }
                 return Result.ok({ ok: true as const });
             }
             case "mv": {
-                const moved = await vfs.mv(parsed.from, parsed.to);
+                const fromResolved = VfsPathScopePolicy.check(parsed.from, "write", prefixes);
+                if (!fromResolved.ok) {
+                    return Result.err(fromResolved.error);
+                }
+                const toResolved = VfsPathScopePolicy.check(parsed.to, "write", prefixes);
+                if (!toResolved.ok) {
+                    return Result.err(toResolved.error);
+                }
+                const moved = await vfs.mv(fromResolved.value, toResolved.value);
                 if (!moved.ok) {
                     return Result.err(moved.error);
                 }
                 return Result.ok({ ok: true as const });
             }
             case "mvBatch": {
-                const moved = await vfs.mv(parsed.paths, parsed.targetDir);
+                const resolvedPaths: string[] = [];
+                for (const source of parsed.paths) {
+                    const sourceResolved = VfsPathScopePolicy.check(source, "write", prefixes);
+                    if (!sourceResolved.ok) {
+                        return Result.err(sourceResolved.error);
+                    }
+                    resolvedPaths.push(sourceResolved.value);
+                }
+                const targetResolved = VfsPathScopePolicy.check(parsed.targetDir, "write", prefixes);
+                if (!targetResolved.ok) {
+                    return Result.err(targetResolved.error);
+                }
+                const moved = await vfs.mv(resolvedPaths, targetResolved.value);
                 if (!moved.ok) {
                     return Result.err(moved.error);
                 }
@@ -132,36 +167,57 @@ export const FsCommandOps = {
             }
             case "cp": {
                 if (!parsed.recursive) {
-                    const source = await vfs.read(parsed.from);
+                    const fromScoped = VfsPathScopePolicy.check(parsed.from, "read", prefixes);
+                    if (!fromScoped.ok) {
+                        return Result.err(fromScoped.error);
+                    }
+                    const source = await vfs.read(fromScoped.value);
                     if (!source.ok && source.error.key === "VFS_IS_DIRECTORY") {
                         return Result.err(source.error);
                     }
                     if (!source.ok && source.error.key === "VFS_NOT_FOUND") {
-                        const tree = await vfs.tree(parsed.from);
-                        if (tree.ok && tree.value.length > 0) {
+                        const tree = await vfs.tree(fromScoped.value);
+                        if (tree.ok && VfsPathScopePolicy.filterEntries(tree.value, prefixes).length > 0) {
                             return Result.err(new AppError("VFS_IS_DIRECTORY", { detail: `Directory copy requires recursive: true: ${parsed.from}`, path: parsed.from }));
                         }
                     }
                 }
-                const copied = await vfs.cp(parsed.from, parsed.to);
+                const fromWritable = VfsPathScopePolicy.check(parsed.from, "write", prefixes);
+                if (!fromWritable.ok) {
+                    return Result.err(fromWritable.error);
+                }
+                const toWritable = VfsPathScopePolicy.check(parsed.to, "write", prefixes);
+                if (!toWritable.ok) {
+                    return Result.err(toWritable.error);
+                }
+                const copied = await vfs.cp(fromWritable.value, toWritable.value);
                 if (!copied.ok) {
                     return Result.err(copied.error);
                 }
                 return Result.ok({ ok: true as const });
             }
             case "mkdir": {
-                const made = await vfs.mkdir(parsed.path);
+                const writable = VfsPathScopePolicy.check(parsed.path, "write", prefixes);
+                if (!writable.ok) {
+                    return Result.err(writable.error);
+                }
+                const made = await vfs.mkdir(writable.value);
                 if (!made.ok) {
                     return Result.err(made.error);
                 }
                 return Result.ok({ ok: true as const });
             }
             case "ls": {
-                const entries = parsed.recursive ? await vfs.tree(parsed.dir) : await vfs.ls(parsed.dir);
-                if (!entries.ok) {
-                    return Result.err(entries.error);
+                const scopedDir = VfsPathScopePolicy.check(parsed.dir, "read", prefixes);
+                if (!scopedDir.ok) {
+                    return Result.err(scopedDir.error);
                 }
-                const lines = entries.value.map((entry) => `${entry.path}\t${entry.kind}`);
+                const listed = parsed.recursive ? await vfs.tree(scopedDir.value) : await vfs.ls(scopedDir.value);
+                if (!listed.ok) {
+                    return Result.err(listed.error);
+                }
+                const entries = VfsPathScopePolicy.filterEntries(listed.value, prefixes);
+                const lines = entries.map((entry) => `${entry.path}\t${entry.kind}`);
                 const capped = ToolOutputLimits.capUtf8Bytes(lines, TOOL_OUTPUT_MAX_BYTES);
                 const formattedEntries = capped.lines.map((line): { path: string; kind: VfsEntryKind } => {
                     const tab = line.indexOf("\t");
@@ -172,10 +228,10 @@ export const FsCommandOps = {
                         kind: kind === "directory" ? "directory" : "file",
                     };
                 });
-                const omitted = capped.truncated ? entries.value.length - formattedEntries.length : undefined;
+                const omitted = capped.truncated ? entries.length - formattedEntries.length : undefined;
                 return Result.ok({
                     entries: formattedEntries,
-                    total: entries.value.length,
+                    total: entries.length,
                     truncated: capped.truncated,
                     ...(omitted != null && omitted > 0 ? { omitted } : {}),
                 });

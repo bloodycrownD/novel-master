@@ -17,7 +17,7 @@
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { SessionRunStateService } from "../port/session-run-state.port.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 

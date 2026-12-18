@@ -18,7 +18,7 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { ModelPickerRows } from "@/internal/domain/manager/provider/provider-model.manager.js";
 import type { ProviderModelFetchCancel, ProviderModelService } from "../port/provider-model.port.js";
 

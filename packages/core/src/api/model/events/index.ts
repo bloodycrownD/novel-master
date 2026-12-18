@@ -1,8 +1,8 @@
 /**
  * 事件域契约出口（`@novel-master/core/model/events`）：agent run / 流式 /
  * step 提交 / 子会话创建 / 项目与会话增删的域常量与 payload 类型（layer-exports-plan
- * §3.2 events 行）。事件总线机制件（SimpleEventBus / EventSubscription）走
- * `@novel-master/core/common`。
+ * §3.2 events 行）。事件总线的类型（EventBus / EventSubscription）也住本域；
+ * 总线实现 SimpleEventBus 走 `@novel-master/core/common`。
  *
  * @module api/model/events
  */
@@ -46,3 +46,4 @@ export type {
     SessionRenamePayload,
 } from "./event-types.js";
 export type { EventPayloadMap } from "./event-payload-map.js";
+export type { EventBus, EventSubscription } from "./event-bus.js";

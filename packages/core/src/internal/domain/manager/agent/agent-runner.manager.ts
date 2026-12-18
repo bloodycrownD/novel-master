@@ -4,40 +4,40 @@
  * @module domain/manager/agent/agent-runner
  */
 
-import { assert } from "@/api/common/assert.js";
-import { Text } from "@/api/common/text.js";
+import { assert } from "@/api/common/util/assert.js";
+import { Text } from "@/api/common/util/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { ChatMessageData, ChatMessageHeader, MessageContent } from "@/api/model/chat/message.js";
 import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
-import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop.js";
+import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
 import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
-import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-mutates-workspace.js";
+import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-workspace-mutation-policy.js";
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import { ToolDefinitions } from "@/internal/domain/component/tool/tool-definitions.js";
-import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
+import { ToolDefinitions } from "@/internal/domain/component/tool/tool-definitions-registry.js";
+import { ThinkingContext } from "@/internal/domain/component/prompt/llm-thinking-context-filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
+import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
-import { LogFactory } from "@/api/common/log/logger.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope, LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { AgentStreamRegistry } from "./agent-stream-registry.manager.js";
-import type { SimpleEventBus } from "@/api/common/events.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
@@ -55,8 +55,8 @@ import {
     EVENT_AGENT_STREAM_USAGE,
 } from "@/api/model/events/event-types.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
-import { Random } from "@/api/common/random.js";
-import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/component/agent/agent-run-max-steps.js";
+import { Random } from "@/api/common/util/random.js";
+import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/model/agent/agent-run-max-steps.js";
 
 const log = LogFactory.create("agent.runner");
 
@@ -443,7 +443,7 @@ export class DefaultAgentRunner {
                 // 评估链归零）。与 desktop build 的 ctx 同款透传（见
                 // session-prompt-input.service.ts 的 `workplaceFingerprint: fingerprint`）。
                 // sessionKkv 依赖随 WorkplaceDisplayAssembler 改造收进该类内取值属性（对象装配拍板②），装配入参不再携带。
-                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: toolCtx.vfs, layout: options.definition.prompts };
+                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: toolCtx.vfs, allowedPaths: toolCtx.allowedPaths, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
                     checkpoint: () => AbortScopeFactory.interruptOf(signal),
@@ -468,6 +468,7 @@ export class DefaultAgentRunner {
                     sessionId,
                     sessionKkv: this.sessionKkv,
                     vfs: toolCtx.vfs,
+                    allowedPaths: toolCtx.allowedPaths,
                     // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
                     // （workplace 省略判定）——两者分家是 S0 对齐的关键。
                     seenPaths: prefixPaths,

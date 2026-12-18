@@ -13,10 +13,10 @@ import type { SessionRef } from "@/api/model/events/event-types.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { Result } from "@/api/common/errors/result.js";
+import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title.js";
+import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 

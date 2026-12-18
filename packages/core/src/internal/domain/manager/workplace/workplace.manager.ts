@@ -9,11 +9,11 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { WorkplaceEval } from "@/api/common/workplace-eval.js";
+import { Result } from "@/api/common/errors/result.js";
+import { WorkplaceEval } from "@/api/common/workplace/workplace-eval.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workplace/workplace-views.js";
-import { WorkplaceFileTree } from "@/internal/domain/component/workplace/workplace-file-tree.js";
+import { WorkplaceFileTree } from "@/internal/domain/component/workplace/workplace-file-tree-formatter.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { WorkplaceMaterializeEngine } from "@/internal/domain/manager/workplace/workplace-materialize-engine.manager.js";
 import { type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";

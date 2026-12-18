@@ -21,13 +21,13 @@
 
 import {CoreContainer} from "@/api/registry/core-container.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen.js";
-import {ChatMessage} from "../../component/chat/message/chat-message.js";
+import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen-tracker.js";
+import {ChatMessage} from "../../component/chat/message/chat-message-entity.js";
 import type {ChatMessageData} from "@/api/model/chat/message.js";
-import {AttachBudget} from "../../component/chat/attachment/attach-budget.js";
+import {AttachBudget} from "../../component/chat/attachment/attachment-budget-tracker.js";
 import {type AttachmentHydratorRound, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
 import {AppError} from "@/api/common/errors/app-error.js";
-import {Result} from "@/api/common/errors/either.js";
+import {Result} from "@/api/common/errors/result.js";
 
 /** 与 `domain/tool/builtin/skill-tool.ts` 注册名同字符串（方向 B 扫描用）。 */
 const SKILL_TOOL_NAME = "skill";

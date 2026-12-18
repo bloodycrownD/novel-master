@@ -8,9 +8,9 @@
  * @module api/common/net/debug-fetch
  */
 
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 import { LogSanitize } from "@/api/common/log/index.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { FetchFn } from "./http-util.js";
 
 const log = LogFactory.create("llm.fetch");

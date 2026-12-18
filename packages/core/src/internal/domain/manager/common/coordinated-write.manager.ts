@@ -1,7 +1,7 @@
 /**
  * 跨资源写编排抽象（S-1 / S-8 共建；r2-async 账本归位：协调段是流程编排，从
  * component/common 迁入管理器层；回滚结果的同步归集判定留在
- * internal/domain/component/common/coordinated-write.ts 的 CoordinatedRollbackOutcome）。
+ * internal/domain/component/common/coordinated-rollback-collector.ts 的 CoordinatedRollbackOutcome）。
  *
  * ## 为什么需要它
  * 项目里有三处典型的「无事务跨资源写」：
@@ -21,10 +21,10 @@
  * @module domain/manager/common/coordinated-write
  */
 
-import {assert} from "@/api/common/assert.js";
-import {Result} from "@/api/common/errors/either.js";
+import {assert} from "@/api/common/util/assert.js";
+import {Result} from "@/api/common/errors/result.js";
 import {AppError} from "@/api/common/errors/app-error.js";
-import {CoordinatedRollbackOutcome, type RollbackFailure} from "@/internal/domain/component/common/coordinated-write.js";
+import {CoordinatedRollbackOutcome, type RollbackFailure} from "@/internal/domain/component/common/coordinated-rollback-collector.js";
 
 /**
  * 单个写步骤。

@@ -9,7 +9,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 
 /** 域守卫签名：收窄到 AppError，不收窄 key。 */
 type AppErrorGuard = (e: unknown) => e is AppError;

@@ -6,9 +6,9 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { DegradedToolCall, LlmProtocolKind } from "@/api/model/llm/index.js";
 
 const log = LogFactory.create("llm.sse-parse");

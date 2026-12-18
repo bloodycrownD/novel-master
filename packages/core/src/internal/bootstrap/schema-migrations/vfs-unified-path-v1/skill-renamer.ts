@@ -18,18 +18,18 @@
  */
 
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import { Path } from "@/api/common/path.js";
-import { Random } from "@/api/common/random.js";
-import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
-import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
+import { Path } from "@/api/common/util/path.js";
+import { Random } from "@/api/common/util/random.js";
+import { SkillFrontMatter } from "@/internal/domain/component/skills/skill-front-matter-parser.js";
+import { SkillFrontMatterValues } from "@/internal/domain/component/skills/skill-front-matter-rewriter.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
@@ -43,7 +43,7 @@ export const SkillRenamer = {
     // nm-style: keep-public — spec §6.1 步骤 7 的独立 IO 管线阶段（改名映射 + 子树前缀改写 + 统一写入口落盘），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async migrate(tx: TdbcConnection, stats: MigrationStats): Promise<Result<void, AppError>> {
         const tdbcTemplate = new TdbcTemplate(tx);
-        const contentStore = new SqliteVfsContentStore(tdbcTemplate);
+        const contentStore = new SqliteVfsContentRepository(tdbcTemplate);
         // 扫描两域 meta/skills 的一级目录（绝对路径已统一：global /meta/skills、project /projects/{pid}/meta/skills）。
         // 目录行自身无 content_hash，SKILL.md 的哈希逐目录点查文件行补齐。
         const dirs = await tdbcTemplate.query<{ path: string }>(VfsUnifiedPathMigrationSql.listSkillDirectories, { skillsRangeEnd: Path.subtreeRangeEnd("/meta/skills") });

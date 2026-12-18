@@ -7,7 +7,7 @@
  * @module api/service/chat/port/chat-parts
  */
 
-import type { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
+import type { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -18,7 +18,7 @@ import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** 消息值判定与规则方法的入参形态：幂等（领域实例或纯数据均可）。 */
 export type ChatMessageLike = ChatMessageData | ChatMessage;

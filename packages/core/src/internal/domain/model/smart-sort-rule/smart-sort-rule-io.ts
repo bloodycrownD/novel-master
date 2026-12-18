@@ -17,8 +17,8 @@
 
 import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { Result } from "@/api/common/errors/result.js";
+import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind, type SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** Current bundle document schema version. */

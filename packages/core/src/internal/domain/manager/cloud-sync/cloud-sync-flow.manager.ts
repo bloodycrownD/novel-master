@@ -18,15 +18,15 @@
  */
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { Concurrency } from "@/api/common/index.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { CloudSyncStatusParser } from "@/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import { CloudSyncCoordinator, type CloudSyncCoordinatorDeps, type PullOptions, type PullResult, type PushOptions } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";

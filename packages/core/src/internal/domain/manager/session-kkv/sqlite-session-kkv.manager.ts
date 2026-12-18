@@ -15,8 +15,8 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import type { SessionKkvPort } from "@/api/common/session-kkv.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 
 /** SQLite `session_kkv_entry` 端口适配器（行体 `sessionKkv: () => new SqliteSessionKkv()`）。 */

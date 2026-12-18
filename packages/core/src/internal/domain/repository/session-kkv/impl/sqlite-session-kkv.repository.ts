@@ -15,7 +15,7 @@ import { FileCacheSql } from "@/internal/generated/sql/session-kkv/file_cache.ma
 import { SessionKkvSql } from "@/internal/generated/sql/session-kkv/session_kkv.mapper.generated.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SessionKkvEntry } from "../../../model/session-kkv/session-kkv-entry.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheBlobCodec } from "../../../component/session-kkv/file-cache-blob-codec.js";
@@ -177,7 +177,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
                 // 写序必须先内容后引用：中途崩溃最坏产生孤儿 blob（GC 可回收），
                 // 绝不悬空引用（get 失败返回 null 走既有 miss 自愈链路）。
                 // INSERT OR IGNORE 幂等：同 hash 已存在则复用原行，不改 encoding/bytes
-                //（对齐 SqliteVfsContentStore.put 的复用分支）。
+                //（对齐 SqliteVfsContentRepository.put 的复用分支）。
                 const existing = await this.tdbcTemplate.query<{ hit: number }>(FileCacheSql.blobExists, { contentHash: hashed.contentHash });
                 if (existing.length === 0) {
                     const blob = FileCacheBlobCodec.compressBodyForBlob(hashed.body);

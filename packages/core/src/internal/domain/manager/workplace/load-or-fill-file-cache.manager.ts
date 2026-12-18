@@ -18,6 +18,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { FileCacheCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/session-kkv/file-cache-codec.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 
 /** cache 回填消费的 VFS 读窄切片（只读正文；版本探测走版本管理器）。 */
 export type VfsReadSlice = Pick<VfsManager, "read">;
@@ -25,6 +26,8 @@ export type VfsReadSlice = Pick<VfsManager, "read">;
 export type LoadOrFillFileCacheDeps = {
     readonly sessionId: string;
     readonly vfs: VfsReadSlice;
+    /** 智能体链传会话可见前缀（越界按读失败降级）；不传不限制。 */
+    readonly allowedPaths?: VfsPathPrefixes;
     readonly path: string;
     readonly status: WorkplaceDisplayStatus;
 };
@@ -165,7 +168,7 @@ export const FileCache = {
         if (deps.status === "filename") {
             filled = { payload: { body: "", mtimeMs: probe.mtimeMs ?? 0 } };
         } else {
-            const result = await deps.vfs.read(deps.path);
+            const result = await VfsPathScopePolicy.readText(deps.vfs, deps.path, deps.allowedPaths);
             if (result.ok) {
                 filled = { payload: { body: result.value.content, mtimeMs: result.value.mtimeMs } };
             } else {

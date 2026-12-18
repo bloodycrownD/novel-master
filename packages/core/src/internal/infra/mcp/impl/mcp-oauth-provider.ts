@@ -24,11 +24,11 @@
  */
 
 import { type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from "@modelcontextprotocol/client";
-import { Guards } from "@/api/common/guards.js";
-import { Json } from "@/api/common/json.js";
-import { Random } from "@/api/common/random.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { Json } from "@/api/common/util/json.js";
+import { Random } from "@/api/common/util/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 
 /** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */

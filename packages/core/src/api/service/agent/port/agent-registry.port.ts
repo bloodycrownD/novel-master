@@ -17,11 +17,11 @@ import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 import type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { PromptLayoutError } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
-import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
+import type { PromptLayoutError } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
+import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/manager/agent/agent-registry.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /**
  * Agent registry 能力契约（文件形态：全局 ∪ 项目层，项目层按展示名覆盖全局）.

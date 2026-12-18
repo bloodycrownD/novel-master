@@ -16,13 +16,13 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { PromptPreviewTurns } from "@/internal/domain/component/prompt/prompt-preview-turns.js";
+import { PromptPreviewTurns } from "@/internal/domain/component/prompt/tool-args-preview-formatter.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { PromptService as PromptServicePort } from "../port/prompt.port.js";
 
 export class DefaultPromptService implements PromptServicePort {

@@ -11,7 +11,7 @@
 import { SessionFiles } from "./list-session-files.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { SqliteMessageCheckpointRepository } from "../../repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointPort } from "../../repository/message-checkpoint/port/message-checkpoint.port.js";
 

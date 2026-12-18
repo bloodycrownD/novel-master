@@ -12,13 +12,14 @@ import { z } from "zod";
 import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { VfsGrepMatch, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { FsCommand, type FsCommandResult } from "../../component/command/fs-command.js";
+import { FsCommand, type FsCommandResult } from "../../component/command/fs-command-parser.js";
 import { FsCommandOps } from "./fs-command.manager.js";
-import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../component/tool/tool-output-limits.js";
+import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { OverflowSink } from "./overflow-sink.manager.js";
-import { Path } from "@/api/common/path.js";
+import { Path } from "@/api/common/util/path.js";
+import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 
 type ReadToolOutput = {
     readonly path: string;
@@ -54,8 +55,8 @@ export const FileTools = {
    * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
    *
    * @remarks
-   * Visibility and access rules come from the injected `AgentVfsManager` / `VfsManager` instance
-   * (global / project / session scope). Mutations append revisions via the revision-aware wrapper.
+   * 访问范围由 `ctx.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径（越界报 VFS_FORBIDDEN），
+   * 列表 / 搜索结果按范围过滤；`ctx.allowedPaths` 未给时不限制。Mutations append revisions via the revision-aware wrapper.
    * 已知失败走返回值通道（四期门⑦）：工具闭包内 `Result` 失败 `return r` 接力，tool-runner 框架级统一收口。
    */
     create(): readonly Tool<any, any, BuiltinToolContext>[] {
@@ -91,7 +92,11 @@ export const FileTools = {
             async run(input, ctx) {
                 const offset = input.offset ?? 1;
                 const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
-                const raw = await ctx.vfs.read(input.path);
+                const scoped = VfsPathScopePolicy.check(input.path, "read", ctx.allowedPaths);
+                if (!scoped.ok) {
+                    return Result.err(scoped.error);
+                }
+                const raw = await ctx.vfs.read(scoped.value);
                 if (!raw.ok) {
                     return Result.err(raw.error);
                 }
@@ -182,7 +187,11 @@ export const FileTools = {
                     return Result.err(resolved.error);
                 }
                 const logicalPath = resolved.value;
-                const result = await ctx.vfs.write(logicalPath, input.content);
+                const scoped = VfsPathScopePolicy.check(logicalPath, "write", ctx.allowedPaths);
+                if (!scoped.ok) {
+                    return Result.err(scoped.error);
+                }
+                const result = await ctx.vfs.write(scoped.value, input.content);
                 if (!result.ok) {
                     return Result.err(result.error);
                 }
@@ -222,7 +231,11 @@ export const FileTools = {
                 replacements: z.number().int(),
             }),
             async run(input, ctx) {
-                const edited = await ctx.vfs.edit(input.path, input.oldString, input.newString ?? "", input.options);
+                const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.allowedPaths);
+                if (!scoped.ok) {
+                    return Result.err(scoped.error);
+                }
+                const edited = await ctx.vfs.edit(scoped.value, input.oldString, input.newString ?? "", input.options);
                 if (!edited.ok) {
                     return Result.err(edited.error);
                 }
@@ -283,7 +296,7 @@ export const FileTools = {
                 if (!parsed.ok) {
                     return Result.err(parsed.error);
                 }
-                const result = await FsCommandOps.execute(ctx.vfs, parsed.value);
+                const result = await FsCommandOps.execute(ctx.vfs, parsed.value, ctx.allowedPaths);
                 if (!result.ok) {
                     return Result.err(result.error);
                 }
@@ -310,11 +323,20 @@ export const FileTools = {
                 truncated: z.boolean(),
             }),
             async run(input, ctx) {
-                const allPaths = await ctx.vfs.glob(input.pattern, input.options);
+                let options = input.options;
+                if (input.options?.cwd != null) {
+                    const scopedCwd = VfsPathScopePolicy.check(input.options.cwd, "read", ctx.allowedPaths);
+                    if (!scopedCwd.ok) {
+                        return Result.err(scopedCwd.error);
+                    }
+                    options = { ...input.options, cwd: scopedCwd.value };
+                }
+                const allPaths = await ctx.vfs.glob(input.pattern, options);
                 if (!allPaths.ok) {
                     return Result.err(allPaths.error);
                 }
-                const capped = ToolOutputLimits.capMatchList(allPaths.value, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
+                const visiblePaths = allPaths.value.filter((path) => VfsPathScopePolicy.allows(path, "read", ctx.allowedPaths));
+                const capped = ToolOutputLimits.capMatchList(visiblePaths, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
                 return Result.ok({
                     paths: capped.items,
                     total: capped.total,
@@ -361,11 +383,20 @@ export const FileTools = {
                 truncated: z.boolean(),
             }),
             async run(input, ctx) {
-                const rawMatches = await ctx.vfs.grep(input.pattern, input.options);
+                let options = input.options;
+                if (input.options?.pathPrefix != null) {
+                    const scopedPrefix = VfsPathScopePolicy.check(input.options.pathPrefix, "read", ctx.allowedPaths);
+                    if (!scopedPrefix.ok) {
+                        return Result.err(scopedPrefix.error);
+                    }
+                    options = { ...input.options, pathPrefix: scopedPrefix.value };
+                }
+                const rawMatches = await ctx.vfs.grep(input.pattern, options);
                 if (!rawMatches.ok) {
                     return Result.err(rawMatches.error);
                 }
-                const withTruncatedExcerpts = rawMatches.value.map((m) => ({
+                const visibleMatches = rawMatches.value.filter((m) => VfsPathScopePolicy.allows(m.path, "write", ctx.allowedPaths));
+                const withTruncatedExcerpts = visibleMatches.map((m) => ({
                     ...m,
                     excerpt: ToolOutputLimits.truncateLine(m.excerpt).line,
                 }));

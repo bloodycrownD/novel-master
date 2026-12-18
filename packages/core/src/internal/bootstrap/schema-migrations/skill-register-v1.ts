@@ -20,7 +20,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SkillRegisterMigrationSql } from "@/internal/generated/migration/skill_register_migration.mapper.generated.js";
 

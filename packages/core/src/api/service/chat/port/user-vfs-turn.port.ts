@@ -10,7 +10,7 @@
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 import type { UserVfsSaveParams } from "@/api/model/vfs/vfs-save.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /**
  * 用户 VFS 用例端口：execute 即时执行合成 tool（磁盘写链路）。
@@ -64,6 +64,12 @@ export interface UserVfsTurnService {
    * 会话缓存清场：清会话 file_cache 域；composer 状态条刷新等端上投影由调用方自理。
    */
     resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>>;
+
+    /**
+     * 会话提示词缓存清场：清会话 file_cache 域、接口提示词占用记录、工具调用次数缓存（整体尽力而为，失败只记日志）。
+     * 与 resetSessionCache 不同（后者只清文件缓存）。目标路径在不在会话工作区子树下由调用方先判断。
+     */
+    clearPromptCaches(sessionId: string): Promise<Result<void, AppError>>;
 
     /**
    * §一表 31：装配期读偏好写旗标快照（旗标单例只经本服务触达；两端 runtime

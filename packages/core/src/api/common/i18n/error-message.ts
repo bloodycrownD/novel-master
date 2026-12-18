@@ -13,7 +13,7 @@
 
 import { AppErrorOps } from "@/api/common/errors/app-error.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
-import type { MessageParams } from "@/api/common/i18n.js";
+import type { MessageParams } from "@/api/common/i18n/index.js";
 import { CORE_MESSAGE_KEYS, type CoreMessageDescriptor, type CoreMessageKey } from "./keys.js";
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set<string>(CORE_MESSAGE_KEYS);

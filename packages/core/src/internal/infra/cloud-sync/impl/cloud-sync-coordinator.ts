@@ -4,9 +4,9 @@
  * @module infra/cloud-sync/impl/cloud-sync-coordinator
  */
 
-import { LogFactory } from "@/api/common/log/logger.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { CloudSyncLease, DEFAULT_LEASE_SECONDS } from "../logic/lock.js";

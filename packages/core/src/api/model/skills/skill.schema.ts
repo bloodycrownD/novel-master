@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import type { MessageLike } from "@/api/common/i18n.js";
+import type { MessageLike } from "@/api/common/i18n/index.js";
 
 /** 技能归属域。 */
 export type SkillDomain = "global" | "project";

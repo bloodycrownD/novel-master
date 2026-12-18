@@ -20,7 +20,7 @@ import type { CompactionConditionTrigger } from "./composite-trigger.js";
 import type { CompactionConditions } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { CompactionConditionsService } from "../port/conditions.service.port.js";

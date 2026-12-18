@@ -29,15 +29,15 @@
  */
 
 import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
-import { assert } from "@/api/common/assert.js";
-import { Guards } from "@/api/common/guards.js";
-import { McpFailureClassifier } from "@/internal/domain/component/mcp/classify-mcp-failure.js";
-import { McpToolSlug } from "@/internal/domain/component/mcp/slugify-mcp-tool-name.js";
+import { assert } from "@/api/common/util/assert.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { McpFailureClassifier } from "@/internal/domain/component/mcp/mcp-failure-classifier.js";
+import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import { McpFailureOps, type McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import { McpServerConfigOps, type McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 import type { McpConnectionManager } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { OfficialMcpClient } from "@/internal/infra/mcp/impl/official-mcp-client.js";

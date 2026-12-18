@@ -5,8 +5,8 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Path } from "@/api/common/path.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Path } from "@/api/common/util/path.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";

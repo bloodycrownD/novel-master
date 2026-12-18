@@ -5,7 +5,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Project } from "@/api/model/project/project.js";
 
 /** 项目行的选择性更新：给了哪个字段就写哪个；updatedAtMs 必给。 */

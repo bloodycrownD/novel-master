@@ -24,14 +24,14 @@
 import { z } from "zod";
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
-import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills-calculator.js";
 import type { SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { SkillTruncation } from "../../component/tool/skill-read-truncation.js";
-import { ToolWiring } from "../../component/tool/tool-wiring.js";
+import { SkillTruncation } from "../../component/tool/skill-read-truncation-calculator.js";
+import { ToolWiring } from "../../component/tool/tool-wiring-guard.js";
 
 /** `skill` 工具输入：仅剩 load 一个动作，参数只有技能名。 */
 export interface SkillToolInput {

@@ -18,7 +18,7 @@
  */
 
 import { ChunkSplitter } from "./chunk-splitter.js";
-import { TokenizerTextCount } from "./count-text-with-tokenizer.js";
+import { TokenizerTextCount } from "./tokenizer-text-count.js";
 import { HeuristicTokenCount } from "./heuristic-token-count.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 

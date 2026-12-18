@@ -21,6 +21,10 @@ export const VfsEntrySql = {
     FROM vfs_entry
     WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
 `,
+    findEntryHeadersByPaths: `SELECT path, entry_kind, mtime_ms, head_version, rule_json, content_hash
+    FROM vfs_entry
+    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+`,
     listByParent: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json
        FROM vfs_entry
        WHERE parent_path = #{parentPath}
@@ -41,6 +45,20 @@ export const VfsEntrySql = {
        WHERE entry_kind = 'directory'
          AND path >= #{rootPath} AND path < #{rangeEnd}
        ORDER BY path
+`,
+    listFileContentsUnderSubtree: `SELECT e.path AS path, b.encoding AS encoding, b.bytes AS bytes
+       FROM vfs_entry e
+       JOIN vfs_content_blob b ON b.content_hash = e.content_hash
+       WHERE e.entry_kind = 'file'
+         AND e.path >= #{rootPath} AND e.path < #{rangeEnd}
+       ORDER BY e.path
+`,
+    listFileContentsByPaths: `SELECT e.path AS path, b.encoding AS encoding, b.bytes AS bytes
+       FROM vfs_entry e
+       JOIN vfs_content_blob b ON b.content_hash = e.content_hash
+       WHERE e.entry_kind = 'file'
+         AND e.path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+       ORDER BY e.path
 `,
     deleteChildProbe: `SELECT 1 FROM vfs_entry
          WHERE path >= #{rootPath} AND path < #{rangeEnd}
@@ -88,6 +106,12 @@ export const VfsEntrySql = {
            mtime_ms = #{mtimeMs}
        WHERE path = #{path} AND entry_kind = 'file'
 `,
+    setHeadsContentHash: `UPDATE vfs_entry
+       SET head_version = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.version} </foreach>ELSE head_version END,
+           content_hash = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.contentHash} </foreach>ELSE content_hash END,
+           mtime_ms = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.mtimeMs} </foreach>ELSE mtime_ms END
+     WHERE path IN (<foreach collection="rows" item="r" separator=", ">#{r.path}</foreach>)
+`,
     updateContentHashAndMtime: `UPDATE vfs_entry
        SET content_hash = #{contentHash},
            mtime_ms = #{mtimeMs}
@@ -129,10 +153,13 @@ export const VfsEntrySqlParams = {
     selectHeadVersionByPath: ["path"],
     findContentHashesByPaths: ["p"],
     findExistingPaths: ["p"],
+    findEntryHeadersByPaths: ["p"],
     listByParent: ["parentPath"],
     listSubtree: ["rootPath", "rangeEnd"],
     listFileHeadsUnderSubtree: ["rootPath", "rangeEnd"],
     listDirectoryPathsUnderSubtree: ["rootPath", "rangeEnd"],
+    listFileContentsUnderSubtree: ["rootPath", "rangeEnd"],
+    listFileContentsByPaths: ["p"],
     deleteChildProbe: ["rootPath", "rangeEnd"],
     deleteExact: ["path"],
     deleteSubtree: ["rootPath", "rangeEnd"],
@@ -144,6 +171,7 @@ export const VfsEntrySqlParams = {
     updateHeadVersion: ["headVersion", "path"],
     updateMtimeMs: ["mtimeMs", "path"],
     updateHead: ["contentHash", "headVersion", "mtimeMs", "path"],
+    setHeadsContentHash: [],
     updateContentHashAndMtime: ["contentHash", "mtimeMs", "path"],
     reviveEntryAtPath: ["path", "contentHash", "headVersion", "mtimeMs"],
     renamePath: ["newPath", "oldPath"],

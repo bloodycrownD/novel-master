@@ -12,9 +12,9 @@ import type { Session } from "@/api/model/session/session.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import { EVENT_SESSION_COPY, EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME } from "@/api/model/events/event-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { SimpleEventBus } from "@/api/common/events.js";
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { SessionRuntimeService } from "../port/runtime-slice.port.js";
 
 /**

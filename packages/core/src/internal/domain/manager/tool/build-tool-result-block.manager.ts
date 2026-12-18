@@ -8,15 +8,15 @@
  * @module domain/manager/tool/build-tool-result-block
  */
 
-import { Guards } from "@/api/common/guards.js";
-import { Encoding } from "@/api/common/encoding.js";
-import { Number } from "@/api/common/number.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { Encoding } from "@/api/common/util/encoding.js";
+import { Number } from "@/api/common/util/number.js";
 import { AppErrorOps } from "@/api/common/errors/app-error.js";
 import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
-import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref.js";
+import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
 import { ToolOutput } from "./format-tool-output.manager.js";
 import type { ParallelToolOutcome } from "./tool-runner.manager.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../component/tool/tool-output-limits.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../model/tool/tool-output-limits.js";
 
 // nm-style: keep-public — `packages/core/src/index.ts` 公开类型（barrel 在本片之外），且是 build 的入参契约。
 export interface BuildToolResultBlockMeta {

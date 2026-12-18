@@ -7,11 +7,11 @@
  * @module api/service/search/port/search-config.port
  */
 
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/types.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine-contract.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import type { CreateCustomEngineInput, SearchConfigPublic, SearchConfigSaveError, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /**
  * 搜索引擎配置服务（service-rules §4.1 新类；工厂 `SearchConfigFactory.createStore`

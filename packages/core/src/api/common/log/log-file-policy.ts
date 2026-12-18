@@ -10,7 +10,7 @@
  * @module infra/log/log-file-policy
  */
 
-import {Number} from "@/api/common/number.js";
+import {Number} from "@/api/common/util/number.js";
 
 /** 目录里的一份同名家族日志文件（`name` 不含目录）。 */
 // nm-style: keep-public — 三端文件 sink 构造 `existing` 的入参类型，core 内部无消费者。

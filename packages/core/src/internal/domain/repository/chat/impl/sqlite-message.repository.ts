@@ -6,17 +6,17 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { Coerce } from "@/api/common/coerce.js";
-import { Json } from "@/api/common/json.js";
+import { Coerce } from "@/api/common/util/coerce.js";
+import { Json } from "@/api/common/util/json.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import { MessageContentParse } from "../../../component/chat/content/parse-message-content.js";
+import { MessageContentParse } from "../../../component/chat/content/message-content-parser.js";
 import { MessageAttachmentSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
-import { ChatMessage } from "../../../component/chat/message/chat-message.js";
+import { ChatMessage } from "../../../component/chat/message/chat-message-entity.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { MessageUsage } from "../../../model/chat/message-usage.js";
 import type { MessagePort } from "../port/message.port.js";

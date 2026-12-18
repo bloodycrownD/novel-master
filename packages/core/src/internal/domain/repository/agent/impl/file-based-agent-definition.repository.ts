@@ -11,10 +11,10 @@
  */
 
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
-import { assert } from "@/api/common/assert.js";
-import { Path } from "@/api/common/path.js";
-import { Result } from "@/api/common/errors/either.js";
+import { SerializationParseText } from "@/api/common/serialization/serialization-parse-text.js";
+import { assert } from "@/api/common/util/assert.js";
+import { Path } from "@/api/common/util/path.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";

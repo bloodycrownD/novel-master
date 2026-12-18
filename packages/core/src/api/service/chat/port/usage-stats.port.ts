@@ -8,7 +8,7 @@
  * @module api/service/chat/port/usage-stats.port
  */
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsQueryData, UsageStatsQueryParams, UsageStatsSummary } from "@/internal/domain/model/chat/usage-stats.js";
 

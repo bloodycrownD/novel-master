@@ -20,7 +20,7 @@
  * @module service/agent/impl/run-agent-turn.service
  */
 
-import {AgentDefinitionValidator} from "@/internal/domain/component/agent/validate-agent-definition.js";
+import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {BuiltinTools} from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -32,13 +32,13 @@ import type {
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import {AgentVfsManager} from "@/internal/domain/manager/vfs/agent-vfs.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
-import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
+import {AbortScopeFactory} from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
-import {Result} from "@/api/common/errors/either.js";
+import {Result} from "@/api/common/errors/result.js";
+import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {TextBlocks} from "@/api/model/chat/text-blocks.js";
 
 import {
@@ -53,7 +53,7 @@ import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/att
 import type {AgentRegistryService} from "@/api/service/agent/port/agent-registry.port.js";
 
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
-import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
+import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {
     AgentTurnDeps,
     AgentTurnSearchConfig,
@@ -62,10 +62,10 @@ import type {
     RunAgentTurnOptions,
     SessionFinalRateInput
 } from "../port/agent-turn.port.js";
-import {LogFactory} from "@/api/common/log/logger.js";
-import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js";
-import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
-import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
+import {LogFactory} from "@/api/common/log/log-factory.js";
+import {AbortRegistry} from "@/internal/domain/component/abort/abort-scope-registry.js";
+import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-run-abort-registry.js";
+import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-run-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
@@ -262,7 +262,7 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
 function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): void {
-    if (!toolNames.has("mcpRuntime")) return;
+    if (!toolNames.has("mcp")) return;
     toolNames.delete("mcp");
     if (mcp == null) return;
     for (const name of BuiltinTools.registerMcpTools(mcp.connectionManager.cachedTools())) {
@@ -564,8 +564,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         }
 
         // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
-        // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）。
-        const vfs = new AgentVfsManager(allowedPaths);
+        // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）；
+        // 范围由工具入口的 VfsPathScopePolicy 校验与 ToolPathPolicy 按这份集合把关。
+        const vfs = CoreContainer.get("vfsManager");
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -1168,9 +1169,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }));
 
             // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
-            // vfs 换装 AgentVfsManager（主闸），ToolPathPolicy 以同一集合做第二道。
-            const allowedPaths = AgentVfsManager.sessionAllowedPaths(scope.projectId, scope.sessionId);
-            const vfs = new AgentVfsManager(allowedPaths);
+            // 文件工具入口用 VfsPathScopePolicy 校验（主闸），ToolPathPolicy 以同一集合做第二道。
+            const allowedPaths = VfsRoots.sessionAllowedPaths(scope.projectId, scope.sessionId);
+            const vfs = this.vfs;
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
             const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
                 depth: 0,
@@ -1274,7 +1275,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     parentSignal,
                     callableAgents: callable,
                 },
-                // A-14 path policy：与 AgentVfsManager 同一集合——
+                // A-14 path policy：与文件工具入口校验同一集合——
                 // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
                 allowedPaths,
             };

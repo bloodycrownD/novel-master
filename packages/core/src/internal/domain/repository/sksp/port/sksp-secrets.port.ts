@@ -1,5 +1,5 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { Row } from "@/api/driver/tdbc.js";
 
 /** `sksp_secrets` 表仓储端口（数据库备份链的整表读 / 清空 / 快照写回；逐 ref 读写住驱动底座 BaseSqliteSecretStore）。 */

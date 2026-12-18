@@ -19,12 +19,12 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
-import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { LogFactory } from "@/api/common/log/index.js";
-import { Coerce } from "@/api/common/coerce.js";
+import { Coerce } from "@/api/common/util/coerce.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";

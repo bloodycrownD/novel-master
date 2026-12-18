@@ -12,7 +12,7 @@
 
 import {AppError} from "@/api/common/errors/app-error.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
-import type {Result} from "@/api/common/errors/either.js";
+import type {Result} from "@/api/common/errors/result.js";
 import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/api/driver/tdbc.js";
 

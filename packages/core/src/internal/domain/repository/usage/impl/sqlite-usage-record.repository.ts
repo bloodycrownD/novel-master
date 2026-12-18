@@ -5,7 +5,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { UsageRecordPort } from "../port/usage-record.port.js";

@@ -7,12 +7,12 @@
  */
 
 import type { AgentSession } from "./chat-agent-session.manager.js";
-import { AgentSessionMessage } from "@/internal/domain/component/agent/build-agent-session-message.js";
+import { AgentSessionMessage } from "@/internal/domain/component/agent/agent-session-message-builder.js";
 import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** {@link EphemeralOverlayAgentSession.append} 的消息选项（overlay 不落库，但保留附件透传）。 */
 interface EphemeralAppendOptions {

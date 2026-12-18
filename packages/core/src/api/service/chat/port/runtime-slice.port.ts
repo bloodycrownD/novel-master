@@ -16,7 +16,7 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { MessageService } from "./message.port.js";
 import type { SessionService } from "../../session/port/session.port.js";
 

@@ -5,8 +5,8 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { Result } from "@/api/common/errors/result.js";
+import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 
 /**

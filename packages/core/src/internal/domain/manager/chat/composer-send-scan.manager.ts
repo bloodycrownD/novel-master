@@ -23,7 +23,7 @@ import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/a
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** 发送链区间扫描产物（空区间时为固定空对象，调用方可直接判空）。 */
 export type ComposerSendScanOutcome = {

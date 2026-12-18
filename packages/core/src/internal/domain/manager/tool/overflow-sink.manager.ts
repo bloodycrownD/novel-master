@@ -22,7 +22,7 @@
  * @module domain/manager/tool/overflow-sink.manager
  */
 
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** 落盘用的 VFS 写窄切片。 */
@@ -30,13 +30,13 @@ type OverflowSinkVfs = Pick<VfsManager, "write">;
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { Encoding } from "@/api/common/encoding.js";
-import { Json } from "@/api/common/json.js";
-import { Text } from "@/api/common/text.js";
-import { Path } from "@/api/common/path.js";
-import { assert } from "@/api/common/assert.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../component/tool/tool-output-limits.js";
-import { LogFactory } from "@/api/common/log/logger.js";
+import { Encoding } from "@/api/common/util/encoding.js";
+import { Json } from "@/api/common/util/json.js";
+import { Text } from "@/api/common/util/text.js";
+import { Path } from "@/api/common/util/path.js";
+import { assert } from "@/api/common/util/assert.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../model/tool/tool-output-limits.js";
+import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("tool.overflow-sink");
 

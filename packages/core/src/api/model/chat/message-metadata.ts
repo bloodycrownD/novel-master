@@ -2,7 +2,7 @@
  * 会话消息 `raw.metadata` 约定类型（synthetic / 用户 VFS 等，公开类型层）。
  *
  * `MessageMetadata.read` 读取方法本体在
- * `internal/domain/component/chat/message-metadata`（零件层，经 ChatPartsService
+ * `internal/domain/component/chat/message-metadata-reader`（零件层，经 ChatPartsService
  * 成员暴露）；本文件只承载数据类型与语义 kind 集合。
  *
  * @module api/model/chat/message-metadata

@@ -11,7 +11,7 @@
 
 import type { z } from "zod";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** `skill` 工具注册名（catalog / policy / 卡片解析四处同名字符串）。 */
 export const SKILL_TOOL_NAME = "skill";

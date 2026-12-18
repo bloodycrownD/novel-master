@@ -7,15 +7,15 @@
  * @module api/service/llm-protocol/impl/openai/openai-content-mapper
  */
 
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js";
 import { InlineThinkingParser } from "../inline-thinking-parser.js";
 import { StreamPartialBlocks } from "../stream-partial-blocks.js";
-import { ToolArguments } from "@/api/common/net/tool-arguments-parse.js";
+import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 
 type OpenAiChatMessage = Record<string, unknown>;
 

@@ -10,7 +10,7 @@
  */
 
 import { parse as parseYaml } from "yaml";
-import type { MessageCatalog } from "@/api/common/i18n.js";
+import type { MessageCatalog } from "@/api/common/i18n/index.js";
 import { CORE_MESSAGE_KEY_PATTERN, ERROR_KEY_DOMAINS, LABEL_KEY_DOMAINS, UI_KEY_DOMAINS, type CoreMessageKey } from "./keys.js";
 
 /**

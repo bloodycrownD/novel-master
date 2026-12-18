@@ -4,7 +4,7 @@
  * @module api/model/session/session
  */
 
-import { Random } from "@/api/common/random.js";
+import { Random } from "@/api/common/util/random.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 
 /** 异步复制状态：`copying` = 复制进行中，`failed` = 复制失败。 */

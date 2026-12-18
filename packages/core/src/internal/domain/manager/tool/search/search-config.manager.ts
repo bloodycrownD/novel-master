@@ -21,17 +21,17 @@
  * @module domain/manager/tool/search/search-config
  */
 
-import { Arrays } from "@/api/common/arrays.js";
-import { Guards } from "@/api/common/guards.js";
-import { Json } from "@/api/common/json.js";
-import { Kkv } from "@/api/common/kkv.js";
+import { Arrays } from "@/api/common/util/arrays.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { Json } from "@/api/common/util/json.js";
+import { Kkv } from "@/api/model/kkv/kkv.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { CurlImport } from "@/internal/domain/component/tool/search/curl-import.js";
+import { CurlImport } from "@/internal/domain/component/tool/search/curl-import-parser.js";
 import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";
-import { SearchEngine, type ResolvedEngineConfig } from "../../../component/tool/search/types.js";
+import { SearchEngine, type ResolvedEngineConfig } from "../../../component/tool/search/search-engine-contract.js";
 import type { CustomEngineDef, SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 // 对外配置 DTO 住 api/model/search（对外数据契约）；实现与存储读口契约留本文件。
 import type { CreateCustomEngineInput, SearchConfigPublic, SearchConfigSaveError, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";

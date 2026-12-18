@@ -11,7 +11,7 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** run 解析链的已知失败集合：真源已随 R16 下沉 manager 层（agent-run-shared），本端口同居转出。 */
 export { AGENT_RUN_RESOLVE_KEYS };

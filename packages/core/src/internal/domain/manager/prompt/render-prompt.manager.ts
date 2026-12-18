@@ -7,12 +7,12 @@
  * @module domain/manager/prompt/render-prompt
  */
 
-import { ChatMessage } from "../../component/chat/message/chat-message.js";
+import { ChatMessage } from "../../component/chat/message/chat-message-entity.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { MessageLike } from "../../../../api/common/i18n.js";
-import { Text } from "../../../../api/common/text.js";
+import type { MessageLike } from "../../../../api/common/i18n/index.js";
+import { Text } from "../../../../api/common/util/text.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
-import { MessageBodyText, flushTextCard } from "@/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText, flushTextCard } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -21,7 +21,7 @@ import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from 
 import { ToolResultBlock } from "../tool/build-tool-result-block.manager.js";
 import { ToolOutput } from "../tool/format-tool-output.manager.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
-import { Result } from "../../../../api/common/errors/either.js";
+import { Result } from "../../../../api/common/errors/result.js";
 import type {
     PromptPreviewSegment,
     PromptPreviewTurn,

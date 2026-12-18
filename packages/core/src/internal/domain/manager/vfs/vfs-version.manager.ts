@@ -9,14 +9,16 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Path } from "@/api/common/path.js";
-import { assert } from "@/api/common/assert.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Path } from "@/api/common/util/path.js";
+import { assert } from "@/api/common/util/assert.js";
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { VfsEntryKind, VfsStat, VfsVersionMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
+import type { VfsHeadUpdate } from "@/internal/domain/repository/vfs/port/vfs-entry.port.js";
+import type { VfsRevisionAppendInput } from "@/internal/domain/repository/vfs/port/vfs-revision.port.js";
 
 export class VfsVersionManager extends BaseManager {
     protected readonly row = "vfsVersionManager";
@@ -26,7 +28,7 @@ export class VfsVersionManager extends BaseManager {
 
     private get revisionRepository() { return this.container.get("vfsRevisionRepository"); }
 
-    private get contentStore() { return this.container.get("vfsContentStore"); }
+    private get contentStore() { return this.container.get("vfsContentRepository"); }
 
     /**
      * 追加版本行：一次取号按序分配，返回与 paths 同序的版本号。
@@ -44,74 +46,81 @@ export class VfsVersionManager extends BaseManager {
                 }
                 normalized.push(resolved.value);
             }
-            if (normalized.length !== 0) {
+            if (normalized.length > 0) {
                 if (status === "deleted") {
-                    const versionsOut: number[] = [];
                     const maxVersion = await versions.revisionRepository.selectMaxVersion();
                     if (!maxVersion.ok) {
                         return Result.err(maxVersion.error);
                     }
                     let version = maxVersion.value + 1;
                     const mtimeMs = Date.now();
+                    const rows: VfsRevisionAppendInput[] = [];
+                    const versionsOut: number[] = [];
                     for (const path of normalized) {
-                        const appended = await versions.revisionRepository.append({ version, path, contentHash: null, status: "deleted", mtimeMs, source });
-                        if (!appended.ok) {
-                            return Result.err(appended.error);
-                        }
+                        rows.push({ version, path, contentHash: null, status: "deleted", mtimeMs, source });
                         versionsOut.push(version);
                         version += 1;
                     }
-                    return Result.ok(versionsOut);
-                }
-                const versionsOut: number[] = new Array(normalized.length);
-                const pending: Array<{ readonly index: number; readonly path: string; readonly contentHash: string; readonly mtimeMs: number }> = [];
-                for (let index = 0; index < normalized.length; index += 1) {
-                    const path = normalized[index]!;
-                    const entry = await versions.entryRepository.findEntryHeader(path);
-                    if (!entry.ok) {
-                        return Result.err(entry.error);
-                    }
-                    if (entry.value == null) {
-                        return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `Path not found: ${path}` }));
-                    }
-                    if (entry.value.kind === "directory") {
-                        return Result.err(new AppError("VFS_IS_DIRECTORY", { path, detail: `Path is a directory: ${path}` }));
-                    }
-                    assert(entry.value.contentHash != null, `[invariant] live file head without content hash: ${path}`);
-                    const history = await versions.revisionRepository.listByPath(path);
-                    if (!history.ok) {
-                        return Result.err(history.error);
-                    }
-                    const rows = history.value;
-                    const latest = rows[rows.length - 1];
-                    if (latest?.status === "active" && latest.contentHash === entry.value.contentHash) {
-                        versionsOut[index] = latest.version;
-                        if (entry.value.version !== latest.version) {
-                            const pointed = await versions.entryRepository.setHeadContentHash(path, { version: latest.version, contentHash: entry.value.contentHash, mtimeMs: entry.value.mtimeMs });
-                            if (!pointed.ok) {
-                                return Result.err(pointed.error);
-                            }
-                        }
-                        continue;
-                    }
-                    pending.push({ index, path, contentHash: entry.value.contentHash, mtimeMs: entry.value.mtimeMs });
-                }
-                const maxVersion = await versions.revisionRepository.selectMaxVersion();
-                if (!maxVersion.ok) {
-                    return Result.err(maxVersion.error);
-                }
-                let version = maxVersion.value + 1;
-                for (const item of pending) {
-                    const appended = await versions.revisionRepository.append({ version, path: item.path, contentHash: item.contentHash, status: "active", mtimeMs: item.mtimeMs, source });
+                    const appended = await versions.revisionRepository.appendMany(rows);
                     if (!appended.ok) {
                         return Result.err(appended.error);
                     }
-                    const pointed = await versions.entryRepository.setHeadContentHash(item.path, { version, contentHash: item.contentHash, mtimeMs: item.mtimeMs });
+                    return Result.ok(versionsOut);
+                }
+                const headers = await versions.entryRepository.findEntryHeadersByPaths(normalized);
+                if (!headers.ok) {
+                    return Result.err(headers.error);
+                }
+                const latestByPath = await versions.revisionRepository.findLatestByPaths(normalized);
+                if (!latestByPath.ok) {
+                    return Result.err(latestByPath.error);
+                }
+                const versionsOut: number[] = new Array(normalized.length);
+                const headUpdates: VfsHeadUpdate[] = [];
+                const pending: Array<{ readonly index: number; readonly path: string; readonly contentHash: string; readonly mtimeMs: number }> = [];
+                for (let index = 0; index < normalized.length; index += 1) {
+                    const path = normalized[index]!;
+                    const entry = headers.value.get(path);
+                    if (entry == null) {
+                        return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `Path not found: ${path}` }));
+                    }
+                    if (entry.kind === "directory") {
+                        return Result.err(new AppError("VFS_IS_DIRECTORY", { path, detail: `Path is a directory: ${path}` }));
+                    }
+                    assert(entry.contentHash != null, `[invariant] live file head without content hash: ${path}`);
+                    const latest = latestByPath.value.get(path);
+                    if (latest?.status === "active" && latest.contentHash === entry.contentHash) {
+                        versionsOut[index] = latest.version;
+                        if (entry.version !== latest.version) {
+                            headUpdates.push({ path, version: latest.version, contentHash: entry.contentHash, mtimeMs: entry.mtimeMs });
+                        }
+                        continue;
+                    }
+                    pending.push({ index, path, contentHash: entry.contentHash, mtimeMs: entry.mtimeMs });
+                }
+                if (pending.length > 0) {
+                    const maxVersion = await versions.revisionRepository.selectMaxVersion();
+                    if (!maxVersion.ok) {
+                        return Result.err(maxVersion.error);
+                    }
+                    let version = maxVersion.value + 1;
+                    const rows: VfsRevisionAppendInput[] = [];
+                    for (const item of pending) {
+                        rows.push({ version, path: item.path, contentHash: item.contentHash, status: "active", mtimeMs: item.mtimeMs, source });
+                        headUpdates.push({ path: item.path, version, contentHash: item.contentHash, mtimeMs: item.mtimeMs });
+                        versionsOut[item.index] = version;
+                        version += 1;
+                    }
+                    const appended = await versions.revisionRepository.appendMany(rows);
+                    if (!appended.ok) {
+                        return Result.err(appended.error);
+                    }
+                }
+                if (headUpdates.length > 0) {
+                    const pointed = await versions.entryRepository.setHeadsContentHash(headUpdates);
                     if (!pointed.ok) {
                         return Result.err(pointed.error);
                     }
-                    versionsOut[item.index] = version;
-                    version += 1;
                 }
                 return Result.ok(versionsOut);
             }

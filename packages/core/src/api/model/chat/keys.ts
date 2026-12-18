@@ -7,7 +7,7 @@
  * @module domain/component/chat/i18n/keys
  */
 
-import type { MessageDescriptor } from "@/api/common/i18n.js";
+import type { MessageDescriptor } from "@/api/common/i18n/index.js";
 
 export const CHAT_MESSAGE_KEYS = [
     "chat.rollback.confirm.primary.undo_send",

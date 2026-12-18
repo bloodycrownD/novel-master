@@ -17,8 +17,8 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
-import type { SimpleEventBus } from "@/api/common/events.js";
+import type { Result } from "@/api/common/errors/result.js";
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
@@ -29,7 +29,7 @@ import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.sc
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { SearchConfigPublic } from "@/api/model/search/search-config-store.js";
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/types.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine-contract.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";

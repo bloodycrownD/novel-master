@@ -6,7 +6,7 @@
  * @module api/service/llm-protocol/impl/llm-protocol.service
  */
 
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmProtocolService } from "../port/llm-protocol.port.js";

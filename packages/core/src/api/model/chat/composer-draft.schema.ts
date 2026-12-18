@@ -9,7 +9,7 @@
  */
 
 import { z } from "zod";
-import { Guards } from "@/api/common/guards.js";
+import { Guards } from "@/api/common/util/guards.js";
 import { messageAttachmentObjectSchema, messageAttachmentSchema, type MessageAttachment } from "./message-attachment.schema.js";
 
 /** Composer 草稿中允许持久的附件（仅 attach）。 */

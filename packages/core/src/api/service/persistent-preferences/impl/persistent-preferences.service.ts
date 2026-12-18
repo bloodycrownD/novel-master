@@ -11,7 +11,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { DesktopUiPreferences, PersistentPreferences } from "../port/persistent-preferences.port.js";
 

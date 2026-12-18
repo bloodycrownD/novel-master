@@ -4,9 +4,9 @@
  * @module domain/repo/provider/kkv-model-suggestion.repository
  */
 
-import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 import { ModelSuggestionCache } from "../../../model/provider/model-suggestion-cache.js";

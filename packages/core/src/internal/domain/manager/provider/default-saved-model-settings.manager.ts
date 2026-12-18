@@ -4,7 +4,7 @@
  * @module domain/manager/provider/default-saved-model-settings
  */
 
-import { ContextWindowSeed } from "@/internal/domain/component/tokenizer/seed-context-window-tokens.js";
+import { ContextWindowSeed } from "@/internal/domain/component/tokenizer/context-window-seed-calculator.js";
 import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 
 /**

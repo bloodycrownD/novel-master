@@ -15,7 +15,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 
 /** 读时校验用的校验值三元组（vfs 聚合签名 + 条目规则序列化签名 + 智能规则表序列化签名）。 */

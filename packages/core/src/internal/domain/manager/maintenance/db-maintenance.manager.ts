@@ -10,9 +10,9 @@
  * @module domain/manager/maintenance/db-maintenance.service
  */
 
-import { Concurrency } from "@/api/common/concurrency.js";
+import { Concurrency } from "@/api/common/util/concurrency.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";

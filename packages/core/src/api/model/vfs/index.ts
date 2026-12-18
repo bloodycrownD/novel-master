@@ -10,8 +10,8 @@
 export type { VfsEntryKind, VfsBatchMoveOutcome, VfsEntryMeta, VfsEntryRule, VfsVersionMeta, VfsStat } from "./vfs-entry-meta.js";
 export type { VfsEntryNameValidation } from "./vfs-entry-name.js";
 export type { FileHistoryEntry } from "./file-history-entry.js";
-export type { ZipArchiveCheckDepth } from "./zip-archive.js";
-export type { VfsZipImportOutcome } from "./vfs-zip-import-outcome.js";
+export type { VfsImportNeedsConfirm, VfsImportOutcome, VfsImportTarget } from "./vfs-io.js";
+export type { VfsImportSummary, VfsImportFileEntry, VfsImportFilesOutcome, VfsExportedFiles, VfsWriteFilesOutcome } from "./vfs-io.js";
 // 文件历史绑定面随 repo-as-parameter 规则二归位迁 api/service/vfs/port/file-history.port（实现与消费方都在服务侧），经 `@novel-master/core/service/vfs` 转出。
 // 归属例外（check-public-ownership）：角色卡经 VFS 导入，上限常量随 VFS 门面。
 export { CHARACTER_CARD_MAX_INPUT_BYTES } from "./character-card-limits.js";

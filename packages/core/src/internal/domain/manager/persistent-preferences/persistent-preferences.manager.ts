@@ -9,8 +9,8 @@
  */
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Kkv } from "@/api/common/kkv.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Kkv } from "@/api/model/kkv/kkv.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { PREF_KEY_CHAT_LLM_STREAM, PREF_KEY_CHAT_SUBAGENT_STREAM, PREF_KEY_CHAT_THINKING_CONTEXT, PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN, PREFERENCES_MODULE } from "@/api/model/persistent-preferences/preference-keys.js";
 

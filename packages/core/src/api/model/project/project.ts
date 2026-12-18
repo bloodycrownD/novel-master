@@ -4,7 +4,7 @@
  * @module api/model/project/project
  */
 
-import { Random } from "@/api/common/random.js";
+import { Random } from "@/api/common/util/random.js";
 
 /** A novel/chat project container for sessions and template VFS. */
 export class Project {

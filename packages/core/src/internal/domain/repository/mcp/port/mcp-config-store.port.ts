@@ -6,7 +6,7 @@
  * @module domain/model/mcp/mcp-config-store.port
  */
 
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 

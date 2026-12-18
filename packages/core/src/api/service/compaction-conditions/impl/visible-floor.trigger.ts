@@ -11,7 +11,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { CompactionConditionTrigger, CompactionTriggerSession } from "./composite-trigger.js";
 

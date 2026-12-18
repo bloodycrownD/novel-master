@@ -5,7 +5,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 import { savedModelSettingsSchema, type SavedModelSettingsDocument } from "./saved-model-settings.schema.js";
 

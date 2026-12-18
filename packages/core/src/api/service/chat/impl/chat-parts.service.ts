@@ -6,21 +6,21 @@
  * @module api/service/chat/impl/chat-parts
  */
 
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
+import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path.js";
-import { composerChips } from "@/internal/domain/component/chat/composer-chips.js";
-import { ChatLinkResolver } from "@/internal/domain/component/chat/resolve-chat-link-target.js";
-import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref.js";
-import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata.js";
+import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path-editor.js";
+import { composerChips } from "@/internal/domain/component/chat/composer-chip-calculator.js";
+import { ChatLinkResolver } from "@/internal/domain/component/chat/chat-link-target-resolver.js";
+import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
+import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata-reader.js";
 import { RollbackConfirmView } from "@/internal/domain/component/chat/rollback-confirm.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
-import { VfsToolFilePath } from "@/internal/domain/component/chat/vfs-tool-file-path.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import { VfsToolFilePath } from "@/internal/domain/component/chat/vfs-tool-file-path-resolver.js";
 import type { ChatPartsService, ChatLinkRouteParams } from "../port/chat-parts.port.js";
 import type { ChatLinkRoute } from "@/api/model/chat/chat-link-route.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** 无状态纯规则 + R9 编排单例（双端 renderer / main / hook 共用同一零件本体）。 */
 export class DefaultChatPartsService implements ChatPartsService {

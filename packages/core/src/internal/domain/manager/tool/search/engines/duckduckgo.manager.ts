@@ -26,9 +26,9 @@
 
 import { TransportRegistry } from "@/api/driver/transport.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { Text } from "@/api/common/text.js";
-import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchResult, type SearchToolOptions, type FetchFn } from "../../../../component/tool/search/types.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Text } from "@/api/common/util/text.js";
+import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchResult, type SearchToolOptions, type FetchFn } from "../../../../component/tool/search/search-engine-contract.js";
 
 /** DuckDuckGo HTML 端点（硬编码，内置引擎无自定义 baseUrl）。 */
 const DUCKDUCKGO_SEARCH_URL = "https://html.duckduckgo.com/html/";

@@ -15,7 +15,7 @@
 import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import { CheckpointPayload, type CheckpointPayloadEntry } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
+import { CheckpointPayload, type CheckpointPayloadEntry } from "@/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import { LegacyReader, type RevisionMapResult } from "./legacy-reader.js";
 import {

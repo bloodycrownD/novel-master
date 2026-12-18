@@ -15,9 +15,9 @@
  * @module domain/manager/chat/prompt-preview
  */
 
-import { AssertionError } from "@/api/common/assert.js";
+import { AssertionError } from "@/api/common/util/assert.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
+import { ThinkingContext } from "@/internal/domain/component/prompt/llm-thinking-context-filter.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
@@ -25,7 +25,7 @@ import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js"
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** 预览思考上下文解析入参（只有调用时才知道的模型 id；偏好与 savedModel 仓储经本类取值属性现取）。 */
 export interface ResolvePreviewThinkingContextInput {

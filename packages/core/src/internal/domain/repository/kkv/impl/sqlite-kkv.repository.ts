@@ -7,7 +7,7 @@
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { KkvEntry } from "../../../model/kkv/kkv-entry.js";
 import type { KkvPort } from "../port/kkv.port.js";
 

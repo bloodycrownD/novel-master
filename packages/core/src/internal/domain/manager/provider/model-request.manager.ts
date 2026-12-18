@@ -6,15 +6,15 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { Result } from "@/api/common/errors/result.js";
+import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";

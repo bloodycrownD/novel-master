@@ -9,7 +9,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 

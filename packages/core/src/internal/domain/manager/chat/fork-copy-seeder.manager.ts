@@ -25,12 +25,12 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 
 type ForkCopySeedError = AppError;
@@ -70,7 +70,7 @@ export class ForkCopySeeder extends BaseManager {
         return this.transactional(async (self) => {
             const repositories = self.container.get("repositoryManager");
             const entries = repositories.get(SqliteVfsEntryRepository);
-            const contentStore = repositories.get(SqliteVfsContentStore);
+            const contentStore = repositories.get(SqliteVfsContentRepository);
 
             const { projectId, targetSessionId } = input;
             // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种

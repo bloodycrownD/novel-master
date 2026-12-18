@@ -8,7 +8,7 @@
 import { UsageStatsSql } from "@/internal/generated/sql/chat/usage-stats/usage_stats.mapper.generated.js";
 import type { Row } from "@/api/driver/tdbc.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { UsageStatsAggregateParams, UsageStatsPort, UsageStatsRequestPageParams } from "../port/usage-stats.port.js";
 

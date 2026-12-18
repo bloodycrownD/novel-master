@@ -5,9 +5,9 @@
  * @module api/common/net/http-util
  */
 
-import { Text } from "@/api/common/text.js";
+import { Text } from "@/api/common/util/text.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** 平台 fetch 函数形态（传输机制契约；adapter 与 SSE 传输共用）。 */
 export type FetchFn = typeof globalThis.fetch;

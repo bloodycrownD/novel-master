@@ -7,7 +7,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageTranscriptEffectsService } from "../port/message-transcript-effects.port.js";
 

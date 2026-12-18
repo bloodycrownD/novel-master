@@ -1,4 +1,4 @@
-import type { MessageLike } from "@/api/common/i18n.js";
+import type { MessageLike } from "@/api/common/i18n/index.js";
 import type { SkillDomain } from "./skill.schema.js";
 
 /** 合并视图条目。 */

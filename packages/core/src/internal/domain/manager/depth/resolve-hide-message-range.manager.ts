@@ -5,8 +5,8 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import type { DepthSlice } from "../../component/depth/depth-slice.js";
+import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
+import type { DepthSlice } from "../../component/depth/depth-slice-parser.js";
 
 interface HideMessageSeqRange {
     readonly fromSeq: number;

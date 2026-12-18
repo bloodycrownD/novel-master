@@ -10,7 +10,7 @@
  * @module i18n
  */
 
-export { createTranslator, type MessageCatalog, type MessageDescriptor, type MessageLike, type MessageParams } from "@/api/common/i18n.js";
+export { createTranslator, type MessageCatalog, type MessageDescriptor, type MessageLike, type MessageParams } from "./translator.js";
 export { CORE_MESSAGE_KEY_PATTERN, ERROR_KEY_DOMAINS, LABEL_KEY_DOMAINS, UI_KEY_DOMAINS, CORE_MESSAGE_KEYS, type CoreMessageKey, type CoreMessageDescriptor } from "./keys.js";
 export { CORE_CATALOGS } from "./generated-catalog.js";
 export { LocalizedMessage } from "./localized-message.js";

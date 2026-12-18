@@ -30,31 +30,31 @@
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
-import type { SessionKkvService } from "@/api/common/session-kkv.js";
+import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
-import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
+import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/cjk-aware-token-estimator.js";
 import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import type { PromptWholeCacheEntry } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
+import { TokenizerFamilyResolver } from "@/api/common/tokenizer/tokenizer-family-resolver.js";
 import { TokenizerRegistry } from "@/api/driver/nmtp.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import {Interrupt, Completed, Failed, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenCountTools } from "@/internal/domain/component/tokenizer/token-count-tools-serializer.js";
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
-import { AssertionError } from "@/api/common/assert.js";
+import { AssertionError } from "@/api/common/util/assert.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 export type { ResolvedPromptTokens };
 

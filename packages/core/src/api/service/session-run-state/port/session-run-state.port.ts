@@ -10,7 +10,7 @@ import type {
     SessionRunStatus,
 } from "@/api/model/session-run-state/session-run-state.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/either.js";
+import type { Result } from "@/api/common/errors/result.js";
 
 /** {@link SessionRunStateService.settle} 的 metrics 输入（不含 partial 字段）；数据类型真源在 `api/model/session-run-state`，本端口同名转出。 */
 export type { SessionRunStateSettleInput };

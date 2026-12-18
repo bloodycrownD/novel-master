@@ -6,7 +6,7 @@
  * @module i18n/generated-chat-catalog
  */
 
-import type { MessageCatalog } from "@/api/common/i18n.js";
+import type { MessageCatalog } from "@/api/common/i18n/index.js";
 import type { ChatMessageKey } from "@/api/model/chat/keys.js";
 
 const ZH_CN: MessageCatalog<ChatMessageKey> = {

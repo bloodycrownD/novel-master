@@ -15,7 +15,7 @@
  * @module api/service/compaction-conditions/impl/run-compaction.service
  */
 
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CompactionTrigger, RunCompactionParams, RunCompactionResult } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";

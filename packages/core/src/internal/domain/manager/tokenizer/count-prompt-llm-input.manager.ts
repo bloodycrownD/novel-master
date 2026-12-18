@@ -12,11 +12,11 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { TokenCountCancelledError, TokenizerRegistry, type TokenCountReading } from "@/api/driver/nmtp.js";
-import { TokenizerFamilyResolver } from "@/api/common/tokenizer/resolve-tokenizer-family.js";
+import { TokenizerFamilyResolver } from "@/api/common/tokenizer/tokenizer-family-resolver.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenCountTools } from "@/internal/domain/component/tokenizer/token-count-tools-serializer.js";
 import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";

@@ -4,16 +4,16 @@
  * 压缩 / 哈希 / 字节收整（ZlibCodec.tightBytes、ZlibCodec.decodeCompressedBytes 等）
  * 哈希复用 common/hash.ts 的 Hash.sha256Hex（原 vfs hash-content 上收），
  * 落库形态与存量兼容口径对齐
- * SqliteVfsContentStore，不另起实现。
+ * SqliteVfsContentRepository，不另起实现。
  *
  * @module domain/component/session-kkv/file-cache-blob-codec
  */
 
-import { Hash } from "@/api/common/hash.js";
+import { Hash } from "@/api/common/util/hash.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "@/internal/domain/component/common/zlib-codec.js";
 import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 
 /** 本模块的领域失败：blob 字节损坏或 encoding 不识别（与 vfs content-store 同一语义）。 */
 type FileCacheBlobError = AppError<"VFS_CONTENT_CORRUPT" | "VFS_CONTENT_UNSUPPORTED_FORMAT">;

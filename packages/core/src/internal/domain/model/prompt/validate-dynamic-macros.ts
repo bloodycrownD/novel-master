@@ -8,9 +8,9 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
-import type { MessageLike } from "@/api/common/i18n.js";
-import { MacroScan } from "@/api/common/macro.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { MessageLike } from "@/api/common/i18n/index.js";
+import { MacroScan } from "@/api/common/util/macro.js";
 import { ALLOWED_DYNAMIC_ROOT_MACROS } from "@/api/model/prompt/allowed-dynamic-root-macros.js";
 
 const ALLOWED_ROOT_MACROS = new Set<string>(ALLOWED_DYNAMIC_ROOT_MACROS);

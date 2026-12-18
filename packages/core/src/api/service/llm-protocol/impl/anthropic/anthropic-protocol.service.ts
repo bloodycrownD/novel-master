@@ -7,7 +7,7 @@
  * @module api/service/llm-protocol/impl/anthropic/anthropic-protocol.service
  */
 
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/api/common/net/http-util.js";
@@ -18,7 +18,7 @@ import { AnthropicSseParser } from "./anthropic-sse-parser.js";
 import { AnthropicToolNames, type AnthropicToolNameWire } from "./anthropic-tool-names.js";
 import { ANTHROPIC_API_VERSION } from "./anthropic-api-version.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
-import { assert } from "@/api/common/assert.js";
+import { assert } from "@/api/common/util/assert.js";
 import { TransportRegistry } from "@/api/driver/transport.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { ThinkingBody } from "@/api/service/llm-protocol/impl/apply-thinking-to-body.js";

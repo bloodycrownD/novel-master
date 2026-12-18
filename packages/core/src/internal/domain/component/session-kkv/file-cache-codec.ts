@@ -5,7 +5,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";
 
 export type { WorkplaceDisplayStatus };

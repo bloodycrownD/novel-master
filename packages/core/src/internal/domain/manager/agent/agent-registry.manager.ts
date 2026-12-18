@@ -20,18 +20,19 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/either.js";
+import { Result } from "@/api/common/errors/result.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
-import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
-import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
-import type { PromptLayoutError } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
-import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
-import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/build-default-agent-definition.js";
-import { AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels } from "@/internal/domain/component/agent/stored-config-validity/labels.js";
+import { AgentDefinitionValidator } from "@/internal/domain/component/agent/agent-definition-validator.js";
+import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/agent-definition-validator.js";
+import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
+import type { PromptLayoutError } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
+import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/agent-definition-wire-validator.js";
+import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/default-agent-definition-builder.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { StoredConfigInvalidCode } from "@/internal/domain/model/agent/stored-config-health.js";
 import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { SavedModelDisplayName } from "@/api/model/provider/format-saved-model-display-name.js";
 import type { AgentDefinition, AgentDefinitionPatch, AgentMode } from "@/api/model/agent/agent-definition.js";
@@ -42,7 +43,7 @@ import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-conf
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
-import { Json } from "@/api/common/json.js";
+import { Json } from "@/api/common/util/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
@@ -438,3 +439,37 @@ export class AgentRegistryManager {
         });
     }
 }
+
+export const StoredConfigLabels = {
+    /** 失效原因 → 用户可读说明。 */
+    invalidReason(code: StoredConfigInvalidCode): CoreMessageDescriptor {
+        switch (code) {
+            case "outdated_version":
+                return STORED_CONFIG_LABELS.reasonOutdatedVersion;
+            case "removed_feature":
+                return STORED_CONFIG_LABELS.reasonRemovedFeature;
+            case "broken_wire":
+                return STORED_CONFIG_LABELS.reasonBrokenWire;
+        }
+    },
+} as const;
+
+/** 存储配置失效面板与操作按钮文案（Mobile / Desktop 共用）。 */
+export const STORED_CONFIG_LABELS = {
+    invalidTitle: { key: "label.agent.invalid_title" },
+    reasonOutdatedVersion: { key: "label.agent.reason_outdated_version" },
+    reasonRemovedFeature: { key: "label.agent.reason_removed_feature" },
+    reasonBrokenWire: { key: "label.agent.reason_broken_wire" },
+    eventsRestoreAndSave: { key: "label.agent.action_restore_and_save" },
+    eventsClearAndSave: { key: "label.agent.action_clear_and_save" },
+    agentDelete: { key: "label.agent.action_delete" },
+    agentOverwriteDefault: { key: "label.agent.action_overwrite_default" },
+    agentBack: { key: "label.agent.action_back" },
+} as const satisfies Record<string, CoreMessageDescriptor>;
+
+/** Agent 列表文案（含失效标签；基础项自表单层 ui-labels 并入）。 */
+export const AGENT_LIST_LABELS = {
+    needsRepair: { key: "label.agent.needs_repair" },
+    maxSteps: (n: number): CoreMessageDescriptor => ({ key: "label.agent.max_steps", params: { n } }),
+    configInvalid: { key: "label.agent.config_invalid" },
+} as const;
