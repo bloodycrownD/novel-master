@@ -30,7 +30,7 @@ export const BuiltinGeneralAgent = {
     /** nm-style: keep-public — 唯一生产调用点在 novel-master-bootstrap.ts 启动段，测试直接引用种子行为。 */
     async seed(conn: TdbcConnection): Promise<Result<void, AppError>> {
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(conn));
-        const found = await entryRepo.findByPath(GENERAL_AGENT_FILE_PATH);
+        const found = await entryRepo.queryByPath(GENERAL_AGENT_FILE_PATH);
         // entry 行存在即不种（含解析失败的坏文件——内容不设防，重种只兜「文件没了」
         // 这一种断裂，坏文件走 registry 的 invalid 降级）。
         if (found.ok && found.value != null) {

@@ -36,7 +36,7 @@ export class SessionWorkspaceInit extends BaseManager {
                     return Result.err(checkpointsDeleted.error);
                 }
                 const sessionRoot = VfsRoots.sessionRoot(projectId, sessionId);
-                const revisionsDeleted = await self.container.get("vfsRevisionRepository").deleteUnderPrefix(sessionRoot, Path.subtreeRangeEnd(sessionRoot));
+                const revisionsDeleted = await self.container.get("vfsRevisionRepository").deleteBy({ rootPath: sessionRoot, rangeEnd: Path.subtreeRangeEnd(sessionRoot) });
                 if (!revisionsDeleted.ok) {
                     return Result.err(revisionsDeleted.error);
                 }
@@ -44,7 +44,7 @@ export class SessionWorkspaceInit extends BaseManager {
             const fromRoot = VfsRoots.projectWorkplace(projectId);
             const toRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
             // 统一路径模型：先删目标子树再整树拷贝，规则表同树前缀复制（同构目录两侧行路径形状一致）。
-            const removed = await self.container.get("vfsEntryRepository").deleteRecursiveIfAny(Path.stripTrailingSlash(toRoot));
+            const removed = await self.container.get("vfsEntryRepository").deleteByPrefix(Path.stripTrailingSlash(toRoot));
             if (!removed.ok) {
                 return Result.err(removed.error);
             }

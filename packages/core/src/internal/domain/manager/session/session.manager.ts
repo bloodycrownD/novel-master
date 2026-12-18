@@ -30,21 +30,21 @@ export class SessionManager extends BaseManager {
 
 
     async listByProject(projectId: string): Promise<Result<Session[], AppError>> {
-        return this.container.get("sessionRepository").listByProject(projectId);
+        return this.container.get("sessionRepository").queryBy({ projectId, parentSessionId: null, deleted: false });
     }
 
     // nm-style: keep-public — 会话树读口：服务层单点调用、测试 10 处消费，按父会话列子会话的公开入口。
     async listByParentSession(parentSessionId: string): Promise<Result<Session[], AppError>> {
         const sessionRepository = this.container.get("sessionRepository");
-        const parent = await sessionRepository.findById(parentSessionId);
+        const parent = await sessionRepository.queryById(parentSessionId);
         if (!parent.ok) {
             return Result.err(parent.error);
         }
-        return parent.value == null ? Result.err(sessionNotFound(parentSessionId)) : await sessionRepository.listByParentSession(parentSessionId);
+        return parent.value == null ? Result.err(sessionNotFound(parentSessionId)) : await sessionRepository.queryBy({ parentSessionId, deleted: false });
     }
 
     async get(id: string): Promise<Result<Session, AppError>> {
-        const found = await this.container.get("sessionRepository").findAliveById(id);
+        const found = await this.container.get("sessionRepository").queryById(id, { deleted: false });
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -53,7 +53,7 @@ export class SessionManager extends BaseManager {
 
     /** 新建会话：校验项目 → 读工作区当前绑定 → 事务里落会话行（带 agent config）并初始化工作区。 */
     async create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>> {
-        const foundProject = await this.container.get("projectRepository").findById(projectId);
+        const foundProject = await this.container.get("projectRepository").queryById(projectId);
         if (!foundProject.ok) {
             return Result.err(foundProject.error);
         }
@@ -83,7 +83,7 @@ export class SessionManager extends BaseManager {
                     const sessionRepository = self.container.get("sessionRepository");
                     // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
                     // 去重编号（NumberedTitle 按项目内现有命名取首个未占用号）；未传时按显式 title 原样落库。
-                    const listedSessions = await sessionRepository.listByProject(projectId);
+                    const listedSessions = await sessionRepository.queryBy({ projectId, parentSessionId: null, deleted: false });
                     if (!listedSessions.ok) {
                         return Result.err(listedSessions.error);
                     }
@@ -108,7 +108,7 @@ export class SessionManager extends BaseManager {
     // nm-style: keep-public — runtime-slice 端口声明的管理器方法：run-agent-turn 发送编排两处经 Pick 窄切片建子会话，测试经接口大量消费。
     /** 子 agent 会话只落会话行（带 parentSessionId），不初始化工作区：子 agent 的工具操作由 runChildAgent 装配期直接指向父会话。 */
     async createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>> {
-        const foundParent = await this.container.get("sessionRepository").findById(parentSessionId);
+        const foundParent = await this.container.get("sessionRepository").queryById(parentSessionId);
         if (!foundParent.ok) {
             return Result.err(foundParent.error);
         }
@@ -133,7 +133,7 @@ export class SessionManager extends BaseManager {
             const existing = await this.get(id);
             if (existing.ok) {
                 const updatedAtMs = Date.now();
-                const updated = await this.container.get("sessionRepository").update(id, { title: trimmed, updatedAtMs });
+                const updated = await this.container.get("sessionRepository").updateById(id, { title: trimmed, updatedAtMs });
                 if (!updated.ok) {
                     return Result.err(updated.error);
                 }
@@ -156,7 +156,7 @@ export class SessionManager extends BaseManager {
             return this.transactional(async (self) => {
                 const sessionRepository = self.container.get("sessionRepository");
                 const sessionRunStateRepository = self.container.get("sessionRunStateRepository");
-                const aliveCount = await sessionRepository.countAlive(unique);
+                const aliveCount = await sessionRepository.count({ ids: unique, deleted: false });
                 if (!aliveCount.ok) {
                     return Result.err(aliveCount.error);
                 }
@@ -166,7 +166,7 @@ export class SessionManager extends BaseManager {
                     const queue = [...unique];
                     for (let id = queue.shift(); id != null; id = queue.shift()) {
                         treeIds.push(id);
-                        const children = await sessionRepository.listAllByParentSession(id);
+                        const children = await sessionRepository.queryBy({ parentSessionId: id });
                         if (!children.ok) {
                             return Result.err(children.error);
                         }
@@ -178,7 +178,7 @@ export class SessionManager extends BaseManager {
                     }
                     const busyId = activeIds.value[0];
                     if (busyId == null) {
-                        const marked = await sessionRepository.markDeleted(treeIds, Date.now());
+                        const marked = await sessionRepository.updateByIds(treeIds, { deletedAtMs: Date.now() }, { deleted: false });
                         if (!marked.ok) {
                             return Result.err(marked.error);
                         }
@@ -189,7 +189,7 @@ export class SessionManager extends BaseManager {
                         }
                         const tree: SessionRef[] = [];
                         for (const id of treeIds) {
-                            const row = await sessionRepository.findById(id);
+                            const row = await sessionRepository.queryById(id);
                             if (!row.ok) {
                                 return Result.err(row.error);
                             }
@@ -218,28 +218,21 @@ export class SessionManager extends BaseManager {
 
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
         const sessionRepository = this.container.get("sessionRepository");
-        const alive = await sessionRepository.findAliveById(id);
+        const alive = await sessionRepository.queryById(id, { deleted: false });
         if (!alive.ok) {
             return Result.err(alive.error);
         }
-        if (alive.value != null) {
-            const draft = await sessionRepository.getComposerDraftJson(id);
-            if (!draft.ok) {
-                return Result.err(draft.error);
-            }
-            return Result.ok(draft.value);
-        }
-        return Result.err(sessionNotFound(id));
+        return alive.value != null ? Result.ok(alive.value.composerDraftJson ?? null) : Result.err(sessionNotFound(id));
     }
 
     async setComposerDraftJson(id: string, draftJson: string | null): Promise<Result<boolean, AppError>> {
         const sessionRepository = this.container.get("sessionRepository");
-        const alive = await sessionRepository.findAliveById(id);
+        const alive = await sessionRepository.queryById(id, { deleted: false });
         if (!alive.ok) {
             return Result.err(alive.error);
         }
         if (alive.value != null) {
-            const updated = await sessionRepository.update(id, { composerDraftJson: draftJson });
+            const updated = await sessionRepository.updateById(id, { composerDraftJson: draftJson });
             if (!updated.ok) {
                 return Result.err(updated.error);
             }
@@ -263,7 +256,7 @@ export class SessionManager extends BaseManager {
         if (!existing.ok) {
             return Result.err(existing.error);
         }
-        const updated = await this.container.get("sessionRepository").update(id, { agentConfigJson: JSON.stringify(validated.value), updatedAtMs: Date.now() });
+        const updated = await this.container.get("sessionRepository").updateById(id, { agentConfigJson: JSON.stringify(validated.value), updatedAtMs: Date.now() });
         if (!updated.ok) {
             return Result.err(updated.error);
         }
@@ -298,7 +291,7 @@ export class SessionManager extends BaseManager {
             return Result.err(nextSeq.error);
         }
         const boundarySeq = nextSeq.value - 1;
-        const listedSessions = await sessionRepository.listByProject(src.projectId);
+        const listedSessions = await sessionRepository.queryBy({ projectId: src.projectId, parentSessionId: null, deleted: false });
         if (!listedSessions.ok) {
             return Result.err(listedSessions.error);
         }
@@ -306,11 +299,12 @@ export class SessionManager extends BaseManager {
         const placeholder = new Session(src.projectId, src.title == null ? null : NumberedTitle.next(titles, src.title), null, { copyStatus: "copying", copySourceSessionId: src.id, copySourceSeq: boundarySeq });
         return this.transactional(async (self) => {
             const scopedSessionRepository = self.container.get("sessionRepository");
-            const agentConfig = await scopedSessionRepository.getSessionAgentConfig(src.id);
-            if (!agentConfig.ok) {
-                return Result.err(agentConfig.error);
+            const sourceRow = await scopedSessionRepository.queryById(src.id);
+            if (!sourceRow.ok) {
+                return Result.err(sourceRow.error);
             }
-            const inserted = await scopedSessionRepository.insert(placeholder, agentConfig.value);
+            const agentConfigJson = sourceRow.value?.agentConfig == null ? null : JSON.stringify(sourceRow.value.agentConfig);
+            const inserted = await scopedSessionRepository.insert(placeholder, agentConfigJson);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
             }

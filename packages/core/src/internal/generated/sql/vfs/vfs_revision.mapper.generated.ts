@@ -43,15 +43,12 @@ export const VfsRevisionSql = {
                   OR substr(cr.payload, 1, length(vfs_revision.version) + 1) = (vfs_revision.version || char(31)))
          )
 `,
-    deleteVersionsAfter: `DELETE FROM vfs_revision
-       WHERE path = #{path} AND version > #{version}
-`,
-    deleteUnderPrefix: `DELETE FROM vfs_revision
-       WHERE path >= #{rootPath} AND path < #{rangeEnd}
-`,
-    listAllPathVersions: `SELECT version, path, status
-       FROM vfs_revision
-       ORDER BY path, version
+    deleteBy: `DELETE FROM vfs_revision
+    <where>
+      <if test="path != null"> AND path = #{path}</if>
+      <if test="afterVersion != null"> AND version > #{afterVersion}</if>
+      <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
+    </where>
 `,
 } as const;
 
@@ -63,7 +60,5 @@ export const VfsRevisionSqlParams = {
     list: ["version", "path"],
     findLatestByPaths: ["p"],
     deleteByVersions: ["v"],
-    deleteVersionsAfter: ["path", "version"],
-    deleteUnderPrefix: ["rootPath", "rangeEnd"],
-    listAllPathVersions: [],
+    deleteBy: ["path", "afterVersion", "rootPath", "rangeEnd"],
 } as const;

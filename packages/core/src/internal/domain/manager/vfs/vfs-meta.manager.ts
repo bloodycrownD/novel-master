@@ -11,6 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { VfsEntryMetaChanges } from "@/api/model/vfs/vfs-entry-meta.js";
+import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class VfsMetaManager extends BaseManager {
@@ -22,7 +23,7 @@ export class VfsMetaManager extends BaseManager {
     /** 改一条元信息；条目不存在返回 VFS_NOT_FOUND，目录规则写到文件上（或反过来）返回种类不符的错误。 */
     async update(path: string, changes: VfsEntryMetaChanges): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.entryRepository.findByPath(path);
+            const found = await self.entryRepository.queryByPath(path);
             if (!found.ok) {
                 return Result.err(found.error);
             }
@@ -32,8 +33,8 @@ export class VfsMetaManager extends BaseManager {
             if (changes.rule != null && changes.rule.kind !== found.value.entryKind) {
                 return Result.err(new AppError(changes.rule.kind === "directory" ? "VFS_NOT_A_DIRECTORY" : "VFS_IS_DIRECTORY", { path, detail: "rule kind does not match entry kind" }));
             }
-            const updated = await self.entryRepository.updateMeta(found.value.path, changes);
-            return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
+            const ruleJson = changes.rule != null ? VfsRuleCodec.serialize(changes.rule) : undefined;
+            return self.entryRepository.updateByPath(found.value.path, { ruleJson, headVersion: changes.version, mtimeMs: changes.mtimeMs });
         });
     }
 }

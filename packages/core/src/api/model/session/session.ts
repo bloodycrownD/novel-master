@@ -28,6 +28,7 @@ interface SessionRow {
     readonly updatedAtMs: number;
     readonly deletedAtMs: number | null;
     readonly agentConfig: SessionAgentConfig | null;
+    readonly composerDraftJson?: string | null;
     readonly copyStatus: SessionCopyStatus | null;
     readonly copySourceSessionId: string | null;
     readonly copySourceSeq: number | null;
@@ -50,6 +51,8 @@ export class Session {
     readonly deletedAtMs: number | null;
     /** 会话的智能体绑定；null 只会出现在没跑过迁移的旧库上。 */
     readonly agentConfig: SessionAgentConfig | null;
+    /** `composer_draft_json` 列原始 JSON；未设置时为 null。 */
+    readonly composerDraftJson?: string | null;
     /** 异步复制状态；null = 普通会话。 */
     readonly copyStatus: SessionCopyStatus | null;
     /** 占位会话的来源会话 id；仅 copyStatus 非空时有意义。 */
@@ -71,6 +74,7 @@ export class Session {
             this.updatedAtMs = projectIdOrRow.updatedAtMs;
             this.deletedAtMs = projectIdOrRow.deletedAtMs;
             this.agentConfig = projectIdOrRow.agentConfig;
+            this.composerDraftJson = projectIdOrRow.composerDraftJson ?? null;
             this.copyStatus = projectIdOrRow.copyStatus;
             this.copySourceSessionId = projectIdOrRow.copySourceSessionId;
             this.copySourceSeq = projectIdOrRow.copySourceSeq;
@@ -84,6 +88,7 @@ export class Session {
         this.updatedAtMs = this.createdAtMs;
         this.deletedAtMs = null;
         this.agentConfig = null;
+        this.composerDraftJson = null;
         this.copyStatus = copy?.copyStatus ?? null;
         this.copySourceSessionId = copy?.copySourceSessionId ?? null;
         this.copySourceSeq = copy?.copySourceSeq ?? null;

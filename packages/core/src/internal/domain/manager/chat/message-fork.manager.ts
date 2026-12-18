@@ -37,7 +37,7 @@ export class MessageForkOps extends BaseManager {
         const { sessionId, upToMessageId, hooks } = params;
         const sessions = this.repos.get(SessionRepository);
         const messages = this.repos.get(SqliteMessageRepository, this.container.get("yieldFn"));
-        const sourceResult = await sessions.findById(sessionId);
+        const sourceResult = await sessions.queryById(sessionId);
         if (!sourceResult.ok) {
             return new Failed(sourceResult.error);
         }
@@ -72,7 +72,7 @@ export class MessageForkOps extends BaseManager {
         }
         // 标题编号走不过滤语句（含已删、含子会话）：已标记未 purge 的行在下面内存里
         // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
-        const projectSessions = await sessions.listAllByProject([source.projectId]);
+        const projectSessions = await sessions.queryBy({ projectIds: [source.projectId] });
         if (!projectSessions.ok) {
             return new Failed(projectSessions.error);
         }
@@ -88,11 +88,12 @@ export class MessageForkOps extends BaseManager {
             // 刻意不复制 composer_draft_json（维持现状）
             // agent_config_json：继承源会话配置（与 copy 一致）。必须走 repo 层——
             // NULL 静默跳过；service 层 getSessionAgentConfig 对 NULL 会抛且不在本事务上。
-            const agentConfig = await txSessions.getSessionAgentConfig(source.id);
-            if (!agentConfig.ok) {
-                return new Failed(agentConfig.error);
+            const sourceRow = await txSessions.queryById(source.id);
+            if (!sourceRow.ok) {
+                return new Failed(sourceRow.error);
             }
-            const inserted = await txSessions.insert(forked, agentConfig.value);
+            const agentConfigJson = sourceRow.value?.agentConfig == null ? null : JSON.stringify(sourceRow.value.agentConfig);
+            const inserted = await txSessions.insert(forked, agentConfigJson);
             if (!inserted.ok) {
                 return new Failed(inserted.error);
             }

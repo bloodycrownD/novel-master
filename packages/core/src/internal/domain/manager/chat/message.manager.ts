@@ -129,7 +129,7 @@ export class MessageManager extends BaseManager {
     }
 
     async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
-        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -192,7 +192,7 @@ export class MessageManager extends BaseManager {
                     return Result.err(recorded.error);
                 }
             }
-            const touched = await sessions.update(message.sessionId, { updatedAtMs: message.createdAtMs });
+            const touched = await sessions.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
             if (!touched.ok) {
                 return Result.err(touched.error);
             }
@@ -224,7 +224,7 @@ export class MessageManager extends BaseManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
 
-        const foundSession = await this.repos.get(SessionRepository).findById(message.sessionId);
+        const foundSession = await this.repos.get(SessionRepository).queryById(message.sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -282,7 +282,7 @@ export class MessageManager extends BaseManager {
 
     async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -303,7 +303,7 @@ export class MessageManager extends BaseManager {
 
     async showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -324,7 +324,7 @@ export class MessageManager extends BaseManager {
 
     /** nm-style: keep-public — 门面转调方法，chat-agent-session 经本地结构化切片单点调用；实现无法脱离接口内联。 */
     async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
-        const foundSession = await this.repos.get(SessionRepository).findById(sessionId);
+        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }

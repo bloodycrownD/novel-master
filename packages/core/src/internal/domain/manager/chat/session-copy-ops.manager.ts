@@ -65,28 +65,21 @@ export class SessionCopyOps extends BaseManager {
             return Result.ok(false);
         }
         const sessions = this.container.get("repositoryManager").get(SessionRepository);
-        const foundResult = await sessions.findById(sourceId);
-        if (!foundResult.ok) {
-            return Result.err(foundResult.error);
+        const found = await sessions.queryById(sourceId, { deleted: false });
+        if (!found.ok) {
+            return Result.err(found.error);
         }
-        if (foundResult.value != null) {
-            const deletedResult = await sessions.isDeleted(sourceId);
-            if (!deletedResult.ok) {
-                return Result.err(deletedResult.error);
-            }
-            return Result.ok(!deletedResult.value);
-        }
-        return Result.ok(false);
+        return Result.ok(found.value != null);
     }
 
     /** 复查谓词：占位就绪 = 行存在且仍在 copying（未被标记删除/硬删）。 */
     private async placeholderCopyingVia(placeholder: Session): Promise<Result<boolean, AppError>> {
         const sessions = this.container.get("repositoryManager").get(SessionRepository);
-        const found = await sessions.findById(placeholder.id);
+        const found = await sessions.queryById(placeholder.id, { deleted: false });
         if (!found.ok) {
             return Result.err(found.error);
         }
-        return Result.ok(found.value != null && found.value.copyStatus === "copying" && found.value.deletedAtMs == null);
+        return Result.ok(found.value != null && found.value.copyStatus === "copying");
     }
 
     /**
@@ -107,7 +100,7 @@ export class SessionCopyOps extends BaseManager {
         let firstError: AppError | undefined;
         const repos = this.container.get("repositoryManager");
         const sessions = repos.get(SessionRepository);
-        const tasks = await sessions.listByCopyStatus("copying");
+        const tasks = await sessions.queryBy({ copyStatus: "copying" });
         if (!tasks.ok) {
             return Result.err(tasks.error);
         }
@@ -129,13 +122,13 @@ export class SessionCopyOps extends BaseManager {
                 if (!purged.ok) {
                     return Result.err(purged.error);
                 }
-                const existing = await sessions.findById(placeholder.id);
+                const existing = await sessions.queryById(placeholder.id);
                 if (!existing.ok) {
                     return Result.err(existing.error);
                 }
                 if (existing.value != null) {
                     const marked = await this.transactional(async (self) => {
-                        const markedDeleted = await self.container.get("repositoryManager").get(SessionRepository).markDeleted([placeholder.id], Date.now());
+                        const markedDeleted = await self.container.get("repositoryManager").get(SessionRepository).updateByIds([placeholder.id], { deletedAtMs: Date.now() }, { deleted: false });
                         if (!markedDeleted.ok) {
                             return Result.err(markedDeleted.error);
                         }
@@ -152,7 +145,7 @@ export class SessionCopyOps extends BaseManager {
                 log.warn("会话异步复制失败（占位标记为 failed，不自动重试）", { sessionId: placeholder.id, error });
                 try {
                     const marked = await this.transactional(async (self) => {
-                        const updated = await self.container.get("repositoryManager").get(SessionRepository).update(placeholder.id, { copyStatus: "failed" });
+                        const updated = await self.container.get("repositoryManager").get(SessionRepository).updateById(placeholder.id, { copyStatus: "failed" });
                         if (!updated.ok) {
                             return Result.err(updated.error);
                         }
@@ -282,7 +275,7 @@ export class SessionCopyOps extends BaseManager {
 
                 // 步骤 5：复制完成，占位转普通会话。
                 const finished = await this.transactional(async (self) => {
-                    const updated = await self.container.get("repositoryManager").get(SessionRepository).update(placeholder.id, { copyStatus: null });
+                    const updated = await self.container.get("repositoryManager").get(SessionRepository).updateById(placeholder.id, { copyStatus: null });
                     if (!updated.ok) {
                         return Result.err(updated.error);
                     }

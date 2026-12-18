@@ -34,7 +34,7 @@ export const WorkplaceMaterializeEngine = {
             let content = "";
             if (display === "full" || display === "header") {
                 // 统一路径模型：path 即对外绝对路径，单树点查无 scope 维度
-                const entry = await vfs.findByPath(row.path);
+                const entry = await vfs.queryByPath(row.path);
                 if (!entry.ok) {
                     return Result.err(entry.error);
                 }

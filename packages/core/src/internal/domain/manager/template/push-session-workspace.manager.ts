@@ -27,7 +27,7 @@ export class SessionWorkspacePush extends BaseManager {
             const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
             const toRoot = VfsRoots.projectWorkplace(projectId);
             // 统一路径模型：先删目标子树再整树拷贝，规则表同树前缀复制。
-            const removed = await self.container.get("vfsEntryRepository").deleteRecursiveIfAny(Path.stripTrailingSlash(toRoot));
+            const removed = await self.container.get("vfsEntryRepository").deleteByPrefix(Path.stripTrailingSlash(toRoot));
             if (!removed.ok) {
                 return Result.err(removed.error);
             }

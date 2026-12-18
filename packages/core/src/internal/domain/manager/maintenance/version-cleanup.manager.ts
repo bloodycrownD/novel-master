@@ -65,9 +65,9 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
             // 当前版本集合 = 全部 file entry 的 head_version（0 = 尚无版本，不入集合）。
             // 读失败按任务失败收场（runAllAtStartup / schedule 的吞错通道兜住），
             // 决不能按「无当前版本」续跑——那会把全部 live head 当成可清理候选。
-            entryRepo.scanFileEntriesWithMeta(),
+            entryRepo.queryByPrefix({ entryKind: "file" }),
             checkpointRepo.listVersionsReferencedByAliveAnchors(),
-            revisionRepo.listAllPathVersions(),
+            revisionRepo.list(),
         ]);
         if (!filesResult.ok) {
             return Result.err(filesResult.error);
@@ -80,8 +80,8 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
         }
         const currentVersions = new Set<number>();
         for (const file of filesResult.value) {
-            if (file.headVersion > 0) {
-                currentVersions.add(file.headVersion);
+            if (file.version > 0) {
+                currentVersions.add(file.version);
             }
         }
         const victims = VfsVersionRetentionCalculator.collectExcessVersions(rowsResult.value, currentVersions, referencedResult.value, limit);

@@ -65,7 +65,7 @@ export class ProjectManager extends BaseManager {
                 const sessionRepository = self.container.get("sessionRepository");
                 const sessionRunStateRepository = self.container.get("sessionRunStateRepository");
 
-                const aliveCount = await projectRepository.countAlive(unique);
+                const aliveCount = await projectRepository.count({ ids: unique, deleted: false });
                 if (!aliveCount.ok) {
                     return Result.err(aliveCount.error);
                 }
@@ -75,7 +75,7 @@ export class ProjectManager extends BaseManager {
                         return Result.err(activeCount.error);
                     }
                     if (activeCount.value === 0) {
-                        const marked = await projectRepository.markDeleted(unique, Date.now());
+                        const marked = await projectRepository.updateByIds(unique, { deletedAtMs: Date.now() }, { deleted: false });
                         if (!marked.ok) {
                             return Result.err(marked.error);
                         }
@@ -85,7 +85,7 @@ export class ProjectManager extends BaseManager {
                             return Result.err(statesRemoved.error);
                         }
                         // 一次查出这几个项目下全部会话（含子会话、含已软删行）。
-                        const sessions = await sessionRepository.listAllByProject(unique);
+                        const sessions = await sessionRepository.queryBy({ projectIds: unique });
                         if (!sessions.ok) {
                             return Result.err(sessions.error);
                         }
@@ -107,66 +107,54 @@ export class ProjectManager extends BaseManager {
         this.copyingIds.add(id);
         try {
             const projectRepository = this.container.get("projectRepository");
-            const found = await projectRepository.findById(id);
+            const found = await projectRepository.queryById(id, { deleted: false });
             if (!found.ok) {
                 return Result.err(found.error);
             }
             const project = found.value;
             if (project != null) {
-                const deleted = await projectRepository.isDeleted(id);
-                if (!deleted.ok) {
-                    return Result.err(deleted.error);
-                }
-                if (!deleted.value) {
-                    // agent config 在事务外读（绑根连接的仓储不能带进事务）。
-                    const agentConfig = await projectRepository.getAgentConfig(id);
-                    if (!agentConfig.ok) {
-                        return Result.err(agentConfig.error);
+                // 副本行带上源项目的 agent config，建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
+                const copied = await this.transactional(async (self) => {
+                    const scopedProjectRepository = self.container.get("projectRepository");
+                    const existing = await scopedProjectRepository.queryBy({ deleted: false });
+                    if (!existing.ok) {
+                        return Result.err(existing.error);
                     }
-                    const agentConfigJson = agentConfig.value;
-                    // 副本行带上源项目的 agent config，建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
-                    const copied = await this.transactional(async (self) => {
-                        const scopedProjectRepository = self.container.get("projectRepository");
-                        const existing = await scopedProjectRepository.list();
-                        if (!existing.ok) {
-                            return Result.err(existing.error);
+                    // 副本名「原名_N」：取第一个未被占用的序号。
+                    const copy = new Project(NumberedTitle.next(existing.value.map((p) => p.name), project.name));
+                    const inserted = await scopedProjectRepository.insert(copy, project.agentConfigJson);
+                    if (!inserted.ok) {
+                        return Result.err(inserted.error);
+                    }
+                    // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
+                    // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
+                    let dirsReady: Result<void, AppError> = Result.ok(undefined);
+                    for (const dir of VfsRoots.projectDirs(copy.id)) {
+                        dirsReady = await self.container.get("vfsManager").ensureDir(dir);
+                        if (!dirsReady.ok) {
+                            break;
                         }
-                        // 副本名「原名_N」：取第一个未被占用的序号。
-                        const copy = new Project(NumberedTitle.next(existing.value.map((p) => p.name), project.name));
-                        const inserted = await scopedProjectRepository.insert(copy, agentConfigJson);
-                        if (!inserted.ok) {
-                            return Result.err(inserted.error);
+                    }
+                    if (dirsReady.ok) {
+                        // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
+                        //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
+                        const workplaceCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectWorkplace(project.id), to: VfsRoots.projectWorkplace(copy.id) });
+                        if (!workplaceCopied.ok) {
+                            return Result.err(workplaceCopied.error);
                         }
-                        // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
-                        // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
-                        let dirsReady: Result<void, AppError> = Result.ok(undefined);
-                        for (const dir of VfsRoots.projectDirs(copy.id)) {
-                            dirsReady = await self.container.get("vfsManager").ensureDir(dir);
-                            if (!dirsReady.ok) {
-                                break;
-                            }
+                        const metaCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectMeta(project.id), to: VfsRoots.projectMeta(copy.id) });
+                        if (!metaCopied.ok) {
+                            return Result.err(metaCopied.error);
                         }
-                        if (dirsReady.ok) {
-                            // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
-                            //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
-                            const workplaceCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectWorkplace(project.id), to: VfsRoots.projectWorkplace(copy.id) });
-                            if (!workplaceCopied.ok) {
-                                return Result.err(workplaceCopied.error);
-                            }
-                            const metaCopied = await self.container.get("vfsTreeManager").copy({ from: VfsRoots.projectMeta(project.id), to: VfsRoots.projectMeta(copy.id) });
-                            if (!metaCopied.ok) {
-                                return Result.err(metaCopied.error);
-                            }
-                            const rulesCopied = await self.container.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
-                            if (!rulesCopied.ok) {
-                                return Result.err(rulesCopied.error);
-                            }
-                            return Result.ok(copy);
+                        const rulesCopied = await self.container.get("skillRegisterRepository").copyScopeRules(`project:${project.id}`, `project:${copy.id}`);
+                        if (!rulesCopied.ok) {
+                            return Result.err(rulesCopied.error);
                         }
-                        return Result.err(dirsReady.error);
-                    });
-                    return copied;
-                }
+                        return Result.ok(copy);
+                    }
+                    return Result.err(dirsReady.error);
+                });
+                return copied;
             }
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
         } finally {
@@ -176,25 +164,17 @@ export class ProjectManager extends BaseManager {
 
     /** §5.3 编排收口：项目清单读口（api/service/project/impl/project.service.ts 的 list 逐字搬入）：单次读，不开事务。 */
     async list(): Promise<Result<Project[], AppError>> {
-        return this.container.get("projectRepository").list();
+        return this.container.get("projectRepository").queryBy({ deleted: false });
     }
 
-    /** §5.3 编排收口：项目单读 + 已删守卫（api/service/project/impl/project.service.ts 的 get 逐字搬入）：两次单读，不开事务。 */
+    /** 项目单读 + 已删过滤：一次条件读，不开事务。 */
     async getById(id: string): Promise<Result<Project, AppError>> {
-        const projectRepository = this.container.get("projectRepository");
-        const found = await projectRepository.findById(id);
+        const found = await this.container.get("projectRepository").queryById(id, { deleted: false });
         if (!found.ok) {
             return Result.err(found.error);
         }
         const notFound = new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id });
-        if (found.value != null) {
-            const deleted = await projectRepository.isDeleted(id);
-            if (!deleted.ok) {
-                return Result.err(deleted.error);
-            }
-            return deleted.value ? Result.err(notFound) : Result.ok(found.value);
-        }
-        return Result.err(notFound);
+        return found.value != null ? Result.ok(found.value) : Result.err(notFound);
     }
 
     /** §5.3 编排收口：项目改名（api/service/project/impl/project.service.ts 的 rename 逐字搬入；
@@ -206,14 +186,14 @@ export class ProjectManager extends BaseManager {
             if (existing.ok) {
                 const project = existing.value;
                 const updatedAtMs = Date.now();
-                const updated = await this.container.get("projectRepository").update(id, { name: trimmed, updatedAtMs });
+                const updated = await this.container.get("projectRepository").updateById(id, { name: trimmed, updatedAtMs });
                 if (!updated.ok) {
                     return Result.err(updated.error);
                 }
                 if (!updated.value) {
                     return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
                 }
-                return Result.ok(new Project(project.id, trimmed, project.createdAtMs, updatedAtMs));
+                return Result.ok(new Project(project.id, trimmed, project.createdAtMs, updatedAtMs, project.agentConfigJson, project.deletedAtMs));
             }
             return existing;
         }

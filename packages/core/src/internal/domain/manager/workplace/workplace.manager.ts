@@ -82,7 +82,7 @@ export class WorkplaceManager extends BaseManager {
         if (!vfsSignature.ok) {
             return Result.err(vfsSignature.error);
         }
-        const ruleSigResult = await this.entries.listUnderPrefix(cacheKey);
+        const ruleSigResult = await this.entries.queryByPrefix({ pathPrefix: cacheKey });
         if (!ruleSigResult.ok) {
             return Result.err(ruleSigResult.error);
         }
@@ -121,7 +121,7 @@ export class WorkplaceManager extends BaseManager {
     // nm-style: keep-local — 本方法承载 in-flight 并发去重不变量：返回的 Promise 身份被捕获进 entry.inFlight 做同代合并，内联回调用点必须包成立即调用的 async 箭头（立即函数门拦），单引用是形态代价不是待内联信号。
     private async computeFreshView(rootPath: string): Promise<Result<WorkplaceViewCacheValue, AppError>> {
         // 一次取回根子树全部条目元信息（含规则），同时喂文件集、目录集、mtime 与两个规则映射。
-        const metaResult = await this.entries.listUnderPrefix(rootPath);
+        const metaResult = await this.entries.queryByPrefix({ pathPrefix: rootPath });
         if (!metaResult.ok) {
             return Result.err(metaResult.error);
         }

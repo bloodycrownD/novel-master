@@ -1,148 +1,76 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  chat_session 表的 SQL mapper（schema 见 domain/chat；会话元数据 + 草稿/智能体配置列）。
+  chat_session 表的 SQL mapper（schema 见 internal/generated/schema）。
 
-  结构约定与 chat-message.mapper.xml 一致：
-  - 语句 id 与 repo 方法同名（camelCase），生成器按 id 产出 generated TS 映射
-    （src/infra/sql-template/generated/），repo 内只留引用。
-  - <sql id="selectColumns"> 经 <include ref> 展开，生成物里每条语句都是完整字面量；
-    base repository 的 findById / delete 同样只在此定义（子类传生成物语句键执行）。
-  - INSERT 用 #{...} 命名参数，键由仓储的 insertParams 对象给出。
+  读查询统一走动态 `list`（投影列固定取全）；写语句收敛为选择性 `insert` /
+  动态 SET 的 `updateById`；计数走带同样条件的 `count`。
 -->
 <mapper namespace="chat_session">
 
-  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json</sql>
+  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json</sql>
 
-  <!-- listByProject / listByParentSession / listAgentConfigs 只出未删行（deleted_at_ms IS NULL = 在用）。 -->
-  <select id="listByProject">
+  <!-- 条件都可省略：parentSessionId 传 null 只取顶层会话、传字符串取子会话；deleted 传 false 只取未删除行、true 只取已删除行；按 created_at_ms 排序。 -->
+  <select id="list">
     SELECT <include ref="selectColumns"/>
     FROM chat_session
-    WHERE project_id = #{projectId} AND parent_session_id IS NULL AND deleted_at_ms IS NULL
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectId != null"> AND project_id = #{projectId}</if>
+      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
+      <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
+      <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
+      <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
+    </where>
     ORDER BY created_at_ms
   </select>
 
-  <select id="listByParentSession">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE parent_session_id = #{parentSessionId} AND deleted_at_ms IS NULL
-    ORDER BY created_at_ms
-  </select>
-
-  <!-- 不过滤已删行的两个列表：purge 枚举、删除守卫的子孙树展开、fork 标题编号用。 -->
-  <select id="listAllByProject">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
-    ORDER BY created_at_ms
-  </select>
-
-  <select id="listAllByParentSession">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE parent_session_id = #{parentSessionId}
-    ORDER BY created_at_ms
-  </select>
-
-  <select id="listDeleted">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE deleted_at_ms IS NOT NULL
-    ORDER BY created_at_ms
-  </select>
-
-  <select id="countAlive">
+  <select id="count">
     SELECT COUNT(*) AS cnt
     FROM chat_session
-    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectId != null"> AND project_id = #{projectId}</if>
+      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
+      <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
+      <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
+      <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
+    </where>
   </select>
 
-  <select id="findAliveById">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE id = #{id} AND deleted_at_ms IS NULL
-  </select>
+  <!-- 12 个命名参数与 selectColumns 顺序一一对应。 -->
+  <insert id="insert">
+    INSERT INTO chat_session (<include ref="selectColumns"/>)
+    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{copyStatus}, #{copySourceSessionId}, #{copySourceSeq}, #{agentConfigJson}, #{composerDraftJson})
+  </insert>
 
-  <select id="isDeleted">
-    SELECT 1 AS deleted FROM chat_session WHERE id = #{id} AND deleted_at_ms IS NOT NULL
-  </select>
-
-  <update id="markDeleted">
+  <!-- 选择性更新：只改传了值的列；copyStatus 传 null 时清空复制态三列；deleted 为 false/true 时限定更新未删除/已删除行。 -->
+  <update id="updateById">
     UPDATE chat_session
-    SET deleted_at_ms = #{deletedAtMs}
-    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="title !== undefined">title = #{title},</if>
+      <if test="agentConfigJson !== undefined">agent_config_json = #{agentConfigJson},</if>
+      <if test="composerDraftJson !== undefined">composer_draft_json = #{composerDraftJson},</if>
+      <if test="copyStatus !== undefined"><choose><when test="copyStatus == null">copy_status = NULL, copy_source_session_id = NULL, copy_source_seq = NULL,</when><otherwise>copy_status = #{copyStatus},</otherwise></choose></if>
+      <if test="deletedAtMs !== undefined">deleted_at_ms = #{deletedAtMs},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
+      <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
+    </where>
   </update>
 
-  <!-- 异步复制态：NULL = 普通会话；'copying' / 'failed' 见 ChatSessionCopyStatus。 -->
-  <select id="listByCopyStatus">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE copy_status = #{status}
-    ORDER BY created_at_ms
-  </select>
-
-  <update id="setCopyStatus">
-    UPDATE chat_session SET copy_status = #{status} WHERE id = #{id}
-  </update>
-
-  <!-- 复制完成清复制态：三列一起归 NULL，占位转为普通会话。 -->
-  <update id="clearCopyState">
-    UPDATE chat_session SET copy_status = NULL, copy_source_session_id = NULL, copy_source_seq = NULL WHERE id = #{id}
-  </update>
-
-  <update id="updateTitle">
-    UPDATE chat_session SET title = #{title}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
-  </update>
+  <delete id="deleteById">
+    DELETE FROM chat_session WHERE id = #{id}
+  </delete>
 
   <delete id="deleteByProject">
     DELETE FROM chat_session WHERE project_id = #{projectId}
   </delete>
-
-  <select id="getComposerDraftJson">
-    SELECT composer_draft_json FROM chat_session WHERE id = #{id}
-  </select>
-
-  <update id="setComposerDraftJson">
-    UPDATE chat_session SET composer_draft_json = #{draftJson} WHERE id = #{id}
-  </update>
-
-  <select id="getSessionAgentConfig">
-    SELECT agent_config_json FROM chat_session WHERE id = #{id}
-  </select>
-
-  <!-- 绑定切换是会话活动（区别于高频草稿写），同步更新 updated_at_ms。 -->
-  <update id="setSessionAgentConfig">
-    UPDATE chat_session SET agent_config_json = #{agentConfigJson}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
-  </update>
-
-  <!-- 发消息触碰会话活动时间（append 的事务内调用；列表相对时间与回退规则的依据）。 -->
-  <update id="touchUpdatedAt">
-    UPDATE chat_session SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
-  </update>
-
-  <!-- 11 个命名参数与 selectColumns 顺序一一对应。 -->
-  <insert id="insert">
-    INSERT INTO chat_session (<include ref="selectColumns"/>)
-    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{copyStatus}, #{copySourceSessionId}, #{copySourceSeq}, #{agentConfigJson})
-  </insert>
-
-  <!-- base repository 骨架：findById / delete 与 insert 同为三张 chat_* 表共用的按 id 读/写/删，
-       文本与迁出前的仓储内联模板逐字一致（无软删过滤）。 -->
-  <select id="findById">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_session
-    WHERE id = #{id}
-  </select>
-
-  <delete id="delete">
-    DELETE
-    FROM chat_session
-    WHERE id = #{id}
-  </delete>
-
-  <!-- 全表扫描（引用扫描）：find-saved-model-references 用。 -->
-  <select id="listAgentConfigs">
-    SELECT id, agent_config_json
-    FROM chat_session
-    WHERE deleted_at_ms IS NULL
-  </select>
 </mapper>

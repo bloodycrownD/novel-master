@@ -45,7 +45,7 @@ export class VfsManager extends BaseManager {
         if (!resolved.ok) {
             return Result.err(resolved.error);
         }
-        const found = await this.entryRepository.findByPath(resolved.value);
+        const found = await this.entryRepository.queryByPath(resolved.value);
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -55,7 +55,7 @@ export class VfsManager extends BaseManager {
         if (found.value.entryKind !== "directory") {
             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: resolved.value, detail: `Not a directory: ${resolved.value}` }));
         }
-        const children = await this.entryRepository.listByParent(resolved.value);
+        const children = await this.entryRepository.queryByParent(resolved.value);
         if (!children.ok) {
             return Result.err(children.error);
         }
@@ -67,7 +67,7 @@ export class VfsManager extends BaseManager {
         if (!resolved.ok) {
             return Result.err(resolved.error);
         }
-        const entries = await this.entryRepository.listUnderPrefix(resolved.value);
+        const entries = await this.entryRepository.queryByPrefix({ pathPrefix: resolved.value });
         if (!entries.ok) {
             return Result.err(entries.error);
         }
@@ -78,7 +78,7 @@ export class VfsManager extends BaseManager {
     }
 
     async read(path: string): Promise<Result<VfsReadResult, AppError>> {
-        const entry = await this.entryRepository.findByPath(path);
+        const entry = await this.entryRepository.queryByPath(path);
         if (!entry.ok) {
             return Result.err(entry.error);
         }
@@ -118,7 +118,7 @@ export class VfsManager extends BaseManager {
             if (!nameCheck.ok) {
                 return Result.err(nameCheck.error);
             }
-            const existing = await this.entryRepository.findByPath(dir);
+            const existing = await this.entryRepository.queryByPath(dir);
             if (!existing.ok) {
                 return Result.err(existing.error);
             }
@@ -126,7 +126,7 @@ export class VfsManager extends BaseManager {
                 return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
             }
             if (existing.value == null) {
-                const inserted = await this.entryRepository.insertDirectory(dir);
+                const inserted = await this.entryRepository.insert({ path: dir, entryKind: "directory" });
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
                 }
@@ -142,7 +142,7 @@ export class VfsManager extends BaseManager {
                 return Result.err(resolved.error);
             }
             const normalized = resolved.value;
-            const found = await vfs.entryRepository.findByPath(normalized);
+            const found = await vfs.entryRepository.queryByPath(normalized);
             if (!found.ok) {
                 return Result.err(found.error);
             }
@@ -167,7 +167,7 @@ export class VfsManager extends BaseManager {
             if (!put.ok) {
                 return Result.err(put.error);
             }
-            const entryWritten = await vfs.entryRepository.setContentHashAndMtime(normalized, { contentHash: put.value, mtimeMs: Date.now() });
+            const entryWritten = await vfs.entryRepository.updateByPath(normalized, { contentHash: put.value, mtimeMs: Date.now(), fileOnly: true, insertIfMissing: true });
             if (!entryWritten.ok) {
                 return Result.err(entryWritten.error);
             }
@@ -232,7 +232,7 @@ export class VfsManager extends BaseManager {
         if (!nameCheck.ok) {
             return Result.err(nameCheck.error);
         }
-        const existing = await this.entryRepository.findByPath(normalized);
+        const existing = await this.entryRepository.queryByPath(normalized);
         if (!existing.ok) {
             return Result.err(existing.error);
         }
@@ -245,7 +245,7 @@ export class VfsManager extends BaseManager {
             return Result.err(parent.error);
         }
         if (parent.value !== "/") {
-            const parentEntry = await this.entryRepository.findByPath(parent.value);
+            const parentEntry = await this.entryRepository.queryByPath(parent.value);
             if (!parentEntry.ok) {
                 return Result.err(parentEntry.error);
             }
@@ -256,7 +256,7 @@ export class VfsManager extends BaseManager {
                 return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: parent.value, detail: `Not a directory: ${parent.value}` }));
             }
         }
-        return this.entryRepository.insertDirectory(normalized);
+        return this.entryRepository.insert({ path: normalized, entryKind: "directory" });
     }
 
     async rm(path: string, options?: VfsRmOptions): Promise<Result<void, AppError>> {
@@ -271,13 +271,13 @@ export class VfsManager extends BaseManager {
             if (normalized === "/") {
                 return Result.err(new AppError("VFS_INVALID_PATH", { path, reason: "cannot delete root", detail: `Invalid path ${path}: cannot delete root` }));
             }
-            const found = await vfs.entryRepository.findByPath(normalized);
+            const found = await vfs.entryRepository.queryByPath(normalized);
             if (!found.ok) {
                 return Result.err(found.error);
             }
             // 目录行不在：不带 recursive 一律算不存在；带了 recursive，下面还有东西（没有目录行的幽灵子树）才值得删。
             if (found.value == null) {
-                const under = await vfs.entryRepository.listUnderPrefix(normalized);
+                const under = await vfs.entryRepository.queryByPrefix({ pathPrefix: normalized });
                 if (!under.ok) {
                     return Result.err(under.error);
                 }
@@ -287,7 +287,7 @@ export class VfsManager extends BaseManager {
             }
             const filePaths: string[] = [];
             if (recursive) {
-                const heads = await vfs.entryRepository.listFileHeadsUnderPrefix(normalized);
+                const heads = await vfs.entryRepository.queryByPrefix({ pathPrefix: normalized, entryKind: "file" });
                 if (!heads.ok) {
                     return Result.err(heads.error);
                 }
@@ -303,7 +303,7 @@ export class VfsManager extends BaseManager {
                 }
             }
             // 非递归删到非空目录，由仓储报「目录非空」。
-            const removed = await vfs.entryRepository.delete(normalized, { recursive });
+            const removed = await vfs.entryRepository.deleteByPath(normalized, { recursive });
             if (!removed.ok) {
                 return Result.err(removed.error);
             }
@@ -325,7 +325,7 @@ export class VfsManager extends BaseManager {
             }
             const targetDir = Path.stripTrailingSlash(resolvedDir.value);
             if (targetDir !== "/") {
-                const dir = await vfs.entryRepository.findByPath(targetDir);
+                const dir = await vfs.entryRepository.queryByPath(targetDir);
                 if (!dir.ok) {
                     return Result.err(dir.error);
                 }
@@ -373,34 +373,34 @@ export class VfsManager extends BaseManager {
                     return Result.err(nameCheck.error);
                 }
                 const entryRepo = vfs.entryRepository;
-                const existingTarget = await entryRepo.findByPath(target);
+                const existingTarget = await entryRepo.queryByPath(target);
                 if (!existingTarget.ok) {
                     return Result.err(existingTarget.error);
                 }
                 if (existingTarget.value == null) {
-                    const targetUnder = await entryRepo.listUnderPrefix(target);
+                    const targetUnder = await entryRepo.queryByPrefix({ pathPrefix: target });
                     if (!targetUnder.ok) {
                         return Result.err(targetUnder.error);
                     }
                     if (targetUnder.value.length === 0) {
-                        const found = await entryRepo.findByPath(source);
+                        const found = await entryRepo.queryByPath(source);
                         if (!found.ok) {
                             return Result.err(found.error);
                         }
                         // 文件：改一行路径。目录（含没有目录行的幽灵子树）：整段前缀一起改。
                         // 移动不改内容，所以不动修改时间、不记版本。
                         if (found.value?.entryKind === "file") {
-                            return entryRepo.renamePathInScope(source, target);
+                            return entryRepo.updateByPath(source, { newPath: target });
                         }
                         if (found.value != null) {
-                            return entryRepo.renamePrefixInScope(source, target);
+                            return entryRepo.updateByPrefix(source, target);
                         }
-                        const sourceUnder = await entryRepo.listUnderPrefix(source);
+                        const sourceUnder = await entryRepo.queryByPrefix({ pathPrefix: source });
                         if (!sourceUnder.ok) {
                             return Result.err(sourceUnder.error);
                         }
                         if (sourceUnder.value.length > 0) {
-                            return entryRepo.renamePrefixInScope(source, target);
+                            return entryRepo.updateByPrefix(source, target);
                         }
                         return Result.err(new AppError("VFS_NOT_FOUND", { path: source, detail: `Path not found: ${source}` }));
                     }
@@ -424,21 +424,21 @@ export class VfsManager extends BaseManager {
             }
             const target = resolvedTo.value;
             const entryRepo = vfs.entryRepository;
-            const existingTarget = await entryRepo.findByPath(target);
+            const existingTarget = await entryRepo.queryByPath(target);
             if (!existingTarget.ok) {
                 return Result.err(existingTarget.error);
             }
             if (existingTarget.value != null) {
                 return Result.err(new AppError("VFS_ALREADY_EXISTS", { path: target, detail: `Path already exists: ${target}` }));
             }
-            const targetUnder = await entryRepo.listUnderPrefix(target);
+            const targetUnder = await entryRepo.queryByPrefix({ pathPrefix: target });
             if (!targetUnder.ok) {
                 return Result.err(targetUnder.error);
             }
             if (targetUnder.value.length > 0) {
                 return Result.err(new AppError("VFS_ALREADY_EXISTS", { path: target, detail: `Path already exists: ${target}` }));
             }
-            const found = await entryRepo.findByPath(source);
+            const found = await entryRepo.queryByPath(source);
             if (!found.ok) {
                 return Result.err(found.error);
             }
@@ -448,7 +448,7 @@ export class VfsManager extends BaseManager {
             }
             if (found.value == null || found.value.entryKind === "directory") {
                 // 目录复制：目录行不在但下面有东西（没有目录行的幽灵子树）也算目录；什么都没有就是不存在。
-                const underSource = await entryRepo.listUnderPrefix(source);
+                const underSource = await entryRepo.queryByPrefix({ pathPrefix: source });
                 if (!underSource.ok) {
                     return Result.err(underSource.error);
                 }
@@ -470,7 +470,7 @@ export class VfsManager extends BaseManager {
                 if (!parentsReady.ok) {
                     return Result.err(parentsReady.error);
                 }
-                const entryWritten = await entryRepo.setContentHashAndMtime(target, { contentHash: found.value.contentHash, mtimeMs: found.value.mtimeMs });
+                const entryWritten = await entryRepo.updateByPath(target, { contentHash: found.value.contentHash, mtimeMs: found.value.mtimeMs, fileOnly: true, insertIfMissing: true });
                 if (!entryWritten.ok) {
                     return Result.err(entryWritten.error);
                 }
@@ -488,7 +488,7 @@ export class VfsManager extends BaseManager {
 
     // nm-style: keep-public — 文件树能力方法，工具与 AgentVfsManager 经容器取实例调用。
     async glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>> {
-        const entries = await this.entryRepository.listUnderPrefix("/");
+        const entries = await this.entryRepository.queryByPrefix({ pathPrefix: "/" });
         if (!entries.ok) {
             return Result.err(entries.error);
         }
@@ -503,7 +503,7 @@ export class VfsManager extends BaseManager {
 
     // nm-style: keep-public — 文件树能力方法，工具与 AgentVfsManager 经容器取实例调用。
     async grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>> {
-        const rows = await this.entryRepository.scanFileEntriesWithMeta(options?.pathPrefix);
+        const rows = await this.entryRepository.queryByPrefix({ pathPrefix: options?.pathPrefix, entryKind: "file" });
         if (!rows.ok) {
             return Result.err(rows.error);
         }

@@ -45,7 +45,7 @@ export class VfsTreeManager extends BaseManager {
         const to = resolvedTo.value;
         const entryRepo = this.container.get("vfsEntryRepository");
 
-        const entries = await entryRepo.listUnderPrefix(from);
+        const entries = await entryRepo.queryByPrefix({ pathPrefix: from });
         if (!entries.ok) {
             return Result.err(entries.error);
         }
@@ -81,7 +81,7 @@ export class VfsTreeManager extends BaseManager {
         }
 
         const sourcePaths = fileTargets.map((file) => file.sourcePath);
-        const hashes = await entryRepo.findByPaths(sourcePaths);
+        const hashes = await entryRepo.queryByPaths(sourcePaths);
         if (!hashes.ok) {
             return Result.err(hashes.error);
         }
@@ -95,18 +95,14 @@ export class VfsTreeManager extends BaseManager {
         }
 
         const allTargetPaths = [...directoryTargets.map((dir) => dir.path), ...mappedFiles.map((file) => file.path)];
-        const existing = await entryRepo.findByPaths(allTargetPaths);
+        const existing = await entryRepo.queryByPaths(allTargetPaths);
         if (!existing.ok) {
             return Result.err(existing.error);
         }
 
         const newDirectories = directoryTargets.filter((dir) => !existing.value.has(dir.path));
         if (newDirectories.length > 0) {
-            const ruleByPath = new Map<string, string | null>();
-            for (const dir of newDirectories) {
-                ruleByPath.set(dir.path, dir.ruleJson);
-            }
-            const insertedDirs = await entryRepo.batchInsertDirectoryEntries(newDirectories.map((dir) => dir.path), ruleByPath);
+            const insertedDirs = await entryRepo.insertBatch(newDirectories.map((dir) => ({ path: dir.path, entryKind: "directory" as const, ruleJson: dir.ruleJson })));
             if (!insertedDirs.ok) {
                 return Result.err(insertedDirs.error);
             }
@@ -114,7 +110,7 @@ export class VfsTreeManager extends BaseManager {
 
         const newFiles = mappedFiles.filter((file) => !existing.value.has(file.path));
         if (newFiles.length > 0) {
-            const insertedFiles = await entryRepo.batchInsertFileEntriesWithHash(newFiles.map((file) => ({ path: file.path, contentHash: file.contentHash, headVersion: 0, mtimeMs: file.mtimeMs, ruleJson: file.ruleJson })));
+            const insertedFiles = await entryRepo.insertBatch(newFiles.map((file) => ({ path: file.path, entryKind: "file" as const, contentHash: file.contentHash, headVersion: 0, mtimeMs: file.mtimeMs, ruleJson: file.ruleJson })));
             if (!insertedFiles.ok) {
                 return Result.err(insertedFiles.error);
             }

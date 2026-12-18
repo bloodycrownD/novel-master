@@ -295,7 +295,7 @@ export class RollbackFlow extends BaseManager {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
         const entryRepository = this.container.get("vfsEntryRepository");
         const workplaceRoot = SessionFiles.workplaceRoot(projectId, sessionId);
-        const liveEntries = TdbcTransaction.unwrapOrRollback(await entryRepository.listUnderPrefix(workplaceRoot));
+        const liveEntries = TdbcTransaction.unwrapOrRollback(await entryRepository.queryByPrefix({ pathPrefix: workplaceRoot }));
         const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
         const entriesToRestore: Array<{ readonly path: string; readonly version: number }> = [];
         const removedPaths = new Set<string>();

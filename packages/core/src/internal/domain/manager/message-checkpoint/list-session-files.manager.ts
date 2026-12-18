@@ -53,11 +53,11 @@ export class SessionFiles extends BaseManager {
     // nm-style: keep-public — SessionFiles 读口：encodeRecord 与 rollback-flow 空目标护栏共用，事务内外同一方法。
     async listHeads(projectId: string, sessionId: string): Promise<Result<SessionFileHead[], AppError>> {
         const entryRepository = this.container.get("vfsEntryRepository");
-        const heads = await entryRepository.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
+        const heads = await entryRepository.queryByPrefix({ pathPrefix: SessionFiles.workplaceRoot(projectId, sessionId), entryKind: "file" });
         if (!heads.ok) {
             return Result.err(heads.error);
         }
-        return Result.ok(heads.value.map((head) => ({ path: head.path, headVersion: head.headVersion })));
+        return Result.ok(heads.value.map((head) => ({ path: head.path, headVersion: head.version })));
     }
 
     /**

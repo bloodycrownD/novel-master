@@ -41,7 +41,7 @@ export class VfsExportManager extends BaseManager {
             }
             selectedPaths.push(normalized.value);
         }
-        const headers = await this.entryRepository.findByPaths(selectedPaths);
+        const headers = await this.entryRepository.queryByPaths(selectedPaths);
         if (!headers.ok) {
             return Result.err(headers.error);
         }
@@ -82,7 +82,7 @@ export class VfsExportManager extends BaseManager {
                 }
                 rows = [{ path: selectedPath, content }];
             } else {
-                const listed = await this.entryRepository.listUnderPrefix(selectedPath);
+                const listed = await this.entryRepository.queryByPrefix({ pathPrefix: selectedPath });
                 if (!listed.ok) {
                     return Result.err(listed.error);
                 }
@@ -120,7 +120,7 @@ export class VfsExportManager extends BaseManager {
                 files.push({ path: row.path, relativePath: relative.value, content: row.content });
             }
             if (header.entryKind === "directory") {
-                const listedDirectories = await this.entryRepository.listUnderPrefix(selectedPath);
+                const listedDirectories = await this.entryRepository.queryByPrefix({ pathPrefix: selectedPath });
                 if (!listedDirectories.ok) {
                     return Result.err(listedDirectories.error);
                 }

@@ -67,7 +67,7 @@ export class VfsVersionManager extends BaseManager {
                     }
                     return Result.ok(versionsOut);
                 }
-                const headers = await versions.entryRepository.findByPaths(normalized);
+                const headers = await versions.entryRepository.queryByPaths(normalized);
                 if (!headers.ok) {
                     return Result.err(headers.error);
                 }
@@ -117,7 +117,7 @@ export class VfsVersionManager extends BaseManager {
                     }
                 }
                 if (headUpdates.length > 0) {
-                    const pointed = await versions.entryRepository.setHeadsContentHash(headUpdates);
+                    const pointed = await versions.entryRepository.updateByPaths(headUpdates);
                     if (!pointed.ok) {
                         return Result.err(pointed.error);
                     }
@@ -140,7 +140,7 @@ export class VfsVersionManager extends BaseManager {
             return Result.err(resolved.error);
         }
         const normalized = resolved.value;
-        const found = await this.entryRepository.findByPath(normalized);
+        const found = await this.entryRepository.queryByPath(normalized);
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -248,11 +248,11 @@ export class VfsVersionManager extends BaseManager {
                     return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `revision not found for reset: ${path}@${item.version}` }));
                 }
                 assert(targetRow.contentHash != null, `[invariant] active revision without content hash: ${path}@${item.version}`);
-                const pointed = await versions.entryRepository.setHeadContentHash(path, { version: item.version, contentHash: targetRow.contentHash, mtimeMs: targetRow.mtimeMs });
+                const pointed = await versions.entryRepository.updateByPath(path, { headVersion: item.version, contentHash: targetRow.contentHash, mtimeMs: targetRow.mtimeMs, fileOnly: true, insertIfMissing: true });
                 if (!pointed.ok) {
                     return Result.err(pointed.error);
                 }
-                const deletedAfter = await versions.revisionRepository.deleteVersionsAfter(path, item.version);
+                const deletedAfter = await versions.revisionRepository.deleteBy({ path, afterVersion: item.version });
                 if (!deletedAfter.ok) {
                     return Result.err(deletedAfter.error);
                 }
@@ -263,28 +263,28 @@ export class VfsVersionManager extends BaseManager {
                     return Result.err(resolved.error);
                 }
                 const path = resolved.value;
-                const entry = await versions.entryRepository.findByPath(path);
+                const entry = await versions.entryRepository.queryByPath(path);
                 if (!entry.ok) {
                     return Result.err(entry.error);
                 }
                 if (entry.value?.entryKind === "directory") {
-                    const deleted = await versions.entryRepository.deleteRecursiveIfAny(path);
+                    const deleted = await versions.entryRepository.deleteByPrefix(path);
                     if (!deleted.ok) {
                         return Result.err(deleted.error);
                     }
-                    const deletedUnder = await versions.revisionRepository.deleteUnderPrefix(path, Path.subtreeRangeEnd(path));
+                    const deletedUnder = await versions.revisionRepository.deleteBy({ rootPath: path, rangeEnd: Path.subtreeRangeEnd(path) });
                     if (!deletedUnder.ok) {
                         return Result.err(deletedUnder.error);
                     }
                     continue;
                 }
                 if (entry.value != null) {
-                    const deleted = await versions.entryRepository.delete(path, { recursive: false });
+                    const deleted = await versions.entryRepository.deleteByPath(path, { recursive: false });
                     if (!deleted.ok && deleted.error.key !== "VFS_NOT_FOUND") {
                         return Result.err(deleted.error);
                     }
                 }
-                const deletedAfter = await versions.revisionRepository.deleteVersionsAfter(path, 0);
+                const deletedAfter = await versions.revisionRepository.deleteBy({ path, afterVersion: 0 });
                 if (!deletedAfter.ok) {
                     return Result.err(deletedAfter.error);
                 }

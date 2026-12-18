@@ -66,14 +66,14 @@ export class VfsImportManager extends BaseManager {
         if (!scoped.ok) {
             return Result.err(scoped.error);
         }
-        const existing = await this.entryRepository.findByPath(scoped.value);
+        const existing = await this.entryRepository.queryByPath(scoped.value);
         if (!existing.ok) {
             return Result.err(existing.error);
         }
         if (existing.value?.entryKind === "file") {
             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: scoped.value, detail: `Not a directory: ${scoped.value}` }));
         }
-        const files = await this.entryRepository.listUnderPrefix(scoped.value);
+        const files = await this.entryRepository.queryByPrefix({ pathPrefix: scoped.value });
         if (!files.ok) {
             return Result.err(files.error);
         }
@@ -114,7 +114,7 @@ export class VfsImportManager extends BaseManager {
                 }
                 directoryPaths.add(resolved.value);
             }
-            const existingMetas = await self.entryRepository.listUnderPrefix(Path.stripTrailingSlash(targetPath));
+            const existingMetas = await self.entryRepository.queryByPrefix({ pathPrefix: Path.stripTrailingSlash(targetPath) });
             if (!existingMetas.ok) {
                 return Result.err(existingMetas.error);
             }
@@ -124,7 +124,7 @@ export class VfsImportManager extends BaseManager {
                     ruleJsonByPath.set(meta.path, VfsRuleCodec.serialize(meta.rule));
                 }
             }
-            const removed = await self.entryRepository.deleteRecursiveIfAny(Path.stripTrailingSlash(targetPath));
+            const removed = await self.entryRepository.deleteByPrefix(Path.stripTrailingSlash(targetPath));
             if (!removed.ok) {
                 return Result.err(removed.error);
             }
@@ -151,7 +151,7 @@ export class VfsImportManager extends BaseManager {
                     }
                 }
             }
-            const existingDirs = await self.entryRepository.findByPaths([...neededDirs]);
+            const existingDirs = await self.entryRepository.queryByPaths([...neededDirs]);
             if (!existingDirs.ok) {
                 return Result.err(existingDirs.error);
             }
@@ -166,7 +166,7 @@ export class VfsImportManager extends BaseManager {
                     return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                 }
             }
-            const insertedDirs = await self.entryRepository.batchInsertDirectoryEntries(newDirs, ruleJsonByPath);
+            const insertedDirs = await self.entryRepository.insertBatch(newDirs.map((path) => ({ path, entryKind: "directory" as const, ruleJson: ruleJsonByPath.get(path) ?? null })));
             if (!insertedDirs.ok) {
                 return Result.err(insertedDirs.error);
             }
@@ -176,8 +176,8 @@ export class VfsImportManager extends BaseManager {
                     return Result.err(hashes.error);
                 }
                 const mtimeMs = Date.now();
-                const entries = files.map((file, index) => ({ path: file.path, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
-                const insertedFiles = await self.entryRepository.batchInsertFileEntriesWithHash(entries);
+                const entries = files.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
+                const insertedFiles = await self.entryRepository.insertBatch(entries);
                 if (!insertedFiles.ok) {
                     return Result.err(insertedFiles.error);
                 }
@@ -249,7 +249,7 @@ export class VfsImportManager extends BaseManager {
                 }
             }
             if (conflictPath == null || conflictDetail == null) {
-                const existingFiles = await self.entryRepository.findByPaths(files.map((file) => file.path));
+                const existingFiles = await self.entryRepository.queryByPaths(files.map((file) => file.path));
                 if (!existingFiles.ok) {
                     return Result.err(existingFiles.error);
                 }
@@ -274,7 +274,7 @@ export class VfsImportManager extends BaseManager {
                             }
                         }
                     }
-                    const existingDirs = await self.entryRepository.findByPaths([...neededDirs]);
+                    const existingDirs = await self.entryRepository.queryByPaths([...neededDirs]);
                     if (!existingDirs.ok) {
                         return Result.err(existingDirs.error);
                     }
@@ -289,7 +289,7 @@ export class VfsImportManager extends BaseManager {
                             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                         }
                     }
-                    const insertedDirs = await self.entryRepository.batchInsertDirectoryEntries(newDirs);
+                    const insertedDirs = await self.entryRepository.insertBatch(newDirs.map((path) => ({ path, entryKind: "directory" as const })));
                     if (!insertedDirs.ok) {
                         return Result.err(insertedDirs.error);
                     }
@@ -314,8 +314,8 @@ export class VfsImportManager extends BaseManager {
                             return Result.err(hashes.error);
                         }
                         const mtimeMs = Date.now();
-                        const entries = newFiles.map((file, index) => ({ path: file.path, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
-                        const inserted = await self.entryRepository.batchInsertFileEntriesWithHash(entries);
+                        const entries = newFiles.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
+                        const inserted = await self.entryRepository.insertBatch(entries);
                         if (!inserted.ok) {
                             return Result.err(inserted.error);
                         }

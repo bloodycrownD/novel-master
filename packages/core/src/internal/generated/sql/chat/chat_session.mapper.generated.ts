@@ -6,114 +6,70 @@
  */
 
 export const ChatSessionSql = {
-    listByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
+    list: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json
     FROM chat_session
-    WHERE project_id = #{projectId} AND parent_session_id IS NULL AND deleted_at_ms IS NULL
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectId != null"> AND project_id = #{projectId}</if>
+      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
+      <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
+      <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
+      <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
+    </where>
     ORDER BY created_at_ms
 `,
-    listByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
+    count: `SELECT COUNT(*) AS cnt
     FROM chat_session
-    WHERE parent_session_id = #{parentSessionId} AND deleted_at_ms IS NULL
-    ORDER BY created_at_ms
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectId != null"> AND project_id = #{projectId}</if>
+      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
+      <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
+      <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
+      <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
+    </where>
 `,
-    listAllByProject: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
-    FROM chat_session
-    WHERE project_id IN (<foreach collection="projectIds" item="projectId" separator=", ">#{projectId}</foreach>)
-    ORDER BY created_at_ms
+    insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json)
+    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{copyStatus}, #{copySourceSessionId}, #{copySourceSeq}, #{agentConfigJson}, #{composerDraftJson})
 `,
-    listAllByParentSession: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
-    FROM chat_session
-    WHERE parent_session_id = #{parentSessionId}
-    ORDER BY created_at_ms
+    updateById: `UPDATE chat_session
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="title !== undefined">title = #{title},</if>
+      <if test="agentConfigJson !== undefined">agent_config_json = #{agentConfigJson},</if>
+      <if test="composerDraftJson !== undefined">composer_draft_json = #{composerDraftJson},</if>
+      <if test="copyStatus !== undefined"><choose><when test="copyStatus == null">copy_status = NULL, copy_source_session_id = NULL, copy_source_seq = NULL,</when><otherwise>copy_status = #{copyStatus},</otherwise></choose></if>
+      <if test="deletedAtMs !== undefined">deleted_at_ms = #{deletedAtMs},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
+      <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
+    </where>
 `,
-    listDeleted: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
-    FROM chat_session
-    WHERE deleted_at_ms IS NOT NULL
-    ORDER BY created_at_ms
-`,
-    countAlive: `SELECT COUNT(*) AS cnt
-    FROM chat_session
-    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-`,
-    findAliveById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
-    FROM chat_session
-    WHERE id = #{id} AND deleted_at_ms IS NULL
-`,
-    isDeleted: `SELECT 1 AS deleted FROM chat_session WHERE id = #{id} AND deleted_at_ms IS NOT NULL
-`,
-    markDeleted: `UPDATE chat_session
-    SET deleted_at_ms = #{deletedAtMs}
-    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-`,
-    listByCopyStatus: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
-    FROM chat_session
-    WHERE copy_status = #{status}
-    ORDER BY created_at_ms
-`,
-    setCopyStatus: `UPDATE chat_session SET copy_status = #{status} WHERE id = #{id}
-`,
-    clearCopyState: `UPDATE chat_session SET copy_status = NULL, copy_source_session_id = NULL, copy_source_seq = NULL WHERE id = #{id}
-`,
-    updateTitle: `UPDATE chat_session SET title = #{title}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
+    deleteById: `DELETE FROM chat_session WHERE id = #{id}
 `,
     deleteByProject: `DELETE FROM chat_session WHERE project_id = #{projectId}
-`,
-    getComposerDraftJson: `SELECT composer_draft_json FROM chat_session WHERE id = #{id}
-`,
-    setComposerDraftJson: `UPDATE chat_session SET composer_draft_json = #{draftJson} WHERE id = #{id}
-`,
-    getSessionAgentConfig: `SELECT agent_config_json FROM chat_session WHERE id = #{id}
-`,
-    setSessionAgentConfig: `UPDATE chat_session SET agent_config_json = #{agentConfigJson}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
-`,
-    touchUpdatedAt: `UPDATE chat_session SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
-`,
-    insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json)
-    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{copyStatus}, #{copySourceSessionId}, #{copySourceSeq}, #{agentConfigJson})
-`,
-    findById: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
-    FROM chat_session
-    WHERE id = #{id}
-`,
-    delete: `DELETE
-    FROM chat_session
-    WHERE id = #{id}
-`,
-    listAgentConfigs: `SELECT id, agent_config_json
-    FROM chat_session
-    WHERE deleted_at_ms IS NULL
 `,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const ChatSessionSqlFragments = {
-    selectColumns: `id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json
+    selectColumns: `id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ChatSessionSqlParams = {
-    listByProject: ["projectId"],
-    listByParentSession: ["parentSessionId"],
-    listAllByProject: ["projectId"],
-    listAllByParentSession: ["parentSessionId"],
-    listDeleted: [],
-    countAlive: ["id"],
-    findAliveById: ["id"],
-    isDeleted: ["id"],
-    markDeleted: ["deletedAtMs", "id"],
-    listByCopyStatus: ["status"],
-    setCopyStatus: ["status", "id"],
-    clearCopyState: ["id"],
-    updateTitle: ["title", "updatedAtMs", "id"],
+    list: ["id", "v", "projectId", "parentSessionId", "copyStatus"],
+    count: ["id", "v", "projectId", "parentSessionId", "copyStatus"],
+    insert: ["id", "projectId", "title", "parentSessionId", "createdAtMs", "updatedAtMs", "deletedAtMs", "copyStatus", "copySourceSessionId", "copySourceSeq", "agentConfigJson", "composerDraftJson"],
+    updateById: ["title", "agentConfigJson", "composerDraftJson", "copyStatus", "deletedAtMs", "updatedAtMs", "id", "v"],
+    deleteById: ["id"],
     deleteByProject: ["projectId"],
-    getComposerDraftJson: ["id"],
-    setComposerDraftJson: ["draftJson", "id"],
-    getSessionAgentConfig: ["id"],
-    setSessionAgentConfig: ["agentConfigJson", "updatedAtMs", "id"],
-    touchUpdatedAt: ["updatedAtMs", "id"],
-    insert: ["id", "projectId", "title", "parentSessionId", "createdAtMs", "updatedAtMs", "deletedAtMs", "copyStatus", "copySourceSessionId", "copySourceSeq", "agentConfigJson"],
-    findById: ["id"],
-    delete: ["id"],
-    listAgentConfigs: [],
 } as const;

@@ -3,23 +3,15 @@
   vfs_revision 表的 SQL mapper（统一路径与全局发号形态；schema 见
   resources/sql/schema/vfs-revision.sql；WITHOUT ROWID）。
 
-  结构约定与 chat-message.mapper.xml 一致：
-  - 语句 id 与 repo 方法同名（camelCase）；生成物在
-    src/infra/sql-template/generated/vfs_revision.mapper.generated.ts，repo 内只留引用。
-  - version 是全局递增主键：写入时先 maxVersion 取 MAX(version)+1，再 append 落行
-    （全库单连接 + AsyncMutex 串行化写，不会撞号；per-entry 发号器已退役）。
-  - 版本行直接记 path（与 vfs_entry 同一坐标系、含 /workplace 段）；文件历史按 path 查
-    版本序列，走 idx_vfs_revision_path（该索引不在 canonical DDL，落点契约见 vfs.sql 头注释）。
-  - ref_count 列与全部手工 ±1 / 对账语句随统一路径重做删除；版本是否仍被引用由清理任务
-    现算（当前版本 ∨ 被存活检查点锚点 record 引用，按 version 单键匹配），删除走
-    deleteByVersions 的 version 集合形态，且语句内自带同一口径的 SQL 层再验（风险 4
-    双保险，见 deleteByVersions 注释）。
-  - 范围语句（maxVersion / deleteUnderPrefix）的上界 rangeEnd 由调用方按
-    §3.1 后继公式算好传入：rangeEnd = succ(rootPath || '/')，即对「rootPath + '/'」整体
-    取末字节 +1（如 /ch → /ch0，而非 /ci——用 /ci 会把 /chapter 兄弟子树误扫进区间）；
-    下界含前缀根自身（回滚乐观锁、purge 按会话/项目前缀删版本都用同一形态）。
+  结构约定：
+  - 语句 id 与生成物键一致；生成物在
+    src/internal/generated/sql/vfs/vfs_revision.mapper.generated.ts，仓储内只留引用。
+  - version 是全局递增主键：写入时先 maxVersion 取 MAX(version)+1，再 append / appendMany 落行。
+  - 版本行直接记 path（与 vfs_entry 同一坐标系）；按 path 查询走 idx_vfs_revision_path。
+  - 范围语句（maxVersion / deleteBy）的上界 rangeEnd 由调用方按后继公式算好传入：
+    rangeEnd = succ(rootPath || '/')；下界含前缀根自身。
   - 读查询统一走 `list` 动态 SQL（version / path / pairs 可选条件，ORDER BY path, version）；
-    MAX 聚合统一走 `maxVersion`（可带范围条件）。
+    MAX 聚合统一走 `maxVersion`（可带范围条件）；删行走 `deleteBy`（path + afterVersion / 前缀范围可选条件）。
   - 动态 IN 清单走 <foreach>（集合吃 params，空集合不渲染），调用处按 chunk 分片。
   - XML 保留字符转义：< → &lt;（必须）。
 -->
@@ -39,7 +31,7 @@
        VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
   </insert>
 
-  <!-- 批量追加版本行（record 一批路径）：占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
+  <!-- 批量追加版本行：占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
   <insert id="appendMany">
 INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
   </insert>
@@ -57,7 +49,7 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
     ORDER BY path, version
   </select>
 
-  <!-- 批量取每条路径最新一行（version 最大）：record 批量判最新版本用；调用处按 200 分片。 -->
+  <!-- 批量取每条路径最新一行（version 最大）；调用处按 200 分片。 -->
   <select id="findLatestByPaths">
     SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
        FROM vfs_revision r
@@ -68,17 +60,7 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
          ON m.path = r.path AND m.max_version = r.version
   </select>
 
-  <!-- 引用现算后的删除口（version 单键）：清理任务按应用层算出的「无引用版本集合」
-       删行，blob 回收由触发器接管。
-       风险 4 双保险（SQL 层再验，与 §3.2 应用层集合同键、按 version 单键，禁止两套
-       口径）：应用层候选现算与逐批删除之间其他写事务可插队（resetHeadToVersion 把
-       候选版本拨回 head、或插入新锚点引用它），因此每行删除前在语句内再验一次——
-       ① 非 any entry 的当前版本（head_version 单键，与 collectCurrentVersions 同键）；
-       ② 不被任何存活锚点 record 引用：payload 条目形如「version \x1F 相对路径」、条目
-       间 \x1E 分隔（分隔符是原始控制字符，路径内才转义），instr 锚定「\x1E v \x1F」、
-       substr 锚定首条目「v \x1F」开头——两边都以 \x1F 收口，版本号 123 不会误配 1234。
-       存活锚点集合（message_checkpoint DISTINCT record_hash）与 checkpoint-record-gc
-       的 deleteRecordsNotReferenced 同源。 -->
+  <!-- 按版本集合删行，语句内再验「非当前版本 ∧ 不被存活锚点引用」后删除。 -->
   <delete id="deleteByVersions">
     DELETE FROM vfs_revision
        WHERE version IN (<foreach collection="versions" item="v" separator=", ">#{v}</foreach>)
@@ -91,27 +73,14 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
          )
   </delete>
 
-  <!-- 回滚强制回退：真删某一版之后的全部版本行（含墓碑；不经 deleteByVersions 的引用守卫，
-       丢弃的历史不再保留）。走 idx_vfs_revision_path。 -->
-  <delete id="deleteVersionsAfter">
+  <!-- 按可选条件删版本行：path + afterVersion 删某路径某版之后；rootPath + rangeEnd 按前缀范围删。 -->
+  <delete id="deleteBy">
     DELETE FROM vfs_revision
-       WHERE path = #{path} AND version &gt; #{version}
+    <where>
+      <if test="path != null"> AND path = #{path}</if>
+      <if test="afterVersion != null"> AND version &gt; #{afterVersion}</if>
+      <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
+    </where>
   </delete>
-
-  <!-- 按路径前缀范围删版本行（purge 链删除整个会话/项目：整体删除不走保留上限）；
-       含前缀根自身，上界 rangeEnd 按后继公式传参。 -->
-  <delete id="deleteUnderPrefix">
-    DELETE FROM vfs_revision
-       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-  </delete>
-
-  <!-- version-cleanup 的候选迭代面：全表 (version, path, status) 轻量行（不解正文），
-       ORDER BY path, version 走 idx_vfs_revision_path。引用集现算在应用层（§3.2 现算
-       路线拍板：不加「版本 → 检查点」反向索引），本语句只供按路径分组的候选清单。 -->
-  <select id="listAllPathVersions">
-    SELECT version, path, status
-       FROM vfs_revision
-       ORDER BY path, version
-  </select>
 
 </mapper>

@@ -25,7 +25,7 @@ export class TemplatePullManager extends BaseManager {
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
         const sessions = this.repos.get(SessionRepository);
-        const foundSession = await sessions.findById(sessionId);
+        const foundSession = await sessions.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -52,7 +52,7 @@ export class TemplatePullManager extends BaseManager {
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
         // 推送与拉取同一套校验/事务/GC 骨架，只是方向对调（session → project）。
         const sessions = this.repos.get(SessionRepository);
-        const foundSession = await sessions.findById(sessionId);
+        const foundSession = await sessions.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }

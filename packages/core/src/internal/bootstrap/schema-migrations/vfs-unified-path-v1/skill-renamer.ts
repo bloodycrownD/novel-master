@@ -146,7 +146,7 @@ export const SkillRenamer = {
                 await tdbcTemplate.execute(VfsUnifiedPathMigrationSql.renameRevisionSubtreePrefix, { oldPrefix: dir.oldPath, newPrefix: newRoot, rangeEnd });
                 // entry 双列前缀改写（含根自身等值分支与 parent_path 同 UPDATE 派生）；
                 // 失败为幽灵路径 NOT_FOUND，迁移事务内解包成抛错回滚。
-                const renamedEntries = await entryRepo.renamePrefixInScope(dir.oldPath, newRoot);
+                const renamedEntries = await entryRepo.updateByPrefix(dir.oldPath, newRoot);
                 if (!renamedEntries.ok) {
                     return Result.err(renamedEntries.error);
                 }

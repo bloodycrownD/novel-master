@@ -88,7 +88,7 @@ export class ForkCopySeeder extends BaseManager {
 
             // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
             // 一次 IN 查询替代逐 head ensureBlob；缺失时保持与 ensureBlob 相同的报错语义。
-            const scanned = await entries.scanFileEntriesWithMeta(targetRoot);
+            const scanned = await entries.queryByPrefix({ pathPrefix: targetRoot, entryKind: "file" });
             if (!scanned.ok) {
                 return Result.err(scanned.error);
             }

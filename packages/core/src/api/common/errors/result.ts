@@ -201,6 +201,18 @@ export const Result = {
         return new Err(error);
     },
 
+    /** 按序收集一组 Result：遇到第一个错误立即短路返回该错误，全成功返回与入参同序的值数组。 */
+    collect<T, E>(results: ReadonlyArray<Result<T, E>>): Result<T[], E> {
+        const values: T[] = [];
+        for (const result of results) {
+            if (!result.ok) {
+                return Result.err(result.error);
+            }
+            values.push(result.value);
+        }
+        return Result.ok(values);
+    },
+
     /**
    * 从线上形态重建带方法的 Result 实例（跨进程落地端）。
    *
