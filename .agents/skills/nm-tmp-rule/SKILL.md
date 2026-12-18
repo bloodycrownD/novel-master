@@ -161,6 +161,59 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 
 ---
 
+### 1.8 仓储是通用的表操作，SQL 与方法都按「条件不同」复用 —— 🔴 已落脚本（规划中，落脚本前人审）
+
+仓储只管自己那张表，对外是一套**通用的增删改查**；条件不同不算新方法，更不算新语句。
+仓储上不许带业务属性：没有「导出用」「导入用」「回滚链专用」「glob 用」的方法，也不在注释里写这些来历。
+
+**SQL 复用。** 同一张表、同一组列，只是 `WHERE` 不同，就是**一条**语句，用可选条件拼：
+
+```xml
+<select id="list">
+  SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms, rule_json FROM vfs_entry
+  <where>
+    <if test="path != null">AND path = #{path}</if>
+    <if test="paths != null">AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)</if>
+    <if test="parentPath != null">AND parent_path = #{parentPath}</if>
+    <if test="rootPath != null and rangeEnd != null">AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
+  </where>
+  ORDER BY path
+  <if test="limit != null">LIMIT #{limit}</if>
+</select>
+```
+
+- 投影列固定取全：按调用方需要裁列（只取路径、只取哈希）是重复的来源，映射成同一个行类型即可。
+- 写入同理：插入收成一条 `insert`，种类、是否为空由参数传，不写死 `'file'` / `'directory'`；按主键改某几列收成一条
+  `update`（`<set>` + `<if>`，只改传了值的列）。
+- 「有上限地取前几条」用可选的 `limit` 参数，不为「取一条」「探一下有没有」各留一条语句。
+- 形状确实不同的才单独留：`?` 占位的批量插入、一条语句里按行改不同值（`CASE path WHEN …`）、带子查询的删除、聚合。
+
+**方法与命名。** 端口方法名 = 动词 + 条件，条件写在名字里；不写调用方用法和事务细节
+（`InScope`、`IfAny`、`Recursive`、`setXxx` 一律不要）。
+
+| 动词 | 命名 | 说明 |
+|---|---|---|
+| 查 | `queryByPath`、`queryByPaths`、`queryByParent`、`queryByPrefix` | 参数都是可选条件；`…ByPaths` / `…ByPrefix` 不存在时返回空集合、空 Map，不报错 |
+| 增 | `insert`、`insertBatch` | 选择性插入：字段由参数传 |
+| 改 | `updateByPath`、`updateByPaths` | 选择性更新：只改传了值的列 |
+| 删 | `deleteByPath`、`deleteByPrefix` | — |
+| 改名 | `renameByPath`、`renameByPrefix` | 改主键列的更新，动词单独用 `rename` |
+| 聚合 | `maxVersion` 这类「算什么就叫什么」 | 一条聚合语句带可选范围条件，不为带不带范围各留一个 |
+
+- 点查不存在返回 `null`；批查不存在的路径不在结果里。调用方要「不存在算 null」自己写 `map.get(p)?.x ?? null`，
+  仓储不为这个差异再开一个方法。
+- 「只要文件行」是查询条件（`entryKind`），不是另一个方法；调用方要目录还是文件自己按条件取。
+- 删旧方法时连端口声明、专属语句、只为测它写的用例一起删；过期注释（「某某管理器经端口调用」）随方法走。
+
+反例（都出自文件树三个仓储，已改）：
+
+| 写过的 | 问题 | 改成 |
+|---|---|---|
+| `findContentHashesByPaths`、`findExistingPaths`、`findEntryHeadersByPaths` 三个并存 | 同一个按路径批查，只是取的列不同 | `queryByPaths` |
+| `listSubtree`、`listFileHeadsUnderSubtree`、`listDirectoryPathsUnderSubtree`、`listEntryHeadersUnderSubtree` 四个并存 | 同一个范围查询，只是投影和种类条件不同 | `queryByPrefix` + 条件 |
+| `deleteRecursiveIfAny` | 名字在描述调用方怎么用 | `deleteByPrefix` |
+| `insertFileEntry`、`insertDirectoryEntry`、`reviveEntryAtPath` 三条 INSERT | 同一条插入，字面量写死 | 一条 `insert` |
+| `selectHeadVersionByPath` | 只为了少取几列 | `queryByPath` |
 ## 2. 事务怎么写
 
 ### 2.1 落不落进事务，看实例从哪个容器取出
