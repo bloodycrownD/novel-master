@@ -15,7 +15,7 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 
 已落脚本的条目由 `npm run check:tmp-rule` 把关（`nm-style tmp-rule --gate`）：管理器不发领域事件、服务类用方法、
 注释不讲来历（日期 / 期数 / 原文件名）、文件名里的词要出现在导出里、测试钩子不进生产方法的参数、管理器方法的参数里
-不带自己查得到的事实（按 contentHash / mtimeMs 这类名字认，是启发式）。存量登记在 `scripts/tmp-rule-baseline.json`，只许降
+不带自己查得到的事实（按 contentHash / mtimeMs 这类名字认，是启发式）、文件名三条（1.7：组件文件名带功能后缀、`common` 根下不留散文件、`common/util` 只许一个词）。存量登记在 `scripts/tmp-rule-baseline.json`，只许降
 不许升；确属例外在声明上方写 `// nm-style: keep-tmp-rule — 理由`（理由必填）。
 
 读法：先看第 0 节（最容易犯的），再按手头的活挑小节。第 6 节是从 `nm-code-style` 抄来的常用速查，
@@ -101,7 +101,7 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
   错误文案并入已有的 `Errors`，不另起一个函数。只有一个函数时也一样。
   例：`formatVfsErrorForUser` 曾被放在 `api/model/vfs` 下、写成裸函数 → 应是 `Errors.vfsMessageForUser(error)`。
 
-### 1.7 组件文件名带功能后缀 —— 未落脚本
+### 1.7 组件文件名带功能后缀 —— 已落脚本（`nm-style tmp-rule --gate`，只看文件名）
 
 `internal/domain/component` 下的文件名是「<对象>.<功能>.ts」：前面说它服务哪个对象（领域的缩写或名字），后面一个名词
 说明这个组件**是什么**。组件是有明确功能的零件——计算器、校验器、组装器、编解码器这类——后缀就是它的功能，
@@ -121,6 +121,25 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 | `formatter` | 把数据排成给人看的形状 | `user-message-formatter.ts` |
 | `scanner` | 过一遍输入收集信息 | `attachment-scanner.ts` |
 | `policy` | 回答「许不许」的规则 | `composer-send-policy.ts` |
+| `registry` | 按名字登记、取用一组东西 | `tool-definitions-registry.ts` |
+| `detector` | 判断有没有某种形态 | `doom-loop-detector.ts` |
+| `resolver` | 把一个标识解析成目标 | `chat-link-target-resolver.ts` |
+| `classifier` | 把输入归到某一类 | `mcp-failure-classifier.ts` |
+| `compiler` | 把规则编译成可执行形态 | `smart-sort-rule-compiler.ts` |
+| `filter` | 按条件筛掉一部分 | `llm-thinking-context-filter.ts` |
+| `reader` | 读出一份数据 | `message-metadata-reader.ts` |
+| `selector` | 从候选里挑一个 | `last-prompt-usage-selector.ts` |
+| `tracker` | 记住跨调用的进度 | `prompt-path-seen-tracker.ts` |
+| `coalescer` | 把多次写合成一次 | `run-state-writethrough-coalescer.ts` |
+| `mapper` | 把一种结构对应到另一种结构 | `sksp-env-ref-mapper.ts` |
+| `rewriter` | 改写已有文本的一部分 | `skill-front-matter-rewriter.ts` |
+| `guard` | 守住一条约束，不合规就拦 | `tool-wiring-guard.ts` |
+| `factory` | 造出一个成品 | `abort-scope-factory.ts` |
+
+脚本认的后缀表和动词表在 `tools/nm-style/src/rules/tmp-rule.ts`（`COMPONENT_FILE_SUFFIXES`）；要加新后缀，先改那里再补这张表。
+脚本只看文件名：组件目录下（含子目录）的 `.ts` 文件最后一段必须是上表后缀（`<对象>-<功能>`，`<对象>.<功能>` 也认），
+不许 helpers / utils / types / constants，不许动词开头；`api/common` 根下只许 `index.ts`；`api/common/util/` 下文件名是
+不含连字符、点的一个词。存量登记在 `scripts/tmp-rule-baseline.json`，只拦新写的。
 
 对象名写全，不缩写。例：`vfs-grep-calculator.ts`（给文件树做内容搜索的计算器）。
 `api/common` 下按功能分了子目录的工具（`tokenizer/`、`serialization/`、`net/`、`log/` 这些）多数也照这条起名，

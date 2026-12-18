@@ -12,6 +12,10 @@
  * - file-export-name  nm-code-style：文件名按类别起，要和它导出的东西对得上
  * - test-hook-param  2.1：测试钩子不混进生产方法的参数
  * - fact-as-param    3.10：管理器方法只收调用方才知道的东西，自己查得到的事实不让调用方传
+ * - manager-row-name 1.5：管理器的登记行名是「类名首字母小写」
+ * - component-file-name 1.7：组件文件名是「<对象>-<功能>」，后缀在后缀表里，不许 helpers / utils / types / constants，不许动词开头
+ * - common-root-file    1.7：api/common 根下不留 .ts 散文件（只许 index.ts 和子目录）
+ * - util-file-name      1.7：api/common/util 下只许一个词的文件名
  *
  * 行内豁免：所在声明上方带 `nm-style: keep-tmp-rule — 理由` 注释（理由必填）。
  *
@@ -24,7 +28,7 @@ import ts from "typescript";
 import { toolVersion } from "./bare-exports.js";
 import { throwAuditFiles } from "./throw-audit.js";
 
-export type TmpRuleId = "manager-publish" | "service-arrow-prop" | "comment-history" | "file-export-name" | "test-hook-param" | "fact-as-param" | "manager-row-name";
+export type TmpRuleId = "manager-publish" | "service-arrow-prop" | "comment-history" | "file-export-name" | "test-hook-param" | "fact-as-param" | "manager-row-name" | "component-file-name" | "common-root-file" | "util-file-name";
 
 /** 各规则的一句话判据（打印与基线注释用）。 */
 export const TMP_RULE_DESCRIPTIONS: Record<TmpRuleId, string> = {
@@ -35,7 +39,56 @@ export const TMP_RULE_DESCRIPTIONS: Record<TmpRuleId, string> = {
     "test-hook-param": "测试钩子混进生产方法的参数（nm-tmp-rule 2.1）",
     "fact-as-param": "管理器方法的参数里带了它自己查得到的事实（nm-tmp-rule 3.10）",
     "manager-row-name": "管理器的登记行名不是「类名首字母小写」，或没进行表 / 事务范围名单",
+    "component-file-name": "组件文件名不是「<对象>-<功能>」：后缀不在后缀表里、叫 helpers / utils / types / constants，或动词开头（nm-tmp-rule 1.7）",
+    "common-root-file": "api/common 根下有 .ts 散文件：只许 index.ts 和子目录（nm-tmp-rule 1.7）",
+    "util-file-name": "api/common/util 下的文件名不是一个词（nm-tmp-rule 1.7）",
 };
+
+/** 组件文件名的功能后缀表（nm-tmp-rule 1.7 的后缀表，新增后缀先改这里再写进规矩）。 */
+export const COMPONENT_FILE_SUFFIXES: ReadonlySet<string> = new Set(["calculator", "validator", "codec", "builder", "parser", "formatter", "scanner", "policy", "registry", "detector", "resolver", "classifier", "compiler", "filter", "reader", "selector", "tracker", "coalescer", "mapper", "rewriter", "guard", "factory"]);
+
+/** 看不出功能的文件名：不说明这个零件是什么。 */
+const FUNCTIONLESS_NAMES = new Set(["helpers", "utils", "types", "constants", "helper", "util", "type", "consts"]);
+
+/** 常见的动词前缀：动词是方法的事，文件名要说这个零件是什么。兼作名词的（run、set、is）不收，免得把「run-state-…」这种对象名误判。 */
+const VERB_PREFIXES = new Set(["build", "parse", "validate", "create", "render", "resolve", "format", "collect", "make", "convert", "apply", "compute", "extract", "encode", "decode", "serialize", "deserialize", "get", "ensure", "check", "count", "prepare", "plan", "read", "write", "load", "save", "update", "merge", "normalize", "strip", "trim", "escape", "handle", "execute", "generate", "evaluate", "estimate", "compile", "detect", "classify", "select", "map", "rewrite", "scan", "filter", "calculate"]);
+
+const COMPONENT_DIR = "packages/core/src/internal/domain/component/";
+const COMMON_DIR = "packages/core/src/api/common/";
+const UTIL_DIR = COMMON_DIR + "util/";
+
+/**
+ * 只看文件名的三条规矩（1.7），返回违规的规则号与原因；合规返回 null。不解析内容，所以单测可以直接喂路径。
+ * - 组件目录下（含子目录）的 .ts：「<对象>-<功能>」或「<对象>.<功能>」，最后一段是后缀表里的功能；
+ * - api/common 根下的 .ts：只许 index.ts；
+ * - api/common/util 下的 .ts：文件名是 a-z0-9 的一个词。
+ */
+export function fileNameViolation(file: string): { readonly rule: TmpRuleId; readonly reason: string } | null {
+    const base = file.slice(file.lastIndexOf("/") + 1);
+    const isTsSource = /\.(ts|tsx)$/.test(base) && !base.endsWith(".d.ts") && !/\.(test|spec)\.tsx?$/.test(base) && !/^index\.tsx?$/.test(base);
+    if (isTsSource) {
+        if (file.startsWith(COMPONENT_DIR) && file.slice(COMPONENT_DIR.length).endsWith(base)) {
+            const stem = base.replace(/\.tsx?$/, "");
+            const dot = stem.lastIndexOf(".");
+            const dash = stem.lastIndexOf("-");
+            // 「<对象>.<功能>」与「<对象>-<功能>」都认；既没有点也没有连字符时整段都是后缀，没有对象名。
+            const splitAt = dot > 0 ? dot : dash;
+            const [object, suffix] = splitAt < 0 ? ["", stem] : [stem.slice(0, splitAt), stem.slice(splitAt + 1)];
+            if (FUNCTIONLESS_NAMES.has(suffix)) return { rule: "component-file-name", reason: `「${suffix}」看不出功能` };
+            if (VERB_PREFIXES.has(object.split(/[-.]/)[0])) return { rule: "component-file-name", reason: `「${object.split(/[-.]/)[0]}」是动词，文件名要说这个零件是什么` };
+            if (!COMPONENT_FILE_SUFFIXES.has(suffix)) return { rule: "component-file-name", reason: `后缀「${suffix}」不在后缀表里` };
+            if (object.length === 0) return { rule: "component-file-name", reason: "没有对象名" };
+            return null;
+        }
+        if (file.startsWith(COMMON_DIR) && !file.slice(COMMON_DIR.length).includes("/")) return { rule: "common-root-file", reason: "common 根下不留散文件" };
+        if (file.startsWith(UTIL_DIR) && !file.slice(UTIL_DIR.length).includes("/") && !/^[a-z0-9]+\.tsx?$/.test(base)) {
+            return { rule: "util-file-name", reason: `「${base.replace(/\.tsx?$/, "")}」不是一个词` };
+        }
+        return null;
+    }
+    return null;
+}
+
 
 export interface TmpRuleSite {
     readonly rule: TmpRuleId;
@@ -263,6 +316,13 @@ export function tmpRuleSitesOfText(file: string, text: string, rowTable?: string
     scanTestHookParam(sourceFile, file, out);
     scanFactAsParam(sourceFile, file, out);
     scanManagerRowName(sourceFile, file, out, file === ROW_TABLE_FILE ? sourceFile.text : (rowTable ?? rowTableText()));
+    const violation = fileNameViolation(file);
+    const first = sourceFile.statements[0];
+    // 文件名这条规矩的豁免注释写在文件头（第一条声明上方）；站点行号恒为 1，键里的符号是「文件名（原因）」。
+    if (violation != null && (first == null || !isExempt(sourceFile, first))) {
+        const symbol = `${file.slice(file.lastIndexOf("/") + 1)}（${violation.reason}）`;
+        out.push({ rule: violation.rule, file, line: 1, symbol, header: "", key: `${violation.rule}|${file}#${symbol}` });
+    }
     // 同一段前导注释会挂在语句和它里面的声明两个节点上，按键去重。
     const seen = new Set<string>();
     const unique: TmpRuleSite[] = [];

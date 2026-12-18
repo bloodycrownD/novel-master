@@ -40,7 +40,7 @@ const USAGE_LINES = [
     "  namespace    [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # TS namespace 声明盘点（存量基线只降不升）",
     "  branch       [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 单分支 if 的长短放置盘点（长内容进 if、短的放外面、两边都短用三元；存量基线只降不升）",
     "  closures     [--include-tests] [--json]   # 函数内命名闭包盘点 + 捕获集分类（hoist/method/parametrize），盘点不阻断",
-    "  tmp-rule     [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # nm-tmp-rule 里落了脚本的几条（事件只在服务层发、服务类用方法、注释不讲来历、文件名与导出对得上、测试钩子不进参数、事实不当参数传；存量基线只降不升）",
+    "  tmp-rule     [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # nm-tmp-rule 里落了脚本的几条（事件只在服务层发、服务类用方法、注释不讲来历、文件名与导出对得上、测试钩子不进参数、事实不当参数传、文件名三条（组件文件名带功能后缀、common 根下不留散文件、util 只许一个词）；存量基线只降不升）",
     "  index        [--json]",
     "",
     "exit codes: 0=干净 1=有发现 2=用法错误 3=构建失败",

@@ -35,7 +35,7 @@ test("加载包根真实 KFP：entries 152 条零警告（151 hygiene + 1 signat
     assert.ok(entry.symbol === null || (typeof entry.symbol === "string" && entry.symbol.length > 0));
   }
   // Step 7 burn-in 复核落盘布局（证据 tmp/golden/E-kfp-33-review.md：retired 23 判定，raceWithCancel 防御性保留在 entries）
-  const defensiveEntry = manifest.entries.find((entry) => entry.rule === "signatures" && entry.symbol === "raceWithCancel" && entry.file === "packages/core/src/internal/domain/component/abort/create-abort-scope.ts");
+  const defensiveEntry = manifest.entries.find((entry) => entry.rule === "signatures" && entry.symbol === "raceWithCancel" && entry.file === "packages/core/src/internal/domain/component/abort/abort-scope-factory.ts");
   assert.ok(defensiveEntry != null && defensiveEntry.reason.includes("防御性保留"), "raceWithCancel 应以防御性保留标注存于 entries");
   assert.ok(manifest.entries.some((entry) => entry.rule === "hygiene" && entry.symbol === null && entry.file === "packages/core/src/api/common/errors/either.ts"));
   // 尾部 retired 段留档：27 条、每条带退役机制、不参与匹配（loadKfp 只读 entries）
