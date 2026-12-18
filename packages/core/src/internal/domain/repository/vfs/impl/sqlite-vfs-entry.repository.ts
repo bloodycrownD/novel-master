@@ -13,12 +13,10 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { SqlValue } from "@/api/driver/tdbc.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Path } from "@/api/common/util/path.js";
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
-import { ZlibCodec } from "@/internal/domain/component/common/zlib-codec.js";
 import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
 import type { VfsEntryMeta, VfsEntryMetaChanges } from "@/api/model/vfs/vfs-entry-meta.js";
@@ -357,51 +355,14 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
         return Result.ok(rows.map((row) => String(row.path)));
     }
 
-    async listFileContentsUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>> {
+    async listEntryHeadersUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ readonly path: string; readonly kind: VfsEntryKind; readonly contentHash: string | null }>, AppError>> {
         const base = Path.stripTrailingSlash(pathPrefix);
-        const rows = await this.tdbcTemplate.query<{ path: string; encoding: string; bytes: SqlValue }>(VfsEntrySql.listFileContentsUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
-        return this.decodeFileContentRows(rows);
-    }
-
-    async listFileContentsByPaths(paths: ReadonlyArray<string>): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>> {
-        const contents: Array<{ path: string; content: string }> = [];
-        if (paths.length === 0) {
-            return Result.ok(contents);
-        }
-        const normalizedValues: string[] = [];
-        for (const path of paths) {
-            const resolved = Path.normalize(path);
-            if (!resolved.ok) return Result.err(resolved.error);
-            normalizedValues.push(resolved.value);
-        }
-        const normalized = [...new Set(normalizedValues)];
-        const chunkSize = 200;
-        for (let offset = 0; offset < normalized.length; offset += chunkSize) {
-            const chunk = normalized.slice(offset, offset + chunkSize);
-            const rows = await this.tdbcTemplate.query<{ path: string; encoding: string; bytes: SqlValue }>(VfsEntrySql.listFileContentsByPaths, { paths: chunk });
-            const decoded = this.decodeFileContentRows(rows);
-            if (!decoded.ok) return Result.err(decoded.error);
-            contents.push(...decoded.value);
-        }
-        return Result.ok(contents);
-    }
-
-    /** 文件行 JOIN 正文 blob 的查询结果 → 明文（子树范围与按路径 IN 两条导出语句共用）。 */
-    private decodeFileContentRows(rows: ReadonlyArray<{ path: string; encoding: string; bytes: SqlValue }>): Result<Array<{ path: string; content: string }>, AppError> {
-        const contents: Array<{ path: string; content: string }> = [];
-        for (const row of rows) {
-            const encoding = String(row.encoding);
-            const compressed = ZlibCodec.decodeCompressedBytes(encoding, row.bytes, "vfs_content_blob.bytes");
-            if (!compressed.ok) {
-                return Result.err(compressed.error);
-            }
-            const plainUtf8 = ZlibCodec.decompress(compressed.value);
-            if (!plainUtf8.ok) {
-                return Result.err(plainUtf8.error);
-            }
-            contents.push({ path: String(row.path), content: new TextDecoder().decode(plainUtf8.value) });
-        }
-        return Result.ok(contents);
+        const rows = await this.tdbcTemplate.query<{ path: string; entry_kind: string; content_hash: string | null }>(VfsEntrySql.listEntryHeadersUnderSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
+        return Result.ok(rows.map((row) => ({
+            path: String(row.path),
+            kind: row.entry_kind === "directory" ? "directory" : "file",
+            contentHash: Coerce.nullableText(row.content_hash),
+        })));
     }
 
     async listEntryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<VfsEntryMeta>, AppError>> {

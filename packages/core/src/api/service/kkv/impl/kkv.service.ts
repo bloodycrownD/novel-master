@@ -7,7 +7,7 @@
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { KkvService } from "@/api/model/kkv/kkv.js";
+import type { KkvService } from "../port/kkv.port.js";
 
 /**
  * KKV service（登记表 `kkv` 行体）：存储访问收进管理器内部行 `kkvManager`

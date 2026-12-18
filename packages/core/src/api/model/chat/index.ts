@@ -3,7 +3,7 @@
  * 数据类型、zod schema、字面构造器与流式公式派生（layer-exports-plan §3.2
  * chat / format 行的 mdl 段）。带规则的零件与服务端口走 `@novel-master/core/service/chat`。
  *
- * `type ChatMessage` / `type RollbackMode` 是类型形态转出：值的判定规则
+ * `type ChatMessageClassifier` / `type RollbackMode` 是类型形态转出：值的判定规则
  * （H1 归位后）走服务，兄弟包测试与 @shared 再导出层的类型标注仍需类型家。
  *
  * @module api/model/chat
@@ -22,7 +22,7 @@ export { TextBlocks } from "./text-blocks.js";
 export type { ChatMessageKey } from "./keys.js";
 export type { SkillToolRef } from "./content-block.js";
 export type { AtPathRef } from "./at-path-ref.js";
-export type { ChatMessage } from "./chat-message.js";
+export type { ChatMessageClassifier } from "./chat-message.js";
 export type { RollbackMode } from "./rollback-mode.js";
 export type { ChatLinkRoute, ChatLinkTarget } from "./chat-link-route.js";
 export type { RollbackConfirmDescriptor, RollbackConfirmKind } from "./rollback-confirm.js";

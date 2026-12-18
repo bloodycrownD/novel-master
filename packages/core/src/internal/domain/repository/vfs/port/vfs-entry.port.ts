@@ -12,7 +12,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { VfsEntry } from "../../../model/vfs/vfs-entry.js";
+import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
 import type { VfsEntryMeta, VfsEntryMetaChanges } from "@/api/model/vfs/vfs-entry-meta.js";
 
@@ -161,11 +161,8 @@ export interface VfsEntryPort {
 
     listDirectoryPathsUnderPrefix(pathPrefix: string): Promise<Result<string[], AppError>>;
 
-    /** 按 path 前缀一次取子树内所有文件行的 path 与正文（vfs_entry JOIN vfs_content_blob，导出用）。 */
-    listFileContentsUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>>;
-
-    /** 按一组绝对路径一次取回文件行的 path 与正文（vfs_entry JOIN vfs_content_blob，导出用）；超过绑定上限时内部分批，blob 缺失的路径不在结果中。 */
-    listFileContentsByPaths(paths: ReadonlyArray<string>): Promise<Result<ReadonlyArray<{ path: string; content: string }>, AppError>>;
+    /** 按 path 前缀一次取子树内全部条目行的 path、种类与内容指纹（只查 vfs_entry，导出用），按路径有序。 */
+    listEntryHeadersUnderSubtree(pathPrefix: string): Promise<Result<ReadonlyArray<{ readonly path: string; readonly kind: VfsEntryKind; readonly contentHash: string | null }>, AppError>>;
 
     /** Lists directory paths with mtimes under a prefix (dir time sort, spec D7). */
     listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<Result<ReadonlyArray<{ path: string; mtimeMs: number }>, AppError>>;

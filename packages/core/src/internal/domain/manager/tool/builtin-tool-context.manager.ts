@@ -23,7 +23,7 @@ import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/po
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine-contract.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine.validator.js";
 
 /** task 工具消费的智能体清单窄切片（AgentRegistryService.list）。 */
 interface SubagentRegistrySlice {

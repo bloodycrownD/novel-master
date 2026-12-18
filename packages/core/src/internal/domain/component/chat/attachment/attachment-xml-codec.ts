@@ -6,11 +6,11 @@
  * @module domain/component/chat/attachment/attachment-xml-codec
  */
 
-import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml-codec.js";
+import { UserVfsActionXmlCodec } from "@/internal/domain/component/vfs/user-vfs-action-xml.codec.js";
 import {Coerce} from "@/api/common/util/coerce.js";
 import {AnnotateDraftSchema, type AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
 import {MessageAttachmentSchema, type MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
-import {UserVfsTurns} from "../vfs-turn/user-vfs-turn-view-builder.js";
+import {UserVfsTurnViewBuilder} from "../vfs-turn/user-vfs-turn-view.builder.js";
 
 type AttachmentDisplayKind = "full" | "filename" | "header";
 
@@ -24,7 +24,7 @@ export const AttachmentXmlCodec = {
         readonly content: string;
         readonly display: AttachmentDisplayKind
     }): string {
-        return UserVfsActionXml.build(params.action, {
+        return UserVfsActionXmlCodec.build(params.action, {
             path: params.path,
             content: params.content,
             display: params.display,
@@ -34,7 +34,7 @@ export const AttachmentXmlCodec = {
 
     /** 目录树：`kind: "dirTree"`，content = ASCII 树（无外层 `<dir>`）。 */
     encodeDirTree(path: string, treeBody: string): string {
-        return UserVfsActionXml.build("userAttach", {
+        return UserVfsActionXmlCodec.build("userAttach", {
             path,
             content: treeBody,
             kind: "dirTree",
@@ -62,7 +62,7 @@ export const AttachmentXmlCodec = {
             const end = typeof endLine === "number" && Number.isFinite(endLine) && endLine >= 1 ? Math.max(start, Math.floor(endLine)) : start;
             params.locationLabel = start === end ? `第 ${start} 行` : `第 ${start}-${end} 行`;
         }
-        const xml = UserVfsActionXml.build("annotate", params);
+        const xml = UserVfsActionXmlCodec.build("annotate", params);
         return {
             name: MessageAttachmentSchema.storageName(path),
             source: "user_ops",
@@ -96,7 +96,7 @@ export const AttachmentXmlCodec = {
             let startCol: number | undefined;
             let endCol: number | undefined;
             if (typeof att.content === "string") {
-                const actions = UserVfsTurns.parseActions(att.content);
+                const actions = UserVfsTurnViewBuilder.parseActions(att.content);
                 const annotate = actions.find((a) => a.name === "annotate");
                 if (annotate != null) {
                     if (!path) {

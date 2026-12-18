@@ -16,7 +16,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** 匹配测试结果（类型随零件同居 internal 转出，经本端口转出兼容既有消费）。 */
-export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.js";
+export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js";
 
 /**
  * Smart sort rule 编辑器零件服务（无状态纯规则；实例经登记表 smartSortParts 行取，模块级单例随对象装配删除）。

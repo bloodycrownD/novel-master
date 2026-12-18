@@ -16,8 +16,8 @@ import { CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_INPUT_BYTES, CHARACTE
 import type { VfsExportedFiles, VfsImportFileEntry, VfsImportFilesOutcome, VfsImportOutcome } from "@/api/model/vfs/vfs-io.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
-import { CharacterCardToMdTree } from "@/internal/domain/component/character-card/character-card-md-tree-parser.js";
-import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
+import { CharacterCardToMdTreeParser } from "@/internal/domain/component/character-card/character-card-to-md-tree.parser.js";
+import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
 
 export class DefaultVfsIoService implements VfsIoService {
     private get vfsImportManager() {
@@ -55,7 +55,7 @@ export class DefaultVfsIoService implements VfsIoService {
             if (relativePath.length > ZIP_MAX_ENTRY_PATH_LEN) {
                 return Result.err(new AppError("VFS_ZIP_PAYLOAD_TOO_LARGE", { detail: `ZIP entry path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
             }
-            const name = VfsEntryNameChecker.validateRelativePath(relativePath);
+            const name = VfsEntryNameValidator.validateRelativePath(relativePath);
             if (!name.ok) {
                 return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid ZIP entry path: ${entryName}` }));
             }
@@ -91,7 +91,7 @@ export class DefaultVfsIoService implements VfsIoService {
         if (p.bytes.length > CHARACTER_CARD_MAX_INPUT_BYTES) {
             return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", { descriptor: { key: "error.vfs.character_card_too_large.input", params: { size_bytes: p.bytes.length, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES } } }));
         }
-        const parsed = CharacterCardToMdTree.parse(p.bytes);
+        const parsed = CharacterCardToMdTreeParser.parse(p.bytes);
         if (!parsed.ok) {
             return Result.err(parsed.error);
         }
@@ -104,7 +104,7 @@ export class DefaultVfsIoService implements VfsIoService {
             if (relativePath.length > ZIP_MAX_ENTRY_PATH_LEN) {
                 return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `md tree path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
             }
-            const name = VfsEntryNameChecker.validateRelativePath(relativePath);
+            const name = VfsEntryNameValidator.validateRelativePath(relativePath);
             if (!name.ok) {
                 return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid character card path: ${relativePath}` }));
             }
@@ -138,7 +138,7 @@ export class DefaultVfsIoService implements VfsIoService {
         const directoryPaths: string[] = [];
         const skippedBinary: string[] = [];
         for (const entry of p.entries) {
-            const name = VfsEntryNameChecker.validateRelativePath(entry.relativePath);
+            const name = VfsEntryNameValidator.validateRelativePath(entry.relativePath);
             if (!name.ok) {
                 return Result.err(new AppError("VFS_INVALID_PATH", { path: entry.relativePath, descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid import path: ${entry.relativePath}` }));
             }

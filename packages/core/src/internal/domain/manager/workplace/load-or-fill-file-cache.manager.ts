@@ -168,8 +168,9 @@ export const FileCache = {
         if (deps.status === "filename") {
             filled = { payload: { body: "", mtimeMs: probe.mtimeMs ?? 0 } };
         } else {
-            const result = await VfsPathScopePolicy.readText(deps.vfs, deps.path, deps.allowedPaths);
-            if (result.ok) {
+            const scoped = VfsPathScopePolicy.check(deps.path, "read", deps.allowedPaths);
+            const result = scoped.ok ? await deps.vfs.read(scoped.value) : null;
+            if (result?.ok) {
                 filled = { payload: { body: result.value.content, mtimeMs: result.value.mtimeMs } };
             } else {
                 filled = { payload: { body: "(missing)", mtimeMs: 0 }, degraded: true };

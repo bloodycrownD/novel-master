@@ -9,7 +9,7 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
-import { FsCommandOps } from "./fs-command.manager.js";
+import { FsCommandManager } from "./fs-command.manager.js";
 import { ToolPathPolicy } from "../../component/tool/tool-path-policy.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
@@ -168,7 +168,7 @@ export class ToolRunner<Ctx = unknown> {
    *
    * @remarks Individual failures are captured in {@link ParallelToolOutcome}; order matches `calls`.
    *
-   * nm-style: keep-public — 两处生产调用（user-vfs-turn 并行工具回合 + agent-runner 并行批），非单点不可内联；并发 worker 主循环与同路径串行化是编排逻辑本体。
+   * nm-style: keep-public — 工具执行器的并发批入口（agent-runner 经登记行 toolRunner 调用）；并发 worker 主循环与同路径串行化是编排逻辑本体。
    */
     async runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
         if (calls.length === 0) {
@@ -190,7 +190,7 @@ export class ToolRunner<Ctx = unknown> {
                     return;
                 }
                 const call = calls[index]!;
-                const paths = FsCommandOps.classifyMutatingToolCall(call.name, call.input).paths;
+                const paths = FsCommandManager.classifyMutatingToolCall(call.name, call.input).paths;
                 let release: (() => void) | undefined;
                 if (paths != null && paths.length > 0) {
                     const prevTails = paths.map((path) => pathTail.get(path) ?? Promise.resolve());

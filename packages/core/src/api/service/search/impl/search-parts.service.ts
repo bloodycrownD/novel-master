@@ -8,19 +8,19 @@
  * @module api/service/search/impl/search-parts.service
  */
 
-import { SearchEngine } from "@/internal/domain/component/tool/search/search-engine-contract.js";
-import { CurlImport } from "@/internal/domain/component/tool/search/curl-import-parser.js";
+import { SearchEngineValidator } from "@/internal/domain/component/tool/search/search-engine.validator.js";
+import { CurlImportParser } from "@/internal/domain/component/tool/search/curl-import.parser.js";
 import type { SearchPartsService } from "../port/search-parts.port.js";
 
 /** 无状态纯规则服务（编辑界面直连，无 conn 依赖）。 */
 export class DefaultSearchPartsService implements SearchPartsService {
     validateTemplate(raw: unknown) {
-        return SearchEngine.validateTemplate(raw);
+        return SearchEngineValidator.validateTemplate(raw);
     }
 
-    // nm-style: keep-public — R4 跨层唯一入口：CurlImport 住 core internal，生产调用方在 desktop IPC（search.ts 经登记表 searchParts 行消费），薄门面保留。
+    // nm-style: keep-public — R4 跨层唯一入口：CurlImportParser 住 core internal，生产调用方在 desktop IPC（search.ts 经登记表 searchParts 行消费），薄门面保留。
     parseCurlImport(text: string) {
-        return CurlImport.parseCommand(text);
+        return CurlImportParser.parseCommand(text);
     }
 }
 

@@ -17,7 +17,7 @@ import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 import type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { PromptLayoutError } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
+import type { PromptLayoutError } from "@/internal/domain/component/agent/agent-prompt-layout.validator.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/manager/agent/agent-registry.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

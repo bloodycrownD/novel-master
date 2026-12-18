@@ -27,7 +27,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough-coalescer.js";
+import { RunStateWritethroughCoalescer } from "@/internal/domain/component/session-run-state/run-state-writethrough.coalescer.js";
 
 const log = LogFactory.create("agent.run-unit-state");
 
@@ -69,7 +69,7 @@ export class SessionRunUnitManager {
     /** per-session run 状态登记（内存状态机：受理 starting → running → settled；替换吸收=覆盖 set）。 */
     private readonly statuses = new Map<string, SessionRunStatus>();
     /** per-session 写通 coalescer（与 mobile 既有语义一致：受理/running 行一次性直写，delta 进节流窗）。 */
-    private readonly writethroughs = new Map<string, RunStateWritethrough>();
+    private readonly writethroughs = new Map<string, RunStateWritethroughCoalescer>();
 
     /**
      * 受理门禁（mobile startRun 的 per-session 双判据）：该会话存在
@@ -130,7 +130,7 @@ export class SessionRunUnitManager {
     /** 按需挂写通 coalescer（幂等；mobile RUN_STARTED 分支的挂接语义）。 */
     beginRunWriteThrough(sessionId: string): void {
         if (!this.writethroughs.has(sessionId)) {
-            this.writethroughs.set(sessionId, RunStateWritethrough.create(state => this.store.upsert(state).then((saved) => {
+            this.writethroughs.set(sessionId, RunStateWritethroughCoalescer.create(state => this.store.upsert(state).then((saved) => {
                 if (!saved.ok) {
                     log.error("run_state upsert failed", {sessionId: state.sessionId, err: saved.error});
                 }

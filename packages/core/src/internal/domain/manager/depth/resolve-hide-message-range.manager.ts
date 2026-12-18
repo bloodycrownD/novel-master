@@ -5,8 +5,8 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
-import type { DepthSlice } from "../../component/depth/depth-slice-parser.js";
+import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
+import type { DepthSlice } from "../../component/depth/depth-slice.parser.js";
 
 interface HideMessageSeqRange {
     readonly fromSeq: number;
@@ -54,7 +54,7 @@ export const HideMessageRange = {
             if (m.seq > maxSeq || m.seq < minSeq) {
                 continue;
             }
-            if (m.role === "user" && !ChatMessage.from(m).hasToolResult()) {
+            if (m.role === "user" && !ChatMessageClassifier.from(m).hasToolResult()) {
                 toSeq = m.seq - 1;
                 break;
             }

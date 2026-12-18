@@ -2,7 +2,7 @@
  * prompt 域服务实现（layer-exports-plan §3.2 prompt 行 H1 §4-70~75）：方法体为
  * PromptPreviewTurns 零件消费成员的逐字转调（参数原样、Result 通道与渲染顺序
  * 不变）——端口协议边界。applyThinkingContext / validateLayout / extractBodyText
- * 纯零件成员已改 `@novel-master/core/common` 直接导出（ThinkingContext 已按
+ * 纯零件成员已改 `@novel-master/core/common` 直接导出（ThinkingContextFilter 已按
  * §一表 17 收回 internal/domain/component/prompt/），不再占端口成员；
  * llmInput / previewTurns 端口成员已撤（零消费，编排链内部直接调 PromptBuilder）。
  * R6/R7 编排成员：previewRealTurns / buildSessionPromptInput 逐方法转调

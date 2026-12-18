@@ -37,7 +37,7 @@ export const RollbackConfirmView = {
     /**
    * 解析回滚确认 Alert 的 descriptor。
    *
-   * @param mode - 由 `ChatMessage.isUndoSendEligible()` 推导的模式
+   * @param mode - 由 `ChatMessageClassifier.isUndoSendEligible()` 推导的模式
    * @param kind - primary / degraded / backfill
    * @param ctx - backfill 时需提供缺失快照路径
    */

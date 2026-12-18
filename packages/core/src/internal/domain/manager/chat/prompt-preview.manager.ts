@@ -4,7 +4,7 @@
  *
  * 链路（§二 R6）：resolveForProject → sessionPromptInput → 技能预算（与
  * run-agent-turn 发送编排同源：effectiveSkills 生效清单，复用不重写）→
- * sessionAgentConfig → previewThinkingContext → ThinkingContext.applyForLlm →
+ * sessionAgentConfig → previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
  * AssertionError 弃权通道归属预览链：预览固定不传 shouldBail，核心编排内
@@ -17,7 +17,7 @@
 
 import { AssertionError } from "@/api/common/util/assert.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { ThinkingContext } from "@/internal/domain/component/prompt/llm-thinking-context-filter.js";
+import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
@@ -139,7 +139,7 @@ export class PromptPreviewManager {
         const thinking = thinkingResult.value;
         // ⑥ 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
         // 判定代码与 wire 侧同一段，两侧保留集合一致（T-PV2）。
-        const filteredMessages = ThinkingContext.applyForLlm(ctx.messages, {
+        const filteredMessages = ThinkingContextFilter.applyForLlm(ctx.messages, {
             enabled: thinking.enabled,
             protocol: thinking.protocol,
             retainProtocolMinimum: false,

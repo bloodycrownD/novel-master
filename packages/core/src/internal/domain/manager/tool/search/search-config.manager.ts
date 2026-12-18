@@ -29,9 +29,9 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { CurlImport } from "@/internal/domain/component/tool/search/curl-import-parser.js";
+import { CurlImportParser } from "@/internal/domain/component/tool/search/curl-import.parser.js";
 import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";
-import { SearchEngine, type ResolvedEngineConfig } from "../../../component/tool/search/search-engine-contract.js";
+import { SearchEngineValidator, type ResolvedEngineConfig } from "../../../component/tool/search/search-engine.validator.js";
 import type { CustomEngineDef, SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 // 对外配置 DTO 住 api/model/search（对外数据契约）；实现与存储读口契约留本文件。
 import type { CreateCustomEngineInput, SearchConfigPublic, SearchConfigSaveError, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
@@ -248,7 +248,7 @@ export const SearchConfig = {
                 if (customEngines.some((def) => def.id === item.id)) {
                     continue;
                 }
-                const template = SearchEngine.validateTemplate(item.template);
+                const template = SearchEngineValidator.validateTemplate(item.template);
                 if (!template.ok) {
                     continue;
                 }
@@ -490,16 +490,16 @@ export const SearchConfig = {
     },
 
     /**
-   * 保存路径模板校验：结构 + 明文密钥检测复用 SearchEngine.validateTemplate（create /
+   * 保存路径模板校验：结构 + 明文密钥检测复用 SearchEngineValidator.validateTemplate（create /
    * updateCustomEngine / updatePresetOverride 三入口共用）；paramHint 流入 agent 可见
    * 工具描述，另过 findPlaintextSecrets（name 不扫）。失败进 Result，由 store 方法经 `Result.err` 返回。
    */
     validateTemplateForSave(raw: unknown): Result<SearchEngineTemplate, AppError<"TOOL_SEARCH_TEMPLATE_INVALID">> {
-        const validated = SearchEngine.validateTemplate(raw);
+        const validated = SearchEngineValidator.validateTemplate(raw);
         if (!validated.ok) {
             return Result.err(validated.error);
         }
-        if (CurlImport.findPlaintextSecrets(validated.value.paramHint).length === 0) {
+        if (CurlImportParser.findPlaintextSecrets(validated.value.paramHint).length === 0) {
             return Result.ok(validated.value);
         }
         return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: { key: "error.tool.search_secret_detected", params: { field: "paramHint" } } }));

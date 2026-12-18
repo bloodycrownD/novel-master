@@ -6,7 +6,7 @@
  * core 序列化能力的转发；这里收敛后两端只剩对话框编排。
  *
  * schema 只做结构 strip/parse（裁决 I：布局校验上移消费侧），本零件在 decode/encode
- * 两端显式调用 {@link AgentPromptLayoutValidate}（component→component 同层直调），
+ * 两端显式调用 {@link AgentPromptLayoutValidator}（component→component 同层直调），
  * 与旧「schema superRefine/toWire 内联校验」逐错误等价。
  *
  * @module domain/component/agent/agent-yaml-codec
@@ -20,7 +20,7 @@ import { SerializationParseText } from "@/api/common/serialization/serialization
 import { SerializationStringifyText } from "@/api/common/serialization/serialization-stringify-text.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
-import { AgentPromptLayoutValidate } from "./agent-prompt-layout-validator.js";
+import { AgentPromptLayoutValidator } from "./agent-prompt-layout.validator.js";
 
 export const AgentYamlCodec = {
     /** YAML 文本 → {@link AgentDefinition}；语法错、schema 违规与布局违规沿 `Result.err` 返回。 */
@@ -31,7 +31,7 @@ export const AgentYamlCodec = {
         if (!decoded.ok) return Result.err(decoded.error);
         // 布局校验上移（裁决 I）：schema 不再内联布局门禁，这里对解码产物显式校验，
         // 错误对象与旧 superRefine 数据通道携带的 PromptLayoutError 逐字段一致。
-        const layout = AgentPromptLayoutValidate.validate(decoded.value.prompts);
+        const layout = AgentPromptLayoutValidator.validate(decoded.value.prompts);
         if (!layout.ok) return Result.err(layout.error);
         return Result.ok(decoded.value);
     },
@@ -44,7 +44,7 @@ export const AgentYamlCodec = {
     encode(def: AgentDefinition): Result<string, AppError> {
         // 布局校验上移（裁决 I）：旧 toWire 内联的 RT-04 块名唯一性门禁改在编码入口显式调用，
         // 错误沿 `Result.err` 原样回传（key / detail / descriptor 不变）。
-        const validated = AgentPromptLayoutValidate.validate(def.prompts);
+        const validated = AgentPromptLayoutValidator.validate(def.prompts);
         if (!validated.ok) return Result.err(validated.error);
         const doc = SerializationEncode.encode(def, agentDefinitionSchema);
         if (!doc.ok) return Result.err(doc.error);

@@ -73,6 +73,7 @@ import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
+import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
@@ -84,15 +85,13 @@ import { ProjectManager } from "@/internal/domain/manager/project/project.manage
 import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
-import { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
 import { MessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
-import { UserVfsTurnManager } from "@/internal/domain/manager/chat/user-vfs-turn.manager.js";
 import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
@@ -137,12 +136,12 @@ import { DefaultSessionRuntimeService } from "@/api/service/chat/impl/session-ru
 import { DefaultMessageRuntimeService } from "@/api/service/chat/impl/message-runtime.service.js";
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";
 import { DefaultMessageTranscriptEffectsService } from "@/api/service/chat/impl/message-transcript-effects.service.js";
-import { DefaultUserVfsTurnService } from "@/api/service/chat/impl/user-vfs-turn.service.js";
 import { AnnotateDraftServiceImpl } from "@/api/service/chat/impl/annotate-draft.service.js";
 import { DefaultChatPartsService } from "@/api/service/chat/impl/chat-parts.service.js";
 import { DefaultChatAttachmentScanService } from "@/api/service/chat/impl/composer-scan.service.js";
 import { DefaultChatPresentationService } from "@/api/service/chat/impl/presentation.service.js";
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
+import { DefaultSessionCacheService } from "@/api/service/session-cache/impl/session-cache.service.js";
 import { SessionRunStateServiceImpl } from "@/api/service/session-run-state/impl/session-run-state.service.js";
 import { SkillsService } from "@/api/service/skills/impl/skills.service.js";
 import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
@@ -157,7 +156,7 @@ import { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-p
 import { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
 import { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { tdbcTemplateRow } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.port.js";
@@ -167,7 +166,7 @@ import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/se
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
-import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
 
@@ -211,9 +210,9 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "rollbackFlow",
     "directoryChain",
     "restorePathOps",
+    "fsCommandManager",
     "sessionFiles",
     "truncateTail",
-    "userVfsTurnManager",
     "skillsManager",
     "smartSortRuleManager",
     "templatePullManager",
@@ -357,7 +356,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
     forkCopySeeder: () => new ForkCopySeeder(),
-    userVfsTurnOps: () => new UserVfsTurnOps(),
     promptAssembler: () => new PromptAssembler(),
     previewThinkingContext: () => new PreviewThinkingContext(),
     sessionCopyOps: () => new SessionCopyOps(),
@@ -369,7 +367,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionManager: () => new SessionManager(),
     messageTranscriptEffectsManager: () => new MessageTranscriptEffectsManager(),
     usageStatsAggregator: () => new UsageStatsAggregator(),
-    userVfsTurnManager: () => new UserVfsTurnManager(),
     promptPreviewManager: () => new PromptPreviewManager(),
     sessionPromptInputManager: () => new SessionPromptInputManager(),
     rollbackWithDraftManager: () => new RollbackWithDraftManager(),
@@ -420,12 +417,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 类内取值属性（对象装配拍板②），行体只剩 new。
     messageTranscriptEffectsService: () => new DefaultMessageTranscriptEffectsService(),
 
-    // 来自 ChatServiceFactory.createUserVfsTurnBundle（api/factory/chat/chat-service-factory.ts）；
-    // 行内装配（仓储现造 / toolRunner / resolveToolCtx 工具上下文 / sessionKkv·smartSortRule·workplace·
-    // messageCheckpoint·preferences 行间取）收进 UserVfsTurnManager 类内取值属性（对象装配拍板②，
-    // 同 agentTurn「构造里现造的那几个对象改成取值属性或私有方法」口径），行体只剩 new。
-    userVfsTurnService: () => new DefaultUserVfsTurnService(),
-
     // 来自 MessageCheckpointFactory.create（api/factory/message-checkpoint/message-checkpoint-factory.ts）；
     // conn 装配收进 MessageCheckpointManager 的类内取值属性（对象装配拍板②），行体只剩 new
     messageCheckpointManager: () => new MessageCheckpointManager(),
@@ -455,6 +446,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 装配（messageRollback 行间取、R20 锚点消息读口现造）收进 DefaultSessionFsService
     // 类内取值属性（对象装配拍板②），行体只剩 new
     sessionFsService: () => new DefaultSessionFsService(),
+
+    // 会话缓存服务：清会话提示词缓存与文件缓存，薄类逐方法转调 SessionPromptCaches。
+    sessionCacheService: () => new DefaultSessionCacheService(),
 
     // 来自 createSessionRunStateService（api/factory/session-run-state/create-session-run-state-service.ts）；
     // 仓储按 conn 现造收进 SessionRunStateServiceImpl 类内取值属性（对象装配拍板②），行体只剩 new
@@ -639,6 +633,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     agentRunner: () => new DefaultAgentRunner(),
     toolRegistry: () => new ToolRegistry(),
     toolRunner: () => new ToolRunner<BuiltinToolContext>(),
+    fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),
     restorePathOps: () => new RestorePathOps(),
     compactionOps: () => new CompactionOps(),

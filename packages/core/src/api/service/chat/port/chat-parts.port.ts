@@ -7,7 +7,7 @@
  * @module api/service/chat/port/chat-parts
  */
 
-import type { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
+import type { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -21,7 +21,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** 消息值判定与规则方法的入参形态：幂等（领域实例或纯数据均可）。 */
-export type ChatMessageLike = ChatMessageData | ChatMessage;
+export type ChatMessageLike = ChatMessageData | ChatMessageClassifier;
 
 /** 元数据读取结果（类型住公开类型层 api/model/chat）。 */
 export type { MessageMetadata };

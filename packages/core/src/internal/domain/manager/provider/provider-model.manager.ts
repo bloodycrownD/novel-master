@@ -30,7 +30,7 @@ import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
-import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id-codec.js";
+import { ApplicationModelIdCodec } from "@/internal/domain/component/provider/application-model-id.codec.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，agent-registry.manager 同款先例）。 */
@@ -262,7 +262,7 @@ export class ProviderModelManager {
 
             const seen = new Set<string>();
             for (const m of result.models) {
-                const vendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, m.vendorModelId);
+                const vendorModelId = ApplicationModelIdCodec.normalizeVendorModelId(providerId, m.vendorModelId);
                 seen.add(vendorModelId);
                 await this.suggestions.upsert({
                     providerId,
@@ -292,7 +292,7 @@ export class ProviderModelManager {
         if (!got.ok) {
             return Result.err(got.error);
         }
-        const normalizedVendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, vendorModelId);
+        const normalizedVendorModelId = ApplicationModelIdCodec.normalizeVendorModelId(providerId, vendorModelId);
         const trimmedModelName = modelName?.trim();
         if (trimmedModelName != null && trimmedModelName.length === 0) {
             return Result.err(new AppError("PROVIDER_INVALID_MODEL_NAME", { detail: "modelName must not be empty" }));

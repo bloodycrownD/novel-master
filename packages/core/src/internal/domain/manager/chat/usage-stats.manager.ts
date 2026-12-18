@@ -12,7 +12,7 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/util/datetime.js";
-import { MessageContentParse } from "@/internal/domain/component/chat/content/message-content-parser.js";
+import { MessageContentParser } from "@/internal/domain/component/chat/content/message-content.parser.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -37,7 +37,7 @@ import type {
 } from "@/internal/domain/model/chat/usage-stats.js";
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 
 const log = LogFactory.create("chat.usage-stats");
@@ -318,7 +318,7 @@ export class UsageStatsAggregator {
         let toolUseCount = 0;
         // 无 keyword 语义，无粗筛面：全量 parse 为固有成本
         for (const row of assistantRows.value) {
-            const parsed = MessageContentParse.parse(String(row.content_json));
+            const parsed = MessageContentParser.parse(String(row.content_json));
             if (!parsed.ok) {
                 log.warn(`工具调用现算遇坏行（按 0 计）：${parsed.error.message}`);
                 continue;

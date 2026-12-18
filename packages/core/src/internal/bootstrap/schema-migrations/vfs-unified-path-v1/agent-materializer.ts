@@ -1,8 +1,7 @@
 /**
  * `vfs-unified-path-v1` 的智能体定义文件化（步骤 8）：读 `agent_definition` 全部行
  * → 清洗 tools.allow / tools.deny 中对退役 `"agent"` 工具名的引用 → YAML 编码 →
- * **经统一写入口落盘**（与 `VfsManager.write` 同款：content_store.put + 全局发号 +
- * revision 行，否则步骤 12 的 head 校验即炸）写 `/meta/agents/{agent_id}.yaml` →
+ * **经 `VfsManager.save` 落盘**（同一事务内写文件并记一个 user 版本，否则步骤 12 的 head 校验即炸）写 `/meta/agents/{agent_id}.yaml` →
  * 同法写 `/meta/agents/general.yaml`（内容 = 出厂定义）→ 删 `agent_definition` 表。
  *
  * tools 清洗的必要性：不清洗则 deny:["agent"] 的定义下次经管理页保存即被
@@ -19,17 +18,18 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
+import { AgentPromptLayoutValidator } from "@/internal/domain/component/agent/agent-prompt-layout.validator.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
+
+/** 迁移事务范围取件口直接用到的行：仓储取件口与 VFS 管理器。 */
+type MigrationTxRowName = "repositoryManager" | "vfsManager";
 
 export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
@@ -46,7 +46,7 @@ export const AgentMaterializer = {
         };
         // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
         const txContainer: Pickup = {
-            get: ((name: keyof CoreSet) => {
+            get: ((name: MigrationTxRowName) => {
                 if (name !== "repositoryManager") {
                     const scoped = CoreContainer.openScoped(name, txContainer, tx);
                     return scoped ?? CoreContainer.get(name);
@@ -55,17 +55,12 @@ export const AgentMaterializer = {
             }) as Pickup["get"],
         };
         const vfs = CoreContainer.openScoped("vfsManager", txContainer, tx)!;
-        const versionBeforeResult = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
-        if (!versionBeforeResult.ok) {
-            return Result.err(versionBeforeResult.error);
-        }
-        const versionBefore = versionBeforeResult.value;
         const rows = await tdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
             const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);
             // 布局校验上移（裁决 I）：schema 只做结构 strip/parse，解析成功后在这里显式
             // 校验布局；失败与 decode 失败同通道（毒行跳过并记数），错误 key / detail 不变。
-            const layout = decoded.ok ? AgentPromptLayoutValidate.validate(decoded.value.prompts) : null;
+            const layout = decoded.ok ? AgentPromptLayoutValidator.validate(decoded.value.prompts) : null;
             if (!decoded.ok || (layout != null && !layout.ok)) {
                 // 毒行跳过并记数（文件化后坏定义本就走 invalid 降级；迁移不为库外脏行整体失败）。
                 stats.agentRowsSkippedCorrupt += 1;
@@ -97,11 +92,14 @@ export const AgentMaterializer = {
             if (!yaml.ok) {
                 return Result.err(yaml.error);
             }
-            const written = await vfs.write(`/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
+            const written = await vfs.save(`/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
             if (!written.ok) {
                 return Result.err(written.error);
             }
             stats.agentFilesWritten += 1;
+            if (written.value.changed) {
+                stats.agentVersionsAdded += 1;
+            }
         }
         // general 落文件（§3.4）：内容 = 出厂定义；agent_id='general' 的表行先写过时由
         // 本次覆盖为出厂内容（真机库无该 id 行，防御口径）。
@@ -109,16 +107,14 @@ export const AgentMaterializer = {
         if (!generalYaml.ok) {
             return Result.err(generalYaml.error);
         }
-        const generalWritten = await vfs.write("/meta/agents/general.yaml", generalYaml.value);
+        const generalWritten = await vfs.save("/meta/agents/general.yaml", generalYaml.value);
         if (!generalWritten.ok) {
             return Result.err(generalWritten.error);
         }
         stats.agentFilesWritten += 1;
-        const versionAfterResult = await txRepos.get(SqliteVfsRevisionRepository).selectMaxVersion();
-        if (!versionAfterResult.ok) {
-            return Result.err(versionAfterResult.error);
+        if (generalWritten.value.changed) {
+            stats.agentVersionsAdded += 1;
         }
-        stats.agentVersionsAdded = versionAfterResult.value - versionBefore;
         await tdbcTemplate.execute(DROP_AGENT_DEFINITION_TABLE_SQL, {});
         return Result.ok(undefined);
     },

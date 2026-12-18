@@ -109,7 +109,7 @@ export interface SkillService {
     /**
    * 编辑技能信息（重命名 + 描述/展示名同一提交）：单事务完成校验门 →
    * 目录迁移（renamePrefix，entry_id / revision 历史跟随）→ front matter
-   * 同步（SkillFrontMatter.parse 成功才重写；invalid 技能跳过重写）→
+   * 同步（SkillFrontMatterParser.parse 成功才重写；invalid 技能跳过重写）→
    * 注册表行迁移（改名只迁行、不改任何列值）。
    *
    * 校验门（撞错返回 `Result.err`）：newName 须过技能名窄正则校验；global

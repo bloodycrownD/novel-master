@@ -9,11 +9,12 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
 import { VfsEditCalculator } from "@/internal/domain/component/vfs/vfs-edit-calculator.js";
-import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
+import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
 import { VfsGrepCalculator } from "@/internal/domain/component/vfs/vfs-grep-calculator.js";
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
+import type { VfsSaveResult } from "@/api/model/vfs/vfs-save.js";
 import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
 
@@ -24,7 +25,7 @@ export interface VfsRmOptions {
 }
 
 /**
- * 文件树管理器。写、改、移、拷不记版本；删文件 / 目录树记 deleted 版本。
+ * 文件树管理器。写、改、移、拷不记版本；save 记一个来源为 user 的 valid 版本，删文件 / 目录树记 deleted 版本。
  *
  * 事务内外同一个方法：事务里取到的实例（`scope.get("vfsManager")`）直接执行；事务外取到的实例经 transactional
  * 开事务、换到事务里的实例再执行——所以下面带写操作的方法体里一律用回调参数 `vfs`，不用外层的 `this`。
@@ -34,6 +35,10 @@ export class VfsManager extends BaseManager {
     protected readonly row = "vfsManager";
 
     private get entryRepository() { return this.container.get("vfsEntryRepository"); }
+    private get vfsContentRepository() { return this.container.get("vfsContentRepository"); }
+    private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+    private get vfsTreeManager() { return this.container.get("vfsTreeManager"); }
+    private get vfsMetaManager() { return this.container.get("vfsMetaManager"); }
 
     async ls(path: string): Promise<Result<VfsEntryMeta[], AppError>> {
         const resolved = Path.normalize(path);
@@ -83,7 +88,7 @@ export class VfsManager extends BaseManager {
         if (entry.value.entryKind === "directory") {
             return Result.err(new AppError("VFS_IS_DIRECTORY", { path, detail: `Path is a directory: ${path}` }));
         }
-        const content = await this.container.get("vfsContentRepository").getActiveFile(entry.value.contentHash);
+        const content = await this.vfsContentRepository.getActiveFile(entry.value.contentHash);
         if (!content.ok) {
             return Result.err(content.error);
         }
@@ -109,7 +114,7 @@ export class VfsManager extends BaseManager {
             return Result.err(current.error);
         }
         for (const dir of chain) {
-            const nameCheck = VfsEntryNameChecker.assertValid(dir);
+            const nameCheck = VfsEntryNameValidator.assertValid(dir);
             if (!nameCheck.ok) {
                 return Result.err(nameCheck.error);
             }
@@ -145,7 +150,7 @@ export class VfsManager extends BaseManager {
                 return Result.err(new AppError("VFS_IS_DIRECTORY", { path: normalized, detail: `Path is a directory: ${normalized}` }));
             }
             if (found.value == null) {
-                const nameCheck = VfsEntryNameChecker.assertValid(normalized);
+                const nameCheck = VfsEntryNameValidator.assertValid(normalized);
                 if (!nameCheck.ok) {
                     return Result.err(nameCheck.error);
                 }
@@ -158,7 +163,7 @@ export class VfsManager extends BaseManager {
                     return Result.err(parentsReady.error);
                 }
             }
-            const put = await vfs.container.get("vfsContentRepository").put(content);
+            const put = await vfs.vfsContentRepository.put(content);
             if (!put.ok) {
                 return Result.err(put.error);
             }
@@ -167,6 +172,34 @@ export class VfsManager extends BaseManager {
                 return Result.err(entryWritten.error);
             }
             return Result.ok(undefined);
+        });
+    }
+
+    /** 用户保存文件：内容与当前相同不写不记版本；不同则在一个事务里写文件并记一个来源为 user 的版本。 */
+    async save(path: string, content: string): Promise<Result<VfsSaveResult, AppError>> {
+        return this.transactional(async (vfs): Promise<Result<VfsSaveResult, AppError>> => {
+            const resolved = Path.normalize(path);
+            if (!resolved.ok) {
+                return Result.err(resolved.error);
+            }
+            const normalized = resolved.value;
+            const current = await vfs.read(normalized);
+            if (current.ok) {
+                if (current.value.content === content) {
+                    return Result.ok({ changed: false, version: null });
+                }
+            } else if (current.error.key !== "VFS_NOT_FOUND") {
+                return Result.err(current.error);
+            }
+            const written = await vfs.write(normalized, content);
+            if (!written.ok) {
+                return Result.err(written.error);
+            }
+            const recorded = await vfs.vfsVersionManager.record([normalized], "user", "valid");
+            if (!recorded.ok) {
+                return Result.err(recorded.error);
+            }
+            return Result.ok({ changed: true, version: recorded.value[0]! });
         });
     }
 
@@ -195,7 +228,7 @@ export class VfsManager extends BaseManager {
         if (normalized === "/") {
             return Result.err(new AppError("VFS_INVALID_PATH", { path, reason: "cannot mkdir root", detail: `Invalid path ${path}: cannot mkdir root` }));
         }
-        const nameCheck = VfsEntryNameChecker.assertValid(normalized);
+        const nameCheck = VfsEntryNameValidator.assertValid(normalized);
         if (!nameCheck.ok) {
             return Result.err(nameCheck.error);
         }
@@ -264,7 +297,7 @@ export class VfsManager extends BaseManager {
                 filePaths.push(normalized);
             }
             if (filePaths.length > 0) {
-                const recorded = await vfs.container.get("vfsVersionManager").record(filePaths, source, "deleted");
+                const recorded = await vfs.vfsVersionManager.record(filePaths, source, "deleted");
                 if (!recorded.ok) {
                     return Result.err(recorded.error);
                 }
@@ -335,7 +368,7 @@ export class VfsManager extends BaseManager {
             }
             const target = resolvedTo.value;
             if (target !== source && !target.startsWith(`${source}/`)) {
-                const nameCheck = VfsEntryNameChecker.assertValid(target);
+                const nameCheck = VfsEntryNameValidator.assertValid(target);
                 if (!nameCheck.ok) {
                     return Result.err(nameCheck.error);
                 }
@@ -409,7 +442,7 @@ export class VfsManager extends BaseManager {
             if (!found.ok) {
                 return Result.err(found.error);
             }
-            const nameCheck = VfsEntryNameChecker.assertValid(target);
+            const nameCheck = VfsEntryNameValidator.assertValid(target);
             if (!nameCheck.ok) {
                 return Result.err(nameCheck.error);
             }
@@ -424,7 +457,7 @@ export class VfsManager extends BaseManager {
                     if (!targetReady.ok) {
                         return Result.err(targetReady.error);
                     }
-                    return vfs.container.get("vfsTreeManager").copy({ from: source, to: target });
+                    return vfs.vfsTreeManager.copy({ from: source, to: target });
                 }
                 return Result.err(new AppError("VFS_NOT_FOUND", { path: source, detail: `Path not found: ${source}` }));
             }
@@ -442,7 +475,7 @@ export class VfsManager extends BaseManager {
                     return Result.err(entryWritten.error);
                 }
                 if (!VfsRuleCodec.isDefault(found.value.rule)) {
-                    const ruleCopied = await vfs.container.get("vfsMetaManager").update(target, { rule: found.value.rule });
+                    const ruleCopied = await vfs.vfsMetaManager.update(target, { rule: found.value.rule });
                     if (!ruleCopied.ok) {
                         return Result.err(ruleCopied.error);
                     }
@@ -474,7 +507,7 @@ export class VfsManager extends BaseManager {
         if (!rows.ok) {
             return Result.err(rows.error);
         }
-        const contents = await this.container.get("vfsContentRepository").getActiveFiles(rows.value.map((row) => row.contentHash));
+        const contents = await this.vfsContentRepository.getActiveFiles(rows.value.map((row) => row.contentHash));
         if (!contents.ok) {
             return Result.err(contents.error);
         }

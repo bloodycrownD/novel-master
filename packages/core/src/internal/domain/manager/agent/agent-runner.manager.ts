@@ -23,8 +23,8 @@ import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import { ToolDefinitions } from "@/internal/domain/component/tool/tool-definitions-registry.js";
-import { ThinkingContext } from "@/internal/domain/component/prompt/llm-thinking-context-filter.js";
+import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
+import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
@@ -227,7 +227,7 @@ export class DefaultAgentRunner {
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
         const doomLoop = new DoomLoopDetector(options.definition.runtime);
 
-        const tools = ToolDefinitions.fromRegistry(this.toolRegistry.resolveTools(options.toolNames), toolCtx);
+        const tools = ToolDefinitionsRegistry.fromRegistry(this.toolRegistry.resolveTools(options.toolNames), toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
         // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
         // 索引随之置空（D4：工具与索引同进退）。
@@ -579,7 +579,7 @@ export class DefaultAgentRunner {
                 // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
                 // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，
                 // 此处保持既有插入位置（历史顺序、避免无关行为差异）。
-                const strippedMessages = ThinkingContext.applyForLlm(exportMessages, {
+                const strippedMessages = ThinkingContextFilter.applyForLlm(exportMessages, {
                     enabled: thinkingContextEnabled,
                     protocol,
                     retainProtocolMinimum: true,

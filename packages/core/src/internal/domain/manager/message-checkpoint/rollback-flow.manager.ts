@@ -15,7 +15,7 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
+import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
 import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -188,7 +188,7 @@ export class RollbackFlow extends BaseManager {
         }
         const anchor = RollbackAnchor.resolve(messagesFromClicked, anchorMessageId) ?? clicked;
 
-        const undoSendEligible = ChatMessage.from(anchor).isUndoSendEligible();
+        const undoSendEligible = ChatMessageClassifier.from(anchor).isUndoSendEligible();
         const mode: RollbackMode = undoSendEligible ? "undo_send" : "rewind";
         const truncateAfterSeq = mode === "undo_send" ? anchor.seq - 1 : anchor.seq;
 

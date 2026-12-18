@@ -25,8 +25,8 @@ import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-cod
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { AgentDefinitionValidator } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/agent-definition-validator.js";
-import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
-import type { PromptLayoutError } from "@/internal/domain/component/agent/agent-prompt-layout-validator.js";
+import { AgentPromptLayoutValidator } from "@/internal/domain/component/agent/agent-prompt-layout.validator.js";
+import type { PromptLayoutError } from "@/internal/domain/component/agent/agent-prompt-layout.validator.js";
 import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/agent-definition-wire-validator.js";
 import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/default-agent-definition-builder.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
@@ -45,7 +45,6 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { Json } from "@/api/common/util/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
-import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
@@ -65,6 +64,12 @@ interface AgentRegistryModelInfo {
     getProvider(id: string): Promise<Result<LlmProvider, AppError>>;
 }
 
+/** 删除 agent 时读写当前 Agent 指针的窄切片（persistent-state 行；结构满足 PersistentStateService）。 */
+interface AgentRegistryPersistentState {
+    getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
+    resetCurrentAgentId(): Promise<Result<void, AppError>>;
+}
+
 /**
  * Agent 注册表管理器（登记表 `agentRegistry` 行体）：依赖构造参数改取值属性
  * （对象装配拍板②）——repository 链（agent 定义文件经 revision-aware VFS）与
@@ -78,7 +83,7 @@ export class AgentRegistryManager {
     private get fileAgentDefinitionRepository() { return CoreContainer.get("fileAgentDefinitionRepository"); }
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
-    private get state(): PersistentStateService { return CoreContainer.get("persistentStateService"); }
+    private get state(): AgentRegistryPersistentState { return CoreContainer.get("persistentStateService"); }
 
     /** 内置工具名单（写入门禁 policy 校验的 registeredToolNames 入参；名单与顺序同注册表）。 */
     private builtinToolNames(): Set<string> { return new Set(BuiltinTools.names()); }
@@ -371,9 +376,9 @@ export class AgentRegistryManager {
     }
 
     /** §一表 18 布局校验（表单保存路径与 decode 规则一致；两端经服务行消费）。 */
-    // nm-style: keep-public — 跨层唯一入口：AgentPromptLayoutValidate 住 core internal，生产调用方在 desktop IPC 与 mobile agents 仓储经 runtime 接缝消费，薄门面保留。
+    // nm-style: keep-public — 跨层唯一入口：AgentPromptLayoutValidator 住 core internal，生产调用方在 desktop IPC 与 mobile agents 仓储经 runtime 接缝消费，薄门面保留。
     validatePromptLayout(layout: AgentPromptLayout): Result<AgentPromptLayout, PromptLayoutError> {
-        return AgentPromptLayoutValidate.validate(layout);
+        return AgentPromptLayoutValidator.validate(layout);
     }
 
     /**

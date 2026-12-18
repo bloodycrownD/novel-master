@@ -2,7 +2,7 @@
  * `vfs-unified-path-v1` 的技能名迁移（步骤 7）：扫描两域 `meta/skills/` 一级目录，
  * 建「旧 name → 新 name」改名映射；不合规名生成随机 `skill-xxxxxx` 并把原中文名
  * 写入 frontmatter `displayName`；两域同名（旧 name 相同）映射到**同一个**新随机
- * name（`EffectiveSkills.compute` 靠 name 相同实现 project 副本覆盖 global，各自
+ * name（`EffectiveSkillsCalculator.compute` 靠 name 相同实现 project 副本覆盖 global，各自
  * 随机会让两副本并存生效、破坏 PRD「项目层同名覆盖」）；name 合规但目录名不一致
  * 的存量 → 目录迁就 name；`skill_disabled_rule.skill_name` 经映射表同步改写。
  *
@@ -25,18 +25,20 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { Path } from "@/api/common/util/path.js";
 import { Random } from "@/api/common/util/random.js";
-import { SkillFrontMatter } from "@/internal/domain/component/skills/skill-front-matter-parser.js";
-import { SkillFrontMatterValues } from "@/internal/domain/component/skills/skill-front-matter-rewriter.js";
+import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
+import { SkillFrontMatterRewriter } from "@/internal/domain/component/skills/skill-front-matter.rewriter.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
-import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import type { MigrationStats } from "./migration-stats.js";
+
+/** 迁移事务范围取件口直接用到的行：仓储取件口与 VFS 管理器。 */
+type MigrationTxRowName = "repositoryManager" | "vfsManager";
 
 export const SkillRenamer = {
     /** 步骤 7 主流程。 */
@@ -83,7 +85,7 @@ export const SkillRenamer = {
                         }
                     }
                 }
-                const parsed = doc == null ? null : SkillFrontMatter.parse(doc);
+                const parsed = doc == null ? null : SkillFrontMatterParser.parse(doc);
                 const fmName = parsed?.name ?? null;
                 if (fmName != null && SKILL_ID_PATTERN.test(fmName)) {
                     // name 合规但目录名不一致 → 目录迁就 name（PRD 已决「以技能名为准」）；一致则不动。
@@ -108,7 +110,7 @@ export const SkillRenamer = {
                 renameMap.set(dir.oldName, newName);
                 stats.skillRandomRenames += 1;
                 if (doc != null && parsed != null) {
-                    rewrittenDocs.set(dir.oldPath, SkillFrontMatterValues.rewrite(doc, { name: newName, displayName: parsed.name ?? dir.oldName }));
+                    rewrittenDocs.set(dir.oldPath, SkillFrontMatterRewriter.rewrite(doc, { name: newName, displayName: parsed.name ?? dir.oldName }));
                     stats.skillFrontmatterRewrites += 1;
                 }
             }
@@ -124,7 +126,7 @@ export const SkillRenamer = {
             };
             // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
             const txContainer: Pickup = {
-                get: ((name: keyof CoreSet) => {
+                get: ((name: MigrationTxRowName) => {
                     if (name !== "repositoryManager") {
                         const scoped = CoreContainer.openScoped(name, txContainer, tx);
                         return scoped ?? CoreContainer.get(name);
@@ -155,11 +157,13 @@ export const SkillRenamer = {
                 if (doc == null) {
                     continue;
                 }
-                const written = await vfs.write(`${newRoot}/SKILL.md`, doc);
+                const written = await vfs.save(`${newRoot}/SKILL.md`, doc);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
-                stats.skillVersionsAdded += 1;
+                if (written.value.changed) {
+                    stats.skillVersionsAdded += 1;
+                }
             }
 
             // 负清单键值经映射表同步改写（skill_disabled_rule 表不重建，只 UPDATE 值）。

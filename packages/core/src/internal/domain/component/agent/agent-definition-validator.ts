@@ -9,7 +9,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { AgentToolPolicyValidator } from "./agent-tool-policy-validator.js";
-import { AgentPromptLayoutValidate } from "./agent-prompt-layout-validator.js";
+import { AgentPromptLayoutValidator } from "./agent-prompt-layout.validator.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
 
@@ -70,7 +70,7 @@ export const AgentDefinitionValidator = {
         }
         // 布局校验上移（裁决 I）：旧 toWire 内联的布局门禁（含 RT-04 块名唯一性）改在这里
         // 显式调用；错误经同一条 field_invalid 转译，key / detail 与旧通道逐字一致。
-        const layout = AgentPromptLayoutValidate.validate(def.prompts);
+        const layout = AgentPromptLayoutValidator.validate(def.prompts);
         if (!layout.ok) {
             const detail = layout.error.message;
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));

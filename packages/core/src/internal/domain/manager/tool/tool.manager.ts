@@ -31,7 +31,7 @@ export interface Tool<Input, Output, Ctx = unknown> {
     /**
    * 人类可读描述；按运行时上下文动态生成（如 task 工具拼候选 subagent 名单）。
    *
-   * 由 `ToolDefinitions.fromRegistry` 在装配期调 `description(ctx)` 求值成 string。
+   * 由 `ToolDefinitionsRegistry.fromRegistry` 在装配期调 `description(ctx)` 求值成 string。
    */
     readonly description: (ctx: Ctx) => string;
 

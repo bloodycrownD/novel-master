@@ -44,7 +44,7 @@ export const BuiltinTools = {
    * 不再每回合现造表，改为各装配入口按需调本方法补注册。
    *
    * task / skill 是静态对象，description 是 lambda，装配期由
-   * `ToolDefinitions.fromRegistry` 分别读 `ctx.subagent.callableAgents` /
+   * `ToolDefinitionsRegistry.fromRegistry` 分别读 `ctx.subagent.callableAgents` /
    * `ctx.skills.effective` 求值。task 是否对 LLM 可见由 `AgentTools.resolveNames`
    * 的 depth 判断控制（孙 agent depth>=2 deny）；skill 由
    * tools.allow/deny 与技能总开关控制（与 task 同机制，无静态白名单）；

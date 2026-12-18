@@ -7,7 +7,7 @@
  */
 
 import { Coerce } from "@/api/common/util/coerce.js";
-import { UserVfsActionXml } from "./user-vfs-action-xml-codec.js";
+import { UserVfsActionXmlCodec } from "./user-vfs-action-xml.codec.js";
 
 export interface DerivedToolUseInput {
     readonly name: string;
@@ -22,7 +22,7 @@ export const ActionXmlToolUsesCalculator = {
      */
     toToolUses: (actionXml: string): DerivedToolUseInput[] => {
         const results: DerivedToolUseInput[] = [];
-        for (const action of UserVfsActionXml.parseFromText(actionXml)) {
+        for (const action of UserVfsActionXmlCodec.parseFromText(actionXml)) {
             const params = action.params;
             switch (action.name) {
                 case "write":

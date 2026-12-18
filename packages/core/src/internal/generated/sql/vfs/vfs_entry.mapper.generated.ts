@@ -46,19 +46,10 @@ export const VfsEntrySql = {
          AND path >= #{rootPath} AND path < #{rangeEnd}
        ORDER BY path
 `,
-    listFileContentsUnderSubtree: `SELECT e.path AS path, b.encoding AS encoding, b.bytes AS bytes
-       FROM vfs_entry e
-       JOIN vfs_content_blob b ON b.content_hash = e.content_hash
-       WHERE e.entry_kind = 'file'
-         AND e.path >= #{rootPath} AND e.path < #{rangeEnd}
-       ORDER BY e.path
-`,
-    listFileContentsByPaths: `SELECT e.path AS path, b.encoding AS encoding, b.bytes AS bytes
-       FROM vfs_entry e
-       JOIN vfs_content_blob b ON b.content_hash = e.content_hash
-       WHERE e.entry_kind = 'file'
-         AND e.path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
-       ORDER BY e.path
+    listEntryHeadersUnderSubtree: `SELECT path, entry_kind, content_hash
+       FROM vfs_entry
+       WHERE path >= #{rootPath} AND path < #{rangeEnd}
+       ORDER BY path
 `,
     deleteChildProbe: `SELECT 1 FROM vfs_entry
          WHERE path >= #{rootPath} AND path < #{rangeEnd}
@@ -158,8 +149,7 @@ export const VfsEntrySqlParams = {
     listSubtree: ["rootPath", "rangeEnd"],
     listFileHeadsUnderSubtree: ["rootPath", "rangeEnd"],
     listDirectoryPathsUnderSubtree: ["rootPath", "rangeEnd"],
-    listFileContentsUnderSubtree: ["rootPath", "rangeEnd"],
-    listFileContentsByPaths: ["p"],
+    listEntryHeadersUnderSubtree: ["rootPath", "rangeEnd"],
     deleteChildProbe: ["rootPath", "rangeEnd"],
     deleteExact: ["path"],
     deleteSubtree: ["rootPath", "rangeEnd"],

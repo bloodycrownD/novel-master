@@ -16,7 +16,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.js";
 import { WorkplaceEval } from "@/api/common/workplace/workplace-eval.js";
-import { SmartSortPattern, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.js";
+import { SmartSortPatternScanner, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js";
 import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
@@ -462,7 +462,7 @@ export class SmartSortRuleManager extends BaseManager {
 
     /** 正则匹配测试预览（编辑器；非法正则是合法测试结局，内联 ok:false，签名以零件成员为准）。 */
     matchPattern(params: SmartSortPatternMatchParams): MatchSmartSortPatternResult {
-        return SmartSortPattern.match(params.pattern, params.flags, params.text, params.captureKind);
+        return SmartSortPatternScanner.match(params.pattern, params.flags, params.text, params.captureKind);
     }
 
     private async getRule(ruleId: string): Promise<Result<SmartSortRule, AppError>> {

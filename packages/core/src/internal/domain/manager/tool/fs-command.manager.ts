@@ -1,35 +1,40 @@
 /**
  * fs 工具的编排段：跨工具突变分类（write / edit / fs / skill dispatch）、
- * skill 工具分类与 fs 命令执行（走注入的 VfsManager；路径范围由 VfsPathScopePolicy 在每条命令入口校验）。
+ * skill 工具分类与 fs 命令执行（VfsManager 经容器取值属性取；路径范围由 VfsPathScopePolicy 在每条命令入口校验）。
  *
- * 参数解析与 fs 纯分类在 `domain/component/command/fs-command-parser`（本模块委托它）；
- * dispatch 引 model/tool 的 SKILL_TOOL_NAME 与 component/skills 的 skill-paths。
+ * 参数解析与 fs 纯分类在 `domain/component/command/fs-command.parser`（本模块委托它）；
+ * dispatch 引 model/tool 的 SKILL_TOOL_NAME 与 component/skills 的 skill-paths.resolver。
  *
  * @module domain/manager/tool/fs-command
  */
 
-import { SkillPaths } from "@/internal/domain/component/skills/skill-paths-resolver.js";
+import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
 import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
-import { FsCommand, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command-parser.js";
+import { FsCommandParser, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command.parser.js";
 import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js"
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 
-export const FsCommandOps = {
+export class FsCommandManager extends BaseManager {
+    protected readonly row = "fsCommandManager";
+
+    private get vfsManager(): VfsManager { return this.container.get("vfsManager"); }
+
     /**
    * 分类单次 tool 调用是否突变及涉及路径（write / edit / fs / skill）。
    *
    * @remarks
    * - write / edit：有非空 `path` 时返回 `[path]`，否则 `paths=null`。
-   * - fs：委托 {@link FsCommand.classify}；无 action 时 `paths=null`（不串行化）。
+   * - fs：委托 {@link FsCommandParser.classify}；无 action 时 `paths=null`（不串行化）。
    * - skill：load/read/list 只读；write/edit 突变，按域 + 技能文件逻辑路径合成键串行化。
    * - 其他 tool：`mutating=false`、`paths=null`。
    */
-    classifyMutatingToolCall(name: string, input: unknown): FsCommandClassification {
+    static classifyMutatingToolCall(name: string, input: unknown): FsCommandClassification {
         if (name === "write" || name === "edit") {
             const path = typeof (input as { path?: unknown }).path === "string" ? (input as { path: string }).path : "";
             if (path.length === 0) {
@@ -38,7 +43,7 @@ export const FsCommandOps = {
             return { mutating: true, paths: [path] };
         }
         if (name === "fs") {
-            return FsCommand.classify(input);
+            return FsCommandParser.classify(input);
         }
         if (name === SKILL_TOOL_NAME) {
             // skill 工具分类（原 classifySkillToolCall 内联）：合成键带 `skill:{domain}:`
@@ -59,7 +64,7 @@ export const FsCommandOps = {
                 return { mutating: true, paths: null };
             }
             const path = record?.path;
-            const resolved = SkillPaths.resolveRelPathCore(skillName, typeof path === "string" ? path : undefined);
+            const resolved = SkillPathsResolver.resolveRelPathCore(skillName, typeof path === "string" ? path : undefined);
             if (!resolved.ok) {
                 return { mutating: true, paths: null };
             }
@@ -69,12 +74,13 @@ export const FsCommandOps = {
             };
         }
         return { mutating: false, paths: null };
-    },
+    }
 
-    /** Executes a parsed fs command against the injected VFS instance.
+    /** Executes a parsed fs command against the VFS row instance.
    * 已知失败走返回值通道（四期门⑦）：VFS `Result` 失败原样接力，由调用方工具闭包 → tool-runner 框架级统一收口。
    */
-    async execute(vfs: VfsManager, parsed: ParsedFsCommand, prefixes: VfsPathPrefixes): Promise<Result<FsCommandResult, AppError>> {
+    async execute(parsed: ParsedFsCommand, prefixes: VfsPathPrefixes): Promise<Result<FsCommandResult, AppError>> {
+        const vfs = this.vfsManager;
         switch (parsed.kind) {
             case "rm": {
                 // 范围检查：先探测（读口径）再删除（写口径）。
@@ -237,5 +243,5 @@ export const FsCommandOps = {
                 });
             }
         }
-    },
-} as const;
+    }
+}

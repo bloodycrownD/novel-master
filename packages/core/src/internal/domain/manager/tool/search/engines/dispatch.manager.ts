@@ -11,7 +11,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/search-engine-contract.js";
+import { SearchEngineValidator, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/search-engine.validator.js";
 import { Duckduckgo } from "./duckduckgo.manager.js";
 import { TemplateEngine } from "./template-engine.manager.js";
 
@@ -54,7 +54,7 @@ export const SearchDispatch = {
         }
         const template = resolved.template;
         if (template == null) {
-            return Result.err(SearchEngine.failed(`unknown search engine: ${resolved.engine} (no template resolved)`));
+            return Result.err(SearchEngineValidator.failed(`unknown search engine: ${resolved.engine} (no template resolved)`));
         }
         return TemplateEngine.run({ template, resolved, query, options, params, signal });
     },

@@ -2,7 +2,7 @@
  * prompt 域服务端口（layer-exports-plan §3.2 prompt 行 H1 §4-70~75）：方法为
  * PromptPreviewTurns 零件消费成员的逐字转调协议；Result 通道与渲染顺序不动。
  * applyThinkingContext / validateLayout / extractBodyText 纯零件成员已改
- * `@novel-master/core/common` 直接导出（ThinkingContext 已按 §一表 17 收回
+ * `@novel-master/core/common` 直接导出（ThinkingContextFilter 已按 §一表 17 收回
  * internal/domain/component/prompt/）；resolvePreviewThinkingContext 成员已
  * 撤——编排体随方向守卫修整迁 PromptPreviewManager（生产调用面只有预览链，
  * 端口不再转出「仓储切片穿签名」的成员）；llmInput / previewTurns 成员已撤

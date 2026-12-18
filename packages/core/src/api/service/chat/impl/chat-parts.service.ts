@@ -6,7 +6,7 @@
  * @module api/service/chat/impl/chat-parts
  */
 
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
+import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path-editor.js";
@@ -25,24 +25,24 @@ import { Result } from "@/api/common/errors/result.js";
 /** 无状态纯规则 + R9 编排单例（双端 renderer / main / hook 共用同一零件本体）。 */
 export class DefaultChatPartsService implements ChatPartsService {
     isUndoSendEligible(message: Parameters<ChatPartsService["isUndoSendEligible"]>[0]): boolean {
-        return ChatMessage.from(message).isUndoSendEligible();
+        return ChatMessageClassifier.from(message).isUndoSendEligible();
     }
 
     isPlainUserText(message: Parameters<ChatPartsService["isPlainUserText"]>[0]): boolean {
-        return ChatMessage.from(message).isPlainUserText();
+        return ChatMessageClassifier.from(message).isPlainUserText();
     }
 
     editableText(message: Parameters<ChatPartsService["editableText"]>[0]): string | null {
-        return ChatMessage.from(message).editableText();
+        return ChatMessageClassifier.from(message).editableText();
     }
 
     decodeAnnotateDrafts(attachments: Parameters<ChatPartsService["decodeAnnotateDrafts"]>[0]) {
         return AttachmentXmlCodec.decodeAnnotateDrafts(attachments);
     }
 
-    /** R18 消息编辑合并：规则本体在 ChatMessage.applyTextEdit，此处包 Result 通道。 */
+    /** R18 消息编辑合并：规则本体在 ChatMessageClassifier.applyTextEdit，此处包 Result 通道。 */
     applyTextEdit(message: Parameters<ChatPartsService["applyTextEdit"]>[0], editedText: string) {
-        return Result.ok({ ...message, content: ChatMessage.from(message).applyTextEdit(editedText) });
+        return Result.ok({ ...message, content: ChatMessageClassifier.from(message).applyTextEdit(editedText) });
     }
 
     formatToken(path: string, isDir: boolean) {

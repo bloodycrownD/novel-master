@@ -9,13 +9,13 @@
  * {@link ToolRunner} 统一产出 `INVALID_ARGUMENT` + zod issue。
  *
  * 参数是技能名：先按展示名精确匹配、再按身份 name 匹配
- * （{@link EffectiveSkills.resolveRef} 双名归一，归一目标 name）。
+ * （{@link EffectiveSkillsCalculator.resolveRef} 双名归一，归一目标 name）。
  * load 与 `$` 引用共享 seen：本请求提示词已注入过该技能全文时
  * （`ctx.skills.referencedNames`，统一存归一后的 name，agent-runner 每步
  * prepare 后回填）返回短提示，避免同一正文注入两遍。
  *
  * description 是 lambda（照 `subagent-tool` 先例）：从装配期预算好的
- * `ctx.skills.effective` 清单拼「可用技能」文案。求值时机 `ToolDefinitions.fromRegistry`
+ * `ctx.skills.effective` 清单拼「可用技能」文案。求值时机 `ToolDefinitionsRegistry.fromRegistry`
  * 每 run 一次——回合内技能启停不即时反映，与 task 工具一致，有意行为。
  *
  * @module domain/manager/tool/skill-tool
@@ -26,11 +26,11 @@ import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
-import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills-calculator.js";
+import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { SkillTruncation } from "../../component/tool/skill-read-truncation-calculator.js";
+import { SkillTruncationCalculator } from "../../component/tool/skill-truncation.calculator.js";
 import { ToolWiring } from "../../component/tool/tool-wiring-guard.js";
 
 /** `skill` 工具输入：仅剩 load 一个动作，参数只有技能名。 */
@@ -115,7 +115,7 @@ ${availableSkills}
         }
         // 双名归一：展示名 → name；seen 与后续读取全部用归一后的
         // 身份 name，与 $ 引用的归一键同键。未命中统一报「技能不存在」。
-        const resolved = EffectiveSkills.resolveRef(skills.effective, name);
+        const resolved = EffectiveSkillsCalculator.resolveRef(skills.effective, name);
         if (resolved.name == null) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: name } }, skillName: name }));
         }
@@ -140,7 +140,7 @@ ${availableSkills}
         }
         // 全文按输出上限截断（load 无分页参数；管理页/文件工具按需读全文）
         // —— 推导单源在 `domain/tool/logic/skill-read-truncation.ts`。
-        const { content, truncated } = SkillTruncation.deriveLoad(result.value.content);
+        const { content, truncated } = SkillTruncationCalculator.deriveLoad(result.value.content);
         // 附属文件清单（不含 SKILL.md）：按实际命中域列目录文件。
         // listSkills 走 Outcome 通道：取消按工具取消码回收（TOOL_CANCELLED 只作展示标签）；
         // 工具层用户停止（cancelled）与 checkpoint 抢占（replaced）同收敛为 TOOL_CANCELLED。

@@ -42,7 +42,7 @@ import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-
 import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { BuiltinToolContext } from "../builtin-tool-context.manager.js";
 import { OverflowSink } from "../overflow-sink.manager.js";
-import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/search-engine-contract.js";
+import { SearchEngineValidator, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/search-engine.validator.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { SearchDispatch, SEARCH_NOT_CONFIGURED_MESSAGE } from "./engines/dispatch.manager.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -104,7 +104,7 @@ function buildChainErrorMessage(failureLines: readonly string[], untried: number
 /** 单引擎失败摘要收编（已知 Err 与未知异常同口；脱敏 + 截断 + 错误码提取，failureLines / attemptParts 由调用方聚合）。 */
 function recordEngineFailure(entry: ResolvedEngineConfig, e: unknown, failureLines: string[], attemptParts: string[]): void {
     const msg = e instanceof Error ? e.message : String(e);
-    const safe = SearchEngine.redactSecret(msg, entry.apiKey).slice(0, ENGINE_ERROR_SUMMARY_LIMIT);
+    const safe = SearchEngineValidator.redactSecret(msg, entry.apiKey).slice(0, ENGINE_ERROR_SUMMARY_LIMIT);
     const code = msg.match(/error (\d{3})/i)?.[1];
     const timeout = msg.match(/timed out after (\d+)ms/);
     const brief = code ?? (timeout?.[1] ? `超时 ${timeout[1]}ms` : msg.slice(0, 40) || "未知错误");
@@ -205,7 +205,7 @@ ${engineSection}
             return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error("params 缺少搜索词：请传 q / query / search_query 之一（字段名随引擎，见描述里的逐引擎参数说明）"), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
         }
         const rawCount = params.count ?? params.max_results ?? params.maxResults;
-        const maxResults = SearchEngine.normalizeMaxResults(typeof rawCount === "number" ? rawCount : undefined);
+        const maxResults = SearchEngineValidator.normalizeMaxResults(typeof rawCount === "number" ? rawCount : undefined);
 
         // 显式 engine 钉死：只尝试链首（含顺位回落后的链首），失败不降级
         // 直接报错；缺省调用才沿链降级。

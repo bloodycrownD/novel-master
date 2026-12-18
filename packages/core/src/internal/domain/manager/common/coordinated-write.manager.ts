@@ -1,7 +1,7 @@
 /**
  * 跨资源写编排抽象（S-1 / S-8 共建；r2-async 账本归位：协调段是流程编排，从
  * component/common 迁入管理器层；回滚结果的同步归集判定留在
- * internal/domain/component/common/coordinated-rollback-collector.ts 的 CoordinatedRollbackOutcome）。
+ * internal/domain/component/common/coordinated-rollback-outcome.classifier.ts 的 CoordinatedRollbackOutcomeClassifier）。
  *
  * ## 为什么需要它
  * 项目里有三处典型的「无事务跨资源写」：
@@ -24,7 +24,7 @@
 import {assert} from "@/api/common/util/assert.js";
 import {Result} from "@/api/common/errors/result.js";
 import {AppError} from "@/api/common/errors/app-error.js";
-import {CoordinatedRollbackOutcome, type RollbackFailure} from "@/internal/domain/component/common/coordinated-rollback-collector.js";
+import {CoordinatedRollbackOutcomeClassifier, type RollbackFailure} from "@/internal/domain/component/common/coordinated-rollback-outcome.classifier.js";
 
 /**
  * 单个写步骤。
@@ -46,7 +46,7 @@ interface WriteStep {
 
 /**
  * 逆序回滚已执行步骤：单步回滚失败不中断后续回滚、错误聚合；最终结果由
- * `CoordinatedRollbackOutcome.collect` 归集——回滚阶段有失败时返回
+ * `CoordinatedRollbackOutcomeClassifier.collect` 归集——回滚阶段有失败时返回
  * `INFRA_ROLLBACK_DEGRADED`（根因挂 `cause`、清单进 details）；未知根因
  * （非 AppError）返回 `INFRA_UNEXPECTED_ERROR`（cause 透传）。
  */
@@ -68,7 +68,7 @@ const rollbackExecuted = async (executed: readonly WriteStep[], from: number, ro
             rollbackErrors.push({step: step.name, error: err});
         }
     }
-    return CoordinatedRollbackOutcome.collect(rollbackErrors, rootCause);
+    return CoordinatedRollbackOutcomeClassifier.collect(rollbackErrors, rootCause);
 };
 
 /**

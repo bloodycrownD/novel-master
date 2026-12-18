@@ -15,6 +15,7 @@ import { Path } from "@/api/common/util/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { VfsWriteFilesOutcome } from "@/api/model/vfs/vfs-io.js";
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
+import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { VfsImportTarget } from "@/api/model/vfs/vfs-io.js";
 
@@ -113,12 +114,26 @@ export class VfsImportManager extends BaseManager {
                 }
                 directoryPaths.add(resolved.value);
             }
+            const existingMetas = await self.entryRepository.listEntryMetaUnderPrefix(Path.stripTrailingSlash(targetPath));
+            if (!existingMetas.ok) {
+                return Result.err(existingMetas.error);
+            }
+            const ruleJsonByPath = new Map<string, string | null>();
+            for (const meta of existingMetas.value) {
+                if (meta.kind === "directory" && !VfsRuleCodec.isDefault(meta.rule)) {
+                    ruleJsonByPath.set(meta.path, VfsRuleCodec.serialize(meta.rule));
+                }
+            }
             const removed = await self.entryRepository.deleteRecursiveIfAny(Path.stripTrailingSlash(targetPath));
             if (!removed.ok) {
                 return Result.err(removed.error);
             }
             if (targetPath !== "/") {
-                const ensured = await self.vfsManager.ensureDir(targetPath);
+                const parent = Path.dirname(targetPath);
+                if (!parent.ok) {
+                    return Result.err(parent.error);
+                }
+                const ensured = await self.vfsManager.ensureDir(parent.value);
                 if (!ensured.ok) {
                     return Result.err(ensured.error);
                 }
@@ -151,7 +166,7 @@ export class VfsImportManager extends BaseManager {
                     return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                 }
             }
-            const insertedDirs = await self.entryRepository.batchInsertDirectoryEntries(newDirs);
+            const insertedDirs = await self.entryRepository.batchInsertDirectoryEntries(newDirs, ruleJsonByPath);
             if (!insertedDirs.ok) {
                 return Result.err(insertedDirs.error);
             }
@@ -203,87 +218,120 @@ export class VfsImportManager extends BaseManager {
                 }
                 directoryPaths.add(resolved.value);
             }
-            const existingFiles = await self.entryRepository.findExistingPaths(files.map((file) => file.path));
-            if (!existingFiles.ok) {
-                return Result.err(existingFiles.error);
+            const directoryPathSet = new Set<string>(directoryPaths);
+            if (targetDir !== "/") {
+                directoryPathSet.add(targetDir);
             }
-            const conflicts = files.filter((file) => existingFiles.value.has(file.path)).map((file) => file.path);
-            if (p.overwrite || conflicts.length === 0) {
-                if (targetDir !== "/") {
-                    const ensured = await self.vfsManager.ensureDir(targetDir);
-                    if (!ensured.ok) {
-                        return Result.err(ensured.error);
-                    }
+            let conflictPath: string | null = null;
+            let conflictDetail: string | null = null;
+            for (const dirPath of directoryPathSet) {
+                if (files.some((file) => file.path === dirPath)) {
+                    conflictPath = dirPath;
+                    conflictDetail = `Path cannot be both file and directory: ${dirPath}`;
+                    break;
                 }
-                const neededDirs = new Set<string>(directoryPaths);
-                neededDirs.add(targetDir);
-                for (const path of [...directoryPaths, ...files.map((file) => file.path)]) {
-                    const ancestors = Path.ancestorDirectories(path);
-                    if (!ancestors.ok) {
-                        return Result.err(ancestors.error);
-                    }
-                    for (const dir of ancestors.value) {
-                        if (dir !== "/" && Path.hasPrefix(dir, targetDir)) {
-                            neededDirs.add(dir);
+            }
+            if (conflictPath == null) {
+                const allPaths = [...files.map((file) => file.path), ...directoryPathSet];
+                for (const file of files) {
+                    let childPath: string | null = null;
+                    for (const otherPath of allPaths) {
+                        if (otherPath.startsWith(`${file.path}/`)) {
+                            childPath = otherPath;
+                            break;
                         }
                     }
-                }
-                const existingDirs = await self.entryRepository.findEntryHeadersByPaths([...neededDirs]);
-                if (!existingDirs.ok) {
-                    return Result.err(existingDirs.error);
-                }
-                const newDirs: string[] = [];
-                for (const dir of neededDirs) {
-                    const existing = existingDirs.value.get(dir);
-                    if (existing == null) {
-                        newDirs.push(dir);
-                        continue;
-                    }
-                    if (existing.kind !== "directory") {
-                        return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
+                    if (childPath != null) {
+                        conflictPath = file.path;
+                        conflictDetail = `Cannot place ${childPath} under file: ${file.path}`;
+                        break;
                     }
                 }
-                const insertedDirs = await self.entryRepository.batchInsertDirectoryEntries(newDirs);
-                if (!insertedDirs.ok) {
-                    return Result.err(insertedDirs.error);
-                }
-                const newFiles: Array<{ readonly path: string; readonly content: string }> = [];
-                const overwrittenFiles: Array<{ readonly path: string; readonly content: string }> = [];
-                for (const file of files) {
-                    if (existingFiles.value.has(file.path)) {
-                        overwrittenFiles.push(file);
-                    } else {
-                        newFiles.push(file);
-                    }
-                }
-                for (const file of overwrittenFiles) {
-                    const written = await self.vfsManager.write(file.path, file.content);
-                    if (!written.ok) {
-                        return Result.err(written.error);
-                    }
-                }
-                if (newFiles.length > 0) {
-                    const hashes = await self.vfsContentRepository.putMany(newFiles.map((file) => file.content));
-                    if (!hashes.ok) {
-                        return Result.err(hashes.error);
-                    }
-                    const mtimeMs = Date.now();
-                    const entries = newFiles.map((file, index) => ({ path: file.path, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
-                    const inserted = await self.entryRepository.batchInsertFileEntriesWithHash(entries);
-                    if (!inserted.ok) {
-                        return Result.err(inserted.error);
-                    }
-                }
-                const writtenPaths = files.map((file) => file.path);
-                if (writtenPaths.length > 0) {
-                    const recorded = await self.vfsVersionManager.record(writtenPaths, "user", "valid");
-                    if (!recorded.ok) {
-                        return Result.err(recorded.error);
-                    }
-                }
-                return Result.ok({ written: writtenPaths, conflicts: [] });
             }
-            return Result.ok({ written: [], conflicts });
+            if (conflictPath == null || conflictDetail == null) {
+                const existingFiles = await self.entryRepository.findExistingPaths(files.map((file) => file.path));
+                if (!existingFiles.ok) {
+                    return Result.err(existingFiles.error);
+                }
+                const conflicts = files.filter((file) => existingFiles.value.has(file.path)).map((file) => file.path);
+                if (p.overwrite || conflicts.length === 0) {
+                    if (targetDir !== "/") {
+                        const ensured = await self.vfsManager.ensureDir(targetDir);
+                        if (!ensured.ok) {
+                            return Result.err(ensured.error);
+                        }
+                    }
+                    const neededDirs = new Set<string>(directoryPaths);
+                    neededDirs.add(targetDir);
+                    for (const path of [...directoryPaths, ...files.map((file) => file.path)]) {
+                        const ancestors = Path.ancestorDirectories(path);
+                        if (!ancestors.ok) {
+                            return Result.err(ancestors.error);
+                        }
+                        for (const dir of ancestors.value) {
+                            if (dir !== "/" && Path.hasPrefix(dir, targetDir)) {
+                                neededDirs.add(dir);
+                            }
+                        }
+                    }
+                    const existingDirs = await self.entryRepository.findEntryHeadersByPaths([...neededDirs]);
+                    if (!existingDirs.ok) {
+                        return Result.err(existingDirs.error);
+                    }
+                    const newDirs: string[] = [];
+                    for (const dir of neededDirs) {
+                        const existing = existingDirs.value.get(dir);
+                        if (existing == null) {
+                            newDirs.push(dir);
+                            continue;
+                        }
+                        if (existing.kind !== "directory") {
+                            return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
+                        }
+                    }
+                    const insertedDirs = await self.entryRepository.batchInsertDirectoryEntries(newDirs);
+                    if (!insertedDirs.ok) {
+                        return Result.err(insertedDirs.error);
+                    }
+                    const newFiles: Array<{ readonly path: string; readonly content: string }> = [];
+                    const overwrittenFiles: Array<{ readonly path: string; readonly content: string }> = [];
+                    for (const file of files) {
+                        if (existingFiles.value.has(file.path)) {
+                            overwrittenFiles.push(file);
+                        } else {
+                            newFiles.push(file);
+                        }
+                    }
+                    for (const file of overwrittenFiles) {
+                        const written = await self.vfsManager.write(file.path, file.content);
+                        if (!written.ok) {
+                            return Result.err(written.error);
+                        }
+                    }
+                    if (newFiles.length > 0) {
+                        const hashes = await self.vfsContentRepository.putMany(newFiles.map((file) => file.content));
+                        if (!hashes.ok) {
+                            return Result.err(hashes.error);
+                        }
+                        const mtimeMs = Date.now();
+                        const entries = newFiles.map((file, index) => ({ path: file.path, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
+                        const inserted = await self.entryRepository.batchInsertFileEntriesWithHash(entries);
+                        if (!inserted.ok) {
+                            return Result.err(inserted.error);
+                        }
+                    }
+                    const writtenPaths = files.map((file) => file.path);
+                    if (writtenPaths.length > 0) {
+                        const recorded = await self.vfsVersionManager.record(writtenPaths, "user", "valid");
+                        if (!recorded.ok) {
+                            return Result.err(recorded.error);
+                        }
+                    }
+                    return Result.ok({ written: writtenPaths, conflicts: [] });
+                }
+                return Result.ok({ written: [], conflicts });
+            }
+            return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: conflictPath, detail: conflictDetail }));
         });
     }
 }

@@ -1,5 +1,5 @@
 /**
- * session scope 导入后的提示词缓存对齐。
+ * session scope 缓存清场：导入后的提示词缓存对齐，与只清 `file_cache` 域。
  *
  * 清空 `file_cache` 域、失效 prompt token cache、失效工具调用数缓存
  * （usage_stats.toolUseCount 写哨兵——导入可能带入含 tool_use 的消息，
@@ -12,6 +12,8 @@ import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_ST
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 
 const log = LogFactory.create("vfs.clear-session-prompt-caches");
 
@@ -50,5 +52,15 @@ export const SessionPromptCaches = {
         } catch (error) {
             log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error });
         }
+    },
+
+    /** 只清该 session 的 `file_cache` 域，失败沿 Result 交还。 */
+    async clearFileCache(sessionId: string): Promise<Result<void, AppError>> {
+        const sessionKkv = CoreContainer.get("sessionKkv");
+        const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+        if (!cleared.ok) {
+            return Result.err(cleared.error);
+        }
+        return Result.ok(undefined);
     },
 } as const;

@@ -1,7 +1,7 @@
 /**
  * 用户 VFS UA 两段消息的识别与视图构建。
  *
- * @module domain/component/chat/vfs-turn/user-vfs-turn-view-builder
+ * @module domain/component/chat/vfs-turn/user-vfs-turn-view.builder
  */
 
 import {MessageBodyText} from "@/internal/domain/component/chat/message-body-text-formatter.js";
@@ -10,7 +10,7 @@ import type {ToolResultBlock, ToolUseBlock} from "@/api/model/chat/content-block
 import type {ChatMessageData} from "@/api/model/chat/message.js";
 import {MessageMetadata} from "@/internal/domain/component/chat/message-metadata-reader.js";
 import {ActionXmlToolUsesCalculator, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses-calculator.js";
-import { UserVfsActionXml } from "../../vfs/user-vfs-action-xml-codec.js";
+import { UserVfsActionXmlCodec } from "../../vfs/user-vfs-action-xml.codec.js";
 import {attachmentPath} from "../message/attachment-path-calculator.js";
 /** flush 后 assistant ack 固定文案。 */
 export const USER_VFS_TURN_ACK_TEXT = "收到通知" as const;
@@ -47,11 +47,11 @@ export type UserVfsTurnView = {
 export const USER_VFS_TURN_SPAN = 2 as const;
 
 /** 用户 VFS UA 两段领域服务。 */
-export const UserVfsTurns = {
+export const UserVfsTurnViewBuilder = {
 
     /** 解析文本中全部 `<action name="…">`。 */
     parseActions(text: string): readonly ParsedUserVfsAction[] {
-        return UserVfsActionXml.parseFromText(text).map(({name, params}) => {
+        return UserVfsActionXmlCodec.parseFromText(text).map(({name, params}) => {
             let resolvedName = name;
             if (name === "rename" || name === "move") {
                 const from = Coerce.string(params.from);
@@ -85,7 +85,7 @@ export const UserVfsTurns = {
 
 
     /** 从已解析的 action 还原 flush 前的完整 tool input。 */
-    /** nm-style: keep-public — UserVfsTurns 派生工具入口，保留服务组合。 */
+    /** nm-style: keep-public — UserVfsTurnViewBuilder 派生工具入口，保留服务组合。 */
     deriveToolUses(actions: readonly ParsedUserVfsAction[]): readonly DerivedToolUseInput[] {
         if (actions.length === 0) {
             return [];
@@ -93,7 +93,7 @@ export const UserVfsTurns = {
         const xmlParts: string[] = [];
         for (const action of actions) {
             if (action.name === "edit" && action.hunks.length > 0) {
-                xmlParts.push(action.hunks.map((hunk) => UserVfsActionXml.build("edit", {path: action.path, oldString: hunk.old, newString: hunk.new})).join("\n"));
+                xmlParts.push(action.hunks.map((hunk) => UserVfsActionXmlCodec.build("edit", {path: action.path, oldString: hunk.old, newString: hunk.new})).join("\n"));
                 continue;
             }
             const [renameFrom = "", renameTo = ""] = action.path.split("→");
@@ -105,7 +105,7 @@ export const UserVfsTurns = {
                     params = {path: action.path};
                 }
             }
-            xmlParts.push(UserVfsActionXml.build(action.name || action.kind, params));
+            xmlParts.push(UserVfsActionXmlCodec.build(action.name || action.kind, params));
         }
         return ActionXmlToolUsesCalculator.toToolUses(xmlParts.join("\n"));
     },
@@ -135,8 +135,8 @@ export const UserVfsTurns = {
     buildView(turn: readonly [ChatMessageData, ChatMessageData]): UserVfsTurnView {
         const [actionMsg, ackMsg] = turn;
         const actionText = MessageBodyText.fromBlocks(actionMsg.content.blocks);
-        const actions = UserVfsTurns.parseActions(actionText);
-        const toolUses = UserVfsTurns.deriveToolUses(actions).map((toolUse, index) => ({
+        const actions = UserVfsTurnViewBuilder.parseActions(actionText);
+        const toolUses = UserVfsTurnViewBuilder.deriveToolUses(actions).map((toolUse, index) => ({
             type: "tool_use" as const,
             id: `vfs-tu-${index}`,
             name: toolUse.name,

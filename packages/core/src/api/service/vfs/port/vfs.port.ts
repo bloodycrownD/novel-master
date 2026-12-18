@@ -7,6 +7,7 @@ import type { Result } from "@/api/common/errors/result.js";
 import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
+import type { VfsSaveResult } from "@/api/model/vfs/vfs-save.js";
 
 /** 文件树服务：应用面对一棵文件树的入口。文件操作与文件树管理器一一对应；另带一个不碰条目的辅助口（条目名校验）。 */
 export interface VfsService {
@@ -14,6 +15,8 @@ export interface VfsService {
     tree(path: string): Promise<Result<VfsEntryMeta[], AppError>>;
     read(path: string): Promise<Result<VfsReadResult, AppError>>;
     write(path: string, content: string): Promise<Result<void, AppError>>;
+    /** 用户保存文件：内容与当前相同不写不记版本；不同则写文件并记一个来源为 user 的版本。 */
+    save(path: string, content: string): Promise<Result<VfsSaveResult, AppError>>;
     edit(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ replacements: number }, AppError>>;
     mkdir(path: string): Promise<Result<void, AppError>>;
     ensureDir(path: string): Promise<Result<void, AppError>>;

@@ -28,7 +28,7 @@ import { TransportRegistry } from "@/api/driver/transport.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Text } from "@/api/common/util/text.js";
-import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchResult, type SearchToolOptions, type FetchFn } from "../../../../component/tool/search/search-engine-contract.js";
+import { SearchEngineValidator, type ResolvedEngineConfig, type SearchResponse, type SearchResult, type SearchToolOptions, type FetchFn } from "../../../../component/tool/search/search-engine.validator.js";
 
 /** DuckDuckGo HTML 端点（硬编码，内置引擎无自定义 baseUrl）。 */
 const DUCKDUCKGO_SEARCH_URL = "https://html.duckduckgo.com/html/";
@@ -98,7 +98,7 @@ export const Duckduckgo = {
    * （非 abort 的 fetch 错误）仍抛，search-tool 的降级 catch 收口。
    */
   async search(p: DuckduckgoSearchParams): Promise<Result<SearchResponse, AppError>> {
-    const numResults = SearchEngine.normalizeMaxResults(p.options.maxResults);
+    const numResults = SearchEngineValidator.normalizeMaxResults(p.options.maxResults);
 
     const url = new URL(DUCKDUCKGO_SEARCH_URL);
     url.searchParams.set("q", p.query);
@@ -127,16 +127,16 @@ export const Duckduckgo = {
         response = await Duckduckgo.fetch(url.toString(), requestInit);
       } catch (e) {
         // 父级取消 → TOOL_CANCELLED 控制流码；其余 aborted 是 30s 计时器触发，
-        // SearchEngine.timeoutError 保留超时失败语义（与 template-engine 同口径）。
+        // SearchEngineValidator.timeoutError 保留超时失败语义（与 template-engine 同口径）。
         if (parentAborted) {
             return Result.err(new AppError("TOOL_CANCELLED", {toolName: "DuckDuckGo"}));
         }
         // 超时 / fetch 故障统一收 Result.err（timeoutError 产 TOOL_SEARCH_FAILED，message 原文保留）。
-        return Result.err(SearchEngine.timeoutError(e, controller.signal.aborted, "DuckDuckGo", DUCKDUCKGO_TIMEOUT_MS));
+        return Result.err(SearchEngineValidator.timeoutError(e, controller.signal.aborted, "DuckDuckGo", DUCKDUCKGO_TIMEOUT_MS));
       }
 
       if (!response.ok) {
-          return Result.err(SearchEngine.failed(SearchEngine.apiErrorMessage("DuckDuckGo", response.status, await response.text())));
+          return Result.err(SearchEngineValidator.failed(SearchEngineValidator.apiErrorMessage("DuckDuckGo", response.status, await response.text())));
       }
 
       const html = await response.text();
@@ -201,7 +201,7 @@ export const Duckduckgo = {
         }
       }
       if (parseableResults === 0) {
-          return Result.err(SearchEngine.failed("DuckDuckGo returned no parseable results (invalid response)"));
+          return Result.err(SearchEngineValidator.failed("DuckDuckGo returned no parseable results (invalid response)"));
       }
       return Result.ok({ engine: "duckduckgo", results });
     } finally {

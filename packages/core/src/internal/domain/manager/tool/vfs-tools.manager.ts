@@ -12,8 +12,8 @@ import { z } from "zod";
 import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
 import type { VfsGrepMatch, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { FsCommand, type FsCommandResult } from "../../component/command/fs-command-parser.js";
-import { FsCommandOps } from "./fs-command.manager.js";
+import { FsCommandParser, type FsCommandResult } from "../../component/command/fs-command.parser.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -292,11 +292,11 @@ export const FileTools = {
                 }),
             ]),
             async run(input, ctx) {
-                const parsed = FsCommand.parse(input);
+                const parsed = FsCommandParser.parse(input);
                 if (!parsed.ok) {
                     return Result.err(parsed.error);
                 }
-                const result = await FsCommandOps.execute(ctx.vfs, parsed.value, ctx.allowedPaths);
+                const result = await CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.allowedPaths);
                 if (!result.ok) {
                     return Result.err(result.error);
                 }

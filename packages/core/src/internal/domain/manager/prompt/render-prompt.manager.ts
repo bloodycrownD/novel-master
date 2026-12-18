@@ -7,7 +7,7 @@
  * @module domain/manager/prompt/render-prompt
  */
 
-import { ChatMessage } from "../../component/chat/message/chat-message-entity.js";
+import { ChatMessageClassifier } from "../../component/chat/message/chat-message.classifier.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageLike } from "../../../../api/common/i18n/index.js";
 import { Text } from "../../../../api/common/util/text.js";
@@ -566,7 +566,7 @@ export class PromptBuilder {
    * 按「模板段各自独立 / 真用户输入开新轮 / 其余归当前 assistant 轮」聚合预览轮。
    *
    * @remarks 切轮判定回到 **ChatMessageData 层**：user 且不含 tool_result 才是真用户输入
-   * （`ChatMessage.isUserInput()`）；含 tool_result 的 user 消息是工具结果回传，归 assistant 轮。
+   * （`ChatMessageClassifier.isUserInput()`）；含 tool_result 的 user 消息是工具结果回传，归 assistant 轮。
    * workplace / skills 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
    * hidden 消息已在 assembly 链上过滤，这里不再处理。
    */
@@ -577,7 +577,7 @@ export class PromptBuilder {
         return Result.err(assembled.error);
     }
     const segments = assembled.value;
-    const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessage.from(message).isUserInput()).map((message) => message.id));
+    const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessageClassifier.from(message).isUserInput()).map((message) => message.id));
     // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。
     // hidden 消息整条跳过（与段产出侧 `continue` 同一口径）：hidden 不进提示词，
     // 它的 tool_result 不该把 use 的组卡从「lost」救成「ok」，否则会出现「段里没有、卡里有」。

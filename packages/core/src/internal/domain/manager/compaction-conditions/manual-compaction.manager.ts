@@ -29,7 +29,7 @@ import { assert } from "@/api/common/util/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { Result } from "@/api/common/errors/result.js";
 

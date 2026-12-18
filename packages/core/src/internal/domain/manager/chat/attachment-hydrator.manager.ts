@@ -1,7 +1,7 @@
 /**
  * 用户消息附件 hydrate 领域服务。
  *
- * `seen`、`workplaceSeen`、`AttachBudget`、技能名解析器是整轮 prepare 共享的可变状态；
+ * `seen`、`workplaceSeen`、`AttachmentBudgetTracker`、技能名解析器是整轮 prepare 共享的可变状态；
  * 因此这里用对象持有状态，而不是继续堆一排把同一组参数传来传去的自由函数。
  */
 
@@ -15,7 +15,7 @@ import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/comp
 /** hydrate 链的 VFS 读窄切片。 */
 type HydratorVfs = Pick<VfsManager, "ls" | "read">;
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
-import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills-calculator.js";
+import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -36,12 +36,12 @@ import { MessageBodyText } from "@/internal/domain/component/chat/message-body-t
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attachment-budget-tracker.js";
+import { AttachmentBudgetTracker, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attachment-budget.tracker.js";
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
-import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml-codec.js";
+import { UserVfsActionXmlCodec } from "@/internal/domain/component/vfs/user-vfs-action-xml.codec.js";
 import { promptPathSeen } from "../../component/chat/attachment/prompt-path-seen-tracker.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import { DirAttachTreeRenderer } from "../../component/chat/attachment/dir-attach-tree-formatter.js";
+import { DirAttachTreeFormatter } from "../../component/chat/attachment/dir-attach-tree.formatter.js";
 import { UserMessageFormatter } from "../../component/chat/prompt/user-message-formatter.js";
 
 /** hydrate 所需的最小运行时依赖。 */
@@ -123,7 +123,7 @@ function fileRefAction(p: FileRefActionParams): string {
     return AttachmentXmlCodec.encodeFileRef({ action, path: p.logicalPath, content: lineBody, display: p.display });
 }
 
-function isOversizedAttach(attachment: MessageAttachment, plainLength: number, budget: AttachBudget): boolean {
+function isOversizedAttach(attachment: MessageAttachment, plainLength: number, budget: AttachmentBudgetTracker): boolean {
     if (attachment.source === "workplace") { return false; }
     if (isBinaryOrImageAttach(attachment)) { return false; }
     return !budget.tryConsume(plainLength);
@@ -148,7 +148,7 @@ function unwrapLegacyBody(content: string, tag: "file" | "dir"): { body: string;
 
 /** skillAttach 不存在提示行 XML（不写 seen：技能后续创建可自愈重附全文）。 */
 function buildSkillAttachMissingXml(name: string): string {
-    return UserVfsActionXml.build("skillAttach", { name, missing: true, note: SKILL_ATTACH_MISSING_NOTE });
+    return UserVfsActionXmlCodec.build("skillAttach", { name, missing: true, note: SKILL_ATTACH_MISSING_NOTE });
 }
 
 /** 一轮 prepare 独占的附件 hydrate 运行上下文（构造参数整改：原构造参数收成 hydrateMessage 的方法参数，AttachmentHydrator 登记内部行 attachmentHydrator——类本体无状态）。 */
@@ -160,7 +160,7 @@ export interface AttachmentHydratorRound {
     /** workplace 省略判定集合（全量可见档，prepare 每轮新建）。 */
     readonly workplaceSeen: Set<string>;
     /** attach 正文预算（prepare 每轮新建）。 */
-    readonly budget: AttachBudget;
+    readonly budget: AttachmentBudgetTracker;
     /** 生效技能清单快照（惰性一次；双名归一的数据源）。 */
     skillSnapshot: Promise<readonly EffectiveSkill[]> | null;
 }
@@ -231,9 +231,11 @@ export class AttachmentHydrator {
             } else {
                 // 目录树取数在管理器侧完成（render 只收已取到的条目）：list Err（目录
                 // 不存在）按空清单传入，渲染仍输出根行，便于 prompt 侧感知路径。
-                const root = DirAttachTreeRenderer.normalizeRoot(logicalPath);
-                const listed = await VfsPathScopePolicy.listEntries(round.runtime.vfs, root, round.runtime.allowedPaths);
-                const tree = DirAttachTreeRenderer.render({rootDir: root, entries: listed.ok ? listed.value : []});
+                const root = DirAttachTreeFormatter.normalizeRoot(logicalPath);
+                const scoped = VfsPathScopePolicy.check(root, "read", round.runtime.allowedPaths);
+                const listed = scoped.ok ? await round.runtime.vfs.ls(scoped.value) : null;
+                const entries = listed?.ok ? VfsPathScopePolicy.filterEntries(listed.value, round.runtime.allowedPaths) : [];
+                const tree = DirAttachTreeFormatter.render({rootDir: root, entries});
                 out = {
                     ...attachment,
                     path: logicalPath,
@@ -253,7 +255,7 @@ export class AttachmentHydrator {
                 ...attachment,
                 path: logicalPath,
                 action: "userAttach",
-                content: UserVfsActionXml.build("userAttach", { path: logicalPath, alreadyReferenced: true }),
+                content: UserVfsActionXmlCodec.build("userAttach", { path: logicalPath, alreadyReferenced: true }),
             };
         }
         return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round);
@@ -275,7 +277,7 @@ export class AttachmentHydrator {
         // 双名归一：先按展示名精确匹配、再按 name 匹配，
         // 归一目标 name 与 seen 去重键同键——否则迁移后 `$中文名` 引用在
         // hydration 报「技能不存在」。未命中统一报「技能不存在」。
-        const resolved = EffectiveSkills.resolveRef(await round.skillSnapshot, ref);
+        const resolved = EffectiveSkillsCalculator.resolveRef(await round.skillSnapshot, ref);
         if (resolved.name == null) {
             return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
         }
@@ -286,7 +288,7 @@ export class AttachmentHydrator {
                 ...attachment,
                 skillName: name,
                 action: "skillAttach",
-                content: UserVfsActionXml.build("skillAttach", { name, alreadyReferenced: true }),
+                content: UserVfsActionXmlCodec.build("skillAttach", { name, alreadyReferenced: true }),
             };
         }
         // 读盘竞态兜底（判定存在但读取抛错）：Err 分支与 throw 透传都按
@@ -309,7 +311,7 @@ export class AttachmentHydrator {
             ...attachment,
             skillName: name,
             action: "skillAttach",
-            content: UserVfsActionXml.build("skillAttach", {
+            content: UserVfsActionXmlCodec.build("skillAttach", {
                 name,
                 content: oversized ? OVERSIZED_ATTACH_NOTE : file.content,
                 ...(resolved.ambiguous ? { ambiguousDisplayName: ref } : {}),

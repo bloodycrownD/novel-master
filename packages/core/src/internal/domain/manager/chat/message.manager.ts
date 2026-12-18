@@ -10,10 +10,10 @@
  */
 
 import { Random } from "@/api/common/util/random.js";
-import { MessageContentParse } from "@/internal/domain/component/chat/content/message-content-parser.js";
+import { MessageContentParser } from "@/internal/domain/component/chat/content/message-content.parser.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/api/model/chat/message.js";
-import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message-entity.js";
+import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
@@ -141,7 +141,7 @@ export class MessageManager extends BaseManager {
         if (session.copyStatus != null) {
             return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
-        const parsedContent = MessageContentParse.parseValue(content);
+        const parsedContent = MessageContentParser.parseValue(content);
         if (!parsedContent.ok) {
             return Result.err(parsedContent.error);
         }
@@ -207,11 +207,11 @@ export class MessageManager extends BaseManager {
         // showRange/truncateAfter）的失效保留——增量表达不了内容消失。
         // 工具调用数缓存：仅含 tool_use 块的追加失效（run 的工具步在此失效、
         // 纯文本追加不动缓存——避免 run 内每步无谓重算）。
-        const hasToolUse = ChatMessage.from(message).toolUseCount() > 0;
+        const hasToolUse = ChatMessageClassifier.from(message).toolUseCount() > 0;
         if (role === "assistant" && hasToolUse) {
             await this.invalidateToolUseCount(sessionId);
         }
-        return Result.ok(ChatMessage.from(message));
+        return Result.ok(ChatMessageClassifier.from(message));
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {
@@ -243,7 +243,7 @@ export class MessageManager extends BaseManager {
     }
 
     async updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>> {
-        const parsedContent = MessageContentParse.parseValue(content);
+        const parsedContent = MessageContentParser.parseValue(content);
         if (!parsedContent.ok) {
             return Result.err(parsedContent.error);
         }

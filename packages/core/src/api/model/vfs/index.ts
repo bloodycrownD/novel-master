@@ -19,4 +19,4 @@ export { CHARACTER_CARD_MAX_INPUT_BYTES } from "./character-card-limits.js";
 // 父目录公式收进 `@novel-master/core/common` 的 `Path.dirname`（ParentDir 已删）；
 // basename / normalize / 改挂目录等纯字符串原语同在 `Path`。
 export { VfsRoots } from "./vfs-roots.js";
-export type { UserVfsSaveParams } from "./vfs-save.js";
+export type { VfsSaveResult } from "./vfs-save.js";

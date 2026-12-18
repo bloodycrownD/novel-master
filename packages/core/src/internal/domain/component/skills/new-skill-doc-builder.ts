@@ -4,7 +4,7 @@
  * 病症背景：此前 desktop 与 mobile 各自手拼一份模板，desktop 端**裸插值**、
  * mobile 端用 `JSON.stringify` 转义。于是 description 里带**半角** `": "`
  * （如「用途: 调研」）时，desktop 端产出的 YAML 被解析成嵌套 map，
- * `SkillFrontMatter.parse` 返回 `valid:false`，技能**创建后立即显示为「无效技能」**；
+ * `SkillFrontMatterParser.parse` 返回 `valid:false`，技能**创建后立即显示为「无效技能」**；
  * 同一输入 mobile 端正常。（⚠️ 必须是半角冒号 + 后跟空格；全角 `：` 不复现。
  * ⚠️ 也不是抛错——解析失败走 `valid:false` + `invalidReason`，对外不抛。）
  *

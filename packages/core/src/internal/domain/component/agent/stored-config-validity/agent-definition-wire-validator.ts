@@ -13,7 +13,7 @@ import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-defin
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
-import { AgentPromptLayoutValidate } from "../agent-prompt-layout-validator.js";
+import { AgentPromptLayoutValidator } from "../agent-prompt-layout.validator.js";
 import type { StoredConfigHealth } from "@/internal/domain/model/agent/stored-config-health.js";
 
 const REMOVED_FEATURE_KEYWORDS = [
@@ -42,7 +42,7 @@ export const AgentDefinitionWire = {
             // 布局校验上移（裁决 I）：旧流经 schema superRefine 以数据通道携带
             // PromptLayoutError 进 decode Err；现在 decode 结构成功后在这里显式校验，
             // message 分类口径不变（布局错误不含 removed-feature 关键词 → broken_wire）。
-            const layout = AgentPromptLayoutValidate.validate(decoded.value.prompts);
+            const layout = AgentPromptLayoutValidator.validate(decoded.value.prompts);
             if (!layout.ok) {
                 return { status: "invalid", code: REMOVED_FEATURE_KEYWORDS.some((keyword) => layout.error.message.includes(keyword)) ? "removed_feature" : "broken_wire", message: layout.error.message };
             }

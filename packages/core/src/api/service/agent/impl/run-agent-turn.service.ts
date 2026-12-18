@@ -63,9 +63,9 @@ import type {
     SessionFinalRateInput
 } from "../port/agent-turn.port.js";
 import {LogFactory} from "@/api/common/log/log-factory.js";
-import {AbortRegistry} from "@/internal/domain/component/abort/abort-scope-registry.js";
-import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-run-abort-registry.js";
-import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-run-abort-registry.js";
+import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js";
+import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
+import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";

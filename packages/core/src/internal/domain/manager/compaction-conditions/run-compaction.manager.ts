@@ -30,7 +30,7 @@
  * @module domain/manager/compaction-conditions/run-compaction
  */
 
-import { DepthSlice } from "@/internal/domain/component/depth/depth-slice-parser.js";
+import { DepthSliceParser, type DepthSlice } from "@/internal/domain/component/depth/depth-slice.parser.js";
 import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -141,7 +141,7 @@ export class CompactionOps {
             }
             const stubAll = headers.value.map((header) => ({ id: header.id, sessionId: header.sessionId, seq: header.seq, role: header.role, content: { blocks: [] }, provider: null, raw: null, createdAtMs: header.createdAtMs, hidden: header.hidden }));
             const visible = stubAll.filter((m) => !m.hidden);
-            const ids = DepthSlice.messageIds(visible, slice);
+            const ids = DepthSliceParser.messageIds(visible, slice);
             // 错误通道迁移四期：切片失败不再借 throw 走下方 catch，直接按本函数
             // 既有失败形态返回（行为与原「抛出即被相邻 catch 吞成 ok:false」逐位等价）。
             if (!ids.ok) {

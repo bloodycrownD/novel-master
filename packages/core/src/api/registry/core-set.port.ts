@@ -18,13 +18,12 @@ import type { SqliteSessionRunStateRepository } from "@/internal/domain/reposito
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
-import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import type { MessageTranscriptEffectsService } from "@/api/service/chat/port/message-transcript-effects.port.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port/user-vfs-turn.port.js";
 import type { MessageRuntimeService, SessionRuntimeService } from "@/api/service/chat/port/runtime-slice.port.js";
 import type { ProjectService } from "@/api/service/project/port/project.port.js";
 import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
@@ -37,16 +36,14 @@ import type { ProjectManager } from "@/internal/domain/manager/project/project.m
 import type { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import type { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
-import type { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
 import type { MessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
-import type { UserVfsTurnManager } from "@/internal/domain/manager/chat/user-vfs-turn.manager.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import type { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
@@ -108,6 +105,7 @@ import type { ProviderService } from "@/api/service/provider/port/provider.port.
 import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import type { MessageRollbackService, SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
+import type { SessionCacheService } from "@/api/service/session-cache/port/session-cache.port.js";
 import type { SearchConfigService } from "@/api/service/search/port/search-config.port.js";
 import type { SearchPartsService } from "@/api/service/search/port/search-parts.port.js";
 import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
@@ -123,7 +121,7 @@ import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/open
 import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
-import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-scope-registry.js";
+import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
@@ -143,6 +141,7 @@ import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
+import type { FsCommandManager } from "@/internal/domain/manager/tool/fs-command.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
@@ -212,10 +211,11 @@ export interface CoreRows {
     readonly chatAttachmentScanService: ChatAttachmentScanService;
     readonly chatPresentationService: ChatPresentationService;
     readonly messageTranscriptEffectsService: MessageTranscriptEffectsService;
-    readonly userVfsTurnService: UserVfsTurnService;
     readonly messageCheckpointManager: MessageCheckpointService;
     readonly messageRollbackService: MessageRollbackService;
     readonly sessionFsService: SessionFsService;
+    /** 会话缓存服务：清会话提示词缓存与文件缓存（行体转调 SessionPromptCaches）。 */
+    readonly sessionCacheService: SessionCacheService;
     readonly sessionRunStateService: SessionRunStateService;
     /** 单树 VFS 管理器（直取行：行缓存实例，事务范围容器按行名现造事务内实例）。 */
     readonly vfsManager: VfsManager;
@@ -281,8 +281,6 @@ export interface CoreContainerRows {
     readonly composerSendScan: ComposerSendScan;
     /** fork / 异步复制共用播种入口（原 ForkCopySeeder 静态对象补成类）。 */
     readonly forkCopySeeder: ForkCopySeeder;
-    /** UI VFS turn op 构建器集合（原 UserVfsTurnOps 对象字面量补成类）。 */
-    readonly userVfsTurnOps: UserVfsTurnOps;
     /** 用户消息附件拼装入口（原 PromptAssembler 静态对象补成类）。 */
     readonly promptAssembler: PromptAssembler;
     /** 预览思考上下文解析（原 PreviewThinkingContext 静态对象补成类）。 */
@@ -299,8 +297,6 @@ export interface CoreContainerRows {
     readonly messageTranscriptEffectsManager: MessageTranscriptEffectsManager;
     /** Usage stats 聚合器（usageStats 行统计读口的聚合本体）。 */
     readonly usageStatsAggregator: UsageStatsAggregator;
-    /** 用户 VFS turn 管理器（userVfsTurn 行的编排本体）。 */
-    readonly userVfsTurnManager: UserVfsTurnManager;
     /** 真实提示词预览编排管理器（prompt / promptOrchestration 行的消费本体）。 */
     readonly promptPreviewManager: PromptPreviewManager;
     /** 会话提示词输入组装管理器（prompt / promptOrchestration 行与 promptPreviewManager 共用）。 */
@@ -450,6 +446,8 @@ export interface CoreContainerRows {
     readonly toolRegistry: ToolRegistry;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字从 toolRegistry 那张表查实体，本回合可用名单经 ctx.toolNames 调用时上传）。 */
     readonly toolRunner: ToolRunner<BuiltinToolContext>;
+    /** fs 命令管理器（tool/fs-command.manager 的 FsCommandManager；fs 工具命令执行与突变分类）。 */
+    readonly fsCommandManager: FsCommandManager;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
     readonly attachmentHydrator: AttachmentHydrator;
     /** 回滚单路径恢复操作对象（message-checkpoint/restore-path.manager；事务通道由 rollback-flow 在事务回调内按 tx 取件组装、逐方法上传）。 */

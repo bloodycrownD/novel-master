@@ -50,7 +50,7 @@ interface ChatTokenEstimateMemoEntry {
 
 /**
  * 每会话一条（最新键覆盖旧键）：消息一变键就变，旧条目自然被挤掉。
- * 进程级缓存 holder 留模块级（同 UserVfsTurnOps 的 toolIdCounter 先例）：
+ * 进程级缓存 holder 留模块级：
  * 行实例换代重建，缓存条目与原模块级单例一样跨 install 换代保留，行为不变。
  */
 const memo = new Map<string, {key: string; entry: ChatTokenEstimateMemoEntry}>();

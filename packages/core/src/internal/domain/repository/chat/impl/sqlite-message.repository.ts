@@ -13,10 +13,10 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import { MessageContentParse } from "../../../component/chat/content/message-content-parser.js";
+import { MessageContentParser } from "../../../component/chat/content/message-content.parser.js";
 import { MessageAttachmentSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
-import { ChatMessage } from "../../../component/chat/message/chat-message-entity.js";
+import { ChatMessageClassifier } from "../../../component/chat/message/chat-message.classifier.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { MessageUsage } from "../../../model/chat/message-usage.js";
 import type { MessagePort } from "../port/message.port.js";
@@ -69,9 +69,9 @@ function corruptMessageRow(row: Row, field: string, cause: unknown): AppError<"C
     return new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} ${field} 损坏：${detail}`, messageId: String(row.id), field });
 }
 
-function rowToMessage(row: Row): Result<ChatMessage, AppError> {
+function rowToMessage(row: Row): Result<ChatMessageClassifier, AppError> {
     // 正文只有明文一种形态：content_json 直接 parse；解析失败归 CHAT_MESSAGE_CORRUPT。
-    const content = MessageContentParse.parse(String(row.content_json));
+    const content = MessageContentParser.parse(String(row.content_json));
     if (!content.ok) {
         return Result.err(corruptMessageRow(row, "content_json", content.error));
     }
@@ -95,7 +95,7 @@ function rowToMessage(row: Row): Result<ChatMessage, AppError> {
         }
         raw = parsed.value as Record<string, unknown>;
     }
-    return Result.ok(ChatMessage.from({
+    return Result.ok(ChatMessageClassifier.from({
         id: String(row.id),
         sessionId: String(row.session_id),
         seq: Number(row.seq),

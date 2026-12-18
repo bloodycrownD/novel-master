@@ -7,7 +7,7 @@
  * @module api/service/search/port/search-config.port
  */
 
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine-contract.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine.validator.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import type { CreateCustomEngineInput, SearchConfigPublic, SearchConfigSaveError, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

@@ -132,7 +132,7 @@ const agentDefinitionBaseSchema = agentDefinitionWireSchema
     .transform((doc) => {
         // 裁决 I：布局校验上移消费侧（AgentYamlCodec / AgentDefinitionWire /
         // AgentDefinitionValidator / 迁移链 agent-materializer 在解析成功后显式调用
-        // AgentPromptLayoutValidate），schema 不得向上引用零件层——这里只做纯结构
+        // AgentPromptLayoutValidator），schema 不得向上引用零件层——这里只做纯结构
         // strip/parse 与 wire→域映射。映射规则与旧 validateFromMaps 的 Ok 分支逐字段
         // 一致（开关 `=== true` 缺省关、workplace boolean 兼容、skillsPrefix 透传——
         // trim 非空已由上方 strict schema 保证）；非法布局由消费侧显式校验拒绝，
@@ -180,7 +180,7 @@ export const agentDefinitionSchema = Object.assign(agentDefinitionBaseSchema, {
     toWire: (def: AgentDefinition): Result<AgentDefinitionDocument, AppError> => {
         // 裁决 I：布局校验（含 RT-04 块名唯一性门禁——wire 形态是「块名 → 块」的对象映射，
         // 同名块会被后写静默覆盖）不再内联在 schema，改由各调用点在 toWire 之前显式调用
-        // AgentPromptLayoutValidate.validate：AgentDefinitionValidator.validate（写入门禁）与
+        // AgentPromptLayoutValidator.validate：AgentDefinitionValidator.validate（写入门禁）与
         // AgentYamlCodec.encode（注册表持久化 / 导出）已各自补齐，错误 key / detail 不变。
         // 剩余调用点 project-agent-config.schema.toWire 为已下线功能（生产零消费），不留门禁。
         const persist: AgentDefinitionDocument["prompts"]["persist"] = {};

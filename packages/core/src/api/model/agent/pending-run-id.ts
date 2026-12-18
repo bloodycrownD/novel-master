@@ -4,7 +4,7 @@
  * core 前奏期（backfill / 校验 / 名单 / 技能装配，秒级窗口）不发 RUN_STARTED，
  * 只在收尾时补一条 `runId: ''` 的 FINISHED/FAILED。renderer 这边 beginUiRun
  * 之后 activeRunId 一直是 null，于是那条空串终态会被
- * {@link RunLifecycle.shouldAccept} 以「activeRunId 为空」拒掉 → uiRunning 永久
+ * {@link AgentRunLifecyclePolicy.shouldAccept} 以「activeRunId 为空」拒掉 → uiRunning 永久
  * true、abort 冻结永久挂起。beginUiRun 同步把 ref 置成这个哨兵值，就为放行
  * 这一种形态。
  *

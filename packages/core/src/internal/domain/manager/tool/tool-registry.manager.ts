@@ -16,7 +16,7 @@ import type { RegisteredTool } from "@/internal/domain/manager/tool/tool.manager
  * @remarks
  * Names are unique. Duplicate registrations are rejected (safer than last-wins).
  * 存储形态是 {@link RegisteredTool}：自带工具与外部工具（MCP）同住一张表，
- * 两者的判别与校验差异由消费方（ToolRunner / ToolDefinitions）处理。
+ * 两者的判别与校验差异由消费方（ToolRunner / ToolDefinitionsRegistry）处理。
  */
 export class ToolRegistry {
     /** 全局唯一那张表：名字 → 工具实体，Map 插入序即列出序（模型可见清单的顺序跟它走）。 */

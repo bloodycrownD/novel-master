@@ -7,7 +7,7 @@
  */
 
 import type { AgentSession } from "./chat-agent-session.manager.js";
-import { AgentSessionMessage } from "@/internal/domain/component/agent/agent-session-message-builder.js";
+import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
 import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -51,7 +51,7 @@ export class EphemeralOverlayAgentSession {
 
     async append(role: string, content: MessageContent, options?: EphemeralAppendOptions): Promise<Result<ChatMessageData, AppError>> {
         const seq = this.nextSeq++;
-        const message = AgentSessionMessage.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
+        const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
         this.overlay.push(message);
         return Result.ok(message);
     }

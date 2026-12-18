@@ -2,8 +2,8 @@
  * VFS 导出管理器：按选中路径读出文件行与目录绝对路径。
  *
  * 选中的路径先用一次查询判断存在与否、是文件还是目录（条目表，不带正文）；
- * 选中的是目录时用条目仓储一条子树 JOIN 查询取全部文件正文，再取子树目录路径；
- * 选中的是文件时把全部文件路径交给条目仓储按路径 IN 一条连接查询取回正文。
+ * 选中的是目录时用条目仓储一条子树查询取子树内条目行（路径、种类、内容指纹），
+ * 再按指纹经正文仓储批量取正文；选中的是文件时直接按条目头上的指纹批量取正文。
  * 不存在的选中路径返回 VFS_NOT_FOUND，
  * 不静默跳过；同一条目被多次选中只出一次。打 zip 与相对路径换算在服务层做。
  *
@@ -21,6 +21,10 @@ export class VfsExportManager extends BaseManager {
 
     private get entryRepository() {
         return this.container.get("vfsEntryRepository");
+    }
+
+    private get vfsContentRepository() {
+        return this.container.get("vfsContentRepository");
     }
 
     async export(paths: readonly string[]): Promise<Result<VfsExportedFiles, AppError>> {
@@ -41,12 +45,21 @@ export class VfsExportManager extends BaseManager {
         if (!headers.ok) {
             return Result.err(headers.error);
         }
-        const filePaths = selectedPaths.filter((selectedPath) => headers.value.get(selectedPath)?.kind === "file");
-        const fileContents = await this.entryRepository.listFileContentsByPaths(filePaths);
-        if (!fileContents.ok) {
-            return Result.err(fileContents.error);
+        const selectedContentHashes: string[] = [];
+        for (const selectedPath of selectedPaths) {
+            const header = headers.value.get(selectedPath);
+            if (header?.kind === "file" && header.contentHash != null && header.contentHash.length > 0) {
+                selectedContentHashes.push(header.contentHash);
+            }
         }
-        const contentByPath = new Map(fileContents.value.map((row) => [row.path, row.content]));
+        let selectedContents = new Map<string, string>();
+        if (selectedContentHashes.length > 0) {
+            const loaded = await this.vfsContentRepository.getMany(selectedContentHashes);
+            if (!loaded.ok) {
+                return Result.err(loaded.error);
+            }
+            selectedContents = loaded.value;
+        }
 
         for (const selectedPath of selectedPaths) {
             const header = headers.value.get(selectedPath);
@@ -57,23 +70,43 @@ export class VfsExportManager extends BaseManager {
             if (!parent.ok) {
                 return Result.err(parent.error);
             }
-            let rows: ReadonlyArray<{ path: string; content: string }>;
+            let rows: Array<{ path: string; content: string }>;
             if (header.kind === "file") {
                 const emptyHash = header.contentHash == null || header.contentHash.length === 0;
                 if (emptyHash) {
                     return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: "vfs 正文损坏：active 文件 content 与 content_hash 均为 NULL" }));
                 }
-                const content = contentByPath.get(selectedPath);
+                const content = selectedContents.get(header.contentHash);
                 if (content === undefined) {
                     return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失: ${header.contentHash}`, contentHash: header.contentHash }));
                 }
                 rows = [{ path: selectedPath, content }];
             } else {
-                const listed = await this.entryRepository.listFileContentsUnderSubtree(selectedPath);
+                const listed = await this.entryRepository.listEntryHeadersUnderSubtree(selectedPath);
                 if (!listed.ok) {
                     return Result.err(listed.error);
                 }
-                rows = listed.value;
+                const listedFiles: Array<{ readonly path: string; readonly contentHash: string }> = [];
+                for (const entry of listed.value) {
+                    if (entry.kind === "file" && entry.contentHash != null && entry.contentHash.length > 0) {
+                        listedFiles.push({ path: entry.path, contentHash: entry.contentHash });
+                    }
+                }
+                let directoryContents = new Map<string, string>();
+                if (listedFiles.length > 0) {
+                    const loaded = await this.vfsContentRepository.getMany(listedFiles.map((entry) => entry.contentHash));
+                    if (!loaded.ok) {
+                        return Result.err(loaded.error);
+                    }
+                    directoryContents = loaded.value;
+                }
+                rows = [];
+                for (const entry of listedFiles) {
+                    const content = directoryContents.get(entry.contentHash);
+                    if (content !== undefined) {
+                        rows.push({ path: entry.path, content });
+                    }
+                }
             }
             for (const row of rows) {
                 if (seenFiles.has(row.path)) {

@@ -22,9 +22,9 @@
 import {CoreContainer} from "@/api/registry/core-container.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen-tracker.js";
-import {ChatMessage} from "../../component/chat/message/chat-message-entity.js";
+import {ChatMessageClassifier} from "../../component/chat/message/chat-message.classifier.js";
 import type {ChatMessageData} from "@/api/model/chat/message.js";
-import {AttachBudget} from "../../component/chat/attachment/attachment-budget-tracker.js";
+import {AttachmentBudgetTracker} from "../../component/chat/attachment/attachment-budget.tracker.js";
 import {type AttachmentHydratorRound, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
@@ -66,7 +66,7 @@ export class PromptAssembler {
 
     async prepare(messages: readonly ChatMessageData[], runtime: PrepareUserMessagesForPromptRuntime): Promise<Result<ChatMessageData[], AppError>> {
         const seen = promptPathSeen.createSet(runtime.seenPaths);
-        const attachBudget = new AttachBudget();
+        const attachBudget = new AttachmentBudgetTracker();
         const workplaceSeen = promptPathSeen.createSet(runtime.workplaceSeenPaths ?? runtime.seenPaths);
         // 可见历史里 assistant 已通过 skill 工具 load 过的技能预填 seen：
         // load 的全文以 tool_result 留在可见历史，后续 `$` 引用走短提示。
@@ -92,7 +92,7 @@ export class PromptAssembler {
         let latestUserInputIndex = -1;
         for (let i = messages.length - 1; i >= 0; i--) {
             const message = messages[i]!;
-            if (message.role === "user" && !message.hidden && ChatMessage.from(message).isUserInput()) {
+            if (message.role === "user" && !message.hidden && ChatMessageClassifier.from(message).isUserInput()) {
                 latestUserInputIndex = i;
                 break;
             }
@@ -111,7 +111,7 @@ export class PromptAssembler {
                 continue;
             }
             // tool_result 等非用户输入的 user 消息直接透传；wrap 会拍平 block 导致 tool 配对错误。
-            if (!ChatMessage.from(message).isUserInput()) {
+            if (!ChatMessageClassifier.from(message).isUserInput()) {
                 out.push(message);
                 continue;
             }

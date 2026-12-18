@@ -24,21 +24,21 @@ import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
 import { ZipParse } from "@/api/common/zip/zip-parse.js";
 import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
-import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
+import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
 import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
-import { SkillFrontMatter } from "@/internal/domain/component/skills/skill-front-matter-parser.js";
-import { SkillPaths } from "@/internal/domain/component/skills/skill-paths-resolver.js";
+import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
+import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
 
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SkillFrontMatterValues } from "@/internal/domain/component/skills/skill-front-matter-rewriter.js";
-import { SkillZip } from "@/internal/domain/component/skills/skill-zip-metadata-scanner.js";
+import { SkillFrontMatterRewriter } from "@/internal/domain/component/skills/skill-front-matter.rewriter.js";
+import { SkillZipScanner } from "@/internal/domain/component/skills/skill-zip.scanner.js";
 import { NewSkillDoc } from "@/internal/domain/component/skills/new-skill-doc-builder.js";
 import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
 import type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
-import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills-calculator.js";
+import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
@@ -58,7 +58,7 @@ const log = LogFactory.create("skills");
  * @returns Ok = 相对技能目录的归一化路径；Err = 路径非法（域校验，A 类）。
  */
 function resolveSkillRelPath(name: string, path: string | undefined): Result<string, AppError> {
-    const resolved = SkillPaths.resolveRelPathCore(name, path);
+    const resolved = SkillPathsResolver.resolveRelPathCore(name, path);
     if (resolved.ok) {
         return Result.ok(resolved.rel);
     }
@@ -201,7 +201,7 @@ export class SkillsManager extends BaseManager {
                 });
                 continue;
             }
-            const parsed = SkillFrontMatter.parse(source);
+            const parsed = SkillFrontMatterParser.parse(source);
             // name 必须与所在目录名一致（PRD prd.md:122）：front
             // matter 本身有效但 name ≠ 目录名时标 invalid，不阻断其他技能。
             if (parsed.valid && parsed.name != null && parsed.name !== name) {
@@ -246,7 +246,7 @@ export class SkillsManager extends BaseManager {
     }
 
     async effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {
-        // 四路并发；两份关闭名单不并集，判定按条目范围分走（EffectiveSkills.compute）。
+        // 四路并发；两份关闭名单不并集，判定按条目范围分走（EffectiveSkillsCalculator.compute）。
         const [global, project, globalDisabled, projectDisabled] = await Promise.all([this.listSkills("global"), this.listSkills({ projectId }), this.register().listDisabledNames("global"), this.register().listDisabledNames(skillScopeKey({ projectId }))]);
         if (global.kind === "failed") {
             return Result.err(global.error);
@@ -262,7 +262,7 @@ export class SkillsManager extends BaseManager {
         }
         // 本方法不注入 hooks，listSkills 不会产生中断；命中说明调用链被改动（不变量破坏）。
         assert(global.kind === "completed" && project.kind === "completed", "effectiveSkills 不注入 hooks，listSkills 不应产生中断");
-        return Result.ok(EffectiveSkills.compute({ global: global.value, project: project.value, globalDisabledNames: globalDisabled.value, projectDisabledNames: projectDisabled.value }));
+        return Result.ok(EffectiveSkillsCalculator.compute({ global: global.value, project: project.value, globalDisabledNames: globalDisabled.value, projectDisabledNames: projectDisabled.value }));
     }
 
     /**
@@ -499,10 +499,10 @@ export class SkillsManager extends BaseManager {
         }
         // 校验链 1b：展示名字符校验（§3.4 保存校验①：不得含 `/`、空白与 `.` 开头）
         // 与查重（§3.4 保存校验②）：比对生效展示名（displayName 缺省回落
-        // name），查重域 = 合并后仍可见的条目——即 EffectiveSkills.compute 的
+        // name），查重域 = 合并后仍可见的条目——即 EffectiveSkillsCalculator.compute 的
         // 合并形态（global ∪ project 同名覆盖；被覆盖副本不参与，因其本不生效）。
             // 另一域需 projectId 才可达，缺失时查重域退化为 global 清单。运行时歧义
-            // 由 EffectiveSkills.resolveRef 兜底，保存面直接拒绝重名。查重只关心合并
+            // 由 EffectiveSkillsCalculator.resolveRef 兜底，保存面直接拒绝重名。查重只关心合并
             // 后的条目，与关闭名单无关——两份名单传空集。
             if (displayName != null) {
                 const displayOk = SkillName.validateDisplayName(displayName);
@@ -519,7 +519,7 @@ export class SkillsManager extends BaseManager {
                 }
                 // 两处 listSkills 均不注入 hooks，cancelled/replaced 不可达（不变量破坏）。
                 assert(globalList.kind === "completed" && projectList.kind === "completed", "listSkills 不注入 hooks，不应产生中断");
-                const merged = EffectiveSkills.compute({ global: globalList.value, project: projectList.value, globalDisabledNames: [], projectDisabledNames: [] });
+                const merged = EffectiveSkillsCalculator.compute({ global: globalList.value, project: projectList.value, globalDisabledNames: [], projectDisabledNames: [] });
             const conflict = merged.find((s) => s.name !== location.name && (s.displayName ?? s.name) === displayName);
             if (conflict != null) {
                 return Result.err(new AppError("SKILL_DISPLAY_NAME_DUPLICATE", { descriptor: { key: "error.skill.display_name_duplicate", params: { skill_name: conflict.name } }, skillName: conflict.name }));
@@ -590,8 +590,8 @@ export class SkillsManager extends BaseManager {
             } else if (!AppErrorOps.is(entryRead.error, "VFS_NOT_FOUND")) {
                 return Result.err(entryRead.error);
             }
-            if (source != null && SkillFrontMatter.parse(source).valid) {
-                const written = await vfs.write(entryPath, SkillFrontMatterValues.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
+            if (source != null && SkillFrontMatterParser.parse(source).valid) {
+                const written = await vfs.write(entryPath, SkillFrontMatterRewriter.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
                 // 写失败必须回滚（目录已迁移，吞错会留半写状态）。
                 if (!written.ok) {
                     return Result.err(written.error);
@@ -767,9 +767,9 @@ export class SkillsManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    /** 技能 zip 预检（R2，`SkillZip.preview` 转调；返回契约住 `@/api/model/skills`）。 */
+    /** 技能 zip 预检（R2，`SkillZipScanner.preview` 转调；返回契约住 `@/api/model/skills`）。 */
     async previewSkillZip(bytes: Uint8Array): Promise<Result<SkillZipPreview, AppError>> {
-        return SkillZip.preview(bytes);
+        return SkillZipScanner.preview(bytes);
     }
 
     /**
@@ -783,7 +783,7 @@ export class SkillsManager extends BaseManager {
         if (!dup.ok) {
             return Result.err(dup.error);
         }
-        const previewResult = SkillZip.preview(p.bytes);
+        const previewResult = SkillZipScanner.preview(p.bytes);
         if (!previewResult.ok) {
             return Result.err(previewResult.error);
         }
@@ -831,7 +831,7 @@ export class SkillsManager extends BaseManager {
                 return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `cross-domain path prefix in ZIP entry: ${entryName}` }));
             }
             for (const segment of relative.split("/")) {
-                const valid = VfsEntryNameChecker.validate(segment);
+                const valid = VfsEntryNameValidator.validate(segment);
                 if (!valid.ok) {
                     return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `invalid ZIP entry path: ${entryName}` }));
                 }
@@ -873,7 +873,7 @@ export class SkillsManager extends BaseManager {
             ...(p.displayName != null && p.displayName !== (preview.name ?? "") ? {displayName: p.displayName} : {}),
         };
         if (Object.keys(rewriteValues).length > 0) {
-            const rewritten = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: SkillFrontMatterValues.rewrite(preview.skillMd, rewriteValues)});
+            const rewritten = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: SkillFrontMatterRewriter.rewrite(preview.skillMd, rewriteValues)});
             if (!rewritten.ok) {
                 return Result.err(rewritten.error);
             }
@@ -892,7 +892,7 @@ export class SkillsManager extends BaseManager {
         }
         let doc = NewSkillDoc.build(p.name, p.description, p.bodyVariant ?? "desktop");
         if (p.displayName != null && p.displayName !== p.name) {
-            doc = SkillFrontMatterValues.rewrite(doc, {displayName: p.displayName});
+            doc = SkillFrontMatterRewriter.rewrite(doc, {displayName: p.displayName});
         }
         const written = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: doc});
         if (!written.ok) {

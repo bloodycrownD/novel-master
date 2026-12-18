@@ -5,7 +5,7 @@
  */
 
 import { Random } from "@/api/common/util/random.js";
-import { AgentSessionMessage } from "@/internal/domain/component/agent/agent-session-message-builder.js";
+import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
 import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -28,7 +28,7 @@ export class InMemoryAgentSession {
     /** 追加一条内存消息；`options.attachments` 供测试断言落库形态。内存实现永不失败，恒 Ok。 */
     async append(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; raw?: Record<string, unknown> | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
         this.seq += 1;
-        const message = AgentSessionMessage.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
+        const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
         this.messages.push(message);
         return Result.ok(message);
     }

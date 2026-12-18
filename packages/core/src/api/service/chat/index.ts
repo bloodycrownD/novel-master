@@ -39,11 +39,6 @@ export type {
     SessionUsageDetail,
 } from "./port/usage-stats.port.js";
 export type { MessageTranscriptEffectsService } from "./port/message-transcript-effects.port.js";
-export type {
-    UserVfsTurnService,
-    UserVfsTurnOp,
-    UserVfsTurnExecuteResult,
-} from "./port/user-vfs-turn.port.js";
 export type { AnnotateDraftService } from "./port/annotate-draft.port.js";
 // chat 零件服务端口：composer `@路径` / chip、聊天链接（resolve / isHttpLink /
 // notFoundMessage / R9 chatLinkRoute）、技能卡、消息值判定、元数据读取、回滚

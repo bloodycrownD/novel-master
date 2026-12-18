@@ -29,13 +29,6 @@ const log = LogFactory.create("session.service");
 /** 异步复制每批事务的消息条数：小事务不给写锁长占库（spec §总体方案 A）。 */
 const COPY_BATCH_SIZE = 200;
 
-/** 复制任务的取消哨兵：复查发现来源/占位中途被删时的取消标识。 */
-class CopyCancelledError extends Error {
-    constructor() {
-        super("copy cancelled: source or placeholder removed mid-copy");
-    }
-}
-
 /** 会话复制 ops（deps 绑定后的会话复制操作面收成类；单飞槽收实例闭包 §1.3.5）。 */
 export class SessionCopyOps extends BaseManager {
     protected readonly row = "sessionCopyOps";
@@ -278,7 +271,7 @@ export class SessionCopyOps extends BaseManager {
                             }
                         }
                         // 复查发现来源/占位中途被删：写 err 整体回滚，终态同为占位标 failed。
-                        const cancelled = new CopyCancelledError();
+                        const cancelled = new Error("copy cancelled: source or placeholder removed mid-copy");
                         return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cancelled.message }, { cause: cancelled }));
                     });
                     if (!batchTx.ok) {

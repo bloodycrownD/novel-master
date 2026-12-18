@@ -33,7 +33,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SearchEngine, SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, type FetchFn, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/search-engine-contract.js";
+import { SearchEngineValidator, SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, type FetchFn, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/search-engine.validator.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 
 /** 占位符运行期取值：只有模板真的引用时才要求有值（未引用的可缺省）。 */
@@ -105,12 +105,12 @@ export const TemplateEngine = {
                 continue;
             }
             if (name === "apiKey") {
-                return Result.err(SearchEngine.failed(`${displayName} template requires {{apiKey}} but no key is configured`));
+                return Result.err(SearchEngineValidator.failed(`${displayName} template requires {{apiKey}} but no key is configured`));
             }
             if (name === "baseUrl") {
-                return Result.err(SearchEngine.failed(`${displayName} template requires {{baseUrl}} but no base URL is configured`));
+                return Result.err(SearchEngineValidator.failed(`${displayName} template requires {{baseUrl}} but no base URL is configured`));
             }
-            return Result.err(SearchEngine.failed(`${displayName} template contains unknown placeholder {{${name}}}`));
+            return Result.err(SearchEngineValidator.failed(`${displayName} template contains unknown placeholder {{${name}}}`));
         }
         return Result.ok(text.replace(SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, (_token, placeholder: string) => replacements[placeholder] ?? ""));
     },
@@ -136,7 +136,7 @@ export const TemplateEngine = {
             return Result.err(new AppError("TOOL_CANCELLED", {toolName: template.name}));
         }
         const engine = resolved.engine;
-        const numResults = SearchEngine.normalizeMaxResults(options.maxResults);
+        const numResults = SearchEngineValidator.normalizeMaxResults(options.maxResults);
         const values: TemplatePlaceholderValues = {
             query,
             count: numResults,
@@ -161,7 +161,7 @@ export const TemplateEngine = {
                 requestUrl = parsedUrl.toString();
             } catch (e) {
                 const detail = e instanceof Error ? e.message : String(e);
-                return Result.err(SearchEngine.failed(`${template.name} template URL is invalid: ${SearchEngine.redactSecret(detail, resolved.apiKey)}`));
+                return Result.err(SearchEngineValidator.failed(`${template.name} template URL is invalid: ${SearchEngineValidator.redactSecret(detail, resolved.apiKey)}`));
             }
         }
 
@@ -182,10 +182,10 @@ export const TemplateEngine = {
                 try {
                     parsedBody = JSON.parse(template.defaultBody);
                 } catch {
-                    return Result.err(SearchEngine.failed(`${template.name} template defaultBody is not valid JSON`));
+                    return Result.err(SearchEngineValidator.failed(`${template.name} template defaultBody is not valid JSON`));
                 }
                 if (!Guards.isRecord(parsedBody)) {
-                    return Result.err(SearchEngine.failed(`${template.name} template defaultBody must be a JSON object`));
+                    return Result.err(SearchEngineValidator.failed(`${template.name} template defaultBody must be a JSON object`));
                 }
                 const pending: unknown[] = [parsedBody];
                 while (pending.length > 0) {
@@ -257,11 +257,11 @@ export const TemplateEngine = {
                     return Result.err(new AppError("TOOL_CANCELLED", {toolName: template.name}));
                 }
                 // 超时 / fetch 故障统一收 Result.err（timeoutError 产 TOOL_SEARCH_FAILED，message 原文保留）。
-                return Result.err(SearchEngine.timeoutError(e, controller.signal.aborted, template.name, TEMPLATE_ENGINE_TIMEOUT_MS));
+                return Result.err(SearchEngineValidator.timeoutError(e, controller.signal.aborted, template.name, TEMPLATE_ENGINE_TIMEOUT_MS));
             }
 
             if (!response.ok) {
-                return Result.err(SearchEngine.failed(SearchEngine.apiErrorMessage(template.name, response.status, await response.text(), resolved.apiKey)));
+                return Result.err(SearchEngineValidator.failed(SearchEngineValidator.apiErrorMessage(template.name, response.status, await response.text(), resolved.apiKey)));
             }
 
             const responseText = await response.text();
@@ -270,7 +270,7 @@ export const TemplateEngine = {
                 raw = JSON.parse(responseText);
             } catch (e) {
                 const detail = e instanceof Error ? e.message : String(e);
-                return Result.err(SearchEngine.failed(`${template.name} API returned invalid JSON: ${SearchEngine.redactSecret(detail, resolved.apiKey)}`));
+                return Result.err(SearchEngineValidator.failed(`${template.name} API returned invalid JSON: ${SearchEngineValidator.redactSecret(detail, resolved.apiKey)}`));
             }
 
             // 递归提取最长的「对象数组」（全部元素为 object 才算候选；空数组也算命中 =
@@ -299,7 +299,7 @@ export const TemplateEngine = {
             // 响应无对象数组：链降级失败（涵盖 bocha 业务码失败——失败响应里没有结果数组）。
             // 摘录整响应 JSON（脱敏后截 300 字符，口径同 HTTP 错误）供诊断引擎侧失败原因。
             if (items == null) {
-                return Result.err(SearchEngine.failed(`${template.name} API returned no results array: ${SearchEngine.redactSecret(responseText, resolved.apiKey).slice(0, 300)}`));
+                return Result.err(SearchEngineValidator.failed(`${template.name} API returned no results array: ${SearchEngineValidator.redactSecret(responseText, resolved.apiKey).slice(0, 300)}`));
             }
             // 提取文本按工具输出既有 50KB 字节预算截断：预算内原样透传；超预算逐码点累计
             //（不劈开多字节字符）切片，尾部追加截断标注（文本不再保证是合法 JSON，标注让 agent 知情）。

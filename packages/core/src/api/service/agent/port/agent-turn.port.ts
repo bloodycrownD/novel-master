@@ -29,7 +29,7 @@ import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.sc
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { SearchConfigPublic } from "@/api/model/search/search-config-store.js";
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine-contract.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine.validator.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";

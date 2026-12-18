@@ -75,7 +75,7 @@ export const AgentPromptLayoutNormalize = {
             ...(AgentPromptLayout.hasWorkplace(layout) ? { workplace: layout.workplace } : {}),
             ...(AgentPromptLayout.hasCustomAttach(layout) ? { customAttach: layout.customAttach } : {}),
             ...(layout.skillsEnabled === false ? { skillsEnabled: false } : {}),
-            // 与 AgentPromptLayoutValidate.validateFromMaps 逐字对齐：`skillsEnabled` 是「缺省 = 开」。
+            // 与 AgentPromptLayoutValidator.validateFromMaps 逐字对齐：`skillsEnabled` 是「缺省 = 开」。
             ...(() => {
                 const prefixRaw = layout.skillsPrefix;
                 return typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? { skillsPrefix: prefixRaw } : {};

@@ -10,7 +10,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
-import { VfsEntryNameChecker } from "@/internal/domain/component/vfs/vfs-entry-name-validator.js";
+import type { VfsSaveResult } from "@/api/model/vfs/vfs-save.js";
+import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
 import type { VfsService } from "../port/vfs.port.js";
 
 export class DefaultVfsService implements VfsService {
@@ -32,6 +33,10 @@ export class DefaultVfsService implements VfsService {
 
     write(path: string, content: string): Promise<Result<void, AppError>> {
         return this.vfsManager.write(path, content);
+    }
+
+    save(path: string, content: string): Promise<Result<VfsSaveResult, AppError>> {
+        return this.vfsManager.save(path, content);
     }
 
     edit(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ replacements: number }, AppError>> {
@@ -69,6 +74,6 @@ export class DefaultVfsService implements VfsService {
     }
 
     validateEntryName(name: string): VfsEntryNameValidation {
-        return VfsEntryNameChecker.validate(name);
+        return VfsEntryNameValidator.validate(name);
     }
 }
