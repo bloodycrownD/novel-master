@@ -1,7 +1,10 @@
 /**
  * fork/copy 锚点播种（变更点 25）：`ForkCopySeeder.seedMessages` 在复制树后为
  * 全部消息播种**同一条 record**（所有消息共享同一棵树；payload 引用 prepareTarget
- * 全局发号的目标会话新号），workplace 子树收窄——meta 不进 record。
+ * 目标树当前 head），workplace 子树收窄——meta 不进 record。
+ *
+ * 播种器与树拷贝都登记为行（forkCopySeeder / vfsTreeManager），各自在方法内开事务；
+ * seedMessages 返回 Outcome、prepareTarget / copy 返回 Result，测试边界用 unwrap 解包。
  *
  * @module test/message-checkpoint/checkpoint-seed-record
  */
@@ -9,20 +12,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  outcomeOf  } from "../helpers/result-unwrap.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
-import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 describe("fork/copy 同 record 播种（变更点 25）", () => {
     it("seedMessages：全部消息锚点指向同一条 record，payload 为 workplace 相对路径", async () => {
         const db = await openCheckpointDb();
-        // 事务写法定稿（对象装配「事务入口」）：seedMessages/prepareTarget 只能在别人的
-        // execute 回调里调（参数是事务取件口）——经内部行 repos 开事务，seeder 零参现造。
-        const repos = getInternalRow("repos");
-        const seeder = new ForkCopySeeder();
+        const seeder = getInternalRow("forkCopySeeder");
         try {
             const pid = checkpointTestId("seed-p");
             const srcSid = checkpointTestId("seed-src");
@@ -54,21 +51,20 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 hidden: false,
             }));
 
-            const result = await Transactional.execute(async (tx) => seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages }));
-            if (result.kind === "failed") throw result.error;
+            unwrap(await seeder.seedMessages({ projectId: pid, targetSessionId: tgtSid, messages }));
 
             // 全部锚点存在且共享一条 record
             for (const m of messages) {
-                assert.ok(await db.checkpointRepo.hasCheckpoint(tgtSid, m.id), `消息 ${m.id} 应有播种锚点`);
+                assert.ok(unwrap(await db.checkpointRepo.hasCheckpoint(tgtSid, m.id)), `消息 ${m.id} 应有播种锚点`);
             }
-            assert.equal((await db.checkpointRepo.listAliveRecordHashes()).size, 1, "全部锚点应指向同一条 record");
+            assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, 1, "全部锚点应指向同一条 record");
 
-            const tree = await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id);
+            const tree = unwrap(await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id));
             assert.ok(tree != null);
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md", "story/b.md"], "record 应为 workplace 相对路径且不含 meta");
             // payload 引用的版本号是目标树当前 head（真实链中为 prepareTarget 播种的新全局号）
             const root = SessionFiles.workplaceRoot(pid, tgtSid);
-            const heads = await db.entryRepo.listFileHeadsUnderPrefix(root);
+            const heads = unwrap(await db.entryRepo.listFileHeadsUnderPrefix(root));
             for (const head of heads) {
                 assert.equal(tree!.get(head.path.slice(root.length + 1)), head.headVersion);
             }
@@ -79,8 +75,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
 
     it("目标树为空时不播种锚点（与 capture 空树不建点同口径）", async () => {
         const db = await openCheckpointDb();
-        const repos = getInternalRow("repos");
-        const seeder = new ForkCopySeeder();
+        const seeder = getInternalRow("forkCopySeeder");
         try {
             const pid = checkpointTestId("seed-empty-p");
             const tgtSid = checkpointTestId("seed-empty-s");
@@ -100,9 +95,8 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 hidden: false,
             }];
 
-            const result = await Transactional.execute(async (tx) => seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages }));
-            if (result.kind === "failed") throw result.error;
-            assert.equal(await db.checkpointRepo.hasAnyCheckpointForSession(tgtSid), false);
+            unwrap(await seeder.seedMessages({ projectId: pid, targetSessionId: tgtSid, messages }));
+            assert.equal(unwrap(await db.checkpointRepo.hasAnyCheckpointForSession(tgtSid)), false);
         } finally {
             await db.conn.close();
         }
@@ -110,8 +104,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
 
     it("prepareTarget 播种收窄 workplace 子树：目标 meta 不播种 revision 行（变更点 25）", async () => {
         const db = await openCheckpointDb();
-        const repos = getInternalRow("repos");
-        const seeder = new ForkCopySeeder();
+        const seeder = getInternalRow("forkCopySeeder");
         try {
             const pid = checkpointTestId("seed-meta-p");
             const srcSid = checkpointTestId("seed-meta-src");
@@ -127,9 +120,8 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             // fork 链 VFS 段直调（copyTree 的 workplace 前缀接线由 fork-copy-parity
             // T-F2 端到端锁定；本用例锁 prepareTarget 内部的验 blob / seedUnderPrefix
             // 前缀收窄——meta 不播种 revision 行）。
-            const copied = await Transactional.execute(async (tx) => new VfsTreeCopyManager().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(pid, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(pid, tgtSid) } }));
-            if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
-            await Transactional.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid })));
+            unwrap(await getInternalRow("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(pid, srcSid), to: SessionFiles.workplaceRoot(pid, tgtSid) }));
+            unwrap(await seeder.prepareTarget({ projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid }));
 
             const forkMetaPath = `/projects/${pid}/sessions/${tgtSid}/meta/secret.md`;
             const forkMetaEntry = await db.entryRepo.findByPath(forkMetaPath);
@@ -160,9 +152,8 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 createdAtMs: Date.now(),
                 hidden: false,
             }];
-            const result = await Transactional.execute(async (tx) => seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages }));
-            if (result.kind === "failed") throw result.error;
-            const tree = await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id);
+            unwrap(await seeder.seedMessages({ projectId: pid, targetSessionId: tgtSid, messages }));
+            const tree = unwrap(await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id));
             assert.ok(tree != null);
             assert.deepEqual([...tree.keys()], ["story/a.md"], "record 只含 workplace 相对路径，不含 meta");
         } finally {
@@ -172,8 +163,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
 
     it("prepareTarget 后目标会话根与 workplace 根是真实目录行（fork/copy 链补行，spec §3.1）", async () => {
         const db = await openCheckpointDb();
-        const repos = getInternalRow("repos");
-        const seeder = new ForkCopySeeder();
+        const seeder = getInternalRow("forkCopySeeder");
         try {
             const pid = checkpointTestId("seed-dir-p");
             const srcSid = checkpointTestId("seed-dir-src");
@@ -182,9 +172,8 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             await db.createSession(pid, srcSid);
             await db.writeWorkplaceFile(pid, srcSid, "story/a.md", "body");
 
-            const copied = await Transactional.execute(async (tx) => new VfsTreeCopyManager().copyTreeInTransaction(tx, { from: { pathPrefix: SessionFiles.workplaceRoot(pid, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(pid, tgtSid) } }));
-            if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
-            await Transactional.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid })));
+            unwrap(await getInternalRow("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(pid, srcSid), to: SessionFiles.workplaceRoot(pid, tgtSid) }));
+            unwrap(await seeder.prepareTarget({ projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid }));
 
             // copyTree 的目录段跳过源根自身（relative 为空），目标会话根与 workplace 根
             // 行只能由 prepareTarget 的 ensureDir 补——漏补则无行且无子项的 list 报

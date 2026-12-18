@@ -134,10 +134,11 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
     "api/registry/core-rows.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
-    "api/registry/core-rows.ts -> @/api/service/vfs/impl/file-history-view.service.js",
+    "api/registry/core-rows.ts -> @/api/service/vfs/impl/file-history.service.js",
+    "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-meta.service.js",
+    "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-parts.service.js",
-    "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace-ops.service.js",
     "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace.service.js",
     // —— api/registry → api/service（CoreRows 行类型的端口/实现类型边，di 方案 core-set.port.ts）——
     // 每行一条 core-set.port.ts 对服务端口或「类型按产物写实现类」的实现类的真实 import
@@ -181,11 +182,12 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     "api/registry/core-set.port.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/vfs/impl/file-history-view.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/impl/file-history.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/vfs-io.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-meta.port.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-parts.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs.port.js",
     "api/registry/core-set.port.ts -> @/api/service/workplace/impl/workplace.service.js",
-    "api/registry/core-set.port.ts -> @/api/service/workplace/port/workplace-ops.port.js",
 ]);
 
 /** ② 的边收集：internal 全树与 api/registry 装配树扫 api/service、api/factory、api/registry 引用；

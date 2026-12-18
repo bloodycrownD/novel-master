@@ -43,11 +43,11 @@ describe("skill-register-gc（孤儿行清理）", () => {
         unwrap(await skills.setDisabled("global", keptOff, true));
         // gone 先落关闭行再直删目录（孤儿行形态；孤儿行可带任意 enabled 值）。
         unwrap(await skills.setDisabled("global", gone, true));
-        await ctx.globalMetaVfs().hardDelete(`/meta/skills/${gone}`, { recursive: true });
+        unwrap(await ctx.globalMetaVfs().rm(`/meta/skills/${gone}`, { recursive: true }));
 
         // 对象装配拍板②：SkillRegisterGc 对象字面量补成类登记内部行 skillRegisterGc，
         // 事务入口迁移后不再吃 conn，行实例方法直接调。
-        await getInternalRow("skillRegisterGc").purgeOrphanRows();
+        unwrap(await getInternalRow("skillRegisterGc").purgeOrphanRows());
 
         const rows = await allRows(ctx);
         assert.ok(!rows.some((row) => row.skill_name === gone), "目录里消失的技能的行被删");
@@ -72,7 +72,7 @@ describe("skill-register-gc（孤儿行清理）", () => {
         unwrap(await ctx.projects.deleteByIds([project.id]));
         await ctx.conn.execute("INSERT INTO skill_register (scope_key, skill_name, enabled) VALUES ('weird-scope', ?, 0)", [name]);
 
-        await getInternalRow("skillRegisterGc").purgeOrphanRows();
+        unwrap(await getInternalRow("skillRegisterGc").purgeOrphanRows());
 
         const rows = await allRows(ctx);
         assert.ok(!rows.some((row) => row.scope_key === `project:${project.id}`), "已软删项目范围的行被删");
@@ -89,7 +89,7 @@ describe("skill-register-gc（孤儿行清理）", () => {
         unwrap(await skills.setDisabled("global", name, true));
 
         const changesBefore = Number((await ctx.conn.query<{ n: number }>("SELECT total_changes() AS n"))[0]!.n);
-        await getInternalRow("skillRegisterGc").purgeOrphanRows();
+        unwrap(await getInternalRow("skillRegisterGc").purgeOrphanRows());
         const changesAfter = Number((await ctx.conn.query<{ n: number }>("SELECT total_changes() AS n"))[0]!.n);
         assert.equal(changesAfter, changesBefore, "无孤儿零写入");
     });
@@ -101,11 +101,11 @@ describe("skill-register-gc（孤儿行清理）", () => {
         const name = `gc-chain-${suffix}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "链路用例") }));
         unwrap(await skills.setDisabled("global", name, true));
-        await ctx.globalMetaVfs().hardDelete(`/meta/skills/${name}`, { recursive: true });
+        unwrap(await ctx.globalMetaVfs().rm(`/meta/skills/${name}`, { recursive: true }));
 
         // 对象装配拍板②：DbMaintenance 的 create(conn) 工厂拆掉补成类登记内部行
         // dbMaintenance，连接经类内取值属性取，实例方法直接调。
-        const result = await getInternalRow("dbMaintenance").runDatabaseMaintenance();
+        const result = unwrap(await getInternalRow("dbMaintenance").runDatabaseMaintenance());
 
         assert.ok(result.after.pageCount > 0, "维护链路正常完成");
         assert.equal((await allRows(ctx)).some((row) => row.skill_name === name), false, "孤儿行随手动清理链被删");

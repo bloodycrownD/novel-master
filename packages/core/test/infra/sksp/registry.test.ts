@@ -1,6 +1,6 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  AssertionError  } from "../../../src/api/common/assert.js";
+import {  AssertionError  } from "../../../src/api/common/util/assert.js";
 import {  SkspRegistry  } from "../../../src/api/driver/sksp.js";
 
 describe("SKSP registry", () => {

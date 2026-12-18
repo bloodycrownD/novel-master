@@ -7,6 +7,7 @@ import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.j
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  isSessionFsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -41,7 +42,7 @@ async function deleteAnchorRevisionForPath(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     path: string,
 ) {
-    const entries = new SqliteVfsEntryRepository(ctx.conn);
+    const entries = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
     const entry = unwrap(await entries.findByPath(path));
     if (entry == null) throw new Error(`entry not found for ${path}`);
     const revisions = await ctx.conn.query<{ version: number }>(
@@ -57,44 +58,23 @@ async function deleteAnchorRevisionForPath(
 }
 
 describe("MessageRollbackService (degraded fallback)", () => {
-    it("DF1: revision 缺失时完整回滚以 ROLLBACK_REVISION_BACKFILL_REQUIRED 失败，消息与 VFS 不变", async () => {
+    it("DF1: revision 缺失时完整回滚以 ROLLBACK_VFS_RESTORE_FAILED 失败且可降级，消息与 VFS 不变", async () => {
         const { ctx, project, session, svfs, wp, assistant1 } = await setupR1Scenario();
 
         await deleteAnchorRevisionForPath(ctx, `${wp}/poem.md`);
 
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
-        assert.equal(RollbackErrorGuards.isRevisionBackfillRequired(rejected), true);
-        assert.equal(RollbackErrorGuards.isVfsDegradable(rejected), false);
+        assert.equal(RollbackErrorGuards.isVfsDegradable(rejected), true);
         assert.equal(
             isSessionFsError(rejected) &&
-                AppErrorOps.is(rejected, "SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED"),
+                AppErrorOps.is(rejected, "SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED"),
             true,
         );
-        assert.equal((rejected as {messageKey?: string}).messageKey, "error.session_fs.rollback_revision_backfill_required");
+        assert.equal((rejected as {messageKey?: string}).messageKey, "error.session_fs.vfs_restore_failed");
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "violets");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 4);
-    });
-
-    it("DF1b: revision 缺失时 revisionHeadBackfill 回滚成功，缺失 path 保持现状", async () => {
-        const { ctx, project, session, svfs, wp, user1, assistant1 } =
-            await setupR1Scenario();
-
-        await deleteAnchorRevisionForPath(ctx, `${wp}/poem.md`);
-
-        await ctx.sessionFs.rollbackFilesToMessage(
-            session.id,
-            project.id,
-            assistant1.id,
-            { revisionHeadBackfill: true },
-        );
-
-        assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "violets");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(messages.length, 2);
-        assert.equal(messages[0]!.id, user1.id);
-        assert.equal(messages[1]!.id, assistant1.id);
     });
 
     it("DF2: DF1 场景后 skipVfsReconcile 仅截断 tail，VFS 不变", async () => {
@@ -104,7 +84,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         await deleteAnchorRevisionForPath(ctx, `${wp}/poem.md`);
 
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
-        assert.equal(RollbackErrorGuards.isRevisionBackfillRequired(rejected), true, "前置：完整回滚因 revision 缺失失败");
+        assert.equal(RollbackErrorGuards.isVfsDegradable(rejected), true, "前置：完整回滚因 revision 缺失失败且可降级");
 
         await ctx.sessionFs.rollbackFilesToMessage(
             session.id,
@@ -184,26 +164,26 @@ describe("MessageRollbackService (degraded fallback)", () => {
     it("DF6: RollbackErrorGuards.isVfsDegradable 边界", () => {
         assert.equal(
             RollbackErrorGuards.isVfsDegradable(
-                new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", "工作区无法恢复：测试"),
+                new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { detail: "工作区无法恢复：测试" }),
             ),
             true,
         );
         // undo_send 无 baseline（live 树非空）：同样可降级为仅截断消息
         assert.equal(
             RollbackErrorGuards.isVfsDegradable(
-                new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", "undo send empty target"),
+                new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { detail: "undo send empty target" }),
             ),
             true,
         );
         assert.equal(
             RollbackErrorGuards.isVfsDegradable(
-                new AppError("SESSION_FS_RESTORE_REVISION_MISSING", "revision missing"),
+                new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { logicalPath: "/a.md", revisionVersion: 1 }),
             ),
             false,
         );
         assert.equal(
             RollbackErrorGuards.isVfsDegradable(
-                new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", "rollback message not found: msg-1"),
+                new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { messageId: "msg-1" }),
             ),
             false,
         );
@@ -235,37 +215,6 @@ describe("MessageRollbackService (degraded fallback)", () => {
         assert.equal(messages.length, 0);
     });
 
-    it("DF-U2: undo_send + revisionHeadBackfill 成功含锚点删除并对齐 prior VFS", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-
-        await svfs.write(`${wp}/state.md`, "baseline");
-        const priorAsst = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "setup" }],
-        }));
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, priorAsst.id));
-
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("prompt")));
-        const asst1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "reply" }],
-        }));
-        await svfs.write(`${wp}/state.md`, "after-user1");
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, asst1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
-
-        await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id, {
-            revisionHeadBackfill: true,
-        });
-
-        assert.equal(unwrap(await svfs.read(`${wp}/state.md`)).content, "baseline");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(messages.length, 1);
-        assert.equal(messages[0]!.id, priorAsst.id);
-    });
-
     it("DF-U3: rewind + skipVfsReconcile 保留 assistant 锚点（非回归）", async () => {
         const { ctx, project, session, svfs, wp, user1, assistant1 } =
             await setupR1Scenario();
@@ -273,7 +222,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         await deleteAnchorRevisionForPath(ctx, `${wp}/poem.md`);
 
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
-        assert.equal(RollbackErrorGuards.isRevisionBackfillRequired(rejected), true, "前置：完整回滚因 revision 缺失失败");
+        assert.equal(RollbackErrorGuards.isVfsDegradable(rejected), true, "前置：完整回滚因 revision 缺失失败且可降级");
 
         await ctx.sessionFs.rollbackFilesToMessage(
             session.id,

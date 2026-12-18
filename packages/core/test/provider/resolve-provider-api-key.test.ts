@@ -4,9 +4,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE, BuiltinProviders  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
-import {  CoreServices  } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
@@ -18,9 +17,9 @@ import type { SecretStore } from "../../src/api/driver/sksp.js";
  * 经 register 进条目，provider 仓储假件经假 repos 行拦截 SqliteProviderRepository、其余转投真 repos。 */
 function wireCore(secrets: SecretStore, providers: ProviderPort): void {
     freshCore({} as TdbcConnection);
-    CoreServices.register("secretStore", secrets);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    registerInternalRow("compositeSecretStore", secrets);
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) => ctor === SqliteProviderRepository ? (providers as unknown as InstanceType<typeof ctor>) : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
 }

@@ -1,3 +1,4 @@
+import { unwrap } from "../helpers/result-unwrap.js";
 /**
  * session-kkv file_cache 解压产物缓存集成用例（进程内统一层的读链之二）。
  *
@@ -18,7 +19,7 @@ import {  after, before, describe, it  } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec, type FileCachePayload  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  FileCacheCodec, type FileCachePayload  } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  decodedContentCache  } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
@@ -38,13 +39,13 @@ after(async () => {
 
 /** 解析必须成功（非法载荷直接让用例红），返回载荷本体。 */
 function parsePayload(raw: string): FileCachePayload {
-    const parsed = RuleSnapshotCodec.parseFileCachePayload(raw);
+    const parsed = FileCacheCodec.parseFileCachePayload(raw);
     assert.ok(parsed.ok);
     return parsed.value;
 }
 
 /** 把 file_cache blob 行的指定 hash 换成解压必失败的字节。 */
-async function corruptFileCacheBlob(conn: { execute(sql: string, params?: readonly unknown[]): Promise<unknown> }, contentHash: string): Promise<void> {
+async function corruptFileCacheBlob(conn: Pick<TdbcConnection, "execute">, contentHash: string): Promise<void> {
     await conn.execute(
         `UPDATE session_file_cache_blob
     SET bytes = ?, encoding = 'zlib'
@@ -54,7 +55,7 @@ async function corruptFileCacheBlob(conn: { execute(sql: string, params?: readon
 }
 
 /** 取某会话 file_cache 键当前指向的 content_hash。 */
-async function entryHash(conn: { query<T extends Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<T[]> }, sessionId: string, key: string): Promise<string> {
+async function entryHash(conn: Pick<TdbcConnection, "query">, sessionId: string, key: string): Promise<string> {
     const rows = await conn.query<{ content_hash: string }>(
         `SELECT content_hash
     FROM session_file_cache_entry
@@ -80,8 +81,8 @@ describe("file_cache × 进程内解压产物层", () => {
         const key = `full:/正文-${testIsolationSuffix()}.md`;
         const body = `文件正文-${testIsolationSuffix()}：${"段落内容\n".repeat(70)}`;
 
-        await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: 1000 }));
-        const first = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
+        unwrap(await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 1000 })));
+        const first = unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key));
         assert.equal(parsePayload(first!).body, body);
 
         const hash = await entryHash(conn, sessionId, key);
@@ -94,14 +95,14 @@ describe("file_cache × 进程内解压产物层", () => {
     WHERE session_id = ? AND key = ?`,
             [sessionId, key]
         );
-        const second = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
+        const second = unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key));
         const payload = parsePayload(second!);
         assert.equal(payload.body, body, "正文命中内存层（blob 已投毒）");
         assert.equal(payload.mtimeMs, 2000, "mtime 是行上的新值，不是缓存里的旧值");
 
         // 反向锁：清池后再读 → 投毒的 blob 解压失败 → 按 miss 自愈返回 null
         decodedContentCache.clear();
-        assert.equal(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key), null);
+        assert.equal(unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key)), null);
     });
 
     it("getMany：部分命中时命中项不吃投毒、未命中项照常解压", async () => {
@@ -114,16 +115,16 @@ describe("file_cache × 进程内解压产物层", () => {
         const cachedBody = `已读正文-${testIsolationSuffix()}`;
         const freshBody = `未读正文-${testIsolationSuffix()}`;
 
-        await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cachedKey, RuleSnapshotCodec.serializeFileCachePayload({ body: cachedBody, mtimeMs: 11 }));
-        await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, freshKey, RuleSnapshotCodec.serializeFileCachePayload({ body: freshBody, mtimeMs: 22 }));
+        unwrap(await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cachedKey, FileCacheCodec.serializeFileCachePayload({ body: cachedBody, mtimeMs: 11 })));
+        unwrap(await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, freshKey, FileCacheCodec.serializeFileCachePayload({ body: freshBody, mtimeMs: 22 })));
 
         // 只把 cachedKey 读一次（进池），freshKey 保持未读
-        const single = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cachedKey);
+        const single = unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cachedKey));
         assert.equal(parsePayload(single!).body, cachedBody);
         const cachedHash = await entryHash(conn, sessionId, cachedKey);
         await corruptFileCacheBlob(conn, cachedHash);
 
-        const batch = await sessionKkv.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, [cachedKey, freshKey]);
+        const batch = unwrap(await sessionKkv.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, [cachedKey, freshKey]));
         assert.equal(parsePayload(batch.get(cachedKey)!).body, cachedBody, "命中项走内存（blob 已投毒）");
         assert.equal(parsePayload(batch.get(freshKey)!).body, freshBody, "未命中项照常读库解压");
     });
@@ -135,27 +136,27 @@ describe("file_cache × 进程内解压产物层", () => {
         const sessionId = `s-count-${testIsolationSuffix()}`;
         const keys = [1, 2, 3].map((n) => `full:/f${n}-${testIsolationSuffix()}.md`);
         for (const [index, key] of keys.entries()) {
-            await sessionKkv.set(
+            unwrap(await sessionKkv.set(
                 sessionId,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
                 key,
-                RuleSnapshotCodec.serializeFileCachePayload({
+                FileCacheCodec.serializeFileCachePayload({
                     body: `第 ${index} 个文件正文-${testIsolationSuffix()}`,
                     mtimeMs: index,
                 })
-            );
+            ));
         }
 
         // 第一次读：entry 行 + blob 行各一趟
         ctx.counter.clear();
-        const first = await sessionKkv.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, keys);
+        const first = unwrap(await sessionKkv.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, keys));
         assert.equal(first.size, 3);
         assert.equal(ctx.counter.countBySubstring("FROM session_file_cache_blob"), 1, "首读（池空）要发一趟 blob 批量查询");
 
         // 第二次读：正文全在内存 → blob 查询一条都不发（entry 行照查，它是身份来源）。
         // 按键逐条比对（Map 迭代序不是缓存语义的一部分）。
         ctx.counter.clear();
-        const second = await sessionKkv.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, keys);
+        const second = unwrap(await sessionKkv.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, keys));
         assert.equal(second.size, first.size);
         for (const [key, value] of first) {
             assert.equal(second.get(key), value);

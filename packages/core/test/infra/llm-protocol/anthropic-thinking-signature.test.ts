@@ -3,6 +3,14 @@ import {  describe, it  } from "node:test";
 import {  AnthropicMapper  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 
+/**
+ * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ */
+function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+}
+
+
 describe("anthropic thinking signature", () => {
     it("parses thinking block with signature", () => {
         const blocks = AnthropicMapper.contentToBlocks([
@@ -62,36 +70,30 @@ describe("anthropic thinking signature", () => {
 
     it("chatMessagesToAnthropic preserves thinking before tool_use with signature", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "thinking",
-                            text: "plan",
-                            thinkingSignature: "sig-turn",
-                        },
-                        {
-                            type: "tool_use",
-                            id: "tu_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "tu_1",
-                            content: "ok",
-                        },
-                    ],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "thinking",
+                        text: "plan",
+                        thinkingSignature: "sig-turn",
+                    },
+                    {
+                        type: "tool_use",
+                        id: "tu_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "tu_1",
+                        content: "ok",
+                    },
+                ],
+            }),
         ];
         const out = AnthropicMapper.chatMessagesTo(messages);
         const assistant = out.find((m) => m.role === "assistant");

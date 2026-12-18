@@ -105,7 +105,7 @@ function objectLiteralImplementationWhat(member: ts.ObjectLiteralElementLike): s
         const name = member.name?.getText() ?? "(anonymous)";
         const init = member.initializer;
         if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
-            return (init.modifiers ?? []).some((modifier) => ts.isAsyncModifier(modifier)) ? `${name}：async 函数成员` : null;
+            return (init.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ? `${name}：async 函数成员` : null;
         }
         if (ts.isIdentifier(init) || ts.isPropertyAccessExpression(init)) return `${name}：捕获外部值（${init.getText()}）`;
         return null;
@@ -113,7 +113,7 @@ function objectLiteralImplementationWhat(member: ts.ObjectLiteralElementLike): s
     if (ts.isShorthandPropertyAssignment(member)) return `${member.name.getText()}：简写成员捕获外部值`;
     if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) {
         const name = member.name?.getText() ?? "(anonymous)";
-        return (member.modifiers ?? []).some((modifier) => ts.isAsyncModifier(modifier)) ? `${name}：async 函数成员` : null;
+        return (member.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ? `${name}：async 函数成员` : null;
     }
     return null;
 }
@@ -145,7 +145,7 @@ function collectDriverExitViolations(rootDir: string): Violation[] {
             const target = resolveTarget(rootDir, file, spec);
             if (target == null) continue;
             const targetRel = relPosix(rootDir, target);
-            if (/^internal\/domain\/(manager|repo)\//.test(targetRel)) {
+            if (/^internal\/domain\/(manager|repository|repo)\//.test(targetRel)) {
                 violations.push({ rel, line, rule: "引实现目录", what: `${rel}(${line}) -> ${spec}` });
             }
         }
@@ -218,6 +218,8 @@ function collectDriverImportFaceViolations(rootDir: string): Violation[] {
             if (target == null) continue; // 悬空 import 由编译期与 test 树存在性守卫兜底
             const targetRel = relPosix(rootDir, target);
             if (targetRel.startsWith("api/common/") || targetRel.startsWith("api/model/") || targetRel.startsWith("api/driver/")) continue;
+            // 负责人裁定（common 归位）：createDriverRegistry 搬回 internal/infra/driver-registry.ts，api/driver 三个出口薄转登记表必须引它；只放行这一个文件，其余 internal 仍红。
+            if (targetRel === "internal/infra/driver-registry.ts") continue;
             violations.push({ rel, line, rule: "引用面越界", what: `${rel}(${line}) -> ${spec}（落 ${targetRel}）` });
         }
     }

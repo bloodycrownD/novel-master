@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortSignalView } from "@/api/common/cancel/abort-scope.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 

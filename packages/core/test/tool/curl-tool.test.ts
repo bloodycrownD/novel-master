@@ -1,4 +1,5 @@
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
@@ -7,7 +8,7 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  curlTool  } from "../../src/internal/domain/manager/tool/curl-tool.manager.js";
-import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
+import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
@@ -29,7 +30,7 @@ function fakeResponse(
         readonly body?: string;
         /** 挂起 body：text() 永不 resolve，监听该 signal 在 abort 时 reject
      * （模拟 undici 对 body 读取的中断语义，用于慢滴流超时用例）。 */
-        readonly pendingBodySignal?: AbortSignal;
+        readonly pendingBodySignal?: AbortSignal | null;
     } = {}
 ): Response & { readonly textCalls: () => number } {
     let calls = 0;
@@ -70,14 +71,14 @@ function makeRecordingVfs(): {
         write: async (path: string, content: string) => {
             writes.push(path);
             files.set(path, content);
-            return { version: 1 };
+            return Result.ok(undefined);
         },
         read: async (path: string) => {
             const content = files.get(path);
             if (content == null) {
                 throw new Error(`NOT_FOUND: ${path}`);
             }
-            return { path, content, version: 1, mtimeMs: 0 };
+            return Result.ok({ path, content, version: 1, mtimeMs: 0 });
         },
     } as never;
     return { files, writes, vfs };
@@ -241,9 +242,7 @@ describe("curl 工具", () => {
         const wrapped = files.get(rec.savedPath!)!;
         assert.ok(wrapped.split("\n").every((line) => line.length <= 300));
         assert.equal(wrapped.replace(/\n/g, ""), ascii);
-        const readBack = (await vfs.read(rec.savedPath!)) as {
-            content: string;
-        };
+        const readBack = unwrap(await vfs.read(rec.savedPath!));
         assert.equal(readBack.content, wrapped);
 
         // 多字节：中文字符 3 字节/字符，落盘的是序列化全文（无截断），
@@ -292,7 +291,7 @@ describe("curl 工具", () => {
         mock.timers.enable({ apis: ["setTimeout"] });
         const { runner } = makeRunner();
         const fetchFn = mock.fn(
-            (_input: RequestInfo | URL, init?: RequestInit) =>
+            (_input: string | URL | Request, init?: RequestInit) =>
                 new Promise<Response>((_resolve, reject) => {
                     // 模拟 undici：监听 signal，收到 abort 后 reject AbortError。
                     init?.signal?.addEventListener("abort", () => {
@@ -318,7 +317,7 @@ describe("curl 工具", () => {
     it("T-CT14: body 下载阶段慢滴流挂起 → 超时中断，不无限挂起回合", async () => {
         mock.timers.enable({ apis: ["setTimeout"] });
         const { runner } = makeRunner();
-        const fetchFn = mock.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+        const fetchFn = mock.fn((_input: string | URL | Request, init?: RequestInit) =>
             Promise.resolve(
                 // 响应头立即返回，body 永不完成：text() 监听 signal，
                 // abort 时 reject AbortError（模拟 undici 慢滴流 body 的中断）。
@@ -348,10 +347,12 @@ describe("curl 工具", () => {
         // 双通道捕获：curl 的网络错误可能沿 Result.err 回来，也可能沿 runner 的
         // 归一化抛出通道（未知异常）——两形态都归一成 AppError 供下方断言。
         const err = await runner.call("curl", { url: "https://example.com/down" }, makeCtx(mock.fn(() => Promise.reject(new TypeError("Network request failed"))) as unknown as typeof fetch)).then(
-            (r: unknown) =>
-                r !== null && typeof r === "object" && "ok" in r && (r as { ok: unknown }).ok === false
-                    ? (r as { error: unknown }).error
-                    : assert.fail("网络错误应抛 ToolError"),
+            (r: unknown) => {
+                if (r !== null && typeof r === "object" && "ok" in r && r.ok === false && "error" in r) {
+                    return r.error;
+                }
+                return assert.fail("网络错误应抛 ToolError");
+            },
             (e: unknown) => e
         );
         assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
@@ -615,7 +616,7 @@ describe("curl 工具", () => {
     it("T-CT15: method/headers/body 透传——显式 content-type 尊重，有 body 未给时默认 application/json", async () => {
         const { runner } = makeRunner();
         const calls: Array<{ url: string; init: RequestInit }> = [];
-        const fetchFn = mock.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const fetchFn = mock.fn((input: string | URL | Request, init?: RequestInit) => {
             calls.push({ url: String(input), init: init ?? {} });
             return Promise.resolve(fakeResponse({ headers: { "content-type": "application/json" }, body: "{}" }));
         }) as unknown as typeof fetch;
@@ -711,7 +712,7 @@ describe("curl 工具", () => {
         mock.timers.enable({ apis: ["setTimeout"] });
         const { runner } = makeRunner();
         const fetchFn = mock.fn(
-            (_input: RequestInfo | URL, init?: RequestInit) =>
+            (_input: string | URL | Request, init?: RequestInit) =>
                 new Promise<Response>((_resolve, reject) => {
                     init?.signal?.addEventListener("abort", () => {
                         reject(new DOMException("This operation was aborted", "AbortError"));
@@ -734,12 +735,12 @@ describe("curl 工具", () => {
     });
 
     it("T-CT18: ctx.signal 进入时已 aborted → 不发请求，Result.err TOOL_CANCELLED（B-2，工具直调面）", async () => {
-        const fetchFn = mock.fn(async () => fakeResponse({ body: "unreachable" })) as unknown as typeof fetch;
+        const fetchFn = mock.fn(async () => fakeResponse({ body: "unreachable" }));
         const controller = new AbortController();
         controller.abort(); // 预取消：run 应在创建 controller 前早退，fetchFn 零调用。
         // 经 ToolRunner.call 时 B-1 的 runner 层早退先拦（见 tool-runner-abort 套件），
         // 本用例按 fix-spec B-2 口径直调 tool.run，锁 curl 自身的裸暴露面。
-        await rejectsErr(() => curlTool.run({ url: "https://example.com/pre-aborted" }, { ...makeCtx(fetchFn), signal: controller.signal }), (err) => {
+        await rejectsErr(() => curlTool.run({ url: "https://example.com/pre-aborted" }, { ...makeCtx(fetchFn as unknown as typeof fetch), signal: controller.signal }), (err) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             // 取消统一 TOOL_CANCELLED 控制流码；formatter 渲染为中性文案
             // （不带 Error 前缀、不携带 URL，UI 卡片不弹错误）。

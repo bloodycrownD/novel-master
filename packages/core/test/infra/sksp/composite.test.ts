@@ -14,7 +14,7 @@ function compositeWith(db: SecretStore, env: unknown): SecretStore {
     freshCore({} as TdbcConnection);
     registerInternalRow("skspDb", db);
     registerInternalRow("skspEnv", env as never);
-    return getInternalRow("secretStore");
+    return getInternalRow("compositeSecretStore");
 }
 
 function memoryStore(initial?: Record<string, string>): SecretStore {
@@ -47,7 +47,7 @@ describe("SkspFactory.createCompositeSecretStore", () => {
             },
             async has(ref: string) {
                 const v = await this.get(ref);
-                return v !== null && v !== "";
+                return v !== null;
             },
         };
         const composite = compositeWith(db, env);

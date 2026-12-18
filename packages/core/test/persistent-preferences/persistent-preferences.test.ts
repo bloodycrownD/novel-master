@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention  } from "@/api/model/persistent-preferences/preference-keys.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 
 

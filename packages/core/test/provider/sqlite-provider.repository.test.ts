@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
@@ -60,7 +61,7 @@ describe("SqliteProviderRepository", () => {
     it("C-1：空 display_name 行 findById 走 Err（INVALID_ARGUMENT），不得回退 UUID", async () => {
         const ctx = getNovelMasterTestContext();
         await insertProviderRow(ctx.conn, EMPTY_DISPLAY_PROVIDER_ID, "");
-        const repo = new SqliteProviderRepository(ctx.conn);
+        const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
 
         const read = await repo.findById(EMPTY_DISPLAY_PROVIDER_ID);
         assert.ok(!read.ok, "毒行 findById 应走 Err 通道");
@@ -72,7 +73,7 @@ describe("SqliteProviderRepository", () => {
     it("C-1：空白 display_name 行 findById 走 Err（INVALID_ARGUMENT）", async () => {
         const ctx = getNovelMasterTestContext();
         await insertProviderRow(ctx.conn, BLANK_DISPLAY_PROVIDER_ID, "   ");
-        const repo = new SqliteProviderRepository(ctx.conn);
+        const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
 
         const read = await repo.findById(BLANK_DISPLAY_PROVIDER_ID);
         assert.ok(!read.ok, "毒行 findById 应走 Err 通道");
@@ -85,7 +86,7 @@ describe("SqliteProviderRepository", () => {
         const ctx = getNovelMasterTestContext();
         const badId = "cccccccc-bbbb-4ccc-dddd-eeeeeeeeeeee";
         await insertProviderRow(ctx.conn, badId, "");
-        const repo = new SqliteProviderRepository(ctx.conn);
+        const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
 
         const listed = await repo.list();
         assert.ok(!listed.ok, "毒行 list 应走 Err 通道");
@@ -100,7 +101,7 @@ describe("SqliteProviderRepository", () => {
 
     it("B-1：bodyParams round-trip 保留任意 JSON 值（boolean/number/嵌套对象）", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteProviderRepository(ctx.conn);
+        const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
         const now = Date.now();
         const providerId = "dddddddd-bbbb-4ccc-dddd-eeeeeeeeeeee";
         const bodyParams = {
@@ -124,25 +125,29 @@ describe("SqliteProviderRepository", () => {
             updatedAtMs: now,
         });
         const read = unwrap(await repo.findById(providerId));
+        assert.ok(read != null);
         assert.deepEqual(read.bodyParams, bodyParams);
 
         // update 清空语义：显式空对象写回后读出 {}
         await repo.update({ ...read, bodyParams: {} });
         const cleared = unwrap(await repo.findById(providerId));
+        assert.ok(cleared != null);
         assert.deepEqual(cleared.bodyParams, {});
     });
 
     it("B-2：脏 body_params_json（数组根/非 JSON）降级空对象不抛错", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteProviderRepository(ctx.conn);
+        const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
         const dirtyId = "eeeeeeee-bbbb-4ccc-dddd-eeeeeeeeeeee";
         await insertProviderRow(ctx.conn, dirtyId, "dirty");
         await updateBodyParamsRaw(ctx.conn, dirtyId, "[1,2]");
         const arrRoot = unwrap(await repo.findById(dirtyId));
+        assert.ok(arrRoot != null);
         assert.deepEqual(arrRoot.bodyParams, {});
 
         await updateBodyParamsRaw(ctx.conn, dirtyId, "not-json");
         const badJson = unwrap(await repo.findById(dirtyId));
+        assert.ok(badJson != null);
         assert.deepEqual(badJson.bodyParams, {});
     });
 });

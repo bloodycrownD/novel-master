@@ -5,7 +5,7 @@ import {  outcomeValue  } from "../../helpers/outcome-value.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -17,32 +17,22 @@ import type { AgentTurnService } from "../../../src/api/service/agent/port/agent
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import { TextBlocks } from "@novel-master/core/model/chat"
-import { MessageMetadata } from "../../../src/internal/domain/component/chat/message-metadata.js";
+import { MessageMetadata } from "../../../src/internal/domain/component/chat/message-metadata-reader.js";
 import {  userVfsUnifiedToolTurnFlag  } from "../../../src/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
+import {  SimpleEventBus  } from "@novel-master/core/common";
 
 novelMasterTestFixture();
 
 import {  SessionManager  } from "../../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
-/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
-function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {
-    return new SessionManager({
-        conn: ctx.conn,
-        projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        state: ctx.state,
-        agentRegistry: ctx.agentRegistry,
-    });
+/** createSubSession 仅管理器有（门面已删）：取登记表里的 sessionManager 行（零参托管，依赖行内自取）。 */
+function sessionManagerFor(): SessionManager {
+    return getInternalRow("sessionManager");
 }
 
 
@@ -78,9 +68,14 @@ function writeOp(path: string, content: string, toolId = "tu_write") {
     };
 }
 
+type TestRuntime = AgentTurnDeps & {
+    readonly conn: ReturnType<typeof getNovelMasterTestContext>["conn"];
+    readonly state: ReturnType<typeof getNovelMasterTestContext>["state"];
+};
+
 async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
-): Promise<AgentTurnDeps> {
+): Promise<TestRuntime> {
     return {
         // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
         // workplace / savedModelRepo 由服务构造期自建（真库读口——savedModelRepo 旧 mock
@@ -88,18 +83,18 @@ async function makeRuntime(
         conn: ctx.conn,
         state: ctx.state,
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
-        messageCheckpoint: ctx.messageCheckpoint,
+        messageCheckpointManager: ctx.messageCheckpoint,
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
-        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
+        eventBus: new SimpleEventBus(),
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        vfs: () => ctx.sessionVfs("", ""),
-        sessions: sessionManagerFor(ctx),
+        vfs: () => getInternalRow("vfsManager"),
+        sessions: sessionManagerFor(),
     };
 }
 
 async function runUntilRunner(
-    runtime: AgentTurnDeps,
+    runtime: TestRuntime,
     scope: { projectId: string; sessionId: string },
     content: string,
     options?: Parameters<AgentTurnService["run"]>[2],
@@ -123,20 +118,16 @@ async function runUntilRunner(
  * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
  * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
-function turnService(runtime: AgentTurnDeps) {
+function turnService(runtime: TestRuntime) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
-    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
-    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
-    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
-    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
-    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    registerInternalRow("persistentStateService", runtime.state);
+    registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
+    registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
+    registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
+    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    registerInternalRow("eventBus", runtime.eventBus);
+    if (runtime.compactionConditionEvaluator != null) registerInternalRow("compactionConditionsService", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    registerInternalRow("vfsManager", runtime.vfs() as unknown as CoreSet["vfsManager"]);
     return core.get("agentTurnService");
 }
 
@@ -167,9 +158,9 @@ describe("cli-run-agent-turn parity", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——resolve 应忽略，走 session.agentId。
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
-        await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify({ mode: "custom", definition: customDefinition }), Date.now());
-        const session = unwrap(await ctx.sessions.create(project.id, "S1"));
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "global-agent",
         }));
         const runtime = await makeRuntime(ctx);

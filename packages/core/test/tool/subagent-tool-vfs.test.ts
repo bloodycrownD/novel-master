@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
@@ -13,8 +13,6 @@ import type {
     RunChildAgentOptions,
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/session/port/session.port.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 const generalDef: AgentDefinition = {
@@ -42,34 +40,37 @@ describe("子代理 VFS 可见性（T-T9 / P0-4）", () => {
         let observedProjectId: string | undefined;
         let observedParentSessionId: string | undefined;
 
-        const agentRegistry: AgentRegistryService = {
-            listAgentIds: async () => ["id-1"],
-            list: async () => [generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
-            get: async () => generalDef,
-            getRawWire: async () => null,
-            upsert: async () => undefined,
-            delete: async () => undefined,
-        };
-        const messages: MessageService = {
+        const agentRegistry = {
+            listAgentIds: async () => Result.ok(["id-1"]),
+            list: async () => Result.ok([generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
+            get: async () => Result.ok(generalDef),
+            getRawWire: async () => Result.ok(null),
+            upsert: async () => Result.ok(undefined),
+            delete: async () => Result.ok(undefined),
+        } as unknown as AgentRegistryService;
+        const messages = {
             listBySession: async () => ({
                 kind: "completed",
-                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as ChatMessageData],
+                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as ChatMessageData],
             }),
             // tail+role 读口（subagent-tool 现在的消费方）：先按 role 过滤再取末 limit 条。
-            listBySessionTailOfRole: async (_sid, options) => ({
+            listBySessionTailOfRole: async (_sid: string, options: { role: string; limit: number }) => ({
                 kind: "completed",
-                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as ChatMessageData]
+                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as ChatMessageData]
                     .filter((m) => m.role === options.role)
                     .slice(-Math.max(1, Math.floor(options.limit))),
             }),
-        } as unknown as MessageService;
-        const sessions: SessionService = {
-            createSubSession: async (parent, project) => {
+        } as unknown as BuiltinToolSubagentContext["messages"];
+        type TestSessions = BuiltinToolSubagentContext["sessions"] & {
+            createSubSession: (parent: string, project: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
+        };
+        const sessions = {
+            createSubSession: async (parent: string, project: string, _title?: string | null) => {
                 observedProjectId = project;
                 observedParentSessionId = parent;
-                return { id: "child-1", parentSessionId: parent, projectId: project } as never;
+                return { id: "child-1", parentSessionId: parent, projectId: project };
             },
-        } as unknown as SessionService;
+        } as unknown as TestSessions;
 
         const subagent: BuiltinToolSubagentContext = {
             agentRegistry,

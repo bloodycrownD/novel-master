@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -36,10 +37,8 @@ describe("ProviderService", () => {
     it("lists opencode with apiKey set via builtin default", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        registerInternalRow("compositeSecretStore", memorySecretStore());
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const list = unwrap(await providers.list());
         const opencode = list.find((p) => p.id === BUILTIN_PROVIDER_UUID_OPENCODE);
         assert.ok(opencode);
@@ -50,10 +49,8 @@ describe("ProviderService", () => {
     it("T-PI3：create 不传 id → UUID；缺/空白 displayName → 错误", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        registerInternalRow("compositeSecretStore", memorySecretStore());
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -78,10 +75,9 @@ describe("ProviderService", () => {
     it("T-PI4：edit 清空 displayName → 错误；改名后模型主文案前缀更新", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const provider = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -108,10 +104,8 @@ describe("ProviderService", () => {
     it("T-PI5：内置不可删、不可改 protocol", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        registerInternalRow("compositeSecretStore", memorySecretStore());
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         await rejectsErr(
             () =>
                 providers.edit(BUILTIN_PROVIDER_UUID_OPENAI, {
@@ -128,9 +122,7 @@ describe("ProviderService", () => {
     it("model request fails when not saved", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
+        registerInternalRow("compositeSecretStore", memorySecretStore());
             const modelRequests = core.get("modelRequestService");
         await rejectsErr(
             () =>
@@ -146,10 +138,8 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
-        const bundle = core.get("providerModelService");
+        registerInternalRow("compositeSecretStore", secrets);
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -168,10 +158,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = core.get("providerModelService");
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -181,14 +170,14 @@ describe("ProviderService", () => {
         const saved = unwrap(await bundle.save(created.id, "guard-model"));
         const project = unwrap(await ctx.projects.create(`proj-guard-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: `agent-guard-${randomUUID()}`,
             modelId: saved.id,
         }));
 
         unwrap(await providers.delete(created.id));
         // 级联：provider 删除后走 repo 层直查（savedList 会因 provider 不存在报 NOT_FOUND）。
-        const still = unwrap(await new SqliteSavedModelRepository(ctx.conn).findById(saved.id));
+        const still = unwrap(await new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn)).findById(saved.id));
         assert.equal(
             still,
             null,
@@ -205,10 +194,9 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = core.get("providerModelService");
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -221,9 +209,7 @@ describe("ProviderService", () => {
         // 不抛 SAVED_MODEL_IN_USE —— 只有 currentModelId 引用
         unwrap(await providers.delete(created.id));
 
-        const still = unwrap(await new SqliteSavedModelRepository(
-            ctx.conn
-        ).findById(saved.id));
+        const still = unwrap(await new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn)).findById(saved.id));
         assert.equal(
             still,
             null,
@@ -243,10 +229,8 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
-        const bundle = core.get("providerModelService");
+        registerInternalRow("compositeSecretStore", secrets);
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const displayName = "orphan" + testIsolationSuffix();
         const created = unwrap(await providers.create({
             protocol: "openai",
@@ -263,10 +247,8 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
-        const bundle = core.get("providerModelService");
+        registerInternalRow("compositeSecretStore", secrets);
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -305,20 +287,20 @@ describe("ProviderService", () => {
         // 属性（providers 仓储经内部行 repos 按类取、secretStore 是条目行），故障
         // 注入改成登记假 repos 行：只对 SqliteProviderRepository 吐「insert 抛错」
         // 的仓储，其余仓储透传真 repos 行（di 方案「测试」节：登记假件后取行）。
-        const realProvidersRepo = new SqliteProviderRepository(ctx.conn);
+        const realProvidersRepo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
         // 包一层让 insert 抛错，模拟中间步骤失败
         const failingProvidersRepo = Object.create(realProvidersRepo) as typeof realProvidersRepo;
         failingProvidersRepo.insert = async () => {
             throw new Error("insert boom");
         };
-        const realRepos = getInternalRow("repos");
-        registerInternalRow("repos", {
-            get: (ctor, ...rest) =>
+        const realRepos = getInternalRow("repositoryManager");
+        registerInternalRow("repositoryManager", {
+            get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) =>
                 (ctor === SqliteProviderRepository && rest.length === 0
                     ? failingProvidersRepo
-                    : realRepos.get(ctor, ...rest)) as never,
+                    : realRepos.get(ctor as never, ...rest)) as never,
         } as never);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const service = core.get("providerService");
 
         // error-matrix-final R1：CoordinatedWrite 未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传）。
@@ -365,10 +347,9 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const kkv = freshCore(ctx.conn).get("kkvService");
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = core.get("providerModelService");
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -377,11 +358,11 @@ describe("ProviderService", () => {
         }));
 
         await bundle.fetch(created.id);
-        const keysBefore = await kkv.listKeys("nm-model-suggestions");
+        const keysBefore = unwrap(await kkv.listKeys("nm-model-suggestions"));
         assert.ok(keysBefore.includes(created.id));
 
         unwrap(await providers.delete(created.id));
-        const keysAfter = await kkv.listKeys("nm-model-suggestions");
+        const keysAfter = unwrap(await kkv.listKeys("nm-model-suggestions"));
         assert.ok(!keysAfter.includes(created.id));
         TransportRegistry.clear();
     });

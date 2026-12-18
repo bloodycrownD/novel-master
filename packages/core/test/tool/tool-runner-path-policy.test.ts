@@ -1,6 +1,6 @@
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -8,7 +8,7 @@ import {  z  } from "zod";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
-import {  Path  } from "../../src/api/common/path.js";
+import {  Path  } from "../../src/api/common/util/path.js";
 
 /**
  * A-14 / T-SC9：agent 试图写 allowedPaths 之外的路径，必须被 ToolRunner 拒掉。
@@ -179,13 +179,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
     // 把越权调用挡掉，所以这里用 run() 断言「绝不被调到」就够。
     function makeWriteTool(ran: { ok: boolean }): {
         name: "write";
-        description: string;
+        description: () => string;
         inputSchema: z.ZodType<{ path: string; content: string }>;
         run: () => Promise<Result<{ ok: true }, AppError>>;
     } {
         return {
             name: "write",
-            description: "stub write",
+            description: () => "stub write",
             inputSchema: z.object({
                 path: z.string().min(1),
                 content: z.string(),
@@ -200,13 +200,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
     function makeFsMvTool(ran: { ok: boolean }): {
         name: "fs";
-        description: string;
+        description: () => string;
         inputSchema: z.ZodType<{ action: "mv"; from: string; to: string }>;
         run: () => Promise<Result<{ ok: true }, AppError>>;
     } {
         return {
             name: "fs",
-            description: "stub fs mv",
+            description: () => "stub fs mv",
             inputSchema: z.object({
                 action: z.literal("mv"),
                 from: z.string().min(1),
@@ -348,7 +348,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
             (e: unknown) => {
                 assert.ok(AppErrorOps.is(e) && e.key.startsWith("TOOL_"));
                 assert.equal(e.key, "TOOL_FORBIDDEN");
-                assert.equal((e as AppError).details && (e as AppError).details.path, "/secrets/leak.md");
+                assert.equal((e as AppError).details?.path, "/secrets/leak.md");
                 return true;
             },
         );
@@ -364,7 +364,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
         await rejectsErr(
             () =>
                 runner.call("write",
-                    // @ts-expect-error 故意少字段
+                    // 故意少字段
                     { path: "/src/a.ts" },
                     { allowedPaths: ["/src"] },
                 ),

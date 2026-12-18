@@ -16,9 +16,9 @@ import {  describe, it  } from "node:test";
 // 构造改道（service-rules §5.4）：原 AgentServiceFactory.createAbortRegistry（裸键）
 // 撤出后，按「共享 registry + ABORT_KEY.agent 命名空间」新形态装配——键空间不变
 // （红线 R6），断言语义逐字保留（门面仍以裸 sessionId 为键）。
-import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
-import {  createAgentAbortRegistry  } from "../../../src/internal/domain/component/abort/agent-abort-registry.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-scope-registry.js";
+import {  createAgentAbortRegistry  } from "../../../src/internal/domain/component/abort/agent-run-abort-registry.js";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  ABORT_KEY  } from "../../../src/api/model/abort/abort-key.js";
 
 describe("AgentAbortRegistry", () => {

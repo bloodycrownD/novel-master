@@ -38,11 +38,10 @@ const SRC_ROOT = join(CORE_ROOT, "src");
 
 const SCAN_DIRS = ["internal/domain/manager", "internal/domain/component", "internal/domain/model", "api/service", "api/model"];
 const ASYNC_MEMBER_DIRS = ["internal/domain/component", "internal/domain/model", "api/model"];
-const REPO_DECL_RE = /(^|\/)internal\/domain\/repo\/[^/]+\/(port|impl)\//;
+const REPO_DECL_RE = /(^|\/)internal\/domain\/repository\/[^/]+\/(port|impl)\//;
 
 /** 规则一的存量欠账：还有函数把仓储声明成参数的文件。 */
 const TYPED_LEDGER = new Set<string>([
-    "internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts",
     // 2026-12-14 对账清账：其余 39 键已逐条对照源码核实归位（参数只剩取件口
     // repos/tx: TxRepositories、业务 DTO 与窄切片；component/compaction-conditions
     // 三件套整迁 api/service/compaction-conditions/impl 且新址归位），键已删。
@@ -120,9 +119,10 @@ function isRepoType(checker: ts.TypeChecker, type: ts.Type, srcRoot: string, dep
     // 别名实参：Pick<Repo, …> 这类工具类型实例化成匿名映射类型，实参挂在 aliasTypeArguments 上。
     if (type.aliasTypeArguments !== undefined && type.aliasTypeArguments.some((argument) => isRepoType(checker, argument, srcRoot, depth + 1))) return true;
     // 泛型引用拆实参：Box<Repo>、Record<string, Repo>、Repo[]（Array 引用）、元组。
-    if (type.target !== undefined && type.typeArguments !== undefined) {
-        if (isRepoType(checker, type.target, srcRoot, depth + 1)) return true;
-        if (type.typeArguments.some((argument) => isRepoType(checker, argument, srcRoot, depth + 1))) return true;
+    const reference = type as ts.Type & { readonly target?: ts.Type; readonly typeArguments?: readonly ts.Type[] };
+    if (reference.target !== undefined && reference.typeArguments !== undefined) {
+        if (isRepoType(checker, reference.target, srcRoot, depth + 1)) return true;
+        if (reference.typeArguments.some((argument) => isRepoType(checker, argument, srcRoot, depth + 1))) return true;
     }
     const symbol = type.symbol;
     if (symbol === undefined) return false;

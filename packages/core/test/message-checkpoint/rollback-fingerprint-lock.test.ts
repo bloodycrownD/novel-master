@@ -19,11 +19,12 @@
  *   不动）⇒ 计数类闸挡不住，id 序列逐 id 比对判为冲突放弃（`ROLLBACK_TAIL_DRIFT`），
  *   且那条新消息**未被截断**——重试会重新解析 plan、把用户新发的消息吸收进
  *   截断集合，所以消息面漂移不进重试循环。
- * - **同文短路不误报**：间隙里写同内容（无新版本行）⇒ 子树 MAX 不推高 ⇒ 回滚成功。
+ * - **只写文件不误报**：间隙里写文件但没记版本（写文件本身不落版本行）⇒ 子树 MAX
+ *   不推高 ⇒ 回滚成功。
  * - **跨会话写入不误报**：其他会话持续写入推高全局号但本会话子树 MAX 不变 ⇒
  *   本会话回滚仍成功（子树收窄消除跨会话误报的回归锁）。
- * - **子树内 rename / 删除推高子树 MAX** ⇒ 冲突（子树内任何写入/删除/rename
- *   都会推高该子树 MAX 的回归锁）。
+ * - **子树内删除推高子树 MAX** ⇒ 冲突（删除发墓碑版本行的回归锁；rename 不再
+ *   发版本行，对应的 T-RB-FP-RENAME 已退役）。
  *
  * @module test/message-checkpoint/rollback-fingerprint-lock
  */
@@ -32,7 +33,7 @@ import { outcomeValue } from "../helpers/outcome-value.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { freshCore } from "../helpers/fresh-core.js";
+import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { isSessionFsError } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
@@ -133,8 +134,14 @@ async function seedRollbackFixture(prefix: string): Promise<Fixture> {
 
 /** 会话 workplace 子树内现有文件的绝对路径集合。 */
 async function livePaths(projectId: string, sessionId: string): Promise<string[]> {
-    const heads = await db.entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
+    const heads = unwrap(await db.entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId)));
     return heads.map((head) => head.path);
+}
+
+/** 间隙写入后记一版文件历史：写文件本身不再落版本行，推高子树 MAX(version) 的是这一步（等同并发写者随后保存了一版）。 */
+async function writeAndRecord(projectId: string, sessionId: string, rel: string, content: string): Promise<void> {
+    await db.writeWorkplaceFile(projectId, sessionId, rel, content);
+    unwrap(await getInternalRow("vfsVersionManager").record([SessionFiles.workplacePath(projectId, sessionId, rel)], "agent", "valid"));
 }
 
 // ---------------------------------------------------------------------------
@@ -148,9 +155,9 @@ describe("T-RB2 R3: 间隙子树内写文件 ⇒ ROLLBACK_CONFLICT 且不静默"
         // 前置：锚点时消息数 N；注入只写文件，不碰 chat_message。
         const messageCountBefore = (outcomeValue(await db.messages.listBySession(fx.sessionId))).length;
 
-        // 每次进入事务都写一个**新路径** ⇒ 子树 MAX 每次都被推高 ⇒ 冲突不会被重试化解。
+        // 每次进入事务都写一个**新路径**并记一版 ⇒ 子树 MAX 每次都被推高 ⇒ 冲突不会被重试化解。
         const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
-            await db.writeWorkplaceFile(fx.projectId, fx.sessionId, `gap-${attempt}.md`, `gap-${attempt}`);
+            await writeAndRecord(fx.projectId, fx.sessionId, `gap-${attempt}.md`, `gap-${attempt}`);
         });
         const rollback = freshCore(conn).get("messageRollbackService");
 
@@ -195,7 +202,7 @@ describe("T-RB2 R4: 间隙新增文件 ⇒ 删集合按事务内 live 树重算"
         // 一次性注入：只在第一次进入事务前建文件。
         const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
             if (attempt === 0) {
-                await db.writeWorkplaceFile(fx.projectId, fx.sessionId, "gap-once.md", "gap");
+                await writeAndRecord(fx.projectId, fx.sessionId, "gap-once.md", "gap");
             }
         });
         const rollback = freshCore(conn).get("messageRollbackService");
@@ -279,14 +286,14 @@ describe("T-RB2 R5: 行数不变、id 漂移 ⇒ ROLLBACK_TAIL_DRIFT 且新消�
 });
 
 // ---------------------------------------------------------------------------
-// 同文短路不误报
+// 只写文件不误报
 // ---------------------------------------------------------------------------
 
-describe("T-RB2: 间隙同文写（无新版本行）不误报冲突", () => {
-    it("T-RB-FP-SAME: 同文短路不产生版本行 ⇒ 子树 MAX 不推高 ⇒ 回滚成功", async () => {
+describe("T-RB2: 间隙写文件未记版本不误报冲突", () => {
+    it("T-RB-FP-SAME: 写文件不落版本行 ⇒ 子树 MAX 不推高 ⇒ 回滚成功", async () => {
         const fx = await seedRollbackFixture("same");
 
-        // 注入把 base.md 写成与 live head 相同的内容：同文短路不 append 新版本行，
+        // 注入把 base.md 写成与 live head 相同的内容：写文件不 append 新版本行，
         // 子树 MAX 不变 ⇒ 乐观锁必须放行（写入没有改变任何版本状态）。
         const { conn, attempts } = gapInjectingConn(db.conn, async () => {
             await db.writeWorkplaceFile(fx.projectId, fx.sessionId, "base.md", "tail-body");
@@ -295,7 +302,7 @@ describe("T-RB2: 间隙同文写（无新版本行）不误报冲突", () => {
 
         await rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
-        assert.equal(attempts(), 1, "同文写不应触发任何冲突重试");
+        assert.equal(attempts(), 1, "未记版本的写不应触发任何冲突重试");
         assert.equal(
             unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content,
             fx.anchorBody,
@@ -350,37 +357,7 @@ describe("T-RB2: 其他会话持续写入时本会话回滚仍成功", () => {
 // 子树内 rename / 删除推高子树 MAX ⇒ 冲突
 // ---------------------------------------------------------------------------
 
-describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
-    it("T-RB-FP-RENAME: 间隙把子树内文件 rename（发 rename 版本行）⇒ 冲突", async () => {
-        const fx = await seedRollbackFixture("rename");
-
-        // 每次进入事务都写一个新文件再 rename 它：rename 按 §3.2 契约发
-        // source='rename' 的新版本行 ⇒ 子树 MAX 每次都被推高 ⇒ 稳定冲突
-        // （每次用新文件，避免上一轮 rename 走源路径后 NOT_FOUND）。
-        const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
-            const rel = `ren-${attempt}.md`;
-            await db.writeWorkplaceFile(fx.projectId, fx.sessionId, rel, "tmp");
-            const renamed = await db.vfs.renamePath(
-                SessionFiles.workplacePath(fx.projectId, fx.sessionId, rel),
-                SessionFiles.workplacePath(fx.projectId, fx.sessionId, `ren-${attempt}-moved.md`)
-            );
-            if (!renamed.ok) throw renamed.error;
-        });
-        const rollback = freshCore(conn).get("messageRollbackService");
-
-        await rejectsErr(
-            () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
-            (error: unknown) => {
-                assert.ok(
-                    isSessionFsError(error) && (error as { key?: string }).key === "SESSION_FS_ROLLBACK_CONFLICT",
-                    `子树内 rename 推高 MAX(version) 必须报 ROLLBACK_CONFLICT，实际：${String(error)}`
-                );
-                return true;
-            },
-        );
-        assert.ok(attempts() >= 2, "rename 冲突应进入重试循环");
-    });
-
+describe("T-RB2: 子树内删除推高子树 MAX ⇒ 冲突", () => {
     it("T-RB-FP-DELETE: 间隙子树内删除文件（发墓碑版本行）⇒ 冲突", async () => {
         const fx = await seedRollbackFixture("delete");
 
@@ -389,7 +366,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
         const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
             const rel = `del-${attempt}.md`;
             await db.writeWorkplaceFile(fx.projectId, fx.sessionId, rel, "tmp");
-            const removed = await db.vfs.delete(SessionFiles.workplacePath(fx.projectId, fx.sessionId, rel));
+            const removed = await db.vfs.rm(SessionFiles.workplacePath(fx.projectId, fx.sessionId, rel));
             if (!removed.ok) throw removed.error;
         });
         const rollback = freshCore(conn).get("messageRollbackService");

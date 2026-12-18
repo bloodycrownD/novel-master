@@ -12,11 +12,12 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, RULE_SNAPSHOT_CANON_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  TruncateTail  } from "../../src/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
+import { Completed, Failed } from "@novel-master/core/common";
 
 novelMasterTestFixture();
 
@@ -37,27 +38,27 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
         await Transactional.execute(async (tx) => {
-            await new TruncateTail().truncate(tx, {
-                sessionId: session.id,
-                afterSeq: m1.seq,
-            });
-            return { kind: "completed", value: undefined };
+            const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
+            if (!truncated.ok) {
+                return new Failed(truncated.error);
+            }
+            return new Completed(undefined);
         });
 
         const left = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(left.length, 1);
         assert.equal(left[0]!.id, m1.id);
 
-        const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
+        const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            await checkpoints.hasCheckpoint(session.id, m2.id),
+            unwrap(await checkpoints.hasCheckpoint(session.id, m2.id)),
             false,
             "被截断消息的检查点锚点应同步清掉（紧凑记录形态下锚点即全部状态）",
         );
         assert.equal(unwrap(await svfs.read(notePath)).content, "v1");
     });
 
-    it("tail 非空时清空 file_cache / pending；保留 rule_snapshot", async () => {
+    it("tail 非空时清空 file_cache / pending；其它域不动", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -76,12 +77,6 @@ describe("TruncateTail.truncate", () => {
         );
         await sessionKkv.set(
             session.id,
-            SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-            RULE_SNAPSHOT_CANON_KEY,
-            "[]",
-        );
-        await sessionKkv.set(
-            session.id,
             "other_domain",
             "keep",
             "value",
@@ -91,11 +86,11 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
 
         await Transactional.execute(async (tx) => {
-            await new TruncateTail().truncate(tx, {
-                sessionId: session.id,
-                afterSeq: m1.seq,
-            });
-            return { kind: "completed", value: undefined };
+            const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
+            if (!truncated.ok) {
+                return new Failed(truncated.error);
+            }
+            return new Completed(undefined);
         });
 
         assert.equal(
@@ -109,14 +104,6 @@ describe("TruncateTail.truncate", () => {
         assert.equal(
             unwrap(await sessionKkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
             null,
-        );
-        assert.equal(
-            unwrap(await sessionKkv.get(
-                session.id,
-                SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-                RULE_SNAPSHOT_CANON_KEY,
-            )),
-            "[]",
         );
         assert.equal(unwrap(await sessionKkv.get(session.id, "other_domain", "keep")), "value");
     });
@@ -143,11 +130,11 @@ describe("TruncateTail.truncate", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("only")));
 
         await Transactional.execute(async (tx) => {
-            await new TruncateTail().truncate(tx, {
-                sessionId: session.id,
-                afterSeq: m1.seq,
-            });
-            return { kind: "completed", value: undefined };
+            const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
+            if (!truncated.ok) {
+                return new Failed(truncated.error);
+            }
+            return new Completed(undefined);
         });
 
         assert.equal(

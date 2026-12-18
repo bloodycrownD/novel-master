@@ -1,23 +1,24 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { AppError } from "@novel-master/core/common";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_FAILED, EVENT_AGENT_STREAM_TEXT_DELTA, type AgentStepCommittedPayload, type  AgentRunFinishedPayload, type  AgentRunStartedPayload, type  AgentStreamTextDeltaPayload } from "@novel-master/core/model/events";
-import {  Random  } from "../../src/api/common/random.js";
+import {  Random  } from "../../src/api/common/util/random.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
@@ -25,8 +26,9 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -63,13 +65,13 @@ function makeRunner(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -92,7 +94,7 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -120,10 +122,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return Result.ok(undefined);
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: MOCK_PROJECT_ID,
@@ -570,7 +572,7 @@ describe("AgentRunner", () => {
         } = {
             callCount: () => 0,
             request: async (_id, _prompt, options) => {
-                options.onStream?.({ type: "text-delta", text: "stream" });
+                options?.onStream?.({ type: "text-delta", text: "stream" });
                 return Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
@@ -890,7 +892,7 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = getInternalRow("vfsManager");
         const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("go")));
         // 统一路径模型（Step 3/5）：capture 只扫会话 workplace 子树——写入必须落在
@@ -957,17 +959,17 @@ describe("AgentRunner", () => {
         assert.equal(assistantMsgs.length, 2);
         const firstAssistant = assistantMsgs[0]!;
 
-        const repo = new SqliteMessageCheckpointRepository(ctx.conn);
+        const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            await repo.hasCheckpoint(session.id, firstAssistant.id),
+            unwrap(await repo.hasCheckpoint(session.id, firstAssistant.id)),
             true,
         );
         // 紧凑记录形态（Step 5）：记录条目 = (相对路径 → 版本号)，恰含两个写入文件。
-        const record = await repo.loadRecordTree(session.id, firstAssistant.id);
+        const record = unwrap(await repo.loadRecordTree(session.id, firstAssistant.id));
         assert.ok(record);
         assert.equal(record.size, 2);
         assert.equal(
-            (await repo.listRecordPathsForMessages(session.id, [firstAssistant.id])).size,
+            unwrap(await repo.listRecordPathsForMessages(session.id, [firstAssistant.id])).size,
             2,
         );
     });
@@ -976,8 +978,8 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/seed.md", "seed");
+        const vfs = getInternalRow("vfsManager");
+        unwrap(await vfs.write("/seed.md", "seed"));
         const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("list")));
 
@@ -1028,9 +1030,9 @@ describe("AgentRunner", () => {
         );
         const firstAssistant = assistantMsgs[0]!;
 
-        const repo = new SqliteMessageCheckpointRepository(ctx.conn);
+        const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            await repo.hasCheckpoint(session.id, firstAssistant.id),
+            unwrap(await repo.hasCheckpoint(session.id, firstAssistant.id)),
             false,
         );
     });
@@ -1064,7 +1066,7 @@ describe("AgentRunner", () => {
 
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = getInternalRow("vfsManager");
         const runner = makeRunner({
             session: chatSession,
             modelRequests: model,
@@ -1129,8 +1131,8 @@ describe("AgentRunner", () => {
         const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("edit fail")));
 
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/edit-lcs.txt", "function hello() { return 1; }");
+        const vfs = getInternalRow("vfsManager");
+        unwrap(await vfs.write("/edit-lcs.txt", "function hello() { return 1; }"));
 
         const model = createMockModel([
             {
@@ -1193,9 +1195,9 @@ describe("AgentRunner", () => {
         const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("write conflict")));
 
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/conflict.txt", "v1");
-        await vfs.write("/conflict.txt", "v2");
+        const vfs = getInternalRow("vfsManager");
+        unwrap(await vfs.write("/conflict.txt", "v1"));
+        unwrap(await vfs.write("/conflict.txt", "v2"));
 
         const model = createMockModel([
             {
@@ -1259,8 +1261,8 @@ describe("AgentRunner", () => {
         const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("edit lcs")));
 
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/edit-lcs.txt", "function hello() { return 1; }");
+        const vfs = getInternalRow("vfsManager");
+        unwrap(await vfs.write("/edit-lcs.txt", "function hello() { return 1; }"));
 
         const model = createMockModel([
             {
@@ -1321,8 +1323,8 @@ describe("AgentRunner", () => {
         const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("edit bare")));
 
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/edit-lcs.txt", "function hello() { return 1; }");
+        const vfs = getInternalRow("vfsManager");
+        unwrap(await vfs.write("/edit-lcs.txt", "function hello() { return 1; }"));
 
         const model = createMockModel([
             {
@@ -1669,8 +1671,7 @@ describe("AgentRunner", () => {
                         Result.err(
                             new AppError(
                                 "PREFERENCES_INVALID_VALUE",
-                                "not-a-bool",
-                                { key: "chat.thinkingContext" },
+                                { key: "chat.thinkingContext", expectedType: "boolean", actualValue: "not-a-bool" },
                             ),
                         ),
                 },

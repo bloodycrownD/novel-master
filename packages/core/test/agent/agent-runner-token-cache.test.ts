@@ -13,8 +13,9 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "../../src/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
@@ -24,9 +25,9 @@ import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import type { AgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
@@ -34,16 +35,17 @@ import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import type { PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/api/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -91,12 +93,12 @@ function registerRunnerDeps(options: {
     messages?: MessageService;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    if (options.compactionConditions != null) core.register("compactionConditions", options.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
-    if (options.messages != null) core.register("messages", options.messages as unknown as CoreSet["messageRuntimeService"]);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
+    if (options.compactionConditions != null) core.register("compactionConditionsService", options.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
+    if (options.messages != null) core.register("messageRuntimeService", options.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("sessionKkv", sessionKkv);
     // 原 runnerDeps 不传 compactionConditions 时评估器为 undefined（无评估）；传了才走对话轨压缩链。
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
@@ -110,11 +112,7 @@ function registerRunnerDeps(options: {
 }
 
 function rawPromptTokenRow(): Promise<string | null> {
-    return sessionKkv.get(
-        SESSION_ID,
-        SESSION_KKV_DOMAIN_PROMPT_TOKENS,
-        PROMPT_TOKENS_LAST_USAGE_KEY
-    );
+    return sessionKkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY).then((row) => unwrap(row));
 }
 
 async function parsedPromptTokenRow(): Promise<
@@ -139,7 +137,7 @@ async function seedPromptTokenEntry(promptTokens: number): Promise<void> {
         promptTokens,
         updatedAt: Date.now(),
     });
-    await sessionKkv.set(
+    unwrap(await sessionKkv.set(
         SESSION_ID,
         SESSION_KKV_DOMAIN_PROMPT_TOKENS,
         PROMPT_TOKENS_LAST_USAGE_KEY,
@@ -148,7 +146,7 @@ async function seedPromptTokenEntry(promptTokens: number): Promise<void> {
             atMs: Date.now(),
             savedModelId: RUN_MODEL_ID,
         })
-    );
+    ));
 }
 
 function minimalDefinition(): AgentDefinition {
@@ -158,7 +156,7 @@ function minimalDefinition(): AgentDefinition {
     };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     return {
         async read(path: string) {
             return { path, content: "", version: 1, mtimeMs: 0 };
@@ -181,10 +179,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,
@@ -219,7 +217,7 @@ const defaultRunScope = {
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 resolve-current-prompt-tokens.test.ts）。 */
 async function resolveCompleted(...args: Parameters<PromptUsageManager["resolve"]>) {
-    const outcome = await getInternalRow("promptTokenUsage").resolve(...args);
+    const outcome = await getInternalRow("promptUsageManager").resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
@@ -232,9 +230,9 @@ describe("AgentRunner session API prompt token cache", () => {
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
         // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
-        const savedModels = new SqliteSavedModelRepository(getNovelMasterTestContext().conn);
-        await savedModels.deleteById(RUN_MODEL_ID);
-        await savedModels.insert({
+        const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
+        unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+        unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
             providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
             vendorModelId: "claude-test",
@@ -247,7 +245,7 @@ describe("AgentRunner session API prompt token cache", () => {
             enabled: true,
             createdAtMs: 0,
             updatedAtMs: 0,
-        });
+        }));
     });
 
     afterEach(() => {
@@ -317,7 +315,7 @@ describe("AgentRunner session API prompt token cache", () => {
         const trigger = new TokenRatioConditionTrigger({ tokenRatio: 0.01 });
         // 4242 > floor(100000*0.01)=1000 → true；且与 resolve 同读 API
         assert.equal(
-            (await trigger.shouldTrigger(session, {
+            unwrap(await trigger.shouldTrigger(session, {
                 sessionId: SESSION_ID,
                 modelContext: {
                     workspaceModelId: RUN_MODEL_ID,
@@ -326,7 +324,7 @@ describe("AgentRunner session API prompt token cache", () => {
                 promptInput: { messages: [] },
                 layout: { persist: [], dynamic: [] },
                 ctx: { workplaceDisplay: "", messages: [] },
-            })).value,
+            })),
             true,
         );
     });
@@ -571,9 +569,9 @@ describe("AgentRunner 每 step usage 回锚", () => {
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
         // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
-        const savedModels = new SqliteSavedModelRepository(getNovelMasterTestContext().conn);
-        await savedModels.deleteById(RUN_MODEL_ID);
-        await savedModels.insert({
+        const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
+        unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+        unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
             providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
             vendorModelId: "claude-test",
@@ -586,7 +584,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
             enabled: true,
             createdAtMs: 0,
             updatedAtMs: 0,
-        });
+        }));
     });
 
     afterEach(() => {
@@ -638,7 +636,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
             registry,
             toolCtx: mockToolCtx(mockVfs()),
             compactionConditions: {
-                async shouldRequestCompaction(s, evaluation) {
+                async shouldRequestCompaction(_s, evaluation) {
                     const resolved = await resolveCompleted(
                         evaluation.sessionId,
                         {
@@ -714,9 +712,9 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
         // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
-        const savedModels = new SqliteSavedModelRepository(getNovelMasterTestContext().conn);
-        await savedModels.deleteById(RUN_MODEL_ID);
-        await savedModels.insert({
+        const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
+        unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+        unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
             providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
             vendorModelId: "claude-test",
@@ -729,7 +727,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             enabled: true,
             createdAtMs: 0,
             updatedAtMs: 0,
-        });
+        }));
     });
 
     afterEach(() => {
@@ -979,22 +977,18 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
         const session = new InMemoryAgentSession(SESSION_ID);
         unwrap(await session.append("user", TextBlocks.of("go")));
 
-        // 预置规则快照 + file_cache：assemble 走「缓存命中」路径，不需要 workplace
-        // 评估也不需要读 VFS——本用例锁的是「指纹有没有传下去」，不是组装本身。
+        // 规则只存在条目上：真文件树落条目供评估，file_cache 按绝对路径预置——assemble 走
+        // 「缓存命中」路径；本用例锁的是「指纹有没有传下去」，不是组装本身。
         const FIXED_MTIME = 1_700_000_000_000;
         const body = "正文甲".repeat(30);
-        await sessionKkv.set(
-            SESSION_ID,
-            SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-            RULE_SNAPSHOT_CANON_KEY,
-            RuleSnapshotCodec.serialize([{ path: "/a.md", status: "full" }])
-        );
-        await sessionKkv.set(
+        const SNAP_PATH = `${VfsRoots.sessionWorkplace(PROJECT_ID, SESSION_ID)}/a.md`;
+        unwrap(await getNovelMasterTestContext().globalVfs().write(SNAP_PATH, body));
+        unwrap(await sessionKkv.set(
             SESSION_ID,
             SESSION_KKV_DOMAIN_FILE_CACHE,
-            RuleSnapshotCodec.fileCacheKey("full", "/a.md"),
-            RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: FIXED_MTIME })
-        );
+            FileCacheCodec.fileCacheKey("full", SNAP_PATH),
+            FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: FIXED_MTIME })
+        ));
 
         const model = createMockModel([
             {
@@ -1057,7 +1051,7 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
             "压缩评估应至少被调一次（否则本用例观察不到 ctx）"
         );
 
-        const expected = `/a.md|full|${FIXED_MTIME}|${body.length}`;
+        const expected = `${SNAP_PATH}|full|${FIXED_MTIME}|${body.length}`;
         for (const fingerprint of evaluatedFingerprints) {
             assert.equal(
                 typeof fingerprint,

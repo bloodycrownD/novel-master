@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 
-import type { WorkplacePort } from "@novel-master/core/service/workplace";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -32,13 +31,6 @@ function message(role: string, content: string, seq: number): ChatMessageData {
     };
 }
 
-function mockWorktree(fileTree: string): WorkplacePort {
-    return {
-        // port 已改返回 Result<string, AppError>，mock 同形
-        renderFileTree: async () => Result.ok(fileTree),
-    } as unknown as WorkplacePort;
-}
-
 describe("buildPromptLlmInputFromLayout assembly order", () => {
     const layout: AgentPromptLayout = {
         system: "sys",
@@ -60,14 +52,12 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
     };
 
     it("顺序：system 字段 + worktree 对 + persist 文本 + chat + dynamic", async () => {
-        const workplace = mockWorktree("/\n└── readme.md 全部加载");
         const input = unwrap(await promptBuilder.llmInput(
             layout,
             {
                 workplaceDisplay: "WT-BODY",
                 messages: [message("user", "hi", 1)],
                 now: fixedNow,
-                workplace,
             },
             { agentStepIndex: 0 }
         ));
@@ -84,7 +74,7 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
     it("dynamic 块在 step≥1 跳过（once 语义）", async () => {
         const input = unwrap(await promptBuilder.llmInput(
             layout,
-            { workplaceDisplay: "WT", messages: [], workplace: mockWorktree("/") },
+            { workplaceDisplay: "WT", messages: [] },
             { agentStepIndex: 1 }
         ));
         assert.equal(input.messages.length, 4);

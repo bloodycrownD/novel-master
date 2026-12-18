@@ -1,4 +1,4 @@
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -59,10 +59,9 @@ describe("compaction conditions store integrity", () => {
     it("S5: setConditions invalid does not persist", async () => {
         const ctx = await openNovelMasterTestConnection();
         const store = freshCore(ctx.conn).get("compactionConditionsService");
-        await assert.rejects(
-            () =>
-                store.setConditions({ schemaVersion: 4, enabled: true }),
-            (error: unknown) => AppErrorOps.is(error, "COMPACTION_CONDITIONS_INVALID_SCHEMA"),
+        await rejectsErr(
+            () => store.setConditions({ schemaVersion: 4, enabled: true }),
+            (error) => AppErrorOps.is(error, "COMPACTION_CONDITIONS_INVALID_SCHEMA"),
         );
         assert.equal(unwrap(await store.getConditions()), null);
         await ctx.conn.close();
@@ -77,7 +76,7 @@ describe("compaction conditions store integrity", () => {
             tokenRatio: 0.75,
             visibleFloor: 10,
         };
-        await store.setConditions(input);
+        unwrap(await store.setConditions(input));
         const loaded = unwrap(await store.getConditions());
         assert.deepEqual(loaded, input);
         await ctx.conn.close();

@@ -16,7 +16,7 @@ const BUILTIN_IDS = ["builtin-zh-prologue", "builtin-zh-finale", "builtin-zh-ext
 beforeEach(async () => {
     const ctx = getNovelMasterTestContext();
     const svc = freshCore(ctx.conn).get("smartSortRuleService");
-    for (const rule of await svc.listRules()) {
+    for (const rule of unwrap(await svc.listRules())) {
         if (!SmartSortRule.isBuiltinId(rule.ruleId)) {
             unwrap(await svc.deleteRule(rule.ruleId));
         }
@@ -40,7 +40,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
         assert.ok(created.ruleId.startsWith("rule-"));
         assert.equal(created.flags, "");
         assert.equal(created.enabled, true);
-        const rules = await svc.listRules();
+        const rules = unwrap(await svc.listRules());
         assert.equal(rules.length, BUILTIN_IDS.length + 1);
         assert.equal(rules[0]!.ruleId, "builtin-zh-prologue");
         assert.equal(rules.at(-1)!.ruleId, created.ruleId);
@@ -88,7 +88,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
         assert.equal(rules[1]!.ruleId, a.ruleId);
         assert.ok(sortOrdersAreConsecutiveFromOne(rules));
 
-        const allIds = (await svc.listRules()).map((r) => r.ruleId);
+        const allIds = (unwrap(await svc.listRules())).map((r) => r.ruleId);
         rules = unwrap(await svc.reorderRules([...allIds].reverse()));
         assert.deepEqual(
             rules.map((r) => r.ruleId),
@@ -100,7 +100,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
     it("reorderRules rejects partial / duplicated id lists", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = freshCore(ctx.conn).get("smartSortRuleService");
-        const ids = (await svc.listRules()).map((r) => r.ruleId);
+        const ids = (unwrap(await svc.listRules())).map((r) => r.ruleId);
         await rejectsErr(
             () => svc.reorderRules(ids.slice(1)),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_INVALID_ARGUMENT")
@@ -124,9 +124,9 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_BUILTIN_PROTECTED")
         );
         // 整体拒绝：用户规则也不应被删（半删防护）
-        assert.ok((await svc.listRules()).some((r) => r.ruleId === mine.ruleId));
+        assert.ok((unwrap(await svc.listRules())).some((r) => r.ruleId === mine.ruleId));
         unwrap(await svc.deleteBatch([mine.ruleId]));
-        assert.ok(!(await svc.listRules()).some((r) => r.ruleId === mine.ruleId));
+        assert.ok(!(unwrap(await svc.listRules())).some((r) => r.ruleId === mine.ruleId));
     });
 
     it("setEnabled(Batch) toggles without touching order", async () => {
@@ -168,8 +168,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
                     name: "bad",
                     pattern: "(\\d+)",
                     captureKind: "bogus" as unknown as "smart",
-                }),
-            Error
+                })
         );
     });
 });
@@ -185,7 +184,7 @@ describe("T-SR2: resetDefaults 与 seed 幂等", () => {
 
         await svc.resetDefaults();
 
-        const rules = await svc.listRules();
+        const rules = unwrap(await svc.listRules());
         const ids = rules.map((r) => r.ruleId);
         assert.deepEqual(ids, [...BUILTIN_IDS, mine.ruleId]);
         const mineRow = rules.find((r) => r.ruleId === mine.ruleId)!;
@@ -204,7 +203,7 @@ describe("T-SR2: resetDefaults 与 seed 幂等", () => {
 
         await svc.resetDefaults();
 
-        const rules = await svc.listRules();
+        const rules = unwrap(await svc.listRules());
         assert.deepEqual(
             rules.map((r) => r.ruleId),
             [...BUILTIN_IDS, mine.ruleId],
@@ -218,7 +217,7 @@ describe("T-SR2: resetDefaults 与 seed 幂等", () => {
         const svc = freshCore(ctx.conn).get("smartSortRuleService");
         unwrap(await svc.setEnabled("builtin-en-chapter", false));
         await BuiltinSmartSortRules.seed(ctx.conn);
-        const rules = await svc.listRules();
+        const rules = unwrap(await svc.listRules());
         const en = rules.find((r) => r.ruleId === "builtin-en-chapter")!;
         assert.equal(en.enabled, false, "INSERT OR IGNORE 不覆盖存量禁用态");
         const zh = rules.find((r) => r.ruleId === "builtin-zh-chapter")!;
@@ -243,8 +242,8 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
             captureKind: "fixed_max",
         }));
         unwrap(await svc.setEnabled("builtin-zh-chapter", false));
-        const before = await svc.listRules();
-        const doc = await svc.exportRules();
+        const before = unwrap(await svc.listRules());
+        const doc = unwrap(await svc.exportRules());
         assert.equal(doc.schemaVersion, 2, "bundle 文档 schemaVersion 升到 2");
         assert.ok(
             doc.rules.some((r) => r.captureKind === "fixed_max"),
@@ -303,8 +302,8 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
     it("importRules 拒绝重复 ruleId 与非法规则（先校验后替换，不半删）", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = freshCore(ctx.conn).get("smartSortRuleService");
-        const before = await svc.listRules();
-        const doc = await svc.exportRules();
+        const before = unwrap(await svc.listRules());
+        const doc = unwrap(await svc.exportRules());
         const duplicate = structuredClone(doc);
         duplicate.rules.push({ ...duplicate.rules[0]! });
         await rejectsErr(
@@ -326,7 +325,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
         );
         // 校验失败不落半删状态
         assert.deepEqual(
-            (await svc.listRules()).map((r) => r.ruleId),
+            (unwrap(await svc.listRules())).map((r) => r.ruleId),
             before.map((r) => r.ruleId)
         );
     });

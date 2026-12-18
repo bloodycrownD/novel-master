@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  FsCommandOps  } from "../../src/internal/domain/manager/tool/fs-command.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
@@ -17,10 +18,10 @@ describe("copyVfsPath", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = freshCore(ctx.conn).get("vfsManager");
 
         unwrap(await vfs.write(`${root}/a.txt`, "hello"));
-        assertOk(await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/a.txt`, to: `${root}/b.txt`, recursive: false }));
+        assertOk(await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/a.txt`, to: `${root}/b.txt`, recursive: false }, undefined));
 
         assert.equal(unwrap(await vfs.read(`${root}/a.txt`)).content, "hello");
         assert.equal(unwrap(await vfs.read(`${root}/b.txt`)).content, "hello");
@@ -31,12 +32,12 @@ describe("copyVfsPath", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = freshCore(ctx.conn).get("vfsManager");
 
         unwrap(await vfs.mkdir(`${root}/src`));
         unwrap(await vfs.write(`${root}/src/x.md`, "x"));
 
-        assertOk(await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: true }));
+        assertOk(await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: true }, undefined));
 
         assert.equal(unwrap(await vfs.read(`${root}/src/x.md`)).content, "x");
         assert.equal(unwrap(await vfs.read(`${root}/dst/x.md`)).content, "x");
@@ -47,12 +48,12 @@ describe("copyVfsPath", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = freshCore(ctx.conn).get("vfsManager");
 
         unwrap(await vfs.mkdir(`${root}/src`));
         unwrap(await vfs.write(`${root}/src/x.md`, "x"));
 
-        const result = await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: false });
+        const result = await FsCommandOps.execute(vfs, { kind: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: false }, undefined);
         assert.equal(result.ok, false);
         if (!result.ok) assert.equal(result.error.key, "VFS_IS_DIRECTORY");
         assert.equal(unwrap(await vfs.read(`${root}/src/x.md`)).content, "x");

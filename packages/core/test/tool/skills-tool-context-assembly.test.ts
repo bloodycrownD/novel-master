@@ -9,7 +9,7 @@
  * effectiveSkills 失败沿 Result.err 交回不吞；deny skill 后不注入闭包且
  * 不产生预算 IO（D4 联动）。
  */
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -67,7 +67,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
             effectiveSkills: async (): Promise<Result<EffectiveSkill[], AppError>> => Result.err(failure),
         };
         const runtime = { skills: () => svc };
-        const r = await assembleSkillsToolContext(runtime.skillsService, "proj-9", turnNamesWithSkillOpt(false));
+        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNamesWithSkillOpt(false));
         assert.ok(!r.ok);
         assert.equal(r.error, failure);
     });
@@ -76,7 +76,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
         const r = await assembleSkillsToolContext(
-            runtime.skillsService,
+            runtime.skills,
             "proj-9",
             turnNamesWithSkillOpt(false),
         );
@@ -93,7 +93,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const runtime = { skills: () => svc as SkillService };
         const turnNames = turnNamesWithSkillOpt(true);
         assert.ok(!turnNames.has(SKILL_TOOL_NAME));
-        const r = await assembleSkillsToolContext(runtime.skillsService, "proj-9", turnNames);
+        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNames);
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
         assert.deepEqual(svc.calls, [], "deny 后不应调用 effectiveSkills");

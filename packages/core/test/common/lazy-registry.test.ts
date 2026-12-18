@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AssertionError } from "../../src/api/common/assert.js";
+import { AssertionError } from "../../src/api/common/util/assert.js";
 import { LazyRegistry } from "../../src/api/common/registry/lazy-registry.js";
 import type { RegistryAccessor } from "../../src/api/common/registry/registry.port.js";
 

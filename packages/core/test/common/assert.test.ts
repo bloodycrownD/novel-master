@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AssertionError, assert as invariant  } from "../../src/api/common/assert.js";
+import {  AssertionError, assert as invariant  } from "../../src/api/common/util/assert.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 
 describe("common/assert（T-S25）", () => {

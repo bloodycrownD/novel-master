@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { McpToolResultRenderer } from "../../src/internal/domain/component/mcp/render-mcp-tool-result.js";
+import { McpToolResultRenderer } from "../../src/internal/domain/component/mcp/mcp-tool-result-formatter.js";
 import { McpToolAdapter } from "../../src/internal/domain/manager/mcp/to-nm-tool.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/component/tool/tool-output-limits.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { ToolRunner } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";

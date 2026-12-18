@@ -10,34 +10,29 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/api/common/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import { TextBlocks } from "@novel-master/core/model/chat";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-result.js";
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { PersistentStateService } from "../../../src/api/service/persistent-state/port/persistent-state.port.js";
 import {  AgentStreamRegistryImpl  } from "../../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
-
-/** fixture 的可变形态：makeRuntime 构造占位、用例内对 sessions/eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
-type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/api/model/llm/index.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期
 // 自建（共享 AbortRegistry + ABORT_KEY.agent 命名空间），测试经服务的
 // isRunActive / abortRun 观测与中断；根 scope 断言（T-S24）改挂
 // AbortRegistry.prototype.register 的观测窗（先例：本文件 T-BACKFILL-ABORT 的
 // checkpoint 原型观测面），用后 restore。
-import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
+import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-scope-registry.js";
 import {  AgentRegistryManager  } from "../../../src/internal/domain/manager/agent/agent-registry.manager.js";
 import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
@@ -45,26 +40,14 @@ import type { SavedModel } from "../../../src/api/model/provider/saved-model.js"
 import type { AgentStreamRegistryPort, AgentStreamRegistryHandle } from "../../../src/api/service/agent/port/agent-stream-registry.port.js";
 import {  AppError, AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import type { VfsManager } from "../../../src/internal/domain/manager/vfs/vfs.manager.js";
 
 novelMasterTestFixture();
 
-import {  SessionManager  } from "../../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-
-/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
-function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {
-    return new SessionManager({
-        conn: ctx.conn,
-        projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        state: ctx.state,
-        agentRegistry: ctx.agentRegistry,
-    });
+/** createSubSession 仅管理器有（门面已删）：取登记表里的 sessionManager 行（零参托管，依赖行内自取）。 */
+function sessionManagerFor(_ctx: ReturnType<typeof getNovelMasterTestContext>): CoreSet["sessionManager"] {
+    return getInternalRow("sessionManager");
 }
 
 
@@ -198,26 +181,34 @@ function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestServ
     };
 }
 
+/** 测试运行时：假件 + 真库上下文；turnService 把它们逐行登记成服务经 CoreContainer 取的行。用例内可二次赋值字段。 */
+type AbortRuntime = {
+    conn: TdbcConnection;
+    state: PersistentStateService;
+    messages: AgentTurnDeps["messages"];
+    messageCheckpoint: AgentTurnDeps["messageCheckpointManager"];
+    modelRequests: AgentTurnDeps["modelRequests"];
+    eventBus: AgentTurnDeps["eventBus"];
+    sessions: AgentTurnDeps["sessions"];
+    streamRegistry?: AgentTurnDeps["streamRegistry"];
+    skillsService?: AgentTurnDeps["skills"];
+    vfsManager?: VfsManager;
+};
+
 async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     }
-): Promise<MutableAgentTurnDeps> {
+): Promise<AbortRuntime> {
     await seedSavedModelRow(ctx);
     return {
-        // §4.2 AgentTurnDeps 重塑：conn 进装配参数，savedModelRepo / providerRepo /
-        // sessionKkv / searchConfig / agentAbortRegistry / agentRegistry / workplace
-        // 七项由服务构造期自建，夹具不再喂——真库种子见 seedSavedModelRow。
         conn: ctx.conn,
         state: ctx.state,
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
-        messageCheckpoint: ctx.messageCheckpoint,
+        messageCheckpoint: ctx.messageCheckpoint as unknown as AgentTurnDeps["messageCheckpointManager"],
         modelRequests: args.modelRequests,
         eventBus: ctx.sessionKkv as unknown as never, // 占位，下方真 eventOrchestrator 用
-        compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
-        vfs: () => ctx.sessionVfs("", ""),
         sessions: sessionManagerFor(ctx),
     };
 }
@@ -230,7 +221,7 @@ async function makeRuntime(
  * 模型请求本就被 scriptedModel 拦截）。
  */
 async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
-    const savedModels = new SqliteSavedModelRepository(ctx.conn);
+    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
     const base: Omit<SavedModel, "id" | "enabled"> = {
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "claude-test",
@@ -252,10 +243,10 @@ async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContex
     for (const row of rows) {
         const found = await savedModels.findById(row.id);
         if (found.ok && found.value != null) {
-            if (found.value.enabled !== row.enabled) await savedModels.updateById({ ...found.value, enabled: row.enabled });
+            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateById({ ...found.value, enabled: row.enabled }));
             continue;
         }
-        await savedModels.insert(row);
+        unwrap(await savedModels.insert(row));
     }
 }
 
@@ -340,17 +331,17 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
  */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
     const registry = freshCore(ctx.conn).get("agentRegistryManager");
-    await registry.upsert("test-default-agent", {
+    unwrap(await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
         model: TEST_SAVED_MODEL_ID,
-    });
+    }));
 }
 
 /** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
     const registry = freshCore(ctx.conn).get("agentRegistryManager");
-    await registry.upsert("child-worker", childAgentDef);
+    unwrap(await registry.upsert("child-worker", childAgentDef));
 }
 
 /** 采到的 run 生命周期事件（r3-run-1 断言用）。 */
@@ -397,20 +388,17 @@ function recordingEventBus(): RunEvents {
  * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
  * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
-function turnService(runtime: AgentTurnDeps) {
+function turnService(runtime: AbortRuntime) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
-    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
-    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
-    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
-    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
-    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    registerInternalRow("persistentStateService", runtime.state);
+    registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
+    registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
+    registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
+    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    registerInternalRow("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
+    if (runtime.streamRegistry != null) registerInternalRow("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
+    if (runtime.skillsService != null) registerInternalRow("skillsService", runtime.skillsService() as unknown as CoreSet["skillsService"]);
+    if (runtime.vfsManager != null) registerInternalRow("vfsManager", runtime.vfsManager);
     return core.get("agentTurnService");
 }
 
@@ -439,13 +427,13 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         });
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-R2"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-R2" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         // 包一层 sessions.createSubSession 捕获 childSessionId（保留其他方法不变）。
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -461,8 +449,8 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         }) as unknown as AgentTurnDeps["sessions"];
         runtime.eventBus = realEventBus();
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
@@ -514,12 +502,12 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         });
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-A4"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-A4" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -535,8 +523,8 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         }) as unknown as AgentTurnDeps["sessions"];
         runtime.eventBus = realEventBus();
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const onStreamEvents: LlmStreamEvent[] = [];
         const service = turnService(runtime);
@@ -586,7 +574,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
 });
 
 describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户报「发送期间无法终止」）", () => {
-    it("T-ABORT-EARLY: backfill 期间 abort → registry 已注册、意图被兑现，run cancelled 且不发请求", async () => {
+    it("T-ABORT-EARLY: capture 期间 abort → registry 已注册、意图被兑现，run cancelled 且不发请求", async () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
@@ -600,37 +588,38 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-EARLY"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-EARLY" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         runtime.eventBus = realEventBus();
 
-        // 把前奏的第一站（backfill）卡住：复刻「大会话前奏要跑一会儿」的窗口。
+        // 把前奏的 append+capture 窗口卡住（backfillMissingBaselines 已随缝合线退役，改卡 capture）：
+        // 此时用户消息已智能 append、尚未过检查点①，是「前奏要跑一会儿」的真实窗口。
         // 用 Proxy 转发其余方法——类实例**不能对象展开**（原型方法会丢，见 RULE）。
-        let releaseBackfill!: () => void;
-        const backfillGate = new Promise<void>((resolve) => {
-            releaseBackfill = resolve;
+        let releaseCapture!: () => void;
+        const captureGate = new Promise<void>((resolve) => {
+            releaseCapture = resolve;
         });
-        let backfillEntered!: () => void;
+        let captureEntered!: () => void;
         const entered = new Promise<void>((resolve) => {
-            backfillEntered = resolve;
+            captureEntered = resolve;
         });
         const realCheckpoint = ctx.messageCheckpoint;
         runtime.messageCheckpoint = new Proxy(realCheckpoint, {
             get(target, prop, receiver) {
-                if (prop === "backfillMissingBaselines") {
-                    return async (sessionId: string, projectId: string) => {
-                        backfillEntered();
-                        await backfillGate;
-                        return target.backfillMissingBaselines(sessionId, projectId);
+                if (prop === "capture") {
+                    return async (sessionId: string, projectId: string, messageId: string) => {
+                        captureEntered();
+                        await captureGate;
+                        return target.capture(sessionId, projectId, messageId);
                     };
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as unknown as AgentTurnDeps["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpointManager"];
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏期间按停止", { stream: false, onStream: () => {} });
@@ -642,7 +631,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         // 用户按停止（mobile stopRun / desktop ipcAgentAbort 同语义）。
         await service.abortRun(session.id);
-        releaseBackfill();
+        releaseCapture();
 
         const result = unwrap(await runPromise);
         assert.equal(result.stopReason, "cancelled", "前奏期间的停止必须兑现为 cancelled");
@@ -666,11 +655,11 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         // workplace 开启的默认 agent（ensureDefaultAgentModel 的定义不带 workplace
         // 块，assemble 会短路——这里就地 upsert 一份带块的）。
         const registry = freshCore(ctx.conn).get("agentRegistryManager");
-        await registry.upsert("test-default-agent", {
+        unwrap(await registry.upsert("test-default-agent", {
             name: "测试默认 Agent",
             prompts: { persist: [], dynamic: [], workplace: "【工作区】" },
             model: TEST_SAVED_MODEL_ID,
-        });
+        }));
 
         // 登记表收进服务内部（§4.2）：经 service.isRunActive / abortRun 观测与中断。
         let modelCalls = 0;
@@ -682,21 +671,17 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-ASM-ABORT"));
-        // 预置两条 full 文件的规则快照且不写 VFS 正文：file_cache miss → 逐文件
-        // 回填（read 进 (missing) 兜底），「文件之间」的窗口由 read 闸门制造。
-        // 统一路径模型：规则 path 是树内绝对路径，且回填经 FilteringVfsService
-        // 只放行 allowedPaths——必须落在会话 workplace 子树内才会走到 read。
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-ASM-ABORT" }));
+        // 两个文件入条目并设 file 规则 show（展示档 full），且不预置 file_cache：
+        // 装配时 file_cache miss → 逐文件回填读 VFS，「文件之间」的窗口由 read 闸门制造。
+        // 规则是条目元信息：path 是树内绝对路径，回填只放行 allowedPaths（会话 workplace 子树）。
         const wtRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await ctx.sessionKkv.set(
-            session.id,
-            SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-            RULE_SNAPSHOT_CANON_KEY,
-            RuleSnapshotCodec.serialize([
-                { path: `${wtRoot}/a.md`, status: "full" },
-                { path: `${wtRoot}/b.md`, status: "full" },
-            ])
-        );
+        const svfs = ctx.sessionVfs(project.id, session.id);
+        unwrap(await svfs.write(`${wtRoot}/a.md`, "A 正文"));
+        unwrap(await svfs.write(`${wtRoot}/b.md`, "B 正文"));
+        const meta = freshCore(ctx.conn).get("vfsMetaService");
+        unwrap(await meta.update(`${wtRoot}/a.md`, { kind: "file", inclusionMode: "show" }));
+        unwrap(await meta.update(`${wtRoot}/b.md`, { kind: "file", inclusionMode: "show" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -711,32 +696,30 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             readEntered = resolve;
         });
         let readCalls = 0;
-        const realVfs = runtime.vfs;
-        runtime.vfs = () => {
-            const vfs = realVfs();
-            return new Proxy(vfs, {
-                get(target, prop, receiver) {
-                    if (prop === "read") {
-                        return async (path: string) => {
-                            // 闸门只拦工作区规则文件的读：本用例钉的是「runner 期组装的两个
-                            // 文件之间」的停止窗口；前奏技能装配（assembleSkillsToolContext →
-                            // SkillsManager.listSkills 读 /meta/skills/**）等其余读不经闸门
-                            // 直接放行——否则闸门拦到的是前奏读，中止被前奏检查点收口成
-                            // FINISHED('')（无 STARTED 的空串形态），测不到 runner 期终态。
-                            if (!path.replaceAll("\\\\", "/").startsWith(wtRoot)) return target.read(path);
-                            readCalls += 1;
-                            readEntered();
-                            await readGate;
-                            return target.read(path);
-                        };
-                    }
-                    return Reflect.get(target, prop, receiver);
-                },
-            }) as ReturnType<typeof realVfs>;
-        };
+        // 单树架构：装配读盘经登记表 vfsManager 行；把它换成拦 read 的代理（只拦工作区规则文件的读）。
+        const realVfsManager = freshCore(ctx.conn).get("vfsManager");
+        runtime.vfsManager = new Proxy(realVfsManager, {
+            get(target, prop, receiver) {
+                if (prop === "read") {
+                    return async (path: string) => {
+                        // 闸门只拦工作区规则文件的读：本用例钉的是「runner 期组装的两个
+                        // 文件之间」的停止窗口；前奏技能装配（assembleSkillsToolContext →
+                        // SkillsManager.listSkills 读 /meta/skills/**）等其余读不经闸门
+                        // 直接放行——否则闸门拦到的是前奏读，中止被前奏检查点收口成
+                        // FINISHED('')（无 STARTED 的空串形态），测不到 runner 期终态。
+                        if (!path.replaceAll("\\\\", "/").startsWith(wtRoot)) return target.read(path);
+                        readCalls += 1;
+                        readEntered();
+                        await readGate;
+                        return target.read(path);
+                    };
+                }
+                return Reflect.get(target, prop, receiver);
+            },
+        });
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "组装期间按停止", { stream: false, onStream: () => {} });
@@ -758,16 +741,15 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
     });
 
     // r3-run-4：入口检查点⓪。与 ①② 的语义差一档——⓪ 命中时用户消息**尚未落库**，
-    // 「这次发送根本没发生」；①② 停在一段已 append 的链上。锁死 ⓪ 必在 backfill
-    // 之前兑现（backfill 是前奏第一站，大会话上秒级，没这道检查点用户按停止
-    // 仍要等它跑完）。
-    it("T-ABORT-EARLY-0: 入口即 aborted → 检查点⓪兑现，backfill 一次都不调、用户消息不落库", async () => {
+    // 「这次发送根本没发生」；①② 停在一段已 append 的链上。⓪ 在 resolve-agent / append
+    // 之前兑现（backfillMissingBaselines 已随缝合线退役，改为断言 capture 一次都不调）。
+    it("T-ABORT-EARLY-0: 入口即 aborted → 检查点⓪兑现，capture 一次都不调、用户消息不落库", async () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
         // 登记表收进服务内部（§4.2）：经 service.isRunActive 观测。
         let modelCalls = 0;
-        let backfillCalls = 0;
+        let captureCalls = 0;
         const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
@@ -776,34 +758,34 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-EARLY0"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-EARLY0" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
         runtime.eventBus = events.bus;
-        // backfill 计数：⓪ 命中时它一次都不该被调（这是「⓪ 插在 backfill 前」的正向证据）。
+        // capture 计数：⓪ 命中时它一次都不该被调（这是「⓪ 插在 append+capture 前」的正向证据）。
         const realCheckpoint = ctx.messageCheckpoint;
         runtime.messageCheckpoint = new Proxy(realCheckpoint, {
             get(target, prop, receiver) {
-                if (prop === "backfillMissingBaselines") {
-                    return async (sessionId: string, projectId: string, scope?: AbortScope) => {
-                        backfillCalls += 1;
-                        return target.backfillMissingBaselines(sessionId, projectId, scope!);
+                if (prop === "capture") {
+                    return async (sessionId: string, projectId: string, messageId: string) => {
+                        captureCalls += 1;
+                        return target.capture(sessionId, projectId, messageId);
                     };
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as unknown as AgentTurnDeps["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpointManager"];
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         // 入口就带一个已 aborted 的 caller signal（等价于「受理瞬间用户已按停止」）。
         const service = turnService(runtime);
         const result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "入口就按了停止", { stream: false, scope: AbortScopeFactory.create({ signal: AbortSignal.abort() }) }));
 
         assert.equal(result.stopReason, "cancelled", "入口已 aborted 必须由检查点⓪兑现为 cancelled");
-        assert.equal(backfillCalls, 0, "⓪ 必须在 backfill 之前兑现（backfill 是前奏第一站、大会话秒级）");
+        assert.equal(captureCalls, 0, "⓪ 必须在 append+capture 之前兑现（用户消息未落库）");
         assert.equal(modelCalls, 0);
         // ⓪ 的语义差一档：用户消息**未落库**——「这次发送根本没发生」。
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
@@ -838,7 +820,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-EARLY2"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-EARLY2" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -862,8 +844,8 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         });
         runtime.skillsService = skills.factory;
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         let result: AgentRunResult;
@@ -919,7 +901,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-EARLY3"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-EARLY3" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -939,8 +921,8 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const skills = gatedSkills({ onEnter: skillsEntered, gate: skillsGate });
         runtime.skillsService = skills.factory;
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "技能预算期间按停止", { stream: false, onStream: () => {} });
@@ -960,97 +942,6 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         assert.equal(events.started().length, 0);
         assert.equal(events.failed().length, 0);
         assert.equal(service.isRunActive(session.id), false, "收尾后反注册");
-    });
-
-    // r3-run-4 验收②：backfill 扫描中途的停止必须在扫描循环内有限步退出，
-    // 而不是被逼着等它跑完（真机 2026-09-30：大会话 backfill 秒级，连点停止无响应）。
-    //
-    // 观测面选 `SqliteMessageCheckpointRepository.prototype.hasCheckpoint`：
-    // 它是 backfill **倒扫循环**的唯一迭代体，每次迭代一条单行读。数出来的调用
-    // 次数就是「有限步」的直接证据——不给 signal 时这个循环会跑满消息总数。
-    it("T-BACKFILL-ABORT: backfill 扫描中途 abort → 扫描循环有限步退出且整轮 cancelled", async () => {
-        const ctx = getNovelMasterTestContext();
-        await ensureDefaultAgentModel(ctx);
-
-        // 登记表收进服务内部（§4.2）：经 service.abortRun 中断（同步生效）、isRunActive 观测。
-        let modelCalls = 0;
-        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
-                modelCalls += 1;
-                return Result.ok(textDoneResponse("停止生效时不该走到这里"));
-            },
-        };
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-BACKFILL-ABORT"));
-        // 造一批消息 + 一个 live 文件（在会话 workplace 子树内——encodeRecord 扫
-        // 子树，子树为空会早退、走不到定位查询）：游标缺失 → backfill 必走全量扫描。
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, "v1");
-        const MSG_COUNT = 20;
-        for (let i = 0; i < MSG_COUNT; i++) {
-            unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(`第 ${i} 条`)));
-        }
-
-        const runtime = await makeRuntime(ctx, { modelRequests });
-        const events = recordingEventBus();
-        runtime.eventBus = events.bus;
-        // 观测面同源：@novel-master/core/factory 桶经 dist 出（与 @/ 源码双实例），
-        // run 的 checkpoint 服务改用 src 深路径构造，原型补丁才打在运行时实际类上。
-        runtime.messageCheckpoint = freshCore(ctx.conn).get("messageCheckpoint");
-
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
-
-        const service = turnService(runtime);
-
-        // 在「定位首个空窗」那次单查询之后触发「用户按停止」——刻意放在 **backfill
-        // 内部**，这样信号只能靠 backfill 自己的扫描/补写弃权点兑现（检查点⓪在
-        // backfill 之前，检查点①在 append 之后，都接不住这个时刻）。
-        //
-        // ⚠️ 观测面已随 CS-06 换掉：倒扫循环消失，定位空窗恒为**一次**单查询
-        // （`findLastCheckpointedMessageId`），空窗段只做 O(gap) 次连续前缀复核。
-        const holder = SqliteMessageCheckpointRepository.prototype as unknown as {
-            findLastCheckpointedMessageId: (this: unknown, sessionId: string) => Promise<string | null>;
-        };
-        const originalLookup = holder.findLastCheckpointedMessageId;
-        let lookupCalls = 0;
-        let writeAborted = false;
-        holder.findLastCheckpointedMessageId = function (this: unknown) {
-            lookupCalls += 1;
-            const out = originalLookup.call(this);
-            // 信号在定位完成、补写开始之前翻真（abortRun 的中断在调用内同步生效）。
-            if (lookupCalls === 1) {
-                void service.abortRun(session.id);
-                writeAborted = true;
-            }
-            return out;
-        };
-
-        let result: AgentRunResult;
-        try {
-            result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "backfill 中途按停止", { stream: false }));
-        } finally {
-            holder.findLastCheckpointedMessageId = originalLookup;
-        }
-
-        assert.ok(writeAborted, "本用例必须在 backfill 内部真的翻真——否则后面的 cancelled 断言是假绿");
-        assert.equal(lookupCalls, 1, `定位空窗必须只跑一次单查询（MSG_COUNT=${MSG_COUNT}）；实际 ${lookupCalls} 次`);
-        assert.equal(result.stopReason, "cancelled", "backfill 期间的停止必须兑现为 cancelled（被检查点①接住）");
-        assert.equal(modelCalls, 0, "停止后不得发模型请求");
-        assert.equal(events.finished().length, 1, "前奏终态恰好一条 FINISHED('')");
-        assert.equal(events.finished()[0]!.payload.runId, "");
-        assert.equal(events.started().length, 0, "runner 未起步，无 STARTED");
-        assert.equal(events.failed().length, 0, "正常取消无 FAILED");
-        assert.equal(service.isRunActive(session.id), false, "收尾后反注册");
-        // 幂等可恢复：中断那一轮没补完的，下一轮不带信号必须补齐并写游标。
-        // 注意游标不等于本用例造的 MSG_COUNT——中断之后 run 仍会走到检查点①，
-        // 那时本轮用户消息已经 append（21 条）。所以对着**实际**条数断言。
-        unwrap(await ctx.messageCheckpoint.backfillMissingBaselines(session.id, project.id));
-        const cursor = unwrap(await ctx.sessionKkv.get(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY));
-        const allMessages = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(cursor, String(allMessages.length), "下一轮不带信号必须把剩余空窗补齐并写游标（中途退出提交已写部分，幂等可恢复）");
-        assert.ok(allMessages.length > MSG_COUNT, "中断之后 run 仍走到了检查点①，本轮用户消息已落库");
     });
 });
 
@@ -1079,14 +970,14 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-T6"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-T6" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         runtime.eventBus = realEventBus();
         const service = turnService(runtime);
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         // 错误通道迁移四期：run 内已知失败沿 Result.err 回传（不再 reject）
         await rejectsErr(
@@ -1132,7 +1023,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-CP2"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-CP2" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -1144,8 +1035,8 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const listGateHandle = gateRegistryList(() => true);
         const entered = listGateHandle.entered;
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         let result: AgentRunResult;
@@ -1184,7 +1075,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-CP1"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-CP1" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -1212,10 +1103,10 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as unknown as AgentTurnDeps["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpointManager"];
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏中段按停止", { stream: false });
@@ -1244,27 +1135,28 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-PRELUDE-THROW"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-PRELUDE-THROW" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
         runtime.eventBus = events.bus;
 
-        // 前奏第一站 backfill 直接抛错。
-        const realCheckpoint = ctx.messageCheckpoint;
-        runtime.messageCheckpoint = new Proxy(realCheckpoint, {
+        // 前奏段未知异常：resolveApplicationModelIdForRun 里的 state.getCurrentModelId 抛错
+        // （backfillMissingBaselines 已退役，这里改在仍在前奏里的 state 读口注入未知异常）。
+        const realState = ctx.state;
+        runtime.state = new Proxy(realState, {
             get(target, prop, receiver) {
-                if (prop === "backfillMissingBaselines") {
+                if (prop === "getCurrentModelId") {
                     return async () => {
                         throw new Error("backfill 炸了");
                     };
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as unknown as AgentTurnDeps["messageCheckpoint"];
+        }) as unknown as PersistentStateService;
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         let onRunFailedCalls = 0;
         const service = turnService(runtime);
@@ -1302,14 +1194,14 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-RUNNER-FAILED"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-RUNNER-FAILED" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
         runtime.eventBus = events.bus;
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         let onRunFailedCalls = 0;
         await assert.rejects(
@@ -1345,7 +1237,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-FINDBYID"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-FINDBYID" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -1361,8 +1253,8 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
             throw new Error("savedModel 不存在");
         };
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         try {
@@ -1433,7 +1325,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-CHILD-CP2"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-CHILD-CP2" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -1443,7 +1335,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
 
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -1461,8 +1353,8 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
 
         const gate = gateChildList(() => childSessionCreated);
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
         let childSessionId = "";
@@ -1548,7 +1440,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         };
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-CHILD-CP1"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-CHILD-CP1" }));
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
@@ -1557,12 +1449,12 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         runtime.streamRegistry = streams.registry;
 
         // 子会话刚创建、runChildAgent 尚未进入时，停**父**会话。
-        // 顺序硬要求（对齐 T-CHILD-CP2）：proxy 必须先替换 runtime.sessionRuntimeService 再调
-        // turnService——turnService 把 runtime.sessionRuntimeService register 进登记表后，服务经
+        // 顺序硬要求（对齐 T-CHILD-CP2）：proxy 必须先替换 runtime.sessions 再调
+        // turnService——turnService 把 runtime.sessions register 进登记表后，服务经
         // CoreContainer 取到的是 register 时刻的对象，事后替换 runtime 字段不再生效。
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
-        runtime.sessionRuntimeService = new Proxy(sessionsManager, {
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -1579,8 +1471,8 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         }) as unknown as AgentTurnDeps["sessions"];
         const service = turnService(runtime);
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "派生子代理并立即停止", { stream: false }));
 

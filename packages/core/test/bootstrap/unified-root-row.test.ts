@@ -45,14 +45,14 @@ describe("bootstrap 根行种子（T-LS1b）", () => {
         const listed: string[] = ["/"];
         let dir = "/";
         for (const segment of ["projects", projectId, "sessions", sessionId, "workplace"]) {
-            const entries = unwrap(await db.vfs.list(dir));
+            const entries = unwrap(await db.vfs.ls(dir));
             const next = `${dir === "/" ? "" : dir}/${segment}`;
             assert.ok(entries.some((entry) => entry.path === next), `应在 ${dir} 列到 ${segment}（实际: ${entries.map((e) => e.path).join(", ")}）`);
             listed.push(next);
             dir = next;
         }
         assert.equal(listed.at(-1), `/projects/${projectId}/sessions/${sessionId}/workplace`);
-        const files = unwrap(await db.vfs.list(dir));
+        const files = unwrap(await db.vfs.ls(dir));
         assert.ok(files.some((entry) => entry.path === `${dir}/nav.md`), "workplace 下能列到文件");
     });
 

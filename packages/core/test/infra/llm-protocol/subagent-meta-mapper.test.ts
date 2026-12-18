@@ -8,14 +8,14 @@ import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemin
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError），调用点与断言语义零改动。
-const chatMessagesToOpenAi = (messages: Parameters<typeof chatMessagesToOpenAiImpl>[0]) => {
+const chatMessagesToOpenAi = (messages: Parameters<typeof OpenAiMapper.chatMessagesTo>[0]) => {
     const result = OpenAiMapper.chatMessagesTo(messages);
     if (!result.ok) throw result.error;
     return result.value;
 };
 const chatMessagesToGeminiContents = (
-    messages: Parameters<typeof chatMessagesToGeminiContentsImpl>[0],
-    options?: Parameters<typeof chatMessagesToGeminiContentsImpl>[1],
+    messages: Parameters<typeof GeminiMapper.chatMessagesToContents>[0],
+    options?: Parameters<typeof GeminiMapper.chatMessagesToContents>[1],
 ) => {
     const result = GeminiMapper.chatMessagesToContents(messages, options);
     if (!result.ok) throw result.error;
@@ -36,8 +36,11 @@ describe("LLM content mapper 天然忽略 meta/summary/ok（T-M1 / P1-8）", () 
             seq: 1,
             role: "user",
             hidden: false,
+            provider: null,
+            raw: null,
+            createdAtMs: 0,
             content: { blocks: [{ type: "tool_result", toolUseId: "tu1", content: "hello", ok: true, summary: "ok", meta: { subagentSessionId: "child-1" } }] },
-        } as ChatMessageData,
+        },
     ];
 
     it("Anthropic: tool_result wire 只含 tool_use_id + content", () => {

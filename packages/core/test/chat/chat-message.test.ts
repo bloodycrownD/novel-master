@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message.js";
+import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message-entity.js";
 import {  MessageAttachmentSchema  } from "../../src/api/model/chat/message-attachment.schema.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 

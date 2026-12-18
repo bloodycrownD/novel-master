@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  DynamicMacrosExpansion  } from "../../src/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
@@ -13,7 +13,7 @@ const dynamicMacrosExpansion: DynamicMacrosExpansion = getInternalRow("dynamicMa
 describe("dynamicMacrosExpansion.expand", () => {
     it("T-WEC14：$filetree 展开只走实时 worktree.renderFileTree", async () => {
         // port 已改返回 Result<string, AppError>，mock 同形（裸字符串会落进 Err 分支）
-        const renderFileTree = mock.fn(async () => Result.ok("/\n└── note.md 全部加载"));
+        const renderFileTree = mock.fn(async (_rootPath: string) => Result.ok("/\n└── note.md 全部加载"));
         // ctx 已改传根路径（服务不再绑定根）：实时渲染经内部行 workplaceManager 现取，登记行假件承接 mock
         registerInternalRow("workplaceManager", { renderFileTree } as unknown as WorkplaceManager);
 

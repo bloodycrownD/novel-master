@@ -21,12 +21,12 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
 import { TextBlocks } from "@novel-master/core/model/chat"
-import type { type SessionService } from "@novel-master/core/service/session";
+import type { SessionService } from "@novel-master/core/service/session";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -38,8 +38,8 @@ import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 function distSessions(conn: TdbcConnection): SessionService {
     const core = freshCore(conn);
     // 原 sessionDeps 窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
-    core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
-    core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+    core.register("persistentStateService", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+    core.register("agentRegistryManager", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
     return core.get("sessionRuntimeService");
 }
 

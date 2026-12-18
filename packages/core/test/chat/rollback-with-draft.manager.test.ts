@@ -15,14 +15,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/chat/rollback-with-draft.manager.js";
 // di 测试改道（对象装配拍板②）：chatAnnotateDraftStore 模块级单例退役为登记表常驻
-// 内部行，manager 的 rollback / repos 依赖改行间取——桩经 CoreServices.register /
+// 内部行，manager 的 messageRollbackService / repositoryManager 依赖改行间取——桩经
 // registerInternalRow 盖行。
-import {  CoreServices  } from "../../src/api/registry/core-services.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import type { MessageRollbackService } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { AnnotateDraft } from "../../src/api/model/chat/annotate-draft.schema.js";
@@ -59,16 +58,15 @@ interface Harness {
 /** 装配桩依赖（回滚事务通道 + 锚点消息读口），rollbackCalls 记录调用契约。 */
 function makeHarness(anchor: ChatMessageData | null): Harness {
     const state: {ok: boolean; calls: Array<{sessionId: string; projectId: string; messageId: string}>} = {ok: true, calls: []};
-    CoreServices.register("messageRollback", {
+    registerInternalRow("messageRollbackService", {
         rollbackToMessage: async (sessionId, projectId, messageId) => {
             state.calls.push({sessionId, projectId, messageId});
-            return state.ok ? Result.ok(undefined) : Result.err(new AppError("SESSION_BUSY", {detail: "会话忙"}));
+            return state.ok ? Result.ok(undefined) : Result.err(new AppError("SESSION_BUSY", {detail: "会话忙", id: SESSION}));
         },
     } as MessageRollbackService);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
-        get: (ctor) => ctor === SqliteMessageRepository ? ({findById: async (id: string) => (id === ANCHOR_ID ? anchor : null)} as unknown as SqliteMessageRepository) : realRepos.get(ctor),
-    } as typeof realRepos);
+    const realRepos = getInternalRow("repositoryManager");
+    const fakeGet = (ctor: unknown) => (ctor === SqliteMessageRepository ? ({findById: async (id: string) => Result.ok(id === ANCHOR_ID ? anchor : null)} as unknown as SqliteMessageRepository) : realRepos.get(ctor as never));
+    registerInternalRow("repositoryManager", { ...realRepos, get: fakeGet as unknown as typeof realRepos.get });
     return {manager: new RollbackWithDraftManager(), rollback: (ok) => { state.ok = ok; }, rollbackCalls: state.calls};
 }
 
@@ -106,7 +104,7 @@ describe("R20 回滚与批注草稿处理合并编排（RollbackWithDraftManager
 
     it("undo_send 无 annotate 附件：store 不新增（起点 T-UD2 净结果）", async () => {
         draftStore().clear(SESSION);
-        const h = makeHarness(anchorMessage([{id: "att-1", action: "read", path: "/a.md", content: "正文"}]));
+        const h = makeHarness(anchorMessage([{name: "/a.md", source: "workplace", type: "text", content: "正文", path: "/a.md", action: "write"}]));
 
         const rolled = await h.manager.rollbackWithDraft({sessionId: SESSION, projectId: PROJECT, messageId: ANCHOR_ID, mode: "undo-send"});
 

@@ -1,6 +1,3 @@
-import {  CharacterCardImportManager  } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
@@ -8,7 +5,6 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
@@ -174,102 +170,6 @@ describe("MessageRollbackService (revision model)", () => {
         assert.equal(unwrap(await svfs.read(`${wp}/solo.md`)).content, "only");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 2);
-    });
-
-    it("R-BC1: 角色卡导入 backfill baseline 后 undo_send 回首条 user 保留文件", async () => {
-        // 导入角色卡会 backfill baseline checkpoint，让回滚有正确基线。
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-rbc1-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-
-        // 先发一条消息（纯文本，无 capture），再导入角色卡——导入 backfill
-        // 会给这条消息补 baseline checkpoint。
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("你好")));
-
-        freshCore(ctx.conn);
-        const cardSvc = new CharacterCardImportManager();
-        const tree = new Map<string, string>([
-            ["角色描述.md", "card-desc"],
-            ["世界书/设定.md", "world"],
-        ]);
-        const imported = unwrap(await cardSvc.import(tree, { confirmed: true, directoryPath: wp }));
-
-        // 聊一轮：assistant 文本（不触发 capture，因为没改文件）。
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "你好呀" }],
-        }));
-
-        // 回滚到首条 user（undo_send）。
-        await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
-
-        // 导入的文件应保留（baseline checkpoint 保护了它们）。
-        assert.equal(imported.written, 2, "角色卡两文件应导入成功");
-        assert.equal(unwrap(await svfs.read(`${wp}/角色描述.md`)).content, "card-desc");
-        assert.equal(unwrap(await svfs.read(`${wp}/世界书/设定.md`)).content, "world");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(messages.length, 0);
-    });
-
-    it("R-BC2: 消息 3 有 checkpoint，消息 6 导入时只补 4-6 不碰 1-2", async () => {
-        // backfill 只应补「最后一个有 checkpoint 的消息之后」的空窗，
-        // 不能给已有 checkpoint 之前的消息补（那会破坏它们原有的回滚语义）。
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-rbc2-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-
-        // 消息 1-2：纯文本，无 checkpoint。
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("first")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "hi" }],
-        }));
-
-        // 消息 3：assistant 写文件 + capture（成为最后一个有 checkpoint 的）。
-        await svfs.write(`${wp}/old.md`, "v1");
-        const assistant3 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "wrote" }],
-        }));
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant3.id));
-
-        // 消息 4-5：纯文本，无 checkpoint（空窗开始）。
-        const user4 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("chat")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "reply" }],
-        }));
-
-        // 消息 6 时导入角色卡——backfill 应只补 4、5、6，不碰 1、2。
-        freshCore(ctx.conn);
-        const cardSvc = new CharacterCardImportManager();
-        const tree = new Map<string, string>([
-            ["新文件.md", "imported"],
-        ]);
-        unwrap(await cardSvc.import(tree, { confirmed: true, directoryPath: wp }));
-
-        // 验证：消息 1 没有 baseline checkpoint（backfill 没碰它），
-        // 所以回滚到消息 1 时仍然走空基线（无 prior、无 anchor checkpoint）。
-        // backfill 边界的直接断言：消息 1、2 不因导入被补 baseline。
-        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
-        assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, user1.id),
-            false,
-            "backfill 不得给最后一个有 checkpoint 的消息之前的消息补 baseline",
-        );
-
-        // 回滚到消息 4（plain user → undo_send，prior = 消息 3 的 capture checkpoint）。
-        // path 快照修复后 prior tree 完整含 /old.md（导入删除其 entry 也不丢），
-        // 回滚按「目标检查点完成态」执行：/old.md 复活复现、tail 期导入的
-        // /新文件.md（不在 prior tree）被删除。
-        await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user4.id);
-        assert.equal(unwrap(await svfs.read(`${wp}/old.md`)).content, "v1");
-        {
-            const r = await svfs.read(`${wp}/新文件.md`);
-            assert.ok(!r.ok && AppErrorOps.is(r.error, "VFS_NOT_FOUND"), "导入的新文件应走 Err 且为 VFS_NOT_FOUND");
-        }
-        const msgsAfter4 = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(msgsAfter4.length, 3); // user1, asst2, asst3
     });
 
     it("U3: undo_send 含锚点 checkpoint 时仍仅用 prior tree", async () => {
@@ -468,7 +368,7 @@ describe("MessageRollbackService (revision model)", () => {
         await svfs.write(`${wp}/created.md`, "new file");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
-        const filesBefore = unwrap(await svfs.list(wp, { recursive: true })).length;
+        const filesBefore = unwrap(await svfs.tree(wp)).length;
         const messageCountBefore = (
             outcomeValue(await ctx.messages.listBySession(session.id))
         ).length;
@@ -478,7 +378,7 @@ describe("MessageRollbackService (revision model)", () => {
         assert.equal(AppErrorOps.is(rejected, "SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET"), true);
 
         assert.equal(
-            unwrap(await svfs.list(wp, { recursive: true })).length,
+            unwrap(await svfs.tree(wp)).length,
             filesBefore,
             "被拦下的回滚不得删掉任何文件"
         );

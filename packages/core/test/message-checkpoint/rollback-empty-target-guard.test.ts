@@ -43,7 +43,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         // assistant 又写了新文件，扩大「会被误删」的面。
         await db.writeWorkplaceFile(projectId, sessionId, "later.md", "later");
 
-        const filesBefore = unwrap(await db.vfs.list(SessionFiles.workplaceRoot(projectId, sessionId))).length;
+        const filesBefore = unwrap(await db.entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId))).length;
 
         await rejectsErr(
             () => db.sessionFs.rollbackFilesToMessage(sessionId, projectId, user1.id),
@@ -62,7 +62,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         );
 
         // 文件一个不少；消息也没被截断。
-        const filesAfter = unwrap(await db.vfs.list(SessionFiles.workplaceRoot(projectId, sessionId))).length;
+        const filesAfter = unwrap(await db.entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId))).length;
         assert.equal(filesAfter, filesBefore);
         assert.equal(unwrap(await db.vfs.read(wp("keep-a.md"))).content, "a");
         assert.equal(unwrap(await db.vfs.read(wp("keep-b.md"))).content, "b");

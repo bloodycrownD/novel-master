@@ -7,13 +7,13 @@ import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
  * 置位压缩重置随可见窗口继承 / skills 未接线原样带过 /
  * seen 共享方向 B：assistant 已 load 过的技能，后续 $ 引用走短标记。
  */
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
@@ -332,6 +332,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 domain: "project",
                 overridden: false,
                 disabled: false,
+                disabledByGlobal: false,
                 valid: false,
                 invalidReason: "front matter 不可解析",
                 effective: false,
@@ -343,6 +344,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 domain: "global",
                 overridden: false,
                 disabled: true,
+                disabledByGlobal: true,
                 valid: true,
                 effective: false,
             },

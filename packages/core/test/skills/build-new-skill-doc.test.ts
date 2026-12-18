@@ -13,14 +13,14 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { NewSkillDoc } from "../../src/internal/domain/component/skills/build-new-skill-doc.js";
-import {  SkillFrontMatter  } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
+import { NewSkillDoc } from "../../src/internal/domain/component/skills/new-skill-doc-builder.js";
+import {  SkillFrontMatter  } from "../../src/internal/domain/component/skills/skill-front-matter-parser.js";
 
 describe("NewSkillDoc.build（wave-e H3）", () => {
     it("description 含半角冒号时产出的 front matter 可被 SkillFrontMatter.parse 解析", () => {
         const doc = NewSkillDoc.build("s", "用途: 调研");
         const parsed = SkillFrontMatter.parse(doc);
-        assert.equal(parsed.valid, true, parsed.valid ? "" : parsed.invalidReason);
+        assert.equal(parsed.valid, true, parsed.valid ? "" : String(parsed.invalidReason));
         assert.equal(parsed.name, "s");
         assert.equal(parsed.description, "用途: 调研");
     });
@@ -32,7 +32,7 @@ describe("NewSkillDoc.build（wave-e H3）", () => {
             assert.equal(
                 parsed.valid,
                 true,
-                `description=${JSON.stringify(description)} ⇒ ${parsed.valid ? "" : parsed.invalidReason}`,
+                `description=${JSON.stringify(description)} ⇒ ${parsed.valid ? "" : String(parsed.invalidReason)}`,
             );
             assert.equal(parsed.description, description);
         }
@@ -41,7 +41,7 @@ describe("NewSkillDoc.build（wave-e H3）", () => {
     it("name 含半角冒号时同样可解析", () => {
         const doc = NewSkillDoc.build("ns: v2", "普通描述");
         const parsed = SkillFrontMatter.parse(doc);
-        assert.equal(parsed.valid, true, parsed.valid ? "" : parsed.invalidReason);
+        assert.equal(parsed.valid, true, parsed.valid ? "" : String(parsed.invalidReason));
         assert.equal(parsed.name, "ns: v2");
     });
 

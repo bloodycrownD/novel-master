@@ -1,4 +1,5 @@
 import {  AppErrorOps, type AppError  } from "../../src/api/common/errors/app-error.js";
+import type { Result } from "../../src/api/common/errors/result.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -48,11 +49,11 @@ describe("VFS directory nodes", () => {
             unwrap(await vfs.mkdir(root));
             const drafts = `${root}/drafts`;
             unwrap(await vfs.mkdir(drafts));
-            const listed = unwrap(await vfs.list(root));
-            assert.deepEqual(listed, [
-                { path: drafts, kind: "directory", relativePath: "drafts", version: 0 },
+            const listed = unwrap(await vfs.ls(root));
+            assert.deepEqual(listed.map((e) => ({ path: e.path, kind: e.kind, version: e.version })), [
+                { path: drafts, kind: "directory", version: 0 },
             ]);
-            assert.deepEqual(unwrap(await vfs.list(drafts)), []);
+            assert.deepEqual(unwrap(await vfs.ls(drafts)), []);
             const paths = unwrap(await vfs.glob("**/.keep", { cwd: root }));
             assert.equal(paths.length, 0);
         } finally {
@@ -67,19 +68,19 @@ describe("VFS directory nodes", () => {
             unwrap(await vfs.mkdir(root));
             const drafts = `${root}/drafts`;
             unwrap(await vfs.mkdir(drafts));
-            unwrap(await vfs.delete(drafts));
-            assert.deepEqual(unwrap(await vfs.list(root)), []);
+            unwrap(await vfs.rm(drafts));
+            assert.deepEqual(unwrap(await vfs.ls(root)), []);
 
             unwrap(await vfs.mkdir(drafts));
             unwrap(await vfs.write(`${drafts}/a.md`, "x"));
             // 判空在事务回调内靠抛错回滚；delete 方法边界把域失败收进 Err（四期签名
             // Result 承诺），这里按 Err 消费并断 key。
-            await rejectsErr(() => vfs.delete(drafts), (e: unknown) => {
+            await rejectsErr(() => vfs.rm(drafts), (e: unknown) => {
                 assert.equal(vfsAppError(e).key, "VFS_DIRECTORY_NOT_EMPTY");
                 return true;
             });
-            unwrap(await vfs.delete(drafts, { recursive: true }));
-            assert.deepEqual(unwrap(await vfs.list(root)), []);
+            unwrap(await vfs.rm(drafts, { recursive: true }));
+            assert.deepEqual(unwrap(await vfs.ls(root)), []);
         } finally {
             await conn.close();
         }
@@ -92,11 +93,12 @@ describe("VFS directory nodes", () => {
             unwrap(await vfs.mkdir(root));
             const drafts = `${root}/drafts`;
             unwrap(await vfs.mkdir(drafts));
-            for (const fn of [
+            const calls: Array<() => Promise<Result<unknown, AppError>>> = [
                 () => vfs.read(drafts),
                 () => vfs.write(drafts, "x"),
-                () => vfs.replace(drafts, "a", "b"),
-            ]) {
+                () => vfs.edit(drafts, "a", "b"),
+            ];
+            for (const fn of calls) {
                 await rejectsErr(fn, (e: unknown) => {
                     assert.ok(AppErrorOps.is(e, "VFS_IS_DIRECTORY"));
                 });
@@ -113,7 +115,7 @@ describe("VFS directory nodes", () => {
             unwrap(await vfs.mkdir(root));
             const drafts = `${root}/drafts`;
             unwrap(await vfs.write(`${drafts}/a.md`, "hi"));
-            const listed = unwrap(await vfs.list(root));
+            const listed = unwrap(await vfs.ls(root));
             assert.ok(listed.some((e) => e.path === drafts && e.kind === "directory"));
         } finally {
             await conn.close();
@@ -133,7 +135,7 @@ describe("VFS directory nodes", () => {
                 [drafts],
             );
             unwrap(await vfs.write(`${drafts}/a.md`, "updated"));
-            const listed = unwrap(await vfs.list(root));
+            const listed = unwrap(await vfs.ls(root));
             assert.ok(!listed.some((e) => e.path === drafts && e.kind === "directory"));
             assert.equal(unwrap(await vfs.read(`${drafts}/a.md`)).content, "updated");
         } finally {
@@ -153,7 +155,7 @@ describe("VFS directory nodes", () => {
                 [dir],
             );
 
-            unwrap(await vfs.delete(dir, { recursive: true }));
+            unwrap(await vfs.rm(dir, { recursive: true }));
 
             await rejectsErr(() => vfs.read(`${dir}/诗歌.txt`), (e: unknown) => {
                 assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
@@ -163,10 +165,10 @@ describe("VFS directory nodes", () => {
         }
     });
 
-    it("recursive delete of a non-existent path reports NOT_FOUND（递归放行语义属 RevisionAware 包装层，Step 4 重写）", async () => {
+    it("recursive delete of a non-existent path reports NOT_FOUND", async () => {
         const { conn, vfs } = await openVfs();
         try {
-            await rejectsErr(() => vfs.delete("/dir-nodes-ghost/ghost", { recursive: true }), (e: unknown) => {
+            await rejectsErr(() => vfs.rm("/dir-nodes-ghost/ghost", { recursive: true }), (e: unknown) => {
                 assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
             });
         } finally {

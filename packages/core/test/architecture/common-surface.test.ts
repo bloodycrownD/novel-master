@@ -30,19 +30,11 @@ const SRC_ROOT = resolve(import.meta.dirname, "../../src");
 const COMMON_ROOT = join(SRC_ROOT, "api/common");
 const FORBIDDEN_ROOTS = [join(SRC_ROOT, "internal"), join(SRC_ROOT, "api/service")];
 
-/** §1.3 保留清单：根通用件（一级 .ts 逐名枚举）。driver-system 一轮新增三件：
- * driver-registry.ts（通用驱动注册表工厂，自 internal/infra/create-driver-registry.ts 平移）、
- * tdbc-bindings.ts / tdbc-open.ts（驱动小包与两端连接面共用的 TDBC 通用件，自驱动出口撤出，A.5-3）。 */
-const ROOT_FILES = new Set([
-    "arrays.ts", "assert.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "driver-registry.ts", "encoding.ts", "errors.ts",
-    "events.ts", "front-matter.ts", "guards.ts", "hash.ts", "i18n.ts", "index.ts", "json.ts", "kkv.ts",
-    "macro.ts", "number.ts", "path.ts", "random.ts", "release.ts", "session-kkv.ts", "tdbc-bindings.ts", "tdbc-open.ts", "text.ts", "token-format.ts",
-    "update-check.ts", "xml.ts",
-]);
+/** §1.3 保留清单：根下只留公共入口 index.ts（common 归位：散文件全进子目录，根下不留散文件）。 */
+const ROOT_FILES = new Set(["index.ts"]);
 
-/** §1.3 保留清单：允许目录（cancel/ 收平移的取消件定义体；registry/ 是 di 登记表引擎目录，2026-12-12 并入；
- * net/ 是大模型协议拆层落公共层的平台无关网络纯函数——driver-system A.3「logic 里除传输本体以外的文件」，2026-12-13 并入）。 */
-const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "tokenizer", "registry", "net"]);
+/** §1.3 允许目录（common 归位后：util / workplace / update-check / tdbc / events / errors / i18n 及原有 cancel / log / net / serialization / tokenizer / zip / registry；不递归锁目录外/内新文件由 PINNED_DIR_FILES 管）。 */
+const ROOT_DIRS = new Set(["cancel", "errors", "events", "i18n", "log", "net", "registry", "serialization", "tdbc", "tokenizer", "update-check", "util", "workplace", "zip"]);
 
 /**
  * §1.3 保留清单：允许目录内的逐文件钉样（键 = 目录名，值 = 目录内相对 posix 路径
@@ -50,16 +42,20 @@ const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "
  * 公开面变更的显式留痕点，业务文件藏进 errors/ 等目录内部同样红。
  */
 const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
-    errors: new Set(["abort-error.ts", "app-error.ts", "domain.ts", "either.ts", "error-codes.ts", "guards.ts", "index.ts", "outcome.ts", "tdbc-error.ts"]),
-    cancel: new Set(["abort-scope.ts", "create-abort-scope.ts", "request-abort.ts"]),
-    log: new Set(["index.ts", "log-file-policy.ts", "log-record.ts", "logger.ts", "sanitize-log.ts"]),
-    i18n: new Set(["catalog.ts", "catalog/chat.ts", "catalog/settings.ts", "error-message.ts", "generated-catalog.ts", "generated-chat-catalog.ts", "generated-settings-catalog.ts", "index.ts", "keys.ts", "localized-message.ts"]),
-    serialization: new Set(["decode.ts", "encode.ts", "parse-text.ts", "stringify-text.ts", "zod-to-json-schema.ts"]),
-    tokenizer: new Set(["chunk-count.ts", "chunk-splitter.ts", "count-openai-style-message.ts", "count-text-with-tokenizer.ts", "count-tokens.ts", "encoding-registry.ts", "heuristic-token-count.ts", "heuristic-token-counter.ts", "incremental-token-counter.ts", "resolve-tokenizer-family.ts", "sliding-token-rate.ts"]),
-    // 原来无此目录（引擎未落位）；di 方案引擎两件落 api/common/registry 后钉样（新文件先改本清单）。
+    cancel: new Set(["abort-scope-factory.ts", "abort-scope.ts", "request-abort.ts"]),
+    errors: new Set(["abort-error.ts", "app-error.ts", "error-codes.ts", "error-domain.ts", "error-guards.ts", "errors.ts", "index.ts", "outcome.ts", "result.ts"]),
+    events: new Set(["simple-event-bus.ts"]),
+    i18n: new Set(["catalog.ts", "catalog/chat.ts", "catalog/settings.ts", "error-message.ts", "generated-catalog.ts", "generated-chat-catalog.ts", "generated-settings-catalog.ts", "index.ts", "keys.ts", "localized-message.ts", "translator.ts"]),
+    log: new Set(["index.ts", "log-factory.ts", "log-file-policy.ts", "log-record.ts", "log-sanitize.ts"]),
+    net: new Set(["debug-fetch.ts", "http-util.ts", "sse-chunk-emitter.ts", "sse-data-line.ts", "sse-dispatch.ts", "sse-line-buffer.ts", "stream-watchdog.ts", "tool-arguments.ts"]),
     registry: new Set(["lazy-registry.ts", "registry.port.ts"]),
-    // driver-system 一轮落位（A.3：协议服务 logic 里的平台无关纯函数原文件名平移；传输本体拆两端，分行/拼接/整流小工具留公共层）。
-    net: new Set(["debug-fetch.ts", "dispatch-sse-chunk.ts", "http-util.ts", "sse-chunk-emitter.ts", "sse-data-line.ts", "sse-line-buffer.ts", "stream-watchdog.ts", "tool-arguments-parse.ts"]),
+    serialization: new Set(["serialization-decode.ts", "serialization-encode.ts", "serialization-parse-text.ts", "serialization-stringify-text.ts", "serialization-zod-to-json-schema.ts"]),
+    tdbc: new Set(["tdbc-bindings.ts", "tdbc-open.ts"]),
+    tokenizer: new Set(["chat-token-count.ts", "chunk-count.ts", "chunk-splitter.ts", "encoding-registry.ts", "heuristic-token-count.ts", "heuristic-token-counter.ts", "incremental-token-counter.ts", "open-ai-style-message-count.ts", "sliding-token-rate.ts", "token-format.ts", "tokenizer-family-resolver.ts", "tokenizer-text-count.ts"]),
+    "update-check": new Set(["release.ts", "update-check.ts"]),
+    util: new Set(["arrays.ts", "assert.ts", "change-notifier.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "encoding.ts", "front-matter.ts", "guards.ts", "hash.ts", "json.ts", "macro.ts", "number.ts", "path.ts", "random.ts", "text.ts", "xml.ts"]),
+    workplace: new Set(["smart-sort.ts", "workplace-eval.ts", "workplace-labels.ts", "workplace-tree.ts"]),
+    zip: new Set(["zip-build.ts", "zip-central-dir.ts", "zip-filename-decode.ts", "zip-limits.ts", "zip-parse.ts"]),
 };
 
 /** 相对 posix 路径递归枚举目录下的全部 .ts 文件。 */

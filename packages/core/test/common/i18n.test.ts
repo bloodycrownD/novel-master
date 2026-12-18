@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  createTranslator, type MessageCatalog  } from "../../src/api/common/i18n.js";
+import {  createTranslator, type MessageCatalog  } from "../../src/api/common/i18n/translator.js";
 
 const zhCN = {
     greeting: "你好，{name}",

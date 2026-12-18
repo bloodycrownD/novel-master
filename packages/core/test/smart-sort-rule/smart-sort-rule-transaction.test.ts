@@ -1,18 +1,16 @@
 /**
  * C1-6 / C1-7：smart-sort 多语句写入口的事务化 + `renumber` 批量下沉。
  *
- * 注入缝（事务写法定稿，对象装配拍板②⑨）：`SmartSortRuleManager` 零参、事务一律经内部行
- * repos 的 execute——假件走登记表：计数连接装进 conn 条目（txCalls / seenTx 照旧在这层
- * 包装上记），假 repos 行按仓储类拦截 `SqliteSmartSortRuleRepository` 换成守卫仓储
- * （记录「自己是用哪个连接造的」（事务内必须是 tx 句柄）、可按调用序号注入故障）；
- * 事务回调内的取件口再拦一次——本条事务的连接经捕获类从 `tx.get` 拿（get 的实现就是
- * `new ctor(tx)`，取件口不开连接口）。
+ * 观测面（事务写法定稿后的形状）：管理器零参、事务一律经 `BaseManager.transactional`
+ * 开，仓储由事务范围容器按事务连接现造——测试没有可替换的仓储取件口了，所以故障
+ * 注入与连接身份都落在**连接**这一层：计数连接装进 conn 条目，事务回调收到的句柄
+ * 再包一层；每条 `smart_sort_rule` 写语句（insert / delete / 整行 update）在这里记下
+ * 「跑在哪条连接上」，并可按调用序号抛错。
  *
  * ⚠️ 观测面纪律：
  * - 原子性断言用「调用前后全表逐条 deepEqual」——**不得**用「deleteAll 被调用过」
  *   当断言（那对回滚无牙齿）；
- * - 连接身份断言只能来自假 repos 行的守卫仓储（`sql-counting-connection.ts`
- *   的 `SqlCounter.record` 只记 `(sql, kind, via)`，记不了连接身份）；
+ * - 连接身份断言来自写语句实际跑过的连接（事务内必须是 `transaction` 回调收到的句柄）；
  * - `update` / `updateSortOrders` 的计数打在 **repository prototype** 上，不在 service 上。
  */
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
@@ -20,112 +18,102 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import type { SmartSortRulePort } from "@/internal/domain/repository/smart-sort-rule/port/smart-sort-rule.port.js";
 import {  DefaultSmartSortRuleService  } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { CoreServices } from "@novel-master/core/registry";
-import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
+
+type WriteOp = "insert" | "delete" | "update";
 
 interface Harness {
     readonly service: DefaultSmartSortRuleService;
     readonly txCalls: () => number;
-    /** 记录每个建出的仓储拿的是哪个连接（用于连接身份断言）。 */
-    readonly repoConns: () => unknown[];
+    /** 开测以来每条 smart_sort_rule 写语句跑在哪条连接上。 */
+    readonly writeHits: () => readonly { readonly op: WriteOp; readonly conn: unknown }[];
     /**
-   * 最近一次 `transaction` 回调收到的 tx 句柄（I4 连接身份断言的真源）。
-   *
-   * ⚠ 不能拿根连接当比较对象：service 的根连接是 `countingConn` 包装对象，
-   * `countingConn !== ctx.conn` 恒成立 ⇒ 拿它当基准的断言是恒真牙（cr1-c1 P2-4）。
-   */
+     * 最近一次 `transaction` 回调收到的 tx 句柄（I4 连接身份断言的真源）。
+     *
+     * ⚠ 不能拿根连接当比较对象：事务外的写语句记到的是根连接 ctx.conn，
+     * 拿它当基准的「事务内不等于根连接」断言对「事务外写」这一回归没有牙齿。
+     */
     readonly seenTx: () => TdbcConnection | null;
     /** 下一个 insert/delete/update 的第几次调用抛错（0 = 不抛）。 */
-    failOn: (op: "insert" | "delete" | "update", nth: number) => void;
+    failOn: (op: WriteOp, nth: number) => void;
+}
+
+/** 语句分类：整行 insert / delete / 整行 update 记账；renumber 的批量 sort_order UPDATE 不算逐条写。 */
+function writeOpOf(sql: string): WriteOp | null {
+    if (/^\s*INSERT\s+INTO\s+smart_sort_rule\b/.test(sql)) {
+        return "insert";
+    }
+    if (/^\s*DELETE\s+FROM\s+smart_sort_rule\b/.test(sql)) {
+        return "delete";
+    }
+    if (/^\s*UPDATE\s+smart_sort_rule\s+SET\s+name\b/.test(sql)) {
+        return "update";
+    }
+    return null;
 }
 
 function makeHarness(): Harness {
     const ctx = getNovelMasterTestContext();
-    const repoConns: unknown[] = [];
-    const failAt = new Map<string, number>();
+    const writeHits: { op: WriteOp; conn: unknown }[] = [];
+    const failAt = new Map<WriteOp, number>();
+    const counters = new Map<WriteOp, number>();
     let txCalls = 0;
     let lastTx: TdbcConnection | null = null;
-    const counters = new Map<string, number>();
+
+    const observe = (owner: unknown, sql: string): void => {
+        const op = writeOpOf(sql);
+        if (op == null) {
+            return;
+        }
+        writeHits.push({ op, conn: owner });
+        const n = (counters.get(op) ?? 0) + 1;
+        counters.set(op, n);
+        if (failAt.get(op) === n) {
+            throw new Error(`injected ${op} failure #${n}`);
+        }
+    };
 
     const origTx = ctx.conn.transaction.bind(ctx.conn);
     const countingConn: TdbcConnection = {
-        execute: (sql, p) => ctx.conn.execute(sql, p),
+        execute: (sql, p) => {
+            observe(countingConn, sql);
+            return ctx.conn.execute(sql, p);
+        },
         query: (sql, p) => ctx.conn.query(sql, p),
         batch: (sql, pl) => ctx.conn.batch(sql, pl),
         transaction: (fn) => {
             txCalls += 1;
-            // 包一层把回调收到的句柄记下来，供 I4 的对象同一性断言用。
+            // 包一层：记下回调收到的句柄，并让事务内的写语句把「跑在这条句柄上」记下来。
             return origTx((tx) => {
                 lastTx = tx;
-                return fn(tx);
+                return fn({
+                    execute: (sql, p) => {
+                        observe(tx, sql);
+                        return tx.execute(sql, p);
+                    },
+                    query: (sql, p) => tx.query(sql, p),
+                    batch: (sql, pl) => tx.batch(sql, pl),
+                    transaction: (nested) => tx.transaction(nested),
+                    close: () => tx.close(),
+                });
             });
         },
         close: () => ctx.conn.close(),
     };
 
-    // 守卫仓储：记录「自己是用哪个连接造的」+ 可按调用序号注入故障。
-    const guardRepo = (conn: TdbcConnection): SmartSortRulePort => {
-        repoConns.push(conn);
-        const inner = new SqliteSmartSortRuleRepository(conn);
-        const guard = <T>(op: "insert" | "delete" | "update", run: () => T): T => {
-            const key = `${op}`;
-            const n = (counters.get(key) ?? 0) + 1;
-            counters.set(key, n);
-            if (failAt.get(key) === n) {
-                throw new Error(`injected ${op} failure #${n}`);
-            }
-            return run();
-        };
-        return {
-            listOrdered: () => inner.listOrdered(),
-            find: (id) => inner.find(id),
-            insert: (rule) => guard("insert", () => inner.insert(rule)),
-            update: (rule) => guard("update", () => inner.update(rule)),
-            delete: (id) => guard("delete", () => inner.delete(id)),
-            deleteAll: () => inner.deleteAll(),
-            nextSortOrder: () => inner.nextSortOrder(),
-            updateSortOrders: (pairs) => inner.updateSortOrders(pairs),
-        };
-    };
-
-    // 事务改道（对象装配拍板②⑨）：新一代装表，计数连接进 conn 条目（repos.execute
-    // 读 conn 条目开事务），假 repos 行按仓储类拦守卫件；事务回调内的取件口再拦一次，
-    // 本条事务的连接经捕获类从 tx.get 拿（get 的实现就是 new ctor(tx)，取件口不开连接口）。
-    let txConn: TdbcConnection | undefined;
-    class TxConnCapture {
-        constructor(conn: TdbcConnection) {
-            txConn = conn;
-        }
-    }
-    freshCore(ctx.conn);
+    freshCore(countingConn);
     CoreServices.register("conn", countingConn);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
-        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => (ctor === SqliteSmartSortRuleRepository ? (guardRepo(countingConn) as never) : realRepos.get(ctor as never, ...rest)),
-        execute: (fn) =>
-            Transactional.execute(async (repos) => {
-                repos.get(TxConnCapture);
-                const tx = txConn!;
-                return fn({
-                    get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => (ctor === SqliteSmartSortRuleRepository ? (guardRepo(tx) as never) : repos.get(ctor as never, ...rest)),
-                } as TxRepositories);
-            }),
-    } as typeof realRepos);
-
-    const service = new DefaultSmartSortRuleService();
 
     return {
-        service,
+        service: new DefaultSmartSortRuleService(),
         txCalls: () => txCalls,
-        repoConns: () => repoConns,
+        writeHits: () => writeHits,
         seenTx: () => lastTx,
         failOn: (op, nth) => {
             counters.delete(op);
@@ -136,21 +124,20 @@ function makeHarness(): Harness {
 
 async function resetToClean(): Promise<Harness> {
     const svc = createRawService();
-    for (const rule of await svc.listRules()) {
+    for (const rule of unwrap(await svc.listRules())) {
         if (!SmartSortRule.isBuiltinId(rule.ruleId)) {
             unwrap(await svc.deleteRule(rule.ruleId));
         }
     }
-    await svc.resetDefaults();
+    unwrap(await svc.resetDefaults());
     return makeHarness();
 }
 
 function createRawService(): DefaultSmartSortRuleService {
-    // 原始服务（无计数连接、无守卫仓储）：新一代装表后零参取，conn 条目 = ctx.conn。
+    // 原始服务（无计数连接）：直接用夹具当代条目里的 conn 行。
     freshCore(getNovelMasterTestContext().conn);
     return new DefaultSmartSortRuleService();
 }
-
 describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
     let h: Harness;
     beforeEach(async () => {
@@ -158,7 +145,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
     });
 
     it("T-SRTX1 importRules 中途失败 → 全表逐条不变（deleteAll 被回滚）", async () => {
-        const before = await h.service.listRules();
+        const before = unwrap(await h.service.listRules());
         // 造一个 3 条规则的 bundle，让第 2 条 insert 抛错。
         const doc = {
             schemaVersion: 1 as const,
@@ -174,7 +161,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
         h.failOn("insert", 2);
         // 事务写法定稿：importRules 的失败走 Result.err（不再 throw），断言拿 Err 分支。
         await rejectsErr(() => h.service.importRules(doc));
-        assert.deepEqual(await h.service.listRules(), before, "deleteAll 必须被回滚");
+        assert.deepEqual(unwrap(await h.service.listRules()), before, "deleteAll 必须被回滚");
     });
 
     it("T-SRTX2 importRules 恰好一次事务，返回值即事务内读", async () => {
@@ -219,7 +206,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
     it("T-SRTX4 校验失败零事务、零写入", async () => {
         h = await resetToClean();
         const before = h.txCalls();
-        const rules = await h.service.listRules();
+        const rules = unwrap(await h.service.listRules());
         const doc = {
             schemaVersion: 1 as const,
             rules: [
@@ -237,14 +224,14 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
             pattern: "第([0-9]+)话",
             description: null,
         }));
-        const beforeReset = await h.service.listRules();
+        const beforeReset = unwrap(await h.service.listRules());
         // `failOn` 计的是**全局**第 N 次 insert：上面 createRule 已经吃掉 1 次，
         // 所以这里 failOn("insert", 3) 炸的是 resetDefaults 里 seed 的**第 2** 条
         // （seed 共 7 条，够用，不影响结果）。别把它读成「seed 的第 3 条」。
         h.failOn("insert", 3);
-        await assert.rejects(() => h.service.resetDefaults());
+        await rejectsErr(() => h.service.resetDefaults());
         assert.deepEqual(
-            await h.service.listRules(),
+            unwrap(await h.service.listRules()),
             beforeReset,
             "resetDefaults 三段必须同生共死",
         );
@@ -266,28 +253,28 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
             pattern: "第([0-9]+)篇",
             description: null,
         }));
-        const beforeIds = (await h.service.listRules()).map((r) => r.ruleId);
+        const beforeIds = unwrap(await h.service.listRules()).map((r) => r.ruleId);
 
         h.failOn("delete", 2);
         // 事务写法定稿：deleteBatch 的失败走 Result.err（不再 throw），断言拿 Err 分支。
         await rejectsErr(() => h.service.deleteBatch([a.ruleId, b.ruleId, c.ruleId]));
         assert.deepEqual(
-            (await h.service.listRules()).map((r) => r.ruleId),
+            unwrap(await h.service.listRules()).map((r) => r.ruleId),
             beforeIds,
             "deleteBatch 不得半删",
         );
 
         h = await resetToClean();
-        const before = await h.service.listRules();
+        const before = unwrap(await h.service.listRules());
         h.failOn("update", 2);
-        await assert.rejects(() =>
+        await rejectsErr(() =>
             h.service.setEnabledBatch(
                 [before[0]!.ruleId, before[1]!.ruleId, before[2]!.ruleId],
                 false,
             ),
         );
         assert.deepEqual(
-            (await h.service.listRules()).map((r) => r.enabled),
+            unwrap(await h.service.listRules()).map((r) => r.enabled),
             before.map((r) => r.enabled),
             "setEnabledBatch 不得半改",
         );
@@ -295,13 +282,13 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
 
     it("T-SRTX7 setEnabledBatch 的写全部落在事务内（连接身份断言）", async () => {
         h = await resetToClean();
-        const rules = await h.service.listRules();
-        const connsBefore = h.repoConns().length;
+        const rules = unwrap(await h.service.listRules());
+        const hitsBefore = h.writeHits().length;
         await h.service.setEnabledBatch(
             [rules[0]!.ruleId, rules[1]!.ruleId],
             false,
         );
-        const newConns = h.repoConns().slice(connsBefore);
+        const newHits = h.writeHits().slice(hitsBefore);
         // 事务内建的仓储拿的必须是 `transaction` 回调收到的那个 tx 句柄。
         //
         // ⚠ 旧断言比的是 `!== ctx.conn`，而 service 的**根连接是 countingConn**
@@ -310,14 +297,14 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
         // cr1-c1 P2-4：改成与回调传入句柄的**对象同一性**（spec C1-7 I4 原文口径）。
         const seenTx = h.seenTx();
         assert.ok(seenTx != null, "本轮必须真的开过一次事务");
-        for (const c of newConns) {
+        for (const { conn: c } of newHits) {
             assert.equal(
                 c,
                 seenTx,
                 "事务内不得经根连接造仓储（AsyncMutex 不可重入）",
             );
         }
-        assert.ok(newConns.length >= 1);
+        assert.ok(newHits.length >= 1);
     });
 
     it("T-SRTX8 renumber 下沉后零次逐条 update、一次批量", async () => {
@@ -331,7 +318,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
             }));
             created.push(r.ruleId);
         }
-        const all = await h.service.listRules();
+        const all = unwrap(await h.service.listRules());
         const reversed = [...all].reverse().map((r) => r.ruleId);
 
         const proto = SqliteSmartSortRuleRepository.prototype;
@@ -365,7 +352,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
         assert.equal(updateCalls, 0, "逐条 update 必须归零");
         assert.equal(batchCalls, 1, "renumber 必须一次批量");
         assert.ok(pairsLen > 0 && pairsLen <= reversed.length);
-        const after = await h.service.listRules();
+        const after = unwrap(await h.service.listRules());
         assert.deepEqual(
             after.map((r) => r.ruleId),
             reversed,
@@ -381,7 +368,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
     it("T-SRTX9 reorderRules 校验失败零事务", async () => {
         h = await resetToClean();
         const before = h.txCalls();
-        const rules = await h.service.listRules();
+        const rules = unwrap(await h.service.listRules());
         await rejectsErr(() => h.service.reorderRules([rules[0]!.ruleId]));
         assert.equal(h.txCalls() - before, 0, "校验必须留在事务外");
     });
@@ -389,7 +376,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
     it("T-SRTX10 600 对分片重排不触发 too many SQL variables", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = createRawService();
-        for (const r of await svc.listRules()) {
+        for (const r of unwrap(await svc.listRules())) {
             if (!SmartSortRule.isBuiltinId(r.ruleId)) {
                 unwrap(await svc.deleteRule(r.ruleId));
             }
@@ -408,7 +395,7 @@ describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {
                 [id, `n${i}`, `第([0-9]+)话${i}`, "", "smart", null, i + 1, now, now],
             );
         }
-        const all = await svc.listRules();
+        const all = unwrap(await svc.listRules());
         const reversed = [...all].reverse().map((r) => r.ruleId);
         assert.equal(reversed.length, 607);
         const out = unwrap(await svc.reorderRules(reversed));

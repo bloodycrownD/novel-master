@@ -81,7 +81,7 @@ describe("项目复制携带技能与负清单（T-SK6 / D1）", () => {
         const skills = freshCore(ctx.conn).get("skillsService");
         const suffix = testIsolationSuffix();
         const source = unwrap(await ctx.projects.create(`P-ns-${suffix}`));
-        unwrap(await ctx.sessions.create(source.id, "源会话"));
+        unwrap(await ctx.sessions.create(source.id, { title: "源会话" }));
         unwrap(await skills.writeSkillFile({ domain: "project", name: "solo-skill", content: entry("solo-skill", "只有源项目有"), projectId: source.id }));
 
         const copy = unwrap(await ctx.projects.copy(source.id));

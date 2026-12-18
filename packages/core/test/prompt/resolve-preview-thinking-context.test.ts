@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 // 编排体已随方向守卫修整迁 manager/chat/prompt-preview.manager（component 不向上引
 // manager/repo）；被测集合同名迁址，用例与断言零改动。
 import {  PreviewThinkingContext  } from "../../src/internal/domain/manager/chat/prompt-preview.manager.js";
@@ -50,28 +50,32 @@ function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
 function makePreferences(thinkingContext: boolean): PersistentPreferences {
     return {
         getLlmStreamEnabled: async () => Result.ok(true),
-        setLlmStreamEnabled: async () => {},
+        setLlmStreamEnabled: async () => Result.ok(undefined),
         getSubagentStreamEnabled: async () => Result.ok(true),
-        setSubagentStreamEnabled: async () => {},
+        setSubagentStreamEnabled: async () => Result.ok(undefined),
         getThinkingContextEnabled: async () => Result.ok(thinkingContext),
-        setThinkingContextEnabled: async () => {},
+        setThinkingContextEnabled: async () => Result.ok(undefined),
         getUserVfsUnifiedToolTurn: async () => Result.ok(true),
-        setUserVfsUnifiedToolTurn: async () => {},
+        setUserVfsUnifiedToolTurn: async () => Result.ok(undefined),
         getPreference: async () => Result.ok(undefined),
-        setPreference: async () => {},
+        setPreference: async () => Result.ok(undefined),
+        desktopUi: {
+            get: async () => Result.ok(undefined),
+            set: async () => Result.ok(undefined),
+        },
     };
 }
 
-/** di 测试改道（账本归位波次）：偏好与 savedModel 仓储改经 PreviewThinkingContext 取值属性现取——偏好登记假行；savedModels 经 repos 行按类拦（其余转投真 repos，agent-runner 测试同款）。 */
+/** 依赖换装：偏好经行 persistentPreferences 取，savedModel 仓储经行 repositoryManager.get 按类拦（其余转投真行）。 */
 function registerResolveDeps(preferences: PersistentPreferences, findById: (id: string) => Promise<Result<SavedModel | null, AppError>>): void {
-    registerInternalRow("preferences", preferences);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    registerInternalRow("persistentPreferences", preferences);
+    const realRepositoryManager = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? ({ findById } as unknown as SqliteSavedModelRepository)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+                : realRepositoryManager.get(ctor, ...rest),
+    } as typeof realRepositoryManager);
 }
 
 describe("resolvePreviewThinkingContext", () => {

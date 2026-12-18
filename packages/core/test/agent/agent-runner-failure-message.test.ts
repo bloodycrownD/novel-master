@@ -21,16 +21,17 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  describe, it  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, type AgentRunFailedPayload, type  AgentRunFinishedPayload } from "@novel-master/core/model/events";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -41,7 +42,7 @@ import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
-import type { VfsPort } from "@novel-master/core/service/vfs";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
@@ -66,13 +67,13 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -99,7 +100,7 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -126,7 +127,7 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
 function mockToolCtx(): BuiltinToolContext {
@@ -173,7 +174,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const failedPayloads: AgentRunFailedPayload[] = [];
         // FAILED 事件是同步分发的：handler 里立刻发起 session.list()，拿到的是
         // 事件发出时刻的会话快照——据此断言「错误消息落库先于事件」。
-        const listAtFailed: Promise<readonly { role: string; content: { blocks: ReadonlyArray<{ type: string; text?: string }> } }>[] = [];
+        const listAtFailed: Promise<ReadonlyArray<{ role: string; content: { blocks: ReadonlyArray<{ type: string; text?: string }> } }>>[] = [];
         bus.subscribe<AgentRunFailedPayload>(EVENT_AGENT_RUN_FAILED, (p) => {
             failedPayloads.push(p);
             listAtFailed.push(

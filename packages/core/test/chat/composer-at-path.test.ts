@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AttachmentScanner  } from "../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {  composerAtPath  } from "../../src/internal/domain/component/chat/composer-at-path.js";
+import {  composerAtPath  } from "../../src/internal/domain/component/chat/composer-at-path-editor.js";
 
 describe("composer-at-path", () => {
     it("T-ATD2: Picker token 为 @path；目录尾 /；扫描落库带前导 /", () => {

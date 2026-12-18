@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SessionRunState } from "@/api/model/session-run-state/session-run-state.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -59,12 +60,12 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         ));
 
         const row = makeRunningRow(session.id, project.id);
-        await svc.upsert(row);
+        unwrap(await svc.upsert(row));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
 
         // get 已随服务端口死方法退役：断言改打同一仓储（工厂原样转发，语义不变）。
-        const repo = new SqliteSessionRunStateRepository(ctx.conn);
+        const repo = new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn));
         assert.equal(unwrap(await repo.get(forked.id)), null);
         assert.deepEqual(unwrap(await repo.get(session.id)), row);
         // 语义补充：m1 之后 fork 与全量 fork 一致——本守护只关心 run_state，
@@ -81,11 +82,11 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u")));
 
         const row = makeRunningRow(session.id, project.id);
-        await svc.upsert(row);
+        unwrap(await svc.upsert(row));
 
         const copied = unwrap(await ctx.sessions.copy(session.id));
 
-        const repo = new SqliteSessionRunStateRepository(ctx.conn);
+        const repo = new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn));
         assert.equal(unwrap(await repo.get(copied.id)), null);
         assert.deepEqual(unwrap(await repo.get(session.id)), row);
     });
@@ -104,11 +105,11 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("a")));
 
         const row = makeRunningRow(session.id, project.id);
-        await svc.upsert(row);
+        unwrap(await svc.upsert(row));
 
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, anchor.id));
 
-        assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id)), row);
+        assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), row);
     });
 
     it("压缩（truncateMessagesAfter）后既有 run_state 行不变", async () => {
@@ -122,13 +123,13 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
         const row = makeRunningRow(session.id, project.id);
-        await svc.upsert(row);
+        unwrap(await svc.upsert(row));
 
         await effects.truncateMessagesAfter(session.id, m1.seq);
 
         // 消息 tail 已删，但 run 态不是消息面数据——行原样。
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 1);
-        assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id)), row);
+        assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), row);
     });
 });

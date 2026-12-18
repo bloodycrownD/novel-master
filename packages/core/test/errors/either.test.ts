@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result, type ResultWire  } from "../../src/api/common/errors/either.js";
+import {  Result, type ResultWire  } from "../../src/api/common/errors/result.js";
 import {  isVfsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 

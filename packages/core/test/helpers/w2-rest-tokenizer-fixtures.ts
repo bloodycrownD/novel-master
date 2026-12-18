@@ -12,7 +12,7 @@
  */
 
 import { ChunkSplitter } from "../../src/api/common/tokenizer/chunk-splitter.js";
-import { TokenizerTextCount } from "../../src/api/common/tokenizer/count-text-with-tokenizer.js";
+import { TokenizerTextCount } from "../../src/api/common/tokenizer/tokenizer-text-count.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import type { TokenCountReading } from "../../src/api/driver/nmtp.js";
 import type { TokenCounterFactory, TokenCounterFactoryDeps, TokenizerFamily } from "../../src/api/driver/nmtp.js";

@@ -6,7 +6,7 @@
  * 类型上）。di 登记表落地后工厂层退役（api/factory 目录并存期冻结、Step 6 删除），行体
  * 返回的是实例、类型由 CoreSet 约束，旧检查对象随工厂消失。
  * 现在查什么：守卫改盯 CoreSet 本身——CoreEntries 与 CoreRows 各成员的类型标注（含
- * chatBundle 这类嵌套成员）命中「存储类名单（9 个）」即红。这是对照表指定的替换牙口，
+ * chatBundle 这类嵌套成员）命中「存储类名单（9 个）」即红；CoreContainerRows 内部行应用取不到，不在判定范围。这是对照表指定的替换牙口，
  * 强度不减：装配集合交付的只许服务端口/门面/数据类型，九个核心内部存储类型一个不许上表。
  *
  * denylist 9 名（spec §六 G-E 行逐名，与 store-not-exposed.test.ts 的 STORE_DENYLIST
@@ -75,7 +75,7 @@ function interfaceBlock(stripped: string, ifaceName: string): { body: string; bo
     return { body: stripped.slice(open + 1, end), bodyStartLine: stripped.slice(0, open).split("\n").length };
 }
 
-/** 收集器：CoreEntries 与 CoreRows 各成员行的类型标注标识符比名单，命中即违规（嵌套成员同口径——chatBundle 内层字段也是装配集合的交付面）。 */
+/** 收集器：CoreEntries 与 CoreRows 各成员行的类型标注标识符比名单，命中即违规（嵌套成员同口径——chatBundle 内层字段也是装配集合的交付面）。CoreContainerRows 是内部行（应用取不到，见 core-set.port.ts），其实现类（chatAnnotateDraftStore: ChatAnnotateDraftStore）不在公开面，不参与名单判定；memberCount 仍计三张表成员防解析空扫。 */
 function coreSetDenylistHits(content: string): { hits: MemberHit[]; memberCount: number } {
     const stripped = stripComments(content);
     const hits: MemberHit[] = [];
@@ -86,6 +86,7 @@ function coreSetDenylistHits(content: string): { hits: MemberHit[]; memberCount:
             const m = /^\s*readonly\s+([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*;?\s*$/.exec(line);
             if (m == null) continue;
             memberCount += 1;
+            if (ifaceName === "CoreContainerRows") continue;
             for (const token of m[2].match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
                 if (STORE_DENYLIST.has(token)) hits.push({ member: m[1], typeName: token, line: bodyStartLine + index });
             }
@@ -125,8 +126,8 @@ describe("CoreSet 存储名单守卫（di 对照表：工厂返回接口守卫�
         ).hits;
         assert.deepEqual(
             hits.map((h) => `${h.member}->${h.typeName}`).sort(),
-            ["agentStreamRegistry->AgentStreamRegistry", "searchConfig->SearchConfigStore", "sessionKkv->SessionKkvService"],
-            "成员标注命中存储名单（显式名与名单名整字）必须红，内部行同样要查；SecretStore 平台端口、Port 后缀端口面与数据类型放行",
+            ["agentStreamRegistry->AgentStreamRegistry", "searchConfig->SearchConfigStore"],
+            "公开面（CoreEntries/CoreRows）成员标注命中存储名单（显式名与名单名整字）必须红；CoreContainerRows 内部行应用取不到，可写实现类；SecretStore 平台端口、Port 后缀端口面与数据类型放行",
         );
     });
 

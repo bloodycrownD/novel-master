@@ -155,7 +155,6 @@ describe("F-A4: mobile 双终止符明文 `@path@` 在 core 扫描下照常可�
 
 /** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
 function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
     return textOf(error);
 }
 

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Xml  } from "../../src/api/common/xml.js";
+import {  Xml  } from "../../src/api/common/util/xml.js";
 
 describe("common/xml · Xml", () => {
     it("转义文本与属性", () => {

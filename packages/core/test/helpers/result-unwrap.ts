@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import type { Result } from "../../src/api/common/errors/either.js";
+import type { Result } from "../../src/api/common/errors/result.js";
 import type { Outcome } from "../../src/api/common/errors/outcome.js";
 
 /**

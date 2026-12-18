@@ -28,7 +28,7 @@ function geminiChunk(parts: unknown[]): string {
 describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => {
     it("T-SPS1 gemini：有文本档 + signature-only 档两条路径签名序列一致", () => {
         // 档①：thinking 有文本。
-        const feedWithText = (parser: ReturnType<typeof createGeminiSseParser>) => {
+        const feedWithText = (parser: ReturnType<typeof GeminiSseParser.create>) => {
             parser.feed(
                 geminiChunk([
                     { text: "thinking", thought: true, thought_signature: "SIG" },
@@ -50,7 +50,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
 
         // 档②：signature-only（thinking 文本为空、只有签名——Claude 4+ 的常态形态）。
         const feedSignatureOnly = (
-            parser: ReturnType<typeof createGeminiSseParser>
+            parser: ReturnType<typeof GeminiSseParser.create>
         ) => {
             parser.feed(
                 geminiChunk([
@@ -112,7 +112,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
     it("T-SPS3 无签名输入不产生 thinkingSignature 键（严格 deepEqual）", () => {
         const parser = GeminiSseParser.create();
         parser.feed(geminiChunk([{ text: "plain" }]));
-        const blocks = parser.finishPartial().blocks as Block[];
+        const blocks = parser.finishPartial().blocks as unknown[] as Block[];
         for (const b of blocks) {
             assert.equal(
                 Object.prototype.hasOwnProperty.call(b, "thinkingSignature"),

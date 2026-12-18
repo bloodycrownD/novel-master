@@ -32,7 +32,7 @@ describe("rollback 文件恢复链（事务回调内 InTransaction 形态）", (
         // 锚点前的工作区状态（回滚目标树）。
         await db.writeWorkplaceFile(projectId, sessionId, "doc.md", "anchor-content");
 
-        const user1 = await db.appendMessage(sessionId, "user", "hi");
+        await db.appendMessage(sessionId, "user", "hi");
         const assistant1 = await db.appendMessage(sessionId, "assistant", "hello");
         unwrap(await db.messageCheckpoint.capture(sessionId, projectId, assistant1.id));
 

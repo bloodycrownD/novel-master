@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import {  describe, it, afterEach  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 

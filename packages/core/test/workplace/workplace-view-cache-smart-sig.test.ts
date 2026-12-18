@@ -7,97 +7,60 @@
  * 返回旧排序。本套件验证签名扩为三元组后：改智能规则 → 签名 miss 重算、
  * 排序刷新；未动智能规则 → 缓存照旧命中。
  *
- * 计数方式：沿用 workplace-view-cache.test.ts 的 spying 范式——包装
- * VfsEntryPort 对 listFileMetaUnderPrefix 计数（命中缓存不触它）。
+ * 计数方式：把条目仓储行换成计数代理，对 listEntryMetaUnderPrefix 计数（命中缓存只读
+ * 签名那一遍，未命中多读一遍做全量计算）。
  */
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryPort } from "../../src/internal/domain/repository/vfs/port/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
-import {  SqliteSmartSortRuleRepository  } from "../../src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import {  SmartSortRuleCompiler  } from "../../src/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
-import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import {  CoreServices  } from "@novel-master/core/registry";
-import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
+import type { FillPolicy, SortField, SortOrder } from "../../src/api/model/workplace/workplace.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
+import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
+import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
+import { WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+
+/** 改目录规则：整份覆盖写到目录条目上（目录条目必须已存在）；没给的字段取默认目录规则，没给 ruleEnabled 视为启用。 */
+async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField?: SortField; sortOrder?: SortOrder; headCount?: number; tailCount?: number; fillPolicy?: FillPolicy }): Promise<void> {
+    const rule: VfsEntryRule = { kind: "directory", enabled: p.ruleEnabled ?? true, sortField: p.sortField ?? DEFAULT_WORKPLACE_DIR_RULE.sortField, sortOrder: p.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder, headCount: p.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount, tailCount: p.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount, fillPolicy: p.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy };
+    unwrap(await getInternalRow("vfsMetaService").update(p.dirPath, rule));
+}
+
+/** 经工作区服务评估一次（读库 + 缓存），给纯计算函数用。 */
+async function ruleView(rootPath: string): Promise<WorkplaceListRow[]> {
+    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath)));
+}
+
+/** 一次评估先读一遍根子树条目元信息算规则签名；缓存未命中再读一遍做全量计算，命中就到此为止。 */
+const LOADS_PER_MISS = 2;
+const LOADS_PER_HIT = 1;
 
 /**
- * spying 构造：provider 组装照生产工厂（createWorkplaceService）同款——
- * smartRules 懒加载编译 + smartRuleRows 原始行（签名采样）。
+ * spying 构造：把条目仓储行换成计数代理，其余方法原样转给真实仓储。
+ * 工作区管理器每次取件都经登记表现取，换行后它的读取就都经过这里。
  */
-function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcConnection, projectId: string) {
-    const rootPath = `/projects/${projectId}/workplace`;
-    const baseRepo = new SqliteVfsEntryRepository(conn);
+function createSpyingWorkplaceService(rootPath: string) {
+    const baseRepo = getInternalRow("vfsEntryRepository");
     const calls = {
-        listFileMetaUnderPrefix: 0,
+        listEntryMetaUnderPrefix: 0,
     };
-
-    const vfs: VfsEntryPort = {
-        list: (...args) => baseRepo.list(...args),
-        findByPath: (...args) => baseRepo.findByPath(...args),
-        findContentHash: (...args) => baseRepo.findContentHash(...args),
-        findContentHashesByPaths: (...args) => baseRepo.findContentHashesByPaths(...args),
-        findContentSizeByPath: (...args) => baseRepo.findContentSizeByPath(...args),
-        insert: (...args) => baseRepo.insert(...args),
-        insertWithContentHash: (...args) => baseRepo.insertWithContentHash(...args),
-        insertAtVersion: (...args) => baseRepo.insertAtVersion(...args),
-        insertDirectory: (...args) => baseRepo.insertDirectory(...args),
-        update: (...args) => baseRepo.update(...args),
-        updateWithContentHash: (...args) => baseRepo.updateWithContentHash(...args),
-        setHeadContentHash: (...args) => baseRepo.setHeadContentHash(...args),
-        delete: (...args) => baseRepo.delete(...args),
-        deleteRecursiveIfAny: (...args) => baseRepo.deleteRecursiveIfAny(...args),
-        listAllPaths: (...args) => baseRepo.listAllPaths(...args),
-        listDirectoryPathsUnderPrefix: (...args) => baseRepo.listDirectoryPathsUnderPrefix(...args),
-        listEntriesUnderPrefix: (...args) => baseRepo.listEntriesUnderPrefix(...args),
-        listFileMetaUnderPrefix: async (...args) => {
-            calls.listFileMetaUnderPrefix += 1;
-            return baseRepo.listFileMetaUnderPrefix(...args);
-        },
-        listDirectoryMetaUnderPrefix: (...args) => baseRepo.listDirectoryMetaUnderPrefix(...args),
-        listFileHeadsUnderPrefix: (...args) => baseRepo.listFileHeadsUnderPrefix(...args),
-        scanContents: (...args) => baseRepo.scanContents(...args),
-        renamePathInScope: (...args) => baseRepo.renamePathInScope(...args),
-        renamePrefixInScope: (...args) => baseRepo.renamePrefixInScope(...args),
-        scanFileEntriesWithMeta: (...args) => baseRepo.scanFileEntriesWithMeta(...args),
-        findExistingPaths: (...args) => baseRepo.findExistingPaths(...args),
-        batchInsertFileEntriesWithHash: (...args) => baseRepo.batchInsertFileEntriesWithHash(...args),
-        batchInsertDirectoryEntries: (...args) => baseRepo.batchInsertDirectoryEntries(...args),
-        computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
-    };
-
-    const smartRepo = new SqliteSmartSortRuleRepository(conn);
-    // di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace / smart 规则
-    // 仓储改经 repos 行取（假 repos 按仓储类拦截，其余转投真 repos）；smartRules 读口走公开行
-    // smartSortRule 假件（编译口径与原 spy 一致）。
-    const workplaceRepo = new SqliteWorkplaceRepository(conn);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
-        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : ctor === SqliteSmartSortRuleRepository ? (smartRepo as never) : realRepos.get(ctor as never, ...rest),
-        execute: (fn: never) => Transactional.execute(fn),
-    } as typeof realRepos);
-    CoreServices.register("smartSortRule", {
-        listCompiledRules: async () => {
-            const compiled = [];
-            for (const rule of await smartRepo.listOrdered()) {
-                if (rule.enabled) {
-                    const compiledRule = SmartSortRuleCompiler.compile(rule);
-                    if (!compiledRule.ok) throw compiledRule.error;
-                    compiled.push(compiledRule.value);
-                }
+    const spying = new Proxy(baseRepo, {
+        get(target, prop) {
+            if (prop === "listEntryMetaUnderPrefix") {
+                return async (...args: Parameters<typeof target.listEntryMetaUnderPrefix>) => {
+                    calls.listEntryMetaUnderPrefix += 1;
+                    return target.listEntryMetaUnderPrefix(...args);
+                };
             }
-            return Result.ok(compiled);
+            const record = target as unknown as Record<PropertyKey, unknown>;
+            const value = record[prop];
+            return typeof value === "function" ? value.bind(target) : value;
         },
-    } as never);
+    });
+    registerInternalRow("vfsEntryRepository", spying);
 
-    const wt = boundWorkplace(new WorkplaceManager(), rootPath);
-
-    return { wt, calls, rootPath };
+    return { calls, rootPath };
 }
 
 /** 取列表中某目录下的 file 行路径序列（保持行序）。 */
@@ -109,7 +72,7 @@ novelMasterTestFixture();
 
 describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () => {
     it("T-B3a：smart 排序目录改智能规则——签名 miss 重算且排序刷新", async () => {
-        getInternalRow("workplaceViewCache").clearAll();
+        getInternalRow("workplaceViewCacheSlot").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -117,8 +80,8 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         await pvfs.write(`${root}/r/第5章.md`, "五");
         await pvfs.write(`${root}/r/序章.md`, "序");
 
-        const { wt, calls, rootPath } = createSpyingWorkplaceService(ctx.conn, project.id);
-        await wt.setDirRule({
+        const { calls, rootPath } = createSpyingWorkplaceService(root);
+        await setDirRule({
             dirPath: `${rootPath}/r`,
             ruleEnabled: true,
             sortField: "smart",
@@ -131,27 +94,27 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         // 首评（D13 后）：builtin-zh-prologue（fixed_min）命中「序章」提取哨兵
         // 元组 (-Infinity)，builtin-zh-chapter 命中「第5章」提取序号 5；
         // 元组比较 -Infinity < 5 → 序章恒在前
-        const first = filePathsUnder(unwrap(await wt.buildListRows()), `${rootPath}/r`);
+        const first = filePathsUnder(await ruleView(rootPath), `${rootPath}/r`);
         assert.deepEqual(first, [`${rootPath}/r/序章.md`, `${rootPath}/r/第5章.md`], "smart 排序：序章（fixed_min 哨兵）排在第5章（序号 5）前");
-        assert.equal(calls.listFileMetaUnderPrefix, 1, "首次评估全量加载一次");
+        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS, "首次评估缓存未命中，全量加载");
 
         // 改智能规则：禁用 builtin-zh-prologue（整行 update，行数不变）
-        const smartRepo = new SqliteSmartSortRuleRepository(ctx.conn);
-        const prologue = (await smartRepo.listOrdered()).find((r) => r.ruleId === "builtin-zh-prologue");
+        const smartSortRuleManager = getInternalRow("smartSortRuleManager");
+        const prologue = unwrap(await smartSortRuleManager.listRules()).find((r) => r.ruleId === "builtin-zh-prologue");
         assert.ok(prologue != null, "seed 应含 builtin-zh-prologue");
         assert.equal(prologue.enabled, true, "内置规则 seed 默认启用");
-        await smartRepo.update({ ...prologue, enabled: false });
+        unwrap(await smartSortRuleManager.setEnabled(prologue.ruleId, false));
 
         // 再评：签名 miss 重算——「序章」失去哨兵元组退化为无序号，而「第5章」
         // 仍命中 zh-chapter 提取 [5]；比较全序第 1 条（有序号者在前）序反转
-        const second = filePathsUnder(unwrap(await wt.buildListRows()), `${rootPath}/r`);
-        assert.equal(calls.listFileMetaUnderPrefix, 2, "改智能规则后签名失效，缓存 miss 重算");
+        const second = filePathsUnder(await ruleView(rootPath), `${rootPath}/r`);
+        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS * 2, "改智能规则后签名失效，缓存 miss 重算");
         assert.deepEqual(second, [`${rootPath}/r/第5章.md`, `${rootPath}/r/序章.md`], "禁用后：有序号的第5章排在无序号的序章前（全序第 1 条）");
         assert.notDeepEqual(second, first, "排序结果与旧缓存不一致");
     });
 
     it("T-B3b：未动智能规则时缓存照旧命中（含非 smart 库）", async () => {
-        getInternalRow("workplaceViewCache").clearAll();
+        getInternalRow("workplaceViewCacheSlot").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -159,13 +122,13 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         await pvfs.write(`${root}/a.md`, "A");
         await pvfs.write(`${root}/b.md`, "B");
 
-        const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
-        const first = unwrap(await wt.buildListRows());
-        assert.equal(calls.listFileMetaUnderPrefix, 1);
+        const { calls } = createSpyingWorkplaceService(root);
+        const first = await ruleView(root);
+        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS);
 
         // 无写、无规则改动：智能规则表指纹恒定，第二次评估命中缓存
-        const second = unwrap(await wt.buildListRows());
-        assert.equal(calls.listFileMetaUnderPrefix, 1, "智能规则未变，签名恒定，缓存照旧命中");
+        const second = await ruleView(root);
+        assert.equal(calls.listEntryMetaUnderPrefix, LOADS_PER_MISS + LOADS_PER_HIT, "智能规则未变，签名恒定，缓存照旧命中（只读签名那一遍）");
         assert.deepEqual(second, first, "两次结果 deep-equal");
     });
 });

@@ -1,26 +1,20 @@
-import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import type { WorkplacePort } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 
 /**
- * 按根绑定的工作区服务适配器（对象装配「不做按参数现造的行」定稿的测试改道）：
- * workplaceAt 函数行退役后，rootPath 是 WorkplacePort 每个用到它的方法的首个
- * 参数；本适配器把根在构造时绑死，测试调用点保持「服务绑定根」的旧读法——转调
- * 全部落到传入的真实行实例 / 管理器，不伪造任何行为，断言与期望值逐字不变。
+ * 按根绑定的工作区管理器适配器：WorkplaceManager 每个方法的首个参数都是 rootPath，
+ * 本适配器把根在构造时绑死，测试调用点保持「绑定根」的旧读法——转调全部落到传入的
+ * 真实管理器实例，不伪造任何行为，断言与期望值逐字不变。
+ *
+ * 只收口管理器身上仍然存在的四个方法。目录 / 文件规则的增删改查、目录列表行、
+ * 相对路径、规则快照刷新已不在 WorkplaceManager 上：读规则走 vfsManager.ls 的
+ * 条目元信息 rule，改规则走 vfsMetaManager.update(path, { rule })，列表行 / 相对路径 /
+ * 标签等纯计算走 @novel-master/core/common 的 workplace 纯函数。
  */
-export function boundWorkplace(wt: WorkplaceManager, rootPath: string): WorkplacePort {
+export function boundWorkplace(wt: WorkplaceManager, rootPath: string): Pick<WorkplaceManager, "materializeLiveView" | "materializePersistBlock" | "evaluateRuleView" | "renderFileTree"> {
     return {
-        setDirRule: (input) => wt.setDirRule(rootPath, input),
-        getDirRule: (dirPath) => wt.getDirRule(dirPath),
-        listDirRules: () => wt.listDirRules(rootPath),
-        setFileRule: (input) => wt.setFileRule(input),
-        deleteRules: (pathPrefix) => wt.deleteRules(pathPrefix),
-        renameRules: (oldPrefix, newPrefix) => wt.renameRules(oldPrefix, newPrefix),
         materializeLiveView: () => wt.materializeLiveView(rootPath),
         materializePersistBlock: () => wt.materializePersistBlock(rootPath),
         evaluateRuleView: () => wt.evaluateRuleView(rootPath),
-        buildListRows: () => wt.buildListRows(rootPath),
-        listDir: (dir) => wt.listDir(rootPath, dir),
-        relativePath: (path) => wt.relativePath(rootPath, path),
         renderFileTree: () => wt.renderFileTree(rootPath),
     };
 }

@@ -1,4 +1,6 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import { unwrap } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
@@ -63,8 +65,8 @@ describe("schema 列对齐（T-B3）", () => {
         assert.equal(columns.has("user_vfs_pending_json"), false);
         assert.ok(columns.has("composer_draft_json"));
 
-        const repo = new SessionRepository(conn);
-        const sessions = await repo.listByProject(randomUUID());
+        const repo = new SessionRepository(new TdbcTemplate(conn));
+        const sessions = unwrap(await repo.listByProject(randomUUID()));
         assert.deepEqual(sessions, []);
 
         await conn.close();
@@ -85,8 +87,8 @@ describe("schema 列对齐（T-B3）", () => {
         );
         await NovelMasterBootstrap.init(conn);
 
-        const repo = new SessionRepository(conn);
-        const sessions = await repo.listByProject(projectId);
+        const repo = new SessionRepository(new TdbcTemplate(conn));
+        const sessions = unwrap(await repo.listByProject(projectId));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
         assert.equal(sessions[0]!.title, "legacy-session");
@@ -116,7 +118,7 @@ describe("schema 列对齐（T-B3）", () => {
 
         assert.ok((await tableColumnNames(conn, "chat_message")).has("hidden"));
 
-        const repo = new SqliteMessageRepository(conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
         const messages = outcomeValue(await repo.listBySession(sessionId));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, messageId);
@@ -237,15 +239,15 @@ describe("schema 列对齐（T-B3）", () => {
         const { SqliteProjectRepository } = await import(
             "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js"
         );
-        const repo = new SqliteProjectRepository(conn);
-        assert.equal(await repo.getAgentConfig(projectId), null);
+        const repo = new SqliteProjectRepository(new TdbcTemplate(conn));
+        assert.equal(unwrap(await repo.getAgentConfig(projectId)), null);
 
         const configJson = JSON.stringify({ mode: "follow" });
         assert.equal(
-            await repo.updateAgentConfig(projectId, configJson, now + 1),
+            unwrap(await repo.update(projectId, { agentConfigJson: configJson, updatedAtMs: now + 1 })),
             true
         );
-        assert.equal(await repo.getAgentConfig(projectId), configJson);
+        assert.equal(unwrap(await repo.getAgentConfig(projectId)), configJson);
 
         await conn.close();
     });
@@ -271,18 +273,19 @@ describe("schema 列对齐（T-B3）", () => {
             "agent_config_json 应被 ALIGN 补列"
         );
 
-        const repo = new SessionRepository(conn);
-        assert.equal(await repo.getSessionAgentConfig(sessionId), null);
+        const repo = new SessionRepository(new TdbcTemplate(conn));
+        assert.equal(unwrap(await repo.getSessionAgentConfig(sessionId)), null);
         assert.equal(
-            await repo.setSessionAgentConfig(
-                sessionId,
-                JSON.stringify({ mode: "bind", agentId: "a1" }),
-                now + 1
+            unwrap(
+                await repo.update(
+                    sessionId,
+                    { agentConfigJson: JSON.stringify({ mode: "bind", agentId: "a1" }), updatedAtMs: now + 1 }
+                )
             ),
             true
         );
         assert.equal(
-            await repo.getSessionAgentConfig(sessionId),
+            unwrap(await repo.getSessionAgentConfig(sessionId)),
             JSON.stringify({ mode: "bind", agentId: "a1" })
         );
 
@@ -338,7 +341,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.equal(legacyRow[0]?.duration_ms, null);
 
         // 补列后可正常 INSERT/SELECT 新字段
-        const repo = new SqliteMessageRepository(conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
         const message = {
             id: randomUUID(),
             sessionId,
@@ -352,8 +355,8 @@ describe("schema 列对齐（T-B3）", () => {
             hidden: false,
             usage: { firstTokenMs: 320, durationMs: 2100 },
         };
-        await repo.insert(message);
-        const read = await repo.findById(message.id);
+        unwrap(await repo.insert(message));
+        const read = unwrap(await repo.findById(message.id));
         assert.ok(read);
         assert.deepEqual(read!.usage, { firstTokenMs: 320, durationMs: 2100 });
 
@@ -434,7 +437,7 @@ describe("schema 列对齐（T-B3）", () => {
             const { SqliteProviderRepository } = await import(
                 "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js"
             );
-            const repo = new SqliteProviderRepository(conn);
+            const repo = new SqliteProviderRepository(new TdbcTemplate(conn));
             // 六期签名适配：findById 返回 Result，拆包后断言不变。
             const legacyProvider = await repo.findById(legacyId);
             assert.ok(legacyProvider.ok);

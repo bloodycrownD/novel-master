@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  ReplaceNotFoundError  } from "../../src/internal/domain/component/vfs/compute-replace-not-found-error.js";
+import {  VfsEditCalculator  } from "../../src/internal/domain/component/vfs/vfs-edit-calculator.js";
+import {  unwrapErr  } from "../helpers/result-unwrap.js";
+
+/** 走公开入口取 REPLACE_NOT_FOUND 错误：未命中诊断已并进 VfsEditCalculator.calculate（oldString 不在文件里必然 Err）。 */
+function notFoundError(path: string, fileContent: string, oldString: string) {
+    return unwrapErr(VfsEditCalculator.calculate(fileContent, oldString, "", { path }));
+}
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 
 // entry_id 化后 vfsError.path 已是纯逻辑路径，不再含物理前缀
@@ -347,7 +353,7 @@ describe("ToolOutput.formatErrorForLlm", () => {
 
     it("T-ERR-02: REPLACE_NOT_FOUND includes category and LCS diagnostics", () => {
         // oldString 12 字符；文件里 "same" 出现 2 次 ⇒ lcsLength=4、lcsOccurrences=2。
-        const cause = ReplaceNotFoundError.build(physicalPath, "aa same bb same cc", "sameXXXXXXXX");
+        const cause = notFoundError(physicalPath, "aa same bb same cc", "sameXXXXXXXX");
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "edit", cause, detail: "Tool failed: edit"}),
         );
@@ -365,7 +371,7 @@ describe("ToolOutput.formatErrorForLlm", () => {
     });
 
     it("T-ERR-04: REPLACE_NOT_FOUND includes LCS snippet", () => {
-        const cause = ReplaceNotFoundError.build(physicalPath, "prefix function hello() suffix", "function hello()tail");
+        const cause = notFoundError(physicalPath, "prefix function hello() suffix", "function hello()tail");
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "x"}),
         );
@@ -375,7 +381,7 @@ describe("ToolOutput.formatErrorForLlm", () => {
     });
 
     it("T-ERR-05: short LCS suggests re-read", () => {
-        const cause = ReplaceNotFoundError.build(physicalPath, "xx ab yy", "abZZZZZZ");
+        const cause = notFoundError(physicalPath, "xx ab yy", "abZZZZZZ");
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "x"}),
         );

@@ -16,28 +16,17 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ToolResultBlock } from "../../src/api/model/chat/content-block.js";
-import {  MessageContentParse  } from "../../src/internal/domain/component/chat/content/parse-message-content.js";
+import {  MessageContentParse  } from "../../src/internal/domain/component/chat/content/message-content-parser.js";
 import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
-import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
-/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器。 */
-function sessionManagerFor(ctx: NovelMasterTestContext): SessionManager {
-    return new SessionManager({
-        conn: ctx.conn,
-        projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        state: ctx.state,
-        agentRegistry: ctx.agentRegistry,
-    });
+/** createSubSession 仅管理器有（门面已删）：取登记表里的 sessionManager 行（零参托管，依赖行内自取）。 */
+function sessionManagerFor(_ctx: NovelMasterTestContext): SessionManager {
+    return getInternalRow("sessionManager");
 }
 
 describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
@@ -159,7 +148,7 @@ describe("ToolResultBlock.meta 持久化闭环（T-S5，集成）", () => {
     it("messages.append 写入带 meta.subagentSessionId 的 tool_result，重读仍拿到同一值", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "main"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "main" }));
 
         const block: ToolResultBlock = {
             type: "tool_result",
@@ -183,7 +172,7 @@ describe("ToolResultBlock.meta 持久化闭环（T-S5，集成）", () => {
     it("子 agent 场景：createSubSession + append tool_result meta，闭环一致", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const parent = unwrap(await ctx.sessions.create(project.id, "父"));
+        const parent = unwrap(await ctx.sessions.create(project.id, { title: "父" }));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(
             parent.id,
             project.id,

@@ -3,7 +3,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -69,6 +69,8 @@ function injectRaceWrite(
         freshCore(realConn);
         try {
             await svfs.write(path, `race-${path}`);
+            // 写文件本身不再记版本行，推高子树 MAX(version) 的是随后的一版文件历史记录。
+            unwrap(await getInternalRow("vfsVersionManager").record([path], "agent", "valid"));
         } finally {
             freshCore(wrappedConn);
         }

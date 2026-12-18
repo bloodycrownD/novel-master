@@ -24,6 +24,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type {
     ChatMessageData,
@@ -58,11 +59,8 @@ async function newSession(): Promise<{
 }> {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-    const session = unwrap(await ctx.sessions.create(
-        project.id,
-        `S-${testIsolationSuffix()}`
-    ));
-    return { sessionId: session.id, repo: new SqliteMessageRepository(ctx.conn) };
+    const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
+    return { sessionId: session.id, repo: new SqliteMessageRepository(new TdbcTemplate(ctx.conn)) };
 }
 
 /** 直查某行的三列原始形态。 */
@@ -72,11 +70,7 @@ async function rawContentColumns(id: string): Promise<{
     contentJson: string | null;
 }> {
     const ctx = getNovelMasterTestContext();
-    const rows = await ctx.conn.query<{
-        content_encoding: string | null;
-        content_blob: unknown;
-        content_json: string | null;
-    }>(
+    const rows = await ctx.conn.query(
         `SELECT content_encoding, content_blob, content_json
     FROM chat_message
     WHERE id = ?`,
@@ -84,7 +78,7 @@ async function rawContentColumns(id: string): Promise<{
     );
     const row = rows[0]!;
     return {
-        encoding: row.content_encoding,
+        encoding: row.content_encoding == null ? null : String(row.content_encoding),
         blobIsNull: row.content_blob == null,
         contentJson: row.content_json == null ? null : String(row.content_json),
     };
@@ -133,7 +127,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         await repo.insert(plain);
 
         // 前置事实：明文行可读。
-        const before = await repo.findById(plain.id);
+        const before = unwrap(await repo.findById(plain.id));
         assert.ok(before);
         assert.deepEqual(before!.content, oldContent);
 
@@ -156,7 +150,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         );
 
         // 读回新正文：读路径只认 content_json，验证写入已生效。
-        const after = await repo.findById(plain.id);
+        const after = unwrap(await repo.findById(plain.id));
         assert.ok(after);
         assert.deepEqual(
             after!.content,
@@ -185,7 +179,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         // 判定并回落 fn(tx) 直通，否则 fork/copy 当场炸。
         // 没有这条，嵌套判定若被移除，事务外直调用例依然全绿。
         await ctx.conn.transaction(async (tx) => {
-            await new SqliteMessageRepository(tx).batchInsert(rows);
+            await new SqliteMessageRepository(new TdbcTemplate(tx)).batchInsert(rows);
         });
 
         const list = outcomeValue(await ctx.messages.listBySession(sessionId));
@@ -205,7 +199,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         // 原消息正文池随明文化删除；读路径无进程内缓存，重复读每次都重新
         // parse——正确性不得因此变化。
         for (let i = 0; i < 3; i++) {
-            const read = await repo.findById(plain.id);
+            const read = unwrap(await repo.findById(plain.id));
             assert.ok(read, `第 ${i + 1} 次读应命中行`);
             assert.deepEqual(
                 read!.content,

@@ -23,7 +23,7 @@ import {  openCheckpointDb  } from "../helpers/checkpoint-db.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills.js";
+import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills-calculator.js";
 import {  SKILLS_ROOT  } from "../../src/api/model/vfs/vfs-roots.js";
 
 function skillMd(name: string, displayName?: string): string {
@@ -41,7 +41,6 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
             await rejectsErr(
                 () => skills.writeSkillFile({ domain: "global", name: bad, content: skillMd(bad) }),
                 (e: unknown) => AppErrorOps.is(e, "SKILL_INVALID_NAME"),
-                `name ${bad} 应被窄正则拒绝`,
             );
         }
         unwrap(await skills.writeSkillFile({ domain: "global", name: "ok-skill", content: skillMd("ok-skill") }));
@@ -112,7 +111,6 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
             await rejectsErr(
                 () => skills.updateSkillInfo({ domain: "global", name: "editor" }, { displayName: bad }),
                 (e: unknown) => AppErrorOps.is(e, "SKILL_INVALID_NAME"),
-                `displayName ${bad} 应被字符校验拒绝`,
             );
         }
         // 校验②：与现存展示名（holder 的「占位展示名」）重复拒存（SKILL_DISPLAY_NAME_DUPLICATE）
@@ -151,7 +149,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
         const skills = freshCore(db.conn).get("skillsService");
         unwrap(await db.vfs.write(`${SKILLS_ROOT}/old-dir/SKILL.md`, skillMd("old-dir")));
         // fs 工具对目录的 mv 走 renamePrefix（子树前缀改写）；frontmatter name 不随迁
-        unwrap(await db.vfs.renamePrefix(`${SKILLS_ROOT}/old-dir`, `${SKILLS_ROOT}/new-dir`));
+        unwrap(await db.vfs.mv(`${SKILLS_ROOT}/old-dir`, `${SKILLS_ROOT}/new-dir`));
         const list = await skills.listSkills("global");
         assert.ok(list.kind === "completed");
         const renamed = list.value.find((s) => s.name === "new-dir");

@@ -31,8 +31,8 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
 }
 
 function collectTargetFiles(): string[] {
-    // domain/repo 下全部 .ts（契约 port 与实现都查，不认文件名前缀）。
-    return walkTsFiles(join(SRC_ROOT, "internal/domain", "repo"));
+    // domain/repository 下全部 .ts（契约 port 与实现都查，不认文件名前缀）。
+    return walkTsFiles(join(SRC_ROOT, "internal/domain", "repository"));
 }
 
 function extractTemplateLiterals(src: string): string[] {
@@ -158,10 +158,10 @@ describe("repository SQL template guard", () => {
     );
   });
 
-  it("新 repo 目录下全部 .ts（契约与实现）都被纳入扫描（T-L7）", () => {
+  it("repository 目录下全部 .ts（契约与实现）都被纳入扫描（T-L7）", () => {
     const targets = new Set(collectTargetFiles());
-    const repoDirFiles = walkTsFiles(join(SRC_ROOT, "internal/domain", "repo"));
-    assert.ok(repoDirFiles.length > 0, "domain/repo 目录为空，收集面无从验证");
+    const repoDirFiles = walkTsFiles(join(SRC_ROOT, "internal/domain", "repository"));
+    assert.ok(repoDirFiles.length > 0, "domain/repository 目录为空，收集面无从验证");
     for (const file of repoDirFiles) {
       assert.ok(targets.has(file), `repo 文件未被纳入扫描：${relative(SRC_ROOT, file)}`);
     }

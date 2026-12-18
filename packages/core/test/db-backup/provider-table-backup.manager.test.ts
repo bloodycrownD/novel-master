@@ -14,6 +14,7 @@ import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-mast
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  execLegacySavedModelTable, seedLegacySavedModelRows  } from "../bootstrap/helpers/legacy-db-fixtures.js";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 
 const NOW_MS = 1_700_000_000_000;
 
@@ -186,7 +187,7 @@ describe("provider-table-backup", () => {
         try {
             await seedTestProviderData(conn);
             assert.ok((await countProviderRows(conn)) > 0);
-            await tableBackup().scrub(conn);
+            unwrap(await tableBackup().scrub(conn));
             assert.equal(await countProviderRows(conn), 0);
         } finally {
             await conn.close();
@@ -198,13 +199,13 @@ describe("provider-table-backup", () => {
         const target = await openMemoryDb();
         try {
             await seedTestProviderData(source);
-            const snapshot = await tableBackup().dump(source);
+            const snapshot = unwrap(await tableBackup().dump(source));
 
-            await tableBackup().scrub(target);
-            await tableBackup().restore(target, snapshot);
+            unwrap(await tableBackup().scrub(target));
+            unwrap(await tableBackup().restore(target, snapshot));
 
             assert.equal(
-                normalizeSnapshot(await tableBackup().dump(target)),
+                normalizeSnapshot(unwrap(await tableBackup().dump(target))),
                 normalizeSnapshot(snapshot),
             );
         } finally {
@@ -230,7 +231,7 @@ describe("provider-table-backup", () => {
             assert.ok((await countProviderRows(exportConn)) > 0);
             await exportConn.close();
 
-            await tableBackup().scrubInDatabase(mainConn, attachPath, "export_db");
+            unwrap(await tableBackup().scrubInDatabase(mainConn, attachPath, "export_db"));
 
             assert.equal(await countProviderRows(mainConn), mainRowsBefore);
 
@@ -255,12 +256,12 @@ describe("provider-table-backup", () => {
             await execLegacySavedModelTable(source);
             await seedLegacySavedModelRows(source);
             await execBootstrapSchemaDdl(source);
-            const snapshot = await tableBackup().dump(source);
+            const snapshot = unwrap(await tableBackup().dump(source));
 
             await execLegacySavedModelTable(target);
             await execBootstrapSchemaDdl(target);
-            await tableBackup().scrub(target);
-            await tableBackup().restore(target, snapshot);
+            unwrap(await tableBackup().scrub(target));
+            unwrap(await tableBackup().restore(target, snapshot));
             await assert.rejects(
                 NovelMasterBootstrap.init(target),
                 (err: unknown) => {
@@ -287,7 +288,7 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
             (snapshot.llm_provider[0]! as Record<string, unknown>).protocol =
                 "unknown-protocol";
 
-            const validation = new ImportDatabaseBackup().validateSnapshot(snapshot);
+            const validation = new ImportDatabaseBackup()["validateSnapshot"](snapshot);
             assert.ok(!validation.ok);
             assert.ok(AppErrorOps.is(validation.error, "DB_BACKUP_PROVIDER_ROW_PROTOCOL_INVALID"));
             assert.equal(validation.error.details?.["table"], "llm_provider");
@@ -302,7 +303,7 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
         const snapshot = buildValidSnapshot();
         (snapshot.llm_provider[0]! as Record<string, unknown>).display_name =
             "   ";
-        const validation = new ImportDatabaseBackup().validateSnapshot(snapshot);
+        const validation = new ImportDatabaseBackup()["validateSnapshot"](snapshot);
         assert.ok(!validation.ok);
         assert.ok(AppErrorOps.is(validation.error, "DB_BACKUP_PROVIDER_ROW_DISPLAY_NAME_EMPTY"));
     });
@@ -311,7 +312,7 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
         const snapshot = buildValidSnapshot();
         (snapshot.llm_saved_model[0]! as Record<string, unknown>).provider_id =
             "nonexistent-provider";
-        const validation = new ImportDatabaseBackup().validateSnapshot(snapshot);
+        const validation = new ImportDatabaseBackup()["validateSnapshot"](snapshot);
         assert.ok(!validation.ok);
         assert.ok(AppErrorOps.is(validation.error, "DB_BACKUP_DANGLING_SAVED_MODEL"));
         assert.equal(validation.error.details?.["table"], "llm_saved_model");
@@ -320,7 +321,7 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
     it("T-SC12d：sksp_secrets 缺 ciphertext 被拒", async () => {
         const snapshot = buildValidSnapshot();
         delete (snapshot.sksp_secrets[0]! as Record<string, unknown>).ciphertext;
-        const validation = new ImportDatabaseBackup().validateSnapshot(snapshot);
+        const validation = new ImportDatabaseBackup()["validateSnapshot"](snapshot);
         assert.ok(!validation.ok);
         assert.ok(AppErrorOps.is(validation.error, "DB_BACKUP_SECRET_ROW_CIPHERTEXT_MISSING"));
     });
@@ -328,9 +329,9 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
     it("T-SC12e：合法快照仍能正常 restore", async () => {
         const conn = await openMemoryDb();
         try {
-            await tableBackup().scrub(conn);
+            unwrap(await tableBackup().scrub(conn));
             const snapshot = buildValidSnapshot();
-            await tableBackup().restore(conn, snapshot);
+            unwrap(await tableBackup().restore(conn, snapshot));
             assert.ok((await countProviderRows(conn)) > 0);
         } finally {
             await conn.close();
@@ -345,12 +346,12 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
         const target = await openMemoryDb();
         try {
             await seedTestProviderData(source);
-            const snapshot = await tableBackup().dump(source);
+            const snapshot = unwrap(await tableBackup().dump(source));
             assert.ok(snapshot.llm_saved_model.every((row) => "enabled" in row), "前置：新端 dump 带 enabled 列");
 
             await connDropSavedModelEnabledColumn(target);
-            await tableBackup().scrub(target);
-            await tableBackup().restore(target, snapshot);
+            unwrap(await tableBackup().scrub(target));
+            unwrap(await tableBackup().restore(target, snapshot));
 
             const rows = await target.query<{ id: string; model_name: string; created_at_ms: number }>("SELECT id, model_name, created_at_ms FROM llm_saved_model");
             assert.equal(rows.length, 1);
@@ -368,8 +369,8 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
         try {
             const snapshot = buildValidSnapshot();
             (snapshot.llm_saved_model[0]! as Record<string, unknown>)["future_column"] = "unknown-to-target";
-            await tableBackup().scrub(conn);
-            await tableBackup().restore(conn, snapshot);
+            unwrap(await tableBackup().scrub(conn));
+            unwrap(await tableBackup().restore(conn, snapshot));
 
             const rows = await conn.query<{ id: string; vendor_model_id: string }>("SELECT id, vendor_model_id FROM llm_saved_model");
             assert.equal(rows.length, 1, "restore 不因未知列失败");
@@ -386,9 +387,9 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
         try {
             await seedTestProviderData(source);
             await source.execute("UPDATE llm_saved_model SET enabled = 0 WHERE id = ?", [TEST_SAVED_MODEL_ID]);
-            const snapshot = await tableBackup().dump(source);
-            await tableBackup().scrub(target);
-            await tableBackup().restore(target, snapshot);
+            const snapshot = unwrap(await tableBackup().dump(source));
+            unwrap(await tableBackup().scrub(target));
+            unwrap(await tableBackup().restore(target, snapshot));
 
             const rows = await target.query<{ id: string; enabled: number }>("SELECT id, enabled FROM llm_saved_model");
             assert.equal(rows.length, 1);

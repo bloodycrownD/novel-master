@@ -39,7 +39,7 @@
  */
 import assert from "node:assert/strict";
 import {  execFileSync  } from "node:child_process";
-import {  existsSync, readdirSync  } from "node:fs";
+import {  existsSync, readdirSync, readFileSync  } from "node:fs";
 import {  fileURLToPath, pathToFileURL  } from "node:url";
 import {  describe, it  } from "node:test";
 
@@ -239,9 +239,7 @@ describe("exports 全键的 dist 解析守卫（X4，layer-exports 9 键 + drive
     // snapshots/public-registry-allowlist.json（单一真源，两边比对互为双保险）。
     it("T-R8: registry 导出集合与快照一致；factory 目录删除后 ./factory 不可解析（并存期钉 dist 面）；service/* 不转出 CoreServices", async () => {
         // ① registry 导出集合 == 快照（runtime 面，排序比对，多导出/漏导出都红）。
-        const registrySnapshot = (
-            await import(`./snapshots/public-registry-allowlist.json`, { with: { type: "json" } })
-        ).default as string[];
+        const registrySnapshot = JSON.parse(readFileSync(`${CORE_ROOT}test/package-exports/snapshots/public-registry-allowlist.json`, "utf8")) as string[];
         const registryMod = (await import(pathToFileURL(resolveViaNode("@novel-master/core/registry")).href)) as Record<string, unknown>;
         assert.deepEqual(
             Object.keys(registryMod).filter((k) => k !== "default").sort(),

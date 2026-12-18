@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
-import {  NumberedTitle  } from '../../src/internal/domain/component/chat/numbered-title.js';
+import {  NumberedTitle  } from '../../src/internal/domain/component/chat/numbered-title-calculator.js';
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from '../helpers/novel-master-fixture.js';
 import {  unwrap  } from '../helpers/result-unwrap.js';
 

@@ -5,9 +5,9 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  TemplateEngine  } from "../../src/internal/domain/manager/tool/search/engines/template-engine.manager.js";
 import { TransportRegistry } from "../../src/api/driver/transport.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
-import {  Encoding  } from "../../src/api/common/encoding.js";
-import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
+import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
+import {  Encoding  } from "../../src/api/common/util/encoding.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
 
 import type { SearchEngineTemplate } from "../../src/api/model/search/search-engine-template.js";
 
@@ -78,7 +78,7 @@ describe("模板执行器：占位符替换与 params 合并（T-E1）", () => {
 
     it("占位符缺值（baseUrl / apiKey）→ 抛可读错误（防御兜底）", async () => {
         const baseTpl = template({ url: "{{baseUrl}}/search?q={{query}}" });
-        const fetchFn = makeFetch([jsonOk([])]);
+        makeFetch([jsonOk([])]);
         await rejectsErr(TemplateEngine.run({ template: baseTpl, resolved: resolved("searxng"), query: "q", options: {}, params: {} }), (e: { message: string }) => {
             assert.match(e.message, /测试引擎 template requires \{\{baseUrl\}\} but no base URL is configured/);
         });
@@ -167,7 +167,7 @@ describe("模板执行器：body 结构化替换与 POST params 浅合并三级�
 describe("模板执行器：最长对象数组提取（T-E3 透传响应）", () => {
     it("多数组取最长：嵌套更深的对象数组胜出", async () => {
         const items = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }];
-        const fetchFn = makeFetch([jsonOk({ shallow: [{ id: 0 }], deep: { pages: { items } }, tags: ["a", "b", "c", "d", "e", "f"] })]);
+        makeFetch([jsonOk({ shallow: [{ id: 0 }], deep: { pages: { items } }, tags: ["a", "b", "c", "d", "e", "f"] })]);
         const out = unwrap(await TemplateEngine.run({
             template: template({ url: "https://api.example.com/search" }),
             resolved: resolved("test"),
@@ -180,14 +180,14 @@ describe("模板执行器：最长对象数组提取（T-E3 透传响应）", ()
 
     it("平局取先出现：同长数组按深度先序（JSON 键插入序）取首个", async () => {
         const firstSeen = [{ id: "first-seen" }];
-        const fetchFn = makeFetch([jsonOk({ firstSeen, second: [{ id: "second" }] })]);
+        makeFetch([jsonOk({ firstSeen, second: [{ id: "second" }] })]);
         const out = unwrap(await TemplateEngine.run({ template: template({ url: "https://api.example.com/search" }), resolved: resolved("test"), query: "q", options: {}, params: {} }));
         assert.deepEqual(parseResults(out), firstSeen);
     });
 
     it("string[] / number[] 不算对象数组：混响应里只认元素为 object 的数组", async () => {
         const results = [{ id: "only-object-array" }];
-        const fetchFn = makeFetch([jsonOk({ tags: ["a", "b", "c"], nums: [1, 2, 3, 4], results })]);
+        makeFetch([jsonOk({ tags: ["a", "b", "c"], nums: [1, 2, 3, 4], results })]);
         const out = unwrap(await TemplateEngine.run({
             template: template({ url: "https://api.example.com/search" }),
             resolved: resolved("test"),
@@ -199,7 +199,7 @@ describe("模板执行器：最长对象数组提取（T-E3 透传响应）", ()
     });
 
     it('空数组 = 成功空结果（根数组与嵌套空数组皆然），文本为 "[]"', async () => {
-        const fetchFn = makeFetch([jsonOk([])]);
+        makeFetch([jsonOk([])]);
         const root = unwrap(await TemplateEngine.run({ template: template({ url: "https://api.example.com/search" }), resolved: resolved("custom:root"), query: "q", options: {}, params: {} }));
         assert.deepEqual(root, { engine: "custom:root", results: "[]" });
 
@@ -213,7 +213,7 @@ describe("模板执行器：无数组降级与业务码失败（T-E4）", () => 
     const KEY = "sk-envelope-secret-key";
 
     it("响应无对象数组 → 链降级失败（错误附脱敏响应摘录）", async () => {
-        const fetchFn = makeFetch([jsonOk({})]);
+        makeFetch([jsonOk({})]);
         await rejectsErr(
             TemplateEngine.run({ template: template({ url: "https://api.example.com/search" }), resolved: resolved("custom:none"), query: "q", options: {}, params: {} }),
             (e: { message: string }) => { assert.match(e.message, /测试引擎 API returned no results array/); }
@@ -227,7 +227,7 @@ describe("模板执行器：无数组降级与业务码失败（T-E4）", () => 
     });
 
     it("bocha 业务码失败（HTTP 200 + body code 401）：无数组判据接住，msg 回显的 key 明文先脱敏", async () => {
-        const fetchFn = makeFetch([jsonOk({ code: 401, msg: `invalid token ${KEY} rejected` })]);
+        makeFetch([jsonOk({ code: 401, msg: `invalid token ${KEY} rejected` })]);
         const out = TemplateEngine.run({
             template: template({ name: "博查搜索", url: "https://api.example.com/search" }),
             resolved: resolved("bocha", { apiKey: KEY }),
@@ -252,7 +252,7 @@ describe("模板执行器：错误通道与脱敏（T-E5）", () => {
     it("非 2xx → 可读错误（文案用 template.name 显示名，含 status），body 回显 key 脱敏且截断 300 字符", async () => {
         const tpl = template({ name: "博查搜索", url: "https://api.example.com/search" });
         const longBody = `token ${KEY} rejected ${"x".repeat(400)}`;
-        const fetchFn = makeFetch([new Response(longBody, { status: 401 })]);
+        makeFetch([new Response(longBody, { status: 401 })]);
         await rejectsErr(TemplateEngine.run({ template: tpl, resolved: resolved("bocha", { apiKey: KEY }), query: "q", options: {}, params: {} }), (error: unknown) => {
             const message = error instanceof Error ? error.message : String(error);
             assert.equal((error as { key?: string }).key, "TOOL_SEARCH_FAILED", "运行时错误走 SearchEngine.failed 通道供串行降级");
@@ -266,7 +266,7 @@ describe("模板执行器：错误通道与脱敏（T-E5）", () => {
 
     it("JSON parse 失败 → 可读错误；e.message 内嵌 body 片段回显 key 时过 redactSecret 脱敏（FIX-6）", async () => {
         const tpl = template({ url: "https://api.example.com/search" });
-        const fetchFn = makeFetch([new Response("not-json", { status: 200 })]);
+        makeFetch([new Response("not-json", { status: 200 })]);
         await rejectsErr(TemplateEngine.run({ template: tpl, resolved: resolved("searxng"), query: "q", options: {}, params: {} }), (e: { message: string }) => { assert.match(e.message, /测试引擎 API returned invalid JSON/); });
 
         // V8 的 JSON.parse 错误只回显 body 前 ~10 字符：用短 key 才能完整落入片段，
@@ -289,7 +289,7 @@ describe("模板执行器：错误通道与脱敏（T-E5）", () => {
         const fullText = JSON.stringify(bigItems);
         assert.ok(Encoding.utf8ByteLength(fullText) > TOOL_OUTPUT_MAX_BYTES, "测试数据本身应超预算");
 
-        const fetchFn = makeFetch([jsonOk(bigItems)]);
+        makeFetch([jsonOk(bigItems)]);
         const truncated = unwrap(await TemplateEngine.run({ template: template({ url: "https://api.example.com/search" }), resolved: resolved("test"), query: "q", options: {}, params: {} }));
         assert.equal(typeof truncated.results, "string");
         assert.ok(Encoding.utf8ByteLength(fullText) > (truncated.results as string).length, "回流文本应短于全文");
@@ -311,8 +311,9 @@ describe("模板执行器：错误通道与脱敏（T-E5）", () => {
             new Promise<Response>((_resolve, reject) => {
                 init?.signal?.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")));
             })) as unknown as typeof globalThis.fetch;
+        TransportRegistry.register({ name: "test", fetch: hangingFetch, postSse: async () => {} });
         // 超时路径沿 Result.err 回来（SearchEngine.timeoutError 统一收 TOOL_SEARCH_FAILED）。
-        const pending = TemplateEngine.run({ template: tpl, resolved: resolved("bocha"), query: "q", options: {}, params: {}, fetch: hangingFetch });
+        const pending = TemplateEngine.run({ template: tpl, resolved: resolved("bocha"), query: "q", options: {}, params: {} });
         await new Promise((resolve) => setImmediate(resolve));
         mock.timers.tick(30_000);
 
@@ -388,6 +389,7 @@ describe("模板执行器：父级取消透传（G-1）", () => {
             fetchCalls += 1;
             return jsonOk([]);
         }) as typeof globalThis.fetch;
+        TransportRegistry.register({ name: "test", fetch: fetchFn, postSse: async () => {} });
 
         await rejectsErr(TemplateEngine.run({ template: template({ url: "https://api.example.com/search" }), resolved: resolved("bocha"), query: "q", options: {}, params: {}, signal }), (error: unknown) => {
             // 取消统一 TOOL_CANCELLED 控制流码（不再走引擎失败文案）；message 走
@@ -406,6 +408,7 @@ describe("模板执行器：父级取消透传（G-1）", () => {
     it("父 signal 中途 abort：在途 fetch 同步取消（内层 controller 被连带 abort），监听器移除无泄漏", async () => {
         const { controller, signal, added, removed } = recordingSignal();
         const fetchFn = hangingFetch();
+        TransportRegistry.register({ name: "test", fetch: fetchFn, postSse: async () => {} });
 
         // 四期门⑦：父级取消沿返回值通道到达（Err），不再 reject。
         const pending = TemplateEngine.run({ template: template({ url: "https://api.example.com/search" }), resolved: resolved("bocha"), query: "q", options: {}, params: {}, signal }).then(

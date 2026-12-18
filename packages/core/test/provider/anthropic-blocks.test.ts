@@ -4,6 +4,7 @@ import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/i
 import {  AnthropicMapper  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 describe("anthropic content mapper", () => {
     it("drops empty text segments from API response", () => {
@@ -77,6 +78,7 @@ describe("AnthropicProtocolService blocks", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",

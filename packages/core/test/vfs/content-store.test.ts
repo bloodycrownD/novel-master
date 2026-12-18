@@ -4,9 +4,10 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { Hash } from "../../src/api/common/hash.js";
+import { Hash } from "../../src/api/common/util/hash.js";
 import {  ZlibCodec, VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "../../src/internal/domain/component/common/zlib-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
@@ -20,13 +21,13 @@ function legacyB64Text(plain: string): string {
     );
 }
 
-describe("VfsContentStore", () => {
+describe("VfsContentRepository", () => {
     it("T-CS1: 相同明文 → 相同 hash，blob 表仅一行", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `hello-cs1-${testIsolationSuffix()}`;
-        const h1 = await store.put(plain);
-        const h2 = await store.put(plain);
+        const h1 = unwrap(await store.put(plain));
+        const h2 = unwrap(await store.put(plain));
         assert.equal(h1, h2);
         assert.equal(h1, Hash.sha256Hex(plain));
 
@@ -39,7 +40,7 @@ describe("VfsContentStore", () => {
 
     it("T-CS2: put/get 往返；encoding=zlib；byte_len=压缩后长度", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
 
         const cases = [
             "",
@@ -48,7 +49,7 @@ describe("VfsContentStore", () => {
         ];
 
         for (const plain of cases) {
-            const hash = await store.put(plain);
+            const hash = unwrap(await store.put(plain));
             const got = unwrap(await store.get(hash));
             assert.equal(got, plain);
 
@@ -70,10 +71,10 @@ describe("VfsContentStore", () => {
 
     it("T-BB1: 新写入恒为二进制 BLOB（encoding=zlib，TYPEOF(bytes)=blob）", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `new-write-binary-${testIsolationSuffix()}-中文`;
 
-        const hash = await store.put(plain);
+        const hash = unwrap(await store.put(plain));
         assert.equal(unwrap(await store.get(hash)), plain);
 
         const meta = await conn.query<{
@@ -97,7 +98,7 @@ describe("VfsContentStore", () => {
 
     it("T-BB2: 存量 zlib-b64 文本行仍可读（get / getMany / ensureBlob 均认）", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `legacy-zlib-b64-${testIsolationSuffix()}-中文`;
         const contentHash = Hash.sha256Hex(plain);
         const b64 = legacyB64Text(plain);
@@ -115,7 +116,7 @@ describe("VfsContentStore", () => {
         assert.equal(many.get(contentHash), plain);
 
         // ensureBlob 认存量行，不触发 put 改写。
-        assert.equal(await store.ensureBlob(contentHash, null), contentHash);
+        assert.equal(unwrap(await store.ensureBlob(contentHash, null)), contentHash);
         const after = await conn.query<{ encoding: string }>(
             `SELECT encoding FROM vfs_content_blob WHERE content_hash = ?`,
             [contentHash],
@@ -125,7 +126,7 @@ describe("VfsContentStore", () => {
 
     it("T-BB3: get：encoding=zlib 且 bytes 为 base64 string 时兜底解码", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `legacy-zlib-string-${testIsolationSuffix()}`;
         const contentHash = Hash.sha256Hex(plain);
         const b64 = legacyB64Text(plain);
@@ -142,7 +143,7 @@ describe("VfsContentStore", () => {
 
     it("同 hash 复用行不改 encoding / bytes（存量 b64 行不被 put 改写）", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `reuse-encoding-${testIsolationSuffix()}`;
         const contentHash = Hash.sha256Hex(plain);
         const b64 = legacyB64Text(plain);
@@ -154,7 +155,7 @@ describe("VfsContentStore", () => {
             [contentHash, VFS_CONTENT_ENCODING_ZLIB_B64, b64, b64.length],
         );
 
-        const hash = await store.put(plain);
+        const hash = unwrap(await store.put(plain));
         assert.equal(hash, contentHash);
 
         const meta = await conn.query<{
@@ -175,18 +176,18 @@ describe("VfsContentStore", () => {
 
     it("gc：删除孤立 blob，保留被 vfs_entry 引用的 blob", async () => {
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
-        const entryRepo = new SqliteVfsEntryRepository(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
+        const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(conn));
         const suffix = testIsolationSuffix();
 
         // hashA 被 vfs_entry 引用 → gc 后应保留。
-        const hashA = await store.put(`entry-referenced-${suffix}`);
+        const hashA = unwrap(await store.put(`entry-referenced-${suffix}`));
         unwrap(await entryRepo.insertWithContentHash(`/kept-${suffix}.md`, hashA));
 
         // hashB 无人引用 → 孤立，gc 后应被删。
-        const hashB = await store.put(`orphan-${suffix}`);
+        const hashB = unwrap(await store.put(`orphan-${suffix}`));
 
-        const deleted = await store.gc();
+        const deleted = unwrap(await store.gc());
         // 共享内存库里可能有先前用例遗留的孤立 blob，所以只断言「至少删了 hashB」。
         assert.ok(deleted >= 1, `gc 应至少清扫 1 个孤立 blob，实际 ${deleted}`);
 

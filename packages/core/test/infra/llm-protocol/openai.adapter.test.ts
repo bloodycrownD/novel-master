@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  after, describe, it, mock  } from "node:test";
 import {  OpenAiProtocolService  } from "../../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
 import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
+import type { SsePostParams } from "../../../src/api/driver/transport.js";
 
 const sseChunks = [
     'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
@@ -11,7 +13,7 @@ const sseChunks = [
 ];
 
 const postSseMock = mock.fn(
-    async (p: { onChunk: (chunk: string) => void }): Promise<void> => {
+    async (p: SsePostParams): Promise<void> => {
         for (const chunk of sseChunks) {
             p.onChunk(chunk);
         }
@@ -44,6 +46,7 @@ describe("OpenAiProtocolService chatStream", () => {
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "text-delta") {
@@ -107,13 +110,14 @@ describe("OpenAiProtocolService extraBody 合并", () => {
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             tools: [...sampleTools],
             extraBody: { tool_stream: true, enable_thinking: false, custom_top_k: 5 },
         });
 
         assert.equal(postSseMock.mock.calls.length, 1);
-        const init = (postSseMock.mock.calls[0]!.arguments[0] as { init: RequestInit }).init;
+        const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         // 用户显式配置的 tool_stream 原样进入请求体（智谱官方直连的自定义参数场景）
         assert.equal(body.tool_stream, true);
@@ -131,12 +135,13 @@ describe("OpenAiProtocolService extraBody 合并", () => {
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             sampling: { protocol: "openai", openai: { temperature: 0.5 } },
             extraBody: { temperature: 0.9 },
         });
 
-        const init = (postSseMock.mock.calls[0]!.arguments[0] as { init: RequestInit }).init;
+        const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as { temperature?: number };
         assert.equal(body.temperature, 0.9);
     });
@@ -151,11 +156,12 @@ describe("OpenAiProtocolService extraBody 合并", () => {
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             tools: [...sampleTools],
         });
 
-        const init = (postSseMock.mock.calls[0]!.arguments[0] as { init: RequestInit }).init;
+        const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         assert.equal("tool_stream" in body, false);
         // 基础字段仍齐全

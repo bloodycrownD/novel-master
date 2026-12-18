@@ -2,8 +2,8 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
+import {  SerializationEncode  } from "../../src/api/common/serialization/serialization-encode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -14,9 +14,9 @@ import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/a
 import { AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  AgentDefinitionWire  } from "../../src/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
+import {  AgentDefinitionWire  } from "../../src/internal/domain/component/agent/stored-config-validity/agent-definition-wire-validator.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
@@ -40,12 +40,13 @@ describe("Workplace C0 协议", () => {
         assert.equal(AgentPromptLayout.hasWorkplace(layout), false);
 
         const sk = createMemorySessionKkv();
+        registerInternalRow("sessionKkv", sk);
         const wt = mockWorkplaceService("WT");
         const out = await assembleDisplay(
-            { kind: "session", projectId: "p", sessionId: "s" },
+            "s",
             {
-                sessionKkv: sk,
                 workplace: wt,
+                workplaceRootPath: "/projects/p/sessions/s/workplace",
                 vfs: { read: async () => ({ content: "x", mtimeMs: 1 }) } as never,
                 layout,
             },

@@ -25,7 +25,6 @@ import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import { SqlTemplateParser } from "../../src/internal/infra/sql-template/index.js";
 import { VfsEntrySql } from "../../src/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
@@ -62,19 +61,19 @@ async function queryPlan(conn: TdbcConnection, sql: string): Promise<string> {
 describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
     it("parent_path 等值列目录走 idx_vfs_entry_parent，读出行数 = 直接下级数（5000 文件子树列 10 下级读 10 行）", async () => {
         const conn = await openIndexedMemoryDb();
-        const parser = new SqlTemplateParser();
+        const template = new TdbcTemplate(conn);
         try {
             // 根行 + 三层目录 + big（10 个直接下级 d0..d9，每个 500 文件 = 5000 文件子树）。
             for (const dir of ["/", "/meta", "/workplace", "/projects", "/projects/p1", "/projects/p1/workplace", "/projects/p1/workplace/big"]) {
-                await TdbcTemplate.execute(conn, parser, VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
+                await template.execute(VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
             }
             const rows: (readonly unknown[])[] = [];
             for (let d = 0; d < 10; d++) {
                 const dir = `/projects/p1/workplace/big/d${d}`;
-                await TdbcTemplate.execute(conn, parser, VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
+                await template.execute(VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
                 for (let f = 0; f < 500; f++) {
                     const p = `${dir}/f${f}.md`;
-                    rows.push([p, p, p, p, p, `hash-${p}`, 1, 1]);
+                    rows.push([p, p, p, p, p, `hash-${p}`, 1, 1, null]);
                 }
             }
             await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, rows);
@@ -82,7 +81,7 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
             const plan = await queryPlan(conn, `SELECT path FROM vfs_entry WHERE parent_path = '/projects/p1/workplace/big' ORDER BY path`);
             assert.match(plan, /SEARCH .* USING INDEX idx_vfs_entry_parent \(parent_path=\?\)/, `parent 等值查询应走 idx_vfs_entry_parent（实际计划：\n${plan}）`);
 
-            const listed = await TdbcTemplate.query<{ path: string }>(conn, parser, VfsEntrySql.listByParent, { parentPath: "/projects/p1/workplace/big" });
+            const listed = await template.query<{ path: string }>(VfsEntrySql.listByParent, { parentPath: "/projects/p1/workplace/big" });
             assert.equal(listed.length, 10, "列 10 个直接下级应恰好读出 10 行（不是 5000 行子树）");
             assert.deepEqual(listed.map((r) => r.path), Array.from({ length: 10 }, (_, d) => `/projects/p1/workplace/big/d${d}`));
         } finally {
@@ -92,22 +91,22 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
 
     it("子树范围查询走 UNIQUE(path) 自动索引，且结果含前缀根自身", async () => {
         const conn = await openIndexedMemoryDb();
-        const parser = new SqlTemplateParser();
+        const template = new TdbcTemplate(conn);
         try {
             for (const dir of ["/", "/ch", "/chapter"]) {
-                await TdbcTemplate.execute(conn, parser, VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
+                await template.execute(VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
             }
             await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, [
-                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "h1", 1, 1],
-                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "h2", 1, 1],
-                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "h3", 1, 1],
+                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "h1", 1, 1, null],
+                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "h2", 1, 1, null],
+                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "h3", 1, 1, null],
             ]);
 
             const plan = await queryPlan(conn, `SELECT path FROM vfs_entry WHERE path >= '/ch' AND path < '${rangeEndOf("/ch")}' ORDER BY path`);
             // 只读 path 列时 SQLite 会标 COVERING INDEX（自动索引覆盖查询），同样走 UNIQUE(path)。
             assert.match(plan, /SEARCH .* USING (COVERING )?INDEX sqlite_autoindex_vfs_entry_1 \(path>\? AND path<\?\)/, `范围子树查询应走 UNIQUE(path) 自动索引（实际计划：\n${plan}）`);
 
-            const subtree = await TdbcTemplate.query<{ path: string }>(conn, parser, VfsEntrySql.listSubtree, { rootPath: "/ch", rangeEnd: rangeEndOf("/ch") });
+            const subtree = await template.query<{ path: string }>(VfsEntrySql.listSubtree, { rootPath: "/ch", rangeEnd: rangeEndOf("/ch") });
             // 含根自身等值分支：目录行 /ch 自身必须在结果里。
             assert.deepEqual(subtree.map((r) => r.path), ["/ch", "/ch/a.md", "/ch/sub/b.md"], "范围扫描应含前缀根自身且不含 /chapter 兄弟子树");
         } finally {
@@ -117,24 +116,24 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
 
     it("兄弟目录隔离：renamePrefix /ch → /ch2 后 /chapter 子树原样、改写子树 parent_path 正确", async () => {
         const conn = await openIndexedMemoryDb();
-        const parser = new SqlTemplateParser();
+        const template = new TdbcTemplate(conn);
         try {
             for (const dir of ["/", "/ch", "/ch/sub", "/chapter"]) {
-                await TdbcTemplate.execute(conn, parser, VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
+                await template.execute(VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
             }
             await conn.batch(VfsEntrySql.batchInsertFileEntriesWithHash, [
-                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "h1", 1, 1],
-                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "h2", 1, 1],
-                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "h3", 1, 1],
+                ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "h1", 1, 1, null],
+                ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "h2", 1, 1, null],
+                ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "h3", 1, 1, null],
             ]);
 
-            await TdbcTemplate.execute(conn, parser, VfsEntrySql.renamePrefix, { oldPrefix: "/ch", newPrefix: "/ch2", rangeEnd: rangeEndOf("/ch") });
+            await template.execute(VfsEntrySql.renamePrefix, { oldPrefix: "/ch", newPrefix: "/ch2", rangeEnd: rangeEndOf("/ch") });
 
             const paths = (await conn.query<{ path: string }>("SELECT path FROM vfs_entry ORDER BY path")).map((r) => r.path);
             assert.deepEqual(paths, ["/", "/ch2", "/ch2/a.md", "/ch2/sub", "/ch2/sub/b.md", "/chapter", "/chapter/x.md"], "renamePrefix 只应改写 [oldPrefix, 后继) 区间（含目录行自身），/chapter 子树原样");
 
             // parent_path 同一条 UPDATE 内随新路径派生：/ch2 的直接下级应为 a.md 与 sub。
-            const children = await TdbcTemplate.query<{ path: string }>(conn, parser, VfsEntrySql.listByParent, { parentPath: "/ch2" });
+            const children = await template.query<{ path: string }>(VfsEntrySql.listByParent, { parentPath: "/ch2" });
             assert.deepEqual(children.map((r) => r.path), ["/ch2/a.md", "/ch2/sub"], "renamePrefix 后 parent_path 应随新路径在同一 UPDATE 内派生");
         } finally {
             await conn.close();
@@ -143,12 +142,12 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
 
     it("根层列目录行数正确：parent_path='/' 只含第一层行，根行自身（parent_path=''）不出现在任何列目录结果里", async () => {
         const conn = await openIndexedMemoryDb();
-        const parser = new SqlTemplateParser();
+        const template = new TdbcTemplate(conn);
         try {
             for (const dir of ["/", "/meta", "/workplace", "/projects", "/projects/p1"]) {
-                await TdbcTemplate.execute(conn, parser, VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
+                await template.execute(VfsEntrySql.insertDirectoryEntry, { path: dir, mtimeMs: 1 });
             }
-            const rootLevel = await TdbcTemplate.query<{ path: string }>(conn, parser, VfsEntrySql.listByParent, { parentPath: "/" });
+            const rootLevel = await template.query<{ path: string }>(VfsEntrySql.listByParent, { parentPath: "/" });
             assert.deepEqual(rootLevel.map((r) => r.path), ["/meta", "/projects", "/workplace"], "根层列目录应恰好是第一层行（按 path 序）");
         } finally {
             await conn.close();

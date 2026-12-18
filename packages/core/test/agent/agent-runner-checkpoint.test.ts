@@ -13,22 +13,22 @@ import type { PersistentPreferences } from "../../src/api/service/persistent-pre
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
-import type { AppError } from "../../src/api/common/errors/app-error.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
-import type { DefaultMessageCheckpointService } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { MessageCheckpointManager } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
@@ -47,17 +47,17 @@ function registerRunnerDeps(options: {
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-    messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
+    messageCheckpoint?: Pick<MessageCheckpointManager, "capture" | "release">;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    if (options.messageCheckpoint != null) core.register("messageCheckpoint", options.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
+    if (options.messageCheckpoint != null) core.register("messageCheckpointManager", options.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -90,9 +90,9 @@ novelMasterTestFixture();
 
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
-    // 错误通道迁移四期：VfsPort 走 Result 通道。
+    // 错误通道迁移四期：VfsManager 走 Result 通道。
     return {
         async read(path: string) {
             const content = files.get(path) ?? "";
@@ -119,7 +119,7 @@ function mockVfs(): VfsPort {
         async delete() {
             return Result.ok({ deleted: true });
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
 function mutatingToolRoundModel(): Pick<DefaultModelRequestService, "request"> {
@@ -147,11 +147,10 @@ describe("AgentRunner message checkpoint", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const captureError = new Error("capture failed");
-        const messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> = {
-            capture: mock.fn(async () => {
-                throw captureError;
-            }),
+        const captureError = new AppError("TOOL_FAILED", { toolName: "write", detail: "capture failed" });
+        const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {
+            capture: mock.fn(async () => Result.err(captureError)),
+            release: mock.fn(async () => Result.ok(undefined)),
         };
 
         const registry = mountToolRegistry();
@@ -168,18 +167,15 @@ describe("AgentRunner message checkpoint", () => {
             messageCheckpoint,
         });
 
-        await assert.rejects(
-            () =>
-                runner.run({
-                    maxSteps: 2,
-                    definition: minimalDefinition(),
-                    sessionId: MOCK_SESSION_ID,
-                    projectId: MOCK_PROJECT_ID,
-                    savedModelId: RUN_MODEL_ID,
-                    workspaceModelId: RUN_MODEL_ID,
-                }),
-            (err: unknown) => err === captureError,
-        );
+        const result = await runner.run({
+            maxSteps: 2,
+            definition: minimalDefinition(),
+            sessionId: MOCK_SESSION_ID,
+            projectId: MOCK_PROJECT_ID,
+            savedModelId: RUN_MODEL_ID,
+            workspaceModelId: RUN_MODEL_ID,
+        });
+        assert.ok(!result.ok && result.error === captureError, "capture 失败沿 Result.err 交还原错");
 
         const msgs = await session.list();
         assert.equal(msgs.length, 2);
@@ -194,8 +190,10 @@ describe("AgentRunner message checkpoint", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> = {
-            capture: mock.fn(async () => {}),
+        const capture = mock.fn(async () => Result.ok(undefined));
+        const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {
+            capture,
+            release: mock.fn(async () => Result.ok(undefined)),
         };
 
         const registry = mountToolRegistry();
@@ -225,6 +223,6 @@ describe("AgentRunner message checkpoint", () => {
             .flatMap((m) => m.content.blocks)
             .find((b) => b.type === "tool_result");
         assert.ok(toolResult);
-        assert.equal((messageCheckpoint.capture as ReturnType<typeof mock.fn>).mock.callCount(), 1);
+        assert.equal(capture.mock.callCount(), 1);
     });
 });

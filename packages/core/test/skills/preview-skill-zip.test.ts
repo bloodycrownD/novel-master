@@ -9,11 +9,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
-import {  SkillZip  } from "../../src/internal/domain/component/skills/preview-skill-zip.js";
+import {  ZipBuild  } from "../../src/api/common/zip/zip-build.js";
+import {  SkillZip  } from "../../src/internal/domain/component/skills/skill-zip-metadata-scanner.js";
 
 function zipOf(files: Record<string, string>, dirs: string[] = []): Uint8Array {
-    return VfsZipBuild.build(new Map(Object.entries(files)), dirs);
+    return ZipBuild.build(new Map(Object.entries(files)), dirs);
 }
 
 /** 预检成功路径；失败时把 AppError 抛给测试（测试是边界）。 */

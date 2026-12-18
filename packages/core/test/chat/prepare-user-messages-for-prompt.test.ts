@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
-import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message-entity.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -21,14 +21,13 @@ const promptAssembler: PromptAssembler = getInternalRow("promptAssembler");
 const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
-import {  DirAttachTreeRenderer  } from "../../src/internal/domain/component/chat/attachment/render-dir-attach-tree.js";
+import {  DirAttachTreeRenderer  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree-formatter.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
-import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";;
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
+import {  VfsPathScopePolicy  } from "../../src/internal/domain/component/vfs/vfs-path-scope.policy.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -325,9 +324,9 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         await vfs.write("/notes/sub/b.md", "BBB");
 
         const sk = testSessionKkv(ctx.conn);
-        // render 拆层后只收已取到的条目：先按管理器同款口径 list（Err 按空清单），再同步渲染。
+        // render 拆层后只收已取到的条目：先按管理器同款口径 ls（Err 按空清单），再同步渲染。
         const root = DirAttachTreeRenderer.normalizeRoot("/notes");
-        const listed = await vfs.list(root, {recursive: false});
+        const listed = await VfsPathScopePolicy.listEntries(vfs, root, undefined);
         const tree = DirAttachTreeRenderer.render({rootDir: root, entries: listed.ok ? listed.value : []});
 
         // 外层无 <dir>；内层 basename+/ ASCII；├──/└──；dirs 先 files 后
@@ -433,14 +432,14 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             (unwrap(await sk.get(
                 session.id,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
-                RuleSnapshotCodec.fileCacheKey("full", "/doc.md"),
+                FileCacheCodec.fileCacheKey("full", "/doc.md"),
             ))) != null,
         );
         assert.ok(
             (unwrap(await sk.get(
                 session.id,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
-                RuleSnapshotCodec.fileCacheKey("filename", "/pic.png"),
+                FileCacheCodec.fileCacheKey("filename", "/pic.png"),
             ))) != null,
         );
     });
@@ -546,7 +545,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             unwrap(await sk.get(
                 session.id,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
-                RuleSnapshotCodec.fileCacheKey("full", "/h.md"),
+                FileCacheCodec.fileCacheKey("full", "/h.md"),
             )),
             null,
         );
@@ -1432,15 +1431,12 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/fn.md", "WORKPLACE-FILENAME-BODY");
-        await vfs.write("/huge.md", "H".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1));
+        const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await vfs.write(`${rootPath}/fn.md`, "WORKPLACE-FILENAME-BODY");
+        await vfs.write(`${rootPath}/huge.md`, "H".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1));
         const sk = testSessionKkv(ctx.conn);
-        await sk.set(
-            session.id,
-            SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-            RULE_SNAPSHOT_CANON_KEY,
-            RuleSnapshotCodec.serialize([{ path: "/fn.md", status: "filename" }]),
-        );
+        // 规则是条目元信息：工作区根目录规则取 0 头 0 尾、其余补 filename 档。
+        unwrap(await freshCore(ctx.conn).get("vfsMetaService").update(rootPath, { kind: "directory", enabled: true, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "filename" }));
 
         // 先用一条满预算的 attach 吃光预算，再看 workplace 侧是否被牵连
         const prepared = unwrap(await promptAssembler.prepare(
@@ -1448,23 +1444,23 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
                 userMsg("m1", {
                     id: "m1",
                     sessionId: session.id,
-                    attachments: [attachFile("/huge.md")],
+                    attachments: [attachFile(`${rootPath}/huge.md`)],
                 }),
                 userMsg("m2", {
                     id: "m2",
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/fn.md",
+                            name: `${rootPath}/fn.md`,
                             source: "workplace",
                             type: "text",
                             content: null,
-                            path: "/fn.md",
+                            path: `${rootPath}/fn.md`,
                         },
                     ],
                 }),
             ],
-            { sessionId: session.id, sessionKkv: sk, vfs, seenPaths: [] },
+            { sessionId: session.id, sessionKkv: sk, vfs, seenPaths: [], workplaceRootPath: rootPath },
         ));
         // attach 侧确实被降级（预算生效）
         assert.match(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), /文件过长，可用 read/);

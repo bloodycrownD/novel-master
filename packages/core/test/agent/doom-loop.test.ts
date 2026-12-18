@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DoomLoopDetector  } from "../../src/internal/domain/component/agent/doom-loop.js";
+import {  DoomLoopDetector  } from "../../src/internal/domain/component/agent/doom-loop-detector.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import type { Result } from "../../src/api/common/errors/either.js";
+import type { Result } from "../../src/api/common/errors/result.js";
 
 /** 造一个 tool_use 内容块；检测只看 name + input，id 不影响判定。 */
 function tu(name: string, input: Record<string, unknown>) {

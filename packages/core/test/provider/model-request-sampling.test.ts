@@ -4,6 +4,7 @@ import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl
 import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 describe("adapter sampling", () => {
     it("T9: OpenAI sampling merged into request body", async () => {
@@ -21,6 +22,7 @@ describe("adapter sampling", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
@@ -51,6 +53,7 @@ describe("adapter sampling", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",
             vendorModelId: "claude",

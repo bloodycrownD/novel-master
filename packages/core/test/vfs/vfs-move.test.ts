@@ -1,167 +1,141 @@
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+/**
+ * 文件树移动（VfsManager.mv）单测：单个条目按全树绝对路径改名 / 搬到别处；
+ * 目标已存在报 VFS_ALREADY_EXISTS 且源不动；源不存在报 VFS_NOT_FOUND。
+ */
+
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsMoveManager  } from "../../src/internal/domain/manager/vfs/vfs-move.manager.js";
-import {  Path  } from "../../src/api/common/path.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
-const mover = new VfsMoveManager();
-
-function assertOk(result: { readonly ok: boolean }): void {
-    assert.ok(result.ok);
+/** 新建一个会话，返回它 workplace 下相对路径拼绝对路径的函数与文件树管理器。 */
+async function newWorkplace() {
+    const ctx = getNovelMasterTestContext();
+    const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
+    const session = unwrap(await ctx.sessions.create(project.id));
+    const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+    return { root, vfs: freshCore(ctx.conn).get("vfsManager") };
 }
 
-describe("moveVfsPath", () => {
+describe("VfsManager.mv（单条目移动）", () => {
     it("moves a file and preserves content", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
 
-        unwrap(await vfs.write("/old.md", "content"));
-        assertOk(await mover.movePath(vfs, "/old.md", "/new.md"));
+        unwrap(await vfs.write(`${root}/old.md`, "content"));
+        unwrap(await vfs.mv(`${root}/old.md`, `${root}/new.md`));
 
-        const read = unwrap(await vfs.read("/new.md"));
+        const read = unwrap(await vfs.read(`${root}/new.md`));
         assert.equal(read.content, "content");
-        await rejectsErr(() => vfs.read("/old.md"), (e: unknown) => {
+        await rejectsErr(() => vfs.read(`${root}/old.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
     });
 
     it("moves a directory tree", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
 
-        unwrap(await vfs.mkdir("/src"));
-        unwrap(await vfs.mkdir("/src/sub"));
-        unwrap(await vfs.write("/src/a.md", "a"));
-        unwrap(await vfs.write("/src/sub/b.md", "b"));
+        unwrap(await vfs.mkdir(`${root}/src`));
+        unwrap(await vfs.mkdir(`${root}/src/sub`));
+        unwrap(await vfs.write(`${root}/src/a.md`, "a"));
+        unwrap(await vfs.write(`${root}/src/sub/b.md`, "b"));
 
-        assertOk(await mover.movePath(vfs, "/src", "/dst"));
+        unwrap(await vfs.mv(`${root}/src`, `${root}/dst`));
 
-        assert.equal(unwrap(await vfs.read("/dst/a.md")).content, "a");
-        assert.equal(unwrap(await vfs.read("/dst/sub/b.md")).content, "b");
-        await rejectsErr(() => vfs.read("/src/a.md"), (e: unknown) => {
+        assert.equal(unwrap(await vfs.read(`${root}/dst/a.md`)).content, "a");
+        assert.equal(unwrap(await vfs.read(`${root}/dst/sub/b.md`)).content, "b");
+        await rejectsErr(() => vfs.read(`${root}/src/a.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
     });
 
     it("renames an empty directory right after mkdir", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
 
-        unwrap(await vfs.mkdir("/empty-dir"));
+        unwrap(await vfs.mkdir(`${root}/empty-dir`));
 
         // 空目录（有 directory 行、零子项）也必须允许 rename，不能误报 NOT_FOUND。
-        assertOk(await mover.movePath(vfs, "/empty-dir", "/renamed-dir"));
+        unwrap(await vfs.mv(`${root}/empty-dir`, `${root}/renamed-dir`));
 
-        // directory 行的 path 已更新：新路径是空目录（list 成功且为空），旧路径不存在。
-        assert.deepEqual(unwrap(await vfs.list("/renamed-dir")), []);
-        await rejectsErr(() => vfs.list("/empty-dir"), (e: unknown) => {
+        // directory 行的 path 已更新：新路径是空目录（列目录成功且为空），旧路径不存在。
+        assert.deepEqual(unwrap(await vfs.ls(`${root}/renamed-dir`)), []);
+        await rejectsErr(() => vfs.ls(`${root}/empty-dir`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
 
         // rename 后新目录仍可正常写入子项。
-        unwrap(await vfs.write("/renamed-dir/note.md", "hi"));
-        assert.equal(unwrap(await vfs.read("/renamed-dir/note.md")).content, "hi");
+        unwrap(await vfs.write(`${root}/renamed-dir/note.md`, "hi"));
+        assert.equal(unwrap(await vfs.read(`${root}/renamed-dir/note.md`)).content, "hi");
     });
 
     it("moves a directory whose name contains % and _ (LIKE wildcard chars)", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
         const suffix = testIsolationSuffix();
 
-        // %/_ 是 LIKE 通配字符，move 的子项迁移依赖 ScopePrefix.escapeLike + ESCAPE '\'
-        // 转义后匹配，目录名含它们时根行与子项都要完整迁移、旧路径无残留。
-        const oldDir = `/源_目%录-${suffix}`;
-        const newDir = `/目_标%d-${suffix}`;
+        // %/_ 是 LIKE 通配字符，目录名含它们时根行与子项都要完整迁移、旧路径无残留。
+        const oldDir = `${root}/源_目%录-${suffix}`;
+        const newDir = `${root}/目_标%d-${suffix}`;
 
         unwrap(await vfs.mkdir(oldDir));
         unwrap(await vfs.write(`${oldDir}/child.md`, "child"));
 
-        assertOk(await mover.movePath(vfs, oldDir, newDir));
+        unwrap(await vfs.mv(oldDir, newDir));
 
         assert.equal(unwrap(await vfs.read(`${newDir}/child.md`)).content, "child");
-        const children = unwrap(await vfs.list(newDir));
-        assert.equal(
-            children.some((e) => e.path === `${newDir}/child.md`),
-            true
-        );
+        const children = unwrap(await vfs.ls(newDir));
+        assert.equal(children.some((e) => e.path === `${newDir}/child.md`), true);
         await rejectsErr(() => vfs.read(`${oldDir}/child.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        await rejectsErr(() => vfs.list(oldDir), (e: unknown) => {
+        await rejectsErr(() => vfs.ls(oldDir), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
     });
 
     it("fails when target file already exists and keeps source", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
 
-        unwrap(await vfs.write("/a.md", "original-a"));
-        unwrap(await vfs.write("/b.md", "original-b"));
+        unwrap(await vfs.write(`${root}/a.md`, "original-a"));
+        unwrap(await vfs.write(`${root}/b.md`, "original-b"));
 
-        const result = await mover.movePath(vfs, "/b.md", "/a.md");
-        assert.equal(result.ok, false);
-        if (!result.ok) assert.equal(result.error.key, "VFS_ALREADY_EXISTS");
-        assert.equal(unwrap(await vfs.read("/a.md")).content, "original-a");
-        assert.equal(unwrap(await vfs.read("/b.md")).content, "original-b");
+        await rejectsErr(() => vfs.mv(`${root}/b.md`, `${root}/a.md`), (e: unknown) => {
+            assert.ok(AppErrorOps.is(e, "VFS_ALREADY_EXISTS"));
+        });
+        assert.equal(unwrap(await vfs.read(`${root}/a.md`)).content, "original-a");
+        assert.equal(unwrap(await vfs.read(`${root}/b.md`)).content, "original-b");
     });
 
     it("fails when target directory already exists", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
 
-        unwrap(await vfs.mkdir("/dirA"));
-        unwrap(await vfs.write("/other.md", "stay"));
+        unwrap(await vfs.mkdir(`${root}/dirA`));
+        unwrap(await vfs.write(`${root}/other.md`, "stay"));
 
-        const result = await mover.movePath(vfs, "/other.md", "/dirA");
-        assert.equal(result.ok, false);
-        if (!result.ok) assert.equal(result.error.key, "VFS_ALREADY_EXISTS");
-        assert.equal(unwrap(await vfs.read("/other.md")).content, "stay");
-        unwrap(await vfs.list("/dirA"));
+        await rejectsErr(() => vfs.mv(`${root}/other.md`, `${root}/dirA`), (e: unknown) => {
+            assert.ok(AppErrorOps.is(e, "VFS_ALREADY_EXISTS"));
+        });
+        assert.equal(unwrap(await vfs.read(`${root}/other.md`)).content, "stay");
+        unwrap(await vfs.ls(`${root}/dirA`));
     });
 
-    it("no-ops when from and to normalize to the same path", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+    it("rejects moving a path onto itself (VFS_INVALID_PATH) and keeps content", async () => {
+        const { root, vfs } = await newWorkplace();
 
-        unwrap(await vfs.write("/same.md", "content"));
-        assertOk(await mover.movePath(vfs, "/same.md", "/same.md"));
-        assert.equal(unwrap(await vfs.read("/same.md")).content, "content");
+        unwrap(await vfs.write(`${root}/same.md`, "content"));
+        await rejectsErr(() => vfs.mv(`${root}/same.md`, `${root}/same.md`), (e: unknown) => {
+            assert.ok(AppErrorOps.is(e, "VFS_INVALID_PATH"));
+        });
+        assert.equal(unwrap(await vfs.read(`${root}/same.md`)).content, "content");
     });
 
     it("fails with NOT_FOUND for missing path", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`p-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const { root, vfs } = await newWorkplace();
 
-        const result = await mover.movePath(vfs, "/missing", "/elsewhere");
-        assert.equal(result.ok, false);
-        if (!result.ok) assert.equal(result.error.key, "VFS_NOT_FOUND");
-    });
-});
-
-describe("Path.remapUnderDir", () => {
-    it("remaps nested paths under a new directory root", () => {
-        assert.equal(Path.remapUnderDir("/src/sub/file.txt", "/src", "/dst"), "/dst/sub/file.txt");
-        assert.equal(Path.remapUnderDir("/src", "/src", "/dst"), "/dst");
+        await rejectsErr(() => vfs.mv(`${root}/missing`, `${root}/elsewhere`), (e: unknown) => {
+            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+        });
     });
 });

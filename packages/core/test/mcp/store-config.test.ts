@@ -6,9 +6,9 @@ import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/intern
 import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs } from "../../src/internal/domain/repository/mcp/port/mcp-config-store.port.js";
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
-import type { KkvService } from "../../src/api/common/kkv.js";
+import type { KkvService } from "../../src/api/model/kkv/kkv.js";
 
 /** 内存 fake SecretStore：明文落 Map，断言直接读。 */
 function fakeSecretStore(): SecretStore & { readonly map: Map<string, string> } {
@@ -30,25 +30,26 @@ function fakeSecretStore(): SecretStore & { readonly map: Map<string, string> } 
     };
 }
 
-/** 内存 fake KkvService：缺 key 返回 KKV_NOT_FOUND（与 DefaultKkvService 同语义）。 */
+/** 内存 fake KkvService：缺 key 返回 KKV_NOT_FOUND（与生产同语义）。 */
 function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
     const map = new Map<string, string>();
     return {
         map,
-        async listKeys() {
-            return [...map.keys()];
+        async listKeys(module) {
+            return Result.ok([...map.keys()].filter((composite) => composite.startsWith(`${module}/`)).map((composite) => composite.slice(module.length + 1)));
         },
         async get(module, key) {
             const value = map.get(`${module}/${key}`);
-            if (value == null) return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+            if (value == null) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             return Result.ok(value);
         },
         async set(module, key, value) {
             map.set(`${module}/${key}`, value);
+            return Result.ok(undefined);
         },
         async delete(module, key) {
             const composite = `${module}/${key}`;
-            if (!map.has(composite)) return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+            if (!map.has(composite)) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             map.delete(composite);
             return Result.ok(undefined);
         },
@@ -105,20 +106,20 @@ describe("mcp-config-store", () => {
         const store = McpConfigStoreFactory.create(deps);
         unwrap(await store.save({ ...httpConfig("old"), auth: { type: "bearer", secretRef: McpSecretRefs.bearer("old") } }));
         unwrap(await store.save(httpConfig("other")));
-        deps.compositeSecretStore.map.set(McpSecretRefs.bearer("old"), "plain-bearer");
-        deps.compositeSecretStore.map.set(McpSecretRefs.headers("old"), "{}");
-        deps.compositeSecretStore.map.set(McpSecretRefs.oauth("old"), '{"tokens":{}}');
+        deps.secretStore.map.set(McpSecretRefs.bearer("old"), "plain-bearer");
+        deps.secretStore.map.set(McpSecretRefs.headers("old"), "{}");
+        deps.secretStore.map.set(McpSecretRefs.oauth("old"), '{"tokens":{}}');
         const renamed: McpServerConfig = { ...httpConfig("new"), auth: { type: "bearer", secretRef: McpSecretRefs.bearer("new") } };
         const outcome = unwrap(await store.rename("old", renamed));
         assert.equal(outcome.oauthMigrated, true);
         // 配置原位替换（保序），SKSP 密钥跟着新 id 走、旧 ref 清干净
         assert.deepEqual(unwrap(await store.list()), [renamed, httpConfig("other")]);
-        assert.equal(deps.compositeSecretStore.map.get(McpSecretRefs.bearer("new")), "plain-bearer");
-        assert.equal(deps.compositeSecretStore.map.get(McpSecretRefs.headers("new")), "{}");
-        assert.equal(deps.compositeSecretStore.map.get(McpSecretRefs.oauth("new")), '{"tokens":{}}');
-        assert.equal(deps.compositeSecretStore.map.has(McpSecretRefs.bearer("old")), false);
-        assert.equal(deps.compositeSecretStore.map.has(McpSecretRefs.headers("old")), false);
-        assert.equal(deps.compositeSecretStore.map.has(McpSecretRefs.oauth("old")), false);
+        assert.equal(deps.secretStore.map.get(McpSecretRefs.bearer("new")), "plain-bearer");
+        assert.equal(deps.secretStore.map.get(McpSecretRefs.headers("new")), "{}");
+        assert.equal(deps.secretStore.map.get(McpSecretRefs.oauth("new")), '{"tokens":{}}');
+        assert.equal(deps.secretStore.map.has(McpSecretRefs.bearer("old")), false);
+        assert.equal(deps.secretStore.map.has(McpSecretRefs.headers("old")), false);
+        assert.equal(deps.secretStore.map.has(McpSecretRefs.oauth("old")), false);
     });
 
     it("rename：新 id 撞其它 server 拒绝（不覆盖）；oauth 键搬迁失败回 oauthMigrated=false，换 ID 照常完成", async () => {
@@ -130,10 +131,10 @@ describe("mcp-config-store", () => {
         assert.ok(AppErrorOps.is(clash, "INFRA_VALIDATION_FAILED"));
         assert.deepEqual(unwrap(await store.list()), [httpConfig("a"), httpConfig("b")]);
         // oauth 键存在且搬迁被 SKSP 拒（set throw）→ 授权态回落未授权，换 ID 本身成功
-        deps.compositeSecretStore.map.set(McpSecretRefs.oauth("a"), '{"tokens":{}}');
-        deps.compositeSecretStore.set = async (ref, plain) => {
-            if (ref === McpSecretRefs.oauth("a2")) throw new AppError("SKSP_WRITE_FAILED", { detail: "injected" });
-            deps.compositeSecretStore.map.set(ref, plain);
+        deps.secretStore.map.set(McpSecretRefs.oauth("a"), '{"tokens":{}}');
+        deps.secretStore.set = async (ref, plain) => {
+            if (ref === McpSecretRefs.oauth("a2")) throw new AppError("INFRA_UNEXPECTED_ERROR", { detail: "injected" });
+            deps.secretStore.map.set(ref, plain);
         };
         const moved = unwrap(await store.rename("a", httpConfig("a2")));
         assert.equal(moved.oauthMigrated, false);
@@ -145,13 +146,13 @@ describe("mcp-config-store", () => {
         const store = McpConfigStoreFactory.create(deps);
         unwrap(await store.save({ ...httpConfig("zhiyu"), auth: { type: "bearer", secretRef: McpSecretRefs.bearer("zhiyu") } }));
         unwrap(await store.save(httpConfig("other")));
-        deps.compositeSecretStore.map.set(McpSecretRefs.bearer("zhiyu"), "plain");
-        deps.compositeSecretStore.map.set(McpSecretRefs.headers("zhiyu"), "{}");
-        deps.compositeSecretStore.map.set(McpSecretRefs.oauth("zhiyu"), "{}");
+        deps.secretStore.map.set(McpSecretRefs.bearer("zhiyu"), "plain");
+        deps.secretStore.map.set(McpSecretRefs.headers("zhiyu"), "{}");
+        deps.secretStore.map.set(McpSecretRefs.oauth("zhiyu"), "{}");
         unwrap(await store.remove("zhiyu"));
-        assert.equal(deps.compositeSecretStore.map.has(McpSecretRefs.bearer("zhiyu")), false);
-        assert.equal(deps.compositeSecretStore.map.has(McpSecretRefs.headers("zhiyu")), false);
-        assert.equal(deps.compositeSecretStore.map.has(McpSecretRefs.oauth("zhiyu")), false);
+        assert.equal(deps.secretStore.map.has(McpSecretRefs.bearer("zhiyu")), false);
+        assert.equal(deps.secretStore.map.has(McpSecretRefs.headers("zhiyu")), false);
+        assert.equal(deps.secretStore.map.has(McpSecretRefs.oauth("zhiyu")), false);
         assert.deepEqual(unwrap(await store.list()), [httpConfig("other")]);
         unwrap(await store.remove("zhiyu"));
         assert.deepEqual(unwrap(await store.list()), [httpConfig("other")]);
@@ -160,10 +161,10 @@ describe("mcp-config-store", () => {
     it("读路径容错：损坏 JSON 回空列表，非法条目跳过、合法保留", async () => {
         const deps = makeDeps();
         const store = McpConfigStoreFactory.create(deps);
-        deps.kkvService.map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, "{oops");
+        deps.kkv.map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, "{oops");
         assert.deepEqual(unwrap(await store.list()), []);
         const valid = JSON.stringify([httpConfig("zhiyu"), { broken: true }, "not-a-server"]);
-        deps.kkvService.map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, valid);
+        deps.kkv.map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, valid);
         assert.deepEqual(unwrap(await store.list()), [httpConfig("zhiyu")]);
     });
 
@@ -171,7 +172,7 @@ describe("mcp-config-store", () => {
         const deps = makeDeps();
         const store = McpConfigStoreFactory.create(deps);
         const injected = new AppError("KKV_CONFLICT", { detail: "injected infra failure" });
-        deps.kkvService.get = async () => Result.err(injected);
+        deps.kkv.get = async () => Result.err(injected);
         const list = await store.list();
         assert.ok(AppErrorOps.is(unwrapErr(list), "KKV_CONFLICT"));
         const save = await store.save(httpConfig("zhiyu"));
@@ -184,26 +185,26 @@ describe("mcp-config-store", () => {
         assert.ok(AppErrorOps.is(unwrapErr(remove), "KKV_CONFLICT"));
     });
 
-    it("KKV set 失败不被吞：save / rename / remove 的写失败以 reject 冒出，不静默返回 ok", async () => {
+    it("KKV set 失败不被吞：save / rename / remove 的写失败沿 Result.err 交回，不静默返回 ok", async () => {
         const deps = makeDeps();
         const store = McpConfigStoreFactory.create(deps);
         unwrap(await store.save(httpConfig("seed")));
-        deps.kkvService.set = async () => {
-            throw new AppError("KKV_CONFLICT", { detail: "injected write failure" });
-        };
+        const injected = new AppError("KKV_CONFLICT", { detail: "injected write failure" });
+        deps.kkv.set = async () => Result.err(injected);
         const isInjected = (error: unknown): boolean => AppErrorOps.is(error, "KKV_CONFLICT");
-        await assert.rejects(store.save(httpConfig("zhiyu")), isInjected);
-        await assert.rejects(store.rename("seed", httpConfig("seed2")), isInjected);
-        await assert.rejects(store.remove("seed"), isInjected);
+        assert.ok(isInjected(unwrapErr(await store.save(httpConfig("zhiyu")))));
+        assert.ok(isInjected(unwrapErr(await store.rename("seed", httpConfig("seed2")))));
+        assert.ok(isInjected(unwrapErr(await store.remove("seed"))));
     });
 
     it("save 在 KKV 落盘完成后才返回：写后紧跟 list 读到新值（真异步 set 抓未 await）", async () => {
         const deps = makeDeps();
         const store = McpConfigStoreFactory.create(deps);
-        const map = deps.kkvService.map;
-        deps.kkvService.set = async (module, key, value) => {
+        const map = deps.kkv.map;
+        deps.kkv.set = async (module, key, value) => {
             await new Promise((resolve) => setTimeout(resolve, 20));
             map.set(`${module}/${key}`, value);
+            return Result.ok(undefined);
         };
         unwrap(await store.save(httpConfig("zhiyu")));
         assert.deepEqual(unwrap(await store.list()), [httpConfig("zhiyu")]);
@@ -230,9 +231,9 @@ describe("mcp-config-store", () => {
         const deps = makeDeps();
         const store = McpConfigStoreFactory.create(deps);
         const key = `${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_DISABLED_TOOLS}`;
-        deps.kkvService.map.set(key, "{oops");
+        deps.kkv.map.set(key, "{oops");
         assert.deepEqual(unwrap(await store.listDisabledTools()), {});
-        deps.kkvService.map.set(key, JSON.stringify({ good: ["read"], bad: "read", mixed: ["read", 1] }));
+        deps.kkv.map.set(key, JSON.stringify({ good: ["read"], bad: "read", mixed: ["read", 1] }));
         assert.deepEqual(unwrap(await store.listDisabledTools()), { good: ["read"] });
     });
 });

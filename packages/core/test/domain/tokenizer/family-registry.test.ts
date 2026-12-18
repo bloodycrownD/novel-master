@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  CHARACTERS_PER_TOKEN_RATIO  } from "../../../src/api/common/tokenizer/heuristic-token-count.js";
 import {  HeuristicTokenCounter  } from "../../../src/api/common/tokenizer/heuristic-token-counter.js";
-import {  TokenizerFamilyResolver  } from "../../../src/api/common/tokenizer/resolve-tokenizer-family.js";
+import {  TokenizerFamilyResolver  } from "../../../src/api/common/tokenizer/tokenizer-family-resolver.js";
 import {  PromptUsageApprox  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/w2-bootstrap-rest-2-tokenizer-fixtures.js";
 import {  TokenizerRegistry  } from "../../../src/api/driver/nmtp.js";

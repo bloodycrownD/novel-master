@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { WorkplaceEval } from "../../src/internal/domain/component/workplace/workplace-eval.js";
+import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
 import {  Number  } from "@novel-master/core/common";
 
 describe("worktree eval", () => {
@@ -55,8 +55,8 @@ describe("worktree eval", () => {
                 inclusion: "auto",
                 parentRuleOn: true,
                 dirRule: {
-                    dirPath: "/",
-                    ruleEnabled: true,
+                    kind: "directory" as const,
+        enabled: true,
                     sortField: "name",
                     sortOrder: "asc",
                     headCount: 0,
@@ -77,8 +77,8 @@ describe("worktree eval", () => {
                 inclusion: "auto",
                 parentRuleOn: true,
                 dirRule: {
-                    dirPath: "/",
-                    ruleEnabled: true,
+                    kind: "directory" as const,
+        enabled: true,
                     sortField: "name",
                     sortOrder: "asc",
                     headCount: 1,
@@ -113,8 +113,8 @@ describe("worktree eval", () => {
                 inclusion: "auto",
                 parentRuleOn: true,
                 dirRule: {
-                    dirPath: "/",
-                    ruleEnabled: true,
+                    kind: "directory" as const,
+        enabled: true,
                     sortField: "name",
                     sortOrder: "asc",
                     headCount: 0,
@@ -132,15 +132,15 @@ describe("worktree eval", () => {
 
 describe("T-WE1: sortFilesForDir smart case", () => {
     const zhChapterRegex = /第([0-9〇零一二两三四五六七八九十百千万]{1,12})章/;
-    const smartRules = [{ ruleId: "t-zh", name: "t", regex: zhChapterRegex }];
+    const smartRules = [{ ruleId: "t-zh", name: "t", regex: zhChapterRegex, captureKind: "smart" as const }];
     const files = [
         { logicalPath: "/b/第十章.txt", mtimeMs: 1 },
         { logicalPath: "/b/第四章.txt", mtimeMs: 2 },
         { logicalPath: "/b/第一章.txt", mtimeMs: 3 },
     ];
     const dirRule = {
-        dirPath: "/b",
-        ruleEnabled: true,
+        kind: "directory" as const,
+        enabled: true,
         sortField: "smart" as const,
         sortOrder: "asc" as const,
         headCount: 0,
@@ -178,8 +178,8 @@ describe("T-WE1: sortFilesForDir smart case", () => {
 
 describe("T-WE2: sortDirPaths 按 sortField 分派", () => {
     const rule = (sortField: "name" | "created" | "updated" | "smart", sortOrder: "asc" | "desc" = "asc") => ({
-        dirPath: "/a",
-        ruleEnabled: true,
+        kind: "directory" as const,
+        enabled: true,
         sortField,
         sortOrder,
         headCount: 0,
@@ -189,7 +189,7 @@ describe("T-WE2: sortDirPaths 按 sortField 分派", () => {
     const paths = ["/a/m9", "/a/m10", "/a/m2"];
     const volumePaths = ["/a/第十卷", "/a/第四卷", "/a/第一卷"];
     const smartRules = [
-        { ruleId: "t-zh", name: "t", regex: /第([0-9〇零一二两三四五六七八九十百千万]{1,12})(?:章|卷)/ },
+        { ruleId: "t-zh", name: "t", regex: /第([0-9〇零一二两三四五六七八九十百千万]{1,12})(?:章|卷)/, captureKind: "smart" as const },
     ];
 
     it("name 零回归：basename 字典序 + path tiebreak", () => {

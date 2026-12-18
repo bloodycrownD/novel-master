@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  describe, it, mock, afterEach  } from "node:test";
 import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
 import {  GeminiProtocolService  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
@@ -58,6 +59,7 @@ describe("Gemini thinking body", () => {
             apiKey: "k",
             vendorModelId: "gemini-2.5-flash",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "gemini",
                 gemini: { thinkingConfig: { thinkingBudget: -1 } },

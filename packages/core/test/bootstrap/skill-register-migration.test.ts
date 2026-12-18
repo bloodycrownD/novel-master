@@ -18,6 +18,8 @@ import {  NovelMasterBootstrap, SCHEMA_BOOT_VERSION  } from "../../src/internal/
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { unwrap } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 async function openMemoryConn(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
@@ -71,7 +73,7 @@ describe("skill-register-v1 迁移（T-R7）", () => {
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'skill_disabled_rule'"), 0, "旧表已 DROP");
 
         // R7 直查：已关闭技能迁移后仍处于关闭（不得重新打开）。
-        const disabled = await new SqliteSkillRegisterRepository(conn).listDisabledNames("project:p-legacy");
+        const disabled = unwrap(await new SqliteSkillRegisterRepository(new TdbcTemplate(conn)).listDisabledNames("project:p-legacy"));
         assert.deepEqual(disabled, ["翻译技能"], "listDisabledNames 仍返回迁移前的禁用名");
 
         const versionRows = await conn.query<{ user_version: number }>("PRAGMA user_version");

@@ -1,52 +1,36 @@
-import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 /**
- * T-CR2（规则快照半边）：refreshRuleSnapshot 写 canon 并清空 file_cache。
+ * T-CR2: clearPromptCaches 清空会话的 file_cache 域（清三样提示词缓存的对外方法，恒返回成功）。
+ *
+ * 规则快照（rule_snapshot 域与 refreshRuleSnapshot）已随「规则只存在条目上」退役，
+ * 不再有 canon 快照可写；测试文件名保留历史路径，内容只锁清缓存这一条现存行为。
  */
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
-function testSessionKkv(conn: TdbcConnection) {
-    freshCore(conn);
-    return getInternalRow("sessionKkv");
-}
 
 novelMasterTestFixture();
 
-describe("RuleSnapshot.refresh(T-CR2)", () => {
-    it("T-CR2/T-CR8: evaluate→写 canon；file_cache 域空（新规则保存不靠 chip）", async () => {
+describe("clearPromptCaches(T-CR2)", () => {
+    it("T-CR2/T-C8: 清空该会话的 file_cache 域（只动这个会话）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = testSessionKkv(ctx.conn);
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const otherSession = unwrap(await ctx.sessions.create(project.id));
+        const sk = getInternalRow("sessionKkv");
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const notePath = `${root}/note.md`;
-        await vfs.write(notePath, "hello");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
-        await wt.setFileRule({ path: notePath, inclusionMode: "show" });
 
-        // 预填 file_cache，确认 refresh 会清空
-        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", notePath), JSON.stringify({ body: "stale", mtimeMs: 1 }));
+        // 预填 file_cache，确认 clearPromptCaches 会清空（另一个会话的不动）
+        unwrap(await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "stale", mtimeMs: 1 })));
+        unwrap(await sk.set(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "keep", mtimeMs: 1 })));
 
-        await RuleSnapshot.refresh(session.id, {
-            conn: ctx.conn,
-            workplace: wt, workplaceRootPath: root,
-        });
+        unwrap(await getInternalRow("userVfsTurnService").clearPromptCaches(session.id));
 
-        const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY));
-        assert.ok(raw != null && raw !== "");
-        const entries = RuleSnapshotCodec.parseJson(raw!);
-        assert.ok(entries.ok);
-        assert.ok(entries.value.some((e) => e.path === notePath));
-
-        const cacheKeys = await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE);
-        assert.deepEqual(cacheKeys, []);
+        assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), []);
+        assert.deepEqual(unwrap(await sk.listKeys(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE)), [FileCacheCodec.fileCacheKey("full", notePath)]);
     });
 });

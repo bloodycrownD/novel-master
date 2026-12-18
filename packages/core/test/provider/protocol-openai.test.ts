@@ -4,6 +4,7 @@ import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -23,6 +24,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.listModels({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
         });
@@ -56,6 +58,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
@@ -101,6 +104,7 @@ describe("OpenAiProtocolService HTTP", () => {
             TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
             await adapter.chat({
+                scope: AbortScopeFactory.create(),
                 baseUrl: "https://api.openai.com/v1",
                 apiKey: "sk-test",
                 vendorModelId: "gpt-4o",
@@ -147,6 +151,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
@@ -189,6 +194,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
@@ -257,6 +263,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
@@ -320,6 +327,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
@@ -354,6 +362,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
@@ -387,6 +396,7 @@ describe("OpenAiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-4.7",
@@ -434,6 +444,7 @@ describe("OpenAiProtocolService HTTP", () => {
         ];
 
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",

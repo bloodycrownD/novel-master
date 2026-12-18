@@ -28,7 +28,7 @@ import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../.
 // 静态调用改取行后调实例方法；家族注册中心改用 TokenizerRegistry 登记表常量（行
 // tokenizerFamilyRegistry 退役），registry 是 resolve 的数据参数照传。
 freshCore({} as TdbcConnection);
-const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
+const promptTokenUsage: PromptUsageManager = getInternalRow("promptUsageManager");
 const chatTokenEstimateMemo: ChatTokenEstimateMemo = getInternalRow("chatTokenEstimateMemo");
 
 function msg(seq: number, text: string): ChatMessageData {

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type ChatMessageData } from "@novel-master/core/model/chat";
-import {  RollbackAnchor  } from "../../src/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
+import {  RollbackAnchor  } from "../../src/internal/domain/component/message-checkpoint/rollback-anchor-resolver.js";
 
 function msg(
     id: string,

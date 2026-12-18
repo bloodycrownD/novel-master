@@ -11,25 +11,26 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import {  describe, it, mock  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { SavedModel } from "@novel-master/core/model/provider";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
 // savedModels 的 stub repo 改真仓储落库（run 前奏必读），补共享内存库夹具。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
@@ -83,11 +84,11 @@ async function runnerDeps(
         createdAtMs: 0,
         updatedAtMs: 0,
     };
-    const savedModels = new SqliteSavedModelRepository(ctx.conn);
-    await savedModels.deleteById(RUN_MODEL_ID);
+    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
+    unwrap(await savedModels.deleteById(RUN_MODEL_ID));
     const row = deps.savedModelRow === undefined ? stubRow : deps.savedModelRow;
-    if (row != null) await savedModels.insert(row);
-    core.register("modelRequests", deps.modelRequestService as unknown as CoreSet["modelRequestService"]);
+    if (row != null) { unwrap(await savedModels.insert(row)); }
+    core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
     if (deps.eventBus != null) core.register("eventBus", deps.eventBus as unknown as CoreSet["eventBus"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
@@ -100,7 +101,7 @@ async function runnerDeps(
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -128,10 +129,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: MOCK_PROJECT_ID,
@@ -309,14 +310,14 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
     ): Pick<DefaultModelRequestService, "request"> {
         let calls = 0;
         return {
-            request: mock.fn(async (_savedModelId: string, _userContent: string, options: { onStream?: (ev: { type: string; usage?: { completionTokens?: number } }) => void }) => {
+            request: mock.fn(async (_savedModelId: string, _userContent: string, options?: ModelRequestOptions) => {
                 const step = steps[calls];
                 calls += 1;
                 if (step == null) {
                     throw new Error("Unexpected extra model request");
                 }
                 for (const completionTokens of step.streamUsage ?? []) {
-                    options.onStream?.({
+                    options?.onStream?.({
                         type: "usage",
                         usage: { completionTokens },
                     });
@@ -336,7 +337,7 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             completionTokens: number;
             source: string;
         }> = [];
-        bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p) => usagePayloads.push(p));
+        bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p: { sessionId: string; runId: string; completionTokens: number; source: string }) => usagePayloads.push(p));
 
         // step1：流中累计 5→10（step 口径），done 终值 12（如流中最后一块后的校正）；
         // step1 带 tool_use 触发 step2：流中累计 3，done 终值 7。

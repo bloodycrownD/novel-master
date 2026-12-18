@@ -1,24 +1,21 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  UserVfsSaveMapping  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping.js";
-import {  UserVfsSaveBaseline  } from "../../src/internal/domain/manager/vfs/read-user-vfs-save-baseline.manager.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  UserVfsSaveMappingCalculator  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping-calculator.js";
+
+/** 保存映射的输入（与用户保存操作管理器的入参同形）。 */
+type SaveParams = Parameters<typeof UserVfsSaveMappingCalculator.mapToToolUses>[0];
 
 describe("save baseline parity", () => {
-    it("T-BL-01: disk baseline differs from stale memory baseline mapping", async () => {
+    it("T-BL-01: disk baseline differs from stale memory baseline mapping", () => {
         const diskB = "line1\nline2\nline3";
         const memoryA = "line1\nOLD\nline3";
         const contentC = "line1\nLINE2\nline3";
 
-        const vfs = {
-            read: async () => Result.ok({ path: "/note.md", content: diskB, version: 2, mtimeMs: 0 }),
-        } as VfsPort;
+        // 用户保存时基线取磁盘当前内容（读不到才是 null，按新文件处理）。
+        const baseline: SaveParams["baseline"] = diskB;
 
-        const baseline = unwrap(await UserVfsSaveBaseline.read(vfs, "/note.md"));
-        const fromDisk = UserVfsSaveMapping.mapToToolUses({ baseline, path: "/note.md", fileContentAtSave: contentC });
-        const fromMemory = UserVfsSaveMapping.mapToToolUses({ baseline: memoryA, path: "/note.md", fileContentAtSave: contentC });
+        const fromDisk = UserVfsSaveMappingCalculator.mapToToolUses({ baseline, path: "/note.md", fileContentAtSave: contentC });
+        const fromMemory = UserVfsSaveMappingCalculator.mapToToolUses({ baseline: memoryA, path: "/note.md", fileContentAtSave: contentC });
 
         assert.notDeepEqual(fromDisk, fromMemory);
         assert.equal(fromDisk.kind, "edit");
@@ -27,7 +24,7 @@ describe("save baseline parity", () => {
     it("T-BL-02: disk baseline small edit maps to edit", () => {
         const baseline = "line1\nline2\nline3";
         const content = "line1\nLINE2\nline3";
-        const mapped = UserVfsSaveMapping.mapToToolUses({ baseline, path: "/a.txt", fileContentAtSave: content });
+        const mapped = UserVfsSaveMappingCalculator.mapToToolUses({ baseline, path: "/a.txt", fileContentAtSave: content });
         assert.equal(mapped.kind, "edit");
     });
 });

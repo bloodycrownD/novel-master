@@ -11,10 +11,8 @@ import type {
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/session/port/session.port.js";
 
 const generalDef: AgentDefinition = {
     name: "general",
@@ -38,36 +36,39 @@ function setupParallel(opts: SetupOpts = {}): {
     const childMsgs = new Map<string, ChatMessageData[]>();
     let counter = 0;
     const defs = [generalDef];
-    const agentRegistry: AgentRegistryService = {
-        listAgentIds: async () => ["id-1"],
-        list: async () => defs.map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
-        get: async () => generalDef,
-        getRawWire: async () => null,
-        upsert: async () => undefined,
-        delete: async () => undefined,
-    };
-    const messages: MessageService = {
+    const agentRegistry = {
+        listAgentIds: async () => Result.ok(["id-1"]),
+        list: async () => Result.ok(defs.map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
+        get: async () => Result.ok(generalDef),
+        getRawWire: async () => Result.ok(null),
+        upsert: async () => Result.ok(undefined),
+        delete: async () => Result.ok(undefined),
+    } as unknown as AgentRegistryService;
+    const messages = {
         // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
-        listBySession: async (sid) => ({ kind: "completed", value: childMsgs.get(sid) ?? [] }),
+        listBySession: async (sid: string) => ({ kind: "completed", value: childMsgs.get(sid) ?? [] }),
         // tail+role 读口（subagent-tool 现在的消费方）：先按 role 过滤再取末 limit 条。
-        listBySessionTailOfRole: async (sid, options) => ({
+        listBySessionTailOfRole: async (sid: string, options: { role: string; limit: number }) => ({
             kind: "completed",
             value: (childMsgs.get(sid) ?? [])
                 .filter((m) => m.role === options.role)
                 .slice(-Math.max(1, Math.floor(options.limit))),
         }),
-    } as unknown as MessageService;
-    const sessions: SessionService = {
-        createSubSession: async (_parent, _proj, title) => {
+    } as unknown as BuiltinToolSubagentContext["messages"];
+    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
+        createSubSession: (parent: string, project: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
+    };
+    const sessions = {
+        createSubSession: async (_parent: string, _proj: string, title?: string | null) => {
             counter += 1;
             const id = `child-${counter}`;
             createdSessions.push({ id, title: title ?? "" });
             childMsgs.set(id, [
-                { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as ChatMessageData,
+                { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as unknown as ChatMessageData,
             ]);
-            return { id, parentSessionId: _parent, projectId: _proj } as never;
+            return { id, parentSessionId: _parent, projectId: _proj };
         },
-    } as unknown as SessionService;
+    } as unknown as TestSessions;
 
     const subagent: BuiltinToolSubagentContext = {
         agentRegistry,

@@ -11,12 +11,12 @@ import {  tCore  } from "../helpers/core-i18n.js";
 /** DTO 断言 helper：summaryText 为 MessageLike、metaText 为 MessageLike[]（G3.5），渲染后比对。 */
 const summaryOf = (m: unknown) => tCore(m as Parameters<typeof tCore>[0]);
 const metaOf = (parts: readonly unknown[]) => parts.map((m) => summaryOf(m)).join(" · ");
-import {  UserVfsActionXml  } from "../../src/internal/domain/component/vfs/user-vfs-action-xml.js";
+import {  UserVfsActionXml  } from "../../src/internal/domain/component/vfs/user-vfs-action-xml-codec.js";
 
-import { type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData } from "@novel-master/core/model/prompt"
+import { type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData } from "@novel-master/core/model/prompt";
+import { type PromptTurnCardData } from "../../src/api/model/prompt/prompt-preview.js"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
-import {  type PromptTurnCardData  } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -65,14 +65,15 @@ function itemIds(turns: readonly PromptPreviewTurn[]): string[][] {
 
 /** 卡片字数口径：文本/thinking 取 body，组卡取 inputJson + result 正文。 */
 function cardChars(turn: { cards: ReadonlyArray<PromptTurnCardData> }): number {
-    return turn.cards.reduce(
-        (sum, card) =>
-            sum +
-            (card.type === "toolGroup"
-                ? card.inputJson.length + (card.result?.body.length ?? 0)
-                : card.body.length),
-        0
-    );
+    let sum = 0;
+    for (const card of turn.cards) {
+        if (card.type === "toolGroup") {
+            sum += card.inputJson.length + (card.result?.body.length ?? 0);
+        } else if (card.type !== "workplace") {
+            sum += card.body.length;
+        }
+    }
+    return sum;
 }
 
 describe("T-R1 切轮正确性", () => {
@@ -1038,6 +1039,7 @@ describe("T-PT10 thinking 卡门控与 redacted 形态", () => {
 const workplaceLayout: AgentPromptLayout = {
     workplace: "【done】",
     persistEnabled: false,
+    persist: [],
     dynamic: [],
 };
 

@@ -6,6 +6,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  isSessionFsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
@@ -35,20 +36,20 @@ describe("rollbackToMessage", () => {
         unwrap(await svfs.write(file, "later-body"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
-        await ctx.sessionFs.rollbackFilesToMessage(
+        unwrap(await ctx.sessionFs.rollbackFilesToMessage(
             session.id,
             project.id,
             assistant1.id,
-        );
+        ));
 
         const after = unwrap(await svfs.read(file));
         assert.equal(after.content, "anchor-body");
         // 产品允许 live ≠ 锚点 version（可升 live head）
         assert.ok(after.version >= v1);
 
-        // 同文再 write（带 expectedVersion）吃短路，不 bump
-        const again = unwrap(await svfs.write(file, "anchor-body"));
-        assert.equal(again.version, after.version);
+        // 同文再 write：写口不再返回版本号，用读口核对版本没变、内容不变（同文短路，不 bump）
+        unwrap(await svfs.write(file, "anchor-body"));
+        assert.equal(unwrap(await svfs.read(file)).version, after.version);
         assert.equal(unwrap(await svfs.read(file)).content, "anchor-body");
     });
 
@@ -73,11 +74,11 @@ describe("rollbackToMessage", () => {
         unwrap(await svfs.write(file, "violets"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
-        await ctx.sessionFs.rollbackFilesToMessage(
+        unwrap(await ctx.sessionFs.rollbackFilesToMessage(
             session.id,
             project.id,
             assistant1.id,
-        );
+        ));
 
         assert.equal(unwrap(await svfs.read(file)).content, "roses");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
@@ -149,8 +150,8 @@ describe("rollbackToMessage", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
-        const repo = new SqliteMessageRepository(ctx.conn);
-        await repo.deleteAfterSeq(session.id, m1.seq);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        unwrap(await repo.deleteAfterSeq(session.id, m1.seq));
 
         const left = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(left.length, 1);
@@ -171,7 +172,7 @@ describe("rollbackToMessage", () => {
             blocks: [{ type: "text", text: "bye" }],
         }));
 
-        await rollback.rollbackToMessage(session.id, project.id, user1.id);
+        unwrap(await rollback.rollbackToMessage(session.id, project.id, user1.id));
         // undo_send 语义：锚点 user 消息一并删除（还原为草稿），后续 assistant 同截
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 0);
@@ -186,9 +187,9 @@ describe("rollbackToMessage", () => {
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
 
-        await rollback.rollbackToMessage(session.id, project.id, user1.id, {
+        unwrap(await rollback.rollbackToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
-        });
+        }));
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 0);
     });
@@ -204,7 +205,7 @@ describe("rollbackToMessage", () => {
         }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
 
-        await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
+        unwrap(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
         const left = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(left.length, 2);
         assert.equal(left[0]!.id, user1.id);

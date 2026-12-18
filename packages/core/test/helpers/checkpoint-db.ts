@@ -13,9 +13,10 @@
 import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  MessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import { freshCore } from "./fresh-core.js";
+import { unwrap } from "./result-unwrap.js";
 import type { MessageCheckpointService } from "../../src/api/service/message-checkpoint/port/message-checkpoint.port.js";
 import type { MessageRollbackService, SessionFsService } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -24,22 +25,23 @@ import {  SessionRepository  } from "../../src/internal/domain/repository/sessio
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
-import type {  VfsContentStore  } from "../../src/internal/domain/repository/vfs/port/vfs-content-store.port.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import type {  VfsContentRepository  } from "../../src/internal/domain/repository/vfs/port/vfs-content-repository.port.js";
 import type {  ChatMessageData  } from "@/api/model/chat/message.js";
 import type {  Project  } from "@/api/model/project/project.js";
 import type {  Session  } from "@/api/model/session/session.js";
 import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
-import {  Random  } from "../../src/api/common/random.js";
+import {  Random  } from "../../src/api/common/util/random.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 export type CheckpointDb = {
     readonly conn: TdbcConnection;
-    readonly contentStore: VfsContentStore;
+    readonly contentStore: VfsContentRepository;
     readonly checkpointRepo: SqliteMessageCheckpointRepository;
     readonly entryRepo: SqliteVfsEntryRepository;
     readonly revisionRepo: SqliteVfsRevisionRepository;
-    readonly vfs: RevisionAwareVfsManager;
-    readonly messages: DefaultMessageManager;
+    readonly vfs: VfsManager;
+    readonly messages: MessageManager;
     readonly messageCheckpoint: MessageCheckpointService;
     readonly rollback: MessageRollbackService;
     readonly sessionFs: SessionFsService;
@@ -72,21 +74,22 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     freshCore(conn);
     await NovelMasterBootstrap.init(conn);
     // content-store 的 pack 写/读分派已随统一路径重做拆除（纯 blob），新装库的
-    // 默认装配完全可用——夹具与生产同构，全部走默认 SqliteVfsContentStore，
+    // 默认装配完全可用——夹具与生产同构，全部走默认 SqliteVfsContentRepository，
     // 写入与回滚链共享同一键空间。
-    const entryRepo = new SqliteVfsEntryRepository(conn);
-    const revisionRepo = new SqliteVfsRevisionRepository(conn);
-    const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
-    const contentStore = new SqliteVfsContentStore(conn);
-    // 对象装配拍板②：RevisionAwareVfsManager 构造零参（inner 经取值属性取内部行
+    const tdbcTemplate = new TdbcTemplate(conn);
+    const entryRepo = new SqliteVfsEntryRepository(tdbcTemplate);
+    const revisionRepo = new SqliteVfsRevisionRepository(tdbcTemplate);
+    const checkpointRepo = new SqliteMessageCheckpointRepository(tdbcTemplate);
+    const contentStore = new SqliteVfsContentRepository(tdbcTemplate);
+    // 对象装配拍板②：VfsManager 构造零参（inner 经取值属性取内部行
     // vfsManager，仓储一律经内部行 repos 取当代连接的仓储——上面的 freshCore(conn)
     // 已装代，与夹具自建仓储同连接、同默认 content store）。
-    const vfs = new RevisionAwareVfsManager();
+    const vfs = new VfsManager();
     // 阶段二：单树内层直接产出管理器、消息面走管理器（truncateAfter 等
     // 管理器独有方法已不进门面），与生产装配同构。对象装配拍板②：DefaultMessageManager
     // 的依赖全部改类内取值属性（conn 经 CoreContainer 取当代条目、仓储按连接现造），
     // 构造零参；本夹具的 wrapped conn 先经 freshCore 装进条目，管理器首次取值即当代连接。
-    const messages = new DefaultMessageManager();
+    const messages = new MessageManager();
     const now = Date.now();
     return {
         conn,
@@ -96,17 +99,17 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
         revisionRepo,
         vfs,
         messages,
-        messageCheckpoint: freshCore(conn).get("messageCheckpoint"),
+        messageCheckpoint: freshCore(conn).get("messageCheckpointManager"),
         rollback: freshCore(conn).get("messageRollbackService"),
         sessionFs: freshCore(conn).get("sessionFsService"),
         async createProject(projectId: string): Promise<Project> {
             const project: Project = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
-            await new SqliteProjectRepository(conn).insert(project);
+            unwrap(await new SqliteProjectRepository(tdbcTemplate).insert(project));
             return project;
         },
         async createSession(projectId: string, sessionId: string): Promise<Session> {
-            const session: Session = { id: sessionId, projectId, title: null, parentSessionId: null, createdAtMs: now, updatedAtMs: now, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null };
-            await new SessionRepository(conn).insert(session);
+            const session: Session = { id: sessionId, projectId, title: null, parentSessionId: null, createdAtMs: now, updatedAtMs: now, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null };
+            unwrap(await new SessionRepository(tdbcTemplate).insert(session));
             return session;
         },
         async appendMessage(sessionId: string, role: string, text: string): Promise<ChatMessageData> {

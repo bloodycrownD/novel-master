@@ -1,5 +1,5 @@
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -25,7 +25,7 @@ describe("ToolRunner", () => {
             inputSchema: z.object({ a: z.number(), b: z.number() }),
             outputSchema: z.object({ sum: z.number() }),
             async run(input: { a: number; b: number }) {
-                return { sum: input.a + input.b };
+                return Result.ok({ sum: input.a + input.b });
             },
         });
         const runner = new ToolRunner();
@@ -85,7 +85,7 @@ describe("ToolRunner", () => {
             inputSchema: z.object({}),
             outputSchema: z.object({ ok: z.literal(true) }),
             async run() {
-                return { ok: false } as any;
+                return Result.ok({ ok: false });
             },
         });
         const runner = new ToolRunner();

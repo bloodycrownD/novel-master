@@ -5,8 +5,7 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import {  TextBlock, ToolResultBlock  } from "../../src/api/model/chat/content-block.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
@@ -19,9 +18,7 @@ import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-ag
 const agentTools = new AgentTools();
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/session/port/session.port.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const generalDef: AgentDefinition = {
     name: "general",
@@ -34,8 +31,8 @@ const nonCallableDef: AgentDefinition = {
 };
 
 /** 简化的 VfsPort mock（仅满足 BuiltinToolContext 类型，不被实际调用）。 */
-function fakeVfs(): VfsPort {
-    return {} as unknown as VfsPort;
+function fakeVfs(): VfsManager {
+    return {} as unknown as VfsManager;
 }
 
 interface MockRunChildAgentResult {
@@ -65,35 +62,38 @@ function makeMockSubagent(args: {
     const agentRegistry: AgentRegistryService = {
         listAgentIds: async () => defs.map((_, i) => `id-${i}`),
         // 变更点 31：list 返回两层合并条目（invalid 降级）；fake 全部为 valid 条目。
-        list: async () => defs.map((d, i) => ({ kind: "valid" as const, fileName: `id-${i}`, filePath: `/meta/agents/id-${i}.yaml`, layer: "global" as const, def: d })),
+        list: async () => Result.ok(defs.map((d, i) => ({ kind: "valid" as const, fileName: `id-${i}`, filePath: `/meta/agents/id-${i}.yaml`, layer: "global" as const, def: d }))),
         get: async () => ({ ok: true, value: defs[0]! }),
         getRawWire: async () => null,
         upsert: async () => ({ ok: true, value: undefined }),
         delete: async () => ({ ok: true, value: undefined }),
     } as unknown as AgentRegistryService;
-    const messages: MessageService = {
+    const messages = {
         // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
-        listBySession: async (sid) => ({ kind: "completed", value: childMsgsBySession.get(sid) ?? [] }),
+        listBySession: async (sid: string) => ({ kind: "completed", value: childMsgsBySession.get(sid) ?? [] }),
         // tail+role 读口（subagent-tool 现在的消费方）：先按 role 过滤再取末 limit 条，
         // 口径与 SqliteMessageRepository.listBySessionTailOfRole 一致。
-        listBySessionTailOfRole: async (sid, options) => ({
+        listBySessionTailOfRole: async (sid: string, options: { role: string; limit: number }) => ({
             kind: "completed",
             value: (childMsgsBySession.get(sid) ?? [])
                 .filter((m) => m.role === options.role)
                 .slice(-Math.max(1, Math.floor(options.limit))),
         }),
-    } as unknown as MessageService;
-    const sessions: SessionService = {
-        createSubSession: async (_parent, _project, title) => {
+    } as unknown as BuiltinToolSubagentContext["messages"];
+    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
+        createSubSession: (parent: string, project: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
+    };
+    const sessions = {
+        createSubSession: async (_parent: string, _project: string, title?: string | null) => {
             sessionCounter += 1;
             const id = `child-${sessionCounter}`;
             childSessions.push({ id, title: title ?? "" });
             if (args.runResult != null) {
                 childMsgsBySession.set(id, args.runResult.childMessages);
             }
-            return { id, parentSessionId: _parent, projectId: _project } as never;
+            return { id, parentSessionId: _parent, projectId: _project };
         },
-    } as unknown as SessionService;
+    } as unknown as TestSessions;
 
     const ctx: BuiltinToolSubagentContext = {
         agentRegistry,
@@ -114,7 +114,7 @@ function makeMockSubagent(args: {
                 savedModelId: def.model ?? "parent-saved-model",
                 workspaceModelId: "workspace-model",
             }),
-        runChildAgent: async (def, childSessionId, opts) => {
+        runChildAgent: async (_def, childSessionId, opts) => {
             args.capturedChildSessionIds?.push(childSessionId);
             args.capturedRunOpts?.push(opts);
             // 在子 session 落末条 assistant text（与真实 agent runner 落库语义一致）
@@ -148,9 +148,9 @@ describe("subagent-tool / task", () => {
             runResult: {
                 // 子 agent 中间有 tool_use，末条才是最终 assistant text。
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "tu1", name: "read", input: { path: "/o.md" } }] } } as ChatMessageData,
-                    { role: "user", content: { blocks: [{ type: "tool_result", toolUseId: "tu1", content: "..." }] } } as ChatMessageData,
-                    { role: "assistant", content: { blocks: [{ type: "text", text: expectedText }] } } as ChatMessageData,
+                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "tu1", name: "read", input: { path: "/o.md" } }] } } as unknown as ChatMessageData,
+                    { role: "user", content: { blocks: [{ type: "tool_result", toolUseId: "tu1", content: "..." }] } } as unknown as ChatMessageData,
+                    { role: "assistant", content: { blocks: [{ type: "text", text: expectedText }] } } as unknown as ChatMessageData,
                 ],
                 result: { stepsExecuted: 3, finished: true, stopReason: "completed", rounds: [] },
             },
@@ -169,7 +169,7 @@ describe("subagent-tool / task", () => {
         const { ctx, childSessions } = makeMockSubagent({
             runResult: {
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as ChatMessageData,
+                    { role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as ChatMessageData,
                 ],
                 result: { stepsExecuted: 1, finished: true, stopReason: "completed", rounds: [] },
             },
@@ -255,7 +255,7 @@ describe("subagent-tool / task", () => {
             runResult: {
                 childMessages: [
                     // 子 agent 中途 max_steps 截断，无末条 assistant text
-                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "x", name: "read", input: {} }] } } as ChatMessageData,
+                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "x", name: "read", input: {} }] } } as unknown as ChatMessageData,
                 ],
                 result: { stepsExecuted: 10, finished: false, stopReason: "max_steps", rounds: [] },
             },
@@ -273,7 +273,7 @@ describe("subagent-tool / task", () => {
         const { ctx } = makeMockSubagent({
             runResult: {
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "text", text: lastText }] } } as ChatMessageData,
+                    { role: "assistant", content: { blocks: [{ type: "text", text: lastText }] } } as unknown as ChatMessageData,
                 ],
                 result: { stepsExecuted: 2, finished: false, stopReason: "cancelled", rounds: [] },
             },
@@ -297,7 +297,7 @@ describe("subagent-tool / task", () => {
             runResult: {
                 // 子 agent 还没来得及吐 assistant text 就被中断
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "x", name: "read", input: {} }] } } as ChatMessageData,
+                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "x", name: "read", input: {} }] } } as unknown as ChatMessageData,
                 ],
                 result: { stepsExecuted: 1, finished: false, stopReason: "cancelled", rounds: [] },
             },

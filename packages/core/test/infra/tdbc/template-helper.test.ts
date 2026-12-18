@@ -7,7 +7,7 @@ import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/tdbc-temp
 describe("template-helper", () => {
     const parser = new SqlTemplateParser();
 
-    it("executeTemplate forwards parse result", async () => {
+    it("TdbcTemplate.execute 把模板解析结果转给连接（executeTemplate 已并成实例方法）", async () => {
         let capturedSql = "";
         let capturedParams: readonly unknown[] | undefined;
         const connection: TdbcConnection = {
@@ -22,9 +22,7 @@ describe("template-helper", () => {
             close: async () => {},
         };
 
-        const result = await TdbcTemplate.execute(
-            connection,
-            parser,
+        const result = await new TdbcTemplate(connection, parser).execute(
             "INSERT INTO t (a) VALUES (#{a})",
             { a: 7 },
         );
@@ -34,7 +32,7 @@ describe("template-helper", () => {
         assert.deepEqual(capturedParams, [7]);
     });
 
-    it("queryTemplate forwards parse result", async () => {
+    it("TdbcTemplate.query 把模板解析结果转给连接（queryTemplate 已并成实例方法）", async () => {
         const connection: TdbcConnection = {
             execute: async () => ({ changes: 0, lastInsertRowid: 0 }),
             query: async <T extends Row = Row>(sql: string, parameters?: readonly unknown[]): Promise<T[]> => {
@@ -48,9 +46,7 @@ describe("template-helper", () => {
             close: async () => {},
         };
 
-        const rows = await TdbcTemplate.query(
-            connection,
-            parser,
+        const rows = await new TdbcTemplate(connection, parser).query(
             "SELECT * FROM t WHERE id = #{id}",
             { id: 1 },
         );

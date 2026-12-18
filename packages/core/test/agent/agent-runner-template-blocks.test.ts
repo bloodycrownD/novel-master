@@ -6,17 +6,18 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
@@ -24,10 +25,11 @@ import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
+import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
+import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";
@@ -58,13 +60,13 @@ function registerRunnerDeps(options: {
     sessionKkv?: SessionKkvService;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -80,7 +82,7 @@ function registerRunnerDeps(options: {
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -107,10 +109,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,
@@ -120,22 +122,20 @@ function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
 
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 
+const SNAP_PATH = `${VfsRoots.sessionWorkplace(PROJECT_ID, SESSION_ID)}/snap.md`;
+
 async function seedWorkplaceKkv(
     sessionKkv: SessionKkvService,
     body: string,
 ): Promise<void> {
-    await sessionKkv.set(
-        SESSION_ID,
-        SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-        RULE_SNAPSHOT_CANON_KEY,
-        RuleSnapshotCodec.serialize([{ path: "/snap.md", status: "full" }]),
-    );
-    await sessionKkv.set(
+    // 规则只存在条目上：评估读真文件树，条目要先落库；file_cache 键按绝对路径建。
+    unwrap(await getNovelMasterTestContext().globalVfs().write(SNAP_PATH, body));
+    unwrap(await sessionKkv.set(
         SESSION_ID,
         SESSION_KKV_DOMAIN_FILE_CACHE,
-        RuleSnapshotCodec.fileCacheKey("full", "/snap.md"),
-        RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: 1 }),
-    );
+        FileCacheCodec.fileCacheKey("full", SNAP_PATH),
+        FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 1 }),
+    ));
 }
 
 describe("AgentRunner template blocks", () => {
@@ -164,7 +164,7 @@ describe("AgentRunner template blocks", () => {
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                }) satisfies LlmChatResult;
+                } satisfies LlmChatResult);
             }),
         };
 
@@ -214,6 +214,7 @@ describe("AgentRunner template blocks", () => {
         const histories: ModelRequestOptions[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
             request: mock.fn(async (_modelId, _content, options) => {
+                assert.ok(options);
                 histories.push(options);
                 if (histories.length < 2) {
                     return Result.ok({
@@ -227,13 +228,13 @@ describe("AgentRunner template blocks", () => {
                             },
                         ],
                         raw: {},
-                    }) satisfies LlmChatResult;
+                    } satisfies LlmChatResult);
                 }
                 return Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                }) satisfies LlmChatResult;
+                } satisfies LlmChatResult);
             }),
         };
 

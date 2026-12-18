@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  SmartSort, type CompiledSmartSortRule, type SmartSortKeyCache  } from "../../src/internal/domain/component/workplace/smart-sort.js";
-import {  Number  } from "../../src/api/common/number.js";
-import {  Text  } from "../../src/api/common/text.js";
+import {  SmartSort, type SmartSortKeyCache  } from "../../src/api/common/workplace/smart-sort.js";
+import type { CompiledSmartSortRule } from "../../src/api/model/workplace/workplace.js";
+import {  Number  } from "../../src/api/common/util/number.js";
+import {  Text  } from "../../src/api/common/util/text.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 function compile(
@@ -438,16 +439,4 @@ describe("builtin rule set, appendix A verbatim (T-SS5)", () => {
     });
 });
 
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
 
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

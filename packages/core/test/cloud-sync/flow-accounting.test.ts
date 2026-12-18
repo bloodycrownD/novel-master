@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { AbortError } from "../../src/api/common/errors/abort-error.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import type { CloudSyncCoordinatorDeps } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncConfigManager } from "../../src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import {  registerInternalRow  } from "../helpers/fresh-core.js";
@@ -66,9 +66,9 @@ type FlowManagerModule = typeof import("../../src/internal/domain/manager/cloud-
 
 /** 取被测管理器类（query URL 独立缓存键，见上注释；类型面仍钉在真实模块）。 */
 async function loadFlowManagerClass(): Promise<FlowManagerModule["CloudSyncFlowManager"]> {
-    return (await import(
-        "../../src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js?flow-accounting"
-    )).CloudSyncFlowManager;
+    const moduleUrl = "../../src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js?flow-accounting";
+    const loaded: FlowManagerModule = await import(moduleUrl);
+    return loaded.CloudSyncFlowManager;
 }
 
 /** 记账 stub：patchLocalStatus 的调用参数按序全量记录，配置侧恒 ok/已配置。 */
@@ -80,8 +80,9 @@ function makeConfigStub(): {
     const config = {
         getConfig: async () => Result.ok({ lastSyncedRev: 7 }),
         isConfigured: async () => true,
-        patchLocalStatus: async (patch: Record<string, unknown>): Promise<void> => {
+        patchLocalStatus: async (patch: Record<string, unknown>): Promise<Result<void, AppError>> => {
             patches.push(patch);
+            return Result.ok(undefined);
         },
     };
     return { patches, config: config as unknown as CloudSyncConfigManager };
@@ -117,7 +118,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
         const manager = await makeManager(config);
         coordinatorPush = async () => Result.ok({ rev: 42 });
 
-        const result = await manager.push(coordinatorDeps, {});
+        const result = await manager.push(coordinatorDeps, { lastSyncedRev: 7 });
 
         assert.ok(result.ok);
         assert.equal(result.ok && result.value.rev, 42);
@@ -133,7 +134,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
         const failure = new AppError("CLOUD_SYNC_NOT_CONFIGURED");
         coordinatorPush = async () => Result.err(failure);
 
-        const result = await manager.push(coordinatorDeps, {});
+        const result = await manager.push(coordinatorDeps, { lastSyncedRev: 7 });
 
         assert.ok(!result.ok);
         assert.equal(patches.length, 1);
@@ -154,7 +155,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
         };
 
         // 取消不是错误：AbortError 原样上抛（不进错误映射）。
-        await assert.rejects(manager.pull(coordinatorDeps, {}), (error: unknown) => {
+        await assert.rejects(manager.pull(coordinatorDeps, { lastSyncedRev: 7 }), (error: unknown) => {
             return error instanceof Error && error.name === "AbortError";
         });
         assert.equal(patches.length, 1);
@@ -171,7 +172,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
             throw AbortError.create();
         };
 
-        await assert.rejects(manager.push(coordinatorDeps, {}), (error: unknown) => {
+        await assert.rejects(manager.push(coordinatorDeps, { lastSyncedRev: 7 }), (error: unknown) => {
             return error instanceof Error && error.name === "AbortError";
         });
         assert.equal(patches.length, 1);

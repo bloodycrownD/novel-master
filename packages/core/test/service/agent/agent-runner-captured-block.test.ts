@@ -4,16 +4,16 @@
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
-import type { SkillService } from "../../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
+import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
-import type { PersistentPreferences } from "../../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/api/common/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 
@@ -21,18 +21,17 @@ import {  DefaultModelRequestService  } from "../../../src/internal/domain/manag
 const origRequest = DefaultModelRequestService.prototype.request;
 DefaultModelRequestService.prototype.request = function (...args: unknown[]) {
     console.error("[probe-real-request-stack]", new Error().stack?.split("\n").slice(1, 5).join("\n---"));
-    return origRequest.apply(this, args as []);
+    return Reflect.apply(origRequest, this, args);
 };
-import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
+import type { VfsManager } from "../../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../../helpers/noop-saved-model-repo.js";
 
@@ -61,13 +60,14 @@ function registerRunnerDeps(options: {
     sessionKkv?: ReturnType<typeof createMemorySessionKkv>;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    registerInternalRow("modelRequestService", options.modelRequests as unknown as CoreSet["modelRequestService"]);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) registerInternalRow("skillsService", options.skills() as unknown as CoreSet["skillsService"]);
+    if (options.preferences != null) registerInternalRow("persistentPreferences", options.preferences as unknown as CoreSet["persistentPreferences"]);
     registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    // 仓储取件口现在是 repositoryManager 行（repos 行已删）：只拦 SavedModelPort 的 noop 假件，其余转投真件。
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -90,7 +90,7 @@ function minimalDefinition(): AgentDefinition {
     };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -118,11 +118,11 @@ function mockVfs(): VfsPort {
         async delete() {
             return Result.ok(undefined);
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
 function mockToolCtx(
-    vfs: VfsPort,
+    vfs: VfsManager,
     sessionKkv: ReturnType<typeof createMemorySessionKkv>,
 ): BuiltinToolContext {
     return {
@@ -154,22 +154,13 @@ function createMockModel(
 novelMasterTestFixture();
 
 describe("AgentRunner workplace assemble (retire capture)", () => {
-    it("T-WEC9: Agent run 内 VFS write 不调 materialize；可 upsert file_cache", async () => {
+    it("T-WEC9: Agent run 内 VFS write 可 upsert file_cache", async () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("write file"));
 
+        // 规则快照域 rule_snapshot 已随「规则并入条目」退役，run 内不再读它。
         const sessionKkv = createMemorySessionKkv();
-        await sessionKkv.set(
-            MOCK_SESSION_ID,
-            SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-            "canon",
-            "[]",
-        );
-
         const vfs = mockVfs();
-        const materializePersistBlock = mock.fn(async () => ({
-            workplaceDisplay: "would-change-if-recaptured",
-        }));
 
         const model = createMockModel([
             {
@@ -211,11 +202,9 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
             workspaceModelId: RUN_MODEL_ID,
         }));
 
-        assert.equal(materializePersistBlock.mock.callCount(), 0);
         assert.equal(unwrap(await vfs.read("/out.txt")).content, "mutated");
-        const cacheKeys = await sessionKkv.listKeys(
-            MOCK_SESSION_ID,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+        const cacheKeys = unwrap(
+            await sessionKkv.listKeys(MOCK_SESSION_ID, SESSION_KKV_DOMAIN_FILE_CACHE),
         );
         assert.ok(
             cacheKeys.some((k) => k.includes("/out.txt")),

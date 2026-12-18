@@ -9,7 +9,9 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import type { SessionKkvService } from "../../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
+import { Result } from "../../../src/api/common/errors/result.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
+import type { SessionKkvService } from "../../../src/api/model/session-kkv/session-kkv.js";
 import {  PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptWholeCache  } from "../../../src/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 
@@ -39,16 +41,52 @@ function hex16(n: number): string {
 /** 内存假 KKV：记录 set 调用次数以断言「无变化不写库」。 */
 function createFakeKkv(): SessionKkvService & { setCalls: number } {
     const store = new Map<string, string>();
+    let setCalls = 0;
     return {
-        setCalls: 0,
+        get setCalls() { return setCalls; },
         async get(sessionId, domain, key) {
-            return store.get(`${sessionId}#${domain}#${key}`) ?? null;
+            return Result.ok(store.get(`${sessionId}#${domain}#${key}`) ?? null);
+        },
+        async getMany(sessionId, domain, keys) {
+            const result = new Map<string, string>();
+            for (const key of keys) {
+                const value = store.get(`${sessionId}#${domain}#${key}`);
+                if (value !== undefined) {
+                    result.set(key, value);
+                }
+            }
+            return Result.ok(result);
         },
         async set(sessionId, domain, key, value) {
-            this.setCalls += 1;
+            setCalls += 1;
             store.set(`${sessionId}#${domain}#${key}`, value);
+            return Result.ok(undefined);
         },
-    } as SessionKkvService & { setCalls: number };
+        async delete(sessionId, domain, key) {
+            store.delete(`${sessionId}#${domain}#${key}`);
+            return Result.ok(undefined);
+        },
+        async clearDomain(sessionId, domain) {
+            for (const key of [...store.keys()]) {
+                if (key.startsWith(`${sessionId}#${domain}#`)) {
+                    store.delete(key);
+                }
+            }
+            return Result.ok(undefined);
+        },
+        async clearSession(sessionId) {
+            for (const key of [...store.keys()]) {
+                if (key.startsWith(`${sessionId}#`)) {
+                    store.delete(key);
+                }
+            }
+            return Result.ok(undefined);
+        },
+        async listKeys(sessionId, domain) {
+            const prefix = `${sessionId}#${domain}#`;
+            return Result.ok([...store.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
+        },
+    };
 }
 
 describe("prompt-whole-cache（L1 整串缓存）", () => {
@@ -271,7 +309,7 @@ describe("prompt-whole-cache L1 种子节流（r3-cache-2）", () => {
                         throw new Error("db busy");
                     }
                     if (options?.badFirstGet === true) {
-                        return "{broken";
+                        return Result.ok("{broken");
                     }
                 }
                 return base.get(sessionId, domain, key);
@@ -281,9 +319,9 @@ describe("prompt-whole-cache L1 种子节流（r3-cache-2）", () => {
                 domain: string,
                 key: string,
                 value: string
-            ): Promise<void> {
+            ) {
                 if (isWholeRow(domain, key)) sets += 1;
-                await base.set(sessionId, domain, key, value);
+                return base.set(sessionId, domain, key, value);
             },
         };
         return { kkv, gets: () => gets, sets: () => sets };
@@ -348,10 +386,12 @@ describe("prompt-whole-cache L1 种子节流（r3-cache-2）", () => {
             JSON.stringify({ v: 2, items: [] })
         );
         assert.equal(
-            await probe.kkv.get(
-                WHOLE_ROW_SESSION,
-                SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-                TOKEN_CHUNKS_CACHE_KEY
+            unwrap(
+                await probe.kkv.get(
+                    WHOLE_ROW_SESSION,
+                    SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
+                    TOKEN_CHUNKS_CACHE_KEY
+                )
             ),
             JSON.stringify({ v: 2, items: [] })
         );
@@ -474,12 +514,47 @@ describe("prompt-whole-cache 落盘兼容（T-T11：旧家族名作废重算）"
         const store = new Map<string, string>();
         return {
             async get(sessionId, domain, key) {
-                return store.get(`${sessionId}#${domain}#${key}`) ?? null;
+                return Result.ok(store.get(`${sessionId}#${domain}#${key}`) ?? null);
+            },
+            async getMany(sessionId, domain, keys) {
+                const result = new Map<string, string>();
+                for (const key of keys) {
+                    const value = store.get(`${sessionId}#${domain}#${key}`);
+                    if (value !== undefined) {
+                        result.set(key, value);
+                    }
+                }
+                return Result.ok(result);
             },
             async set(sessionId, domain, key, value) {
                 store.set(`${sessionId}#${domain}#${key}`, value);
+                return Result.ok(undefined);
             },
-        } as SessionKkvService;
+            async delete(sessionId, domain, key) {
+                store.delete(`${sessionId}#${domain}#${key}`);
+                return Result.ok(undefined);
+            },
+            async clearDomain(sessionId, domain) {
+                for (const key of [...store.keys()]) {
+                    if (key.startsWith(`${sessionId}#${domain}#`)) {
+                    store.delete(key);
+                }
+                }
+                return Result.ok(undefined);
+            },
+            async clearSession(sessionId) {
+                for (const key of [...store.keys()]) {
+                    if (key.startsWith(`${sessionId}#`)) {
+                    store.delete(key);
+                }
+                }
+                return Result.ok(undefined);
+            },
+            async listKeys(sessionId, domain) {
+                const prefix = `${sessionId}#${domain}#`;
+                return Result.ok([...store.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
+            },
+        };
     }
 
     it("已移除家族名（llama 等）的条目丢弃不抛、同 payload 的有效条目照常载入", async () => {

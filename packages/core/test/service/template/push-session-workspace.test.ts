@@ -16,12 +16,12 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  freshCore  } from "../../helpers/fresh-core.js";
-import {  boundWorkplace  } from "../../helpers/bound-workplace.js";
-import {  DefaultTemplatePullService  } from "../../../src/internal/domain/manager/template/template-pull.manager.js";
-import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import { SqliteVfsEntryRepository } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import { VfsRuleCodec } from "../../../src/internal/domain/component/vfs/vfs-rule-codec.js";
+import { Transactional } from "../../../src/internal/infra/tdbc/transactional.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  SessionWorkspacePush  } from "../../../src/internal/domain/manager/template/push-session-workspace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -40,14 +40,14 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         const sessionRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
         // session 侧：改写 b + 新增 c（a 已删——先在 session 删掉 a）
-        unwrap(await svfs.delete(`${sessionRoot}/a.md`));
+        unwrap(await svfs.rm(`${sessionRoot}/a.md`));
         unwrap(await svfs.write(`${sessionRoot}/b.md`, `B-new-${suffix}`));
         unwrap(await svfs.write(`${sessionRoot}/sub/c.md`, `C-${suffix}`));
 
-        await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(session.id);
+        unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
 
         // project 树 == session 快照：b'/c 在，a 被删
-        const paths = unwrap(await pvfs.list(projectRoot, { recursive: true }))
+        const paths = unwrap(await pvfs.tree(projectRoot))
             .filter((e) => e.kind === "file")
             .map((e) => e.path)
             .sort();
@@ -68,7 +68,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         );
 
         // 推送不回写 session：session 树保持推送前状态
-        const sPaths = unwrap(await svfs.list(sessionRoot, { recursive: true }))
+        const sPaths = unwrap(await svfs.tree(sessionRoot))
             .filter((e) => e.kind === "file")
             .map((e) => e.path)
             .sort();
@@ -87,32 +87,45 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         const sessionRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         // create 之后才在 project 侧设独有规则（create 时会把 project 规则镜像进
         // session，放在 create 前就不再是「project 独有」了）。
-        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), projectRoot);
-        unwrap(await pwt.setDirRule({ dirPath: projectRoot, ruleEnabled: true, headCount: 3 }));
-        unwrap(await pwt.setFileRule({ path: `${projectRoot}/b.md`, inclusionMode: "hide" }));
+        // 规则是条目元信息：改规则唯一入口 vfsMetaService.update（整份覆盖，kind 须与条目类型一致）
+        const meta = freshCore(ctx.conn).get("vfsMetaService");
+        const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
+        const projectRootRule = unwrap(await entryRepo.findEntryHeader(projectRoot))?.rule;
+        if (projectRootRule?.kind !== "directory") {
+            assert.fail("project workplace 根应是带目录规则的目录");
+        }
+        unwrap(await meta.update(projectRoot, { ...projectRootRule, enabled: true, headCount: 3 }));
+        unwrap(await meta.update(`${projectRoot}/b.md`, { kind: "file", inclusionMode: "hide" }));
 
         // session 侧规则：根 headCount=5 + /c.md show
         const svfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await svfs.write(`${sessionRoot}/c.md`, `C-${suffix}`));
-        const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), sessionRoot);
-        unwrap(await swt.setDirRule({ dirPath: sessionRoot, ruleEnabled: true, headCount: 5 }));
-        unwrap(await swt.setFileRule({ path: `${sessionRoot}/c.md`, inclusionMode: "show" }));
+        const sessionRootRule = unwrap(await entryRepo.findEntryHeader(sessionRoot))?.rule;
+        if (sessionRootRule?.kind !== "directory") {
+            assert.fail("session workplace 根应是带目录规则的目录");
+        }
+        unwrap(await meta.update(sessionRoot, { ...sessionRootRule, enabled: true, headCount: 5 }));
+        unwrap(await meta.update(`${sessionRoot}/c.md`, { kind: "file", inclusionMode: "show" }));
 
-        await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(session.id);
+        unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
 
-        // push 后：project 规则 == session 版本（headCount=5），session 没有的规则被清除
-        const projectDirRule = unwrap(await pwt.getDirRule(projectRoot));
-        assert.ok(projectDirRule != null, "project workplace 根目录规则应存在");
+        // push 后：project 规则 == session 版本（headCount=5）
+        const projectDirRule = unwrap(await entryRepo.findEntryHeader(projectRoot))?.rule;
+        if (projectDirRule?.kind !== "directory") {
+            assert.fail("project workplace 根目录规则应存在且为目录规则");
+        }
         assert.equal(projectDirRule.headCount, 5, "project 根 headCount 应为 session 版本");
-        // 规则层直接查 repository：session 没有的 /b.md hide 规则应被 copyRules 覆盖清除
-        const wtRepo = new SqliteWorkplaceRepository(ctx.conn);
-        assert.equal(
-            unwrap(await wtRepo.findFileRule(`${projectRoot}/b.md`)),
-            null,
-            "session 没有的 /b.md 文件规则应被清除",
-        );
-        const shownC = unwrap(await wtRepo.findFileRule(`${projectRoot}/c.md`));
-        assert.ok(shownC != null, "/c.md 文件规则应随推送落 project");
+        // /b.md 在 session 里是一份没设规则的文件：project 侧原来的 hide 规则被整树替换成默认规则
+        const projectB = unwrap(await entryRepo.findEntryHeader(`${projectRoot}/b.md`))?.rule;
+        const defaultFileRule = VfsRuleCodec.defaultRule("file");
+        if (projectB?.kind !== "file" || defaultFileRule.kind !== "file") {
+            assert.fail("/b.md 应随 session 版本留在 project 且带文件规则");
+        }
+        assert.equal(projectB.inclusionMode, defaultFileRule.inclusionMode, "project 独有的 /b.md hide 规则应被 session 版本（默认规则）覆盖");
+        const shownC = unwrap(await entryRepo.findEntryHeader(`${projectRoot}/c.md`))?.rule;
+        if (shownC?.kind !== "file") {
+            assert.fail("/c.md 文件规则应随推送落 project");
+        }
         assert.equal(shownC.inclusionMode, "show");
     });
 
@@ -131,7 +144,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await svfs.write(`${sessionRoot}/a.md`, `A2-${suffix}`));
         unwrap(await svfs.write(`${sessionRoot}/new.md`, `NEW-${suffix}`));
 
-        await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(session.id);
+        unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
 
         assert.equal(
             unwrap(await pvfs.read(`${projectRoot}/a.md`)).content,
@@ -139,13 +152,15 @@ describe("push-session-workspace（session → project 整树推送）", () => {
             "project /a.md 应为 session 推送版本",
         );
 
-        // 推送链后：所有 vfs_content_blob 行必须被某 revision 引用（无孤儿）
+        // 推送链后：所有 vfs_content_blob 行必须被某 entry 头或 revision 引用（无孤儿）。
+        // 条目头直接引用 blob、不再每次写入都记版本，引用集与内容仓储 gc 的口径一致。
         const orphanRows = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n
     FROM vfs_content_blob b
-    WHERE NOT EXISTS ( SELECT 1
-    FROM vfs_revision r
-    WHERE r.content_hash = b.content_hash )`,
+    WHERE b.content_hash NOT IN (
+        SELECT content_hash FROM vfs_entry WHERE content_hash IS NOT NULL
+        UNION
+        SELECT content_hash FROM vfs_revision WHERE content_hash IS NOT NULL )`,
         );
         assert.equal(
             Number(orphanRows[0]!.n),
@@ -155,9 +170,8 @@ describe("push-session-workspace（session → project 整树推送）", () => {
     });
 
     it("T-WP4a: 会话不存在走 Err 通道（CHAT_NOT_FOUND）", async () => {
-        const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
-        const pushed = await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(`missing-${suffix}`);
+        const pushed = await getInternalRow("templatePullManager").pushSessionTemplate(`missing-${suffix}`);
         assert.ok(!pushed.ok, "会话不存在应走 Err 通道");
         if (!pushed.ok) {
             assert.ok(AppErrorOps.is(pushed.error, "CHAT_NOT_FOUND"), "应为 CHAT_NOT_FOUND");
@@ -177,24 +191,19 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await svfs.write(`${sessionRoot}/pushed.md`, `PUSHED-${suffix}`));
 
-        // 事务内推送（真在写库），随后人为抛错回滚
-        await assert.rejects(
-            ctx.conn.transaction(async (tx) => {
-                // di 测试改道（对象装配方案「测试」节）：SessionWorkspacePush 原静态对象补成类
-                //（无依赖、无内存状态），静态调用改实例方法；push 首参改收事务取件口
-                // TxRepositories——按 RepositoryManager 事务视图同形（get(仓储类) → new 类(tx)）
-                // 给驱动事务句柄包一层适配。人为抛错回滚的断言口径不变。
-                const txRepos = {
-                    get: (ctor: new (conn: unknown) => unknown) => new ctor(tx),
-                } as never;
-                await new SessionWorkspacePush().push(txRepos, project.id, session.id);
-                throw new Error("boom");
-            }),
-            /boom/,
-        );
+        // 外层事务里取事务内实例推送（真在写库），随后人为抛错回滚。
+        // 回调抛错被收口成 failed Outcome（错误带原消息），事务已整体回滚。
+        const rolled = await Transactional.execute(async (scope) => {
+            unwrap(await scope.get("sessionWorkspacePush").push(project.id, session.id));
+            throw new Error("boom");
+        });
+        assert.equal(rolled.kind, "failed", "人为抛错必须走整体回滚收口");
+        if (rolled.kind === "failed") {
+            assert.match(rolled.error.message, /boom/, "收口错误必须保留原抛错消息");
+        }
 
         // 回滚后：project 保持推送前原样（/keep.md 仍在、/pushed.md 未混入）
-        const paths = unwrap(await pvfs.list(projectRoot, { recursive: true }))
+        const paths = unwrap(await pvfs.tree(projectRoot))
             .filter((e) => e.kind === "file")
             .map((e) => e.path)
             .sort();

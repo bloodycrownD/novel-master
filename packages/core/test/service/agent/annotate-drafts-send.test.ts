@@ -2,7 +2,7 @@
  * annotateDrafts 发送契约（T-AN3/T-AN4/T-AN6 Core 位点）。
  */
 
-import {  Result  } from "../../../src/api/common/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -15,10 +15,9 @@ import {  AttachmentXmlCodec  } from "../../../src/internal/domain/component/cha
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {  messageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/chat/message-attachment.schema.js";
 import type { AnnotateDraft } from "../../../src/api/model/chat/annotate-draft.schema.js";
-import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 
@@ -56,6 +55,11 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
     } as unknown as AgentTurnDeps["eventBus"];
 }
 
+type TestRuntime = AgentTurnDeps & {
+    readonly conn: ReturnType<typeof getNovelMasterTestContext>["conn"];
+    readonly state: ReturnType<typeof getNovelMasterTestContext>["state"];
+};
+
 async function makeRuntime(overrides: {
     readonly listBySession?: () => Promise<
         ReadonlyArray<{ id?: string; role: string; content: unknown; raw?: unknown }>
@@ -70,12 +74,12 @@ async function makeRuntime(overrides: {
     readonly sessionVfs?: () => {
         read: (path: string) => Promise<unknown>;
     };
-}): Promise<AgentTurnDeps> {
+}): Promise<TestRuntime> {
     const ctx = getNovelMasterTestContext();
     // resolve 链的 agent 指针与定义真源在服务构造期自建的 registry / state 里：
     // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
     const core = freshCore(ctx.conn);
-    core.register("state", ctx.state);
+    registerInternalRow("persistentStateService", ctx.state);
     await core.get("agentRegistryManager").upsert("a1", sampleDefinition);
     await ctx.state.setCurrentAgentId("a1");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
@@ -83,7 +87,7 @@ async function makeRuntime(overrides: {
     // /meta/、/projects/ 根下——registry resolve 链经文件仓储读上面的 upsert 种子）
     // 仍走本代真 vfs 行。纯内存假件会把 resolve 链一起饿死（agentRegistry 读不到
     // 种子定义 → AGENT_REFERENCED_NOT_FOUND），append 永不落库。
-    const realVfs = core.get("vfs");
+    const realVfs = getInternalRow("vfsManager");
     const draftVfs = overrides.sessionVfs ?? (() => ({ read: async () => Result.err(new Error("no vfs in stub")) }));
     return {
         conn: ctx.conn,
@@ -100,11 +104,11 @@ async function makeRuntime(overrides: {
                 return Result.ok(undefined);
             }) as unknown as AgentTurnDeps["messages"]["delete"],
         } as unknown as AgentTurnDeps["messages"],
-        messageCheckpoint: {
-            capture: async () => undefined,
-            release: async () => undefined,
-            backfillMissingBaselines: async () => undefined,
-        } as unknown as AgentTurnDeps["messageCheckpoint"],
+        // capture / release 现在走 Result 通道（协调写的 execute 读 .ok），假件返回 Ok。
+        messageCheckpointManager: {
+            capture: async () => Result.ok(undefined),
+            release: async () => Result.ok(undefined),
+        } as unknown as AgentTurnDeps["messageCheckpointManager"],
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: realEventBus(),
         compactionConditionEvaluator:
@@ -114,7 +118,7 @@ async function makeRuntime(overrides: {
         // 不阻断 append 编排（分流规则见上方 realVfs / draftVfs 注释）。
         vfs: (() => ({
             read: async (path: string) =>
-                path.startsWith("/meta/") || path.startsWith("/projects/") ? realVfs().read(path) : draftVfs().read(path),
+                path.startsWith("/meta/") || path.startsWith("/projects/") ? realVfs.read(path) : draftVfs().read(path),
         })) as unknown as AgentTurnDeps["vfs"],
         sessions: {
             // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
@@ -127,20 +131,17 @@ async function makeRuntime(overrides: {
  * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
  * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
-function turnService(runtime: AgentTurnDeps) {
+function turnService(runtime: TestRuntime) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
-    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
-    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
-    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
-    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
-    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    registerInternalRow("persistentStateService", runtime.state);
+    registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
+    registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
+    registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
+    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    registerInternalRow("eventBus", runtime.eventBus);
+    if (runtime.compactionConditionEvaluator != null) registerInternalRow("compactionConditionsService", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
+    // 批注行号补算现在从 vfsManager 行读源文本（不再经 AgentTurnDeps.vfs），假件登记到这一行。
+    registerInternalRow("vfsManager", runtime.vfs() as unknown as CoreSet["vfsManager"]);
     return core.get("agentTurnService");
 }
 
@@ -354,6 +355,7 @@ describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", (
             startLine: 5,
             endLine: 7,
         });
+        assert.ok(att.content != null);
         assert.match(att.content, /"locationLabel": "第 5-7 行"/);
         assert.match(att.content, /"startLine": 5/);
         assert.match(att.content, /"endLine": 7/);
@@ -368,6 +370,7 @@ describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", (
             startLine: 3,
             endLine: 3,
         });
+        assert.ok(att.content != null);
         assert.match(att.content, /"locationLabel": "第 3 行"/);
     });
 
@@ -378,6 +381,7 @@ describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", (
             originalText: "原文",
             userAnnotation: "批",
         });
+        assert.ok(att.content != null);
         assert.doesNotMatch(att.content, /locationLabel/);
     });
 });
@@ -558,17 +562,3 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         userVfsUnifiedToolTurnFlag.resetForTests();
     });
 });
-
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
-
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

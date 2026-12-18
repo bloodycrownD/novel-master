@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions.js";
+import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
 
 describe("ToolDefinitions.fromRegistry parameter descriptions", () => {
     it("edit tool schema includes property descriptions for LLM", () => {

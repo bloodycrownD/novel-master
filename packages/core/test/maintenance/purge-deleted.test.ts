@@ -10,8 +10,7 @@
  *    整体删除不走保留上限（上限压到 1 也不影响前缀删除的全量）。
  *  - **返回值**：runAll 返回删掉的项目数（失败项不计入；T-MT3 的逐批进度回调随
  *    后台任务退役删除——自动触发点全撤后进度只对任务循环有意义）。
- *  - **末尾安排**：队列清空后同批安排 blob/file-cache GC 与 version-cleanup /
- *    checkpoint-record-gc（已在 checkpoint-record-gc.test.ts 锁，此处不重复）。
+ *  - 规则是文件树条目上的元信息，随 vfs_entry 行按会话子树前缀一并清掉（不另有规则表）。
  *
  * @module test/maintenance/purge-deleted
  */
@@ -19,18 +18,17 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { AppError } from "@/api/common/errors/app-error.js";
-import { PurgeDeletedSoft } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import { AppError } from "../../src/api/common/errors/app-error.js";
 import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import { SqliteWorkplaceRepository } from "../../src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createFailureInjector } from "../helpers/failure-injection.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 
 let db: CheckpointDb;
 
 before(async () => {
-    // workplace 规则域已随 Step 12 收口（规则行按会话子树绝对前缀清理，无需过渡 stub）。
     db = await openCheckpointDb();
 });
 after(async () => {
@@ -79,14 +77,11 @@ async function drainQueue(): Promise<void> {
     await runPurge();
 }
 
-/**
- * di 测试改道（对象装配「测试」节）：清理体登记为内部行 purgeDeletedSoft、连接在类内
- * 经取值属性走登记表条目（红线「管理器不碰连接」）——freshCore 把 conn 装进当代条目后
- * new 出实例再 runAll。注失败事务用 wrapped conn 装代即可命中清理体内的仓储取件。
- */
+/** 清理体登记为内部行 purgeDeletedSoft：freshCore 把 conn 装进当代条目后取行 runAll。注失败事务用 wrapped conn 装代即可命中清理体内的仓储取件。 */
 async function runPurge(conn: TdbcConnection = db.conn): Promise<number> {
     freshCore(conn);
-    return new PurgeDeletedSoft().runAll();
+    const purgeDeletedSoft = getInternalRow("purgeDeletedSoft");
+    return unwrap(await purgeDeletedSoft.runAll());
 }
 
 /** 断言该会话已被彻底清掉（行 / 消息 / 锚点 / VFS 前缀 / revision 前缀）。 */
@@ -100,25 +95,17 @@ async function assertSessionGone(projectId: string, sessionId: string): Promise<
 }
 
 describe("purgeDeletedSoft 清理体", () => {
-    it("清理体全貌：锚点 / 消息 / kkv / entry / revision / workplace 规则行前缀全清，整体删除不受保留上限约束", async () => {
+    it("清理体全貌：锚点 / 消息 / kkv / entry / revision 前缀全清，整体删除不受保留上限约束", async () => {
         const a = await seedSessionWithData("pg");
-        const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("@/api/model/persistent-preferences/preference-keys.js");
+        const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("../../src/api/model/persistent-preferences/preference-keys.js");
         const prefs = freshCore(db.conn).get("persistentPreferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             for (let i = 0; i < 5; i++) await db.writeWorkplaceFile(a.projectId, a.sessionId, "bp.md", `v${i}`);
-            // 会话子树内造一条 workplace 目录规则行：purge 后随前缀一并清理（Step 12 键形）。
-            const workplaceRoot = `/projects/${a.projectId}/sessions/${a.sessionId}/workplace`;
-            await new SqliteWorkplaceRepository(db.conn).upsertDirRule({ dirPath: `${workplaceRoot}/bp`, ruleEnabled: true, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "header" });
             await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ? WHERE id = ?", [Date.now(), a.sessionId]);
             const purged = await runPurge();
             assert.equal(purged, 0, "仅会话队列：返回值只计项目数");
             await assertSessionGone(a.projectId, a.sessionId);
-            assert.equal(
-                (await new SqliteWorkplaceRepository(db.conn).listDirRulesUnderPrefix(workplaceRoot)).length,
-                0,
-                "会话子树的 workplace 规则行应随 purge 清空",
-            );
         } finally {
             await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "20");
         }
@@ -160,7 +147,7 @@ describe("purgeDeletedSoft 清理体", () => {
 
         await runPurge();
         await assertSessionGone(b.projectId, b.sessionId);
-        assert.equal(await new SessionRepository(db.conn).listDeleted().then((rows) => rows.filter((row) => row.projectId === a.projectId || row.projectId === b.projectId).length), 0, "已清项不在队列，重复清为空操作");
+        assert.equal(await new SessionRepository(new TdbcTemplate(db.conn)).listDeleted().then((rows) => unwrap(rows).filter((row) => row.projectId === a.projectId || row.projectId === b.projectId).length), 0, "已清项不在队列，重复清为空操作");
     });
 
     it("runAll 返回删掉的项目数：项目清理连带清项目下会话，失败项不计入", async () => {

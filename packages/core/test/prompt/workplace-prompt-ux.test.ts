@@ -5,9 +5,9 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
+import {  SerializationEncode  } from "../../src/api/common/serialization/serialization-encode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -18,13 +18,13 @@ import { AppErrorOps } from "@novel-master/core/common";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-display.js";
-import {  AgentPromptLayoutValidate  } from "../../src/internal/domain/component/agent/validate-agent-prompt-layout.js";
+import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-file-block-formatter.js";
+import {  AgentPromptLayoutValidate  } from "../../src/internal/domain/component/agent/agent-prompt-layout-validator.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
-import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
+import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -153,15 +153,15 @@ describe("workplace assemble / render（T-WP4–T-WP5）", () => {
         assert.equal(userBody.includes("<workplace>\n<workplace>"), false);
 
         const emptyOut = await assembleDisplay(
-            { kind: "session", projectId: "p", sessionId: "s" },
+            "s",
             {
                 // 对象装配拍板②：会话 KKV 改经 CoreContainer 取内部行当代实例，deps 不再收——
                 // 用例先登记内存假件（freshCore 同一代内 register 盖条目）。
                 // evaluateRuleView port 已改返回 Result<WorkplaceRuleView, AppError>，内联 mock 同形
                 workplace: {
-                    scope: { kind: "session", projectId: "p", sessionId: "s" },
                     evaluateRuleView: async () => Result.ok({rows: [], displayByPath: new Map()}),
                 } as never,
+                workplaceRootPath: "/projects/p/sessions/s/workplace",
                 vfs: { read: async () => Result.ok({ content: "x", mtimeMs: 1 }) } as never,
                 layout,
             }

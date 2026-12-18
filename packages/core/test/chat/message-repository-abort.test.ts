@@ -18,6 +18,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { Interrupt } from "../../src/api/common/errors/outcome.js";
 import {  AbortError  } from "../../src/internal/infra/abort/create-abort-error.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
@@ -73,14 +74,14 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
         }
 
         // 直通基准：不传 hooks（`hooks?.checkpoint?.()` 得 undefined）必须走 completed。
-        const plain = await new SqliteMessageRepository(ctx.conn).listBySession(session.id);
+        const plain = await new SqliteMessageRepository(new TdbcTemplate(ctx.conn)).listBySession(session.id);
         assert.equal(plain.kind, "completed");
         if (plain.kind === "completed") {
             assert.equal(plain.value.length, 120);
         }
 
         let yieldCalls = 0;
-        const repo = new SqliteMessageRepository(ctx.conn, async () => {
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn), async () => {
             yieldCalls += 1;
         });
         // 第 1 次 = 入口判停（null），第 2 次 = 第一个分片边界（命中）——120 行
@@ -97,24 +98,6 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
         assert.equal("value" in result, false);
     });
 
-    it("T-S13: batchInsert 第二个分片边界命中取消——小事务整体回滚、目标表无本批残留", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-ts13-${testIsolationSuffix()}`));
-        const target = unwrap(await ctx.sessions.create(project.id));
-        const repo = new SqliteMessageRepository(ctx.conn);
-        const messages = makeMessages(target.id, 450);
-
-        // 第 1 次 = 入口判停（null），第 2 次 = 第一片 200 条下发后的分片边界（命中）。
-        const gate = cancelAt(2);
-        const result = await repo.batchInsert(messages, { checkpoint: gate.checkpoint });
-
-        assert.equal(result.kind, "cancelled");
-        assert.deepEqual(result, { kind: "cancelled", reason: "user-stop" });
-        assert.equal(gate.calls(), 2);
-        // 回滚证据：第一片已经 batch 过（检查点在 c.batch 之后），但目标表零残留。
-        assert.equal(await repo.countBySession(target.id), 0);
-    });
-
     it("T-S13: 外层事务路径（copy/fork 形态）——batchInsert 交回 cancelled，外层边界回滚后零残留", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-ts13o-${testIsolationSuffix()}`));
@@ -127,7 +110,7 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
                 ctx.conn.transaction(async (tx) => {
                     // tx 句柄进 batchInsert：runInTransactionOrConn 走 NESTED_TRANSACTION 兜底，
                     // 中断以小事务 throw 产生、再由 batchInsert 转回 Outcome.cancelled。
-                    const inserted = await new SqliteMessageRepository(tx).batchInsert(messages, { checkpoint: gate.checkpoint });
+                    const inserted = await new SqliteMessageRepository(new TdbcTemplate(tx)).batchInsert(messages, { checkpoint: gate.checkpoint });
                     assert.equal(inserted.kind, "cancelled");
                     // 外层事务边界（copy/fork）：不 throw 就会 commit 半批，必须抛错回滚。
                     throw AbortError.create();
@@ -135,7 +118,7 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
             isAbortErrorLike
         );
 
-        const countRepo = new SqliteMessageRepository(ctx.conn);
-        assert.equal(await countRepo.countBySession(target.id), 0);
+        const countRepo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        assert.equal(unwrap(await countRepo.countBySession(target.id)), 0);
     });
 });

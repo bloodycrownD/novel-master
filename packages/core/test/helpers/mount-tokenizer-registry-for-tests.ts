@@ -10,7 +10,7 @@
 
 import { TokenizerRegistry } from "../../src/api/driver/nmtp.js";
 import { ChunkSplitter } from "../../src/api/common/tokenizer/chunk-splitter.js";
-import { TokenizerTextCount } from "../../src/api/common/tokenizer/count-text-with-tokenizer.js";
+import { TokenizerTextCount } from "../../src/api/common/tokenizer/tokenizer-text-count.js";
 import type { TokenizerFamily, TokenCountReading, TokenChunkCachePort, TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/api/driver/nmtp.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 

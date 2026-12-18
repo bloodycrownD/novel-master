@@ -18,10 +18,9 @@ import type {
     BuiltinToolSubagentContext,
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import type { SessionService } from "../../src/api/service/session/port/session.port.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 const generalDef: AgentDefinition = {
@@ -29,8 +28,8 @@ const generalDef: AgentDefinition = {
     prompts: { persist: [], dynamic: [] },
 };
 
-function fakeVfs(): VfsPort {
-    return {} as unknown as VfsPort;
+function fakeVfs(): VfsManager {
+    return {} as unknown as VfsManager;
 }
 
 interface Counts {
@@ -67,20 +66,20 @@ function toolResult(id: string): ChatMessageData {
 function makeMock(childMessages: readonly ChatMessageData[], counts: Counts): {
     readonly ctx: BuiltinToolSubagentContext;
 } {
-    const agentRegistry: AgentRegistryService = {
-        listAgentIds: async () => ["id-0"],
-        list: async () => [generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
-        get: async () => generalDef,
-        getRawWire: async () => null,
-        upsert: async () => undefined,
-        delete: async () => undefined,
-    };
-    const messages: MessageService = {
+    const agentRegistry = {
+        listAgentIds: async () => Result.ok(["id-0"]),
+        list: async () => Result.ok([generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
+        get: async () => Result.ok(generalDef),
+        getRawWire: async () => Result.ok(null),
+        upsert: async () => Result.ok(undefined),
+        delete: async () => Result.ok(undefined),
+    } as unknown as AgentRegistryService;
+    const messages = {
         listBySession: async () => {
             counts.listBySession += 1;
             return { kind: "completed", value: [...childMessages] };
         },
-        listBySessionTailOfRole: async (_sid, options) => {
+        listBySessionTailOfRole: async (_sid: string, options: { role: string; limit: number }) => {
             counts.listBySessionTailOfRole += 1;
             // 与 SqliteMessageRepository.listBySessionTailOfRole 同款：先按 role 过滤
             // 再取末 limit 条（夹在中间的其它 role 不占配额）。
@@ -91,7 +90,7 @@ function makeMock(childMessages: readonly ChatMessageData[], counts: Counts): {
                     .slice(-Math.max(1, Math.floor(options.limit))),
             };
         },
-    } as unknown as MessageService;
+    } as unknown as BuiltinToolSubagentContext["messages"];
     const sessions: SessionService = {
         createSubSession: async () => ({ id: "child-1" }) as never,
     } as unknown as SessionService;
@@ -109,6 +108,8 @@ function makeMock(childMessages: readonly ChatMessageData[], counts: Counts): {
             depth: 0,
             callableAgents: [{ name: "general" }],
             parentSignal: new AbortController().signal,
+            parentSessionId: "parent",
+            isSessionRunActive: () => false,
             createChildSession: async () => Result.ok("child-1"),
             resolveChildModelId: () =>
                 Result.ok({

@@ -15,13 +15,13 @@ import { SearchConfig, type SearchConfigStore } from "../../src/internal/domain/
 import { type SearchConfigPublic } from "@/api/model/search/search-config-store.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
-import type { KkvService } from "../../src/api/common/kkv.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
+import type { KkvService } from "../../src/api/model/kkv/kkv.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
@@ -31,16 +31,17 @@ function fakeStores(): { secretStore: SecretStore } {
     const kkvMap = new Map<string, string>();
     const secretMap = new Map<string, string>();
     const kkv: KkvService = {
-        listKeys: async () => [...kkvMap.keys()],
+        listKeys: async () => Result.ok([...kkvMap.keys()]),
         get: async (module, key) => {
             const value = kkvMap.get(`${module}/${key}`);
             if (value == null) {
-                return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+                return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             }
             return Result.ok(value);
         },
         set: async (module, key, value) => {
             kkvMap.set(`${module}/${key}`, value);
+            return Result.ok(undefined);
         },
         delete: async (module, key) => {
             kkvMap.delete(`${module}/${key}`);
@@ -55,10 +56,11 @@ function fakeStores(): { secretStore: SecretStore } {
     // package-exports-t0 / rename-mcp-server 同款环境性失败）。
     bindCoreContainer({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
-            if (name === "kkv") return kkv as CoreSet["kkvService"];
-            if (name === "toolRegistry") return getInternalRow("toolRegistry");
-            throw new Error(`search-tool.test 只装 kkv / toolRegistry 行，误取：${String(name)}`);
+            if (name === "kkvService") return kkv as unknown as CoreSet[K];
+            if (name === "toolRegistry") return getInternalRow("toolRegistry") as unknown as CoreSet[K];
+            throw new Error(`search-tool.test 只装 kkvService / toolRegistry 行，误取：${String(name)}`);
         },
+        openScoped: () => undefined,
     });
     const secretStore: SecretStore = {
         get: async (ref) => secretMap.get(ref) ?? null,
@@ -535,7 +537,7 @@ describe("search 工具：描述快照（T-D1）", () => {
         const failingStore: SearchConfigStore = {
             ...SearchConfig.createStore(fakeStores()),
             // 四期门⑦：readConfig 失败沿返回值通道到达（Err），不再 throw。
-            readConfig: async () => Result.err(new AppError("KKV_NOT_FOUND", "search config unavailable")),
+            readConfig: async () => Result.err(new AppError("KKV_NOT_FOUND", { module: "nm-search", key: "search config unavailable" })),
         };
         const search = await assembleSearchToolContext(failingStore);
         assert.deepEqual(search.engineSnapshot, []);
@@ -706,10 +708,12 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
                 .then(
                     // 四期签名：链预算耗尽沿 Result.err 回传（不再 reject）——解出 Err 载荷；
                     // 兜底仍接 rejection（未预期的异常通道）。
-                    (r: unknown) =>
-                        r !== null && typeof r === "object" && "ok" in r && (r as { ok: unknown }).ok === false
-                            ? (r as { error: unknown }).error
-                            : null,
+                    (r: unknown) => {
+                        if (r !== null && typeof r === "object" && "ok" in r && r.ok === false && "error" in r) {
+                            return r.error;
+                        }
+                        return null;
+                    },
                     (e: unknown) => e
                 );
             // 链首 bocha 挂起（fetch + 30s 超时定时器已注册）。

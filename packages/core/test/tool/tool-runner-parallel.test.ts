@@ -8,16 +8,21 @@ import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import { CoreContainer } from "../../src/api/registry/core-container.js";
+import { Result } from "../../src/api/common/errors/result.js";
+import type { AppError } from "../../src/api/common/errors/app-error.js";
+import type { VfsService } from "../../src/api/service/vfs/port/vfs.port.js";
 
 novelMasterTestFixture();
 
 function makeToolContext(
-    vfs: BuiltinToolContext["vfs"],
+    vfs: VfsService,
     projectId: string,
     sessionId: string,
 ): BuiltinToolContext {
     return {
-        vfs,
+        vfs: vfs as unknown as BuiltinToolContext["vfs"],
         projectId,
         sessionId,
     };
@@ -51,8 +56,8 @@ describe("ToolRunner.runParallel", () => {
 
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
 
-        const repo = new SqliteMessageCheckpointRepository(ctx.conn);
-        const tree = await repo.loadRecordTree(session.id, assistant.id);
+        const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
+        const tree = unwrap(await repo.loadRecordTree(session.id, assistant.id));
         assert.ok(tree);
         assert.equal(tree.size, 3);
         assert.equal(tree.has("a.md"), true);
@@ -78,12 +83,12 @@ describe("ToolRunner.runParallel", () => {
         const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
         const originalWrite = vfs.write.bind(vfs);
         let writeCount = 0;
-        (vfs as { write: typeof vfs.write }).write = async (path, content, options) => {
+        (vfs as { write: (path: string, content: string) => Promise<Result<void, AppError>> }).write = async (path, content) => {
             writeCount += 1;
             if (writeCount === 1) {
                 await delay(30);
             }
-            return originalWrite(path, content, options);
+            return originalWrite(path, content);
         };
 
         await runner.runParallel([
@@ -97,10 +102,13 @@ describe("ToolRunner.runParallel", () => {
         assert.equal(live.content, "second");
 
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const repo = new SqliteMessageCheckpointRepository(ctx.conn);
-        const tree = await repo.loadRecordTree(session.id, assistant.id);
+        const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
+        const tree = unwrap(await repo.loadRecordTree(session.id, assistant.id));
         assert.ok(tree);
-        assert.equal(tree.get("race.md"), live.version);
+        // 检查点记的是该路径当前 head 版本号（每次写入 / 编辑记一版已退役，不能再拿 vfs.read 的 version 字段比）。
+        const stat = unwrap(await CoreContainer.get("vfsVersionManager").stat(`${wp}/race.md`));
+        assert.equal(tree.get("race.md"), stat.current.version);
+        assert.equal(unwrap(await CoreContainer.get("vfsVersionManager").readVersion(`${wp}/race.md`, tree.get("race.md")!)).content, "second");
     });
 
     it("runs read-only tools in parallel without error", async () => {
@@ -129,9 +137,9 @@ describe("ToolRunner.runParallel", () => {
         assert.ok(outcomes.every((o) => o.ok));
 
         // 只读工具不产生检查点锚点（紧凑记录形态下锚点即全部状态）。
-        const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
+        const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            await checkpoints.hasCheckpoint(session.id, "no-such-message"),
+            unwrap(await checkpoints.hasCheckpoint(session.id, "no-such-message")),
             false,
         );
         const anchors = await ctx.conn.query<{ n: number }>(
@@ -154,7 +162,7 @@ describe("ToolRunner.runParallel", () => {
                 maxInFlight = Math.max(maxInFlight, inFlight);
                 await new Promise((r) => setTimeout(r, 20));
                 inFlight -= 1;
-                return { ok: true };
+                return Result.ok({ ok: true });
             },
         });
 

@@ -1,9 +1,34 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
+import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
+import type { WorkplaceRuleView } from "../../src/api/model/workplace/workplace-rule-view.js";
+import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
+
+/** 改目录规则：按新形状整份覆盖写到目录条目上（目录条目必须已存在）；没给的字段取默认目录规则，没给 ruleEnabled 视为启用。 */
+async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField?: SortField; sortOrder?: SortOrder; headCount?: number; tailCount?: number; fillPolicy?: FillPolicy }): Promise<void> {
+    const rule: VfsEntryRule = { kind: "directory", enabled: p.ruleEnabled ?? true, sortField: p.sortField ?? DEFAULT_WORKPLACE_DIR_RULE.sortField, sortOrder: p.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder, headCount: p.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount, tailCount: p.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount, fillPolicy: p.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy };
+    unwrap(await getInternalRow("vfsMetaService").update(p.dirPath, rule));
+}
+
+/** 改文件规则：整份覆盖写到文件条目上（文件条目必须已存在）。 */
+async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): Promise<void> {
+    unwrap(await getInternalRow("vfsMetaService").update(p.path, { kind: "file", inclusionMode: p.inclusionMode }));
+}
+
+/** 经工作区服务评估一次（读库 + 缓存），给纯计算函数用。 */
+async function ruleView(rootPath: string): Promise<WorkplaceRuleView> {
+    return unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath));
+}
+
+/** 平铺列表行：评估结果的 DFS 行。 */
+async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
+    return WorkplaceEval.buildListRows(await ruleView(rootPath));
+}
 
 novelMasterTestFixture();
 
@@ -18,7 +43,7 @@ novelMasterTestFixture();
 describe("workplace rule engine 大目录性能与语义回归", () => {
     it("T-WECP1：600 文件单目录——tail 截取的末位语义、auto 名次与行数完整", async () => {
         const testCtx = getNovelMasterTestContext();
-        const project = await testCtx.projects.create(`P-${testIsolationSuffix()}`);
+        const project = unwrap(await testCtx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = testCtx.projectVfs(project.id);
 
         const TOTAL = 600;
@@ -31,8 +56,7 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
             await pvfs.write(name, `内容 ${i}`);
         }
 
-        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplaceService"), root);
-        await wt.setDirRule({
+        await setDirRule({
             dirPath: `${root}/世界书`,
             ruleEnabled: true,
             sortField: "name",
@@ -45,7 +69,7 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
         });
 
         const t0 = Date.now();
-        const view = unwrap(await wt.buildListRows());
+        const view = await listRows(root);
         const elapsed = Date.now() - t0;
 
         const dirRow = view.find((r) => r.kind === "dir" && r.path === `${root}/世界书`);
@@ -74,17 +98,16 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
 
     it("T-WECP2：非 auto 文件（显式 show）在 auto 名次缺失时语义不变", async () => {
         const testCtx = getNovelMasterTestContext();
-        const project = await testCtx.projects.create(`P-${testIsolationSuffix()}`);
+        const project = unwrap(await testCtx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = testCtx.projectVfs(project.id);
         const root = `/projects/${project.id}/workplace`;
         await pvfs.write(`${root}/d/a.md`, "a");
         await pvfs.write(`${root}/d/b.md`, "b");
 
-        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplaceService"), root);
         // b 显式 show（非 auto）：auto 名次表中无 b，旧实现 index 兜底 0
-        await wt.setFileRule({path: `${root}/d/b.md`, inclusionMode: "show"});
+        await setFileRule({path: `${root}/d/b.md`, inclusionMode: "show"});
 
-        const view = unwrap(await wt.buildListRows());
+        const view = await listRows(root);
         const bRow = view.find((r) => r.kind === "file" && r.path === `${root}/d/b.md`) as
             | {kind: "file"; displayState: string}
             | undefined;

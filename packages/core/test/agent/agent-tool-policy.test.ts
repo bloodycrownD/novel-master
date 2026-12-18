@@ -8,11 +8,12 @@ import { type AgentDefinition, type  AgentToolPolicy } from "@novel-master/core/
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 /** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
 const agentTools = new AgentTools();
-import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
-import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
+import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
+import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/agent-tool-policy-validator.js";
 import { AppError, AppErrorOps } from "@novel-master/core/common";
+import { Result } from "../../src/api/common/errors/result.js";
 
-import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions.js";
+import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  rejectsErr  } from "../helpers/result-unwrap.js";
 
@@ -40,10 +41,12 @@ const mockToolCtx: BuiltinToolContext = {
         agentRegistry: {} as never,
         messages: {} as never,
         sessions: {} as never,
-        createChildSession: async () => "",
-        runChildAgent: async () => ({} as never),
-        resolveChildModelId: () => ({ savedModelId: "", workspaceModelId: "" }),
+        createChildSession: async () => Result.ok(""),
+        runChildAgent: async () => Result.ok({} as never),
+        resolveChildModelId: () => Result.ok({ savedModelId: "", workspaceModelId: "" }),
         depth: 0,
+        parentSessionId: "sess",
+        isSessionRunActive: () => false,
         parentSignal: new AbortController().signal,
         callableAgents: [{ name: "general" }],
     },

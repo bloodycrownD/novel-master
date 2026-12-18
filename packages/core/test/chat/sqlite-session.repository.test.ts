@@ -7,6 +7,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  ComposerDraftSchema  } from "../../src/api/model/chat/composer-draft.schema.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  execLegacyV107ChatDdl  } from "../bootstrap/helpers/legacy-db-fixtures.js";
@@ -19,11 +20,11 @@ novelMasterTestFixture();
 describe("SessionRepository", () => {
     it("insert → findById / listByProject 读回会话行", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SessionRepository(ctx.conn);
+        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "session-crud" }));
 
-        const loaded = await repo.findById(session.id);
+        const loaded = unwrap(await repo.findById(session.id));
         assert.ok(loaded);
         assert.equal(loaded.id, session.id);
         assert.equal(loaded.title, "session-crud");
@@ -33,15 +34,15 @@ describe("SessionRepository", () => {
         assert.equal(listed.some((s) => s.id === session.id), true);
     });
 
-    it("updateTitle 更新标题", async () => {
+    it("update 改标题并连带写 updated_at_ms", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SessionRepository(ctx.conn);
+        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "before" }));
         const now = Date.now();
 
-        assert.equal(await repo.updateTitle(session.id, "after", now), true);
-        const loaded = await repo.findById(session.id);
+        assert.equal(unwrap(await repo.update(session.id, { title: "after", updatedAtMs: now })), true);
+        const loaded = unwrap(await repo.findById(session.id));
         assert.ok(loaded);
         assert.equal(loaded.title, "after");
         assert.equal(loaded.updatedAtMs, now);
@@ -49,7 +50,7 @@ describe("SessionRepository", () => {
 
     it("T-LF1：写 composer_draft_json → 读回 text+attach", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SessionRepository(ctx.conn);
+        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1" }));
 
@@ -69,21 +70,21 @@ describe("SessionRepository", () => {
         };
         const draftJson = ComposerDraftSchema.serializeJson(draft);
         assert.ok(draftJson != null);
-        assert.equal(unwrap(await repo.setComposerDraftJson(session.id, draftJson)), true);
+        unwrap(await repo.update(session.id, { composerDraftJson: draftJson }));
 
         const raw = unwrap(await repo.getComposerDraftJson(session.id));
         assert.equal(raw, draftJson);
         assert.deepEqual(ComposerDraftSchema.parseJson(raw), draft);
 
         // 模拟「重启」：新 repo 实例读同一连接
-        const repoAfterRestart = new SessionRepository(ctx.conn);
+        const repoAfterRestart = new SessionRepository(new TdbcTemplate(ctx.conn));
         const again = unwrap(await repoAfterRestart.getComposerDraftJson(session.id));
         assert.deepEqual(ComposerDraftSchema.parseJson(again), draft);
     });
 
     it("T-LF1：clearSession（手动重置/删会话口径）后 composer_draft 仍保留；状态投影空", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SessionRepository(ctx.conn);
+        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1-clear" }));
 
@@ -99,28 +100,12 @@ describe("SessionRepository", () => {
                 },
             ],
         };
-        assert.equal(
-            unwrap(await repo.setComposerDraftJson(
-                session.id,
-                ComposerDraftSchema.serializeJson(draft),
-            )),
-            true,
-        );
+        unwrap(await repo.update(session.id, { composerDraftJson: ComposerDraftSchema.serializeJson(draft) }));
 
-        await ctx.sessionKkv.set(
-            session.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
-            "full:/stale.md",
-            JSON.stringify({ body: "x", mtimeMs: 1 }),
-        );
-        await ctx.sessionKkv.set(
-            session.id,
-            SESSION_KKV_DOMAIN_USER_VFS_PENDING,
-            USER_VFS_PENDING_QUEUE_KEY,
-            "[]",
-        );
+        unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/stale.md", JSON.stringify({ body: "x", mtimeMs: 1 })));
+        unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
 
-        await ctx.sessionKkv.clearSession(session.id);
+        unwrap(await ctx.sessionKkv.clearSession(session.id));
 
         assert.deepEqual(
             ComposerDraftSchema.parseJson(unwrap(await repo.getComposerDraftJson(session.id))),
@@ -181,7 +166,7 @@ describe("SessionRepository legacy 库 bootstrap", () => {
             false,
         );
 
-        const repo = new SessionRepository(conn);
+        const repo = new SessionRepository(new TdbcTemplate(conn));
         const sessions = unwrap(await repo.listByProject(projectId));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
@@ -192,7 +177,7 @@ describe("SessionRepository legacy 库 bootstrap", () => {
 
     it("CD-4: 含非法附件的草稿经读-改-写往返后正文不丢", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SessionRepository(ctx.conn);
+        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-cd4" }));
 
@@ -210,7 +195,7 @@ describe("SessionRepository legacy 库 bootstrap", () => {
                 },
             ],
         });
-        assert.equal(unwrap(await repo.setComposerDraftJson(session.id, poisoned)), true);
+        unwrap(await repo.update(session.id, { composerDraftJson: poisoned }));
 
         // 读 → 解析 → 序列化 往返（两端水合 + 后续持久化都走这条路）
         const readBack = ComposerDraftSchema.parseJson(

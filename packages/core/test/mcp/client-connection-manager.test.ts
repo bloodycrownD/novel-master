@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AbortError } from "../../src/internal/infra/abort/create-abort-error.js";
-import { AssertionError } from "../../src/api/common/assert.js";
+import { AssertionError } from "../../src/api/common/util/assert.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { McpConnectionManagerFactory } from "../../src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js";
 import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/internal/infra/mcp/ports/mcp-transport.port.js";
-import type { Result } from "../../src/api/common/errors/either.js";
-import type { Interrupt } from "../../src/api/common/errors/outcome.js";
+import type { Result } from "../../src/api/common/errors/result.js";
+import { type Interrupt, Cancelled } from "../../src/api/common/errors/outcome.js";
 
 /** tools/call 第 n 次的回法（越界按 ok）。refused = 请求函数抛错（没有 HTTP 响应）；hang = 永不响应也永不中止（RequestTimeout 用例靠官方超时赢）。 */
 type ToolCallBehavior = "ok" | "refused" | "hang" | "is-error" | "http404" | "http401" | "http403" | "http429" | "http500";
@@ -328,7 +328,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.deepEqual(hanging.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
         const controller = new AbortController();
         setTimeout(() => controller.abort(), 50);
-        assert.deepEqual(await hanging.manager.callTool("srv", "read", {}, controller.signal), {kind: "cancelled", reason: "user-stop"});
+        assert.deepEqual(await hanging.manager.callTool("srv", "read", {}, controller.signal), new Cancelled("user-stop"));
         assert.equal(statusOf(hanging.manager, "srv")?.state, "ready");
         assert.deepEqual(hanging.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
         assert.equal(hanging.countOf("srv", "tools/call"), 1);
@@ -339,7 +339,7 @@ describe("McpConnectionManagerFactory.create", () => {
         const pending = retried.manager.callTool("srv", "read", {}, retryController.signal);
         while (retried.countOf("srv", "tools/call") < 2) await sleep(5);
         retryController.abort();
-        assert.deepEqual(await pending, {kind: "cancelled", reason: "user-stop"});
+        assert.deepEqual(await pending, new Cancelled("user-stop"));
         assert.equal(statusOf(retried.manager, "srv")?.state, "ready");
     });
 
@@ -351,7 +351,7 @@ describe("McpConnectionManagerFactory.create", () => {
         await harness.gateReady("srv");
         assert.equal(statusOf(harness.manager, "srv")?.state, "connecting");
         controller.abort();
-        assert.deepEqual(await pending, {kind: "cancelled", reason: "user-stop"});
+        assert.deepEqual(await pending, new Cancelled("user-stop"));
         assert.equal(statusOf(harness.manager, "srv")?.state, "disconnected");
         assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
         harness.release("srv");
@@ -382,7 +382,7 @@ describe("McpConnectionManagerFactory.create", () => {
         const pending = harness.manager.callTool("srv", "read", {}, controller.signal);
         await sleep(5);
         controller.abort();
-        assert.deepEqual(await pending, {kind: "cancelled", reason: "user-stop"});
+        assert.deepEqual(await pending, new Cancelled("user-stop"));
         harness.release("srv");
         await background;
         assert.equal(statusOf(harness.manager, "srv")?.state, "ready", "后台握手按自己的结果写回，不受本调用影响");

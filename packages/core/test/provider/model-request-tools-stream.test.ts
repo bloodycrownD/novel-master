@@ -8,7 +8,8 @@ import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 
-import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions.js";
+import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -30,6 +31,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -73,6 +75,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
@@ -120,6 +123,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
@@ -160,6 +164,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenAiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
@@ -193,6 +198,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini-2.0-flash",
@@ -224,6 +230,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini",

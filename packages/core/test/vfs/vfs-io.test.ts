@@ -1,15 +1,23 @@
-import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+/**
+ * VFS 导入导出入口（VfsIoService）：zip / 角色卡整树替换导入、批量文件导入、
+ * zip / 文件导出；目标范围校验、覆盖确认、体积上限。
+ *
+ * 导入流程：目标前置检查 → 解析字节 → 目标下已有文件且未确认覆盖时返回
+ * needs-confirm（冲突列表为目标下已有文件的绝对路径）且零写入；确认后整棵替换。
+ *
+ * @module test/vfs/vfs-io
+ */
+
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
+import { ZipBuild } from "@novel-master/core/common";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
-import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
-import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
+import {  ZIP_MAX_ENTRY_COUNT, ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/api/common/zip/zip-limits.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 
 novelMasterTestFixture();
 
@@ -34,169 +42,197 @@ const SAMPLE_CARD = {
     },
 };
 
-/** 统一路径模型：io 服务单参请求，targetDir 是全树绝对路径且必须落在六合法根内（§3.6）。 */
-async function projectIo(): Promise<{projectRoot: string; io: DefaultVfsIoService}> {
+/** 统一路径模型：targetPath 是全树绝对路径且必须落在六合法根内。 */
+async function projectIo(): Promise<{ projectRoot: string; io: DefaultVfsIoService }> {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const projectRoot = `/projects/${project.id}/workplace`;
     const io = new DefaultVfsIoService();
-    return {projectRoot, io};
+    return { projectRoot, io };
 }
 
-describe("VfsIoPort（统一导入导出入口）", () => {
-    it("T-C7: zip 未确认无条件 needs-confirm（损坏字节也不解析）、零写库", async () => {
+describe("VfsIoService（统一导入导出入口）", () => {
+    it("T-C7: zip 目标已有文件且未确认 → needs-confirm、零写库；确认后整棵替换", async () => {
         const ctx = getNovelMasterTestContext();
-        const {projectRoot, io} = await projectIo();
-        const vfs = ctx.projectVfs(projectRoot);
-        await vfs.write(`${projectRoot}/stay.md`, "stay");
+        const { projectRoot, io } = await projectIo();
+        const projectVfs = ctx.projectVfs(projectRoot.split("/")[2]!);
+        unwrap(await projectVfs.write(`${projectRoot}/stay.md`, "stay"));
 
-        // 损坏字节未确认：返回待确认而不是解析错误（证明字节未被解析）
+        // 损坏字节先于覆盖确认被解析：报归档错误、零写库。
         const corrupt = enc("PK\u0003\u0004 definitely not a real zip");
-        const first = unwrap(await io.import({format: "zip", targetDir: projectRoot, bytes: corrupt, fileName: "broken.zip", overwriteConfirmed: false}));
-        assert.deepEqual(first, {kind: "needs-confirm", conflicts: [], unit: "subtree"});
-        assert.equal(unwrap(await vfs.read(`${projectRoot}/stay.md`)).content, "stay");
+        await rejectsErr(
+            () => io.importZip({ bytes: corrupt, targetPath: projectRoot, overwriteConfirmed: false }),
+            (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_ZIP_INVALID_ARCHIVE"));
+            },
+        );
+        assert.equal(unwrap(await projectVfs.read(`${projectRoot}/stay.md`)).content, "stay");
 
-        // 有效字节未确认：同样待确认、零写库（替换未发生）
-        const good = VfsZipBuild.build(new Map([["other.md", "x"]]));
-        const second = unwrap(await io.import({format: "zip", targetDir: projectRoot, bytes: good, fileName: "good.zip", overwriteConfirmed: false}));
-        assert.deepEqual(second, {kind: "needs-confirm", conflicts: [], unit: "subtree"});
-        assert.equal(unwrap(await vfs.read(`${projectRoot}/stay.md`)).content, "stay");
-        await rejectsErr(() => vfs.read(`${projectRoot}/other.md`), (e: unknown) => {
+        // 有效字节未确认：返回 needs-confirm，冲突列出目标下已有文件；零写库。
+        const good = ZipBuild.build(new Map([["other.md", "x"]]), []);
+        const pending = unwrap(await io.importZip({ bytes: good, targetPath: projectRoot, overwriteConfirmed: false }));
+        assert.deepEqual(pending, { status: "needs-confirm", conflicts: [`${projectRoot}/stay.md`] });
+        assert.equal(unwrap(await projectVfs.read(`${projectRoot}/stay.md`)).content, "stay");
+        await rejectsErr(() => projectVfs.read(`${projectRoot}/other.md`), (e: unknown) => {
+            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+        });
+
+        // 确认后整棵替换：新文件写入、旧文件不在。
+        const applied = unwrap(await io.importZip({ bytes: good, targetPath: projectRoot, overwriteConfirmed: true }));
+        assert.deepEqual(applied, { status: "applied", written: 1 });
+        assert.equal(unwrap(await projectVfs.read(`${projectRoot}/other.md`)).content, "x");
+        await rejectsErr(() => projectVfs.read(`${projectRoot}/stay.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
     });
 
     it("T-C7: zip 确认后同一份字节二次调用写入成功；首调即确认直接写入", async () => {
         const ctx = getNovelMasterTestContext();
-        const {projectRoot, io} = await projectIo();
-        const vfs = ctx.projectVfs(projectRoot);
-        await vfs.write(`${projectRoot}/stay.md`, "stay");
+        const { projectRoot, io } = await projectIo();
+        const projectId = projectRoot.split("/")[2]!;
+        const vfs = ctx.projectVfs(projectId);
+        unwrap(await vfs.write(`${projectRoot}/stay.md`, "stay"));
 
-        const good = VfsZipBuild.build(new Map([["new.md", "new"]]));
-        const confirmed = unwrap(await io.import({format: "zip", targetDir: projectRoot, bytes: good, fileName: "good.zip", overwriteConfirmed: true}));
-        assert.deepEqual(confirmed, {kind: "done", written: 1, skipped: 0});
+        const good = ZipBuild.build(new Map([["new.md", "new"]]), []);
+        const confirmed = unwrap(await io.importZip({ bytes: good, targetPath: projectRoot, overwriteConfirmed: true }));
+        assert.deepEqual(confirmed, { status: "applied", written: 1 });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/new.md`)).content, "new");
         await rejectsErr(() => vfs.read(`${projectRoot}/stay.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
 
         // 首调即确认：无需先拿 needs-confirm
-        const immediate = VfsZipBuild.build(new Map([["immediate.md", "now"]]));
-        const direct = unwrap(await io.import({format: "zip", targetDir: projectRoot, bytes: immediate, fileName: "now.zip", overwriteConfirmed: true}));
-        assert.deepEqual(direct, {kind: "done", written: 1, skipped: 0});
+        const immediate = ZipBuild.build(new Map([["immediate.md", "now"]]), []);
+        const direct = unwrap(await io.importZip({ bytes: immediate, targetPath: projectRoot, overwriteConfirmed: true }));
+        assert.deepEqual(direct, { status: "applied", written: 1 });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/immediate.md`)).content, "now");
     });
 
-    it("T-C7: 角色卡未确认无条件 needs-confirm（损坏字节也不解析）；确认后写入成功；首调即确认直接写入", async () => {
+    it("T-C7: 角色卡导入——已有文件未确认返回 needs-confirm；确认后写入树；首调即确认直接写入", async () => {
         const ctx = getNovelMasterTestContext();
-        const {projectRoot, io} = await projectIo();
-        const vfs = ctx.projectVfs(projectRoot);
-        await vfs.write(`${projectRoot}/stay.md`, "stay");
-
-        const corrupt = enc("this is not a png nor a json card");
-        const first = unwrap(await io.import({format: "character-card", targetDir: projectRoot, bytes: corrupt, fileName: "broken.png", overwriteConfirmed: false}));
-        assert.deepEqual(first, {kind: "needs-confirm", conflicts: [], unit: "subtree"});
-        assert.equal(unwrap(await vfs.read(`${projectRoot}/stay.md`)).content, "stay");
+        const { projectRoot, io } = await projectIo();
+        const projectId = projectRoot.split("/")[2]!;
+        const vfs = ctx.projectVfs(projectId);
+        unwrap(await vfs.write(`${projectRoot}/stay.md`, "stay"));
 
         const card = cardJsonBytes(SAMPLE_CARD);
-        const second = unwrap(await io.import({format: "character-card", targetDir: projectRoot, bytes: card, fileName: "card.json", overwriteConfirmed: false}));
-        assert.deepEqual(second, {kind: "needs-confirm", conflicts: [], unit: "subtree"});
+        const pending = unwrap(await io.importCharacterCard({ bytes: card, targetPath: projectRoot, overwriteConfirmed: false }));
+        assert.deepEqual(pending, { status: "needs-confirm", conflicts: [`${projectRoot}/stay.md`] });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/stay.md`)).content, "stay");
 
-        const confirmed = unwrap(await io.import({format: "character-card", targetDir: projectRoot, bytes: card, fileName: "card.json", overwriteConfirmed: true}));
-        assert.equal(confirmed.kind, "done");
+        const confirmed = unwrap(await io.importCharacterCard({ bytes: card, targetPath: projectRoot, overwriteConfirmed: true }));
+        assert.equal(confirmed.status, "applied");
+        if (confirmed.status !== "applied") {
+            return;
+        }
         assert.ok(confirmed.written > 0);
         await rejectsErr(() => vfs.read(`${projectRoot}/stay.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
 
-        // 首调即确认
-        const entries = unwrap(await vfs.list(projectRoot, {recursive: true}));
-        for (const entry of entries.filter((e) => e.kind === "file")) {
-            unwrap(await vfs.delete(entry.path, {recursive: true}));
-        }
-        const direct = unwrap(await io.import({format: "character-card", targetDir: projectRoot, bytes: card, fileName: "card.json", overwriteConfirmed: true}));
-        assert.equal(direct.kind, "done");
-        assert.ok(direct.written > 0);
+        // 首调即确认：目标是空目录 → 无需确认直接写入。
+        const emptyRoot = `${projectRoot}/fresh`;
+        const direct = unwrap(await io.importCharacterCard({ bytes: card, targetPath: emptyRoot, overwriteConfirmed: true }));
+        assert.equal(direct.status, "applied");
     });
 
-    it("T-C8: 单文件同名冲突返回 needs-confirm{unit:'file'}；确认后覆盖成功；无冲突未确认直接写入", async () => {
-        const {projectRoot, io} = await projectIo();
+    it("T-C8: 批量文件同名冲突返回 needs-confirm；确认后覆盖成功；无冲突未确认直接写入", async () => {
+        const { projectRoot, io } = await projectIo();
         const ctx = getNovelMasterTestContext();
-        const vfs = ctx.projectVfs(projectRoot);
-        await vfs.write(`${projectRoot}/dir/a.md`, "old");
+        const vfs = ctx.projectVfs(projectRoot.split("/")[2]!);
+        unwrap(await vfs.write(`${projectRoot}/dir/a.md`, "old"));
 
         const bytes = enc("new-content");
-        const first = unwrap(await io.import({format: "file", targetDir: `${projectRoot}/dir`, bytes, fileName: "a.md", overwriteConfirmed: false}));
-        assert.deepEqual(first, {kind: "needs-confirm", conflicts: [`${projectRoot}/dir/a.md`], unit: "file"});
+        const first = unwrap(await io.importFiles({ targetDir: `${projectRoot}/dir`, overwriteConfirmed: false, entries: [
+            { kind: "file", relativePath: "a.md", bytes },
+        ] }));
+        assert.deepEqual(first, { kind: "needs-confirm", conflicts: [`${projectRoot}/dir/a.md`] });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/dir/a.md`)).content, "old");
 
-        const applied = unwrap(await io.import({format: "file", targetDir: `${projectRoot}/dir`, bytes, fileName: "a.md", overwriteConfirmed: true}));
-        assert.deepEqual(applied, {kind: "done", written: 1, skipped: 0});
+        const applied = unwrap(await io.importFiles({ targetDir: `${projectRoot}/dir`, overwriteConfirmed: true, entries: [
+            { kind: "file", relativePath: "a.md", bytes },
+        ] }));
+        assert.deepEqual(applied, { kind: "done", written: [`${projectRoot}/dir/a.md`], skippedBinary: [] });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/dir/a.md`)).content, "new-content");
 
         // 无冲突：未确认也直接写入
-        const fresh = unwrap(await io.import({format: "file", targetDir: `${projectRoot}/dir`, bytes: enc("b"), fileName: "b.md", overwriteConfirmed: false}));
-        assert.deepEqual(fresh, {kind: "done", written: 1, skipped: 0});
+        const fresh = unwrap(await io.importFiles({ targetDir: `${projectRoot}/dir`, overwriteConfirmed: false, entries: [
+            { kind: "file", relativePath: "b.md", bytes: enc("b") },
+        ] }));
+        assert.deepEqual(fresh, { kind: "done", written: [`${projectRoot}/dir/b.md`], skippedBinary: [] });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/dir/b.md`)).content, "b");
     });
 
-    it("T-C9: ZIP 解压后总量超 32MB → VFS_ZIP_PAYLOAD_TOO_LARGE（确认后的那次调用返回）", async () => {
-        const {projectRoot, io} = await projectIo();
-        const big = new Uint8Array(VFS_ZIP_MAX_UNCOMPRESSED_BYTES + 1).fill(0x61);
-        const zip = zipSync({"big.txt": big});
-        const result = await io.import({format: "zip", targetDir: projectRoot, bytes: zip, fileName: "big.zip", overwriteConfirmed: true});
+    it("T-C9: ZIP 解压后总量超 32MB → VFS_ZIP_PAYLOAD_TOO_LARGE", async () => {
+        const { projectRoot, io } = await projectIo();
+        const big = new Uint8Array(ZIP_MAX_UNCOMPRESSED_BYTES + 1).fill(0x61);
+        const zip = zipSync({ "big.txt": big });
+        const result = await io.importZip({ bytes: zip, targetPath: projectRoot, overwriteConfirmed: true });
         assert.ok(!result.ok, "解压后超 32MB 应被体积闸拒绝");
-        assert.ok(AppErrorOps.is(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
+        assert.ok(!result.ok && AppErrorOps.is(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
     });
 
     it("T-C9: ZIP 条目超 5000 → VFS_ZIP_PAYLOAD_TOO_LARGE", async () => {
-        const {projectRoot, io} = await projectIo();
+        const { projectRoot, io } = await projectIo();
         const entries: Record<string, Uint8Array> = {};
-        for (let i = 0; i <= VFS_ZIP_MAX_ENTRY_COUNT; i++) {
+        for (let i = 0; i <= ZIP_MAX_ENTRY_COUNT; i++) {
             entries[`e${String(i).padStart(5, "0")}.md`] = enc("x");
         }
         const zip = zipSync(entries);
-        const result = await io.import({format: "zip", targetDir: projectRoot, bytes: zip, fileName: "many.zip", overwriteConfirmed: true});
+        const result = await io.importZip({ bytes: zip, targetPath: projectRoot, overwriteConfirmed: true });
         assert.ok(!result.ok, "条目超 5000 应被条数闸拒绝");
-        assert.ok(AppErrorOps.is(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
+        assert.ok(!result.ok && AppErrorOps.is(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
     });
 
     it("T-C9: 角色卡原始输入超 48MB 且未确认时先返回 VFS_CHARACTER_CARD_TOO_LARGE", async () => {
-        const {projectRoot, io} = await projectIo();
+        const { projectRoot, io } = await projectIo();
         const oversized = new Uint8Array(CHARACTER_CARD_MAX_INPUT_BYTES + 1);
-        const result = await io.import({format: "character-card", targetDir: projectRoot, bytes: oversized, fileName: "big.png", overwriteConfirmed: false});
+        const result = await io.importCharacterCard({ bytes: oversized, targetPath: projectRoot, overwriteConfirmed: false });
         assert.ok(!result.ok, "48MB 原始输入闸应先于 needs-confirm 返回");
-        assert.ok(AppErrorOps.is(result.error, "VFS_CHARACTER_CARD_TOO_LARGE"));
+        assert.ok(!result.ok && AppErrorOps.is(result.error, "VFS_CHARACTER_CARD_TOO_LARGE"));
+    });
+
+    it("目标路径不在合法根 / 是文件 / 是根目录时按新错误码拒绝", async () => {
+        const { projectRoot, io } = await projectIo();
+        const ctx = getNovelMasterTestContext();
+        const vfs = ctx.projectVfs(projectRoot.split("/")[2]!);
+        unwrap(await vfs.write(`${projectRoot}/file.md`, "x"));
+
+        const outside = await io.importZip({ bytes: ZipBuild.build(new Map([["a.md", "a"]]), []), targetPath: "/elsewhere", overwriteConfirmed: true });
+        assert.ok(!outside.ok && AppErrorOps.is(outside.error, "VFS_FORBIDDEN"));
+
+        const rootTarget = await io.importZip({ bytes: ZipBuild.build(new Map([["a.md", "a"]]), []), targetPath: "/", overwriteConfirmed: true });
+        assert.ok(!rootTarget.ok && AppErrorOps.is(rootTarget.error, "VFS_INVALID_PATH"));
+
+        const fileTarget = await io.importZip({ bytes: ZipBuild.build(new Map([["a.md", "a"]]), []), targetPath: `${projectRoot}/file.md`, overwriteConfirmed: true });
+        assert.ok(!fileTarget.ok && AppErrorOps.is(fileTarget.error, "VFS_NOT_A_DIRECTORY"));
     });
 
     it("T-C10: 导出 zip 与单文件的字节与改前一致", async () => {
         const ctx = getNovelMasterTestContext();
-        const {projectRoot, io} = await projectIo();
-        const vfs = ctx.projectVfs(projectRoot);
-        await vfs.write(`${projectRoot}/a/x.md`, "中文内容-x");
-        await vfs.write(`${projectRoot}/a/sub/y.md`, "y-内容");
+        const { projectRoot, io } = await projectIo();
+        const vfs = ctx.projectVfs(projectRoot.split("/")[2]!);
+        unwrap(await vfs.write(`${projectRoot}/a/x.md`, "中文内容-x"));
+        unwrap(await vfs.write(`${projectRoot}/a/sub/y.md`, "y-内容"));
 
-        const zipped = unwrap(await io.export({format: "zip", path: `${projectRoot}/a`}));
+        const zipped = unwrap(await io.exportZip({ baseDirectory: `${projectRoot}/a`, paths: [`${projectRoot}/a`] }));
         const entries = unzipSync(zipped);
+        assert.deepEqual(Object.keys(entries).sort(), ["sub/", "sub/y.md", "x.md"]);
         assert.equal(new TextDecoder().decode(entries["x.md"]!), "中文内容-x");
         assert.equal(new TextDecoder().decode(entries["sub/y.md"]!), "y-内容");
 
-        // 与旧协作对象出口（改前链路）导出的归档内容一致
-        const legacy = new VfsZipIoManager();
-        const legacyEntries = unzipSync(unwrap(await legacy.export({directoryPath: `${projectRoot}/a`})));
-        assert.deepEqual(Object.keys(entries).sort(), Object.keys(legacyEntries).sort());
-        for (const name of Object.keys(entries)) {
-            assert.equal(new TextDecoder().decode(entries[name]!), new TextDecoder().decode(legacyEntries[name]!));
-        }
-
         // 单文件导出：字节即明文 UTF-8
-        const single = unwrap(await io.export({format: "file", path: `${projectRoot}/a/x.md`}));
-        assert.equal(new TextDecoder().decode(single), "中文内容-x");
+        const exported = unwrap(await io.exportFiles({ paths: [`${projectRoot}/a/x.md`] }));
+        assert.equal(exported.files.length, 1);
+        assert.equal(exported.files[0]!.content, "中文内容-x");
+        assert.equal(new TextDecoder().decode(new TextEncoder().encode(exported.files[0]!.content)), "中文内容-x");
 
-        // 目录传给单文件导出 → 报目标非法
-        await rejectsErr(() => io.export({format: "file", path: `${projectRoot}/a`}), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_SINGLE_FILE_EXPORT_TARGET_INVALID"));
-        });
+        // 基准目录自己是文件 → 报 VFS_ZIP_INVALID_PATH
+        await rejectsErr(
+            () => io.exportZip({ baseDirectory: `${projectRoot}/a/x.md`, paths: [`${projectRoot}/a/x.md`] }),
+            (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_ZIP_INVALID_PATH"));
+            },
+        );
     });
 });

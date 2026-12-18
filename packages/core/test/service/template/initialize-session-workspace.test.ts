@@ -19,18 +19,18 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
-import {  boundWorkplace  } from "../../helpers/bound-workplace.js";
 import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
+import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import { Transactional } from "../../../src/internal/infra/tdbc/transactional.js";
+import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 novelMasterTestFixture();
 
 /** 子树内相对形状：把前缀替换两侧的绝对路径剥掉各自根，用于形状比对。 */
-const shapeUnder = (root: string, xs: readonly VfsListEntry[]): string[] =>
+const shapeUnder = (root: string, xs: readonly VfsEntryMeta[]): string[] =>
     xs.map((x) => x.path.slice(root.length)).sort();
 
 describe("session create / workspace initialize (core 层)", () => {
@@ -42,9 +42,14 @@ describe("session create / workspace initialize (core 层)", () => {
         // 非空 template：根目录文件 + 子目录文件（写进 project workplace 子树）
         unwrap(await pvfs.write(`${fromRoot}/a.md`, "A-content"));
         unwrap(await pvfs.write(`${fromRoot}/sub/b.md`, "B-content"));
-        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), fromRoot);
-        unwrap(await pwt.setFileRule({ path: `${fromRoot}/a.md`, inclusionMode: "show" }));
-        unwrap(await pwt.setDirRule({ dirPath: fromRoot, headCount: 3 }));
+        // 规则是条目元信息：改规则唯一入口 vfsMetaService.update（整份覆盖，kind 须与条目类型一致）
+        const meta = freshCore(ctx.conn).get("vfsMetaService");
+        const fromRootRule = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).findEntryHeader(fromRoot))?.rule;
+        if (fromRootRule?.kind !== "directory") {
+            assert.fail("project workplace 根应是带目录规则的目录");
+        }
+        unwrap(await meta.update(`${fromRoot}/a.md`, { kind: "file", inclusionMode: "show" }));
+        unwrap(await meta.update(fromRoot, { ...fromRootRule, headCount: 3 }));
 
         // session.create 走 clearCheckpoints=false 的 initializeSessionWorkspace
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -52,17 +57,15 @@ describe("session create / workspace initialize (core 层)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
 
         // --- (a) 文件/目录/内容一致 ---
-        const paths = unwrap(await svfs.list(toRoot, { recursive: true }))
-            .map((e) => e.path)
-            .sort();
+        const paths = unwrap(await svfs.tree(toRoot)).map((e) => e.path).sort();
         // 工具实现不落空目录？这里容忍：只断言 template 里实际文件都在
         for (const p of ["/a.md", "/sub/b.md"]) {
             assert.ok(paths.includes(`${toRoot}${p}`), `session 应包含 ${p}`);
         }
         // 前缀替换后两侧子树形状完全一致
         assert.deepEqual(
-            shapeUnder(toRoot, unwrap(await svfs.list(toRoot, { recursive: true }))),
-            shapeUnder(fromRoot, unwrap(await pvfs.list(fromRoot, { recursive: true }))),
+            shapeUnder(toRoot, unwrap(await svfs.tree(toRoot))),
+            shapeUnder(fromRoot, unwrap(await pvfs.tree(fromRoot))),
             "session workplace 应镜像 project template 整树",
         );
         // 内容一致（版本号两侧各自全局发号、必然不同，只比内容）
@@ -78,8 +81,8 @@ describe("session create / workspace initialize (core 层)", () => {
         );
 
         // --- revision 已 seed：每个 live head 都有一条 active revision 行 ---
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
-        const revisions = new SqliteVfsRevisionRepository(ctx.conn);
+        const entries = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
+        const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(ctx.conn));
         for (const p of ["/a.md", "/sub/b.md"]) {
             const entry = unwrap(await entries.findByPath(`${toRoot}${p}`));
             assert.ok(entry != null, `${p} entry 应存在`);
@@ -89,21 +92,29 @@ describe("session create / workspace initialize (core 层)", () => {
             assert.equal(rev.status, "active");
         }
 
-        // --- (b) worktree 规则经 copyRules 前缀复制 ---
-        const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), toRoot);
-        const sRows = unwrap(await swt.buildListRows());
+        // --- (b) 规则是条目元信息，随整树复制带过去：按规则评估出的列表行核对 ---
+        const sRows = unwrap(await freshCore(ctx.conn).get("workplaceService").materializeLiveView(toRoot)).listRows;
         const fileRow = sRows.find((r) => r.kind === "file" && r.path === `${toRoot}/a.md`);
-        assert.ok(fileRow);
-        assert.equal((fileRow as { inclusionMode?: string }).inclusionMode, "show");
+        if (fileRow?.kind !== "file") {
+            assert.fail("按评估行应含 /a.md 文件行");
+        }
+        assert.equal(fileRow.inclusionMode, "show");
         const dirRow = sRows.find((r) => r.kind === "dir" && r.path === toRoot);
-        assert.ok(dirRow);
-        assert.equal((dirRow as { ruleState?: string }).ruleState, "rule_on");
+        if (dirRow?.kind !== "dir") {
+            assert.fail("按评估行应含会话工作区根目录行");
+        }
+        assert.equal(dirRow.ruleState, "rule_on");
+        const sessionRootRule = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).findEntryHeader(toRoot))?.rule;
+        if (sessionRootRule?.kind !== "directory") {
+            assert.fail("session workplace 根应是带目录规则的目录");
+        }
+        assert.equal(sessionRootRule.headCount, 3, "目录规则（headCount=3）应随复制带入 session");
     });
 
     it("(c) clearCheckpoints=false 不清 checkpoint；true 清 checkpoint", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/x.md`, "X");
+        unwrap(await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/x.md`, "X"));
         const session = unwrap(await ctx.sessions.create(project.id));
         const toRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const assistant = unwrap(await ctx.messages.append(
@@ -111,35 +122,24 @@ describe("session create / workspace initialize (core 层)", () => {
             "assistant",
             TextBlocks.of("wrote"),
         ));
-        await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap");
+        unwrap(await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
-        assert.equal(await checkpoints.hasCheckpoint(session.id, assistant.id), true);
+        const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
+        assert.equal(unwrap(await checkpoints.hasCheckpoint(session.id, assistant.id)), true);
 
         // 分支1：create 语义（clearCheckpoints=false）不清 checkpoint。
-        // initialize 吃 TxRepositories——事务入口走 repos 行的 execute（生产 session.create
-        // 同款），驱动 conn.transaction 的回调 tx 没有 tx.get 取件口。
-        await Transactional.execute(async (tx) => {
-            await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
-                clearCheckpoints: false,
-            });
-            return { kind: "completed", value: undefined };
-        });
+        // initialize 自己开事务、返回 Result（方法签名不带事务参数）。
+        unwrap(await getInternalRow("sessionWorkspaceInit").initialize(project.id, session.id, { clearCheckpoints: false }));
         assert.equal(
-            await checkpoints.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpoints.hasCheckpoint(session.id, assistant.id)),
             true,
             "clearCheckpoints=false 不得清 checkpoint",
         );
 
         // 分支2：pull 语义（clearCheckpoints=true）清 checkpoint
-        await Transactional.execute(async (tx) => {
-            await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
-                clearCheckpoints: true,
-            });
-            return { kind: "completed", value: undefined };
-        });
+        unwrap(await getInternalRow("sessionWorkspaceInit").initialize(project.id, session.id, { clearCheckpoints: true }));
         assert.equal(
-            await checkpoints.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpoints.hasCheckpoint(session.id, assistant.id)),
             false,
             "clearCheckpoints=true 应清 checkpoint",
         );
@@ -153,13 +153,10 @@ describe("session create / workspace initialize (core 层)", () => {
         const toRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        // 事务内做一次 replace + copy（真在写库），然后人为抛错回滚。
-        // repos.execute 的回调抛错被收口成 failed Outcome（错误 detail 带原消息），
-        // 事务已整体回滚——用 kind/detail 断言替代原 conn.transaction 的抛错断言。
-        const rolled = await Transactional.execute(async (tx) => {
-            await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
-                clearCheckpoints: false,
-            });
+        // 外层事务里取事务内实例做一次 replace + copy（真在写库），然后人为抛错回滚。
+        // 回调抛错被收口成 failed Outcome（错误 detail 带原消息），事务已整体回滚。
+        const rolled = await Transactional.execute(async (scope) => {
+            unwrap(await scope.get("sessionWorkspaceInit").initialize(project.id, session.id, { clearCheckpoints: false }));
             throw new Error("boom");
         });
         assert.equal(rolled.kind, "failed", "人为抛错必须走整体回滚收口");
@@ -184,14 +181,14 @@ describe("session create / workspace initialize (core 层)", () => {
         // 技能经 SkillService 落项目 meta 域，project workplace 域不再有 /meta/skills 内容
         const skills = freshCore(ctx.conn).get("skillsService");
         unwrap(await skills.writeSkillFile({ domain: "project", name: "my-skill", content: `---\nname: my-skill\ndescription: 演示\n---\n\nskill-${suffix}`, projectId: project.id }));
-        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
-        const workplaceRows = await entryRepo.listEntriesUnderPrefix(fromRoot);
+        const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
+        const workplaceRows = unwrap(await entryRepo.listEntryMetaUnderPrefix(fromRoot));
         assert.equal(
             workplaceRows.filter((e) => e.path.startsWith(`${fromRoot}/meta/skills`)).length,
             0,
             "技能不应再落 project workplace",
         );
-        const metaSkillRows = await entryRepo.listEntriesUnderPrefix(`/projects/${project.id}/meta`);
+        const metaSkillRows = unwrap(await entryRepo.listEntryMetaUnderPrefix(`/projects/${project.id}/meta`));
         assert.ok(
             metaSkillRows.some((e) => e.path === `/projects/${project.id}/meta/skills/my-skill/SKILL.md`),
             "技能应落 /projects/{pid}/meta/skills",
@@ -202,8 +199,7 @@ describe("session create / workspace initialize (core 层)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
 
         // project workplace 全部内容带入 session（无排除项）
-        const sessionPaths = unwrap(await svfs.list(toRoot, { recursive: true }))
-            .map((e) => e.path);
+        const sessionPaths = unwrap(await svfs.tree(toRoot)).map((e) => e.path);
         assert.ok(sessionPaths.includes(`${toRoot}/a.md`), "普通文件照常带入");
         assert.ok(sessionPaths.includes(`${toRoot}/sub/deep/b.md`), "子目录文件照常带入");
         assert.ok(

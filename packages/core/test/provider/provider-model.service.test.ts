@@ -8,8 +8,8 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SavedModelDisplayName  } from "../../src/api/model/provider/format-saved-model-display-name.js";
 import {  SavedModel  } from "../../src/api/model/provider/saved-model.js";
@@ -20,7 +20,7 @@ import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import {  projectAgentConfigSchema  } from "../../src/internal/domain/model/project/project-agent-config.schema.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();
@@ -57,10 +57,8 @@ describe("ProviderModelService fetch", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
 
         unwrap(await bundle.fetch(BUILTIN_PROVIDER_UUID_OPENAI));
@@ -88,10 +86,9 @@ describe("ProviderModelService fetch", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = core.get("providerModelService");
             const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const zhipu = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -120,10 +117,8 @@ describe("ProviderModelService settings", () => {
     it("save claude-3-5 gets contextWindowTokens 200_000", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
             "claude-3-5-sonnet",
@@ -134,10 +129,8 @@ describe("ProviderModelService settings", () => {
     it("save unknown model gets contextWindowTokens 256_000", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "unknown-model"));
         assert.equal(SavedModelSettings.contextWindowTokens(saved.settings), 256_000);
     });
@@ -145,10 +138,8 @@ describe("ProviderModelService settings", () => {
     it("updateSettings rejects non-positive contextWindowTokens", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "manual-model"));
         await rejectsErr(
             () =>
@@ -162,10 +153,8 @@ describe("ProviderModelService settings", () => {
     it("new saved model defaults tokenCounterMode to auto", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(SavedModelSettings.tokenCounterMode(saved.settings), "auto");
     });
@@ -173,10 +162,8 @@ describe("ProviderModelService settings", () => {
     it("new saved model defaults thinkingLevel to high", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(SavedModelSettings.thinkingLevel(saved.settings), "high");
     });
@@ -184,10 +171,8 @@ describe("ProviderModelService settings", () => {
     it("updateSettings persists tokenCounterMode round-trip", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const updated = unwrap(await bundle.updateSettings(saved.id, {
             tokenCounterMode: "gemma",
@@ -202,10 +187,8 @@ describe("ProviderModelService settings", () => {
     it("getTokenCounterMode returns auto for unknown saved model id", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         assert.equal(
             unwrap(await bundle.getTokenCounterMode(
                 "00000000-0000-4000-8000-000000000000",
@@ -217,10 +200,8 @@ describe("ProviderModelService settings", () => {
     it("updateSettings rejects invalid tokenCounterMode", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         await rejectsErr(
             () =>
@@ -234,10 +215,8 @@ describe("ProviderModelService settings", () => {
     it("updateSettings 持久化 thinkingLevel 为 v2 JSON", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const updated = unwrap(await bundle.updateSettings(saved.id, {
             thinkingLevel: "high",
@@ -255,10 +234,8 @@ describe("ProviderModelService multi-preset（T-SM5/T-SM6）", () => {
     it("同 provider+vendor 可 insert 两行且 settings 独立", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const a = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o", "preset-a"));
         const b = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o", "preset-b"));
         assert.notEqual(a.id, b.id);
@@ -274,10 +251,8 @@ describe("ProviderModelService multi-preset（T-SM5/T-SM6）", () => {
     it("save 第二次同 vendor 新增行（非 upsert）", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const vendor = `gpt-4o-dup-${Date.now()}`;
         const before = (unwrap(await bundle.savedList(BUILTIN_PROVIDER_UUID_OPENAI))).length;
         const first = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, vendor));
@@ -293,10 +268,8 @@ describe("ProviderModelService editSaved（T-SM14/T-SM15）", () => {
     it("默认 modelName=vendor 时 displayName 等于 legacy path", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(saved.modelName, "gpt-4o");
         assert.equal(
@@ -308,10 +281,8 @@ describe("ProviderModelService editSaved（T-SM14/T-SM15）", () => {
     it("省略 modelName 时不改名；空字符串拒绝", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const created = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "manual-model"));
         unwrap(await bundle.editSaved(created.id, "Label A"));
         const after = unwrap(await bundle.editSaved(created.id));
@@ -332,10 +303,8 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
     it("currentModelId 引用时直接删除成功（软指针悬空不复位）", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const state = freshCore(ctx.conn).get("persistentStateService");
         await state.setCurrentModelId(saved.id);
@@ -349,10 +318,8 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
     it("agent_definition.model pin 引用时直接删除成功", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const registry = freshCore(ctx.conn).get("agentRegistryManager");
         await registry.upsert(
@@ -374,15 +341,14 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
     it("chat_project.agent_config_json.model pin 引用时直接删除成功", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const project = unwrap(await ctx.projects.create(`proj-pin-${Date.now()}`));
         // ProjectService.updateAgentConfig 服务形态已随死方法移除：setup 直写仓储 JSON
         //（与原服务写入 chat_project.agent_config_json 的 wire JSON 同形）。
-        const configWire = unwrap(projectAgentConfigSchema.toWire({
+        // projectAgentConfigSchema 已随项目智能体下线删除：按原 wire 形状直接写 JSON（{ mode, definition }）。
+        const configWire = {
             mode: "custom",
             definition: decode(
                 {
@@ -393,8 +359,10 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
                 },
                 agentDefinitionSchema,
             ),
-        }));
-        const wrote = await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify(configWire), Date.now());
+        };
+        const wrote = unwrap(
+            await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify(configWire), updatedAtMs: Date.now() }),
+        );
         assert.ok(wrote, "agent_config_json 直写应命中项目行");
         unwrap(await bundle.deleteSaved(saved.id));
         assert.equal(unwrap(await bundle.getSavedById(saved.id)), null);
@@ -405,14 +373,12 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
         // 顶层 `{agentId, modelId}`；pin 后删除照常成功，运行时检查接管。
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const project = unwrap(await ctx.projects.create(`proj-sess-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: `agent-sess-${randomUUID()}`,
             modelId: saved.id,
         }));
@@ -425,10 +391,8 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
         // 的回归（脏配置行不影响删除）。
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const project = unwrap(await ctx.projects.create(`proj-dirty-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -446,10 +410,8 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
     it("save() 新建模型 enabled === true（新建即启用）", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(saved.enabled, true);
     });
@@ -457,10 +419,8 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
     it("setEnabled 开→关→开往返，读回一致", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const off = unwrap(await bundle.setEnabled(saved.id, false));
         assert.equal(off.enabled, false);
@@ -473,10 +433,8 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
     it("selectableList 只含启用模型，savedList 含全部（含关闭）", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const a = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "toggle-a", "A"));
         const b = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "toggle-b", "B"));
         unwrap(await bundle.setEnabled(b.id, false));
@@ -492,10 +450,8 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
     it("关闭后管理路径不被误伤：editSaved / updateSettings / setEnabled 仍可用", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
-            const modelRequests = core.get("modelRequestService");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         unwrap(await bundle.setEnabled(saved.id, false));
         const renamed = unwrap(await bundle.editSaved(saved.id, "关闭后改名"));
@@ -513,9 +469,8 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = core.get("providerModelService");
-            const providers = core.get("providerService");
             const modelRequests = core.get("modelRequestService");
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
         const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "closed-model"));

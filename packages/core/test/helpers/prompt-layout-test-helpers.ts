@@ -1,8 +1,10 @@
 /**
  * Agent runner 测试用 sessionKkv / worktree mock。
  */
-import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
-import type { WorkplacePort } from "@novel-master/core/service/workplace";
+import { Result } from "../../src/api/common/errors/result.js";
+import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { WorkplaceService } from "@novel-master/core/service/workplace";
+import type { WorkplaceRuleView } from "../../src/api/model/workplace/workplace-rule-view.js";
 
 /** 进程内内存 {@link SessionKkvService}（单测用）。 */
 export function createMemorySessionKkv(): SessionKkvService {
@@ -11,7 +13,7 @@ export function createMemorySessionKkv(): SessionKkvService {
         `${sessionId}\0${domain}\0${key}`;
     return {
         async get(sessionId, domain, key) {
-            return map.get(slot(sessionId, domain, key)) ?? null;
+            return Result.ok(map.get(slot(sessionId, domain, key)) ?? null);
         },
         async getMany(sessionId, domain, keys) {
             const found = new Map<string, string>();
@@ -21,13 +23,15 @@ export function createMemorySessionKkv(): SessionKkvService {
                     found.set(key, value);
                 }
             }
-            return found;
+            return Result.ok(found);
         },
         async set(sessionId, domain, key, value) {
             map.set(slot(sessionId, domain, key), value);
+            return Result.ok(undefined);
         },
         async delete(sessionId, domain, key) {
             map.delete(slot(sessionId, domain, key));
+            return Result.ok(undefined);
         },
         async clearDomain(sessionId, domain) {
             const prefix = `${sessionId}\0${domain}\0`;
@@ -36,6 +40,7 @@ export function createMemorySessionKkv(): SessionKkvService {
                     map.delete(k);
                 }
             }
+            return Result.ok(undefined);
         },
         async clearSession(sessionId) {
             const prefix = `${sessionId}\0`;
@@ -44,48 +49,26 @@ export function createMemorySessionKkv(): SessionKkvService {
                     map.delete(k);
                 }
             }
+            return Result.ok(undefined);
         },
         async listKeys(sessionId, domain) {
             const prefix = `${sessionId}\0${domain}\0`;
-            return [...map.keys()]
+            return Result.ok([...map.keys()]
                 .filter((k) => k.startsWith(prefix))
-                .map((k) => k.slice(prefix.length));
+                .map((k) => k.slice(prefix.length)));
         },
     };
 }
 
-/** @deprecated 使用 {@link createMemorySessionKkv} */
-export function mockWorktreeBlockStore(
-    _workplaceDisplay = "WT",
-    _projectId = "test-project",
-    _sessionId = "test-session",
-): SessionKkvService {
-    return createMemorySessionKkv();
-}
-
-/** @deprecated 使用 {@link createMemorySessionKkv} */
-export function mockWorktreeSnapshot(
-    workplaceDisplay = "WT",
-): SessionKkvService {
-    return mockWorktreeBlockStore(workplaceDisplay);
-}
-
-/** 最小 WorkplacePort mock（assemble 走 kkv；evaluateRuleView 仅兜底）。 */
-export function mockWorkplaceService(
-    workplaceDisplay = "WT",
-    projectId = "test-project",
-    sessionId = "test-session",
-): WorkplacePort {
+/** 最小 WorkplaceService 假件：不读条目，规则视图为空、持久块只回 workplaceDisplay、列表行与文件树为空。 */
+export function mockWorkplaceService(workplaceDisplay = "WT"): WorkplaceService {
+    const emptyRuleView: WorkplaceRuleView = { rootPath: "/", rows: [], displayByPath: new Map(), dirPathSet: new Set(), fileSet: new Set(), allDirs: new Set(), dirRuleMap: new Map(), fileRuleMap: new Map(), mtimeByPath: new Map(), dirMtimeByPath: new Map(), fileCountByDir: new Map(), smartRules: [] };
     return {
-        scope: { kind: "session", projectId, sessionId },
-        renderDisplay: async () => workplaceDisplay,
-        buildListRows: async () => [],
-        materializePersistBlock: async () => ({ workplaceDisplay }),
-        evaluateRuleView: async () => ({
-            rows: [],
-            displayByPath: new Map(),
-        }),
-    } as unknown as WorkplacePort;
+        evaluateRuleView: async () => Result.ok(emptyRuleView),
+        materializeLiveView: async () => Result.ok({ listRows: [], filetreeDisplay: "" }),
+        materializePersistBlock: async () => Result.ok({ workplaceDisplay }),
+        renderFileTree: async () => Result.ok(""),
+    };
 }
 
 /** 空 layout（仅运行时 chat）。 */

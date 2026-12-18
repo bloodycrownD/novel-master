@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_TOOL_USE, EVENT_AGENT_STREAM_USAGE, type AgentStreamTextDeltaPayload, type AgentStreamThinkingDeltaPayload, type AgentStreamToolUsePayload, type AgentStreamUsagePayload  } from "../../src/api/model/events/event-types.js";
-import {  SimpleEventBus  } from "../../src/api/common/events.js";
+import {  SimpleEventBus  } from "../../src/api/common/events/simple-event-bus.js";
 import {  AgentRunner  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 
 const RUN_ID = "run-test-uuid";
@@ -97,9 +97,9 @@ describe("agent-runner stream bus", () => {
             | AgentStreamToolUsePayload
         > = [];
 
-        bus.subscribe(EVENT_AGENT_STREAM_TEXT_DELTA, (p) => payloads.push(p));
-        bus.subscribe(EVENT_AGENT_STREAM_THINKING_DELTA, (p) => payloads.push(p));
-        bus.subscribe(EVENT_AGENT_STREAM_TOOL_USE, (p) => payloads.push(p));
+        bus.subscribe(EVENT_AGENT_STREAM_TEXT_DELTA, (p: AgentStreamTextDeltaPayload) => payloads.push(p));
+        bus.subscribe(EVENT_AGENT_STREAM_THINKING_DELTA, (p: AgentStreamThinkingDeltaPayload) => payloads.push(p));
+        bus.subscribe(EVENT_AGENT_STREAM_TOOL_USE, (p: AgentStreamToolUsePayload) => payloads.push(p));
 
         const onStream = AgentRunner.wrapStreamForBus({ bus, sessionId, runId: RUN_ID });
         onStream!({ type: "text-delta", text: "a" });
@@ -187,7 +187,7 @@ describe("agent-runner stream bus", () => {
         const bus = new SimpleEventBus();
         const sessionId = "sess-usage";
         const payloads: AgentStreamUsagePayload[] = [];
-        bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p) => payloads.push(p));
+        bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p: AgentStreamUsagePayload) => payloads.push(p));
 
         // run 级基线：前序 step 已并入 100（step done 补发推进后的形态）
         const usageBase = { completionTokens: 100 };
@@ -210,7 +210,7 @@ describe("agent-runner stream bus", () => {
     it("T-M4: 未注入 usageBase 时 step 累计值原样作为 run 级值（缺省兼容）", async () => {
         const bus = new SimpleEventBus();
         const payloads: AgentStreamUsagePayload[] = [];
-        bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p) => payloads.push(p));
+        bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p: AgentStreamUsagePayload) => payloads.push(p));
 
         const onStream = AgentRunner.wrapStreamForBus({ bus, sessionId: "sess-usage-2", runId: RUN_ID });
         onStream!({ type: "usage", usage: { completionTokens: 9 } });

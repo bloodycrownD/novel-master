@@ -25,30 +25,25 @@ import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
-import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.port.js";
-import { RevisionAwareVfsManager } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import type { ModelRequestService } from "../../src/api/service/provider/port/model-request.port.js";
+import type { AgentTurnService } from "../../src/api/service/agent/port/agent-turn.port.js";
+import { CoreContainer } from "../../src/api/registry/core-container.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import { projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/session/port/session.port.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
 import { SqliteSavedModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
-import { SessionManager } from "../../src/internal/domain/manager/session/session.manager.js";
-import { SqliteProjectRepository } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import { SqliteMessageRepository } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 
@@ -63,10 +58,9 @@ const subagentDef = (name: string, extra?: Partial<AgentDefinition>): AgentDefin
 /** decode 必败的 yaml（prompts 是标量形状，schema 拒绝 → invalid 条目）；name 写进文件供「误收候选」时断言抓红。 */
 const brokenYaml = (name: string): string => `schemaVersion: 1\nname: ${name}\nprompts: 不是对象\n`;
 
-/** 与生产文件直写同通道形态的 VFS 直写（file-based repository 同一套 RevisionAware 包装）。 */
-async function writeAgentFile(ctx: ReturnType<typeof getNovelMasterTestContext>, path: string, yaml: string): Promise<void> {
-    const vfs = new RevisionAwareVfsManager();
-    unwrap(await vfs.write(path, yaml));
+/** 与生产文件直写同通道形态的 VFS 直写：经当代条目的 vfsManager 行写（file-based repository 读的是同一棵树）。 */
+async function writeAgentFile(_ctx: ReturnType<typeof getNovelMasterTestContext>, path: string, yaml: string): Promise<void> {
+    unwrap(await CoreContainer.get("vfsManager").write(path, yaml));
 }
 
 /**
@@ -79,10 +73,13 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
     const messages = {
         listBySession: async () => emptyRead(),
         listBySessionTailOfRole: async () => emptyRead(),
-    } as unknown as MessageService;
+    } as unknown as BuiltinToolSubagentContext["messages"];
+    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
+        createSubSession: (parentSessionId: string, pid: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
+    };
     const sessions = {
-        createSubSession: async (parentSessionId: string, pid: string) => ({ id: `child-${++childCounter}`, parentSessionId, projectId: pid }),
-    } as unknown as SessionService;
+        createSubSession: async (parentSessionId: string, pid: string, _title?: string | null) => ({ id: `child-${++childCounter}`, parentSessionId, projectId: pid }),
+    } as unknown as TestSessions;
     const subagent: BuiltinToolSubagentContext = {
         agentRegistry: registry,
         messages,
@@ -99,14 +96,14 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
             return Result.ok({ stepsExecuted: 1, finished: true, stopReason: "completed" as const, rounds: [] });
         },
     };
-    return { vfs: {} as unknown as VfsPort, projectId, sessionId: "parent", subagent };
+    return { vfs: {} as unknown as VfsManager, projectId, sessionId: "parent", subagent };
 }
 
 /** 一轮纯文本完成响应。 */
 const textDone = (text: string): LlmChatResult => ({ assistantText: text, blocks: [{ type: "text", text }], raw: {} });
 
-/** 端口已降级为 manager 类（private deps 名义类型）：mock 结构补齐 request 签名后桥接一次。 */
-type ScriptedModelRequestService = DefaultModelRequestService & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] };
+/** 假的模型请求服务：按调用序回放并记录每次 request 的 tools。 */
+type ScriptedModelRequestService = ModelRequestService & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] };
 
 /** 按调用序回放并记录每次 request 的 tools——task description 文案是预算过滤的断言缝。 */
 function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelRequestService {
@@ -124,22 +121,9 @@ function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelR
     } as unknown as ScriptedModelRequestService;
 }
 
-/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/service/agent 同款）。 */
-function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): SessionManager {
-    return new SessionManager({
-        conn: ctx.conn,
-        projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        state: ctx.state,
-        agentRegistry: ctx.agentRegistry,
-    });
-}
-
 /** 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行形状幂等插入（provider 走 bootstrap 种好的内置 anthropic 行）。 */
 async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const savedModels = new SqliteSavedModelRepository(ctx.conn);
+    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
     const base: Omit<SavedModel, "id" | "enabled"> = {
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "claude-test",
@@ -159,60 +143,24 @@ async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContex
         { ...base, id: PROJECT_MODEL_ID, enabled: true },
     ];
     for (const row of rows) {
-        const found = await savedModels.findById(row.id);
-        if (found.ok && found.value != null) continue;
-        await savedModels.insert(row);
+        if (unwrap(await savedModels.findById(row.id)) != null) {
+            continue;
+        }
+        unwrap(await savedModels.insert(row));
     }
 }
 
-/** fixture 的可变形态：用例内对 eventBus 等字段二次赋值替换（AgentTurnDeps 成员全 readonly）。 */
-type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
-
-async function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: DefaultModelRequestService): Promise<MutableAgentTurnDeps> {
+/** 取一轮对话服务：模型请求换成回放假件登记进 modelRequestService 行，其余依赖（会话 / 消息 / 检查点 / 事件总线 / VFS）用一代新条目里的真行。 */
+async function turnService(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: ModelRequestService): Promise<AgentTurnService> {
     await seedSavedModelRow(ctx);
-    return {
-        // §4.2 AgentTurnDeps 重塑：conn 进装配参数，登记表 / 仓储 / workplace 服务
-        // 构造期自建，夹具不再喂；eventBus 用真实现（子会话创建链路会 publish）。
-        conn: ctx.conn,
-        state: ctx.state,
-        sessions: sessionManagerFor(ctx),
-        messages: ctx.messages as unknown as AgentTurnDeps["messages"],
-        messageCheckpoint: ctx.messageCheckpoint,
-        modelRequests,
-        eventBus: realEventBus(),
-        compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        preferences: ctx.preferences,
-        vfs: () => ctx.sessionVfs("", ""),
-    };
-}
-
-function realEventBus(): AgentTurnDeps["eventBus"] {
-    const handlers = new Map<string, Set<(payload: unknown) => void>>();
-    return {
-        publish: (type: string, payload: unknown) => {
-            const set = handlers.get(type);
-            if (set != null) for (const h of set) h(payload);
-        },
-        subscribe: (type: string, handler: (payload: unknown) => void) => {
-            let set = handlers.get(type);
-            if (set == null) {
-                set = new Set();
-                handlers.set(type, set);
-            }
-            set.add(handler);
-            return () => set!.delete(handler);
-        },
-        unsubscribe: (type: string, handler: (payload: unknown) => void) => {
-            handlers.get(type)?.delete(handler);
-        },
-    } as unknown as AgentTurnDeps["eventBus"];
+    const core = freshCore(ctx.conn);
+    core.register("modelRequestService", modelRequests as unknown as CoreSet["modelRequestService"]);
+    return core.get("agentTurnService");
 }
 
 /** 给 test-default-agent 补 model 字段（解析链要求 agent def 或 session config 带 model）。 */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const core = freshCore(ctx.conn);
-    core.register("state", ctx.state);
-    unwrap(await core.get("agentRegistryManager").upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
+    unwrap(await freshCore(ctx.conn).get("agentRegistryManager").upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
 }
 
 /** 断言某次调用的 tools 里 task 文案含 valid 展示名、不含 invalid 展示名与其文件名。 */
@@ -222,26 +170,6 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
     assert.ok(task.description.includes(goodName), `${label}：valid 展示名应进 task 候选文案`);
     assert.ok(!task.description.includes(ghostName), `${label}：invalid 条目的展示名不应进 task 候选文案`);
     assert.ok(!task.description.includes(ghostFile), `${label}：invalid 条目的文件名不应进 task 候选文案`);
-}
-
-/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 createTurnService(runtime) 的假件逐行登记进
- * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
- * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件只在测试给了假件时登记——与「未注入」旧口径同形。 */
-function turnService(runtime: AgentTurnDeps) {
-    const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
-    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
-    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
-    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
-    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
-    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
-    return core.get("agentTurnService");
 }
 
 describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", () => {
@@ -316,13 +244,12 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
         const modelRequests = scriptedToolsModel([textDone("好的")]);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-BUDGET-MAIN"));
-        const runtime = await makeRuntime(ctx, modelRequests);
-        runtime.eventBus = realEventBus();
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-BUDGET-MAIN" }));
+        const turn = await turnService(ctx, modelRequests);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
+        unwrap(await turn.run( { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
         assert.equal(modelRequests.toolsByCall.length, 1);
         assertTaskDescription(modelRequests.toolsByCall[0], goodName, ghostName, ghostFile, "主 run");
     });
@@ -345,13 +272,12 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
             textDone("主代理收到结果"),
         ]);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-BUDGET-CHILD"));
-        const runtime = await makeRuntime(ctx, modelRequests);
-        runtime.eventBus = realEventBus();
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S-BUDGET-CHILD" }));
+        const turn = await turnService(ctx, modelRequests);
+        unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        const result = unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
+        const result = unwrap(await turn.run( { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
         assert.equal(result.stopReason, "completed");
         assert.equal(modelRequests.toolsByCall.length, 3, `应恰好 3 次 model 调用（主/子/主），实际=${modelRequests.toolsByCall.length}`);
         // 子装配点 ：1326 同型 filter 的行为面：清单含 invalid 条目时子 run 仍正常装配

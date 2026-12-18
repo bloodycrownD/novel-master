@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
+
+/**
+ * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ */
+function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+}
+
 // di 测试改道（对象装配拍板②）：OrphanToolResults 对象字面量补成类，登记内部行
 // orphanToolResults——测试经行取件口消费。
 import {  getInternalRow  } from "../../helpers/fresh-core.js";
@@ -13,8 +21,8 @@ const orphanToolResults = () => getInternalRow("orphanToolResults");
 // 全部跑在成功值上——本地同名 wrapper 拆包（失败原样抛出 AppError），调用点
 // 与断言语义零改动。
 const chatMessagesToGeminiContents = (
-    messages: Parameters<typeof chatMessagesToGeminiContentsImpl>[0],
-    options?: Parameters<typeof chatMessagesToGeminiContentsImpl>[1],
+    messages: Parameters<typeof GeminiMapper.chatMessagesToContents>[0],
+    options?: Parameters<typeof GeminiMapper.chatMessagesToContents>[1],
 ) => {
     const result = GeminiMapper.chatMessagesToContents(messages, options);
     if (!result.ok) throw result.error;
@@ -24,35 +32,26 @@ const chatMessagesToGeminiContents = (
 describe("gemini-content-mapper", () => {
     it("T5: multi-turn history with tool_result", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "user",
-                content: { blocks: [{ type: "text", text: "read file" }] },
-            },
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
+            msg("user", { blocks: [{ type: "text", text: "read file" }] }),
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(messages);
@@ -68,31 +67,25 @@ describe("gemini-content-mapper", () => {
 
     it("outbound tool_result uses function name on functionResponse.name", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(messages);
@@ -139,33 +132,27 @@ describe("gemini-content-mapper", () => {
 
     it("resolves function name from hidden tool_use via lookup messages", () => {
         const lookupMessages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
         ];
         const visible: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(visible, {
@@ -183,33 +170,27 @@ describe("gemini-content-mapper", () => {
 
     it("injects synthetic model functionCall when tool_use turn is hidden", () => {
         const lookupMessages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
         ];
         const visible: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(visible, {
@@ -224,18 +205,15 @@ describe("gemini-content-mapper", () => {
 
     it("assembly normalize + gemini mapper never emits functionResponse for orphan tool_result", () => {
         const visible: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
         ];
         const normalized = orphanToolResults().normalizeForLlm(visible);
         const contents = chatMessagesToGeminiContents(normalized);
@@ -246,18 +224,15 @@ describe("gemini-content-mapper", () => {
 
     it("orphaned tool_result falls back to plain user text (compaction-safe)", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(messages);
@@ -271,12 +246,9 @@ describe("gemini-content-mapper", () => {
 
     it("orphaned tool_result without toolUseId still serializes as user text", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [{ type: "tool_result", content: "ok" } as never],
-                },
-            },
+            msg("user", {
+                blocks: [{ type: "tool_result", content: "ok" } as never],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(messages);
@@ -301,37 +273,28 @@ describe("gemini-content-mapper", () => {
 
     it("T-PM2: 相邻 user 合并后 functionResponse part 与 text part 同 content，且前置", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [{ type: "text", text: "继续读下一个文件" }],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [{ type: "text", text: "继续读下一个文件" }],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(messages);
@@ -349,39 +312,30 @@ describe("gemini-content-mapper", () => {
 
     it("T-PM2: 合成 model turn 修补后再合并相邻 user，model turn 不被吞", () => {
         const lookupMessages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
         ];
         const visible: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [{ type: "text", text: "换个话题" }],
-                },
-            },
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [{ type: "text", text: "换个话题" }],
+            }),
         ];
 
         const contents = chatMessagesToGeminiContents(visible, {
@@ -399,36 +353,24 @@ describe("gemini-content-mapper", () => {
     it("W2 收窄等价：可见-only 查找源与全量源对已归一化历史输出逐字段全等", () => {
         // 可见段：assistant tool_use(call_1) + 配对的 user tool_result；另有 hidden 段一对
         const visible: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        { type: "tool_use", id: "call_1", name: "read", input: { path: "/a" } },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [{ type: "tool_result", toolUseId: "call_1", content: "file body" }],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    { type: "tool_use", id: "call_1", name: "read", input: { path: "/a" } },
+                ],
+            }),
+            msg("user", {
+                blocks: [{ type: "tool_result", toolUseId: "call_1", content: "file body" }],
+            }),
         ];
         const hidden: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        { type: "tool_use", id: "call_9", name: "grep", input: { pattern: "x" } },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [{ type: "tool_result", toolUseId: "call_9", content: "grep body" }],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    { type: "tool_use", id: "call_9", name: "grep", input: { pattern: "x" } },
+                ],
+            }),
+            msg("user", {
+                blocks: [{ type: "tool_result", toolUseId: "call_9", content: "grep body" }],
+            }),
         ];
         const fullSource = [...visible, ...hidden];
         // 非恒真前提：全量源确实多带了 hidden 行

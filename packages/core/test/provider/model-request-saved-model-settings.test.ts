@@ -1,13 +1,14 @@
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();
@@ -39,7 +40,7 @@ describe("ModelRequestService saved model sampling", () => {
     it("merges enabled settings.sampling when options.sampling omitted", async () => {
         TransportRegistry.clear();
         let capturedBody: Record<string, unknown> | undefined;
-        const fetchFn = mock.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const fetchFn = mock.fn(async (_input: unknown, init?: RequestInit) => {
             capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
             return new Response(
                 JSON.stringify({
@@ -54,7 +55,7 @@ describe("ModelRequestService saved model sampling", () => {
         try {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
-            core.register("secretStore", secrets);
+            registerInternalRow("compositeSecretStore", secrets);
             const bundle = core.get("providerModelService");
             const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
@@ -68,6 +69,7 @@ describe("ModelRequestService saved model sampling", () => {
 
             await modelRequests.request(saved.id, "hi", {
                 system: "test",
+                scope: AbortScopeFactory.create(),
             });
             assert.equal(capturedBody?.temperature, 0.25);
         } finally {
@@ -78,7 +80,7 @@ describe("ModelRequestService saved model sampling", () => {
     it("disabled or absent sampling does not set sampling", async () => {
         TransportRegistry.clear();
         let capturedBody: Record<string, unknown> | undefined;
-        const fetchFn = mock.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const fetchFn = mock.fn(async (_input: unknown, init?: RequestInit) => {
             capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
             return new Response(
                 JSON.stringify({
@@ -93,13 +95,14 @@ describe("ModelRequestService saved model sampling", () => {
         try {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
-            core.register("secretStore", secrets);
+            registerInternalRow("compositeSecretStore", secrets);
             const bundle = core.get("providerModelService");
             const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
             await modelRequests.request(saved.id, "hi", {
                 system: "test",
+                scope: AbortScopeFactory.create(),
             });
             assert.equal(capturedBody?.temperature, undefined);
         } finally {
@@ -110,7 +113,7 @@ describe("ModelRequestService saved model sampling", () => {
     it("consumes persisted retry policy in wired modelRequests path", async () => {
         TransportRegistry.clear();
         let callCount = 0;
-        const fetchFn = mock.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+        const fetchFn = mock.fn(async (_input: unknown, _init?: RequestInit) => {
             callCount += 1;
             if (callCount === 1) {
                 return new Response(
@@ -131,7 +134,7 @@ describe("ModelRequestService saved model sampling", () => {
         try {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
-            core.register("secretStore", secrets);
+            registerInternalRow("compositeSecretStore", secrets);
             const bundle = core.get("providerModelService");
             const modelRequests = makeModelRequests();
             // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
@@ -150,6 +153,7 @@ describe("ModelRequestService saved model sampling", () => {
 
             const out = unwrap(await modelRequests.request(saved.id, "hi", {
                 system: "test",
+                scope: AbortScopeFactory.create(),
             }));
             assert.equal(out.assistantText, "ok");
             assert.equal(callCount, 2);

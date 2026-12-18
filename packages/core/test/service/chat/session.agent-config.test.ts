@@ -1,11 +1,11 @@
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/api/common/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 
 // PersistentState.setCurrentModelId 会校验 UUID，测试里统一用这个常量。
 const TEST_SAVED_MODEL_A = "11111111-1111-4111-8111-111111111111";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
@@ -33,12 +33,12 @@ function def(name: string) {
 describe("SessionService agent config（v2，T-S3）", () => {
     it("create 复制 workspace 当前 agentId + modelId 到新会话", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("ws-agent", def("ws-agent"));
-        await ctx.state.setCurrentAgentId("ws-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A);
+        unwrap(await ctx.agentRegistry.upsert("ws-agent", def("ws-agent")));
+        unwrap(await ctx.state.setCurrentAgentId("ws-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "copy-ws"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "copy-ws" }));
 
         const config = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         assert.deepEqual(config, { agentId: "ws-agent", modelId: TEST_SAVED_MODEL_A });
@@ -46,12 +46,12 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
     it("create workspace 无 modelId 时只写 agentId", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("ws-agent-2", def("ws-agent-2"));
-        await ctx.state.setCurrentAgentId("ws-agent-2");
-        await ctx.state.resetCurrentModelId();
+        unwrap(await ctx.agentRegistry.upsert("ws-agent-2", def("ws-agent-2")));
+        unwrap(await ctx.state.setCurrentAgentId("ws-agent-2"));
+        unwrap(await ctx.state.resetCurrentModelId());
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "no-model"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "no-model" }));
 
         const config = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         assert.deepEqual(config, { agentId: "ws-agent-2" });
@@ -59,16 +59,16 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
     it("create workspace agentId 缺失时回落 registry 首项（general 固定排首位，T-AG2）", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("alpha", def("alpha"));
-        await ctx.agentRegistry.upsert("beta", def("beta"));
+        unwrap(await ctx.agentRegistry.upsert("alpha", def("alpha")));
+        unwrap(await ctx.agentRegistry.upsert("beta", def("beta")));
         // 生产由启动段补种 general.yaml（general 缺失时首轮即被补回），测试库不走
         // 启动段——这里种上 general 复现补种后的前置（回落目标 = general 的前提）。
-        await ctx.agentRegistry.upsert(GENERAL_AGENT_ID, def(GENERAL_AGENT_ID));
-        await ctx.state.resetCurrentAgentId();
-        await ctx.state.resetCurrentModelId();
+        unwrap(await ctx.agentRegistry.upsert(GENERAL_AGENT_ID, def(GENERAL_AGENT_ID)));
+        unwrap(await ctx.state.resetCurrentAgentId());
+        unwrap(await ctx.state.resetCurrentModelId());
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "fallback-registry"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "fallback-registry" }));
 
         const config = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         // spec §3.4 拍板：general 落文件且 listAgentIds 固定排首位，空值回落目标
@@ -79,7 +79,7 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
     it("create workspace 与 registry 均空时抛 INVALID_ARGUMENT", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.state.resetCurrentAgentId();
+        unwrap(await ctx.state.resetCurrentAgentId());
         // registry 在 shared DB 中可能已有别的 agent，但 workspace 指针清空后
         // 若 registry 列表为空才会抛。这里改用一个隔离检查：mock 一个空 registry。
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -95,12 +95,12 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const emptyRegistry = { listAgentIds: async () => [] as readonly string[] };
         // 装一代后在同一代登记假件再取行（freshCore 会清条目，先装代后 register）。
         const core = freshCore(ctx.conn);
-        registerInternalRow("state", emptyState as unknown as PersistentStateService);
-        registerInternalRow("agentRegistry", emptyRegistry as unknown as AgentRegistryService);
+        registerInternalRow("persistentStateService", emptyState as unknown as PersistentStateService);
+        registerInternalRow("agentRegistryManager", emptyRegistry as unknown as AgentRegistryService);
         try {
             const svc = core.get("sessionRuntimeService");
             await rejectsErr(
-                () => svc.create(project.id, "should-fail"),
+                () => svc.create(project.id, { title: "should-fail" }),
                 (error: unknown) =>
                     AppErrorOps.is(error, "CHAT_INVALID_ARGUMENT"),
             );
@@ -111,21 +111,22 @@ describe("SessionService agent config（v2，T-S3）", () => {
         }
     });
 
-    it("update partial overlay：仅切 agent 保留当前 modelId", async () => {
+    it("set 整份覆盖：切 agent 时由调用方带上要保留的 modelId", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A);
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "only-agent"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "only-agent" }));
 
-        // 初始从 workspace 复制了 modelId，切 agent 必须保留它
+        // 写口是整份覆盖：切 agent 时由调用方带上要保留的 modelId
         const before = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         assert.equal(before.modelId, TEST_SAVED_MODEL_A);
 
-        const after = unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "switched-agent",
+            modelId: TEST_SAVED_MODEL_A,
         }));
         assert.deepEqual(after, {
             agentId: "switched-agent",
@@ -139,15 +140,16 @@ describe("SessionService agent config（v2，T-S3）", () => {
         });
     });
 
-    it("update partial overlay：仅切 model 保留当前 agentId", async () => {
+    it("set 整份覆盖：切 model 时由调用方带上当前 agentId", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "only-model"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "only-model" }));
 
-        const after = unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
+            agentId: "seed",
             modelId: TEST_SAVED_MODEL_A,
         }));
         assert.deepEqual(after, {
@@ -162,20 +164,20 @@ describe("SessionService agent config（v2，T-S3）", () => {
         });
     });
 
-    it("update partial overlay：传 null 清除 modelId，agentId 保留", async () => {
+    it("set 整份覆盖：不带 modelId 即清除会话级 model 覆盖", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A);
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "clear-model"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "clear-model" }));
 
         const before = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         assert.equal(before.modelId, TEST_SAVED_MODEL_A);
 
-        const after = unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
-            modelId: null,
+        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
+            agentId: "seed",
         }));
         assert.deepEqual(after, { agentId: "seed" });
 
@@ -183,35 +185,17 @@ describe("SessionService agent config（v2，T-S3）", () => {
         assert.deepEqual(loaded, { agentId: "seed" });
     });
 
-    it("update partial overlay：不传 modelId 字段保持当前值", async () => {
+    it("set 整份覆盖：非法 modelId 被 schema 拒绝", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A);
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "keep-model"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "reject-empty" }));
 
-        // patch 里两个都不传（空 patch），modelId 必须原地不动
-        const after = unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {}));
-        assert.deepEqual(after, {
+        // 空串 modelId 不满足 min(1)，会被 schema 拒绝；校验失败沿 Result.err 回传，不再 throw。
+        const rejectResult = await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "seed",
-            modelId: TEST_SAVED_MODEL_A,
-        });
-    });
-
-    it("update merge 后非法 modelId 被 schema 拒绝", async () => {
-        const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "reject-empty"));
-
-        // partial overlay 下 agentId 会从 baseline 继承，schema 主要兌锋点变成 modelId。
-        // 空串 modelId 不满足 min(1)，会被 schema 拒绝。
-        // 四期签名：updateSessionAgentConfig 的校验失败沿 Result.err 回传，不再 throw。
-        const rejectResult = await ctx.sessions.updateSessionAgentConfig(session.id, {
             modelId: "",
         });
         assert.ok(!rejectResult.ok);
@@ -222,18 +206,14 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
     it("getSessionAgentConfig 列 NULL 返回 CHAT_INVALID_ARGUMENT", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "null-column"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "null-column" }));
 
-        // 直接把列改回 NULL 模拟未迁移的老数据
-        const { SessionRepository } = await import(
-            "../../../src/internal/domain/repository/session/impl/session.repository.js"
-        );
-        const repo = new SessionRepository(ctx.conn);
-        await repo.setSessionAgentConfig(session.id, null, Date.now());
+        // 直接把列改回 NULL 模拟未迁移的老数据（仓储 setSessionAgentConfig 已并进 update，这里直改列）
+        await ctx.conn.execute("UPDATE chat_session SET agent_config_json = NULL WHERE id = ?", [session.id]);
 
         // 列 NULL 视为已知失败走 Result.err（七期：`CHAT_INVALID_ARGUMENT` 迁返回值通道）。
         await rejectsErr(
@@ -245,15 +225,15 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
     it("copy 继承源 session 的 agent_config_json", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A);
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const source = unwrap(await ctx.sessions.create(project.id, "copy-source"));
+        const source = unwrap(await ctx.sessions.create(project.id, { title: "copy-source" }));
 
         // 改一下源配置，区别于 workspace 初始值
-        unwrap(await ctx.sessions.updateSessionAgentConfig(source.id, {
+        unwrap(await ctx.sessions.setSessionAgentConfig(source.id, {
             agentId: "copied-agent",
             modelId: "copied-model",
         }));
@@ -274,17 +254,17 @@ describe("SessionService agent config（v2，T-S3）", () => {
         });
     });
 
-    it("updateSessionAgentConfig 更新 updated_at_ms", async () => {
+    it("setSessionAgentConfig 更新 updated_at_ms", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.agentRegistry.upsert("seed", def("seed"));
-        await ctx.state.setCurrentAgentId("seed");
+        unwrap(await ctx.agentRegistry.upsert("seed", def("seed")));
+        unwrap(await ctx.state.setCurrentAgentId("seed"));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "ts-bump"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "ts-bump" }));
 
         const before = unwrap(await ctx.sessions.get(session.id));
         await new Promise((r) => setTimeout(r, 5));
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "a",
         }));
         const after = unwrap(await ctx.sessions.get(session.id));

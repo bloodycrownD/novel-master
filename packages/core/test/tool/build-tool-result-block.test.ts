@@ -38,7 +38,6 @@ describe("ToolResultBlock.build", () => {
             },
             {
                 toolName: "read",
-                vfsScope: { kind: "session", projectId: "p", sessionId: "s" },
             },
         );
         assert.ok(block.summary?.includes("[NOT_FOUND]"));

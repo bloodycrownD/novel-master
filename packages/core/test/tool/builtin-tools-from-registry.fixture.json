@@ -97,7 +97,7 @@
     },
     {
       "name": "fs",
-      "description": "执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。\n\n支持的 action：\n- ls：列目录；path 省略时列树根；recursive=true 递归列出\n- rm：删文件或目录；recursive=true 强制递归删目录（不传时若目标是目录也会自动递归删）\n- rmdir：删空目录\n- mv：移动或重命名；需 from + to\n- cp：复制文件或目录；需 from + to；recursive=true 递归复制目录\n- mkdir：创建目录\n\n参数说明：\n- action：必填，上述子命令之一\n- path：ls / rm / rmdir / mkdir 的目标绝对路径\n- from / to：mv / cp 的源与目标绝对路径\n- recursive：ls / rm / cp 的递归标记\n\n路径可以是任意字符串（含空格、中文等），不需要担心 shell 转义。与 read/write/edit 区别：fs 管路径级操作（增删移复制、列目录）；改文件内容用 write/edit。",
+      "description": "执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。\n\n支持的 action：\n- ls：列目录；path 省略时列树根；recursive=true 递归列出\n- rm：删文件或目录；recursive=true 强制递归删目录（不传时若目标是目录也会自动递归删）\n- rmdir：删空目录\n- mv：移动或重命名；单条用 from + to，批量移动用 paths（源路径列表）+ to（目标目录），目标已有同名条目或源不存在的跳过\n- cp：复制文件或目录；需 from + to；recursive=true 递归复制目录\n- mkdir：创建目录\n\n参数说明：\n- action：必填，上述子命令之一\n- path：ls / rm / rmdir / mkdir 的目标绝对路径\n- from / to：单条 mv / cp 的源与目标绝对路径；批量 mv 时 to 是目标目录\n- paths：mv 批量移动的源路径列表\n- recursive：ls / rm / cp 的递归标记\n\n路径可以是任意字符串（含空格、中文等），不需要担心 shell 转义。与 read/write/edit 区别：fs 管路径级操作（增删移复制、列目录）；改文件内容用 write/edit。",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -119,11 +119,19 @@
             "type": "string"
           },
           "from": {
-            "description": "mv / cp 的源完整绝对路径",
+            "description": "单条 mv / cp 的源完整绝对路径",
             "type": "string"
           },
+          "paths": {
+            "description": "mv 批量移动的源完整绝对路径列表；与 to（目标目录）搭配",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "to": {
-            "description": "mv / cp 的目标完整绝对路径",
+            "description": "mv / cp 的目标完整绝对路径；mv 批量时为目标目录",
             "type": "string"
           },
           "recursive": {

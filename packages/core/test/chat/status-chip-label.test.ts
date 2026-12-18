@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AttachmentChip  } from "../../src/api/model/chat/presentation/attachment-chip.js";
 import {  CORE_CATALOGS  } from "../../src/api/common/i18n/index.js";
-import {  createTranslator  } from "../../src/api/common/i18n.js";
+import {  createTranslator  } from "../../src/api/common/i18n/translator.js";
 
 const zhT = createTranslator(CORE_CATALOGS, "zh-CN");
 

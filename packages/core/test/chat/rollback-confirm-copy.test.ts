@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import {  describe, it  } from "node:test";
-import {  createTranslator, type MessageCatalog  } from "../../src/api/common/i18n.js";
+import {  createTranslator, type MessageCatalog  } from "../../src/api/common/i18n/translator.js";
 import type { ChatMessageKey } from "@/api/model/chat/keys.js";
 import {  RollbackConfirmView  } from "@/internal/domain/component/chat/rollback-confirm.js";
 

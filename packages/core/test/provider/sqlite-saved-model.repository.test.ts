@@ -9,11 +9,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SqliteSavedModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
 import { getNovelMasterTestContext, novelMasterTestFixture } from "../helpers/novel-master-fixture.js";
 import { unwrap } from "../helpers/result-unwrap.js";
-import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -43,7 +43,7 @@ describe("SqliteSavedModelRepository enabled roundtrip", () => {
     it("insert / findById 的 enabled 往返（true 与 false 两形态）", async () => {
         const conn = getNovelMasterTestContext().conn;
         await conn.execute("INSERT INTO llm_provider ( id, protocol, base_url, display_name, headers_json, is_builtin, created_at_ms, updated_at_ms ) VALUES (?, 'openai', 'https://example.com/v1', 'RT Provider', '{}', 0, 1, 1)", [PROVIDER_ID]);
-        const repo = new SqliteSavedModelRepository(conn);
+        const repo = new SqliteSavedModelRepository(new TdbcTemplate(conn));
         unwrap(await repo.insert(savedModelFixture("rt-on")));
         unwrap(await repo.insert(savedModelFixture("rt-off", { enabled: false })));
 
@@ -55,7 +55,7 @@ describe("SqliteSavedModelRepository enabled roundtrip", () => {
         const conn = getNovelMasterTestContext().conn;
         // 与上一条共享 fixture 库：provider 行用 INSERT OR IGNORE 防主键冲突。
         await conn.execute("INSERT OR IGNORE INTO llm_provider ( id, protocol, base_url, display_name, headers_json, is_builtin, created_at_ms, updated_at_ms ) VALUES (?, 'openai', 'https://example.com/v1', 'RT Provider', '{}', 0, 1, 1)", [PROVIDER_ID]);
-        const repo = new SqliteSavedModelRepository(conn);
+        const repo = new SqliteSavedModelRepository(new TdbcTemplate(conn));
         unwrap(await repo.insert(savedModelFixture("rt-update", { enabled: false })));
 
         // 读出关闭实体 → 只改 modelName → 整行回写：enabled 保持 false。

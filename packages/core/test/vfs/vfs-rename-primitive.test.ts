@@ -3,25 +3,24 @@
  *
  * T-V1: 70 文件目录 rename < 100ms（V1 硬指标）
  * T-V2: rename 后新旧 path 不共存于 vfs_entry
- * T-V3: rename 后旧路径历史 revision 保留、新路径从 source='rename' 起（§3.2 契约）
  *
- * 统一路径模型：renamePrefix 同树前缀改写（path + parent_path 双列同 UPDATE），
- * 路径一律会话 workplace 子树绝对坐标。
+ * 统一路径模型：改名走文件树服务 VfsService.mv(from, to)，文件改一行路径、目录整段前缀改写，
+ * 路径一律会话 workplace 子树绝对坐标。移动不改内容，所以不记版本。
  *
  * @module test/vfs/vfs-rename-primitive
  */
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import { type VfsService } from "@novel-master/core/service/vfs";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 novelMasterTestFixture();
 
-async function seed70Files(vfs: VfsPort, prefix: string): Promise<void> {
+async function seed70Files(vfs: VfsService, prefix: string): Promise<void> {
     unwrap(await vfs.mkdir(prefix));
     for (let i = 0; i < 70; i++) {
         // 统一路径模型：write 收敛为 (path, content, source?)——全局发号 + AsyncMutex
@@ -45,7 +44,7 @@ describe("vfs rename primitive", () => {
         await seed70Files(svfs, oldDir);
 
         const start = performance.now();
-        await svfs.renamePrefix(oldDir, newDir);
+        await svfs.mv(oldDir, newDir);
         const elapsed = performance.now() - start;
 
         assert.ok(
@@ -61,7 +60,8 @@ describe("vfs rename primitive", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
+        const template = new TdbcTemplate(ctx.conn);
+        const entryRepo = new SqliteVfsEntryRepository(template);
 
         const oldDir = `${root}/旧目录`;
         const newDir = `${root}/新目录`;
@@ -71,7 +71,7 @@ describe("vfs rename primitive", () => {
         const before = unwrap(await entryRepo.findByPath(`${oldDir}/file-0.md`));
         assert.notEqual(before, null, "rename 前旧路径应存在");
 
-        unwrap(await svfs.renamePrefix(oldDir, newDir));
+        unwrap(await svfs.mv(oldDir, newDir));
 
         // rename 后旧路径不可查
         const afterOld = unwrap(await entryRepo.findByPath(`${oldDir}/file-0.md`));
@@ -83,69 +83,21 @@ describe("vfs rename primitive", () => {
         assert.equal(afterNew!.entryKind, "file", "rename 后新路径应为文件");
     });
 
-    it("T-V3: rename 后旧路径历史 revision 保留、新路径从 source='rename' 起", async () => {
-        const ctx = getNovelMasterTestContext();
-        const suffix = testIsolationSuffix();
-        const project = unwrap(await ctx.projects.create(`P-V3-${suffix}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
-        const revisionRepo = new SqliteVfsRevisionRepository(ctx.conn);
-
-        const oldPath = `${root}/历史测试文件.md`;
-        const newPath = `${root}/改名后文件.md`;
-
-        // 写若干版本
-        unwrap(await svfs.write(oldPath, "v1"));
-        unwrap(await svfs.write(oldPath, "v2"));
-        unwrap(await svfs.write(oldPath, "v3"));
-
-        // 记录 rename 前的 entry_id
-        const entryBefore = unwrap(await entryRepo.findByPath(oldPath));
-        assert.notEqual(entryBefore, null);
-        const entryId = entryBefore!.entryId;
-
-        // rename
-        unwrap(await svfs.renamePath(oldPath, newPath));
-
-        // rename 后 entry_id 不变
-        const entryAfter = unwrap(await entryRepo.findByPath(newPath));
-        assert.notEqual(entryAfter, null);
-        assert.equal(entryAfter!.entryId, entryId, "rename 后 entry_id 应不变");
-
-        // 旧 path 的历史版本序列保留（改名断历史：旧锚点仍按旧路径可达）
-        const oldHistory = await revisionRepo.listByPath(oldPath);
-        assert.equal(oldHistory.length, 3, "旧路径历史三版保留");
-        for (const rev of oldHistory) {
-            assert.equal(rev.status, "active", "历史版本应为 active");
-        }
-
-        // 新 path 从 source='rename' 的当前版本开始（§3.2 rename 契约）
-        const newHistory = await revisionRepo.listByPath(newPath);
-        assert.equal(newHistory.length, 1);
-        assert.equal(newHistory[0]!.source, "rename");
-        assert.equal(newHistory[0]!.contentHash, oldHistory[oldHistory.length - 1]!.contentHash);
-
-        // rename 后旧路径对应 entry 应不存在
-        const oldEntry = unwrap(await entryRepo.findByPath(oldPath));
-        assert.equal(oldEntry, null, "rename 后旧路径对应 entry 应不存在");
-    });
-
-    it("T-V4: 空目录 renamePrefix 成功且目录行路径更新", async () => {
+    it("T-V4: 空目录 mv 成功且目录行路径更新", async () => {
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-V4-${suffix}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
+        const template = new TdbcTemplate(ctx.conn);
+        const entryRepo = new SqliteVfsEntryRepository(template);
 
         const oldDir = `${root}/空目录`;
         const newDir = `${root}/改名后`;
 
         unwrap(await svfs.mkdir(oldDir));
-        unwrap(await svfs.renamePrefix(oldDir, newDir));
+        unwrap(await svfs.mv(oldDir, newDir));
 
         // directory 行整体改到新路径，旧路径无残留
         const moved = unwrap(await entryRepo.findByPath(newDir));
@@ -164,16 +116,17 @@ describe("vfs rename primitive", () => {
 
     // 本例不含子树同名目录（子项路径里没有第二段 `a_b%c-<suffix>`），
     // 「子树内同名段被二次替换」那条由 T-V6 钉。
-    it("T-V5: 目录名含 %/_ 时 renamePrefix 根行与子项均迁移、旧路径无残留", async () => {
+    it("T-V5: 目录名含 %/_ 时 mv 根行与子项均迁移、旧路径无残留", async () => {
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-V5-${suffix}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
+        const template = new TdbcTemplate(ctx.conn);
+        const entryRepo = new SqliteVfsEntryRepository(template);
 
-        // %/_ 是 LIKE 通配字符：renamePrefix 依赖 escapeLike + ESCAPE '\'
+        // %/_ 是 LIKE 通配字符：mv 依赖 escapeLike + ESCAPE '\'
         // 做子项前缀匹配，路径含它们时不能把 `a_b` 误当 `a%b` 之类的模式，
         // 也不能因转义遗漏漏迁子项。这里用固定后缀隔离，避免子项 LIKE
         // 误匹配到其它用例的路径。
@@ -183,7 +136,7 @@ describe("vfs rename primitive", () => {
         unwrap(await svfs.mkdir(oldDir));
         unwrap(await svfs.write(`${oldDir}/x.md`, "x"));
 
-        unwrap(await svfs.renamePrefix(oldDir, newDir));
+        unwrap(await svfs.mv(oldDir, newDir));
 
         // 根行迁移到新路径，旧路径无残留
         const movedRoot = unwrap(await entryRepo.findByPath(newDir));
@@ -211,17 +164,18 @@ describe("vfs rename primitive", () => {
     // 它替换的是**整串中出现的所有匹配**而不是「仅前缀那一处」。子树内部再出现
     // 一次同名目录时，深层那一段也被替换 ⇒ 文件被静默搬到磁盘上不存在的路径
     // （正文仍在、用户再也点不到）。
-    it("T-V6: 子树内含同名目录时 renamePrefix 只改前缀（深层同名段不被二次替换）", async () => {
+    it("T-V6: 子树内含同名目录时 mv 只改前缀（深层同名段不被二次替换）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-V6-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
+        const template = new TdbcTemplate(ctx.conn);
+        const entryRepo = new SqliteVfsEntryRepository(template);
 
         unwrap(await svfs.write(`${root}/a/sub/a/notes.md`, "同款正文"));
 
-        unwrap(await svfs.renamePrefix(`${root}/a`, `${root}/a_新`));
+        unwrap(await svfs.mv(`${root}/a`, `${root}/a_新`));
 
         // 期望路径存在
         const expected = unwrap(await entryRepo.findByPath(`${root}/a_新/sub/a/notes.md`));

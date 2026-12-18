@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
-import { CoreServices } from "@novel-master/core/registry";
+import { registerInternalRow } from "../helpers/fresh-core.js";
 import { McpServerRename } from "../../src/internal/domain/manager/mcp/rename-mcp-server.manager.js";
 import { McpConfigStoreFactory } from "../../src/internal/domain/repository/mcp/impl/mcp-config-store.repository.js";
 import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
-import type { KkvService } from "../../src/api/common/kkv.js";
+import type { KkvService } from "../../src/api/model/kkv/kkv.js";
 
 /**
  * McpServerRename.withAfterStep（换 ID 编排，rewrite-mcp-tool-references 精简后
@@ -31,21 +31,26 @@ function fakeSecretStore(): SecretStore & { readonly map: Map<string, string> } 
     };
 }
 
-/** 内存 fake KkvService：缺 key 返回 KKV_NOT_FOUND（与 DefaultKkvService 同语义）。 */
+/** 内存 fake KkvService：缺 key 返回 KKV_NOT_FOUND（与生产同语义）。 */
 function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
     const map = new Map<string, string>();
     return {
         map,
-        async listKeys() { return [...map.keys()]; },
+        async listKeys(module) {
+            return Result.ok([...map.keys()].filter((composite) => composite.startsWith(`${module}/`)).map((composite) => composite.slice(module.length + 1)));
+        },
         async get(module, key) {
             const value = map.get(`${module}/${key}`);
-            if (value == null) return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+            if (value == null) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             return Result.ok(value);
         },
-        async set(module, key, value) { map.set(`${module}/${key}`, value); return Result.ok(undefined); },
+        async set(module, key, value) {
+            map.set(`${module}/${key}`, value);
+            return Result.ok(undefined);
+        },
         async delete(module, key) {
             const composite = `${module}/${key}`;
-            if (!map.has(composite)) return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+            if (!map.has(composite)) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             map.delete(composite);
             return Result.ok(undefined);
         },
@@ -53,15 +58,14 @@ function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
 }
 
 /**
- * di 测试改道（对象装配方案「测试」节）：withAfterStep 的 configStore 注入参数随管理器取值
- * 属性化退役（生产经 CoreContainer 取 kkv / secretStore 行现造 store）——假件登记进登记表
- * （register 进条目，读取时条目优先于行缓存），断言用 store 由同一对假件现造。
+ * withAfterStep 在方法体内现造配置存储（CoreContainer 取 kkvService / compositeSecretStore 行）——
+ * 假件登记进这两个行，断言用 store 由同一对假件现造。
  */
 function makeStore(): ReturnType<typeof McpConfigStoreFactory.create> {
     const kkv = fakeKkv();
     const secretStore = fakeSecretStore();
-    CoreServices.register("kkv", kkv);
-    CoreServices.register("secretStore", secretStore);
+    registerInternalRow("kkvService", kkv);
+    registerInternalRow("compositeSecretStore", secretStore);
     return McpConfigStoreFactory.create({ kkv, secretStore });
 }
 

@@ -31,15 +31,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
-import {  VfsZipParse  } from "../../src/internal/domain/component/zip/vfs-zip-parse.js";
-import {  SkillZip  } from "../../src/internal/domain/component/skills/preview-skill-zip.js";
-import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_ENTRY_PATH_LEN, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
+import {  ZipParse  } from "../../src/api/common/zip/zip-parse.js";
+import {  SkillZip  } from "../../src/internal/domain/component/skills/skill-zip-metadata-scanner.js";
+import {  ZIP_MAX_ENTRY_COUNT, ZIP_MAX_ENTRY_PATH_LEN, ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/api/common/zip/zip-limits.js";
 
 const EOCD_SIG = 0x06054b50;
-
-function readU16LE(bytes: Uint8Array, offset: number): number {
-    return (bytes[offset]! | (bytes[offset + 1]! << 8)) >>> 0;
-}
 
 function writeU16LE(bytes: Uint8Array, offset: number, value: number): void {
     bytes[offset] = value & 0xff;
@@ -106,7 +102,7 @@ function expectZipError(result: ErrorResultLike, key: string, messageFragment: s
     assert.ok(!error.message.includes(MISJUDGED_REJECTION_MESSAGE), `不该出现误杀文案 ${JSON.stringify(MISJUDGED_REJECTION_MESSAGE)}（CR-F05 已删该闸）：${error.message}`);
 }
 
-function unwrapZip(result: ReturnType<typeof VfsZipParse.parse>) {
+function unwrapZip(result: ReturnType<typeof ZipParse.parse>) {
     assert.ok(result.ok);
     return result.value;
 }
@@ -156,35 +152,35 @@ function assertBytesEqual(actual: Uint8Array, expected: Uint8Array, label: strin
 
 describe("CS-09 ZIP 解析期闸门", () => {
     it("H6: 常量搬家不破坏既有 import 面（数值原样）", () => {
-        assert.equal(VFS_ZIP_MAX_UNCOMPRESSED_BYTES, 32 * 1024 * 1024);
-        assert.equal(VFS_ZIP_MAX_ENTRY_COUNT, 5_000);
-        assert.equal(VFS_ZIP_MAX_ENTRY_PATH_LEN, 512);
+        assert.equal(ZIP_MAX_UNCOMPRESSED_BYTES, 32 * 1024 * 1024);
+        assert.equal(ZIP_MAX_ENTRY_COUNT, 5_000);
+        assert.equal(ZIP_MAX_ENTRY_PATH_LEN, 512);
     });
 
     it("H1: 5001 条 entry 的 zip 在解压任何一条之前就抛 PAYLOAD_TOO_LARGE", () => {
-        const zip = manyEmptyEntries(VFS_ZIP_MAX_ENTRY_COUNT + 1);
-        expectZipError(VfsZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
+        const zip = manyEmptyEntries(ZIP_MAX_ENTRY_COUNT + 1);
+        expectZipError(ZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
         // 未越限的同款 zip 必须正常解析（断言不是恒真）。
-        const ok = unwrapZip(VfsZipParse.parse(manyEmptyEntries(10)));
+        const ok = unwrapZip(ZipParse.parse(manyEmptyEntries(10)));
         assert.equal(ok.size, 10);
     });
 
     it("H1 反证: 中央目录损坏 + 超条数 ⇒ 仍是 PAYLOAD_TOO_LARGE，绝不回退 fflate", () => {
-        const zip = manyEmptyEntries(VFS_ZIP_MAX_ENTRY_COUNT + 1);
+        const zip = manyEmptyEntries(ZIP_MAX_ENTRY_COUNT + 1);
         // 让 fflate 的回退路径**必然抛错**（unknown compression type），
         // 于是「若闸门被当成解析失败而回退」这一支会产出 INVALID_ZIP。
         writeU16LE(zip, firstCentralDirMethodOffset(zip), 14);
         assert.throws(() => unzipSync(zip), /unknown compression type/);
 
         // 期望：条数闸在读到那条 method 之前就判掉。
-        expectZipError(VfsZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
+        expectZipError(ZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
     });
 
     it("H2: 声明 33MB 的单条 entry 在解压之前抛 PAYLOAD_TOO_LARGE", () => {
         const zip = zipSync({ "big.md": new Uint8Array([1, 2, 3, 4]) }, { level: 0 });
         const eocd = findEocd(zip);
         // 中央目录首条目 uncompressedSize 字段（条目起点 + 24）谎报 33MB。
-        writeU32LE(zip, readU32LE(zip, eocd + 16) + 24, VFS_ZIP_MAX_UNCOMPRESSED_BYTES + 1024 * 1024);
+        writeU32LE(zip, readU32LE(zip, eocd + 16) + 24, ZIP_MAX_UNCOMPRESSED_BYTES + 1024 * 1024);
 
         // 本条**只钉「闸门存在且读的是声明值」**：错误码 + 消息形态都对，才说明解析期
         // 拿中央目录里的 uncompressedSize 判了限（真实正文仍是 4 字节，闸门挪到解压
@@ -195,11 +191,11 @@ describe("CS-09 ZIP 解析期闸门", () => {
         // 任何实现下都成立，信息量为零。「未真解压」这一维度改由 H7-H10 间接覆盖：
         // 那四条是真的把 20MiB / 10×3MiB 的正文喂进去逐字节比对，只有「解压后才判」
         // 的实现才会在它们身上露出体量/耗时形态。
-        expectZipError(VfsZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
+        expectZipError(ZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
     });
 
     it("H3: 技能预检走同一个解析器 ⇒ 同款 PAYLOAD_TOO_LARGE", () => {
-        const zip = manyEmptyEntries(VFS_ZIP_MAX_ENTRY_COUNT + 1);
+        const zip = manyEmptyEntries(ZIP_MAX_ENTRY_COUNT + 1);
         expectZipError(SkillZip.preview(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
 
         // 对照：合法技能 zip 预检照常工作（断言不是恒真）。
@@ -232,7 +228,7 @@ describe("CS-09 ZIP 解析期闸门", () => {
 
         // 期望：回退分支解完之后判限，抛 PAYLOAD_TOO_LARGE（抛点在 try 之外 ⇒
         // 不会被外层 catch 改写成 INVALID_ZIP）。
-        expectZipError(VfsZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
+        expectZipError(ZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
     });
 
     it("H4 对照: 同款中央目录破坏但体积未越限 ⇒ 回退路径正常解析（证明确实走到了 fflate）", () => {
@@ -240,7 +236,7 @@ describe("CS-09 ZIP 解析期闸门", () => {
         const eocd = findEocd(zip);
         writeU32LE(zip, eocd + 12, 4);
 
-        const parsed = unwrapZip(VfsZipParse.parse(zip));
+        const parsed = unwrapZip(ZipParse.parse(zip));
         assert.equal(parsed.size, 2);
         assert.deepEqual(Array.from(parsed.get("a.txt")!), [1, 2, 3]);
     });
@@ -263,7 +259,7 @@ describe("CR-F05: 合法大体积归档不被误杀", () => {
         // 自证确实走了 DEFLATE（否则本用例会悄悄退化成 STORE 对照，形同虚设）。
         assert.ok(zip.length < MIB, `20MiB 可压内容不该产出 ${zip.length} 字节归档`);
 
-        const parsed = unwrapZip(VfsZipParse.parse(zip));
+        const parsed = unwrapZip(ZipParse.parse(zip));
         assert.equal(parsed.size, 1);
         assertBytesEqual(parsed.get("big.md")!, content, "20MiB DEFLATE");
     });
@@ -273,7 +269,7 @@ describe("CR-F05: 合法大体积归档不被误杀", () => {
         const zip = zipSync(payload, { level: 6 });
         assert.ok(zip.length < 10 * MIB, "10 × 3MiB 可压内容不该近原样");
 
-        const parsed = unwrapZip(VfsZipParse.parse(zip));
+        const parsed = unwrapZip(ZipParse.parse(zip));
         assert.equal(parsed.size, 10);
         for (const [name, body] of contents) {
             assertBytesEqual(parsed.get(name)!, body, `DEFLATE ${name}`);
@@ -285,7 +281,7 @@ describe("CR-F05: 合法大体积归档不被误杀", () => {
         const zip = zipSync({ "big.md": content }, { level: 0 });
         assert.ok(zip.length >= 20 * MIB, "STORE 对照应当几乎不压缩");
 
-        const parsed = unwrapZip(VfsZipParse.parse(zip));
+        const parsed = unwrapZip(ZipParse.parse(zip));
         assert.equal(parsed.size, 1);
         assertBytesEqual(parsed.get("big.md")!, content, "20MiB STORE");
     });
@@ -294,7 +290,7 @@ describe("CR-F05: 合法大体积归档不被误杀", () => {
         const { payload, contents } = manyFillEntries(10, 3 * MIB);
         const zip = zipSync(payload, { level: 0 });
 
-        const parsed = unwrapZip(VfsZipParse.parse(zip));
+        const parsed = unwrapZip(ZipParse.parse(zip));
         assert.equal(parsed.size, 10);
         for (const [name, body] of contents) {
             assertBytesEqual(parsed.get(name)!, body, `STORE ${name}`);

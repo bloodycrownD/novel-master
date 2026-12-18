@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  CoordinatedWrite  } from "../../src/internal/domain/manager/common/coordinated-write.manager.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 
 /** 断言 run() 返回指定 key 的 Err 并收窄 error 类型。 */
@@ -33,14 +33,14 @@ describe("CoordinatedWrite", () => {
         await new CoordinatedWrite()
             .register(
                 injector.step("a", {
-                    onExecute: () => order.push("a:execute"),
-                    onRollback: () => order.push("a:rollback"),
+                    onExecute: () => { order.push("a:execute"); },
+                    onRollback: () => { order.push("a:rollback"); },
                 }),
             )
             .register(
                 injector.step("b", {
-                    onExecute: () => order.push("b:execute"),
-                    onRollback: () => order.push("b:rollback"),
+                    onExecute: () => { order.push("b:execute"); },
+                    onRollback: () => { order.push("b:rollback"); },
                 }),
             )
             .run();
@@ -57,20 +57,20 @@ describe("CoordinatedWrite", () => {
         const r = await new CoordinatedWrite()
             .register(
                 injector.step("a", {
-                    onExecute: () => order.push("a:execute"),
-                    onRollback: () => order.push("a:rollback"),
+                    onExecute: () => { order.push("a:execute"); },
+                    onRollback: () => { order.push("a:rollback"); },
                 }),
             )
             .register(
                 injector.step("b", {
-                    onExecute: () => order.push("b:execute"),
-                    onRollback: () => order.push("b:rollback"),
+                    onExecute: () => { order.push("b:execute"); },
+                    onRollback: () => { order.push("b:rollback"); },
                 }),
             )
             .register(
                 injector.step("c", {
-                    onExecute: () => order.push("c:execute"),
-                    onRollback: () => order.push("c:rollback"),
+                    onExecute: () => { order.push("c:execute"); },
+                    onRollback: () => { order.push("c:rollback"); },
                 }),
             )
             .run();
@@ -93,14 +93,14 @@ describe("CoordinatedWrite", () => {
         const r = await new CoordinatedWrite()
             .register(
                 injector.step("a", {
-                    onExecute: () => order.push("a:execute"),
-                    onRollback: () => order.push("a:rollback"),
+                    onExecute: () => { order.push("a:execute"); },
+                    onRollback: () => { order.push("a:rollback"); },
                 }),
             )
             .register(
                 injector.step("b", {
-                    onExecute: () => order.push("b:execute"),
-                    onRollback: () => order.push("b:rollback"),
+                    onExecute: () => { order.push("b:execute"); },
+                    onRollback: () => { order.push("b:rollback"); },
                 }),
             )
             .run();
@@ -118,20 +118,20 @@ describe("CoordinatedWrite", () => {
         const r = await new CoordinatedWrite()
             .register(
                 injector.step("a", {
-                    onExecute: () => order.push("a:execute"),
-                    onRollback: () => order.push("a:rollback"),
+                    onExecute: () => { order.push("a:execute"); },
+                    onRollback: () => { order.push("a:rollback"); },
                 }),
             )
             .register(
                 injector.step("b", {
-                    onExecute: () => order.push("b:execute"),
-                    onRollback: () => order.push("b:rollback"),
+                    onExecute: () => { order.push("b:execute"); },
+                    onRollback: () => { order.push("b:rollback"); },
                 }),
             )
             .register(
                 injector.step("c", {
-                    onExecute: () => order.push("c:execute"),
-                    onRollback: () => order.push("c:rollback"),
+                    onExecute: () => { order.push("c:execute"); },
+                    onRollback: () => { order.push("c:rollback"); },
                 }),
             )
             .run();
@@ -205,7 +205,7 @@ describe("CoordinatedWrite", () => {
             })
             .register(
                 injector.step("c", {
-                    onExecute: () => order.push("execute:c"),
+                    onExecute: () => { order.push("execute:c"); },
                 }),
             )
             .run();
@@ -231,7 +231,7 @@ describe("CoordinatedWrite", () => {
             () =>
                 new CoordinatedWrite().register({
                     name: "x",
-                    execute: async () => {},
+                    execute: async () => Result.ok(undefined),
                     // @ts-expect-error 故意漏掉 rollback
                     rollback: undefined,
                 }),
@@ -243,7 +243,7 @@ describe("CoordinatedWrite", () => {
                     name: "x",
                     // @ts-expect-error 故意漏掉 execute
                     execute: undefined,
-                    rollback: async () => {},
+                    rollback: async () => Result.ok(undefined),
                 }),
             /execute/,
         );

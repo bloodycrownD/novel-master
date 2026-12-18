@@ -8,7 +8,7 @@
  * @module test/agent/agent-runner-abort-rollback.test
  */
 
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
@@ -19,10 +19,9 @@ import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { SimpleEventBus } from "@novel-master/core/common";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
@@ -36,9 +35,9 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
-import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import type { VfsPort } from "@novel-master/core/service/vfs";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
@@ -59,17 +58,17 @@ function runnerDeps(
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
-        readonly messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
+        readonly messageCheckpoint?: Pick<MessageCheckpointManager, "capture" | "release">;
         readonly compactionConditions?: CompactionConditionEvaluator;
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", deps.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    if (deps.messageCheckpoint != null) core.register("messageCheckpoint", deps.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    if (deps.compactionConditionsService != null) core.register("compactionConditions", deps.compactionConditionsService as unknown as CoreSet["compactionConditionsService"]);
+    core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
+    if (deps.messageCheckpoint != null) core.register("messageCheckpointManager", deps.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
+    if (deps.compactionConditions != null) core.register("compactionConditionsService", deps.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -92,7 +91,7 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -119,7 +118,7 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
 function mockToolCtx(): BuiltinToolContext {
@@ -141,7 +140,7 @@ function singleTextModel(text: string): Pick<DefaultModelRequestService, "reques
                 assistantText: text,
                 blocks: [{ type: "text", text }],
                 raw: {},
-            }) satisfies LlmChatResult;
+            } satisfies LlmChatResult);
         }),
     };
 }
@@ -175,7 +174,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
     /**
    * 通用的「会话状态一致性」断言：abort 后 session 只剩 turn 起点的 user 消息。
    */
-    function assertSessionClean(msgs: readonly { role: string; content: { blocks: { type: string }[] } }[]) {
+    function assertSessionClean(msgs: readonly { role: string; content: { blocks: readonly { type: string }[] } }[]) {
         assert.equal(msgs.length, 1, "session 应仅剩 turn 起点的 user 消息");
         assert.equal(msgs[0]!.role, "user");
         assert.ok(
@@ -280,9 +279,9 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             compactionConditions: {
                 shouldRequestCompaction: async () => {
                     controller.abort();
-                    return false;
+                    return Result.ok(false);
                 },
-                getHideStartDepth: async () => 6,
+                getHideStartDepth: async () => Result.ok(6),
             },
             });
 
@@ -458,9 +457,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             registry,
             toolCtx: mockToolCtx(),
             messageCheckpoint: {
-                capture: async () => undefined,
-                release: async () => undefined,
-                backfillMissingBaselines: async () => undefined,
+                capture: async () => Result.ok(undefined),
+                release: async () => Result.ok(undefined),
             },
             });
         // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
@@ -526,8 +524,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 capture: async () => {
                     throw err;
                 },
-                release: async () => undefined,
-                backfillMissingBaselines: async () => undefined,
+                release: async () => Result.ok(undefined),
             },
             });
         // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
@@ -576,8 +573,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 capture: async () => {
                     throw new Error("non-abort boom");
                 },
-                release: async () => undefined,
-                backfillMissingBaselines: async () => undefined,
+                release: async () => Result.ok(undefined),
             },
             });
 
@@ -610,7 +606,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 return Result.ok(undefined);
             },
         };
-        registerInternalRow("messages", fake as unknown as CoreSet["messageRuntimeService"]);
+        registerInternalRow("messageRuntimeService", fake as unknown as CoreSet["messageRuntimeService"]);
         const cs = new ChatAgentSession("s1");
         await cs.truncateAfterMessage(null);
         await cs.truncateAfterMessage("m1");

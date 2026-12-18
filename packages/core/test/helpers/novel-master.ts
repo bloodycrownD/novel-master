@@ -2,26 +2,26 @@ import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen } from "@novel-master/core/common"
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
 import { type PersistentPreferences } from "@novel-master/core/service/persistent-preferences"
-import { type PersistentState } from "@novel-master/core/service/persistent-state";
+import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
 // api/internal 重组：SerializationDecode 已随根面收窄退出公开面（plan §3），core 内部消费改从源模块取。
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import { type AgentRegistryService } from "@novel-master/core/service/agent";
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import type { type SessionService } from "@novel-master/core/service/session";
+import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message-checkpoint";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
-import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { VfsService } from "@novel-master/core/service/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "./result-unwrap.js";
 import { freshCore, getInternalRow } from "./fresh-core.js";
 
 export interface NovelMasterTestContext {
     readonly conn: TdbcConnection;
-    readonly state: PersistentState;
+    readonly state: PersistentStateService;
     readonly preferences: PersistentPreferences;
     readonly agentRegistry: AgentRegistryService;
     readonly projects: ProjectService;
@@ -30,11 +30,11 @@ export interface NovelMasterTestContext {
     readonly sessionFs: SessionFsService;
     readonly sessionKkv: SessionKkvService;
     readonly messageCheckpoint: MessageCheckpointService;
-    globalVfs(): VfsPort;
-    projectVfs(projectId: string): VfsPort;
-    sessionVfs(projectId: string, sessionId: string): VfsPort;
-    globalMetaVfs(): VfsPort;
-    projectMetaVfs(projectId: string): VfsPort;
+    globalVfs(): VfsService;
+    projectVfs(projectId: string): VfsService;
+    sessionVfs(projectId: string, sessionId: string): VfsService;
+    globalMetaVfs(): VfsService;
+    projectMetaVfs(projectId: string): VfsService;
 }
 
 export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw: TdbcConnection) => TdbcConnection }): Promise<NovelMasterTestContext> {
@@ -74,11 +74,8 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // fixture 化；ctx 五方法形态的收敛不在路径层 Step 内。
     // 阶段二：内层单树服务直接产出管理器（VfsManager 是全 14 方法的本体；原旧门面
     // 类随构造参数整改线删除，不再有独立门面类）。
-    // vfs 取本代行函数（vfs 是函数行，行体闭包已绑本代 conn；di 前闭包捕获本 ctx 的
-    // conn）：CoreServices 是模块级单例，后开的测试连接（如多库隔离用例）freshCore
-    // 重装会把「调用时 core.get」劫持到别的连接上，闭包必须指回本代取到的函数。
-    const generationVfsAt = core.get("vfs");
-    const singleTreeVfs = (): VfsPort => generationVfsAt();
+    // vfs 现在是服务行 vfsService（常驻名单，不是函数行），按行名现取。
+    const singleTreeVfs = (): VfsService => core.get("vfsService");
     // 阶段二：sessions / messages 与生产同款走 run 时段读口（chatBundle 行已删除，
     // 消费方按对象装配拍板⑦改取 projects / sessions / messages 三个短名真行；
     // SessionRuntimeService / MessageRuntimeService 端口切片）——run-compaction /
@@ -96,7 +93,7 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
         sessions,
         messages,
         sessionFs: core.get("sessionFsService"),
-        messageCheckpoint: core.get("messageCheckpoint"),
+        messageCheckpoint: core.get("messageCheckpointManager"),
         // 内部行（CoreContainerRows）不在 CoreServices 对外取件口的键集里，经夹具内部入口取（与生产 CoreContainer 同一实例同一通道）。
         sessionKkv: getInternalRow("sessionKkv"),
         // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，

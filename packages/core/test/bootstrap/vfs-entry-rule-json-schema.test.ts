@@ -12,6 +12,8 @@ import { describe, it } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
 import { Result, TdbcOpen } from "@novel-master/core/common";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { unwrap } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
@@ -89,14 +91,16 @@ describe("vfs_entry.rule_json schema 升级", () => {
         const conn = await openInMemoryConnection();
         try {
             await NovelMasterBootstrap.init(conn);
-            const repo = new SqliteVfsEntryRepository(conn);
+            const repo = new SqliteVfsEntryRepository(new TdbcTemplate(conn));
             const meta = await conn.query<{ path: string }>("SELECT path FROM vfs_entry WHERE entry_kind = 'directory' AND path = '/projects'");
             assert.equal(meta.length, 1);
-            const written = await repo.updateRuleJson("/projects", "{\"enabled\":true}");
+            const written = await repo.updateRuleJson("/projects", "{\"enabled\":true,\"sort\":{\"field\":\"updated\",\"order\":\"desc\"},\"take\":{\"head\":5,\"tail\":20},\"fill\":\"filename\"}");
             assert.deepEqual(written, Result.ok(true));
-            assert.equal((await repo.listEntryMetaUnderPrefix("/")).find((entry) => entry.path === "/projects")?.ruleJson, "{\"enabled\":true}");
+            assert.deepEqual(unwrap(await repo.listEntryMetaUnderPrefix("/")).find((entry) => entry.path === "/projects")?.rule, {kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename"});
             assert.deepEqual(await repo.updateRuleJson("/projects", null), Result.ok(true));
-            assert.equal((await repo.findByPath("/projects")).value?.ruleJson ?? null, null);
+            // 清掉后读为默认规则（不再是写入的那份）。
+            const cleared = unwrap(await repo.findByPath("/projects"))?.rule;
+            assert.notDeepEqual(cleared, {kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename"});
             assert.deepEqual(await repo.updateRuleJson("/nope/none", "{}"), Result.ok(false));
         } finally {
             await conn.close();

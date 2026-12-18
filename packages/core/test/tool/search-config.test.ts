@@ -4,14 +4,14 @@ import {  describe, it  } from "node:test";
 
 import {  KEY_CUSTOM_ENGINES, KEY_ENABLED_ENGINES, KEY_ENGINE_BASE_URLS, KEY_ENGINE_ORDER_V2, KEY_PRESET_OVERRIDES, SEARCH_KKV_MODULE, SearchConfig, type SearchConfigDeps  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
-import { SearchEngine } from "../../src/internal/domain/component/tool/search/types.js";
+import { SearchEngine } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 
 import { type SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
-import type { KkvService } from "../../src/api/common/kkv.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
+import type { KkvService } from "../../src/api/model/kkv/kkv.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** 出厂缺省序（对象声明序即出厂序，DDG 队尾）。 */
@@ -53,22 +53,23 @@ function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
     return {
         map,
         async listKeys() {
-            return [...map.keys()];
+            return Result.ok([...map.keys()]);
         },
         async get(module, key) {
             const value = map.get(`${module}/${key}`);
             if (value == null) {
-                return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+                return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             }
             return Result.ok(value);
         },
         async set(module, key, value) {
             map.set(`${module}/${key}`, value);
+            return Result.ok(undefined);
         },
         async delete(module, key) {
             const composite = `${module}/${key}`;
             if (!map.has(composite)) {
-                return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}` }));
+                return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
             }
             map.delete(composite);
             return Result.ok(undefined);
@@ -82,8 +83,9 @@ async function chainOf(deps: SearchConfigDeps, inputEngine?: string) {
 }
 
 function makeDeps(): SearchConfigDeps & {
-    readonly kkv: KkvService & { readonly map: Map<string, string> };
+    readonly kkvService: KkvService & { readonly map: Map<string, string> };
     readonly secretStore: ReturnType<typeof fakeSecretStore>;
+    readonly compositeSecretStore: ReturnType<typeof fakeSecretStore>;
 } {
     const kkv = fakeKkv();
     // manager 经取值属性取 kkv 登记行（对象装配拍板②）。本文件只消费 kkv 行，经
@@ -91,13 +93,15 @@ function makeDeps(): SearchConfigDeps & {
     // node:test 直连不可达——package-exports-t0 / rename-mcp-server 同款环境性失败）。
     bindCoreContainer({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
-            if (name !== "kkv") throw new Error(`search-config.test 只装 kkv 行，误取：${String(name)}`);
-            return kkv as CoreSet["kkvService"];
+            if (name !== "kkvService") throw new Error(`search-config.test 只装 kkvService 行，误取：${String(name)}`);
+            return kkv as unknown as CoreSet[K];
         },
+        openScoped: () => undefined,
     });
     const secretStore = fakeSecretStore();
-    return { kkv, secretStore };
+    return { kkvService: kkv, secretStore, compositeSecretStore: secretStore };
 }
+
 
 /** 断言 AppError 的 i18n descriptor（store 写路径 / 链解析错误契约）。 */
 function assertErrorDescriptor(error: unknown, messageKey: string, params?: Record<string, unknown>): boolean {
@@ -140,7 +144,7 @@ function invalidTemplateError(raw: unknown): AppError<"TOOL_SEARCH_TEMPLATE_INVA
 /** 读取 KKV 原始 JSON 值（断言落库形态用）。 */
 function readKkvJson(
     deps: SearchConfigDeps & {
-        readonly kkv: KkvService & { readonly map: Map<string, string> };
+        readonly kkvService: KkvService & { readonly map: Map<string, string> };
     },
     key: string
 ): unknown {
@@ -347,8 +351,7 @@ describe("search-config：T-C2 容错归一与放宽后的 setEngineOrder", () =
         const deps = makeDeps();
         const store = SearchConfig.createStore(deps);
         // 绕过保存校验直写脏数据（模拟旧版本 / 外部落库）；bocha 槽位验证合法值归一，与模板是否引用无关。
-        await deps.kkvService.set(
-            SEARCH_KKV_MODULE,
+        await deps.kkvService.set(SEARCH_KKV_MODULE,
             KEY_ENGINE_BASE_URLS,
             JSON.stringify({
                 searxng: "not a url",

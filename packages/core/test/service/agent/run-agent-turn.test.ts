@@ -1,6 +1,6 @@
 import {  rejectsErr, unwrap, unwrapErr  } from "../../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/api/common/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
@@ -14,8 +14,10 @@ import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具；
 // evaluateRuleView / listKeys 覆盖随之撤除（发送路径本就不再消费，见 T-CR3 断言）。
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { PersistentStateService } from "../../../src/api/service/persistent-state/port/persistent-state.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -67,6 +69,17 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
     } as unknown as AgentTurnDeps["eventBus"];
 }
 
+/** 测试运行时：假件 + 真库上下文；turnService 把它们逐行登记成服务经 CoreContainer 取的行。 */
+type AgentTurnRuntime = {
+    readonly conn: TdbcConnection;
+    readonly state: PersistentStateService;
+    readonly sessions: AgentTurnDeps["sessions"];
+    readonly messages: AgentTurnDeps["messages"];
+    readonly messageCheckpoint: AgentTurnDeps["messageCheckpointManager"];
+    readonly modelRequests: AgentTurnDeps["modelRequests"];
+    readonly eventBus: AgentTurnDeps["eventBus"];
+};
+
 async function makeRuntime(overrides: {
     readonly listBySession?: () => Promise<
         ReadonlyArray<{ id?: string; role: string; content: unknown; raw?: unknown }>
@@ -81,10 +94,10 @@ async function makeRuntime(overrides: {
         sessionId: string,
         role: string,
         content: unknown,
-        opts?: { attachments?: readonly unknown[] },
+        opts?: { attachments?: readonly MessageAttachment[] },
     ) => Promise<{ id: string }>;
     readonly delete?: (id: string) => Promise<void>;
-    /** 覆盖 messageCheckpoint.capture（默认 no-op）。 */
+    /** 覆盖 messageCheckpoint.capture（默认 no-op）；抛错会原样传给调用方。 */
     readonly capture?: (
         sessionId: string,
         projectId: string,
@@ -95,33 +108,24 @@ async function makeRuntime(overrides: {
         sessionId: string,
         messageId: string,
     ) => Promise<void>;
-    /** 覆盖 messageCheckpoint.backfillMissingBaselines（默认 no-op）。 */
-    readonly backfillMissingBaselines?: (
-        sessionId: string,
-        projectId: string,
-    ) => Promise<void>;
     /** 覆盖 resolve 链拿到的 definition（默认 sampleDefinition）：经真 registry 种子（§4.2 内化）。 */
     readonly definition?: AgentDefinition;
-}): Promise<AgentTurnDeps> {
+}): Promise<AgentTurnRuntime> {
     const ctx = getNovelMasterTestContext();
     const definition = overrides.definition ?? sampleDefinition;
     // resolve 链的 agent 指针与定义真源都在服务构造期自建的 registry / state 里：
     // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
     const core = freshCore(ctx.conn);
-    // 原 createRegistry 的 state 形参改条目补登（di 方案 Step 4）：注册表与 ctx.state 同源。
-    core.register("state", ctx.state);
-    await core.get("agentRegistryManager").upsert("a1", definition);
-    await ctx.state.setCurrentAgentId("a1");
-    await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+    registerInternalRow("persistentStateService", ctx.state);
+    unwrap(await core.get("agentRegistryManager").upsert("a1", definition));
+    unwrap(await ctx.state.setCurrentAgentId("a1"));
+    unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
     return {
-        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
-        // workplace / savedModelRepo 由服务构造期自建——evaluateRuleView / listKeys
-        // 覆盖随之撤除（发送路径不消费，见 T-CR3 的 evaluateCalled===false 断言）。
         conn: ctx.conn,
         state: ctx.state,
         sessions: {
             // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
-            getSessionAgentConfig: async () => Result.ok({ mode: "follow", agentId: "a1" }),
+            getSessionAgentConfig: async () => Result.ok({ agentId: "a1" }),
         } as unknown as AgentTurnDeps["sessions"],
         messages: {
             // 错误通道迁移八期：读口走 Outcome——override 仍写裸数组，这里统一包 completed。
@@ -136,52 +140,36 @@ async function makeRuntime(overrides: {
                     ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as unknown as AgentTurnDeps["messages"]["append"]
                     : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as unknown as AgentTurnDeps["messages"]["append"],
             delete: (async (...args: Parameters<NonNullable<typeof overrides.delete>>) => {
-                await overrides.delete!(...args);
+                if (overrides.delete != null) await overrides.delete(...args);
                 return Result.ok(undefined);
             }) as unknown as AgentTurnDeps["messages"]["delete"],
         } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
-            capture:
-                overrides.capture ?? (async () => undefined),
-            release: overrides.release ?? (async () => undefined),
-            backfillMissingBaselines:
-                overrides.backfillMissingBaselines ?? (async () => undefined),
-        } as unknown as AgentTurnDeps["messageCheckpoint"],
+            // capture / release 返回 Result；override 仍写裸 throw 语义，这里包 Ok。
+            capture: (async (sessionId: string, projectId: string, messageId: string) => {
+                if (overrides.capture != null) await overrides.capture(sessionId, projectId, messageId);
+                return Result.ok(undefined);
+            }) as unknown as AgentTurnDeps["messageCheckpointManager"]["capture"],
+            release: (async (sessionId: string, messageId: string) => {
+                if (overrides.release != null) await overrides.release(sessionId, messageId);
+                return Result.ok(undefined);
+            }) as unknown as AgentTurnDeps["messageCheckpointManager"]["release"],
+        } as unknown as AgentTurnDeps["messageCheckpointManager"],
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: realEventBus(),
-        compactionConditionEvaluator:
-            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂。服务实现已改
-        // 从 vfs 行取件（构造期自建），真 registry 的定义文件仓储（fileAgentDefinition-
-        // Repository 行内取 vfs 行）同代读的也是行表真行——这里只留端口形状占位桩，
-        // 不登记进行表（见 turnService），否则 registry.get 的定义读取会被一起打挂
-        // （AGENT_REFERENCED_NOT_FOUND，构造改道后 2026-12-13 实锤）。
-        vfs: () =>
-            ({
-                read: async () => Result.err(new Error("no vfs in stub")),
-            }) as unknown as ReturnType<AgentTurnDeps["vfs"]>,
     };
 }
 
-/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
- * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
- * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
- * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
-function turnService(runtime: AgentTurnDeps) {
+/** di 测试改道：假件逐行登记进一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），
+ * 再取 agentTurnService 行；服务实现经取值属性从 CoreContainer 取件，假件随行生效。 */
+function turnService(runtime: AgentTurnRuntime) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
-    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
-    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
-    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
-    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
-    // vfs 行不登记假件（构造改道后真 registry 的定义文件仓储行内取 vfs 行，假件会把
-    // resolve 链的 registry.get 定义读取一起打挂）：行表真行生效，端口上的 vfs 桩无人消费。
+    registerInternalRow("persistentStateService", runtime.state);
+    registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
+    registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
+    registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
+    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    registerInternalRow("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
     return core.get("agentTurnService");
 }
 
@@ -555,7 +543,7 @@ describe("runAgentTurn", () => {
             },
         );
         assert.equal(appendCount, 0, "末条 assistant 不得误 append");
-        const after = outcomeValue(await runtime.messageRuntimeService.listBySession("s"));
+        const after = outcomeValue(await runtime.messages.listBySession("s"));
         assert.equal(after.length, existing.length, "listBySession 长度不变");
         assert.equal(
             after.some((m) => m.role === "user"),
@@ -633,29 +621,25 @@ describe("runAgentTurn", () => {
             },
         });
         // error-matrix-final R1：未知异常转 Result（cause 透传），不再 reject。
-        // 本用例的 runtime stub 未注入 delete ⇒ append 的回滚补偿也失败 ⇒
-        // 落 INFRA_ROLLBACK_DEGRADED（rootCause 挂 cause、回滚清单进 details）——
-        // 恰好顺带钉住「回滚损坏优先上报」的分级语义。
+        // append 的回滚补偿（delete）走默认 no-op 成功 ⇒ 落 INFRA_UNEXPECTED_ERROR，cause 挂原抛错。
         const rD = unwrapErr(
             await turnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "纯文本消息",
             ),
         );
-        assert.equal(rD.key, "INFRA_ROLLBACK_DEGRADED");
+        assert.equal(rD.key, "INFRA_UNEXPECTED_ERROR");
         assert.match((rD.cause as Error).message, /baseline capture failed/);
         userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     // T-SC1（S-1 迁移）：runAgentTurn 的 append+capture 链走 CoordinatedWrite 后，
-    // capture 步骤抛错时必须逆序回滚——删掉刚 append 的 user 消息，同时入口的
-    // backfillMissingBaselines 已为历史消息写了 baseline，会话仍可回滚。
-    it("T-SC1：capture 抛错时 append 被逆序回滚、baseline checkpoint 仍存在", async () => {
+    // capture 步骤抛错时必须逆序回滚——删掉刚 append 的 user 消息。
+    it("T-SC1：capture 抛错时 append 被逆序回滚", async () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
         const deletedIds: string[] = [];
         const released: Array<{ sessionId: string; messageId: string }> = [];
-        const backfilled: Array<{ sessionId: string; projectId: string }> = [];
         const runtime = await makeRuntime({
             append: async () => ({ id: "u-sc1" }),
             delete: async (id: string) => {
@@ -667,9 +651,6 @@ describe("runAgentTurn", () => {
             release: async (sessionId, messageId) => {
                 released.push({ sessionId, messageId });
             },
-            backfillMissingBaselines: async (sessionId, projectId) => {
-                backfilled.push({ sessionId, projectId });
-            },
         });
         // error-matrix-final R1：未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传），不再 reject。
         const rC = unwrapErr(
@@ -680,73 +661,16 @@ describe("runAgentTurn", () => {
         );
         assert.equal(rC.key, "INFRA_UNEXPECTED_ERROR");
         assert.match((rC.cause as Error).message, /capture boom/);
-        // 入口 baseline 回填仍执行 → 历史消息的 baseline checkpoint 存在、会话可回滚
-        assert.equal(backfilled.length, 1, "入口必须调一次 backfillMissingBaselines");
         // append 的补偿动作：刚写入的 user 消息被删
         assert.deepEqual(deletedIds, ["u-sc1"], "capture 失败后 append 必须被逆序回滚");
         // capture 的补偿动作（release）在 execute 抛错前未实际写入，这里仅验证调度路径
         assert.equal(released.length, 0, "capture execute 抛错，其自身回滚不触发");
         userVfsUnifiedToolTurnFlag.resetForTests();
     });
-
-    // T-DS5（S-13 扩展）：runAgentTurn 入口必须调一次 backfillMissingBaselines，
-    // 给历史空窗消息补 baseline。Step 9 已保证新消息源头有 baseline，但旧会话里
-    // 可能还留着 Step 9 之前的消息——这里在 turn 开始时幂等补齐。
-    it("T-DS5：runAgentTurn 开始时调一次 backfillMissingBaselines", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
-        const backfilled: Array<{ sessionId: string; projectId: string }> = [];
-        const runtime = await makeRuntime({
-            append: async () => ({ id: "u-backfill-1" }),
-            backfillMissingBaselines: async (sessionId, projectId) => {
-                backfilled.push({ sessionId, projectId });
-            },
-        });
-        try {
-            unwrap(await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "继续聊天",
-            ));
-        } catch {
-            // runner deps stubbed；走到断言即说明 backfill 已调
-        }
-        assert.equal(backfilled.length, 1, "每轮发送只能调一次 backfill");
-        assert.deepEqual(backfilled[0], { sessionId: "s", projectId: "p" });
-        userVfsUnifiedToolTurnFlag.resetForTests();
-    });
-
-    // T-B4（init-busy-yield Step 4）：连续多轮 run 时每轮仍恰好调用一次
-    // backfillMissingBaselines——判定加游标短路后调用契约不变（T-DS5 的多轮形态）。
-    it("T-B4：连续两轮 run 每轮恰调用一次 backfillMissingBaselines", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
-        const backfilled: Array<{ sessionId: string; projectId: string }> = [];
-        const runtime = await makeRuntime({
-            append: async () => ({ id: `u-b4-${backfilled.length}` }),
-            backfillMissingBaselines: async (sessionId, projectId) => {
-                backfilled.push({ sessionId, projectId });
-            },
-        });
-        for (let round = 0; round < 2; round++) {
-            try {
-                unwrap(await turnService(runtime).run(
-                    { projectId: "p", sessionId: "s" },
-                    `第 ${round + 1} 轮消息`,
-                ));
-            } catch {
-                // runner deps stubbed；走到调用记录即说明 backfill 已调
-            }
-        }
-        assert.equal(backfilled.length, 2, "两轮 run 每轮恰调用一次 backfill");
-        assert.deepEqual(backfilled[0], { sessionId: "s", projectId: "p" });
-        assert.deepEqual(backfilled[1], { sessionId: "s", projectId: "p" });
-        userVfsUnifiedToolTurnFlag.resetForTests();
-    });
 });
 
 /** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
 function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
     return textOf(error);
 }
 

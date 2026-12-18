@@ -13,12 +13,11 @@ import { unzipSync } from "fflate";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { Path } from "../../src/api/common/path.js";
+import { Path } from "../../src/api/common/util/path.js";
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
-import { SkillZip } from "../../src/internal/domain/component/skills/preview-skill-zip.js";
+import { ZipBuild } from "../../src/api/common/zip/zip-build.js";
+import { SkillZip } from "../../src/internal/domain/component/skills/skill-zip-metadata-scanner.js";
 
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { freshCore } from "../helpers/fresh-core.js";
@@ -48,7 +47,7 @@ describe("技能 ZIP 导出平铺（包根直接是 SKILL.md）", () => {
         freshCore(ctx.conn);
         const io = new DefaultVfsIoService();
 
-        const bytes = unwrap(await io.export({ format: "zip", path: skillDir }));
+        const bytes = unwrap(await io.exportZip({ baseDirectory: skillDir, paths: [skillDir] }));
         const entries = Object.keys(unzipSync(bytes)).sort();
 
         // 包根直接是 SKILL.md；辅助文件带子目录相对名；目录标记保留；没有 `技能名/` 前缀。
@@ -64,7 +63,7 @@ describe("技能 ZIP 导出平铺（包根直接是 SKILL.md）", () => {
         freshCore(ctx.conn);
         const io = new DefaultVfsIoService();
 
-        const bytes = unwrap(await io.export({ format: "zip", path: skillDir }));
+        const bytes = unwrap(await io.exportZip({ baseDirectory: skillDir, paths: [skillDir] }));
         const preview = unwrap(SkillZip.preview(bytes));
         assert.match(preview.skillMd ?? "", /# 正文/);
         assert.equal(preview.name, name);
@@ -74,7 +73,7 @@ describe("技能 ZIP 导出平铺（包根直接是 SKILL.md）", () => {
     });
 
     it("带顶层目录的旧形态包：预检 skillMd=null（导入预检只认 zip 根 SKILL.md，无需兼容层）", () => {
-        const wrapped = VfsZipBuild.build(new Map([["demo/SKILL.md", "---\nname: demo\ndescription: x\n---\n"]]), ["demo/"]);
+        const wrapped = ZipBuild.build(new Map([["demo/SKILL.md", "---\nname: demo\ndescription: x\n---\n"]]), ["demo/"]);
         const preview = unwrap(SkillZip.preview(wrapped));
         assert.equal(preview.skillMd, null);
         assert.equal(preview.fileCount, 1);

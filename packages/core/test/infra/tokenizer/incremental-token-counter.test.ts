@@ -31,7 +31,7 @@ function recordingEncoder(base: (text: string) => number): {
 
 function makeCounter(
     deps: Partial<IncrementalTokenCounterDeps> = {},
-): ReturnType<typeof createIncrementalTokenCounter> {
+): ReturnType<typeof IncrementalTokenCounter.create> {
     return IncrementalTokenCounter.create({ encode: wordCount, ...deps });
 }
 

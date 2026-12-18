@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 describe("controller memoize 后向 reconcile（T-S28）", () => {
     it("AbortScopeFactory.fromController 之后 create({controller,parent}) 返回同一引用", () => {

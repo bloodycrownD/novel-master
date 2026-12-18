@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import {  LlmExport  } from "../../src/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 

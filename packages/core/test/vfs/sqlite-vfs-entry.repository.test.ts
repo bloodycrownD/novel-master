@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  Path  } from "../../src/api/common/path.js";
-import type { VfsContentStore } from "../../src/internal/domain/repository/vfs/port/vfs-content-store.port.js";
+import {  Path  } from "../../src/api/common/util/path.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import type { VfsEntryKind } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -26,52 +28,48 @@ import {
  * 递归与子树圈定走范围语句（含根自身等值分支）；rename 单条 UPDATE 同步改写
  * path 与 parent_path；revive 按路径原位重建。
  *
- * 正文存储注入内存版 VfsContentStore：pack member 语句随 Step 1 删 pack 建表起
- * 暂不可用（G-9 窗口，读侧处置归 Step 18/20），本测试的主题是 entry repository
- * 的语句映射，与正文存储层正交。
+ * 正文走真的内容仓储（`SqliteVfsContentRepository`）：条目仓储只收内容指纹，所以文件都先经
+ * `repo.insert(路径, 正文)` 这个测试侧小工具落 blob、再写条目行；list 把条目元信息收成
+ * `{ path, kind, version }` 再比对（relativePath 是显示层按参照点算的，不在元信息上）。
  */
 
-/** 内存版 VfsContentStore（hash 为递增确定性串，put/get/getMany 与 port 同语义）。 */
-function memoryContentStore(): VfsContentStore {
-    const blobs = new Map<string, string>();
-    let seq = 0;
-    return {
-        put: async (plain) => {
-            const hash = `hash-${seq += 1}`;
-            blobs.set(hash, plain);
-            return hash;
-        },
-        get: async (hash) => {
-            const plain = blobs.get(hash);
-            return plain != null ? Result.ok(plain) : Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `blob 缺失: ${hash}`, contentHash: hash }));
-        },
-        getMany: async (hashes) => {
-            const map = new Map<string, string>();
-            for (const hash of hashes) {
-                const plain = blobs.get(hash);
-                if (plain != null) map.set(hash, plain);
-            }
-            return Result.ok(map);
-        },
-        gc: async () => 0,
-        ensureBlob: async (hash, fallbackPlain) => {
-            if (!blobs.has(hash)) {
-                if (fallbackPlain == null) throw new AppError("VFS_NOT_FOUND", { detail: `blob 缺失: ${hash}` });
-                blobs.set(hash, fallbackPlain);
-            }
-            return hash;
-        },
-        findExistingBlobHashes: async (hashes) => new Set([...hashes].filter((hash) => blobs.has(hash))),
-    };
-}
+/** 测试侧的造数据小工具，挂在真仓储实例上；正文经内容仓储落 blob，条目行只记内容指纹。 */
+type EntryTestHelpers = {
+    insert(path: string, plain: string): Promise<Result<{ version: number }, AppError>>;
+    update(path: string, plain: string, nextVersion: number): Promise<Result<{ version: number }, AppError>>;
+    list(path: string, options?: { recursive?: boolean }): Promise<Result<Array<{ path: string; kind: VfsEntryKind; version: number }>, AppError>>;
+    hashOf(plain: string): Promise<string>;
+    contentOf(path: string): Promise<string | null>;
+};
 
-async function openRepo(): Promise<{ conn: TdbcConnection; repo: SqliteVfsEntryRepository }> {
+async function openRepo(): Promise<{ conn: TdbcConnection; repo: SqliteVfsEntryRepository & EntryTestHelpers }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    return { conn, repo: new SqliteVfsEntryRepository(conn, memoryContentStore()) };
+    const tdbcTemplate = new TdbcTemplate(conn);
+    const repo = new SqliteVfsEntryRepository(tdbcTemplate);
+    const content = new SqliteVfsContentRepository(tdbcTemplate);
+    const hashOf = async (plain: string): Promise<string> => unwrap(await content.put(plain));
+    const list: EntryTestHelpers["list"] = async (path, options) => {
+        const listed = options?.recursive === true ? await repo.listEntryMetaUnderPrefix(path) : await repo.listEntryMetaByParent(path);
+        if (!listed.ok) {
+            return Result.err(listed.error);
+        }
+        return Result.ok(listed.value.filter((entry) => entry.path !== path).map((entry) => ({ path: entry.path, kind: entry.kind, version: entry.version })));
+    };
+    const helpers: EntryTestHelpers = {
+        insert: async (path, plain) => repo.insertWithContentHash(path, await hashOf(plain)),
+        update: async (path, plain, nextVersion) => repo.updateWithContentHash(path, await hashOf(plain), nextVersion),
+        list,
+        hashOf,
+        contentOf: async (path) => {
+            const entry = unwrap(await repo.findByPath(path));
+            return entry?.contentHash == null ? null : unwrap(await content.get(entry.contentHash));
+        },
+    };
+    return { conn, repo: Object.assign(repo, helpers) };
 }
 
 /** 解包 Result 成功分支；失败直接让测试失败。 */
@@ -101,7 +99,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(path, "hi"));
             const entry = unwrap(await repo.findByPath(path));
             assert.ok(entry);
-            assert.equal(entry!.content, "hi");
+            assert.equal(await repo.contentOf(path), "hi");
             assert.equal(entry!.version, 1);
             assert.equal(entry!.entryKind, "file");
             assert.equal(entry!.path, path);
@@ -134,7 +132,7 @@ describe("SqliteVfsEntryRepository", () => {
         }
     });
 
-    it("lists direct children only by default", async () => {
+    it("lists direct children by default and the whole subtree recursively", async () => {
         const { conn, repo } = await openRepo();
         try {
             const a = "/repo-test/list-tree";
@@ -142,17 +140,9 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insertDirectory(`${a}/b`));
             unwrap(await repo.insert(`${a}/b/c`, "c"));
             const shallow = unwrap(await repo.list(a));
-            assert.deepEqual(shallow, [
-                { path: `${a}/b`, kind: "directory", relativePath: "b", version: 0 },
-            ]);
+            assert.deepEqual(shallow, [{ path: `${a}/b`, kind: "directory", version: 0 }]);
             const recursive = unwrap(await repo.list(a, { recursive: true }));
             assert.deepEqual(recursive.map((e) => e.path).sort(), [`${a}/b`, `${a}/b/c`].sort());
-            const depth2 = unwrap(await repo.list(a, { recursive: true, maxDepth: 2 }));
-            assert.deepEqual(depth2.map((e) => e.path).sort(), [`${a}/b`, `${a}/b/c`].sort());
-            const depth1 = unwrap(await repo.list(a, { recursive: true, maxDepth: 1 }));
-            assert.deepEqual(depth1, [
-                { path: `${a}/b`, kind: "directory", relativePath: "b", version: 0 },
-            ]);
         } finally {
             await conn.close();
         }
@@ -169,9 +159,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(`${wrongDir}/wrong.txt`, "wrong"));
 
             const shallow = unwrap(await repo.list(draftDir));
-            assert.deepEqual(shallow, [
-                { path: `${draftDir}/keep.txt`, kind: "file", relativePath: "keep.txt", version: 1 },
-            ]);
+            assert.deepEqual(shallow, [{ path: `${draftDir}/keep.txt`, kind: "file", version: 1 }]);
         } finally {
             await conn.close();
         }
@@ -214,9 +202,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(wrongPath, "wrong"));
 
             const shallow = unwrap(await repo.list(barDir));
-            assert.deepEqual(shallow, [
-                { path: `${barDir}/ok.txt`, kind: "file", relativePath: "ok.txt", version: 1 },
-            ]);
+            assert.deepEqual(shallow, [{ path: `${barDir}/ok.txt`, kind: "file", version: 1 }]);
         } finally {
             await conn.close();
         }
@@ -307,7 +293,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.delete(path, { recursive: false }));
             assert.equal(unwrap(await repo.findByPath(path)), null);
             unwrap(await repo.insert(path, "content-C"));
-            assert.equal(unwrap(await repo.findByPath(path))!.content, "content-C");
+            assert.equal(await repo.contentOf(path), "content-C");
         } finally {
             await conn.close();
         }
@@ -357,7 +343,7 @@ describe("SqliteVfsEntryRepository", () => {
             // 兄弟子树原样（含内容与可导航性）
             const sibling = unwrap(await repo.findByPath(`${base}/chapter/keep.md`));
             assert.ok(sibling != null, "/chapter 子树不受影响");
-            assert.equal(sibling!.content, "keep");
+            assert.equal(await repo.contentOf(`${base}/chapter/keep.md`), "keep");
             // 被改子树逐级导航（等价于 parent_path 已全部改写）
             assert.equal(unwrap(await repo.findByPath(`${base}/ch/sub/deep.md`)), null);
             const deep = unwrap(await repo.findByPath(`${base}/ch2/sub/deep.md`));
@@ -385,12 +371,12 @@ describe("SqliteVfsEntryRepository", () => {
             assert.equal(unwrap(await repo.findByPath(file)), null);
 
             // 按路径复活（entry_id 由 AUTOINCREMENT 新分配，不再作入参）
-            unwrap(await repo.reviveEntryAtVersion({ path: file, contentHash: "hash-1", headVersion: 7, mtimeMs: 1234 }));
+            unwrap(await repo.reviveEntryAtVersion({ path: file, contentHash: await repo.hashOf("first"), headVersion: 7, mtimeMs: 1234 }));
             const revived = unwrap(await repo.findByPath(file));
             assert.ok(revived != null);
             assert.equal(revived!.version, 7);
             assert.equal(revived!.mtimeMs, 1234);
-            assert.equal(revived!.content, "first", "正文经 ContentStore 按 hash 解出");
+            assert.equal(await repo.contentOf(file), "first", "正文经内容仓储按条目行上的 hash 解出");
             // parent_path 派生正确：父目录列目录能读到复活行
             assert.deepEqual(unwrap(await repo.list(dir)).map((e) => e.path), [file]);
         } finally {
@@ -408,7 +394,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(`${dir}/b.txt`, "beta"));
             unwrap(await repo.insertDirectory(dir));
 
-            const meta = await repo.listFileMetaUnderPrefix(root);
+            const meta = unwrap(await repo.listFileMetaUnderPrefix(root));
             assert.equal(meta.length, 2);
             assert.deepEqual(
                 meta.map((row) => row.path).sort(),
@@ -484,40 +470,40 @@ describe("SqliteVfsEntryRepository", () => {
             const root = "/repo-test/sig";
             const file = `${root}/sig.txt`;
 
-            const s0 = await repo.computeEntrySignature();
+            const s0 = unwrap(await repo.computeEntrySignature());
 
             // 增
             unwrap(await repo.insert(file, "v1"));
-            const s1 = await repo.computeEntrySignature();
+            const s1 = unwrap(await repo.computeEntrySignature());
             assert.notEqual(s1, s0, "insert 改变签名");
             assert.equal(
-                await repo.computeEntrySignature(),
+                unwrap(await repo.computeEntrySignature()),
                 s1,
                 "同数据重复查询签名稳定（有序拼接确定性）"
             );
 
             // 改（head_version 参与拼接，断言不依赖 mtime 毫秒粒度）
             unwrap(await repo.update(file, "v2", 2));
-            const s2 = await repo.computeEntrySignature();
+            const s2 = unwrap(await repo.computeEntrySignature());
             assert.notEqual(s2, s1, "update 改变签名");
 
             // rename（只改 path，count/version 集合语义不变——path 敏感签名的核心反例）
             const renamed = `${root}/sig-renamed.txt`;
             unwrap(await repo.renamePathInScope(file, renamed));
-            const s3 = await repo.computeEntrySignature();
+            const s3 = unwrap(await repo.computeEntrySignature());
             assert.notEqual(s3, s2, "rename 改变签名");
 
             // mkdir 空目录（签名不过滤 entry_kind）
             unwrap(await repo.insertDirectory(`${root}/empty-dir`));
-            const s4 = await repo.computeEntrySignature();
+            const s4 = unwrap(await repo.computeEntrySignature());
             assert.notEqual(s4, s3, "mkdir 空目录改变签名");
 
             // 删（递归删掉 rename 后的文件行，目录行保留）
             unwrap(await repo.delete(renamed, { recursive: true }));
-            const s5 = await repo.computeEntrySignature();
+            const s5 = unwrap(await repo.computeEntrySignature());
             assert.notEqual(s5, s4, "delete 改变签名");
             assert.equal(
-                await repo.computeEntrySignature(),
+                unwrap(await repo.computeEntrySignature()),
                 s5,
                 "末态重复查询稳定"
             );

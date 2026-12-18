@@ -4,10 +4,10 @@
  * T-CC1 覆盖 v3 文档读迁移到 v4（store 层）；
  * T-CC2/T-CC3 用真实 DB fixture 验证 runCompaction 端到端副作用；
  * T-CC4 用 hideRange 抛异常的 messages stub 验证降级返回；
- * T-CR1 验证手动压缩清 `rule_snapshot` + `file_cache`，
- * T-CR1b 验证 hide 命中 0 条时 manual 仍清两域且 ok:true（短会话真实路径），
- * T-CR2 验证 auto（不传 trigger / 显式 "auto"）两域保留，
- * T-CR3 是 T-CC4 的 manual 变量断言（hide 失败 → ok:false 且两域不清），
+ * T-CR1 验证手动压缩清 `file_cache`（规则快照域已随「规则只存条目上」删除），
+ * T-CR1b 验证 hide 命中 0 条时 manual 仍清该域且 ok:true（短会话真实路径），
+ * T-CR2 验证 auto（不传 trigger / 显式 "auto"）该域保留，
+ * T-CR3 是 T-CC4 的 manual 变量断言（hide 失败 → ok:false 且该域不清），
  * T-CR4 验证清域失败只 warn、不把压缩成功翻成失败。
  */
 
@@ -18,10 +18,9 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 // di 测试改道（对象装配拍板）：原模块级单例 DefaultCompactionRunService 退役为内部行
-// compactionRunDefault（两参兼容面收成单参 options，deps 改由 CompactionOps 类内取值
+// compactionRunService（两参兼容面收成单参 options，deps 改由 CompactionOps 类内取值
 // 属性行间取），测试直调改道本行；deps 桩（boomKkv / throwingMessages）经
 // registerInternalRow / CoreServices.register 盖行，finally 恢复。
-import {  CoreServices  } from "../../src/api/registry/core-services.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 // 行一代一实例（install 换代清行缓存）：这里必须用时现取、不许模块级抓实例——
 // 夹具 before() 里 freshCore(conn) 重装一代后，store / compaction 运行时经
@@ -29,19 +28,18 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 const sessionApiPromptTokenCache = () => getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
+import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
-const RULE_SNAPSHOT = "rule_snapshot";
 const FILE_CACHE = "file_cache";
 
 /** 构造一个 hideRange 一定抛异常的 messages，用于 T-CC4（其余方法转发真实实现）。 */
-function throwingMessages(base: MessageService): MessageService {
+function throwingMessages(base: MessageRuntimeService): MessageRuntimeService {
     return new Proxy(base, {
         get(target, prop, receiver) {
             if (prop === "hideRange") {
@@ -52,7 +50,7 @@ function throwingMessages(base: MessageService): MessageService {
             const value = Reflect.get(target, prop, receiver);
             return typeof value === "function" ? value.bind(target) : value;
         },
-    }) as MessageService;
+    }) as MessageRuntimeService;
 }
 
 async function appendMany(
@@ -72,16 +70,16 @@ async function promptTokenRow(
     sessionId: string,
     sessionKkv: SessionKkvService = getNovelMasterTestContext().sessionKkv,
 ): Promise<string | null> {
-    return sessionKkv.get(
+    return unwrap(await sessionKkv.get(
         sessionId,
         SESSION_KKV_DOMAIN_PROMPT_TOKENS,
         PROMPT_TOKENS_LAST_USAGE_KEY,
-    );
+    ));
 }
 
 /** 落一条 prompt_tokens KKV 行（模拟上一轮 completed run 的落库值）。 */
 async function seedPromptTokenRow(sessionId: string): Promise<void> {
-    await getNovelMasterTestContext().sessionKkv.set(
+    unwrap(await getNovelMasterTestContext().sessionKkv.set(
         sessionId,
         SESSION_KKV_DOMAIN_PROMPT_TOKENS,
         PROMPT_TOKENS_LAST_USAGE_KEY,
@@ -89,7 +87,7 @@ async function seedPromptTokenRow(sessionId: string): Promise<void> {
             promptTokens: 1234,
             atMs: Date.now(),
         }),
-    );
+    ));
 }
 
 /**
@@ -108,7 +106,7 @@ describe("runCompaction", () => {
         const kkv = freshCore(ctx.conn).get("kkvService");
         const store = freshCore(ctx.conn).get("compactionConditionsService");
 
-        await kkv.set(
+        unwrap(await kkv.set(
             "nm-compaction-conditions",
             "policy",
             JSON.stringify({
@@ -117,7 +115,7 @@ describe("runCompaction", () => {
                 tokenRatio: 0.8,
                 visibleFloor: 20,
             }),
-        );
+        ));
 
         const first = unwrap(await store.getConditions());
         assert.equal(first?.schemaVersion, 4);
@@ -129,7 +127,7 @@ describe("runCompaction", () => {
         assert.equal(parsed.hideStartDepth, 6);
     });
 
-    it("T-CC2 / T-CR2（auto 语义）：不传 trigger 或显式传 \"auto\" 时 hide 生效、两域保留、invalidate token cache", async () => {
+    it("T-CC2 / T-CR2（auto 语义）：不传 trigger 或显式传 \"auto\" 时 hide 生效、file_cache 保留、invalidate token cache", async () => {
         const ctx = getNovelMasterTestContext();
 
         // 两个变体各跑一遍独立会话：① 完全不传 trigger（既有调用零改动，缺省 auto）
@@ -154,11 +152,10 @@ describe("runCompaction", () => {
                 "assistant",
             ]);
 
-            // 预置 rule_snapshot / file_cache 数据，验证**自动**压缩不清这两域
+            // 预置 file_cache 数据，验证**自动**压缩不清该域
             // （2026-09-29 修正：缓存与消息可见性正交，agent 回合中段压缩要保前缀冻结；
             // 用户主动的置位/导入/手动压缩才清）。
-            await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
-            await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
+            unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
             // 预置 prompt token cache，验证会被 invalidate（热层 + KKV 行双删）。
             sessionApiPromptTokenCache().set(sessionId, {
                 promptTokens: 1234,
@@ -167,7 +164,7 @@ describe("runCompaction", () => {
             await seedPromptTokenRow(sessionId);
             assert.ok(sessionApiPromptTokenCache().get(sessionId) != null);
 
-            const result = await getInternalRow("compactionRunDefault").runCompaction({
+            const result = await getInternalRow("compactionRunService").runCompaction({
                 sessionId,
                 ...(trigger === undefined ? {} : { trigger }),
             });
@@ -179,11 +176,8 @@ describe("runCompaction", () => {
             const hiddenCount = list.filter((m) => m.hidden).length;
             assert.ok(hiddenCount > 0, "expected some messages to be hidden");
 
-            // rule_snapshot / file_cache 保留（自动压缩不清，见 run-compaction 模块头注释）。
-            const snapKeys = await ctx.sessionKkv.listKeys(sessionId, RULE_SNAPSHOT);
-            const fcKeys = await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE);
-            assert.deepEqual(snapKeys, ["canon"]);
-            assert.deepEqual(fcKeys, ["fc-key"]);
+            // file_cache 保留（自动压缩不清，见 run-compaction 模块头注释）。
+            assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), ["fc-key"]);
 
             // prompt token cache 失效（进程内热层 + session KKV 行双删）。
             assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
@@ -191,7 +185,7 @@ describe("runCompaction", () => {
         }
     });
 
-    it("T-CR1（manual 语义）：trigger=\"manual\" + ok:true → 清空 rule_snapshot + file_cache，token 失效断言不变", async () => {
+    it("T-CR1（manual 语义）：trigger=\"manual\" + ok:true → 清空 file_cache，token 失效断言不变", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionRow = unwrap(await ctx.sessions.create(project.id));
@@ -210,17 +204,15 @@ describe("runCompaction", () => {
             "assistant",
         ]);
 
-        // 预置两域各一条：手动压缩后下一次组装按当前工作区完整刷新
-        // （等价「手动调整工作区规则」的效果），所以这里必须都清掉。
-        await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
-        await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
+        // 预置一条：手动压缩后下一次组装按当前工作区完整刷新，所以必须清掉。
+        unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
         sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 1234,
             updatedAt: Date.now(),
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await getInternalRow("compactionRunDefault").runCompaction({
+        const result = await getInternalRow("compactionRunService").runCompaction({
             sessionId,
             trigger: "manual",
         });
@@ -234,18 +226,15 @@ describe("runCompaction", () => {
             "expected some messages to be hidden",
         );
 
-        // 两域皆空（观测口径走 listKeys，不加返回字段）。
-        const snapKeys = await ctx.sessionKkv.listKeys(sessionId, RULE_SNAPSHOT);
-        const fcKeys = await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE);
-        assert.deepEqual(snapKeys, []);
-        assert.deepEqual(fcKeys, []);
+        // 该域为空（观测口径走 listKeys，不加返回字段）。
+        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), []);
 
         // prompt token cache 失效断言与 auto 路径完全一致（口径不变）。
         assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
         await assertPromptTokenRowGone(sessionId);
     });
 
-    it("T-CR1b：hide 无可隐藏范围（锚不出真用户输入）时 manual 仍清两域且 ok:true", async () => {
+    it("T-CR1b：hide 无可隐藏范围（锚不出真用户输入）时 manual 仍清 file_cache 且 ok:true", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionRow = unwrap(await ctx.sessions.create(project.id));
@@ -256,10 +245,9 @@ describe("runCompaction", () => {
         // **不抛错也不隐藏任何消息**——短会话用户点「压缩上下文」的真实路径。
         await appendMany(sessionId, ["assistant", "assistant"]);
 
-        await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
-        await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
+        unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
 
-        const result = await getInternalRow("compactionRunDefault").runCompaction({
+        const result = await getInternalRow("compactionRunService").runCompaction({
             sessionId,
             hideStartDepth: 6,
             trigger: "manual",
@@ -272,12 +260,8 @@ describe("runCompaction", () => {
         const list = outcomeValue(await ctx.messages.listBySession(sessionId));
         assert.equal(list.filter((m) => m.hidden).length, 0);
 
-        // 两域照清：把清域挪进 `hiddenCount > 0` 分支（看似自然的优化）时本用例红。
-        assert.deepEqual(
-            await ctx.sessionKkv.listKeys(sessionId, RULE_SNAPSHOT),
-            []
-        );
-        assert.deepEqual(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE), []);
+        // 该域照清：把清域挪进 `hiddenCount > 0` 分支（看似自然的优化）时本用例红。
+        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), []);
     });
 
     it("T-CR4（manual 容错）：clearDomain 抛错时吞错 + warn，ok:true 照旧返回", async () => {
@@ -299,10 +283,9 @@ describe("runCompaction", () => {
             "assistant",
         ]);
 
-        await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
-        await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
+        unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
 
-        // 只在清 workplace 两域时抛错；其余方法（尤其 invalidate 用的 delete）照常转发。
+        // 只在清 file_cache 域时抛错；其余方法（尤其 invalidate 用的 delete）照常转发。
         const boomKkv = new Proxy(ctx.sessionKkv, {
             get(target, prop, receiver) {
                 if (prop === "clearDomain") {
@@ -322,7 +305,7 @@ describe("runCompaction", () => {
         registerInternalRow("sessionKkv", boomKkv);
         let result;
         try {
-            result = await getInternalRow("compactionRunDefault").runCompaction({
+            result = await getInternalRow("compactionRunService").runCompaction({
                 sessionId,
                 trigger: "manual",
             });
@@ -360,14 +343,13 @@ describe("runCompaction", () => {
             "user",
         ]);
 
-        await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
         sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 99,
             updatedAt: Date.now(),
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await getInternalRow("compactionRunDefault").runCompaction({
+        const result = await getInternalRow("compactionRunService").runCompaction({
             sessionId,
             hideStartDepth: 10,
         });
@@ -379,14 +361,13 @@ describe("runCompaction", () => {
         assert.equal(list.filter((m) => m.hidden).length, 0);
 
         // 但 cache 失效仍执行（hide-message 无匹配不视为失败）；
-        // rule_snapshot 不清（2026-09-29 修正，见 run-compaction 头注释）。
-        const snapKeys = await ctx.sessionKkv.listKeys(sessionId, RULE_SNAPSHOT);
-        assert.deepEqual(snapKeys, ["canon"]);
+        // file_cache 不清（自动压缩，见 run-compaction 头注释）。
+        unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
         assert.equal(sessionApiPromptTokenCache().get(sessionId), undefined);
         await assertPromptTokenRowGone(sessionId);
     });
 
-    it("T-CC4 / T-CR3（manual 变量）：hide-message 抛异常时返回 { ok: false }，不 crash 且两域不清", async () => {
+    it("T-CC4 / T-CR3（manual 变量）：hide-message 抛异常时返回 { ok: false }，不 crash 且 file_cache 不清", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionRow = unwrap(await ctx.sessions.create(project.id));
@@ -408,32 +389,28 @@ describe("runCompaction", () => {
         // 预置 kkv + cache，验证异常路径下不会被清（与旧编排器 result.ok 门控一致）。
         // 用 trigger="manual" 这个变量：hide 失败的早 return 必须发生在清域之前，
         // 否则手动压缩会把「hide 没生效」也刷成 workplace 刷新。
-        await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
-        await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
+        unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
         sessionApiPromptTokenCache().set(sessionId, {
             promptTokens: 555,
             updatedAt: Date.now(),
         });
         await seedPromptTokenRow(sessionId);
 
-        CoreServices.register("messages", throwingMessages(ctx.messages));
+        registerInternalRow("messageRuntimeService", throwingMessages(getInternalRow("messageRuntimeService")));
         let result;
         try {
-            result = await getInternalRow("compactionRunDefault").runCompaction({
+            result = await getInternalRow("compactionRunService").runCompaction({
                 sessionId,
                 trigger: "manual",
             });
         } finally {
-            CoreServices.register("messages", ctx.messages);
+            registerInternalRow("messageRuntimeService", getNovelMasterTestContext().messages as MessageRuntimeService);
         }
 
         assert.equal(result.ok, false);
 
         // 异常路径不清 kkv、不失效 cache——manual 也不例外（hide 失败 ⇒ 不刷）。
-        const snapKeys = await ctx.sessionKkv.listKeys(sessionId, RULE_SNAPSHOT);
-        const fcKeys = await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE);
-        assert.deepEqual(snapKeys, ["canon"]);
-        assert.deepEqual(fcKeys, ["fc-key"]);
+        assert.deepEqual(unwrap(await ctx.sessionKkv.listKeys(sessionId, FILE_CACHE)), ["fc-key"]);
         assert.ok(sessionApiPromptTokenCache().get(sessionId) != null);
         // KKV 行同样保留（result.ok 门控：压缩失败不得清任何缓存）
         assert.ok((await promptTokenRow(sessionId)) != null);

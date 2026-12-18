@@ -23,7 +23,7 @@ const ENTRIES = [
 const BASE_LAYOUT: AgentPromptLayout = { persist: [], dynamic: [] };
 
 function ctxWithSkills(): PromptRenderContext {
-    return { messages: [], skillsIndex: ENTRIES } as PromptRenderContext;
+    return { workplaceDisplay: "", messages: [], skillsIndex: ENTRIES };
 }
 
 function firstUserBody(input: { readonly messages: readonly { content: { blocks: readonly { type: string; text?: string }[] } }[] }): string {

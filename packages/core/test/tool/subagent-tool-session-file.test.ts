@@ -15,7 +15,7 @@
  * @module test/tool/subagent-tool-session-file
  */
 
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -31,12 +31,10 @@ import type {
     RunChildAgentOptions,
 } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import type { SessionService } from "../../src/api/service/session/port/session.port.js";
 import type { Session } from "../../src/api/model/session/session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -80,7 +78,7 @@ interface MockResult {
 }
 
 function chatErrorNotFound(): Result<never, AppError> {
-    return Result.err(new AppError("CHAT_NOT_FOUND", { detail: "session not found" }));
+    return Result.err(new AppError("CHAT_NOT_FOUND", { kind: "session", id: "session not found" }));
 }
 
 function makeSubagent(opts: MockOpts = {}): MockResult {
@@ -95,16 +93,16 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
     const counts = opts.messageCounts ?? {};
     let counter = 0;
 
-    const agentRegistry: AgentRegistryService = {
-        listAgentIds: async () => ["id-1"],
-        list: async () => [generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
-        get: async () => generalDef,
-        getRawWire: async () => null,
-        upsert: async () => undefined,
-        delete: async () => undefined,
-    };
+    const agentRegistry = {
+        listAgentIds: async () => Result.ok(["id-1"]),
+        list: async () => Result.ok([generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
+        get: async () => Result.ok(generalDef),
+        getRawWire: async () => Result.ok(null),
+        upsert: async () => Result.ok(undefined),
+        delete: async () => Result.ok(undefined),
+    } as unknown as AgentRegistryService;
 
-    const messages: MessageService = {
+    const messages = {
         // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
         listBySession: async (sessionId: string) => {
             const n = counts[sessionId] ?? 0;
@@ -132,9 +130,12 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
                     .slice(-Math.max(1, Math.floor(options.limit))),
             };
         },
-    } as unknown as MessageService;
+    } as unknown as BuiltinToolSubagentContext["messages"];
 
-    const sessions: SessionService = {
+    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
+        createSubSession: (parentSessionId: string, projectId: string, title?: string | null) => Promise<Result<Session, AppError>>;
+    };
+    const sessions = {
         get: async (id: string) => {
             if (opts.getThrows != null) throw opts.getThrows;
             const s = known.get(id);
@@ -156,11 +157,16 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
                 parentSessionId,
                 createdAtMs: 0,
                 updatedAtMs: 0,
+                deletedAtMs: null,
+                agentConfig: null,
+                copyStatus: null,
+                copySourceSessionId: null,
+                copySourceSeq: null,
             };
             known.set(id, session);
             return Result.ok(session);
         },
-    } as unknown as SessionService;
+    } as unknown as TestSessions;
 
     const ctx: BuiltinToolSubagentContext = {
         agentRegistry,
@@ -180,7 +186,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
                 savedModelId: def.model ?? "parent-saved",
                 workspaceModelId: "ws-model",
             }),
-        runChildAgent: async (def, childSessionId, runOpts) => {
+        runChildAgent: async (_def, childSessionId, runOpts) => {
             capturedSessionIds.push(childSessionId);
             capturedOpts.push(runOpts);
             return Result.ok({
@@ -200,7 +206,6 @@ function toolCtx(subagent: BuiltinToolSubagentContext): BuiltinToolContext {
         vfs: {} as never,
         projectId: PROJECT_ID,
         sessionId: PARENT_ID,
-        listSessionMessages: async () => [],
         subagent,
     };
 }
@@ -217,6 +222,11 @@ function childSession(
         parentSessionId: PARENT_ID,
         createdAtMs: 0,
         updatedAtMs: 0,
+        deletedAtMs: null,
+        agentConfig: null,
+        copyStatus: null,
+        copySourceSessionId: null,
+        copySourceSeq: null,
         ...overrides,
     };
 }
@@ -417,7 +427,7 @@ describe("task sessionId 续用（T-TS*）", () => {
         const { ctx: base } = makeSubagent({ sessions: [childSession("kid-1")] });
         const ctx: BuiltinToolSubagentContext = {
             ...base,
-            isSessionRunActive: () => (undefined as unknown as boolean) ?? true,
+            isSessionRunActive: () => true,
         };
         await rejectsErr(
             () =>

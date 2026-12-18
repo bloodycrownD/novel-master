@@ -5,7 +5,7 @@ import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat"
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -216,7 +216,7 @@ describe("includeThinkingBlocks 预览（T-PV1）", () => {
     it("includeThinkingBlocks true 时产出 role:thinking 段，redacted 用占位，块序保持在消息内位置", async () => {
         const segments = unwrap(await promptBuilder.previewSegments(
             sampleLayout,
-            { messages: [thinkingMessage], now: fixedNow },
+            { workplaceDisplay: "", messages: [thinkingMessage], now: fixedNow },
             { includeThinkingBlocks: true },
         ));
         const roles = segments.map((s) => s.role);
@@ -235,7 +235,7 @@ describe("includeThinkingBlocks 预览（T-PV1）", () => {
     it("默认 false 时无 thinking 段（CLI 文本与 token 计数 parity 不变）", async () => {
         const segments = unwrap(await promptBuilder.previewSegments(
             sampleLayout,
-            { messages: [thinkingMessage], now: fixedNow },
+            { workplaceDisplay: "", messages: [thinkingMessage], now: fixedNow },
         ));
         assert.equal(segments.filter((s) => s.role === "thinking").length, 0);
         assert.ok(segments.some((s) => s.body === "回答"));

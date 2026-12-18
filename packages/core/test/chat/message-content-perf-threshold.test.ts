@@ -23,6 +23,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 
@@ -62,7 +63,7 @@ function roleAt(index: number): ChatMessageData["role"] {
 async function timeTail(
     sessionId: string
 ): Promise<{ count: number; ms: number }> {
-    const repo = new SqliteMessageRepository(getNovelMasterTestContext().conn);
+    const repo = new SqliteMessageRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
     // 预热一次（JIT / SQLite 页缓存），再计时取稳定值。
     outcomeValue(await repo.listBySessionTail(sessionId, ROWS));
     const t0 = Date.now();
@@ -79,10 +80,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
         const plainProject = unwrap(await ctx.projects.create(
             `P-${testIsolationSuffix()}`
         ));
-        const plainSession = unwrap(await ctx.sessions.create(
-            plainProject.id,
-            `S-${testIsolationSuffix()}`
-        ));
+        const plainSession = unwrap(await ctx.sessions.create(plainProject.id, { title: `S-${testIsolationSuffix()}` }));
         const messages: ChatMessageData[] = [];
         for (let i = 1; i <= ROWS; i++) {
             messages.push({
@@ -97,7 +95,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
                 hidden: false,
             });
         }
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         await repo.batchInsert(messages);
         const plain = await timeTail(plainSession.id);
         assert.equal(plain.count, ROWS, "明文库应读到 40 条");

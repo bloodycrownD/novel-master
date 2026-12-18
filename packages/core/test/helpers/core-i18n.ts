@@ -8,7 +8,7 @@
  */
 import {  readFileSync, readdirSync  } from "node:fs";
 import * as YAML from "yaml";
-import {  createTranslator  } from "../../src/api/common/i18n.js";
+import {  createTranslator  } from "../../src/api/common/i18n/translator.js";
 import {  Catalog  } from "../../src/api/common/i18n/catalog.js";
 import type { CoreMessageKey } from "../../src/api/common/i18n/keys.js";
 

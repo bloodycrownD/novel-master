@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
-import {  UserVfsTurns, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import {  UserVfsTurns, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */

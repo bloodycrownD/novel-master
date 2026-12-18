@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
@@ -269,7 +269,7 @@ describe("AgentRegistryService", () => {
     it("AG5a: delete 当前 Agent 时重置指针（注入 state）", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("state", ctx.state);
+        core.register("persistentStateService", ctx.state);
         const registry = core.get("agentRegistryManager");
         const def = unwrap(SerializationDecode.decode(
             {
@@ -289,7 +289,7 @@ describe("AgentRegistryService", () => {
     it("AG5b: delete 非当前 Agent 时保留指针", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("state", ctx.state);
+        core.register("persistentStateService", ctx.state);
         const registry = core.get("agentRegistryManager");
         const def = unwrap(SerializationDecode.decode(
             {

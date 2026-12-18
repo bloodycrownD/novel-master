@@ -1,111 +1,69 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryPort } from "../../src/internal/domain/repository/vfs/port/vfs-entry.port.js";
-import {  WorkplaceRuleEngine  } from "../../src/internal/domain/manager/workplace/workplace-rule-engine.manager.js";
-import {  registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  WorkplaceMaterializeEngine  } from "../../src/internal/domain/manager/workplace/workplace-materialize-engine.manager.js";
-import {  DEFAULT_WORKPLACE_DIR_RULE  } from "../../src/api/model/workplace/default-dir-rule.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
-const ROOT = "/projects/p1/workplace";
+novelMasterTestFixture();
 
-function dirRule(dirPath: string, fillPolicy: "header" | "hidden" | "filename") {
-    return { dirPath, ruleEnabled: true, ...DEFAULT_WORKPLACE_DIR_RULE, headCount: 0, tailCount: 0, fillPolicy };
+/** 改目录规则：整份覆盖写到目录条目上（目录条目必须已存在）。 */
+async function setDirRule(dirPath: string, fillPolicy: "header" | "hidden" | "filename"): Promise<void> {
+    unwrap(await getInternalRow("vfsMetaService").update(dirPath, { kind: "directory", enabled: true, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy }));
 }
 
-function createSpyVfs(
-    contents: ReadonlyMap<string, string>,
-): VfsEntryPort & { findByPathCalls: string[] } {
-    const findByPathCalls: string[] = [];
-    return {
-        findByPathCalls,
-        list: async () => [],
-        findByPath: async (path: string) => {
-            findByPathCalls.push(path);
-            const content = contents.get(path);
-            if (content == null) {
-                return Result.ok(null);
-            }
-            return Result.ok({ entryId: 1, path, content, version: 1, mtimeMs: 0 });
-        },
-        findContentHash: async () => null,
-        insert: async () => ({ version: 1 }),
-        insertWithContentHash: async () => ({ version: 1 }),
-        insertAtVersion: async () => ({ version: 1 }),
-        insertDirectory: async () => undefined,
-        update: async () => ({ version: 1 }),
-        updateWithContentHash: async () => ({ version: 1 }),
-        setHeadContentHash: async () => undefined,
-        delete: async () => ({ deleted: true }),
-        listAllPaths: async () => [],
-        listDirectoryPathsUnderPrefix: async () => [],
-        listDirectoryMetaUnderPrefix: async () => [],
-        listEntriesUnderPrefix: async () => [],
-        listFileMetaUnderPrefix: async () => [],
-        listFileHeadsUnderPrefix: async () => [],
-        scanContents: async () => [],
-    } as unknown as VfsEntryPort & { findByPathCalls: string[] };
+/** 改文件规则：整份覆盖写到文件条目上（文件条目必须已存在）。 */
+async function setFileRule(path: string, inclusionMode: "show"): Promise<void> {
+    unwrap(await getInternalRow("vfsMetaService").update(path, { kind: "file", inclusionMode }));
 }
 
 describe("worktree materialize engine", () => {
-    it("T-WEC16：仅 full/header 读正文，hidden/filename 不 findByPath", async () => {
-        const ctx = {
-            dirRuleMap: new Map([
-                [`${ROOT}/hdr`, dirRule(`${ROOT}/hdr`, "header")],
-                [`${ROOT}/hid`, dirRule(`${ROOT}/hid`, "hidden")],
-                [`${ROOT}/fn`, dirRule(`${ROOT}/fn`, "filename")],
-            ]),
-            fileRuleMap: new Map([
-                [`${ROOT}/show/a.md`, { path: `${ROOT}/show/a.md`, inclusionMode: "show" as const }],
-            ]),
-            fileSet: new Set([
-                `${ROOT}/show/a.md`,
-                `${ROOT}/hdr/b.md`,
-                `${ROOT}/hid/c.md`,
-                `${ROOT}/fn/d.md`,
-            ]),
-            mtimeByPath: new Map([
-                [`${ROOT}/show/a.md`, 100],
-                [`${ROOT}/hdr/b.md`, 200],
-                [`${ROOT}/hid/c.md`, 300],
-                [`${ROOT}/fn/d.md`, 400],
-            ]),
-            allDirs: new Set([ROOT, `${ROOT}/show`, `${ROOT}/hdr`, `${ROOT}/hid`, `${ROOT}/fn`]),
-            dirPathSet: new Set([ROOT, `${ROOT}/show`, `${ROOT}/hdr`, `${ROOT}/hid`, `${ROOT}/fn`]),
-        };
+    it("T-WEC16：仅 full/header 读正文，hidden/filename 不读；文件名都出现在块里", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const pvfs = ctx.projectVfs(project.id);
+        const ROOT = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${ROOT}/show/a.md`, "FULL-A");
+        await pvfs.write(`${ROOT}/hdr/b.md`, "---\ntitle: B\n---\nbody");
+        await pvfs.write(`${ROOT}/hid/c.md`, "HIDDEN-C");
+        await pvfs.write(`${ROOT}/fn/d.md`, "FN-D");
 
-        const view = unwrap(WorkplaceRuleEngine.evaluateView(ROOT, ctx));
+        await setDirRule(`${ROOT}/hdr`, "header");
+        await setDirRule(`${ROOT}/hid`, "hidden");
+        await setDirRule(`${ROOT}/fn`, "filename");
+        await setFileRule(`${ROOT}/show/a.md`, "show");
+
+        // 计数正文读取：物化只给 full / header 档读正文。
+        const contentRepo = getInternalRow("vfsContentRepository");
+        let activeFileReads = 0;
+        const spying = new Proxy(contentRepo, {
+            get(target, prop) {
+                if (prop === "getActiveFile") {
+                    return async (...args: Parameters<typeof target.getActiveFile>) => {
+                        activeFileReads += 1;
+                        return target.getActiveFile(...args);
+                    };
+                }
+                const value = target[prop as keyof typeof target];
+                return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+            },
+        });
+        const { registerInternalRow } = await import("../helpers/fresh-core.js");
+        registerInternalRow("vfsContentRepository", spying as never);
+
+        const view = unwrap(await getInternalRow("workplaceService").evaluateRuleView(ROOT));
         assert.equal(view.displayByPath.get(`${ROOT}/show/a.md`), "full");
         assert.equal(view.displayByPath.get(`${ROOT}/hdr/b.md`), "header");
         assert.equal(view.displayByPath.get(`${ROOT}/hid/c.md`), "hidden");
         assert.equal(view.displayByPath.get(`${ROOT}/fn/d.md`), "filename");
 
-        const spyRepo = createSpyVfs(
-            new Map([
-                [`${ROOT}/show/a.md`, "FULL-A"],
-                [`${ROOT}/hdr/b.md`, "---\ntitle: B\n---\nbody"],
-            ]),
-        );
+        const block = unwrap(await WorkplaceMaterializeEngine.materializeBlockFromView(view, view.mtimeByPath));
 
-        // di 测试改道（对象装配方案「测试」节）：materializeBlockFromView 的 vfs 参数改生产内部
-        // 经 repos 行按类取仓储——spy 假件经假 repos 行登记进登记表。
-        registerInternalRow("repos", {
-            get: (ctor: unknown) => (ctor === SqliteVfsEntryRepository ? spyRepo : undefined),
-            execute: (fn: (tx: unknown) => unknown) => fn({ get: (c: unknown) => (c === SqliteVfsEntryRepository ? spyRepo : undefined) }),
-        } as never);
-        const block = unwrap(await WorkplaceMaterializeEngine.materializeBlockFromView(
-            view,
-            ctx.mtimeByPath,
-        ));
-
-        assert.equal(spyRepo.findByPathCalls.length, 2);
-        assert.ok(spyRepo.findByPathCalls.includes(`${ROOT}/show/a.md`));
-        assert.ok(spyRepo.findByPathCalls.includes(`${ROOT}/hdr/b.md`));
+        assert.equal(activeFileReads, 2, "只给 full 与 header 档读正文");
         assert.match(block, /FULL-A/);
         assert.match(block, /title: B/);
         assert.match(block, /d\.md/);
         assert.doesNotMatch(block, /c\.md/);
+        assert.doesNotMatch(block, /HIDDEN-C/);
     });
 });

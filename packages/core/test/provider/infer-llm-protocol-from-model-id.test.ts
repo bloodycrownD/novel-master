@@ -2,15 +2,13 @@ import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  LlmProtocol  } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
-import {  getInternalRow  } from "../helpers/fresh-core.js";
+import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 
 // di 测试改道（对象装配方案「测试」节）：LlmProtocol 补成类登记内部行 llmProtocol，静态调用改取行后调实例方法
 //（仓储改经 repos 行自取，fromSavedModelId 只收 savedModelId 数据参数）；providerBundle 行已删，改取 providerModels 短名真行。
 const llmProtocol: LlmProtocol = getInternalRow("llmProtocol");
 import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
-import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
@@ -55,7 +53,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         it(`maps builtin ${key}/${vendorModelId} -> ${expected}`, async () => {
             const ctx = getNovelMasterTestContext();
             const core = freshCore(ctx.conn);
-            core.register("secretStore", memorySecretStore());
+            registerInternalRow("compositeSecretStore", memorySecretStore());
             const bundle = core.get("providerModelService");
             const providerId = BUILTIN_KEY_TO_UUID[key]!;
             const saved = unwrap(await bundle.save(providerId, vendorModelId));
@@ -70,7 +68,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
     it("T-PI5b：providerId 为固定内置 UUID 时仍解析到正确 protocol", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
         const saved = unwrap(await bundle.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
@@ -85,7 +83,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
     it("自定义无 builtin_key：行在走行上 protocol，行被删走 anthropic 兜底", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         const bundle = core.get("providerModelService");
         // 对象装配后服务的 providers 读口收进内部行（di 测试改道：经 getInternalRow 取行建/删自定义服务商）。
         const providers = getInternalRow("providerManager");
@@ -105,7 +103,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         );
         // provider 行没了（自定义 providerId 查不到）：兜底 anthropic。
         const removed = await providers.delete(created.id);
-        assert.ok(removed.ok, `providers.delete failed: ${removed.ok ? "" : removed.error.detail}`);
+        assert.ok(removed.ok, `providers.delete failed: ${removed.ok ? "" : removed.error.message}`);
         assert.equal(
             await llmProtocol.fromSavedModelId(
                 saved.id),
@@ -115,9 +113,8 @@ describe("inferLlmProtocolFromSavedModelId", () => {
 
     it("missing saved model id falls back to anthropic", async () => {
         const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        freshCore(ctx.conn);
+        registerInternalRow("compositeSecretStore", memorySecretStore());
         assert.equal(
             await llmProtocol.fromSavedModelId(
                 "00000000-0000-4000-8000-000000000000"),

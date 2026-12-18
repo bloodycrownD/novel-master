@@ -7,14 +7,14 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
-import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
-import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { Result } from "@/api/common/errors/either.js";
+import { MaintenanceLongTasks } from "../../src/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
+import { AgentActivityTracker } from "../../src/internal/domain/manager/agent/agent-activity-tracker.manager.js";
+import { ABORT_KEY } from "../../src/api/model/abort/abort-key.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
-import type { DbImportOutcome, ImportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
-import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import type { DbImportOutcome, ImportDatabaseBackupDeps } from "../../src/internal/domain/manager/maintenance/import-database-backup.manager.js";
+import type { ExportDatabaseBackupDeps } from "../../src/internal/domain/manager/maintenance/export-database-backup.manager.js";
+import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 const SQLITE_HEAD = new TextEncoder().encode("SQLite format 3\0");
 

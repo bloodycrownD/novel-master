@@ -16,7 +16,6 @@ import type { ResolvedAgentForProject } from "../src/internal/domain/manager/age
 import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/session-agent-config.schema.js";
 import type {
     SessionAgentConfig,
-    SessionAgentConfigPatch,
 } from "../src/api/model/chat/session-agent-config.js";
 import { PromptBuilder } from "../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "./helpers/novel-master-fixture.js";
@@ -133,9 +132,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(typeof sessionAgentConfigSchema.toWire, "function");
         assert.equal(typeof sessionAgentConfigSchema.parse, "function");
         // 类型仅作 import 契约存在，运行期断言仅占位
-        const _typeCheck: SessionAgentConfigPatch = { agentId: "a" };
         const _cfg: SessionAgentConfig = { agentId: "a" };
-        void _typeCheck;
         void _cfg;
     });
 

@@ -1,4 +1,3 @@
-import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 /**
  * vfs content-store 解压产物缓存集成用例（进程内统一层的读链之一）。
  *
@@ -13,21 +12,17 @@ import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  decodedContentCache  } from "../../src/internal/infra/content-cache/logic/decoded-content-cache.js";
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
+import { freshCore } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
-function testSessionKkv(conn: TdbcConnection) {
-    freshCore(conn);
-    return getInternalRow("sessionKkv");
-}
-
 novelMasterTestFixture();
 
 // SQL 计数用例要一条自己的连接（fixture 的 ctx.conn 未装饰）。
@@ -51,9 +46,9 @@ describe("vfs content-store × 进程内解压产物层", () => {
     it("第二次 get 走内存：blob 行被投毒仍读到原正文；清池后必失败（反向锁）", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `vfs 正文-${testIsolationSuffix()}：${"行内容\n".repeat(80)}`;
-        const hash = await store.put(plain);
+        const hash = unwrap(await store.put(plain));
 
         // 第一次读：真解压，同时回填内存层
         assert.equal(unwrap(await store.get(hash)), plain);
@@ -71,11 +66,11 @@ describe("vfs content-store × 进程内解压产物层", () => {
     it("getMany：内存命中的 hash 参与结果但不解压，未命中的照常读库", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const cachedPlain = `命中正文-${testIsolationSuffix()}`;
         const freshPlain = `未命中正文-${testIsolationSuffix()}`;
-        const cachedHash = await store.put(cachedPlain);
-        const freshHash = await store.put(freshPlain);
+        const cachedHash = unwrap(await store.put(cachedPlain));
+        const freshHash = unwrap(await store.put(freshPlain));
 
         assert.equal(unwrap(await store.get(cachedHash)), cachedPlain); // 只把第一条读进池
         await corruptBlobRow(conn, "vfs_content_blob", cachedHash);
@@ -89,11 +84,11 @@ describe("vfs content-store × 进程内解压产物层", () => {
     it("全命中时连 blob 表 SQL 都不发（getMany 的零查询形态）", async () => {
         decodedContentCache.clear();
         const ctx = countingCtx!;
-        const store = new SqliteVfsContentStore(ctx.conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(ctx.conn));
         const plains = [1, 2, 3].map((n) => `计数正文-${n}-${testIsolationSuffix()}`);
         const hashes: string[] = [];
         for (const plain of plains) {
-            hashes.push(await store.put(plain));
+            hashes.push(unwrap(await store.put(plain)));
         }
 
         // 首读（池空）：一趟 blob IN 查询
@@ -117,15 +112,17 @@ describe("vfs content-store × 进程内解压产物层", () => {
     it("统一层：同一正文在 vfs 与 file_cache 两条存储里共享同一条内存条目", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
-        const store = new SqliteVfsContentStore(conn);
-        const sessionKkv = testSessionKkv(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
+        // 同文件前面的 SQL 计数用例把当代条目换成了另一条连接，先把 fixture 的 conn 绑回去，sessionKkv 才写在这条连接上。
+        freshCore(conn);
+        const sessionKkv = getNovelMasterTestContext().sessionKkv;
         const body = `共享正文-${testIsolationSuffix()}：${"章节正文\n".repeat(60)}`;
 
         // 两条存储各有自己的 hash 算法，但都是 ContentHash.hash(明文)——前提本身有牙
-        const vfsHash = await store.put(body);
+        const vfsHash = unwrap(await store.put(body));
         const sessionId = `s-${testIsolationSuffix()}`;
         const key = `full:/share-${testIsolationSuffix()}.md`;
-        await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: 42 }));
+        unwrap(await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 42 })));
         const entryRows = await conn.query<{ content_hash: string }>(
             `SELECT content_hash
     FROM session_file_cache_entry
@@ -139,15 +136,15 @@ describe("vfs content-store × 进程内解压产物层", () => {
         // 再把 file_cache 侧的 blob 投毒：若 file_cache 读链自己去解压必失败
         await corruptBlobRow(conn, "session_file_cache_blob", vfsHash);
 
-        const raw = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
+        const raw = unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key));
         assert.notEqual(raw, null);
-        const payload = RuleSnapshotCodec.parseFileCachePayload(raw!);
+        const payload = FileCacheCodec.parseFileCachePayload(raw!);
         assert.ok(payload.ok);
         assert.equal(payload.value.body, body, "file_cache 读链直接吃了 vfs 侧解出来的正文");
         assert.equal(payload.value.mtimeMs, 42, "mtime 仍来自 entry 行，不进内存池");
 
         // 反向锁：清池后 file_cache 读链自己解压 → 解压失败按 miss 自愈（返回 null）
         decodedContentCache.clear();
-        assert.equal(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key), null, "投毒行真的坏（清池后读不到），上一条命中确属内存层");
+        assert.equal(unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key)), null, "投毒行真的坏（清池后读不到），上一条命中确属内存层");
     });
 });

@@ -3,40 +3,39 @@ import {  describe, it  } from "node:test";
 import {  AnthropicMapper  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 
+/**
+ * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ */
+function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+}
+
+
 describe("anthropic-content-mapper", () => {
     it("T-PM1: tool_result user + 文本 user 合并为单条 user，tool_result 块前置", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
-                },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [{ type: "text", text: "继续读下一个文件" }],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "call_1",
+                        content: "file body",
+                    },
+                ],
+            }),
+            msg("user", {
+                blocks: [{ type: "text", text: "继续读下一个文件" }],
+            }),
         ];
 
         const out = AnthropicMapper.chatMessagesTo(messages);
@@ -58,18 +57,9 @@ describe("anthropic-content-mapper", () => {
 
     it("T-PM1: 三连 user 压为一条，块序保持拼接顺序", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "user",
-                content: { blocks: [{ type: "text", text: "第一段" }] },
-            },
-            {
-                role: "user",
-                content: { blocks: [{ type: "text", text: "第二段" }] },
-            },
-            {
-                role: "user",
-                content: { blocks: [{ type: "text", text: "第三段" }] },
-            },
+            msg("user", { blocks: [{ type: "text", text: "第一段" }] }),
+            msg("user", { blocks: [{ type: "text", text: "第二段" }] }),
+            msg("user", { blocks: [{ type: "text", text: "第三段" }] }),
         ];
 
         const out = AnthropicMapper.chatMessagesTo(messages);
@@ -83,18 +73,9 @@ describe("anthropic-content-mapper", () => {
 
     it("相邻 user 中间隔 assistant 时不合并", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "user",
-                content: { blocks: [{ type: "text", text: "问一" }] },
-            },
-            {
-                role: "assistant",
-                content: { blocks: [{ type: "text", text: "答一" }] },
-            },
-            {
-                role: "user",
-                content: { blocks: [{ type: "text", text: "问二" }] },
-            },
+            msg("user", { blocks: [{ type: "text", text: "问一" }] }),
+            msg("assistant", { blocks: [{ type: "text", text: "答一" }] }),
+            msg("user", { blocks: [{ type: "text", text: "问二" }] }),
         ];
 
         const out = AnthropicMapper.chatMessagesTo(messages);

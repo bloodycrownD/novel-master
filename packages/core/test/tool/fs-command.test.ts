@@ -2,7 +2,8 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  FsCommand, type FsToolInput  } from "../../src/internal/domain/component/command/fs-command.js";
+import {  FsCommand, type FsToolInput  } from "../../src/internal/domain/component/command/fs-command-parser.js";
+import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  FsCommandOps  } from "../../src/internal/domain/manager/tool/fs-command.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -95,7 +96,7 @@ describe("fs-command integration", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = ctx.sessionVfs(project.id, session.id) as unknown as VfsManager;
         // 统一路径模型：夹具挂 per-session workplace 子树（树根路径全局唯一，跨用例互踩）。
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
@@ -103,12 +104,11 @@ describe("fs-command integration", () => {
         unwrap(
             await FsCommandOps.execute(
                 vfs,
-                unwrap(FsCommand.parse({ action: "mv", from: `${root}/a.txt`, to: `${root}/b.txt` })),
-            ),
+                unwrap(FsCommand.parse({ action: "mv", from: `${root}/a.txt`, to: `${root}/b.txt` })), undefined),
         );
         assert.equal(unwrap(await vfs.read(`${root}/b.txt`)).content, "body");
 
-        unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "mkdir", path: `${root}/dir` }))));
+        unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "mkdir", path: `${root}/dir` })), undefined));
         unwrap(await vfs.write(`${root}/dir/x.txt`, "x"));
         unwrap(
             await FsCommandOps.execute(
@@ -118,16 +118,14 @@ describe("fs-command integration", () => {
                     from: `${root}/dir`,
                     to: `${root}/copy`,
                     recursive: true,
-                })),
-            ),
+                })), undefined),
         );
         assert.equal(unwrap(await vfs.read(`${root}/copy/x.txt`)).content, "x");
 
         unwrap(
             await FsCommandOps.execute(
                 vfs,
-                unwrap(FsCommand.parse({ action: "rm", path: `${root}/copy`, recursive: true })),
-            ),
+                unwrap(FsCommand.parse({ action: "rm", path: `${root}/copy`, recursive: true })), undefined),
         );
         await rejectsErr(() => vfs.read(`${root}/copy/x.txt`));
     });
@@ -136,29 +134,29 @@ describe("fs-command integration", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = ctx.sessionVfs(project.id, session.id) as unknown as VfsManager;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         unwrap(await vfs.write(`${root}/.keep`, "")); // mkdir 单层不递归，先建 workplace 根链
 
         unwrap(await vfs.mkdir(`${root}/55`));
         unwrap(await vfs.write(`${root}/55/诗歌.txt`, "poem"));
 
-        unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: `${root}/55` }))));
-        await rejectsErr(() => vfs.list(`${root}/55`));
+        unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: `${root}/55` })), undefined));
+        await rejectsErr(() => vfs.ls(`${root}/55`));
     });
 
     it("rmdir fails on non-empty directory", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = ctx.sessionVfs(project.id, session.id) as unknown as VfsManager;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         unwrap(await vfs.write(`${root}/.keep`, "")); // mkdir 单层不递归，先建 workplace 根链
         unwrap(await vfs.mkdir(`${root}/dir`));
         await vfs.write(`${root}/dir/a.txt`, "stay");
 
         await rejectsErr(() =>
-            FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rmdir", path: `${root}/dir` }))),
+            FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rmdir", path: `${root}/dir` })), undefined),
         );
     });
 
@@ -166,7 +164,7 @@ describe("fs-command integration", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
+        const vfs = ctx.sessionVfs(project.id, session.id) as unknown as VfsManager;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         for (let i = 0; i < 4000; i++) {
             unwrap(await vfs.write(`${root}/f-${i}.txt`, "x"));
@@ -174,8 +172,7 @@ describe("fs-command integration", () => {
         const out = unwrap(
             await FsCommandOps.execute(
                 vfs,
-                unwrap(FsCommand.parse({ action: "ls", path: root, recursive: true })),
-            ),
+                unwrap(FsCommand.parse({ action: "ls", path: root, recursive: true })), undefined),
         );
         assert.ok("entries" in out);
         assert.equal(out.truncated, true);

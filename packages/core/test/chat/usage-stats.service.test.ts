@@ -24,17 +24,13 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
-import {  UsageRecord  } from "../../src/internal/domain/component/usage/build-usage-record.js";
+import {  UsageRecord  } from "../../src/internal/domain/component/usage/usage-record-builder.js";
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
 import type { UsageStatsRange } from "../../src/api/service/chat/port/usage-stats.port.js";
-import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import {  tCore  } from "../helpers/core-i18n.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { Row } from "@novel-master/core/driver/tdbc";
 
 const isChatInvalidArgument = (error: unknown): boolean => AppErrorOps.is(error, "CHAT_INVALID_ARGUMENT");
 
@@ -50,17 +46,6 @@ process.env.TZ = "EST5EDT";
 
 novelMasterTestFixture();
 
-/** truncateAfter 是管理器独有方法（门面已收缩）：直构 manager/chat 消息管理器。 */
-function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
-    return new DefaultMessageManager({
-        conn: ctx.conn,
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
-    });
-}
-
 // 统计查询扫全表（账本表 usage_record 自 v20 起为唯一数据源），而 fixture 是
 // 整文件共享一条库：每个用例前清空账本表、消息表与模型配置表隔离数据
 //（llm_saved_model 外键引用 llm_provider，先删子表）。
@@ -75,6 +60,12 @@ beforeEach(async () => {
         "DELETE FROM session_kkv_entry WHERE domain = 'usage_stats'"
     );
 });
+
+/** 仓储构造只收 SQL 模板对象：取当代登记表里绑着 ctx.conn 的那一个。 */
+function templateFor(ctx: ReturnType<typeof getNovelMasterTestContext>): TdbcTemplate {
+    freshCore(ctx.conn);
+    return getInternalRow("tdbcTemplate");
+}
 
 /** 本地今日 0 点（ms）。 */
 function localDayStart(ms: number): number {
@@ -120,13 +111,13 @@ interface MsgSeed {
         cacheCreation?: number;
         firstTokenMs?: number;
         durationMs?: number;
-    };
+    } | null;
 }
 
 async function seedSession() {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-    const session = unwrap(await ctx.sessions.create(project.id, "usage-stats"));
+    const session = unwrap(await ctx.sessions.create(project.id, { title: "usage-stats" }));
     return { ctx, project, session };
 }
 
@@ -169,14 +160,14 @@ async function seedMsg(
         hidden: seed.hidden ?? false,
         ...(usage != null ? { usage } : {}),
     };
-    await new SqliteMessageRepository(ctx.conn).insert(message);
+    unwrap(await new SqliteMessageRepository(templateFor(ctx)).insert(message));
     // 账本行同步 seed：统计读口打 usage_record（v20 起唯一数据源），seed 走与
     // 生产记账点同一构建/写入链（UsageRecord.buildFromMessage +
     // SqliteUsageRecordRepository），保证测试数据形态与落库形态逐列一致；
     // user 行 / 无 usage 行 / 只有耗时无 token 真值的行同样不入账本。
     const usageRecord = UsageRecord.buildFromMessage(message);
     if (usageRecord != null) {
-        await new SqliteUsageRecordRepository(ctx.conn).insert(usageRecord);
+        unwrap(await new SqliteUsageRecordRepository(templateFor(ctx)).insert(usageRecord));
     }
     return message.id;
 }
@@ -201,7 +192,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 40, total: 40 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const buckets = unwrap(await svc.getDailyBuckets({
             range: dayRange(yesterday0, today0),
         }));
@@ -239,7 +230,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 11, total: 11 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const hourly = unwrap(await svc.getHourlyBuckets(fmtLocalDay(today0), {}));
         assert.equal(hourly.length, 24);
         assert.equal(hourly[0]!.bucketStartMs, today0);
@@ -256,7 +247,7 @@ describe("usage stats service (T-S5)", () => {
         // 子会话：造一个 parent_session_id 非空的 session。
         const childSession = unwrap(await ctx.sessions.create(
             project.id,
-            "usage-stats-child"
+            { title: "usage-stats-child" },
         ));
         await ctx.conn.execute(
             `UPDATE chat_session SET parent_session_id = ? WHERE id = ?`,
@@ -280,7 +271,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 999, total: 999 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const summary = unwrap(await svc.getSummary({
             range: dayRange(today0, today0),
         }));
@@ -310,7 +301,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 999 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const filter = { range: dayRange(today0, today0) };
         const summary = unwrap(await svc.getSummary(filter));
         // anthropic: 100 + 2048 + 512 = 2660；openai: 200（cached 已含 prompt 内）。
@@ -361,7 +352,7 @@ describe("usage stats service (T-S5)", () => {
     VALUES ('som-1', 'stats-other-provider', 'model-a', 'model-a', '{}', ${ts}, ${ts})`
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const filter = { range: dayRange(today0, today0) };
         // 非配置行与 null 行归并成一个「其他」行（用量相加），配置模型独立成行。
         const breakdown = unwrap(await svc.getModelBreakdown(filter));
@@ -404,7 +395,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 5, total: 5 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const filter = { range: dayRange(today0, today0) };
         const summaryNull = unwrap(await svc.getSummary({ ...filter, model: null }));
         assert.equal(summaryNull.calls, 3);
@@ -432,7 +423,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 20, total: 20 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const todayOnly = dayRange(today0, today0);
         const yesterdayOnly = dayRange(yesterday0, yesterday0);
 
@@ -462,7 +453,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 5, total: 5 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const range = dayRange(localAddDays(today0, -400), today0);
         const summary = unwrap(await svc.getSummary({ range }));
         assert.ok(!("today" in summary), "summary 不应再有 today 字段");
@@ -497,7 +488,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 10, total: 10 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         // getSummary / getModelBreakdown：缺 range = 全历史（两天都算）。
         const summary = unwrap(await svc.getSummary({ model: "model-a" }));
         assert.equal(summary.calls, 2);
@@ -541,8 +532,8 @@ describe("usage stats service (T-S5)", () => {
         await ctx.conn.execute(insertModel, ["sm-2", "model-a", "model-a"]);
         await ctx.conn.execute(insertModel, ["sm-3", "model-b", "model-b"]);
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
-        assert.deepEqual(await svc.listModels(), ["model-a", "model-b"]);
+        const svc = new DefaultUsageStatsService();
+        assert.deepEqual(unwrap(await svc.listModels()), ["model-a", "model-b"]);
     });
 
     it("T-C3: 7 天区间恰 7 桶（首尾含）；中间无数据日为零值桶", async () => {
@@ -559,7 +550,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 10, total: 10 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         // 近 7 天 = {D-6, D} 闭区间：7 桶，首桶 D-6、末桶今天，双端含。
         const buckets = unwrap(await svc.getDailyBuckets({
             range: dayRange(localAddDays(today0, -6), today0),
@@ -585,8 +576,8 @@ describe("usage stats service (T-S5)", () => {
     });
 
     it("T-C1: 日期区间校验：非法格式、溢出日期（02-30）、fromDay 晚于 toDay 均抛错", async () => {
-        const { ctx } = await seedSession();
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        await seedSession();
+        const svc = new DefaultUsageStatsService();
         await rejectsErr(
             svc.getSummary({
                 range: { fromDay: "2026/03/08", toDay: "2026-03-10" },
@@ -614,8 +605,8 @@ describe("usage stats service (T-S5)", () => {
     });
 
     it("hourly 对非法日期字符串抛错", async () => {
-        const { ctx } = await seedSession();
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        await seedSession();
+        const svc = new DefaultUsageStatsService();
         await rejectsErr(
             svc.getHourlyBuckets("2026-02-30", {}),
             isChatInvalidArgument
@@ -642,7 +633,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 50, total: 50 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const summary = unwrap(await svc.getSummary({
             range: dayRange(today0, today0),
         }));
@@ -681,7 +672,7 @@ describe("usage stats service (T-S5)", () => {
     VALUES ('som-null-1', 'stats-null-model-provider', 'model-a', 'model-a', '{}', ${ts}, ${ts})`
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         // model: null = 「其他模型」筛选：NULL 行与非配置模型（model-b）行全部归并成一行。
         const breakdown = unwrap(await svc.getModelBreakdown({
             range: dayRange(today0, today0),
@@ -730,7 +721,7 @@ describe("usage stats service (T-S5)", () => {
     VALUES ('som-pm-1', 'stats-px', 'model-a', 'model-a', '{}', ${ts}, ${ts})`
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const range = dayRange(today0, today0);
         // 无筛选：三行分列（同名模型按服务商拆开；未记录行独立）。
         const breakdown = unwrap(await svc.getModelBreakdown({ range }));
@@ -805,7 +796,7 @@ describe("usage stats service (T-S5)", () => {
     VALUES ('som-g2-1', 'stats-g2-p1', 'model-a', 'model-a', '{}', ${ts}, ${ts})`
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const range = dayRange(today0, today0);
         // 无筛选：两条未记录历史行（含配置模型 model-a）合并为单行
         // （modelName null、用量相加），已记录服务商的 model-a 照旧独立成行。
@@ -874,7 +865,7 @@ describe("usage stats service (T-S5)", () => {
     VALUES ('som-cr2-1', 'stats-cr2-p1', 'model-a', 'model-a', '{}', ${ts}, ${ts})`
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const range = dayRange(today0, today0);
         // 旧口径佐证：model-a 在配置集内，model:null 的 NOT IN 子句筛不中未记录行。
         const legacyStyle = unwrap(await svc.getModelBreakdown({
@@ -931,7 +922,7 @@ describe("usage stats service (T-S5)", () => {
     VALUES ('som-cr2-2', 'stats-cr2-p2', 'model-cfg', 'model-cfg', '{}', ${ts}, ${ts})`
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const breakdown = unwrap(await svc.getModelBreakdown({
             range: dayRange(today0, today0),
             model: null,
@@ -973,7 +964,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 2, total: 2 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const spring = unwrap(await svc.getDailyBuckets({
             range: { fromDay: "2026-03-07", toDay: "2026-03-09" },
         }));
@@ -1005,7 +996,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 7, total: 7 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const buckets = unwrap(await svc.getHourlyBuckets("2026-03-08", {}));
         assert.equal(buckets.length, 24);
         // 缺失钟点（本地 2 点）退化为零值空桶，bucketStartMs 与下一桶重合
@@ -1029,7 +1020,7 @@ describe("usage stats service (T-S5)", () => {
             usage: { prompt: 2, total: 2 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const buckets = unwrap(await svc.getHourlyBuckets("2026-11-01", {}));
         assert.equal(buckets.length, 24);
         // 重复钟点（本地 1 点）桶加宽：1 点桶（01:00 EDT 起）到 2 点桶（02:00 EST 起）跨 2 小时。
@@ -1076,7 +1067,7 @@ describe("usage stats service 速率/TTFT 聚合（T-US2/3/4）", () => {
             usage: { prompt: 30, completion: 60, total: 90 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const summary = unwrap(await svc.getSummary({
             range: dayRange(today0, today0),
         }));
@@ -1103,7 +1094,7 @@ describe("usage stats service 速率/TTFT 聚合（T-US2/3/4）", () => {
             usage: { prompt: 10, completion: 20, total: 30 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const summary = unwrap(await svc.getSummary({
             range: dayRange(today0, today0),
         }));
@@ -1140,7 +1131,7 @@ describe("usage stats service 速率/TTFT 聚合（T-US2/3/4）", () => {
             },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const daily = unwrap(await svc.getDailyBuckets({
             range: dayRange(yesterday0, today0),
         }));
@@ -1184,7 +1175,7 @@ describe("usage stats service 速率/TTFT 聚合（T-US2/3/4）", () => {
             `INSERT INTO llm_saved_model (id, provider_id, vendor_model_id, model_name, settings_json, created_at_ms, updated_at_ms)
     VALUES ('som-reqlog-1', 'reqlog-provider', 'model-a', 'model-a', '{}', ${ts}, ${ts})`
         );
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const now = Date.now();
         // 5 条 usage 行（时间递增 seed）+ 1 条无 usage 行（不入流水）
         for (let i = 0; i < 5; i++) {
@@ -1282,8 +1273,8 @@ describe("usage stats service 速率/TTFT 聚合（T-US2/3/4）", () => {
     });
 
     it("listRequestUsage 分页 offset 非有限数值（NaN/±Infinity）拒收，不触达 SQL（B-2）", async () => {
-        const { ctx } = await seedSession();
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        await seedSession();
+        const svc = new DefaultUsageStatsService();
         for (const offset of [
             Number.NaN,
             Number.POSITIVE_INFINITY,
@@ -1306,7 +1297,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
     it("T-MD1: 多协议聚合——anthropic 双 cache 列 / openai 仅 cache_read / 无 cache 行不入 billed 分母；hidden 行计入累计", async () => {
         const { ctx, project, session } = await seedSession();
         // 对照会话：session 谓词界定，他 session 的行不计入本会话累计。
-        const otherSession = unwrap(await ctx.sessions.create(project.id, "md-other"));
+        const otherSession = unwrap(await ctx.sessions.create(project.id, { title: "md-other" }));
         const now = Date.now();
 
         // seq 1 anthropic：billed = 100 + 2048 + 512 = 2660。
@@ -1356,7 +1347,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             usage: { prompt: 5000, completion: 5000, cacheRead: 1, cacheCreation: 1 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const detail = unwrap(await svc.getSessionUsageDetail(session.id));
         // 会话累计输入/输出（totals）已移除（2026-09-29 拍板：含 hidden 的累计
         // 对用户无意义）——这里只锁最近行与计数行；usage 谓词的聚合口径由
@@ -1387,7 +1378,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         await seedMsg(ctx, session.id, 2, { createdAtMs: now - 1000 });
         await seedMsg(ctx, session.id, 3, { createdAtMs: now });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const detail = unwrap(await svc.getSessionUsageDetail(session.id));
         assert.equal(detail.last!.seq, 1);
         assert.equal(detail.last!.modelName, "claude-x");
@@ -1395,8 +1386,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
 
     it("T-MD2: 空会话 → last 为 null、visibleMessageCount=0、toolUseCount=0（miss 现算 0 并落缓存）", async () => {
         const { ctx, project } = await seedSession();
-        const empty = unwrap(await ctx.sessions.create(project.id, "md-empty"));
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const empty = unwrap(await ctx.sessions.create(project.id, { title: "md-empty" }));
+        const svc = new DefaultUsageStatsService();
         const detail = unwrap(await svc.getSessionUsageDetail(empty.id));
         assert.equal(detail.last, null);
         assert.equal(detail.visibleMessageCount, 0);
@@ -1445,7 +1436,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             ]
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         // ① miss：现算 2（repo 行）+ 1（明文直插行）= 3，并回填缓存。
         const first = unwrap(await svc.getSessionUsageDetail(session.id));
         assert.equal(first.toolUseCount, 3);
@@ -1535,7 +1526,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             usage: { prompt: 5, completion: 2, total: 7 },
         });
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const detail = unwrap(await svc.getSessionUsageDetail(session.id));
         // 可见数：4 条里 hidden 1 条 → 3（user 行照计——只剔 hidden 不筛角色）。
         assert.equal(detail.visibleMessageCount, 3);
@@ -1544,8 +1535,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
     });
 
     it("空 sessionId 抛 CHAT_INVALID_ARGUMENT（不触达 SQL）", async () => {
-        const { ctx } = await seedSession();
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        await seedSession();
+        const svc = new DefaultUsageStatsService();
         await rejectsErr(
             () => svc.getSessionUsageDetail(""),
             isChatInvalidArgument
@@ -1555,7 +1546,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
     it("失效矩阵：delete/updateContent/truncateAfter 失效、hideRange/showRange 不失效（cr-fix-spec-r2 s3/G-2）", async () => {
         const { ctx, session } = await seedSession();
         const messages = freshCore(ctx.conn).get("messageRuntimeService");
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const now = Date.now();
 
         // 布局：seq1 assistant 带 2 个 tool_use、seq2 assistant 带 1 个、
@@ -1609,7 +1600,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
 
         // truncateAfter：截掉 seq3（含 1 个 tool_use）→ 失效 → 重算 2。
         // 锚 seq1（seq2 已被本用例前段删除，不能再当锚）。
-        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, seq1));
+        unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, seq1));
         assert.equal(
             (unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount,
             2,
@@ -1631,7 +1622,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             [randomUUID(), session.id, "{not-json", now]
         );
 
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const detail = unwrap(await svc.getSessionUsageDetail(session.id));
         // 明文行 1；坏行按 0 计（不抛——弹窗不该被单条历史坏行打挂）。
         assert.equal(detail.toolUseCount, 1);
@@ -1665,18 +1656,15 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             createdAtMs: now - 1000,
             blocks: [{ type: "text", text: "b" }, toolUseBlock("t2")],
         });
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
 
         // 拦截 assistant 投影 SELECT（现算起点），返回后立刻写哨兵——模拟
         // 现算的数百毫秒里另一路径发生失效（此时 miss 所见原值是 null）。
-        const originalQuery = ctx.conn.query.bind(ctx.conn);
+        const originalQuery = ctx.conn.query.bind(ctx.conn) as typeof ctx.conn.query;
         const originalExecute = ctx.conn.execute.bind(ctx.conn);
         let armed = true;
-        (ctx.conn as unknown as { query: typeof ctx.conn.query }).query = async (
-            sql: string,
-            params?: readonly unknown[]
-        ) => {
-            const rows = await originalQuery(sql, params);
+        (ctx.conn as unknown as { query: typeof ctx.conn.query }).query = async <T extends Row = Row>(sql: string, params?: readonly unknown[]): Promise<T[]> => {
+            const rows = await originalQuery<T>(sql, params);
             if (
                 armed &&
                 typeof sql === "string" &&
@@ -1757,7 +1745,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
                 durationMs: 550,
             },
         });
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const filter = { range: dayRange(today0, today0) };
         const beforeSummary = unwrap(await svc.getSummary(filter));
         const beforeDaily = unwrap(await svc.getDailyBuckets(filter));
@@ -1812,7 +1800,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             createdAtMs: today0 + 30 * MIN,
             usage: { prompt: 5, completion: 5, total: 10 },
         });
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const svc = new DefaultUsageStatsService();
         const filter = { range: dayRange(today0, today0) };
         const before = unwrap(await svc.getSummary(filter));
         assert.equal(before.calls, 3);
@@ -1823,7 +1811,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         unwrap(await messages.delete(msg2));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "删单条消息后统计不变");
         // 回滚截尾：锚 seq1，截掉其后全部（此时 seq2 已删、seq3 被截）。
-        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, msg1));
+        unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, msg1));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "回滚截尾后统计不变");
     });
 
@@ -1850,7 +1838,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             }
         ));
 
-        const rows = await ctx.conn.query<Record<string, unknown>>(
+        const rows = await ctx.conn.query<Row>(
             `SELECT session_id, message_seq, provider, provider_id, model_name, prompt_tokens, completion_tokens, total_tokens,
     cache_read_tokens, cache_creation_tokens, first_token_ms, duration_ms, created_at_ms
     FROM usage_record`
@@ -1921,8 +1909,8 @@ describe("usage stats service 动态筛选 `<if>` 片段（R4 迁移回归）", 
     }
 
     it("filter 三态分派：undefined 全部 / null 其他桶 / string 指定；单条件与双条件组合", async () => {
-        const { ctx, today0 } = await seedFilterFixture();
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const { today0 } = await seedFilterFixture();
+        const svc = new DefaultUsageStatsService();
         const filter = { range: dayRange(today0, today0) };
 
         // undefined × undefined：全部界内行（A/B/C/E）。
@@ -1942,8 +1930,8 @@ describe("usage stats service 动态筛选 `<if>` 片段（R4 迁移回归）", 
     });
 
     it("时间谓词半开区间 [fromMs, toMs)：上界压线不入；range 缺省全历史", async () => {
-        const { ctx, today0 } = await seedFilterFixture();
-        const svc = new DefaultUsageStatsService(ctx.conn);
+        const { today0 } = await seedFilterFixture();
+        const svc = new DefaultUsageStatsService();
         // 有界：D（次日 +1h）在 [today0, 次日 0 点) 之外，只有 A/B/C/E 入。
         assert.equal(unwrap(await svc.getSummary({ range: dayRange(today0, today0), model: undefined, providerId: undefined })).calls, 4);
         // 无 range：全历史，D 也入。
@@ -1953,17 +1941,3 @@ describe("usage stats service 动态筛选 `<if>` 片段（R4 迁移回归）", 
         assert.equal(hourly.reduce((sum, b) => sum + b.calls, 0), 4, "hourly 当日桶不含次日界外行");
     });
 });
-
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
-
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

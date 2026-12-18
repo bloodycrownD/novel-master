@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 
 
@@ -36,7 +36,7 @@ describe("KkvService", () => {
         const kkv = freshCore(ctx.conn).get('kkvService');
         await kkv.set("M", "a", "1");
         await kkv.set("M", "b", "2");
-        const keys = await kkv.listKeys("M");
+        const keys = unwrap(await kkv.listKeys("M"));
         assert.deepEqual(keys, ["a", "b"]);
     });
 });

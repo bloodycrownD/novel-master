@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  FsCommand  } from "../../src/internal/domain/component/command/fs-command.js";
+import {  FsCommand  } from "../../src/internal/domain/component/command/fs-command-parser.js";
 import {  FsCommandOps  } from "../../src/internal/domain/manager/tool/fs-command.manager.js";
 
 describe("FsCommand.classify", () => {

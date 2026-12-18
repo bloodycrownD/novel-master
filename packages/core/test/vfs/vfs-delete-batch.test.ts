@@ -1,5 +1,5 @@
 /**
- * T-DEL1：vfs.delete 递归删大目录的 SQL 次数回归（→ Step 4 / 发现 8）。
+ * T-DEL1：vfs.rm 递归删大目录的 SQL 次数回归（→ Step 4 / 发现 8）。
  *
  * 旧模型防的是探测阶段 N+1（逐文件 scanContents + findByPath）；统一路径重做后
  * 删除本身要为每个被删文件发一条墓碑版本行（变更点 15：删除也是版本），
@@ -47,10 +47,10 @@ const FILE_COUNT = 100;
 // 留 1 条余量；探测退化成逐文件 findByPath / scanContents 时会到 N 条以上。
 const SELECT_UPPER_BOUND = 4;
 
-describe("T-DEL1 vfs.delete 递归删除批量化", () => {
-    it(`删 ${FILE_COUNT} 文件目录：读侧 SELECT ≤ ${SELECT_UPPER_BOUND}、墓碑 INSERT = 文件数`, async () => {
+describe("T-DEL1 vfs.rm 递归删除批量化", () => {
+    it(`删 ${FILE_COUNT} 文件目录：读侧 SELECT ≤ ${SELECT_UPPER_BOUND}、墓碑版本行 = 文件数`, async () => {
         const c = getCtx();
-        const project = await c.projects.create(`P-${testIsolationSuffix()}`);
+        const project = unwrap(await c.projects.create(`P-${testIsolationSuffix()}`));
         const vfs = c.projectVfs(project.id);
 
         // 准备阶段：写 100 个文件（这部分 SQL 不计入统计）。
@@ -62,7 +62,7 @@ describe("T-DEL1 vfs.delete 递归删除批量化", () => {
         // 清掉准备阶段的 SQL，只统计 delete 这一段。
         c.counter.clear();
 
-        await vfs.delete("/tree", { recursive: true });
+        await vfs.rm("/tree", { recursive: true });
 
         const selects = c.counter.countByKind("SELECT");
         if (selects > SELECT_UPPER_BOUND) {
@@ -74,33 +74,27 @@ describe("T-DEL1 vfs.delete 递归删除批量化", () => {
             selects <= SELECT_UPPER_BOUND,
             `删除链 SELECT 数应不随文件数增长（≤${SELECT_UPPER_BOUND}），实际 ${selects}`,
         );
-        // 每个被删文件恰好一条墓碑版本行（变更点 15：删除也是版本）。
-        const tombstoneInserts = c.counter.countBySubstring("INSERT INTO vfs_revision");
-        assert.ok(
-            tombstoneInserts >= FILE_COUNT,
-            `墓碑版本行应至少 ${FILE_COUNT} 条，实际 ${tombstoneInserts}`,
-        );
+        // 每个被删文件恰好一条墓碑版本行（删除也是版本）。版本行现在一条批量语句写入，
+        // 所以数的是落库行数，语句条数只要求发出过。
+        assert.ok(c.counter.countBySubstring("INSERT INTO vfs_revision") >= 1, "删除链应发出墓碑版本行的写入");
+        const tombstones = await c.conn.query<{ c: number }>(`SELECT COUNT(*) AS c FROM vfs_revision WHERE status = 'deleted' AND path LIKE '/tree/%'`);
+        assert.equal(Number(tombstones[0]!.c), FILE_COUNT, `墓碑版本行应恰好 ${FILE_COUNT} 条，实际 ${tombstones[0]!.c}`);
     });
 
-    it("正确性：每个子文件都留下 deleted 墓碑、前缀下无 active 残留且 entry 整树删除", async () => {
+    it("正确性：每个子文件都留下 deleted 墓碑且 entry 整树删除", async () => {
         const c = getCtx();
-        const project = await c.projects.create(`P-${testIsolationSuffix()}`);
+        const project = unwrap(await c.projects.create(`P-${testIsolationSuffix()}`));
         const vfs = c.projectVfs(project.id);
 
         await vfs.mkdir("/tree2");
         for (let i = 0; i < FILE_COUNT; i++) {
             await vfs.write(`/tree2/g${i}.md`, `body-${i}`);
         }
-        await vfs.delete("/tree2", { recursive: true });
+        await vfs.rm("/tree2", { recursive: true });
 
         // 墓碑数量 = 文件数，且 path 落在被删前缀下（按路径记历史的回归锁）。
         const tombstones = await c.conn.query<{ c: number }>(
             `SELECT COUNT(*) AS c FROM vfs_revision WHERE status = 'deleted' AND path LIKE '/tree2/%'`,
-        );
-        // 版本行是 append-only 历史：删除只追加墓碑，删除前的 active 行必须原样保留
-        // （每文件恰好一条——这正是文件历史能看到「何时删、删前内容」的数据面）。
-        const activeHistory = await c.conn.query<{ c: number }>(
-            `SELECT COUNT(*) AS c FROM vfs_revision WHERE path LIKE '/tree2/%' AND status = 'active'`,
         );
         // entry 行由删除链整树清掉（无残留半删态）。
         const entryLeft = await c.conn.query<{ c: number }>(
@@ -113,11 +107,6 @@ describe("T-DEL1 vfs.delete 递归删除批量化", () => {
             `deleted 墓碑应恰好 ${FILE_COUNT} 条（每文件一条、path 落前缀下），实际 ${tombstones[0]!.c}`,
         );
         assert.equal(
-            Number(activeHistory[0]!.c),
-            FILE_COUNT,
-            "删除前的 active 版本行是历史，必须原样保留（每文件一条）",
-        );
-        assert.equal(
             Number(entryLeft[0]!.c),
             0,
             "被删前缀下不应残留 entry 行",
@@ -126,13 +115,13 @@ describe("T-DEL1 vfs.delete 递归删除批量化", () => {
 
     it("可见性：删除后子文件不可读", async () => {
         const c = getCtx();
-        const project = await c.projects.create(`P-${testIsolationSuffix()}`);
+        const project = unwrap(await c.projects.create(`P-${testIsolationSuffix()}`));
         const vfs = c.projectVfs(project.id);
 
         await vfs.mkdir("/tree3");
         await vfs.write("/tree3/a.md", "A");
         await vfs.write("/tree3/b.md", "B");
-        await vfs.delete("/tree3", { recursive: true });
+        await vfs.rm("/tree3", { recursive: true });
 
         await rejectsErr(() => vfs.read("/tree3/a.md"), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 
 import {  Duckduckgo  } from "../../src/internal/domain/manager/tool/search/engines/duckduckgo.manager.js";
-import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
 import { TransportRegistry } from "../../src/api/driver/transport.js";
 
 /** 与实现内联字面量保持同步的请求形状断言基线（实现侧常量已撤 export）。 */
@@ -101,7 +101,7 @@ describe("search 引擎适配器：duckduckgo（T-A6，内置免费兜底）", (
     });
 
     it("解析：标题/直链 href 实体解码/uddg 重定向解码（嵌套 %26）/snippet 实体解码/广告块跳过/近形类名不误伤", async () => {
-        const fetchFn = makeFetch(() => htmlOk(ddgResultsHtml()));
+        makeFetch(() => htmlOk(ddgResultsHtml()));
         const out = await Duckduckgo.search({ resolved: ddgResolved(), query: "q", options: {} });
         assert.ok(out.ok, "expected Result.ok");
         const res = out.value;
@@ -141,10 +141,11 @@ describe("search 引擎适配器：duckduckgo（T-A6，内置免费兜底）", (
   <a class="result__snippet">摘要${i}</a>
 </div>`
         ).join("");
-        const fetchFn = makeFetch(() => htmlOk(`<body>${blocks}</body>`));
+        makeFetch(() => htmlOk(`<body>${blocks}</body>`));
 
         const out2 = await Duckduckgo.search({ resolved: ddgResolved(), query: "q", options: { maxResults: 2 } });
         assert.ok(out2.ok, "expected Result.ok");
+        assert.ok(Array.isArray(out2.value.results));
         assert.equal(out2.value.results.length, 2);
         assert.deepEqual(
             out2.value.results.map((r) => r.url),
@@ -154,11 +155,12 @@ describe("search 引擎适配器：duckduckgo（T-A6，内置免费兜底）", (
         // 0 → 默认 5（normalizeMaxResults 共用 clamp）；6 块全量可解析。
         const out5 = await Duckduckgo.search({ resolved: ddgResolved(), query: "q", options: { maxResults: 0 } });
         assert.ok(out5.ok, "expected Result.ok");
+        assert.ok(Array.isArray(out5.value.results));
         assert.equal(out5.value.results.length, 5);
     });
 
     it("解析 0 个可解析结果抛 invalid（无块——反爬/改版页，供串行链感知降级）", async () => {
-        const fetchFn = makeFetch(
+        makeFetch(
             () => htmlOk("<html><body>no results here</body></html>")
         );
         const r = await Duckduckgo.search({ resolved: ddgResolved(), query: "q", options: {} });
@@ -172,14 +174,14 @@ describe("search 引擎适配器：duckduckgo（T-A6，内置免费兜底）", (
   <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=javascript%3Aalert%3A1">无效协议标题</a>
   <a class="result__snippet">摘要</a>
 </div>`;
-        const fetchFn = makeFetch(() => htmlOk(html));
+        makeFetch(() => htmlOk(html));
         const r = await Duckduckgo.search({ resolved: ddgResolved(), query: "q", options: {} });
         assert.ok(!r.ok, "expected Result.err");
         assert.match(r.error.message, /no parseable results/);
     });
 
     it("非 2xx 抛错且文案含 status（统一 SearchEngine.apiErrorMessage 范式）", async () => {
-        const fetchFn = makeFetch(
+        makeFetch(
             () => new Response("anomaly detected", { status: 403 })
         );
         const r = await Duckduckgo.search({ resolved: ddgResolved(), query: "q", options: {} });

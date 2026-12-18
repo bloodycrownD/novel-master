@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  CoreServices  } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
@@ -17,6 +17,7 @@ import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/p
 import type { SavedModelSettings } from "../../src/api/model/provider/saved-model-settings.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 const secretStore: SecretStore = {
     get: async () => "k",
@@ -41,10 +42,10 @@ function defaultSavedModelSettings(): DefaultSavedModelSettings {
 // retryPolicies 走公开行条目、savedModel 断言与 apiKey 解析走内部行假件。
 function wireRepos(providers: ProviderPort, savedModels: SavedModelPort): void {
     freshCore({} as TdbcConnection);
-    CoreServices.register("secretStore", secretStore);
-    CoreServices.register("retryPolicy", noRetryPolicies as unknown as DefaultModelRetryPolicyService);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    registerInternalRow("compositeSecretStore", secretStore);
+    CoreServices.register("modelRetryPolicyService", noRetryPolicies as unknown as DefaultModelRetryPolicyService);
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteProviderRepository ? (providers as never) : ctor === SqliteSavedModelRepository ? (savedModels as never) : realRepos.get(ctor as never, ...rest),
         execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
@@ -68,13 +69,14 @@ function createService(
             displayName: protocol,
             secretRef: null,
             headers: {},
+            bodyParams: {},
             isBuiltin: false,
             createdAtMs: 0,
             updatedAtMs: 0,
         }),
-        insert: async () => undefined,
-        update: async () => undefined,
-        delete: async () => false,
+        insert: async () => Result.ok(undefined),
+        update: async () => Result.ok(undefined),
+        delete: async () => Result.ok(false),
     };
 
     const savedModels: SavedModelPort = {
@@ -90,10 +92,10 @@ function createService(
                 createdAtMs: 0,
                 updatedAtMs: 0,
             }),
-        insert: async () => undefined,
-        updateById: async () => undefined,
-        deleteById: async () => false,
-        deleteByProvider: async () => undefined,
+        insert: async () => Result.ok(undefined),
+        updateById: async () => Result.ok(undefined),
+        deleteById: async () => Result.ok(false),
+        deleteByProvider: async () => Result.ok(undefined),
     };
 
     const adapter: LlmProtocolService = {
@@ -123,7 +125,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, scope: AbortScopeFactory.create() });
 
         assert.equal(captured?.thinking, undefined);
     });
@@ -135,7 +137,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, scope: AbortScopeFactory.create() });
 
         assert.deepEqual(captured?.thinking, {
             protocol: "openai",
@@ -156,7 +158,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, scope: AbortScopeFactory.create() });
 
         assert.deepEqual(captured?.thinking, {
             protocol: "openai",
@@ -177,7 +179,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         }, "glm-4.7");
 
-        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, scope: AbortScopeFactory.create() });
 
         assert.equal(captured?.vendorModelId, "glm-4.7");
         assert.deepEqual(captured?.thinking, {
@@ -199,7 +201,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         }, "glm-4.7");
 
-        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, scope: AbortScopeFactory.create() });
 
         assert.equal(captured?.thinking, undefined);
     });
@@ -217,7 +219,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, 
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, scope: AbortScopeFactory.create(),
             thinking: { protocol: "openai", openai: { reasoning_effort: "high" } },
         });
 

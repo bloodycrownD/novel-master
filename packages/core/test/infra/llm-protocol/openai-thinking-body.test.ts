@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  describe, it, mock  } from "node:test";
 import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
 import {  OpenAiProtocolService  } from "../../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
@@ -81,6 +82,7 @@ describe("OpenAI thinking body", () => {
             apiKey: "k",
             vendorModelId: "gpt-4o",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
@@ -104,6 +106,7 @@ describe("OpenAI thinking body", () => {
             apiKey: "k",
             vendorModelId: "gpt-4o",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "low" },
@@ -130,6 +133,7 @@ describe("OpenAI thinking body", () => {
             apiKey: "k",
             vendorModelId: "glm-4.7",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
@@ -155,6 +159,7 @@ describe("OpenAI thinking body", () => {
             apiKey: "k",
             vendorModelId: "glm-4.7",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
         });
 
         assert.equal("reasoning_effort" in captured, false);

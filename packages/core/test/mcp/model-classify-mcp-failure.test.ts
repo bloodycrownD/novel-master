@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { Encoding } from "../../src/api/common/encoding.js";
-import { McpFailureClassifier } from "../../src/internal/domain/component/mcp/classify-mcp-failure.js";
+import { Encoding } from "../../src/api/common/util/encoding.js";
+import { McpFailureClassifier } from "../../src/internal/domain/component/mcp/mcp-failure-classifier.js";
 import { McpFailureOps } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 
 describe("classify-mcp-failure", () => {

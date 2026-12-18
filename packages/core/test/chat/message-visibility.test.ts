@@ -9,32 +9,24 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat"
-import type { type SessionService } from "@novel-master/core/service/session";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import type { SessionService } from "@novel-master/core/service/session";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  type PersistentStateService  } from "../../src/api/service/persistent-state/port/persistent-state.port.js";
 import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
-import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { MessageManager } from "../../src/internal/domain/manager/chat/message.manager.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
 novelMasterTestFixture();
 
-/** listMessageHeadersBySession 是管理器独有读口（门面已收缩）：直构 manager/chat 消息管理器。 */
-function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
-    return new DefaultMessageManager({
-        conn: ctx.conn,
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
-    });
+/** listMessageHeadersBySession 是管理器独有读口（门面已收缩）：经登记表取 messageManager 行。 */
+function messageManagerFor(_ctx: NovelMasterTestContext): MessageManager {
+    return getInternalRow("messageManager");
 }
 
 /**
@@ -44,8 +36,8 @@ function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
 function distSessions(conn: TdbcConnection): SessionService {
     const core = freshCore(conn);
     // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
-    core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
-    core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+    core.register("persistentStateService", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+    core.register("agentRegistryManager", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
     return core.get("sessionRuntimeService");
 }
 
@@ -84,7 +76,7 @@ describe("Message visibility", () => {
     it("hides a range of messages by seq", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
@@ -103,7 +95,7 @@ describe("Message visibility", () => {
     it("listBySession includeHidden:false 在 SQL 层只回可见消息（chip 读口口径）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("visible-1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("hidden-1")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("visible-2")));
@@ -128,13 +120,13 @@ describe("Message visibility", () => {
     it("listMessageHeadersBySession：头投影含 hidden、按 seq 升序、字段齐（不解压正文）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("h1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("h2")));
         const m3 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("h3")));
         unwrap(await ctx.messages.hideRange(session.id, m3.seq, m3.seq));
 
-        const headers = await messageManagerFor(ctx).listMessageHeadersBySession(session.id);
+        const headers = unwrap(await messageManagerFor(ctx).listMessageHeadersBySession(session.id));
         assert.equal(headers.length, 3);
         assert.deepEqual(
             headers.map((h) => [h.seq, h.role, h.hidden]),
@@ -152,17 +144,17 @@ describe("Message visibility", () => {
     it("listBySessionOffset：头投影列集恰为 6 列、正文零解析、offset 语义不变", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("o1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("o2")));
         const m3 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("o3")));
         unwrap(await ctx.messages.hideRange(session.id, m3.seq, m3.seq));
 
         const { conn, sqls } = recordingConnection(ctx.conn);
-        const repo = new SqliteMessageRepository(conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
 
         // G1 列集（有牙）：旧实现返回 21 键的整条 ChatMessageData。
-        const rows = await repo.listBySessionOffset(session.id, 1);
+        const rows = unwrap(await repo.listBySessionOffset(session.id, 1));
         assert.equal(rows.length, 2);
         assert.deepEqual(Object.keys(rows[0]!).sort(), [
             "createdAtMs",
@@ -185,10 +177,10 @@ describe("Message visibility", () => {
         assert.ok(!selects[0]!.includes("attachments_json"), "不得选 attachments_json");
 
         // G2 offset 语义：0/1/99/负数 ⇒ 3/2/0/3，按 seq 升序。
-        assert.equal((await repo.listBySessionOffset(session.id, 0)).length, 3);
-        assert.equal((await repo.listBySessionOffset(session.id, 1)).length, 2);
-        assert.equal((await repo.listBySessionOffset(session.id, 99)).length, 0);
-        const negative = await repo.listBySessionOffset(session.id, -5);
+        assert.equal(unwrap(await repo.listBySessionOffset(session.id, 0)).length, 3);
+        assert.equal(unwrap(await repo.listBySessionOffset(session.id, 1)).length, 2);
+        assert.equal(unwrap(await repo.listBySessionOffset(session.id, 99)).length, 0);
+        const negative = unwrap(await repo.listBySessionOffset(session.id, -5));
         assert.equal(negative.length, 3);
         assert.deepEqual(
             negative.map((r) => r.seq),
@@ -202,7 +194,7 @@ describe("Message visibility", () => {
         // 文本 + 真库返回行」两向钉，避免改 SQL 时悄悄改坏结构。
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         // seq1 user / seq2 assistant / seq3-5 user / seq6-8 assistant
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("a1")));
@@ -214,7 +206,7 @@ describe("Message visibility", () => {
         }
 
         const { conn, sqls } = recordingConnection(ctx.conn);
-        const repo = new SqliteMessageRepository(conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
 
         // ① limit 只数该 role：assistant 共 4 条，limit 2 只取最近 2 条（seq 7、8）。
         const assistantTail = outcomeValue(await repo.listBySessionTailOfRole(session.id, "assistant", 2));
@@ -252,7 +244,7 @@ describe("Message visibility", () => {
             [3, 4, 5],
             "user tail 取最近 3 条"
         );
-        const other = unwrap(await ctx.sessions.create(project.id, "S2"));
+        const other = unwrap(await ctx.sessions.create(project.id, { title: "S2" }));
         unwrap(await ctx.messages.append(other.id, "assistant", TextBlocks.of("other")));
         const leaked = outcomeValue(await repo.listBySessionTailOfRole(session.id, "assistant", 10));
         assert.equal(
@@ -268,7 +260,7 @@ describe("Message visibility", () => {
     it("shows a range of messages by seq", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
@@ -286,7 +278,7 @@ describe("Message visibility", () => {
     it("fork preserves hidden state", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
@@ -303,7 +295,7 @@ describe("Message visibility", () => {
     it("session copy preserves hidden state", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
@@ -326,7 +318,7 @@ describe("Message visibility", () => {
     it("hideRange returns 0 when fromSeq > toSeq", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
 
         const count = unwrap(await ctx.messages.hideRange(session.id, 5, 3));
@@ -336,7 +328,7 @@ describe("Message visibility", () => {
     it("hideRange only affects existing messages", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
@@ -347,7 +339,7 @@ describe("Message visibility", () => {
     it("hideRange returns 0 when hiding already hidden messages", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
@@ -361,7 +353,7 @@ describe("Message visibility", () => {
     it("new messages are visible by default", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("msg1")));
 
         assert.equal(m1.hidden, false);

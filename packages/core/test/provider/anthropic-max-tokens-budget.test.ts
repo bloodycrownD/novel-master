@@ -10,12 +10,12 @@ import {  describe, it, mock  } from "node:test";
 import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  ThinkingLevelPresets  } from "../../src/internal/domain/model/provider/thinking-level-presets.js";
 import {  ANTHROPIC_BODY_DEFAULT_MAX_TOKENS  } from "../../src/internal/domain/model/provider/resolve-thinking-wire.js";
 import {  ANTHROPIC_SAMPLING_DEFAULTS  } from "../../src/api/model/provider/protocol-sampling-defaults.js";
 import type { SavedModelSamplingSettings } from "../../src/api/model/provider/saved-model-settings.js";
 
-const samplingOff: SavedModelSamplingSettings = { enabled: false };
 
 /** 复用 T10 的 captured-body 写法（mock.fn fetch 捕获 anthropic body）。 */
 async function captureAnthropicBody(
@@ -35,6 +35,7 @@ async function captureAnthropicBody(
     TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
     const adapter = new AnthropicProtocolService();
     await adapter.chat({
+        scope: AbortScopeFactory.create(),
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",
         vendorModelId: "claude",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（assert.throws 的抛错契约保持不变）。 */
@@ -9,10 +9,9 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
     if (!r.ok) throw r.error;
     return r.value;
 }
-import {  projectAgentConfigSchema, projectAgentModeSchema  } from "../../src/internal/domain/model/project/project-agent-config.schema.js";
+import {  projectAgentConfigSchema, projectAgentModeSchema  } from "../../src/internal/domain/model/chat/project-agent-config.schema.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { AppErrorOps } from "@novel-master/core/common";
-import {  tCore  } from "../helpers/core-i18n.js";
 
 function minimalDefinitionWire() {
     return {
@@ -84,17 +83,3 @@ describe("projectAgentConfigSchema", () => {
         assert.ok(wire.ok, "重名块在已下线面不再门禁（RT-04 门禁已上移 AgentYamlCodec.encode 消费点）");
     });
 });
-
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
-
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

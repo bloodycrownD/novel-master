@@ -22,7 +22,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { describe, it } from "node:test";
-import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 const CORE_ROOT = join(import.meta.dirname, "../..");
 const SRC_ROOT = join(CORE_ROOT, "src");

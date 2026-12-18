@@ -48,8 +48,8 @@ mock.module("../../src/internal/domain/component/session-kkv/file-cache-blob-cod
 const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
     "../../src/api/model/session-kkv/session-kkv-domains.js"
 );
-const { RuleSnapshotCodec } = await import(
-    "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js"
+const { FileCacheCodec } = await import(
+    "../../src/internal/domain/component/session-kkv/file-cache-codec.js"
 );
 const {
     WorkplaceDisplayAssembler,
@@ -80,16 +80,16 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
         try {
             const sk = testSessionKkv(ctx.conn);
             const sid = `bf3b-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-            const value = RuleSnapshotCodec.serializeFileCachePayload({ body: `bf3b-body-${sid}`, mtimeMs: 1 });
+            const value = FileCacheCodec.serializeFileCachePayload({ body: `bf3b-body-${sid}`, mtimeMs: 1 });
 
-            await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md", value);
+            unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md", value));
             assert.equal(compressCalls, 1, "blob 不存在时必须真压缩一次");
             assert.ok(hashCalls >= 1, "hash 比对必须被调用");
 
             // blob 已在库（clearDomain 只删引用行，blob 内容寻址全库共享）
-            await sk.clearDomain(sid, SESSION_KKV_DOMAIN_FILE_CACHE);
+            unwrap(await sk.clearDomain(sid, SESSION_KKV_DOMAIN_FILE_CACHE));
             const before = compressCalls;
-            await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md", value);
+            unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md", value));
 
             assert.equal(
                 compressCalls,
@@ -116,10 +116,10 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
             const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
             await vfs.write(`${root}/bf3c.md`, body);
-            const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
-            await wt.setFileRule({ path: `${root}/bf3c.md`, inclusionMode: "show" });
+            unwrap(await getInternalRow("vfsMetaService").update(`${root}/bf3c.md`, { kind: "file", inclusionMode: "show" }));
+            const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
             const scope = session.id;
-            const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: { workplace: "【done】" } };
+            const deps = { workplace: wt, workplaceRootPath: root, vfs, layout: { workplace: "【done】" } };
 
             // 第一次：blob 不存在 → 真压缩
             const out1 = await assembleDisplay(scope, deps);
@@ -130,7 +130,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
 
             // 清 file_cache 引用行（blob 保留）→ 二次 assemble 仍 miss，
             // 读 VFS 后台回填；此时 blob 已在库 → 免压缩
-            await sk.clearDomain(session.id, SESSION_KKV_DOMAIN_FILE_CACHE);
+            unwrap(await sk.clearDomain(session.id, SESSION_KKV_DOMAIN_FILE_CACHE));
             const out2 = await assembleDisplay(scope, deps);
             assert.match(out2.workplaceDisplay, /bf3c-unique-/, "二次组装仍出正文（自愈重读）");
             await FileCache.settlePendingBackfills();

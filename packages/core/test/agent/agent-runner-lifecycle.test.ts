@@ -8,13 +8,14 @@ import type { PersistentPreferences } from "../../src/api/service/persistent-pre
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
@@ -23,7 +24,7 @@ import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";
@@ -52,13 +53,13 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -74,7 +75,7 @@ function registerRunnerDeps(options: {
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -101,10 +102,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,
@@ -133,6 +134,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         const captured: ModelRequestOptions[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
             async request(_id, _prompt, options) {
+                assert.ok(options);
                 captured.push(options);
                 const step = captured.length - 1;
                 if (step === 0) {
@@ -176,9 +178,9 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         }));
 
         assert.equal(captured.length, 2);
-        const step0Kick = captured[0]!.history.find((m) => m.id === "prompt:kick");
+        const step0Kick = captured[0]!.history!.find((m) => m.id === "prompt:kick");
         assert.ok(step0Kick);
-        const step1Kick = captured[1]!.history.find((m) => m.id === "prompt:kick");
+        const step1Kick = captured[1]!.history!.find((m) => m.id === "prompt:kick");
         assert.equal(step1Kick, undefined);
     });
 
@@ -197,6 +199,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         const captured: ModelRequestOptions[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
             async request(_id, _prompt, options) {
+                assert.ok(options);
                 captured.push(options);
                 if (captured.length % 2 === 1) {
                     return Result.ok({
@@ -241,9 +244,9 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             workspaceModelId: RUN_MODEL_ID,
             maxSteps: 3,
         });
-        assert.ok(captured[0]!.history.some((m) => m.id === "prompt:ctx"));
+        assert.ok(captured[0]!.history!.some((m) => m.id === "prompt:ctx"));
         assert.ok(
-            !captured[1]!.history.some((m) => m.id === "prompt:ctx"),
+            !captured[1]!.history!.some((m) => m.id === "prompt:ctx"),
             "step1 不应重复注入 dynamic 块"
         );
 
@@ -258,11 +261,11 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             maxSteps: 3,
         });
         assert.ok(
-            captured[2]!.history.some((m) => m.id === "prompt:ctx"),
+            captured[2]!.history!.some((m) => m.id === "prompt:ctx"),
             "新 run 的 step0 应重新注入 dynamic 块"
         );
         assert.ok(
-            !captured[3]!.history.some((m) => m.id === "prompt:ctx"),
+            !captured[3]!.history!.some((m) => m.id === "prompt:ctx"),
             "新 run 的 step1 仍不应注入"
         );
     });
@@ -283,6 +286,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         let systemArg: string | undefined;
         const model: Pick<DefaultModelRequestService, "request"> = {
             async request(_id, _prompt, options) {
+                assert.ok(options);
                 systemArg = options.system;
                 return Result.ok({
                     assistantText: "ok",

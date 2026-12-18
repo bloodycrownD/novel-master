@@ -122,6 +122,13 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * 71 符号（2026-12-13 驱动收口随录）：驱动不再取服务登记表后，promptUsage 对驱动
  * 收窄成 `./driver/nmtp` 的 TokenizerPromptUsage 两方法，未装配兜底件
  * TokenizerTextCount 改由本出口出。
+ *
+ * 89 符号（2026-12-18 随 common 归位重录）：common 根下散文件搬进子目录后出口名不变，
+ * 另多转出 Outcome 四分支（Completed / Failed / Cancelled / Replaced）、两个端口类型
+ * （KkvService / SessionKkvService，类型本体在 api/model）、工作区计算（WorkplaceEval /
+ * WorkplaceLabels）、ChangeNotifier 与 zip 上限常量、Zip 解析件（ZipParse / ZipBuild /
+ * ZipCentralDir / ZipFilenameDecode / ZipLimits / DEFAULT_ZIP_LIMITS）。
+ * MessageCatalog 仍在清单里：两端 i18n 文案文件从本出口取它。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -133,10 +140,14 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "AsyncMutex",
         "CHARACTERS_PER_TOKEN_RATIO",
         "CORE_CATALOGS",
+        "Cancelled",
+        "ChangeNotifier",
         "ChunkCount",
         "Coerce",
+        "Completed",
         "Concurrency",
         "DEFAULT_TICK_MS",
+        "DEFAULT_ZIP_LIMITS",
         "DateTime",
         "DebugFetch",
         "Encoding",
@@ -148,6 +159,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "ErrorMessage",
         "Errors",
         "EventSubscription",
+        "Failed",
         "FetchFn",
         "FrontMatter",
         "Guards",
@@ -156,6 +168,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "IncrementalTokenCounter",
         "Interrupt",
         "Kkv",
+        "KkvService",
         "LazyRegistry",
         "LogFactory",
         "LogFileEntry",
@@ -172,12 +185,14 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Path",
         "RegistryAccessor",
         "RegistryRow",
+        "Replaced",
         "RequestAbort",
         "Result",
         "STORAGE_BYTES",
         "STREAM_IDLE_TIMEOUT_MS",
         "SerializationParseText",
         "SerializationStringifyText",
+        "SessionKkvService",
         "SimpleEventBus",
         "SlidingTokenRate",
         "SseChunkEmitter",
@@ -194,6 +209,16 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "ToolArguments",
         "UpdateCheck",
         "UpdateCheckData",
+        "WorkplaceEval",
+        "WorkplaceLabels",
+        "ZIP_MAX_ENTRY_COUNT",
+        "ZIP_MAX_ENTRY_PATH_LEN",
+        "ZIP_MAX_UNCOMPRESSED_BYTES",
+        "ZipBuild",
+        "ZipCentralDir",
+        "ZipFilenameDecode",
+        "ZipLimits",
+        "ZipParse",
         "assert",
         "createTranslator",
     ],

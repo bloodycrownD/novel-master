@@ -3,9 +3,9 @@
  */
 
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { Hash } from "../../../src/api/common/hash.js";
-import { Random } from "../../../src/api/common/random.js";
-import { SerializationEncode } from "../../../src/api/common/serialization/encode.js";
+import { Hash } from "../../../src/api/common/util/hash.js";
+import { Random } from "../../../src/api/common/util/random.js";
+import { SerializationEncode } from "../../../src/api/common/serialization/serialization-encode.js";
 import { agentDefinitionSchema } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { ZlibCodec } from "../../../src/internal/domain/component/common/zlib-codec.js";
@@ -634,7 +634,7 @@ export async function seedFiveDomainLegacyRows(conn: TdbcConnection): Promise<vo
         "INSERT INTO vfs_content_pack (entry_id, format, bytes, byte_len, member_count, created_at_ms) VALUES (?, 'zlib-concat-v1', ?, ?, 2, ?)",
         [9001, packBytes.value.bytes, packBytes.value.bytes.byteLength, now],
     );
-    const packId = Number((await conn.query<{ rowid: unknown }>("SELECT pack_id AS rowid FROM vfs_content_pack")).at(-1)!.rowid);
+    const packId = Number((await conn.query<{ rowid: number }>("SELECT pack_id AS rowid FROM vfs_content_pack")).at(-1)!.rowid);
     for (let index = 0; index < 2; index++) {
         const key = index === 0 ? "orphanKept" : "unusedPack";
         const span = packBytes.value.spans[index]!;

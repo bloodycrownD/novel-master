@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -71,12 +72,12 @@ describe("message repository 行解析分片让步（T-R2）", () => {
         }
 
         // 直通基准（desktop/cli 形态：不传 yieldFn）。
-        const plain = new SqliteMessageRepository(ctx.conn);
+        const plain = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const baseline = outcomeValue(await plain.listBySession(session.id));
         assert.equal(baseline.length, 120);
 
         const gate = createGatedYield();
-        const repo = new SqliteMessageRepository(ctx.conn, gate.yieldFn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn), gate.yieldFn);
         const pending = repo.listBySession(session.id);
 
         // 逐让步点验证：宏任务心跳等到下一个让步点挂起（此时结果必未完成
@@ -127,7 +128,7 @@ describe("message repository 行解析分片让步（T-R2）", () => {
 
         // 计数型让步（不挂起）：验证单片零让步与跨片恰一次让步的次数口径。
         let yieldCount = 0;
-        const repo = new SqliteMessageRepository(ctx.conn, async () => {
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn), async () => {
             yieldCount += 1;
         });
 
@@ -142,7 +143,7 @@ describe("message repository 行解析分片让步（T-R2）", () => {
         for (let i = 50; i < 61; i++) {
             unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(`行 ${i}`)));
         }
-        const plain = new SqliteMessageRepository(ctx.conn);
+        const plain = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const tailBaseline = outcomeValue(await plain.listBySessionTail(session.id, 61));
         const tailYielded = outcomeValue(await repo.listBySessionTail(session.id, 61));
         assert.equal(yieldCount, 1);
@@ -160,7 +161,7 @@ describe("message repository 行解析分片让步（T-R2）", () => {
         // desktop/cli 形态：构造缺省不传 yieldFn → mapRows 直通同步 map。
         // 60 行在直通下可正常返回且结果稳定（与注入路径的逐条等价由 T-R2a
         // deepEqual 兜底；全量回归由 T-R6 既有用例群承担）。
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const first = outcomeValue(await repo.listBySession(session.id));
         const second = outcomeValue(await repo.listBySession(session.id));
         assert.equal(first.length, 60);

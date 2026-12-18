@@ -1,11 +1,15 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
+import { Result } from "../../../src/api/common/errors/result.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
 import type { ZodType } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { PersistentStateService } from "../../../src/api/service/persistent-state/port/persistent-state.port.js";
+import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
@@ -37,13 +41,21 @@ const customDefinition: AgentDefinition = {
     model: PROJECT_MODEL_ID,
 };
 
+/** 测试运行时：假件 + 真库上下文；turnService 把它们逐行登记成服务经 CoreContainer 取的行。 */
+type ProjectAgentRuntime = {
+    readonly conn: TdbcConnection;
+    readonly state: PersistentStateService;
+    readonly messages: AgentTurnDeps["messages"];
+    readonly messageCheckpoint: AgentTurnDeps["messageCheckpointManager"];
+    readonly modelRequests: AgentTurnDeps["modelRequests"];
+    readonly eventBus: AgentTurnDeps["eventBus"];
+    readonly sessions: AgentTurnDeps["sessions"];
+};
+
 async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
-): Promise<AgentTurnDeps> {
+): Promise<ProjectAgentRuntime> {
     return {
-        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
-        // workplace / savedModelRepo 由服务构造期自建——定义种子经测试里的真 registry
-        // upsert（与服务内部管理器同一套文件仓储），runner 期失败照旧被 catch 吞掉。
         conn: ctx.conn,
         state: ctx.state,
         messages: {
@@ -52,37 +64,25 @@ async function makeRuntime(
             delete: async () => undefined,
         } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
-            capture: async () => undefined,
-            release: async () => undefined,
-            backfillMissingBaselines: async () => undefined,
-        } as unknown as AgentTurnDeps["messageCheckpoint"],
-        vfs: () => ctx.sessionVfs("", ""),
+            capture: async () => Result.ok(undefined),
+            release: async () => Result.ok(undefined),
+        } as unknown as AgentTurnDeps["messageCheckpointManager"],
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: {} as unknown as AgentTurnDeps["eventBus"],
-        compactionConditionEvaluator:
-            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         sessions: ctx.sessions as unknown as AgentTurnDeps["sessions"],
     };
 }
 
-/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
- * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
- * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
- * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
-function turnService(runtime: AgentTurnDeps) {
+/** di 测试改道：假件逐行登记进一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），
+ * 再取 agentTurnService 行；服务实现经取值属性从 CoreContainer 取件，假件随行生效。 */
+function turnService(runtime: ProjectAgentRuntime) {
     const core = freshCore(runtime.conn);
-    core.register("state", runtime.state as unknown as CoreSet["persistentStateService"]);
-    core.register("sessions", runtime.sessionRuntimeService as unknown as CoreSet["sessionRuntimeService"]);
-    core.register("messages", runtime.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
-    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
-    core.register("modelRequests", runtime.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    if (runtime.persistentPreferences != null) core.register("preferences", runtime.persistentPreferences as unknown as CoreSet["persistentPreferences"]);
-    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    if (runtime.mcpRuntime != null) core.register("mcp", runtime.mcpRuntime as unknown as CoreSet["mcpRuntime"]);
-    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
-    if (runtime.skillsService != null) core.register("skills", runtime.skills() as unknown as CoreSet["skillsService"]);
-    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    registerInternalRow("persistentStateService", runtime.state);
+    registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
+    registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
+    registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
+    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    registerInternalRow("eventBus", runtime.eventBus);
     return core.get("agentTurnService");
 }
 
@@ -90,9 +90,9 @@ describe("runAgentTurn project agent config", () => {
     it("项目智能体已下线：custom 配置被忽略，走 session 级 agent", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("state", ctx.state);
+        registerInternalRow("persistentStateService", ctx.state);
         const registry = core.get("agentRegistryManager");
-        await registry.upsert(
+        unwrap(await registry.upsert(
             "global-agent",
             decode(
                 {
@@ -108,16 +108,16 @@ describe("runAgentTurn project agent config", () => {
                 },
                 agentDefinitionSchema,
             ),
-        );
-        await ctx.state.setCurrentAgentId("global-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        ));
+        unwrap(await ctx.state.setCurrentAgentId("global-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——runner 应忽略它，走 session 级。
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（runner 忽略它，走 session 级）。
-        await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify({ mode: "custom", definition: customDefinition }), Date.now());
-        const session = unwrap(await ctx.sessions.create(project.id, "S1"));
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        await unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).update(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "global-agent",
         }));
 
@@ -150,10 +150,10 @@ describe("runAgentTurn project agent config", () => {
     it("T-R4：scope.sessionId 透传到 resolver；session-bind 覆盖 workspace 全局", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        core.register("state", ctx.state);
+        registerInternalRow("persistentStateService", ctx.state);
         const registry = core.get("agentRegistryManager");
         // workspace 全局 agent
-        await registry.upsert(
+        unwrap(await registry.upsert(
             "global-agent",
             decode(
                 {
@@ -169,12 +169,12 @@ describe("runAgentTurn project agent config", () => {
                 },
                 agentDefinitionSchema,
             ),
-        );
-        await ctx.state.setCurrentAgentId("global-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        ));
+        unwrap(await ctx.state.setCurrentAgentId("global-agent"));
+        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         // 会话绑定的另一个 agent（v2：不再回退 workspace，给个 model pin）
-        await registry.upsert(
+        unwrap(await registry.upsert(
             "session-bind-agent",
             decode(
                 {
@@ -190,11 +190,11 @@ describe("runAgentTurn project agent config", () => {
                 },
                 agentDefinitionSchema,
             ),
-        );
+        ));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S1"));
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "session-bind-agent",
         }));
 

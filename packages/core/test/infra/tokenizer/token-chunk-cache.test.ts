@@ -14,6 +14,9 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
+import { AppError } from "../../../src/api/common/errors/app-error.js";
+import { Result } from "../../../src/api/common/errors/result.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 import {  SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  ChunkSplitter  } from "../../../src/api/common/tokenizer/chunk-splitter.js";
 import {  TokenChunkCache  } from "../../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
@@ -237,11 +240,7 @@ describe("token-chunk-cache KKV 持久化（T-TC3）", () => {
         });
         await flushMicrotasks();
 
-        const raw = await kkv.get(
-            SESSION_ID,
-            SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-            TOKEN_CHUNKS_CACHE_KEY
-        );
+        const raw = unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY));
         assert.ok(raw != null, "token_chunks/chunkCache 行已落库");
         const parsed = JSON.parse(raw) as { v: number; items: unknown[][] };
         assert.equal(parsed.v, 2);
@@ -259,11 +258,7 @@ describe("token-chunk-cache KKV 持久化（T-TC3）", () => {
             persist: { sessionKkv: kkv },
         }); // realRefresh 缺省：只推进不落库
         assert.equal(
-            await kkv.get(
-                SESSION_ID,
-                SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-                TOKEN_CHUNKS_CACHE_KEY
-            ),
+            unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY)),
             null,
             "realRefresh 缺省（预热）不落库"
         );
@@ -277,11 +272,7 @@ describe("token-chunk-cache KKV 持久化（T-TC3）", () => {
         tokenChunkCache.advanceGeneration(SESSION_ID); // 未装配持久化通道
         await flushMicrotasks();
         assert.equal(
-            await kkv.get(
-                SESSION_ID,
-                SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-                TOKEN_CHUNKS_CACHE_KEY
-            ),
+            unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY)),
             null,
             "false / 未装配不落库"
         );
@@ -385,13 +376,14 @@ describe("token-chunk-cache KKV 持久化（T-TC3）", () => {
         assert.deepEqual(items, [[TokenChunkCache.chunkHash16("块一。"), SCOPE, 3]]);
     });
 
-    it("KKV 写失败只 warn 不抛，代际照常推进", async () => {
+    it("KKV 写失败（set 返回 err）只 warn 不抛，代际照常推进", async () => {
         const warnings = captureWarnings();
         try {
             const badKkv = {
                 ...createMemorySessionKkv(),
-                async set(): Promise<void> {
-                    throw new Error("disk full");
+                // KKV 写失败现在走 Result.err（端口统一返回 Result），不再 reject。
+                async set(): Promise<Result<void, AppError>> {
+                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "disk full" }));
                 },
             };
             countRound("正文一。正文二。", SCOPE);
@@ -407,13 +399,13 @@ describe("token-chunk-cache KKV 持久化（T-TC3）", () => {
         }
     });
 
-    it("KKV 读失败按无种子处理（warn + 返回 0），不抛", async () => {
+    it("KKV 读失败（get 返回 err）按无种子处理（warn + 返回 0），不抛", async () => {
         const warnings = captureWarnings();
         try {
             const badKkv = {
                 ...createMemorySessionKkv(),
-                async get(): Promise<string | null> {
-                    throw new Error("db down");
+                async get(): Promise<Result<string | null, AppError>> {
+                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "db down" }));
                 },
             };
             assert.equal(await tokenChunkCache.seedFromKkv(badKkv, SESSION_ID), 0);
@@ -462,9 +454,9 @@ describe("token-chunk-cache 整表链节流（2026-09-30 12.5s 止血）", () =>
                 domain: string,
                 key: string,
                 value: string
-            ): Promise<void> {
+            ) {
                 if (isChunkRow(domain, key)) sets += 1;
-                await base.set(sessionId, domain, key, value);
+                return base.set(sessionId, domain, key, value);
             },
         };
         return { kkv, gets: () => gets, sets: () => sets };
@@ -540,11 +532,7 @@ describe("token-chunk-cache 整表链节流（2026-09-30 12.5s 止血）", () =>
         });
         await flushMicrotasks();
         assert.equal(sets(), 1, "有新记录的轮次必须落库");
-        const first = await kkv.get(
-            SESSION_ID,
-            SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-            TOKEN_CHUNKS_CACHE_KEY
-        );
+        const first = unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY));
         assert.ok(first != null);
 
         // 轮次 2：全部命中、零 record → 干净 → 跳过序列化与写入
@@ -556,11 +544,7 @@ describe("token-chunk-cache 整表链节流（2026-09-30 12.5s 止血）", () =>
         await flushMicrotasks();
         assert.equal(sets(), 1, "无新记录的轮次不得重复整表落库");
         assert.equal(
-            await kkv.get(
-                SESSION_ID,
-                SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-                TOKEN_CHUNKS_CACHE_KEY
-            ),
+            unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY)),
             first,
             "跳过的轮次库里内容原样不动"
         );
@@ -576,11 +560,7 @@ describe("token-chunk-cache 整表链节流（2026-09-30 12.5s 止血）", () =>
         await flushMicrotasks();
         assert.equal(sets(), 2, "脏标记复位后有记录的轮次重新落库");
         assert.notEqual(
-            await kkv.get(
-                SESSION_ID,
-                SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-                TOKEN_CHUNKS_CACHE_KEY
-            ),
+            unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY)),
             first,
             "新一轮的整表内容确实变了"
         );
@@ -627,11 +607,7 @@ describe("token-chunk-cache 整表链节流（2026-09-30 12.5s 止血）", () =>
         });
         await flushMicrotasks();
         assert.equal(sets(), 1, "跳过持久化的轮次不能顺手把脏标记清了");
-        const raw = await kkv.get(
-            SESSION_ID,
-            SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
-            TOKEN_CHUNKS_CACHE_KEY
-        );
+        const raw = unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY));
         assert.deepEqual(JSON.parse(raw as string).items, [
             [TokenChunkCache.chunkHash16(chunk), SCOPE, chunk.length],
         ]);
@@ -705,7 +681,7 @@ describe("token-chunk-cache 整表链节流（2026-09-30 12.5s 止血）", () =>
                     gets += 1;
                     if (badNext) {
                         badNext = false;
-                        return "{broken";
+                        return Result.ok("{broken");
                     }
                 }
                 return base.get(sessionId, domain, key);

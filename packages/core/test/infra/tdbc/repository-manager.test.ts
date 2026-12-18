@@ -22,6 +22,7 @@ import { RepositoryManager } from "../../../src/internal/infra/tdbc/logic/reposi
 import type { TxRepositories } from "../../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 import { CoreContainer } from "../../../src/api/registry/core-container.js";
 import { Transactional } from "../../../src/internal/infra/tdbc/transactional.js";
 
@@ -54,7 +55,6 @@ after(async () => {
 
 describe("RepositoryManager", () => {
     it("同一事务里两次 get 同一个仓储类拿到同一个实例", async () => {
-        const repos = getInternalRow("repos");
         await Transactional.execute(async tx => {
             assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
             return { kind: "completed", value: undefined };
@@ -62,12 +62,12 @@ describe("RepositoryManager", () => {
     });
 
     it("事务外两次 get 同一个仓储类拿到同一个实例（懒造并缓存）", () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
     });
 
     it("回调返回 completed：提交后外面读得到完整数据", async () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         const now = Date.now();
         const result = await Transactional.execute(async tx => {
             const projects = tx.get(SqliteProjectRepository);
@@ -77,13 +77,13 @@ describe("RepositoryManager", () => {
         });
         assert.ok(result.kind === "completed" && result.value === "ok");
         // 提交后外面读：两条完整入库，不存在只落了第一条的半截状态。
-        const ids = (await repos.get(SqliteProjectRepository).list()).map(p => p.id);
+        const ids = unwrap(await repos.get(SqliteProjectRepository).list()).map(p => p.id);
         assert.ok(ids.includes("commit-p1"));
         assert.ok(ids.includes("commit-p2"));
     });
 
     it("回调返回 failed：整体回滚且分支原样交还", async () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         const now = Date.now();
         // 回调里不许 throw：失败写成返回 failed，入口整体回滚并把分支原样交还。
         const error = new AppError("CHAT_NOT_FOUND", { kind: "project", id: "failed-p" });
@@ -93,11 +93,11 @@ describe("RepositoryManager", () => {
         });
         assert.strictEqual(result.kind, "failed");
         assert.ok(result.kind === "failed" && result.error === error);
-        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "failed-p"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "failed-p"));
     });
 
     it("回调返回 cancelled：整体回滚且分支原样交还", async () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         const now = Date.now();
         // 取消不是错误：中断写成返回 cancelled，不许塞进 failed。
         const result = await Transactional.execute(async tx => {
@@ -105,11 +105,11 @@ describe("RepositoryManager", () => {
             return { kind: "cancelled", reason: "user-stop" };
         });
         assert.deepStrictEqual(result, { kind: "cancelled", reason: "user-stop" });
-        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "cancelled-p"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "cancelled-p"));
     });
 
     it("回调里冒出异常：由入口收成 failed（域错误沿 cause 链解包），数据回滚", async () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         const now = Date.now();
         // 仓储方法内部抛出的域错误过驱动事务边界被包成 TdbcError，入口沿 cause 链解包收进 failed。
         const result = await Transactional.execute(async tx => {
@@ -118,18 +118,18 @@ describe("RepositoryManager", () => {
         });
         assert.ok(result.kind === "failed");
         if (result.kind === "failed") assert.strictEqual(result.error.key, "CHAT_NOT_FOUND");
-        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "rollback-p"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "rollback-p"));
     });
 
     it("回调里再写 execute 在类型上写不出来（@ts-expect-error 证明）", () => {
-        assert.ok(typeof (async (repos: TxRepositories) => {
+        assert.ok(typeof (async (_repos: TxRepositories) => {
             // @ts-expect-error — TxRepositories 只有 get：回调里想再开一层事务在类型上写不出来
             await Transactional.execute(async () => undefined);
         }) === "function");
     });
 
     it("带其余构造参数的 get：参数原样传给仓储，每次现造不缓存", async () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         const yieldFn = async () => undefined;
         const withYield = repos.get(SqliteMessageRepository, yieldFn);
         const again = repos.get(SqliteMessageRepository, yieldFn);
@@ -153,10 +153,10 @@ describe("RepositoryManager", () => {
         assert.notStrictEqual(second, first);
         await second.insert({ id: "gen-b", name: "B代", createdAtMs: now, updatedAtMs: now });
 
-        const listB = await manager.get(SqliteProjectRepository).list();
+        const listB = unwrap(await manager.get(SqliteProjectRepository).list());
         assert.ok(listB.some(p => p.id === "gen-b"));
         assert.ok(!listB.some(p => p.id === "gen-a"));
-        const listA = await first.list();
+        const listA = unwrap(await first.list());
         assert.ok(listA.some(p => p.id === "gen-a"));
         assert.ok(!listA.some(p => p.id === "gen-b"));
     });
@@ -164,19 +164,19 @@ describe("RepositoryManager", () => {
     it("scoped(连接)：仓储绑指定的连接写库，与当代条目连接互不串（当代 get/execute 照常）", async () => {
         const now = Date.now();
         freshCore(connA); // 重装一代：当代条目连接明确是 connA，行缓存清空
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         await Transactional.scoped(connB).get(SqliteProjectRepository).insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
         // scoped(connB) 的仓储写进 B 库：当代条目连接（connA）读不到它，scoped(connB) 读得到
-        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
-        assert.ok((await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
+        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-b"));
         // 当代连接那套照常：get 懒造缓存、写入落 connA
         await repos.get(SqliteProjectRepository).insert({ id: "gen-a-scoped", name: "A库", createdAtMs: now, updatedAtMs: now });
         assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
-        assert.ok((await repos.get(SqliteProjectRepository).list()).some(p => p.id === "gen-a-scoped"));
+        assert.ok(unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "gen-a-scoped"));
     });
 
     it("scoped(连接).runInTransaction：回调里 tx 取的仓储绑在事务上，提交后外面读得到", async () => {
-        const repos = getInternalRow("repos");
+        const repos = getInternalRow("repositoryManager");
         const now = Date.now();
         const result = await Transactional.scoped(connB).runInTransaction(async tx => {
             assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
@@ -184,12 +184,11 @@ describe("RepositoryManager", () => {
             return "done";
         });
         assert.strictEqual(result, "done");
-        assert.ok((await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
-        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
+        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
+        assert.ok(!unwrap(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "scoped-tx"));
     });
 
     it("scoped(连接).runInTransaction：回调抛错整体回滚且错误沿 cause 链原样可达", async () => {
-        const repos = getInternalRow("repos");
         const now = Date.now();
         const marker = new Error("boom");
         await assert.rejects(
@@ -206,13 +205,13 @@ describe("RepositoryManager", () => {
                 return false;
             },
         );
-        assert.ok(!(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-rollback"));
+        assert.ok(!unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).list()).some(p => p.id === "scoped-rollback"));
     });
 });
 
 describe("事务范围容器（execute 回调收到的 TxScope）", () => {
     const now = 1700000000000;
-    const nameOf = async (id: string) => (await getInternalRow("repos").get(SqliteProjectRepository).findById(id))?.name;
+    const nameOf = async (id: string) => unwrap(await getInternalRow("repositoryManager").get(SqliteProjectRepository).findById(id))?.name;
 
     it("按行名取范围行：给的是事务内实例，不是事务外那个；同一事务里两次取同一个", async () => {
         const outside = CoreContainer.get("projectManager");
@@ -225,30 +224,35 @@ describe("事务范围容器（execute 回调收到的 TxScope）", () => {
     });
 
     it("事务内实例的方法落在事务连接上：事务里读得到、回调返回 failed 后外面看不到", async () => {
-        await getInternalRow("repos").get(SqliteProjectRepository).insert({ id: "scope-p1", name: "原名", createdAtMs: now, updatedAtMs: now });
+        await getInternalRow("repositoryManager").get(SqliteProjectRepository).insert({ id: "scope-p1", name: "原名", createdAtMs: now, updatedAtMs: now });
         const outcome = await Transactional.execute(async (scope) => {
             const renamed = await scope.get("projectManager").rename("scope-p1", "事务内改名");
             assert.ok(renamed.ok);
             // 事务里只能经事务范围容器读（事务外取件口要等事务放锁，这里用了就是死锁）。
-            assert.equal((await scope.get(SqliteProjectRepository).findById("scope-p1"))?.name, "事务内改名");
+            assert.equal(unwrap(await scope.get(SqliteProjectRepository).findById("scope-p1"))?.name, "事务内改名");
             return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { kind: "project", id: "scope-p1" }) };
         });
         assert.equal(outcome.kind, "failed");
         assert.equal(await nameOf("scope-p1"), "原名");
     });
 
-    it("范围名单外的行给事务外实例；防重行两边是同一个", async () => {
+    it("范围名单外的行给事务外实例；名单内的行给事务内实例", async () => {
+        // 原用例钉的三个行（vfsTreeCopyManager / parentDirs / projectCopyGuard）已随文件树复制链删除；
+        // 现在按 CORE_SCOPE_KEYS 选样：名单外的 kkvManager 两边同一个，名单内的 forkCopySeeder 事务里是另一个实例。
+        const outsideKkv = CoreContainer.get("kkvManager");
+        const outsideSeeder = CoreContainer.get("forkCopySeeder");
         await Transactional.execute(async (scope) => {
-            assert.strictEqual(scope.get("vfsTreeCopyManager"), CoreContainer.get("vfsTreeCopyManager"));
-            assert.notStrictEqual(scope.get("parentDirs"), CoreContainer.get("parentDirs"));
-            assert.strictEqual(scope.get("projectCopyGuard"), getInternalRow("projectCopyGuard"));
+            assert.strictEqual(scope.get("kkvManager"), outsideKkv);
+            assert.notStrictEqual(scope.get("forkCopySeeder"), outsideSeeder);
+            assert.strictEqual(scope.get("forkCopySeeder"), scope.get("forkCopySeeder"));
             return { kind: "completed", value: undefined };
         });
     });
 
     it("事务里再经 repos 行开事务：收成 failed，不死锁", async () => {
         const outcome = await Transactional.execute(async (scope) => {
-            const nested = await scope.get("repositoryManager").execute(async () => ({ kind: "completed", value: 1 }));
+            const inTxRepos = scope.get("repositoryManager") as unknown as { execute(fn: () => Promise<{ kind: "completed"; value: number }>): Promise<{ kind: "failed"; error: { key: string } }> };
+            const nested = await inTxRepos.execute(async () => ({ kind: "completed", value: 1 }));
             assert.equal(nested.kind, "failed");
             if (nested.kind === "failed") assert.equal(nested.error.key, "INFRA_UNEXPECTED_ERROR");
             return { kind: "completed", value: undefined };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, beforeEach  } from "node:test";
-import {  AssertionError  } from "../../../src/api/common/assert.js";
-import {  TdbcOpen  } from "../../../src/api/common/tdbc-open.js";
+import {  AssertionError  } from "../../../src/api/common/util/assert.js";
+import {  TdbcOpen  } from "../../../src/api/common/tdbc/tdbc-open.js";
 import {  TdbcError, TdbcRegistry  } from "../../../src/api/driver/tdbc.js";
 import type { TdbcConnection, TdbcDriver } from "../../../src/api/driver/tdbc.js";
 

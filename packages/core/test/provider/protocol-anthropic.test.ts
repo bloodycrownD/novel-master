@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -22,6 +23,7 @@ describe("AnthropicProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         const result = await adapter.listModels({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "sk-ant-test",
         });
@@ -48,6 +50,7 @@ describe("AnthropicProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com/",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -83,6 +86,7 @@ describe("AnthropicProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.deepseek.com/anthropic",
             apiKey: "key",
             vendorModelId: "deepseek-v4-flash",
@@ -119,6 +123,7 @@ describe("AnthropicProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -159,6 +164,7 @@ describe("AnthropicProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -199,6 +205,7 @@ describe("AnthropicProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new AnthropicProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",

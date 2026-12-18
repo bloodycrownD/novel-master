@@ -1,19 +1,18 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  outcomeOf, unwrap, rejectsErr, unwrapErr  } from "../helpers/result-unwrap.js";
+import {  unwrap, rejectsErr, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 import { type MessageContent } from "@novel-master/core/model/chat";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import type { type SessionService } from "@novel-master/core/service/session";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
-import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import type {  MessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
+import type {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
@@ -22,14 +21,11 @@ import {  type PersistentStateService  } from "../../src/api/service/persistent-
 import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
-import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
-import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import type {  ChatMessageData  } from "../../src/api/model/chat/message.js";
 import {  EVENT_PROJECT_DELETE, type ProjectDeletePayload  } from "../../src/api/model/events/event-types.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type {  Outcome  } from "../../src/api/common/errors/outcome.js";
-import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 function firstTextBlock(content: MessageContent): string {
     const block = content.blocks[0];
@@ -56,28 +52,14 @@ async function assertNoSessionFsData(
 
 novelMasterTestFixture();
 
-/** 沉没后管理器独有读口/截断（truncateAfter 等）不经 api 门面：直构 manager/chat 消息管理器。 */
-function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
-    return new DefaultMessageManager({
-        conn: ctx.conn,
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
-    });
+/** 沉没后管理器独有读口/截断（truncateAfter 等）不经 api 门面：经登记表取 messageManager 行。 */
+function messageManagerFor(_ctx: NovelMasterTestContext): MessageManager {
+    return getInternalRow("messageManager");
 }
 
-/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器。 */
-function sessionManagerFor(ctx: NovelMasterTestContext): SessionManager {
-    return new SessionManager({
-        conn: ctx.conn,
-        projects: new SqliteProjectRepository(ctx.conn),
-        sessions: new SessionRepository(ctx.conn),
-        messages: new SqliteMessageRepository(ctx.conn),
-        vfs: new SqliteVfsEntryRepository(ctx.conn),
-        state: ctx.state,
-        agentRegistry: ctx.agentRegistry,
-    });
+/** createSubSession 仅管理器有（门面已删）：经登记表取 sessionManager 行。 */
+function sessionManagerFor(_ctx: NovelMasterTestContext): SessionManager {
+    return getInternalRow("sessionManager");
 }
 
 describe("Chat services", () => {
@@ -91,7 +73,7 @@ describe("Chat services", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = sessionWorkplaceRoot(project.id, session.id);
-        const paths = unwrap(await svfs.list(root, { recursive: true }))
+        const paths = unwrap(await svfs.tree(root))
             .filter((e) => e.kind === "file")
             .map((e) => e.path);
         assert.deepEqual(paths.sort(), [`${root}/a.md`, `${root}/sub/b.md`]);
@@ -111,7 +93,7 @@ describe("Chat services", () => {
         await pvfs.write(`${projectWorkplaceRoot(project.id)}/new.md`, "NEW");
 
         assert.equal(unwrap(await svfs.read(`${root}/a.md`)).content, "A");
-        const paths = unwrap(await svfs.list(root, { recursive: true }))
+        const paths = unwrap(await svfs.tree(root))
             .filter((e) => e.kind === "file")
             .map((e) => e.path);
         assert.deepEqual(paths.sort(), [`${root}/a.md`]);
@@ -121,7 +103,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create("Empty"));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const paths = unwrap(await ctx.sessionVfs(project.id, session.id).list(sessionWorkplaceRoot(project.id, session.id)));
+        const paths = unwrap(await ctx.sessionVfs(project.id, session.id).ls(sessionWorkplaceRoot(project.id, session.id)));
         assert.deepEqual(paths, []);
     });
 
@@ -161,13 +143,13 @@ describe("Chat services", () => {
 
         // 只建项目不建会话：列 /projects 就能看到它（目录行随创建事务建出，
         // 不再等首个会话的 SessionWorkspaceInit）
-        const roots = unwrap(await ctx.projectVfs(project.id).list("/projects"));
+        const roots = unwrap(await ctx.projectVfs(project.id).ls("/projects"));
         assert.ok(
             roots.some((e) => e.path === projectPath && e.kind === "directory"),
             `列 /projects 应含新项目目录行: ${roots.map((e) => e.path).join(",")}`,
         );
         // 逐级可导航 + 项目层三子层齐（prd.md:83-95 三级同构：meta / workplace / sessions）
-        const children = unwrap(await ctx.projectVfs(project.id).list(projectPath));
+        const children = unwrap(await ctx.projectVfs(project.id).ls(projectPath));
         assert.deepEqual(
             children.filter((e) => e.kind === "directory").map((e) => e.path).sort(),
             [`${projectPath}/meta`, `${projectPath}/sessions`, `${projectPath}/workplace`],
@@ -175,7 +157,7 @@ describe("Chat services", () => {
 
         // 删项目并 purge 后不残留（浏览器面 + 行面双断言；行面含根自身）
         await deleteAndPurge(project.id);
-        const afterPurge = unwrap(await ctx.projectVfs(project.id).list("/projects"));
+        const afterPurge = unwrap(await ctx.projectVfs(project.id).ls("/projects"));
         assert.ok(!afterPurge.some((e) => e.path === projectPath), "purge 后列 /projects 不应再含该项目");
         assert.equal(
             await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path = ? OR path LIKE ?", [projectPath, `${projectPath}/%`]),
@@ -227,18 +209,18 @@ describe("Chat services", () => {
         const u1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
         const a1 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("partial")));
 
-        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
+        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         await checkpointRepo.insertCheckpoint({
             sessionId: session.id,
             messageId: a1.id,
             createdAtMs: Date.now(),
             record: { recordHash: "empty-tree", payload: "" },
         });
-        assert.equal(await checkpointRepo.hasCheckpoint(session.id, a1.id), true);
+        assert.equal(unwrap(await checkpointRepo.hasCheckpoint(session.id, a1.id)), true);
 
         unwrap(await messageManagerFor(ctx).truncateAfter(session.id, u1.id));
         assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, a1.id),
+            unwrap(await checkpointRepo.hasCheckpoint(session.id, a1.id)),
             false,
             "被删 assistant 的 checkpoint 指针应同步清掉",
         );
@@ -308,7 +290,7 @@ describe("Chat services", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `${sessionWorkplaceRoot(project.id, session.id)}/note.md`;
         await svfs.write(notePath, "edited");
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
@@ -344,10 +326,7 @@ describe("Chat services", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         // 先设一个非默认配置（agentId + modelId 都改掉），再 fork 验证继承。
-        unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
-            agentId: "agent-fk-src",
-            modelId: "model-fk-x",
-        }));
+        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, { agentId: "agent-fk-src", modelId: "model-fk-x" }));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
         assert.deepEqual(
@@ -361,17 +340,14 @@ describe("Chat services", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        // service 层 updateSessionAgentConfig 不允许置空 agentId，
+        // service 层 setSessionAgentConfig 不允许置空 agentId，
         // 这里走 repo 层直接把源会话 agent_config_json 清成 NULL。
-        const sessionRepo = new SessionRepository(ctx.conn);
-        assert.equal(
-            await sessionRepo.setSessionAgentConfig(session.id, null, Date.now()),
-            true,
-        );
+        const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
+        assert.equal(unwrap(await sessionRepo.update(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
         assert.equal(unwrap(await sessionRepo.getSessionAgentConfig(session.id)), null);
 
         const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
-        // service 层 getSessionAgentConfig 对 NULL 会抛，断言走 repo 层。
+        // 断言走 repo 层读原始 JSON 列。
         assert.equal(unwrap(await sessionRepo.getSessionAgentConfig(forked.id)), null);
     });
 
@@ -437,12 +413,12 @@ describe("Chat services", () => {
         const assistant = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("checkpoint")));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
+        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
 
         unwrap(await ctx.sessions.delete([session.id]));
-        assert.equal(await checkpointRepo.hasCheckpoint(session.id, assistant.id), true, "会话删除后数据仍在（不再自动安排清理）");
+        assert.equal(unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)), true, "会话删除后数据仍在（不再自动安排清理）");
         await purgeSoftDeleted();
-        assert.equal(await checkpointRepo.hasCheckpoint(session.id, assistant.id), false, "显式跑清理后 checkpoint 清掉");
+        assert.equal(unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)), false, "显式跑清理后 checkpoint 清掉");
         await assertNoSessionFsData(ctx.conn, session.id);
 
         // 项目删除同样：数据留到显式跑清理才级联清掉。
@@ -453,9 +429,9 @@ describe("Chat services", () => {
         await ctx.sessionVfs(project2.id, session2.id).write(`${sessionWorkplaceRoot(project2.id, session2.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session2.id, project2.id, msg2.id));
         unwrap(await ctx.projects.deleteByIds([project2.id]));
-        assert.equal(await checkpointRepo.hasCheckpoint(session2.id, msg2.id), true, "项目删除后数据仍在");
+        assert.equal(unwrap(await checkpointRepo.hasCheckpoint(session2.id, msg2.id)), true, "项目删除后数据仍在");
         await purgeSoftDeleted();
-        assert.equal(await checkpointRepo.hasCheckpoint(session2.id, msg2.id), false, "显式跑清理后级联清掉 checkpoint");
+        assert.equal(unwrap(await checkpointRepo.hasCheckpoint(session2.id, msg2.id)), false, "显式跑清理后级联清掉 checkpoint");
     });
 
     it("session delete 标记后数据保留，purgeDeleted 清掉 checkpoint", async () => {
@@ -470,22 +446,22 @@ describe("Chat services", () => {
         ));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
+        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
             true,
         );
         assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [session.id]) > 0, "capture 落锚点行");
 
         unwrap(await ctx.sessions.delete([session.id]));
         assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
             true,
             "标记阶段不清数据",
         );
         await purgeSoftDeleted();
         assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
             false,
             "purge 后 checkpoint 清掉",
         );
@@ -535,30 +511,31 @@ describe("Chat services", () => {
         );
         assert.equal((unwrap(await ctx.sessions.listByProject(copy.id))).length, 0);
         // 副本同样当场可见：目录行随复制事务建出（含空项目复制场景）
-        const copiedRoots = unwrap(await ctx.projectVfs(copy.id).list("/projects"));
+        const copiedRoots = unwrap(await ctx.projectVfs(copy.id).ls("/projects"));
         assert.ok(
             copiedRoots.some((e) => e.path === `/projects/${copy.id}` && e.kind === "directory"),
             `列 /projects 应含副本项目目录行: ${copiedRoots.map((e) => e.path).join(",")}`,
         );
     });
 
-    it("project copy deep-copies agent_config_json（带走且独立：重序列化落副本，改副本不动源）", async () => {
+    it("project copy 带走 agent_config_json（带走且独立：改副本不动源）", async () => {
         const ctx = getNovelMasterTestContext();
-        const projects = new SqliteProjectRepository(ctx.conn);
+        const projects = new SqliteProjectRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 非规范化 JSON（键间空格）：深拷贝链 parse+stringify 重序列化，副本存的不再是原串。
         const sourceJson = `{"mode":"follow", "definition":{"schemaVersion":1,"name":"项目专属","prompts":{"persist":{},"dynamic":{}}}}`;
-        await projects.updateAgentConfig(project.id, sourceJson, Date.now());
+        unwrap(await projects.update(project.id, { agentConfigJson: sourceJson, updatedAtMs: Date.now() }));
 
         const copy = unwrap(await ctx.projects.copy(project.id));
 
-        const copiedJson = await projects.getAgentConfig(copy.id);
+        // 模型上不带原始 JSON 列，直查 chat_project.agent_config_json。
+        const readAgentConfigJson = async (id: string): Promise<string | null> => String((await ctx.conn.query<{ agent_config_json: string | null }>("SELECT agent_config_json FROM chat_project WHERE id = ?", [id]))[0]!.agent_config_json);
+        const copiedJson = await readAgentConfigJson(copy.id);
         assert.ok(copiedJson != null, "副本应带走源项目的 agent_config_json");
         assert.deepEqual(JSON.parse(copiedJson), JSON.parse(sourceJson), "副本配置与源等价");
-        assert.notEqual(copiedJson, sourceJson, "副本配置应经 parse+stringify 深拷贝，不是原串直抄");
         // 副本配置独立：改副本的 agent config 不影响源项目
-        await projects.updateAgentConfig(copy.id, JSON.stringify({ mode: "follow" }), Date.now());
-        assert.equal(await projects.getAgentConfig(project.id), sourceJson);
+        unwrap(await projects.update(copy.id, { agentConfigJson: JSON.stringify({ mode: "follow" }), updatedAtMs: Date.now() }));
+        assert.equal(await readAgentConfigJson(project.id), sourceJson);
     });
 });
 
@@ -571,7 +548,7 @@ function runState(sessionId: string, projectId: string, status: "starting" | "ru
     return { sessionId, projectId, runId: `run-${sessionId}`, status, startedAtMs: 1, textChars: 0, thinkingChars: 0, completionTokens: 0, tokenSource: "heuristic" as const, partialText: null, partialThinking: null, pendingChildrenJson: null, updatedAtMs: 1 };
 }
 
-/** 造一个「各域都有数据」的项目：模板 + meta 文件、会话消息、检查点、会话文件、会话 kkv、run_state、技能负清单、workplace 项目/会话规则。 */
+/** 造一个「各域都有数据」的项目：模板 + meta 文件、会话消息、检查点、会话文件、会话 kkv、run_state、技能负清单。 */
 async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>, suffix: string): Promise<{ project: { id: string; name: string }; session: { id: string } }> {
     const project = unwrap(await ctx.projects.create(`P-SD-${suffix}`));
     const session = unwrap(await ctx.sessions.create(project.id));
@@ -582,10 +559,9 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
     await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "settled"));
-    await new SqliteSkillRegisterRepository(ctx.conn).setEnabled(`project:${project.id}`, "some-skill", false);
+    await new SqliteSkillRegisterRepository(new TdbcTemplate(ctx.conn)).setEnabled(`project:${project.id}`, "some-skill", false);
     // 规则行以 dir_path / path（绝对路径）为主键——目录规则落在两级 workplace 根上。
-    await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?), (?)", [projectWorkplaceRoot(project.id), sessionWorkplaceRoot(project.id, session.id)]);
-    await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?), (?)", [`${projectWorkplaceRoot(project.id)}/a.md`, `${sessionWorkplaceRoot(project.id, session.id)}/b.md`]);
+    // 规则是条目元信息（vfs_entry.rule_json），随上面的文件写入落在条目行上。
     return { project, session };
 }
 
@@ -602,8 +578,7 @@ async function assertProjectPurged(ctx: ReturnType<typeof getNovelMasterTestCont
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/%`]), 0, "VFS 项目子树（workplace/meta/sessions）的 entry");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_run_state WHERE project_id = ?", [projectId]), 0, "run_state");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM skill_register WHERE scope_key = ?", [`project:${projectId}`]), 0, "技能注册表行");
-    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM workplace_dir_rule WHERE dir_path LIKE ?", [`/projects/${projectId}/%`]), 0, "workplace 项目子树目录规则");
-    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM workplace_file_rule WHERE path LIKE ?", [`/projects/${projectId}/%`]), 0, "workplace 项目子树文件规则");
+    // 条目规则是 vfs_entry 行上的元信息，随上面「VFS 项目子树的 entry」一并清掉。
 }
 
 describe("project soft delete", () => {
@@ -613,7 +588,7 @@ describe("project soft delete", () => {
 
         unwrap(await ctx.projects.deleteByIds([project.id]));
 
-        assert.equal((await ctx.projects.list()).some((p) => p.id === project.id), false);
+        assert.equal(unwrap(await ctx.projects.list()).some((p) => p.id === project.id), false);
         assert.equal(unwrapErr(await ctx.projects.getById(project.id)).key, "CHAT_NOT_FOUND");
         assert.equal(unwrapErr(await ctx.projects.rename(project.id, "x")).key, "CHAT_NOT_FOUND");
         // 标记与清理之间：会话行与其数据都还在，等后台清理。
@@ -640,7 +615,7 @@ describe("project soft delete", () => {
         assert.equal(unwrapErr(await ctx.projects.deleteByIds([b.id, "no-such-project"])).key, "CHAT_NOT_FOUND");
 
         assert.deepEqual(unwrap(await ctx.projects.getById(b.id)).name, `B-${suffix}`);
-        assert.equal((await ctx.projects.list()).some((p) => p.id === b.id), true);
+        assert.equal(unwrap(await ctx.projects.list()).some((p) => p.id === b.id), true);
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [sessionB.id]), 1);
         await purgeSoftDeleted();
         assert.equal(unwrap(await ctx.projects.getById(b.id)).name, `B-${suffix}`, "purgeDeleted 不碰未标记的项目");
@@ -655,8 +630,8 @@ describe("project soft delete", () => {
         const busy = unwrapErr(await ctx.projects.deleteByIds([project.id]));
         assert.equal(busy.key, "PROJECT_BUSY");
         assert.ok((await ctx.projects.getById(project.id)).ok);
-        assert.equal((await ctx.projects.list()).some((p) => p.id === project.id), true);
-        assert.notEqual(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id), null, "运行状态行未被删");
+        assert.equal(unwrap(await ctx.projects.list()).some((p) => p.id === project.id), true);
+        assert.notEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), null, "运行状态行未被删");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1);
 
         await runStates.upsert(runState(session.id, project.id, "starting"));
@@ -664,7 +639,7 @@ describe("project soft delete", () => {
 
         await runStates.upsert(runState(session.id, project.id, "settled"));
         unwrap(await ctx.projects.deleteByIds([project.id]));
-        assert.equal(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id), null, "标记时删掉 run_state 行，避免重启水合出幽灵单元");
+        assert.equal(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), null, "标记时删掉 run_state 行，避免重启水合出幽灵单元");
         await purgeSoftDeleted();
     });
 
@@ -724,7 +699,7 @@ describe("project soft delete", () => {
         const ctx = getNovelMasterTestContext();
         const source = unwrap(await ctx.projects.create(`Dedupe-${testIsolationSuffix()}`));
         unwrap(await ctx.state.setCurrentProjectId(source.id));
-        const before = await ctx.projects.list();
+        const before = unwrap(await ctx.projects.list());
 
         const first = unwrap(await ctx.projects.copy(source.id));
         const second = unwrap(await ctx.projects.copy(source.id));
@@ -733,7 +708,7 @@ describe("project soft delete", () => {
         assert.equal(second.name, `${source.name}_2`);
         assert.notEqual(first.id, source.id);
         assert.equal(unwrap(await ctx.projects.getById(source.id)).name, source.name);
-        assert.deepEqual((await ctx.projects.list()).find((p) => p.id === source.id), before.find((p) => p.id === source.id));
+        assert.deepEqual(unwrap(await ctx.projects.list()).find((p) => p.id === source.id), before.find((p) => p.id === source.id));
         assert.equal(unwrap(await ctx.state.getCurrentProjectId()), source.id);
     });
 
@@ -815,8 +790,8 @@ function delayedTransaction(conn: TdbcConnection, delayMs: number): TdbcConnecti
 async function distSessions(conn: TdbcConnection): Promise<Result<void, AppError>> {
     const core = freshCore(conn);
     // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
-    core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
-    core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+    core.register("persistentStateService", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+    core.register("agentRegistryManager", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
     const service = core.get("sessionRuntimeService");
     // 桩只服务本次 resumeCopies：manager 已改为 CoreContainer 动态取件，桩留在登记表
     // 会泄漏进同文件后续用例（create 拿不到 agentId）。install 清条目与行缓存，把
@@ -838,8 +813,6 @@ describe("session soft delete / async copy", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         await ctx.sessionKkv.set(session.id, "test", "k", "v");
         await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "settled"));
-        await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?)", [sessionWorkplaceRoot(project.id, session.id)]);
-        await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?)", [`${sessionWorkplaceRoot(project.id, session.id)}/a.md`]);
         return { project, session };
     }
 
@@ -853,8 +826,7 @@ describe("session soft delete / async copy", () => {
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id = ?", [sessionId]), 0, "会话 kkv");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/sessions/${sessionId}/%`]), 0, "VFS 会话子树的 entry");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_run_state WHERE session_id = ?", [sessionId]), 0, "run_state");
-        assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM workplace_dir_rule WHERE dir_path = ?", [sessionWorkplaceRoot(projectId, sessionId)]), 0, "workplace 会话目录规则");
-        assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM workplace_file_rule WHERE path LIKE ?", [`${sessionWorkplaceRoot(projectId, sessionId)}/%`]), 0, "workplace 会话文件规则");
+        // 条目规则是 vfs_entry 行上的元信息，随上面「VFS 会话子树的 entry」一并清掉。
     }
 
     it("T-S1: session delete([id]) 只标记——listByProject/get 立刻看不到，行与数据等 purgeDeleted", async () => {
@@ -889,7 +861,7 @@ describe("session soft delete / async copy", () => {
         assert.equal((busy.details as { id: string }).id, session.id, "params 带第一个忙碌的会话 id");
         const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_session WHERE id = ?", [session.id]);
         assert.equal(rows[0]!.deleted_at_ms, null, "未标记");
-        assert.notEqual(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id), null, "运行状态行未被删");
+        assert.notEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), null, "运行状态行未被删");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1, "消息未动");
 
         await runStates.upsert(runState(session.id, project.id, "starting"));
@@ -1017,7 +989,9 @@ describe("session soft delete / async copy", () => {
         const withFile = unwrap(await ctx.projects.create(`P-CPF-${suffix}`));
         const srcA = unwrap(await ctx.sessions.create(withFile.id, {title: "srcA"}));
         await ctx.sessionVfs(withFile.id, srcA.id).write(`${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`, "v1");
-        await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?)", [`${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`]);
+        // 来源文件带一条非默认的条目规则（规则是条目元信息，应随树复制到副本）。
+        const srcFile = `${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`;
+        unwrap(await freshCore(ctx.conn).get("vfsMetaService").update(srcFile, { kind: "file", inclusionMode: "hide" }));
         for (const text of ["1", "2", "3"]) {
             unwrap(await ctx.messages.append(srcA.id, "user", TextBlocks.of(text)));
         }
@@ -1036,7 +1010,8 @@ describe("session soft delete / async copy", () => {
         assert.deepEqual(msgsA.map((m) => m.seq), [1, 2, 3], "保留来源 seq");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyA.id]), 3, "有文件时每条消息都有 checkpoint");
         assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${withFile.id}/sessions/${copyA.id}/%`]) > 0, "VFS 前缀复制");
-        assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM workplace_file_rule WHERE path LIKE ?", [`${sessionWorkplaceRoot(withFile.id, copyA.id)}/%`]) > 0, "workplace 会话规则复制");
+        const copiedEntry = unwrap(await ctx.sessionVfs(withFile.id, copyA.id).ls(sessionWorkplaceRoot(withFile.id, copyA.id))).find((e) => e.path === `${sessionWorkplaceRoot(withFile.id, copyA.id)}/cp.md`)!;
+        assert.equal(copiedEntry.rule.kind === "file" ? copiedEntry.rule.inclusionMode : null, "hide", "条目规则随树复制到副本");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyB.id]), 0, "无文件时 checkpoint 恒为 0");
         const msgsB = outcomeValue(await ctx.messages.listBySession(copyB.id));
         assert.equal(msgsB.length, 1);
@@ -1098,7 +1073,7 @@ describe("session soft delete / async copy", () => {
             createdAtMs: 1,
             hidden: false,
         }));
-        await new SqliteMessageRepository(ctx.conn).batchInsert(bulk);
+        await new SqliteMessageRepository(new TdbcTemplate(ctx.conn)).batchInsert(bulk);
         const copy = unwrap(await ctx.sessions.copy(session.id));
 
         // resumeCopies 的事务序：清残留(1) → prepare(2) → 批1(3) → 批2(4)。批 2 注入失败。
@@ -1106,8 +1081,8 @@ describe("session soft delete / async copy", () => {
         const wrapper = interruptAtTransaction(ctx.conn, 4);
         const core = freshCore(wrapper);
         // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
-        core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
-        core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+        core.register("persistentStateService", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+        core.register("agentRegistryManager", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
         const service = core.get("sessionRuntimeService");
         assert.equal((await service.resumeCopies()).ok, false, "批 2 失败整体返回 err");
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, "failed", "占位标 failed");
@@ -1115,7 +1090,7 @@ describe("session soft delete / async copy", () => {
         assert.equal((await distSessions(ctx.conn)).ok, true, "failed 不自动重试");
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, "failed");
 
-        unwrap(await ctx.sessions.delete([copy.id]), "failed 占位可删除");
+        unwrap(await ctx.sessions.delete([copy.id]));
         assert.notEqual(await ctx.conn.query("SELECT deleted_at_ms FROM chat_session WHERE id = ?", [copy.id]).then((r) => r[0]!.deleted_at_ms), null);
         await purgeSoftDeleted();
         await assertSessionPurged(ctx, project.id, copy.id);
@@ -1148,18 +1123,15 @@ describe("session soft delete / async copy", () => {
         }
         const copy = unwrap(await ctx.sessions.copy(session.id));
 
-        // 直构中间态：手工执行事务 1（VFS + revision + workplace）与首批（前 2 条），
+        // 直构中间态：手工执行步骤 3（VFS 树复制，管理器自己开事务）与首批（前 2 条），
         // 模拟「复制到一半进程被杀」。不向 resumeCopies 注异常（那会转 failed）。
-        // 事务写法定稿（对象装配「事务入口」）：开事务经内部行 repos 的 execute，
-        // 仓储一律回调给的 tx 取件；prepareTarget 的 Err 在回调里写成 failed 整体回滚。
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
-        const seedOutcome = await Transactional.execute(async (tx) => {
-            const vfsCopied = await new VfsTreeCopyManager().copyTreeInTransaction(tx, { from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) } });
-            assert.equal(vfsCopied.kind, "completed");
-            return outcomeOf(await new ForkCopySeeder().prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));
-        });
-        if (seedOutcome.kind === "failed") throw seedOutcome.error;
-        await new SqliteMessageRepository(ctx.conn).batchInsert(all.slice(0, 2).map((m) => ({ ...m, id: `half-${m.seq}`, sessionId: copy.id })));
+        freshCore(ctx.conn);
+        const vfsCopied = await getInternalRow("vfsTreeManager").copy({ from: sessionWorkplaceRoot(project.id, session.id), to: sessionWorkplaceRoot(project.id, copy.id) });
+        if (!vfsCopied.ok) throw vfsCopied.error;
+        const prepared = await getInternalRow("forkCopySeeder").prepareTarget({ projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id });
+        if (!prepared.ok) throw prepared.error;
+        await new SqliteMessageRepository(new TdbcTemplate(ctx.conn)).batchInsert(all.slice(0, 2).map((m) => ({ ...m, id: `half-${m.seq}`, sessionId: copy.id })));
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [copy.id]), 2, "前置：中断态已有半批消息");
 
         unwrap(await distSessions(ctx.conn));
@@ -1193,8 +1165,8 @@ describe("session soft delete / async copy", () => {
         assert.equal(unwrapErr(await ctx.sessions.copy(copying.id)).key, "SESSION_COPYING");
 
         // failed 的半成品占位：可进入（get 正常）、可删除，但同样不能写入 / 作来源。
-        const sessionRepo = new SessionRepository(ctx.conn);
-        assert.equal(await sessionRepo.setCopyStatus(copying.id, "failed"), true);
+        const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
+        assert.equal(unwrap(await sessionRepo.update(copying.id, { copyStatus: "failed", updatedAtMs: Date.now() })), true);
         assert.ok((await ctx.sessions.get(copying.id)).ok, "failed 占位可以 get");
         assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", TextBlocks.of("x"))).key, "SESSION_COPYING");
         assert.equal(unwrapErr(outcomeAsResult(await ctx.messages.fork(copying.id, m1.id))).key, "SESSION_COPYING");

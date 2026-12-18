@@ -16,6 +16,8 @@ import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
+import { unwrap } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 /**
  * 压缩两列进入合同的 BOOT 版本（v17 bump 引入，见
@@ -151,8 +153,8 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
             );
 
             // 补列后 legacy 明文行（两列皆 NULL）读回正常——双形态地基。
-            const repo = new SqliteMessageRepository(conn);
-            const read = await repo.findById(legacyMessageId);
+            const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
+            const read = unwrap(await repo.findById(legacyMessageId));
             assert.ok(read);
             assert.deepEqual(read!.content, TextBlocks.of("legacy-plaintext"));
 
@@ -169,8 +171,8 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
                 createdAtMs: now + 1,
                 hidden: false,
             };
-            await repo.insert(message);
-            const readNew = await repo.findById(message.id);
+            unwrap(await repo.insert(message));
+            const readNew = unwrap(await repo.findById(message.id));
             assert.ok(readNew);
             assert.deepEqual(readNew!.content, TextBlocks.of("compressed-new"));
 

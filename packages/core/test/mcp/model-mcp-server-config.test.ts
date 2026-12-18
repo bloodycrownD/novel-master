@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { McpConfigParser } from "../../src/internal/domain/component/mcp/parse-mcp-server-config.js";
+import { McpConfigParser } from "../../src/internal/domain/component/mcp/mcp-server-config-parser.js";
 import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "../../src/api/model/mcp/mcp-server-config.js";
 import { McpFailureOps } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 

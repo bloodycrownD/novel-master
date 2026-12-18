@@ -67,8 +67,8 @@ const DISCOVERY_STATE = { authorizationServerUrl: "https://auth.example.com", au
 describe("mcp-oauth-provider", () => {
     it("T-M22: token 存取往返——saveTokens 后同实例与新实例（restore）都读回，SDK 的 issuer 戳一并落库", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), store);
         await provider.saveTokens({ access_token: "at-1", refresh_token: "rt-1", token_type: "Bearer", issuer: "https://auth.example.com" });
         assert.deepEqual(await provider.tokens(), { access_token: "at-1", refresh_token: "rt-1", token_type: "Bearer", issuer: "https://auth.example.com" });
@@ -79,8 +79,8 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: redirectUrl 稳定——restore 时绑定并持久化，新建 provider 实例仍读回同一值", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), store, "nm://oauth/callback");
         assert.equal(provider.redirectUrl, "nm://oauth/callback");
         assert.equal(persistedOf(store).redirectUrl, "nm://oauth/callback");
@@ -90,8 +90,8 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: 过期刷新——已有 refresh_token 时 auth() 走刷新分支，新 token 落回 SKSP", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         // redirectUrl 必须在（授权腿设置过）：SDK 只在交互式流程下走刷新分支，无 redirectUrl 视为非交互 grant。
         seed(store, { tokens: { access_token: "at-old", refresh_token: "rt-1" }, client: CLIENT_INFORMATION, discovery: DISCOVERY_STATE, redirectUrl: "nm://oauth/callback" });
         const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), store);
@@ -105,8 +105,8 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: codeVerifier 与 state 写入后新建 provider 实例仍能读回", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), store);
         await provider.saveCodeVerifier("verifier-xyz");
         const state = await provider.state();
@@ -118,8 +118,8 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: start → handleCallback 全链——authorizeUrl 带 PKCE/state/redirect_uri，交换后 tokens 落库、一次性状态清掉", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         seed(store, { client: CLIENT_INFORMATION, discovery: DISCOVERY_STATE });
         const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig()], fetchFn: tokenFetch("at-cb", "rt-cb") });
         const started = unwrap(await factory.start("svc", "https://127.0.0.1:8765/callback"));
@@ -130,7 +130,7 @@ describe("mcp-oauth-provider", () => {
         assert.equal(authorizeUrl.searchParams.get("redirect_uri"), "https://127.0.0.1:8765/callback");
         assert.ok(authorizeUrl.searchParams.get("code_challenge"));
         assert.equal(authorizeUrl.searchParams.get("code_challenge_method"), "S256");
-        const state = authorizeUrl.searchParams.get("persistentStateService");
+        const state = authorizeUrl.searchParams.get("state");
         assert.ok(state);
         unwrap(await factory.handleCallback("svc", { code: "ac-9", state }));
         const persisted = persistedOf(store);
@@ -141,8 +141,8 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: handleCallback 拒收——error 原样报、state 不匹配拒、code 缺失拒、无在途授权拒", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig()], fetchFn: tokenFetch("at-x", "rt-x") });
         const noPending = unwrapErr(await factory.handleCallback("svc", { code: "c", state: "s" }));
         assert.match(noPending.message, /没有进行中的 OAuth 授权/);
@@ -159,8 +159,8 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: start 的配置守卫——server 不存在 / 非 http 传输 / 非 oauth 鉴权都拒", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         const stdio: McpServerConfig = { id: "legacy", description: "", enabled: true, transport: { type: "stdio" }, timeoutMs: 1000, auth: { type: "oauth" } };
         const noneAuth: McpServerConfig = { ...oauthConfig("plain"), auth: { type: "none" } };
         const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig(), stdio, noneAuth] });
@@ -175,8 +175,8 @@ describe("mcp-oauth-provider", () => {
 
     it("invalidateCredentials 按 scope 清字段，all 删整键（invalid_grant 自动重试的依赖面）", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         seed(store, { tokens: { access_token: "at-1" }, client: CLIENT_INFORMATION, codeVerifier: "v", state: "s", discovery: DISCOVERY_STATE, redirectUrl: "nm://oauth/callback" });
         const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), store);
         await provider.invalidateCredentials("tokens");
@@ -193,8 +193,8 @@ describe("mcp-oauth-provider", () => {
 
     it("读路径容错：损坏 JSON 与未知形状字段按未知丢弃，回空状态不炸", async () => {
         const store = fakeSecretStore();
-        // 令牌存取走密钥库出口：假 SKSP 登记进登记表（provider 经 CoreContainer.get("compositeSecretStore") 现取）。
-        registerInternalRow("secretStore", store);
+        // 令牌存取走密钥库出口：假 SKSP 登记进行 compositeSecretStore（McpOAuthFactory 经 CoreContainer.get("compositeSecretStore") 现取）。
+        registerInternalRow("compositeSecretStore", store);
         store.map.set(McpSecretRefs.oauth("svc"), "{broken json");
         const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), store);
         assert.equal(await provider.tokens(), undefined);

@@ -32,17 +32,11 @@ describe("启动段 general.yaml 补种", () => {
         const read = unwrap(await db.vfs.read(GENERAL_AGENT_FILE_PATH));
         const decoded = unwrap(AgentYamlCodec.decode(read.content));
         assert.equal(decoded.name, DEFAULT_SUBAGENT_DEFINITION.name);
-        // head 指向统一写入口发的 revision 行（source='system'）。
-        const headVersion = found.version;
-        assert.ok(headVersion > 0, "head_version 应指向 revision 行");
-        const history = await db.revisionRepo.listByPath(GENERAL_AGENT_FILE_PATH);
-        assert.equal(history.length, 1);
-        assert.equal(history[0]!.source, "system");
-        assert.equal(history[0]!.version, headVersion);
+        // 写入口不再自动记版本（版本只由 vfsVersionManager.record 显式登记），补种后不断言 revision 行。
     });
 
     it("文件被删后 seed 重新补种（任何通道删掉后缺失时启动重种）", async () => {
-        unwrap(await db.vfs.hardDelete(GENERAL_AGENT_FILE_PATH));
+        unwrap(await db.vfs.rm(GENERAL_AGENT_FILE_PATH));
         const seeded = await BuiltinGeneralAgent.seed(db.conn);
         assert.ok(seeded.ok, `重种失败: ${seeded.ok ? "" : seeded.error.details}`);
         const found = unwrap(await db.entryRepo.findByPath(GENERAL_AGENT_FILE_PATH));

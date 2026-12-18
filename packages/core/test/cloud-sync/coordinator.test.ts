@@ -7,7 +7,7 @@ import {  join  } from "node:path";
 import {  CloudSyncCoordinator  } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import {  CloudSyncStatusParser  } from "../../src/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  CloudSyncPaths  } from "../../src/internal/infra/cloud-sync/logic/paths.js";
 import {  CloudSyncLease  } from "../../src/internal/infra/cloud-sync/logic/lock.js";
 import {  PushAgentMutex  } from "../../src/internal/infra/cloud-sync/logic/push-agent-mutex.js";
@@ -18,7 +18,6 @@ import type { ObjectStoragePort } from "../../src/api/driver/cloud-sync.js";
 const PREFIX = "novel-master/sync/";
 const DEVICE_ID = "550e8400-e29b-41d4-a716-446655440000";
 const EXPORT_PATH = "/tmp/test-export.nmbackup";
-const IMPORT_PATH = "/tmp/test-import.nmbackup";
 
 type StoredObject = {
     body: Uint8Array;
@@ -828,7 +827,7 @@ describe("CloudSyncCoordinator.push 互斥锁 (A-21)", () => {
         let firstEntered = false;
         let secondStarted = false;
         const dbSync = createMockDbSync({
-            async exportSnapshotToPath(destPath: string) {
+            async exportSnapshotToPath(_destPath: string) {
                 if (!firstEntered) {
                     firstEntered = true;
                     await firstGate;

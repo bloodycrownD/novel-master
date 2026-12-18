@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppError, AppErrorOps, type ErrorParamsMap  } from "../../src/api/common/errors/app-error.js";
-import {  DOMAIN_RANGES  } from "../../src/api/common/errors/domain.js";
+import {  DOMAIN_RANGES  } from "../../src/api/common/errors/error-domain.js";
 import {  ErrorCodes  } from "../../src/api/common/errors/error-codes.js";
 import {  CORE_MESSAGE_KEYS, type CoreMessageKey  } from "../../src/api/common/i18n/keys.js";
 import {  CORE_CATALOGS  } from "../../src/api/common/i18n/generated-catalog.js";
@@ -69,7 +69,6 @@ const PARAM_FIELDS: Partial<Record<keyof ErrorParamsMap, readonly string[]>> = {
     SESSION_FS_RESTORE_REVISION_MISSING: ["logicalPath", "revisionVersion", "sessionId?", "messageId?"],
     SESSION_FS_ROLLBACK_NO_CHECKPOINT: ["messageId?", "sessionId?"],
     SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED: ["sessionId?", "messageId?", "logicalPath?"],
-    SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED: ["missingLogicalPaths", "sessionId?", "messageId?"],
     SESSION_FS_ROLLBACK_CONFLICT: ["expectedMessageCount", "actualMessageCount", "sessionId?", "messageId?"],
     SESSION_FS_ROLLBACK_TAIL_DRIFT: ["expectedMessageCount", "actualMessageCount", "sessionId?", "messageId?"],
     PROMPT_INVALID_YAML: ["offset?"],
@@ -170,7 +169,8 @@ describe("ErrorCodes messageKey 三处同步（T-K1）", () => {
 
     it("每条 messageKey ∈ CORE_MESSAGE_KEYS（封闭联合）且 zh-CN 全量覆盖", () => {
         const known = new Set<string>(CORE_MESSAGE_KEYS);
-        for (const [key, { messageKey }] of Object.entries(ErrorCodes)) {
+        for (const [key, definition] of Object.entries(ErrorCodes)) {
+            const messageKey = "messageKey" in definition ? definition.messageKey : undefined;
             if (messageKey == null) continue;
             assert.ok(known.has(messageKey), `${key} 的 messageKey ${messageKey} 未登记进 CORE_MESSAGE_KEYS`);
             assert.ok(messageKey in zhCn, `${messageKey} 缺 zh-CN 条目`);
@@ -189,7 +189,8 @@ describe("ErrorCodes messageKey 三处同步（T-K1）", () => {
     });
 
     it("每条 messageKey 的模板占位符 ⊆ 该 key 的 snake_case 字段名集合（缺参即字面量，必红）", () => {
-        for (const [key, { messageKey }] of Object.entries(ErrorCodes)) {
+        for (const [key, definition] of Object.entries(ErrorCodes)) {
+            const messageKey = "messageKey" in definition ? definition.messageKey : undefined;
             if (messageKey == null) continue;
             const fields = PARAM_FIELDS[key as keyof ErrorParamsMap] ?? [];
             const snakeFields = new Set([...fields.map((field) => toSnake(field.replaceAll("?", ""))), "detail", "descriptor"]);

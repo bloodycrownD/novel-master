@@ -7,23 +7,23 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：OrphanToolResults 补成类登记内部行 orphanToolResults，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
-const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults");;
+const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults");
+
+/** 构造一条完整 ChatMessageData 夹具（只关心 role 与 blocks）。 */
+function message(role: string, blocks: ChatMessageData["content"]["blocks"]): ChatMessageData {
+    return { id: "m-1", sessionId: "s-1", seq: 0, role, content: { blocks }, provider: null, raw: null, createdAtMs: 0, hidden: false };
+}
 
 describe("normalizeOrphanToolResultsForLlm", () => {
     it("converts tool_result to text when assistant tool_use is not visible", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
+            message("user", [
+                {
+                    type: "tool_result",
+                    toolUseId: "call_1",
+                    content: "file body",
                 },
-            },
+            ]),
         ];
 
         const out = orphanToolResults.normalizeForLlm(messages);
@@ -38,31 +38,21 @@ describe("normalizeOrphanToolResultsForLlm", () => {
 
     it("keeps tool_result when matching tool_use is visible in history", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
+            message("assistant", [
+                {
+                    type: "tool_use",
+                    id: "call_1",
+                    name: "read",
+                    input: { path: "/a" },
                 },
-            },
-            {
-                role: "user",
-                content: {
-                    blocks: [
-                        {
-                            type: "tool_result",
-                            toolUseId: "call_1",
-                            content: "file body",
-                        },
-                    ],
+            ]),
+            message("user", [
+                {
+                    type: "tool_result",
+                    toolUseId: "call_1",
+                    content: "file body",
                 },
-            },
+            ]),
         ];
 
         const out = orphanToolResults.normalizeForLlm(messages);

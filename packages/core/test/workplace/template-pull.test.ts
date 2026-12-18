@@ -7,8 +7,12 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import {  DefaultTemplatePullService  } from "../../src/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到
@@ -20,7 +24,7 @@ import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/w
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
 function testSessionKkv(conn: TdbcConnection) {
@@ -30,6 +34,27 @@ function testSessionKkv(conn: TdbcConnection) {
 
 
 novelMasterTestFixture();
+
+/** 改目录规则：整份覆盖写到目录条目上（目录条目必须已存在）；没给的字段取默认目录规则，没给 ruleEnabled 视为启用。 */
+async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField?: SortField; sortOrder?: SortOrder; headCount?: number; tailCount?: number; fillPolicy?: FillPolicy }): Promise<void> {
+    const rule: VfsEntryRule = { kind: "directory", enabled: p.ruleEnabled ?? true, sortField: p.sortField ?? DEFAULT_WORKPLACE_DIR_RULE.sortField, sortOrder: p.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder, headCount: p.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount, tailCount: p.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount, fillPolicy: p.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy };
+    unwrap(await getInternalRow("vfsMetaService").update(p.dirPath, rule));
+}
+
+/** 改文件规则：整份覆盖写到文件条目上（文件条目必须已存在）。 */
+async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): Promise<void> {
+    unwrap(await getInternalRow("vfsMetaService").update(p.path, { kind: "file", inclusionMode: p.inclusionMode }));
+}
+
+/** 平铺列表行：评估结果的 DFS 行。 */
+async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
+    return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceService").evaluateRuleView(rootPath)));
+}
+
+/** 模板拉取服务行（templatePullManager）。 */
+async function pullSessionTemplate(sessionId: string): Promise<void> {
+    unwrap(await getInternalRow("templatePullManager").pullSessionTemplate(sessionId));
+}
 
 function projectWorkplaceRoot(projectId: string): string {
     return `/projects/${projectId}/workplace`;
@@ -49,7 +74,7 @@ async function assembleWorkplace(
         await WorkplaceDisplayAssembler.assemble(
             sessionId,
             {
-                workplace: boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root), workplaceRootPath: root,
+                workplace: boundWorkplace(getInternalRow("workplaceManager"), root), workplaceRootPath: root,
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
             }
@@ -57,17 +82,15 @@ async function assembleWorkplace(
     ).workplaceDisplay;
 }
 
-/** 让 session 工作区的目标文件以 full 档进入规则快照。 */
+/** 让 session 工作区的目标文件以 full 档进入评估视图。 */
 async function pinFullRule(
     projectId: string,
     sessionId: string,
     path: string
 ): Promise<void> {
-    const ctx = getNovelMasterTestContext();
     const root = sessionWorkplaceRoot(projectId, sessionId);
-    const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
-    await swt.setDirRule({ dirPath: root, headCount: 2 });
-    await swt.setFileRule({ path, inclusionMode: "show" });
+    await setDirRule({ dirPath: root, headCount: 2 });
+    await setFileRule({ path, inclusionMode: "show" });
 }
 
 describe("template pull", () => {
@@ -76,25 +99,27 @@ describe("template pull", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, "A");
-        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), proot);
-        await pwt.setDirRule({
+        await setDirRule({
             dirPath: proot,
             headCount: 2,
         });
-        await pwt.setFileRule({
+        await setFileRule({
             path: `${proot}/a.md`,
             inclusionMode: "show",
         });
 
         const session = unwrap(await ctx.sessions.create(project.id));
         const sroot = sessionWorkplaceRoot(project.id, session.id);
-        const swt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), sroot);
-        const rows = unwrap(await swt.buildListRows());
-        const fileRow = rows.find((r) => r.kind === "file" && r.path === `${sroot}/a.md`);
-        assert.ok(fileRow);
+        const rows = await listRows(sroot);
+        const fileRow = rows.find((r) => r.path === `${sroot}/a.md`);
+        if (fileRow?.kind !== "file") {
+            assert.fail("应找到 sroot/a.md 的文件行");
+        }
         assert.equal(fileRow.inclusionMode, "show");
-        const dirRoot = rows.find((r) => r.kind === "dir" && r.path === sroot);
-        assert.ok(dirRoot);
+        const dirRoot = rows.find((r) => r.path === sroot);
+        if (dirRoot?.kind !== "dir") {
+            assert.fail("应找到 sroot 的目录行");
+        }
         assert.equal(dirRoot.ruleState, "rule_on");
     });
 
@@ -115,23 +140,23 @@ describe("template pull", () => {
         ));
         await svfs.write(`${sroot}/x.md`, "snap");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
+        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
             true,
         );
 
         await ctx.projectVfs(project.id).write(`${proot}/x.md`, "NEW");
-        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
+        await pullSessionTemplate(session.id);
 
-        const paths = unwrap(await svfs.list(sroot, { recursive: true }))
+        const paths = unwrap(await svfs.tree(sroot))
             .filter((e) => e.kind === "file")
             .map((e) => e.path);
         assert.deepEqual(paths, [`${sroot}/x.md`]);
         assert.equal(unwrap(await svfs.read(`${sroot}/x.md`)).content, "NEW");
         assert.equal((outcomeValue(await ctx.messages.listBySession(session.id))).length, 2);
         assert.equal(
-            await checkpointRepo.hasCheckpoint(session.id, assistant.id),
+            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
             false,
             "拉取后检查点锚点应被清掉（紧凑记录形态下锚点即检查点全部状态）",
         );
@@ -147,7 +172,7 @@ describe("template pull", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const sroot = sessionWorkplaceRoot(project.id, session.id);
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const paths = unwrap(await svfs.list(sroot, { recursive: true }))
+        const paths = unwrap(await svfs.tree(sroot))
             .filter((e) => e.kind === "file")
             .map((e) => e.path)
             .sort();
@@ -164,9 +189,9 @@ describe("template pull", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${sroot}/orphan.md`, "orphan");
 
-        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
+        await pullSessionTemplate(session.id);
 
-        const paths = unwrap(await svfs.list(sroot, { recursive: true }))
+        const paths = unwrap(await svfs.tree(sroot))
             .filter((e) => e.kind === "file")
             .map((e) => e.path)
             .sort();
@@ -175,7 +200,7 @@ describe("template pull", () => {
 
     // ---- RT-08：模板拉取是会话 workplace 的整树覆盖，必须对齐 prompt 缓存 ----
 
-    it("T-P1: 模板拉取后 rule_snapshot / file_cache 两域被清空", async () => {
+    it("T-P1: 模板拉取后 file_cache 域被清空", async () => {
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-${suffix}`));
@@ -185,34 +210,24 @@ describe("template pull", () => {
         const sroot = sessionWorkplaceRoot(project.id, session.id);
         await pinFullRule(project.id, session.id, `${sroot}/a.md`);
 
-        // 先组装一次，让 rule_snapshot + file_cache 两域都有真实行
+        // 先组装一次，让 file_cache 域有真实行
         const before = await assembleWorkplace(project.id, session.id);
         assert.ok(before.includes("A-"), "前置条件：组装应命中 /a.md 的正文");
         await FileCache.settlePendingBackfills();
         const kkv = testSessionKkv(ctx.conn);
         assert.ok(
-            (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length > 0,
-            "前置条件：rule_snapshot 域应有行",
-        );
-        assert.ok(
-            (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length > 0,
+            unwrap(await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length > 0,
             "前置条件：file_cache 域应有行",
         );
 
-        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
+        await pullSessionTemplate(session.id);
 
         assert.equal(
-            (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length,
-            0,
-            "拉取后 rule_snapshot 域应被清空",
-        );
-        assert.equal(
-            (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length,
+            unwrap(await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length,
             0,
             "拉取后 file_cache 域应被清空",
         );
     });
-
     it("T-P2: 模板拉取后 usage_stats.toolUseCount 被写哨兵空串", async () => {
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
@@ -221,14 +236,14 @@ describe("template pull", () => {
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, `A-${suffix}`);
         const session = unwrap(await ctx.sessions.create(project.id));
         const kkv = testSessionKkv(ctx.conn);
-        await kkv.set(
+        unwrap(await kkv.set(
             session.id,
             SESSION_KKV_DOMAIN_USAGE_STATS,
             USAGE_STATS_TOOL_USE_COUNT_KEY,
             "42"
-        );
+        ));
 
-        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
+        await pullSessionTemplate(session.id);
 
         assert.equal(
             unwrap(await kkv.get(
@@ -261,12 +276,10 @@ describe("template pull", () => {
         // 本用例就成了一条测不到「陈旧缓存续命」的废断言。
         await FileCache.settlePendingBackfills();
         assert.ok(
-            (
-                await testSessionKkv(ctx.conn).listKeys(
+            unwrap(await testSessionKkv(ctx.conn).listKeys(
                     session.id,
                     SESSION_KKV_DOMAIN_FILE_CACHE,
-                )
-            ).length > 0,
+                )).length > 0,
             "前置条件：首次组装后 file_cache 域应有行（否则本用例无牙齿）",
         );
 
@@ -277,7 +290,7 @@ describe("template pull", () => {
             .projectVfs(project.id)
             .write(`${proot}/a.md`, `v2-${suffix}`);
 
-        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
+        await pullSessionTemplate(session.id);
 
         const second = await assembleWorkplace(project.id, session.id);
         assert.ok(

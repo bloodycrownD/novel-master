@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  IntegrityRepairRegistry, IntegrityRepair, type IntegrityRepairOperation  } from "../../src/internal/domain/manager/message-checkpoint/integrity-repair.manager.js";
 
 /** 拼一个可控行为的假操作，方便断言 detect/repair 是否被调用。 */
@@ -75,7 +75,7 @@ describe("IntegrityRepairRegistry", () => {
                     kind: "repair",
                     // @ts-expect-error 故意漏 detect
                     detect: undefined,
-                    repair: async () => {},
+                    repair: async () => Result.ok(undefined),
                 }),
             /detect/,
         );
@@ -139,7 +139,7 @@ describe("IntegrityRepairRegistry", () => {
         assert.equal((boomReport.error as Error).message, "boom-repair");
         const okReport = reports.find((r) => r.name === "ok")!;
         assert.equal(okReport.repaired, true);
-        assert.equal(ok.error, undefined);
+        assert.equal(okReport.error, undefined);
     });
 
     it("detect 抛错时保守尝试 repair 并在 details 记下错误", async () => {

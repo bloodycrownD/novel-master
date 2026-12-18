@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { AssertionError } from "../../src/api/common/assert.js";
-import { Result } from "../../src/api/common/errors/either.js";
+import { AssertionError } from "../../src/api/common/util/assert.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  z  } from "zod";
@@ -29,7 +29,7 @@ describe("ToolRegistry", () => {
             description: () => "dup",
             inputSchema: z.object({}),
             async run() {
-                return null;
+                return Result.ok(null);
             },
         });
         assert.throws(
@@ -39,7 +39,7 @@ describe("ToolRegistry", () => {
                     description: () => "dup2",
                     inputSchema: z.object({}),
                     async run() {
-                        return null;
+                        return Result.ok(null);
                     },
                 }),
             (e) => e instanceof AssertionError && e.message.includes("Tool already registered: dup"),
@@ -53,7 +53,7 @@ describe("ToolRegistry", () => {
             description: () => "x",
             inputSchema: z.object({}),
             async run() {
-                return null;
+                return Result.ok(null);
             },
         });
         assert.equal(registry.unregister("x"), true);

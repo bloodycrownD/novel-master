@@ -19,11 +19,10 @@ import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type {  SkillRegisterPort  } from "../../src/internal/domain/repository/skills/port/skill-register.port.js";
 import {  AGENT_CONFIG_SKILL_MD  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
-import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 novelMasterTestFixture();
 
@@ -62,15 +61,12 @@ describe("SkillService（T-SK5）", () => {
         const name = `ovw-${testIsolationSuffix()}`;
 
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: VALID_SKILL_MD }));
-        const read = unwrap(await skills.readSkillFile("global", name));
+        // 不带版本（skill 工具的 LLM 路径）：直接覆盖成功；写口不再返回版本号（每次写入记版本已取消）
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: "# 盲写" }));
+        assert.equal(unwrap(await skills.readSkillFile("global", name)).content, "# 盲写");
 
-        // 不带版本（skill 工具的 LLM 路径）：直接覆盖成功，不再要求先 read 拿版本
-        const blind = unwrap(await skills.writeSkillFile({ domain: "global", name, content: "# 盲写" }));
-        assert.ok(blind.version > read.version, "盲写覆盖后版本应递增");
-
-        // 多轮覆盖：每轮版本递增，无 CONFLICT
-        const again = unwrap(await skills.writeSkillFile({ domain: "global", name, content: "# 再写" }));
-        assert.ok(again.version > blind.version, "二次覆盖版本应递增");
+        // 多轮覆盖：同样直接成功，无 CONFLICT
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: "# 再写" }));
 
         const fresh = unwrap(await skills.readSkillFile("global", name));
         assert.equal(fresh.content, "# 再写");
@@ -161,7 +157,6 @@ describe("SkillService（T-SK5）", () => {
                 () => skills.writeSkillFile({ domain: "global", name: bad, content: VALID_SKILL_MD }),
                 (error: unknown) =>
                     AppErrorOps.is(error, "SKILL_INVALID_NAME"),
-                `技能名 ${bad} 应被拒绝`,
             );
         }
     });
@@ -232,7 +227,7 @@ describe("SkillService（T-SK5）", () => {
         // editSkillFile 端口随 skill 工具的 edit 动作退役（变更点 30）：管理页与
         // 智能体的局部修改改走通用文件工具（edit 工具），normalize-for-match
         // 语义的载体回归由 VFS edit 工具链测试承载。
-        const replaced = unwrap(await ctx.globalMetaVfs().replace(`/meta/skills/${name}/SKILL.md`, "正文", "改过的正文"));
+        const replaced = unwrap(await ctx.globalMetaVfs().edit(`/meta/skills/${name}/SKILL.md`, "正文", "改过的正文"));
         assert.equal(replaced.replacements, 1);
 
         const read = unwrap(await skills.readSkillFile("global", name));
@@ -306,44 +301,6 @@ describe("SkillService（T-SK5）", () => {
             () => skills.readSkillFile("project", "del-skill", undefined, p1.id),
             (error: unknown) =>
                 AppErrorOps.is(error, "SKILL_NOT_FOUND"),
-        );
-    });
-
-    /**
-   * L1-1 / core1-C-2（OQ3 乙案）blob 口径牙齿：技能整目录删除跑完后，
-   * **被删掉的独有内容**不得留下 `ref_count <= 0` 的 blob 行。
-   *
-   * 机理同 zip/角色卡两条链（见 `vfs-tree-copy.ts` `sweepRevisionsUnderScope` 的
-   * @remarks）：CS-06/CS-07 的守卫触发器让 sweep 后旧 blob 计数落 0、行留着，
-   * `vfs_entry` 零触发器补不了这一步 ⇒ 残留只能靠 `DeferredBlobGc.run` 收，而
-   * 本链（`skills.service.ts` deleteSkill）**从不调**它。**红了就是该升方案甲**。
-   *
-   * description 带 isolation suffix ⇒ SKILL.md 正文本次唯一，不被别处共享，
-   * 残留若有必是本链自己留下的。
-   */
-    it("deleteSkill 后无 ref_count<=0 的 blob 残留行", async () => {
-        const ctx = getNovelMasterTestContext();
-        const skills = freshCore(ctx.conn).get("skillsService");
-        const suffix = testIsolationSuffix();
-        const p = unwrap(await ctx.projects.create(`P-delgc-${suffix}`));
-        const name = `del-gc-skill`;
-
-        const skillMd = entry(name, `待删-gc-${suffix}`);
-        unwrap(await skills.writeSkillFile({ domain: "project", name, content: skillMd, projectId: p.id }));
-        const skillHash = await new SqliteVfsContentStore(ctx.conn).put(skillMd);
-
-        unwrap(await skills.deleteSkill({ domain: "project", projectId: p.id, name }));
-
-        const residue = await ctx.conn.query<{ n: number }>(
-            `SELECT COUNT(*) AS n
-    FROM vfs_content_blob
-    WHERE content_hash = ? AND ref_count <= 0`,
-            [skillHash],
-        );
-        assert.equal(
-            Number(residue[0]!.n),
-            0,
-            "deleteSkill 后不应残留 ref_count<=0 的 blob 行（本链不调 DeferredBlobGc.run）",
         );
     });
 
@@ -445,7 +402,7 @@ describe("SkillService（T-SK5）", () => {
 
         // 内置本体编辑放行：editSkillFile 端口已随工具缩减退役（变更点 30），
         // 编辑语义由通用文件工具承载——直接 replace 验证放行路径。
-        const edit = unwrap(await ctx.globalMetaVfs().replace("/meta/skills/agent-config/SKILL.md", "智能体定义管理指南", "用户改过的指南"));
+        const edit = unwrap(await ctx.globalMetaVfs().edit("/meta/skills/agent-config/SKILL.md", "智能体定义管理指南", "用户改过的指南"));
         assert.equal(edit.replacements, 1, "内置本体编辑应放行");
 
         // project 域目录不存在 = 新建，拒绝（中文 message）
@@ -458,9 +415,7 @@ describe("SkillService（T-SK5）", () => {
         );
 
         // global 域模拟 seed 缺失：物理清掉内置目录后，新建同样拒绝
-        await ctx
-            .globalMetaVfs()
-            .hardDelete("/meta/skills/agent-config", { recursive: true });
+        unwrap(await ctx.globalMetaVfs().rm("/meta/skills/agent-config", { recursive: true }));
         await rejectsErr(
             () =>
                 skills.writeSkillFile({ domain: "global", name: "agent-config", content: VALID_SKILL_MD }),
@@ -520,15 +475,15 @@ describe("SkillService（T-SK5）", () => {
     });
 
     describe("updateSkillInfo（T-S2 / T-S3）", () => {
-        it("① 正常改名：目录迁移 + front matter name 同步 + $新名可解析（T-S3 revision 跟随）", async () => {
+        it("① 正常改名：目录迁移 + front matter name 同步 + $新名可解析", async () => {
             const ctx = getNovelMasterTestContext();
             const skills = freshCore(ctx.conn).get("skillsService");
             const suffix = testIsolationSuffix();
             const oldName = `ren-old-${suffix}`;
             const newName = `ren-new-${suffix}`;
 
-            unwrap(await skills.writeSkillFile({ domain: "global", name: oldName, content: entry(oldName, "改名前描述") }));
-            const before = unwrap(await skills.readSkillFile("global", oldName));
+        unwrap(await skills.writeSkillFile({ domain: "global", name: oldName, content: entry(oldName, "改名前描述") }));
+
 
             unwrap(await skills.updateSkillInfo(
                 { domain: "global", name: oldName },
@@ -543,12 +498,6 @@ describe("SkillService（T-SK5）", () => {
             );
             const after = unwrap(await skills.readSkillFile("global", newName));
             assert.match(after.content, /name: "ren-new-[^"]*"/);
-      // T-S3：同 entry 的 version 连续（renamePrefix 不重置，front matter
-      // 重写 bump 一次）
-      assert.ok(
-        after.version > before.version,
-        "改名后新路径 version 应高于改名前（revision 历史跟随）",
-      );
 
       // 清单在新名下仍有效；$新名 进入合并视图
       const list = outcomeValue(await skills.listSkills("global"));
@@ -767,14 +716,14 @@ describe("SkillService（T-SK5）", () => {
       assert.equal(staleRows.length, 0, "旧名注册表行不应残留");
     });
 
-    it("⑧ 仅改描述：无目录迁移、description 更新、revision 递增", async () => {
+    it("⑧ 仅改描述：无目录迁移、description 更新、SKILL.md 正文重写", async () => {
       const ctx = getNovelMasterTestContext();
       const skills = freshCore(ctx.conn).get("skillsService");
       const suffix = testIsolationSuffix();
       const name = `desc-only-${suffix}`;
 
-      unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "旧描述") }));
-      const before = unwrap(await skills.readSkillFile("global", name));
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "旧描述") }));
+
 
       unwrap(await skills.updateSkillInfo(
         { domain: "global", name },
@@ -783,7 +732,8 @@ describe("SkillService（T-SK5）", () => {
 
       const after = unwrap(await skills.readSkillFile("global", name));
       assert.equal(after.name, name, "目录不应迁移");
-      assert.ok(after.version > before.version, "改描述应 bump version（revision 记录）");
+        assert.notEqual(after.content, entry(name, "旧描述"), "改描述应重写 SKILL.md 正文");
+
       const item = (outcomeValue(await skills.listSkills("global"))).find(
         (s) => s.name === name,
       );
@@ -805,11 +755,11 @@ describe("SkillService（T-SK5）", () => {
       ));
 
       const after = unwrap(await skills.readSkillFile("global", "agent-config"));
-      assert.ok(after.version > before.version, "仅改描述应产生新 revision");
-      const item = (outcomeValue(await skills.listSkills("global"))).find(
-        (s) => s.name === "agent-config",
-      );
-      assert.ok(item != null && item.valid, "内置技能改描述后应仍有效");
+        assert.notEqual(after.content, before.content, "仅改描述应重写 SKILL.md 正文");
+        const item = (outcomeValue(await skills.listSkills("global"))).find(
+            (s) => s.name === "agent-config",
+        );
+        assert.ok(item != null && item.valid, "内置技能改描述后应仍有效");
       assert.equal(item.description, newDescription);
     });
   });
@@ -831,7 +781,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         assert.equal((outcomeValue(await skills.listSkills("global"))).find((s) => s.name === name)?.enabled, false);
 
         // agent 直接删目录（不经 deleteSkill）：目录消失，注册表行成孤儿行——不清理、不报错。
-        await ctx.globalMetaVfs().hardDelete(`/meta/skills/${name}`, { recursive: true });
+        unwrap(await ctx.globalMetaVfs().rm(`/meta/skills/${name}`, { recursive: true }));
         assert.ok(!(outcomeValue(await skills.listSkills("global"))).some((s) => s.name === name), "消失技能不出现在清单");
         assert.equal(Number((await registerRows(ctx, "global", name))[0]!.enabled), 0, "孤儿行保留且 enabled=0 不动");
 
@@ -852,7 +802,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 
         // 注入缝：listDisabledNames 抛错（listSkills 拼 enabled 的唯一读口），
         // 其余方法委托真实仓储。
-        const real = new SqliteSkillRegisterRepository(ctx.conn);
+        const real = new SqliteSkillRegisterRepository(new TdbcTemplate(ctx.conn));
         const failingRead: SkillRegisterPort = {
             listDisabledNames: async () => {
                 throw new Error("inject-read");
@@ -867,11 +817,10 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
             moveRow: (fromScopeKey, toScopeKey, skillName) => real.moveRow(fromScopeKey, toScopeKey, skillName),
         };
         // di 测试改道（对象装配拍板②）：SkillsManager 零参，依赖改类内取值属性——register 假件经
-        // 假 repos 行按仓储类拦截，vfs 走公开 vfs 函数行（当代 conn 即 ctx.conn，与 globalMetaVfs 同一棵单树）。
-        const realRepos = getInternalRow("repos");
-        registerInternalRow("repos", {
-            get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteSkillRegisterRepository ? (failingRead as never) : realRepos.get(ctor as never, ...rest),
-            execute: (fn: never) => Transactional.execute(fn),
+        // 假 repositoryManager 行按仓储类拦截，vfs 走内部行 vfsManager（当代 conn 即 ctx.conn，与 globalMetaVfs 同一棵单树）。
+        const realRepos = getInternalRow("repositoryManager");
+        registerInternalRow("repositoryManager", {
+            get: (ctor, ...rest) => (ctor === SqliteSkillRegisterRepository ? (failingRead as unknown as SqliteSkillRegisterRepository) : realRepos.get(ctor, ...rest)),
         } as typeof realRepos);
         const service = new SkillsManager();
 
@@ -1044,7 +993,6 @@ describe("moveSkill（跨范围移动）", () => {
         // 内容逐字保留（目录名未变，front matter 无需重写）
         const moved = unwrap(await skills.readSkillFile("project", name, undefined, project.id));
         assert.equal(moved.content, before.content);
-        assert.ok(moved.version > before.version, "搬移后 version 应高于搬移前（rename 契约发新版本行）");
         const aux = unwrap(await skills.readSkillFile("project", name, "references/x.md", project.id));
         assert.equal(aux.content, "辅助文件内容");
 
@@ -1211,13 +1159,12 @@ async function registerRows(ctx: ReturnType<typeof getNovelMasterTestContext>, s
 
 /** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
 function renderError(error: unknown): string {
-  const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
   return textOf(error);
 }
 
 /** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
 function textOf(error: unknown): string {
-  const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
+    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
   if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
   if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
   return e.message;

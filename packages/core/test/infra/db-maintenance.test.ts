@@ -6,14 +6,13 @@ import {  after, before, describe, it  } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen } from "@novel-master/core/common"
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
-import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
+import { DbMaintenance } from "../../src/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
-import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";
+import { SqliteDbMaintenanceRepository } from "../../src/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
+import type { DbMaintenanceService } from "../../src/internal/infra/db-maintenance/index.js";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 
 /**
@@ -50,6 +49,17 @@ after(async () => {
     await conn.close();
     rmSync(tmpDir, { recursive: true, force: true });
 });
+
+/**
+ * 解包 Result：维护服务的读统计与两条维护链路现统一返回 Result（仓储统一返回 Result），
+ * 用例只关心成功路径的值，失败直接抛出让用例变红。
+ */
+function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T {
+    if (!result.ok) {
+        throw new Error(`维护服务返回错误：${String(result.error)}`);
+    }
+    return result.value;
+}
 
 /** 直查某会话 entry 引用行的 content_hash 全集。 */
 async function entryHashes(sessionId: string): Promise<string[]> {
@@ -108,14 +118,14 @@ describe("数据库维护（infra/db-maintenance）", () => {
                 bulkSession,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
                 `${bulkKey}:${i}`,
-                RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: i })
+                FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: i })
             );
         }
         await sk.set(
             keepSession,
             SESSION_KKV_DOMAIN_FILE_CACHE,
             "full:/dm1-keep.md",
-            RuleSnapshotCodec.serializeFileCachePayload({
+            FileCacheCodec.serializeFileCachePayload({
                 body: "dm1-keep-body",
                 mtimeMs: 42,
             })
@@ -140,7 +150,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         assert.equal(await blobTotalRows(), 21);
 
         // getStorageStats 与 PRAGMA 直读一致，且已产生可回收空间。
-        const stats = await maintenance.getStorageStats();
+        const stats = unwrap(await maintenance.getStorageStats());
         const fl = await conn.query<{ freelist_count: number }>(
             "PRAGMA freelist_count"
         );
@@ -160,7 +170,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         const fileSizeBefore = statSync(dbPath).size;
         const walSizeBefore = statSync(`${dbPath}-wal`).size;
 
-        const result = await maintenance.runDatabaseMaintenance();
+        const result = unwrap(await maintenance.runDatabaseMaintenance());
         await conn.query("PRAGMA wal_checkpoint(TRUNCATE)");
 
         // VACUUM 后 freelist 归零（PRAGMA 直读复核），库文件体积严格下降
@@ -184,12 +194,12 @@ describe("数据库维护（infra/db-maintenance）", () => {
         const keepHashes = await entryHashes(keepSession);
         assert.equal(keepHashes.length, 1);
         assert.equal(
-            await sk.get(
+            unwrap(await sk.get(
                 keepSession,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
                 "full:/dm1-keep.md"
-            ),
-            RuleSnapshotCodec.serializeFileCachePayload({ body: "dm1-keep-body", mtimeMs: 42 })
+            )),
+            FileCacheCodec.serializeFileCachePayload({ body: "dm1-keep-body", mtimeMs: 42 })
         );
     });
 
@@ -214,16 +224,16 @@ describe("数据库维护（infra/db-maintenance）", () => {
         // 执行顺序解耦：用例内先跑一次让标记落位，再断言第二次短路。
         // T-DM1/T-DM2 走的是 `maintenance.runDatabaseMaintenance` 手动路径，
         // 不碰这个标记，故首个调用必然是真执行。
-        const first = await new DbMaintenance().runStartupOnce();
+        const first = unwrap(await new DbMaintenance().runStartupOnce());
         assert.notEqual(first, null, "首个调用应真执行维护链路");
 
-        const second = await new DbMaintenance().runStartupOnce();
+        const second = unwrap(await new DbMaintenance().runStartupOnce());
         assert.equal(second, null, "同进程第二次调用应短路返回 null");
     });
 
     it("T-DM4 手动「数据清理」不受启动去重标记影响：仍真执行并 VACUUM 回收", async () => {
         // 前置：确保启动去重标记已落位，手动路径必须与它无关。
-        await new DbMaintenance().runStartupOnce();
+        unwrap(await new DbMaintenance().runStartupOnce());
 
         // 制造 freelist：24 份互不相同、且不可压缩的 8KB body（约占 48 页），
         // 写完连 entry 引用行与 blob 行一起删掉。
@@ -234,7 +244,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
                 session,
                 SESSION_KKV_DOMAIN_FILE_CACHE,
                 `full:/dm4-${i}.md`,
-                RuleSnapshotCodec.serializeFileCachePayload({
+                FileCacheCodec.serializeFileCachePayload({
                     body: pseudoRandomBody(i + 1, 8 * 1024),
                     mtimeMs: i,
                 })
@@ -261,7 +271,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
 
         // 去重标记已置，但手动路径照样真执行并把 freelist 清零。
         // 判据在下方：若手动路径被启动去重标记 gate 住，freelistAfter 会停在 >0，下方断言即红。
-        const result = await maintenance.runDatabaseMaintenance();
+        const result = unwrap(await maintenance.runDatabaseMaintenance());
         assert.equal(result.after.freelistPages, 0, "VACUUM 后 freelist 归零");
         const freelistAfter = Number(
             (
@@ -302,11 +312,11 @@ describe("数据库维护（infra/db-maintenance）", () => {
             "INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source) VALUES (900001, '/projects/dm5-del/sessions/dm5-del-s1/messages/0.md', 'active', 1, 'hash-dm5-vfs', 'system')"
         );
 
-        const before = await maintenance.getStorageStats();
+        const before = unwrap(await maintenance.getStorageStats());
         // 估算 = 消息正文(11) + 会话键值(13) + file_cache blob(111) + vfs blob(44)。
         assert.equal(before.softDeletedBytes, 11 + 13 + 111 + 44);
 
-        await new DbMaintenance().runStartupChain();
+        unwrap(await new DbMaintenance().runStartupChain());
 
         // 数据全部原样：消息 / kkv / 两个 blob（含 entry、revision 引用行）都在。
         const counts = await conn.query<{ n: number }>(
@@ -325,7 +335,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
             "SELECT COUNT(*) AS n FROM vfs_content_blob WHERE content_hash = 'hash-dm5-vfs'"
         );
         assert.equal(Number(vfsBlobs[0]?.n ?? -1), 1, "vfs blob 仍在（revision/entry 未删，触发器不回收）");
-        const after = await maintenance.getStorageStats();
+        const after = unwrap(await maintenance.getStorageStats());
         assert.equal(after.softDeletedBytes, before.softDeletedBytes, "启动链后软删估算不变（数据未被清理）");
     });
 
@@ -333,7 +343,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         // 口径见 resources/sql/mapper/db-maintenance.mapper.xml（softDeleted* 语句族）：blob 独占
         // 判定照清理体删 blob 的同一口径（引用集 = entry/revision 全集，全部引用
         // 行都落软删项目子树才算）；file_cache blob 照 file-cache-gc 的全表引用集。
-        const baseline = (await maintenance.getStorageStats()).softDeletedBytes;
+        const baseline = unwrap(await maintenance.getStorageStats()).softDeletedBytes;
         await conn.execute(
             "INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('dm6-del', '软删项目', 1, 1, 1000)"
         );
@@ -391,7 +401,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
             "INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source) VALUES (900003, '/projects/dm6-live/sessions/dm6-live-s1/messages/0.md', 'active', 1, 'hash-dm6-e', 'system')"
         );
 
-        const stats = await maintenance.getStorageStats();
+        const stats = unwrap(await maintenance.getStorageStats());
         // 计入 = 消息正文(11) + raw(7) + 会话键值(13) + blob A(111) + vfs blob D(44)；
         // blob B/C 与 blob E 被独占判定排除。
         assert.equal(stats.softDeletedBytes, baseline + 11 + 7 + 13 + 111 + 44);

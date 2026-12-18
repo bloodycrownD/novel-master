@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
-import { RevisionAwareVfsManager } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import type { VfsService } from "@novel-master/core/service/vfs";
 import {  AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -12,8 +12,8 @@ novelMasterTestFixture();
 
 const PID = "proj-two-layer";
 
-function testVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionAwareVfsManager {
-    return new RevisionAwareVfsManager();
+function testVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): VfsService {
+    return ctx.globalVfs();
 }
 
 /** 项目层直写（与生产「文件工具直写 /projects/{pid}/meta/agents/*.yaml」同通道形态）。 */
@@ -32,7 +32,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
         const registry = freshCore(ctx.conn).get("agentRegistryManager");
         const name = `项目专属-${testIsolationSuffix()}`;
         await writeProjectAgent(ctx, `agent-proj-only-${testIsolationSuffix()}`, unwrap(AgentYamlCodec.encode({ name, description: "只在项目层", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = await registry.list(PID);
+        const entries = unwrap(await registry.list(PID));
         const hit = entries.find((e) => e.kind === "valid" && e.def.name === name);
         assert.ok(hit != null, "项目层条目进清单");
         assert.equal(hit!.layer, "project");
@@ -45,19 +45,19 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
         const name = `覆盖-${testIsolationSuffix()}`;
         const globalId = `agent-global-dup-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(globalId, { name, description: "全局原版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never));
-        const entriesBefore = await registry.list(PID);
+        const entriesBefore = unwrap(await registry.list(PID));
         assert.ok(entriesBefore.some((e) => e.kind === "valid" && e.fileName === globalId && e.layer === "global"), "写项目层前全局条目在清单");
 
         const projectId = `agent-project-dup-${testIsolationSuffix()}`;
         await writeProjectAgent(ctx, projectId, unwrap(AgentYamlCodec.encode({ name, description: "项目覆盖版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = await registry.list(PID);
+        const entries = unwrap(await registry.list(PID));
         const globals = entries.filter((e) => e.kind === "valid" && e.def.name === name);
         assert.equal(globals.length, 1, "同名展示名只剩一个条目（跨层同名被覆盖规则收敛，不歧义）");
         assert.equal(globals[0]!.layer, "project");
         assert.equal(globals[0]!.kind === "valid" ? globals[0]!.def.description : undefined, "项目覆盖版");
         assert.ok(!entries.some((e) => e.fileName === globalId), "被覆盖的全局条目不进清单（不参与 task 候选）");
         // 全局清单语义（其他项目视角）：不传项目层时全局条目回归可见。
-        const otherProjectEntries = await registry.list("proj-other");
+        const otherProjectEntries = unwrap(await registry.list("proj-other"));
         assert.ok(otherProjectEntries.some((e) => e.kind === "valid" && e.fileName === globalId), "其他项目视角下全局条目仍在");
     });
 
@@ -68,7 +68,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
         const fileName = `agent-edit-${testIsolationSuffix()}`;
         await writeProjectAgent(ctx, fileName, unwrap(AgentYamlCodec.encode({ name, description: "第一版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
         await writeProjectAgent(ctx, fileName, unwrap(AgentYamlCodec.encode({ name, description: "第二版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = await registry.list(PID);
+        const entries = unwrap(await registry.list(PID));
         const hit = entries.find((e) => e.kind === "valid" && e.fileName === fileName);
         assert.equal(hit != null && hit.kind === "valid" ? hit.def.description : undefined, "第二版");
     });
@@ -81,7 +81,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
         const second = `agent-dup-b-${testIsolationSuffix()}`;
         await writeProjectAgent(ctx, first, unwrap(AgentYamlCodec.encode({ name, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
         await writeProjectAgent(ctx, second, unwrap(AgentYamlCodec.encode({ name, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = (await registry.list(PID)).filter((e) => e.kind === "valid" && e.def.name === name);
+        const entries = unwrap(await registry.list(PID)).filter((e) => e.kind === "valid" && e.def.name === name);
         assert.equal(entries.length, 2, "同层重复展示名不被覆盖规则消解——留给 task 查找报歧义");
         assert.ok(entries.every((e) => e.layer === "project"));
     });
@@ -91,7 +91,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
         const registry = freshCore(ctx.conn).get("agentRegistryManager");
         const id = `agent-upsert-layer-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(id, { name: `落层-${testIsolationSuffix()}`, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never));
-        const entries = await registry.list(PID);
+        const entries = unwrap(await registry.list(PID));
         const hit = entries.find((e) => e.fileName === id);
         assert.equal(hit?.layer, "global");
     });

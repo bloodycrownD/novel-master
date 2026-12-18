@@ -13,12 +13,12 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  ChatLinkRouter  } from "../../src/internal/domain/manager/chat/chat-link-route.manager.js";
 import {  VfsRoots  } from "../../src/api/model/vfs/vfs-roots.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import type { VfsPort } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { VfsListEntry } from "../../src/api/model/vfs/vfs-list-entry.js";
-// di 测试改道（对象装配方案「测试」节）：探测通道改经登记表 vfs 行取件（行缓存「造实例
-// 的函数」），构造期注入随取值属性整改退役——假件经 registerInternalRow 登记假行。
+import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import type { VfsEntryMeta } from "../../src/api/model/vfs/vfs-entry-meta.js";
+// di 测试改道（对象装配方案「测试」节）：探测通道改经登记表 vfsManager 行取件，假件经
+// registerInternalRow 登记假行。
 import {  registerInternalRow  } from "../helpers/fresh-core.js";
 
 /** href 原文（resolve 输入）；resolve 归一化产物带前导 `/`（Path.normalize 既定行为）。 */
@@ -26,18 +26,21 @@ const TARGET = "notes/a.md";
 const PROJECT_ID = "p-1";
 const SESSION_ID = "s-1";
 
-/** 假树服务：按父目录给条目（missingDirs 模拟父目录不存在的 list err 分支）。 */
-function stubVfs(entriesByDir: Readonly<Record<string, readonly VfsListEntry[]>>, missingDirs: readonly string[] = []): VfsPort {
+/** 探测只读条目的 path 与 kind；其余字段假件不填。 */
+type ListedEntry = Pick<VfsEntryMeta, "path" | "kind">;
+
+/** 假树管理器：按父目录给条目（missingDirs 模拟父目录不存在的 ls err 分支）。 */
+function stubVfs(entriesByDir: Readonly<Record<string, readonly ListedEntry[]>>, missingDirs: readonly string[] = []): Pick<VfsManager, "ls"> {
     return {
-        list: async (dir: string) => (missingDirs.includes(dir)
+        ls: async (dir: string) => (missingDirs.includes(dir)
             ? Result.err(new AppError("VFS_NOT_FOUND", { detail: dir }))
-            : Result.ok([...(entriesByDir[dir] ?? [])])),
-    } as unknown as VfsPort;
+            : Result.ok([...(entriesByDir[dir] ?? [])] as VfsEntryMeta[])),
+    };
 }
 
-/** 登记本用例的假 vfs 行（register 只盖同名，每用例各盖各的探测树）。 */
-function stubVfsRow(entriesByDir: Readonly<Record<string, readonly VfsListEntry[]>>, missingDirs: readonly string[] = []): void {
-    registerInternalRow("vfs", () => stubVfs(entriesByDir, missingDirs) as never);
+/** 登记本用例的假 vfsManager 行（register 只盖同名，每用例各盖各的探测树）。 */
+function stubVfsRow(entriesByDir: Readonly<Record<string, readonly ListedEntry[]>>, missingDirs: readonly string[] = []): void {
+    registerInternalRow("vfsManager", stubVfs(entriesByDir, missingDirs) as VfsManager);
 }
 
 describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
@@ -46,7 +49,7 @@ describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
         const sessionHit = `${sessionRoot}/${TARGET}`;
         stubVfsRow({
             [VfsRoots.globalWorkplace()]: [],
-            [`${sessionRoot}/notes`]: [{ path: sessionHit, kind: "file", relativePath: "a.md" }],
+            [`${sessionRoot}/notes`]: [{ path: sessionHit, kind: "file" }],
         });
         const routed = await new ChatLinkRouter().route({
             target: TARGET,
@@ -63,7 +66,7 @@ describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
         const projectHit = `${projectRoot}/${TARGET}`;
         stubVfsRow({
             [VfsRoots.globalWorkplace()]: [],
-            [`${projectRoot}/notes`]: [{ path: projectHit, kind: "file", relativePath: "a.md" }],
+            [`${projectRoot}/notes`]: [{ path: projectHit, kind: "file" }],
         });
         const routed = await new ChatLinkRouter().route({
             target: TARGET,
@@ -76,7 +79,6 @@ describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
 
     it("各层都落空（含父目录 list err 按不存在处理）：返回 not-found 与归一化目标", async () => {
         const sessionRoot = VfsRoots.sessionWorkplace(PROJECT_ID, SESSION_ID);
-        const projectRoot = VfsRoots.projectWorkplace(PROJECT_ID);
         stubVfsRow(
             // 会话层父目录不存在（list err）；项目层与全局层空列举。
             {},

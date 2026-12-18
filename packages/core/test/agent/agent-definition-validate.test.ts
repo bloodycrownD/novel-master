@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import type { ZodType } from "zod";
 
-import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
+import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
-import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
+import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import type { ErrorKey } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -190,7 +190,6 @@ describe("AgentDefinitionValidator.validate 写入门禁（毒行拦截）", () 
 
 /** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
 function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
     return textOf(error);
 }
 

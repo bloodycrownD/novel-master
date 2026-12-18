@@ -4,8 +4,8 @@
  * - T-R6：逐行构造不抛（遍历 rowNames，在装好条目与种子的测试库上）；
  *   桌面代与手机代各验一遍，两代都按两端组装根的生产形态把全部条目键装齐
  *   （桌面代多装 agentTurnExtras，手机代多装 sessionFsOptions）；缺键即「未登记」红；
- * - T-R7：同一代内两次 get 同一行返回同一对象；vfs、vfsIo 两次调用
- *   返回不同实例（保持现状语义）。
+ * - T-R7：同一代内两次 get 同一行返回同一对象（含文件树三个服务行；
+ *   按调用现造的函数行已退役）。
  *
  * 测试直构 `new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS)`（与 core-services.ts 同一构造），
  * 不经 CoreServices 单例——各测试文件各自装代，互不串缓存。
@@ -15,11 +15,11 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TdbcOpen } from "../../src/api/common/tdbc-open.js";
+import { TdbcOpen } from "../../src/api/common/tdbc/tdbc-open.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import { AssertionError } from "../../src/api/common/assert.js";
-import { SimpleEventBus } from "../../src/api/common/events.js";
+import { AssertionError } from "../../src/api/common/util/assert.js";
+import { SimpleEventBus } from "../../src/api/common/events/simple-event-bus.js";
 import { LazyRegistry } from "../../src/api/common/registry/lazy-registry.js";
 import { CORE_OPTIONAL_KEYS, coreRows } from "../../src/api/registry/core-rows.js";
 import { CoreServices } from "../../src/api/registry/core-services.js";
@@ -106,7 +106,7 @@ const installMobile = (registry: LazyRegistry<CoreSet>): void => {
         yieldFn: fakeYieldFn,
         skspDb: memSecretStore(),
         skspEnv: undefined,
-        sessionFsOptions: { yieldFn: fakeYieldFn },
+        sessionFsOptions: {},
         agentTurnExtras: undefined,
     } satisfies Partial<CoreEntries>);
 };
@@ -120,188 +120,165 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
         // （sessionKkv / repos / promptTokenUsage 等）与公开行（含复核整改由内部行升公开的
         // runLifecycle）同住一张 coreRows 表，都在 rowNames() 里；「取值属性只许取件」整改线
         // 新增的 68 个管理器行在此逐一登记。
+        // 名单按 core-set.port.ts 现状（行名 = 类名首字母小写，服务行带 Service / Manager 后缀）逐字登记；漏登 / 多登在 tsc 与本断言同时红。
+        // 名单按 core-set.port.ts 现状（行名 = 类名首字母小写，服务行带 Service / Manager 后缀）逐字登记；漏登 / 多登在 tsc 与本断言同时红。
         const planRows: Record<keyof CoreRows | keyof CoreContainerRows, true> = {
-            kkv: true,
-            preferences: true,
-            state: true,
-            smartSortRule: true,
-            searchConfig: true,
-            providers: true,
-            providerModels: true,
-            modelRequests: true,
-            retryPolicy: true,
-            mcp: true,
-            compactionConditions: true,
-            compactionRun: true,
-            agentRegistry: true,
-            agentStreamRegistry: true,
-            agentTurn: true,
-            projects: true,
-            sessions: true,
-            messages: true,
-            usageStats: true,
-            annotateDraft: true,
-            chatParts: true,
-            chatAttachmentScan: true,
-            chatPresentation: true,
-            messageTranscriptEffects: true,
-            userVfsTurn: true,
-            messageCheckpoint: true,
-            messageRollback: true,
-            sessionFs: true,
-            sessionRunState: true,
-            vfs: true,
-            vfsIo: true,
-            fileHistory: true,
-            skills: true,
-            workplace: true,
-            workplaceManager: true,
-            vfsParts: true,
-            workplaceOps: true,
-            maintenance: true,
-            cloudSync: true,
-            promptUsage: true,
-            prompt: true,
-            promptAssemble: true,
-            searchParts: true,
-            smartSortParts: true,
-            agentRules: true,
-            agentActivity: true,
-            promptOrchestration: true,
-            secretStore: true,
-            // 「管理器全部托管」新增：env 只读密钥库（sksp-startup.createEnvSecretStore 经本行取）。
-            envSecretStore: true,
-            // —— 「取值属性只许取件」整改线新增（内部行与管理器行，行名 = 类名小驼峰）——
+            abortRegistry: true,
+            agentActivityService: true,
             agentActivityTracker: true,
             agentProjectResolver: true,
+            agentRegistryManager: true,
+            agentRulesService: true,
+            agentRunLifecycleService: true,
             agentRunShared: true,
+            agentRunner: true,
+            agentStreamRegistry: true,
             agentTools: true,
-            backfillMissingRevision: true,
-            backfillRunner: true,
+            agentTurnService: true,
+            annotateDraftService: true,
+            anthropicProtocolService: true,
+            attachmentHydrator: true,
+            blobGcTask: true,
             chatAnnotateDraftStore: true,
+            chatAttachmentScanService: true,
             chatLinkRouter: true,
+            chatPartsService: true,
+            chatPresentationService: true,
             chatTokenEstimateMemo: true,
             checkpointCapture: true,
+            checkpointRecordGcTask: true,
             cloudSyncConfigManager: true,
             cloudSyncFlowManager: true,
-            compactionRunDefault: true,
+            cloudSyncService: true,
+            compactionConditionsService: true,
+            compactionConditionsStore: true,
+            compactionOps: true,
+            compactionRunService: true,
             composerSendScan: true,
+            compositeSecretStore: true,
             coordinatedWrite: true,
             databaseBackupExport: true,
             dbMaintenance: true,
             defaultSavedModelSettings: true,
             directoryChain: true,
             dynamicMacrosExpansion: true,
+            envSecretStore: true,
+            fileAgentDefinitionRepository: true,
+            fileHistoryService: true,
             forkCopySeeder: true,
+            geminiProtocolService: true,
             importDatabaseBackup: true,
+            kkvManager: true,
+            kkvModelSuggestionRepository: true,
+            kkvService: true,
             llmExport: true,
             llmProtocol: true,
+            llmProtocolService: true,
             maintenanceLongTasks: true,
+            maintenanceService: true,
             manualCompactionManager: true,
+            manualCompactionRunService: true,
+            mcpConfigService: true,
+            mcpRuntime: true,
+            messageCheckpointManager: true,
+            messageCheckpointRepository: true,
             messageDeletionChain: true,
             messageFloorOps: true,
             messageForkOps: true,
             messageManager: true,
+            messageRollbackService: true,
+            messageRuntimeService: true,
             messageTranscriptEffectsManager: true,
+            messageTranscriptEffectsService: true,
             missingRevisions: true,
+            modelRequestService: true,
+            modelRetryPolicyService: true,
+            openAiProtocolService: true,
             orphanToolResults: true,
+            persistentPreferences: true,
             persistentPreferencesManager: true,
+            persistentStateRepository: true,
+            persistentStateService: true,
             previewThinkingContext: true,
-            projectCopyGuard: true,
-            projectRepository: true,
-            sessionRepository: true,
-            sessionRunStateRepository: true,
-            skillRegisterRepository: true,
             projectManager: true,
+            projectRepository: true,
+            projectService: true,
+            promptAssembleService: true,
             promptAssembler: true,
             promptBuilder: true,
             promptLlmInputCount: true,
+            promptOrchestration: true,
             promptPreviewManager: true,
-            promptTokenUsage: true,
+            promptService: true,
             promptUsageApprox: true,
+            promptUsageManager: true,
+            promptUsageService: true,
+            promptWholeCache: true,
             providerApiKey: true,
             providerManager: true,
             providerModelManager: true,
-            providerModelsAbortRegistry: true,
-            repos: true,
+            providerModelService: true,
+            providerService: true,
+            providerTableBackupManager: true,
+            purgeDeletedSoft: true,
+            repositoryManager: true,
+            restorePathOps: true,
             rollbackFlow: true,
             rollbackTargetTree: true,
             rollbackWithDraftManager: true,
-            runLifecycle: true,
             savedModelUuid: true,
+            searchConfigService: true,
+            searchPartsService: true,
+            sessionApiPromptTokenCache: true,
             sessionCopyOps: true,
             sessionDataPurge: true,
+            sessionFiles: true,
+            sessionFsService: true,
             sessionKkv: true,
             sessionManager: true,
             sessionPromptInputManager: true,
+            sessionRepository: true,
+            sessionRunStateManager: true,
+            sessionRunStateRepository: true,
+            sessionRunStateService: true,
             sessionRunUnitManager: true,
+            sessionRuntimeService: true,
             sessionWorkspaceInit: true,
             sessionWorkspacePush: true,
             skillRegisterGc: true,
+            skillRegisterRepository: true,
             skillsManager: true,
+            skillsService: true,
+            smartSortPartsService: true,
             smartSortRuleManager: true,
-            templatePullService: true,
-            truncateTail: true,
-            usageStatsAggregator: true,
-            userVfsTurnManager: true,
-            userVfsTurnOps: true,
-            // 「管理器不碰连接守卫」（拍板⑨）清偿线新增四行（见 core-rows.ts 尾段）。
-            fileAgentDefinitionRepository: true,
-            kkvModelSuggestionRepository: true,
-            persistentState: true,
-            workplaceViewCache: true,
-            // 清偿线后补五行（见 core-rows.ts）：kkv / session-run-state 服务行的实现宿主
-            // Manager 行、compaction-conditions 服务行的 store 现造行、mcp configService 与
-            // rollback 事务内 VFS 的「返回造实例的函数」行。
-            compactionConditionsStore: true,
-            kkvManager: true,
-            mcpConfigServiceFactory: true,
-            rollbackVfs: true,
-            sessionRunStateManager: true,
-            // 文件线（并行）新增：VfsManager 零参托管行（构造参数整改同口径）。
-            vfsManager: true,
-            // —— 驱动系统整改线新增内部行：大模型协议服务分派口加三家实现类行（行表 core-rows.ts 同段）——
-            llmProtocolService: true,
-            openAiProtocolService: true,
-            anthropicProtocolService: true,
-            geminiProtocolService: true,
-            // 构造参数整改线新增内部行（行名 = 类名小驼峰，行体 () => new 类()）。
-            agentRunner: true,
-            toolRunner: true,
-            attachmentHydrator: true,
-            backfillBaselineOps: true,
-            restorePathOps: true,
-            reviveDeletedEntryOps: true,
-            characterCardImportManager: true,
-            vfsBatchIoManager: true,
-            vfsZipIoManager: true,
-            compactionOps: true,
-            // 项目删除/复制整改 §2 名字表新增四行（见 core-rows.ts）：三个 GC 维护任务
-            // 由 bootstrap 装配点现造改登记行（手动清理链逐个 await run），purgeDeletedSoft
-            // 为退役 purge-deleted 任务的显式清理体行（自动触发点全撤，手动链经本行调 runAll）。
-            blobGc: true,
-            checkpointRecordGc: true,
-            purgeDeletedSoft: true,
-            versionCleanup: true,
-            // —— 驱动系统收口并行线新增内部行（行表 core-rows.ts 同段）——
-            // 分词器缓存线三个带状态缓存行（prompt-whole-cache / token-chunk-cache /
-            // session-api-prompt-token-cache 原 repo 散件与模块级单例归位 manager/tokenizer）；
-            // db-backup 线服务商三表备份仓储行（函数行，按连接现造）；消息检查点线
-            // sessionFiles 行（live file heads 与路径换算）；工具线 toolRegistry 行（实体表）；
-            // VFS 托管片六行（树复制 / 父目录链 / 共享写路径 / live head 播种 / 路径移动 /
-            // 导入目录规则补行）。
-            importDirRuleEnsurer: true,
-            liveHeadRevisionSeedManager: true,
-            parentDirs: true,
-            promptWholeCache: true,
-            providerTableBackupManager: true,
-            sessionApiPromptTokenCache: true,
-            sessionFiles: true,
+            smartSortRuleService: true,
+            tdbcTemplate: true,
+            templatePullManager: true,
             tokenChunkCache: true,
             toolRegistry: true,
-            vfsMove: true,
-            vfsTreeCopyManager: true,
-            writeWithRevision: true,
+            toolRunner: true,
+            truncateTail: true,
+            usageStatsAggregator: true,
+            usageStatsService: true,
+            userVfsTurnManager: true,
+            userVfsTurnOps: true,
+            userVfsTurnService: true,
+            versionCleanup: true,
+            vfsContentRepository: true,
+            vfsEntryRepository: true,
+            vfsExportManager: true,
+            vfsImportManager: true,
+            vfsIoService: true,
+            vfsManager: true,
+            vfsMetaManager: true,
+            vfsMetaService: true,
+            vfsRevisionRepository: true,
+            vfsService: true,
+            vfsTreeManager: true,
+            vfsVersionManager: true,
+            workplaceManager: true,
+            workplaceService: true,
+            workplaceViewCacheSlot: true,
         };
         const expected = Object.keys(planRows).sort();
         assert.deepEqual([...registry.rowNames()].sort(), expected);
@@ -342,27 +319,22 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
         assert.throws(() => registry.get("conn" as keyof CoreSet), (e: unknown) => e instanceof AssertionError && e.message.includes("未登记"));
     });
 
-    it("T-R7：同一代内两次 get 同一行返回同一对象；vfs / vfsIo 两次调用返回不同实例", () => {
+    it("T-R7：同一代内两次 get 同一行返回同一对象；文件树三个服务行都是实例行（不再有按调用现造的函数行）", () => {
         // 行体改经全局 CoreContainer 取件（对象装配拍板②）后，函数行的调用产物要吃到
         // 当代 conn 条目——本用例改走 CoreServices 全局引擎装代（freshCore 与生产同一
         // 实例、缓存语义逐条相同），局部 registry 的行构造期不再消费条目，锁不到函数行
         // 的现造语义。
-        const registry = freshCore(conn);
-        for (const name of registry.rowNames()) {
+        freshCore(conn);
+        for (const name of Object.keys(coreRows)) {
             const key = name as keyof CoreSet;
-            assert.equal(registry.get(key), registry.get(key), `行 ${name} 同代两次 get 应返回同一对象`);
+            assert.equal(getInternalRow(key), getInternalRow(key), `行 ${name} 同代两次 get 应返回同一对象`);
         }
-        // 函数行保持现状语义：行本身缓存（同一函数），调用产物每次现造。
-        // （原 workplaceAt 函数行随「不做按参数现造的行」定稿退役：行改名 workplace、
-        // 行体无参，落入上方「同代同一对象」循环，不再单独断言现造。）
-        const v1 = getInternalRow("vfs")();
-        const v2 = getInternalRow("vfs")();
-        assert.notEqual(v1, v2);
-        const io1 = getInternalRow("vfsIo");
-        const io2 = getInternalRow("vfsIo");
-        // vfsIo 行随构造参数整改拍平成实例行（原「每次现造」函数行取消）：同一代内两次 get 返回同一实例
-        //（服务与三个协作管理器均无内存状态，缓存一代一份行为等价）。
-        assert.equal(io1, io2);
+        // 原 vfs 函数行（每次调用现造一个工作区取件口）已随「不做按参数现造的行」定稿退役：
+        // 文件树现在是三个无参服务行（vfsService / vfsMetaService / vfsIoService，行名 = 类名首字母小写），
+        // 都缓存一代一份，同一代内两次 get 返回同一实例。
+        for (const name of ["vfsService", "vfsMetaService", "vfsIoService"] as const) {
+            assert.equal(getInternalRow(name), getInternalRow(name), `行 ${name} 同代两次 get 应返回同一对象`);
+        }
     });
 
     it("T-R11：内部行应用取不到——CoreServices 的取件口不认 sessionKkv", () => {

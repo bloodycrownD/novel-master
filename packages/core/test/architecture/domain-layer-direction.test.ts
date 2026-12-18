@@ -18,7 +18,7 @@
  * 夹具用例往临时目录写源码跑同一套 collectViolations，证明守卫有牙（T-L3 / T-L4 / T-L5）。
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
@@ -135,6 +135,10 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // （manager/agent），备份编排复用 manager/provider 的 DatabaseBackupExport。
     "manager:maintenance -> manager:agent",
     "manager:maintenance -> manager:provider",
+    // 清会话提示词缓存/导入后清缓存类从文件树管理器目录挪进 chat（会话规则快照删除同轮），template 拉取会话后清缓存成跨管理器边，按需登记。
+    "manager:template -> manager:chat",
+    // 加载或回填 file_cache 管理器住 workplace 主题，读文件树经 vfs 管理器（VfsManager 现为单树服务行体），按需登记。
+    "manager:workplace -> manager:vfs",
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */
@@ -152,6 +156,7 @@ function layerOf(rel: string): Layer | null {
     if (rel.startsWith("service/")) return { kind: "service", key: "service" };
     if (rel.startsWith("domain/model/")) return { kind: "model", key: "model" };
     if (rel.startsWith("domain/component/")) return { kind: "component", key: "component:" + seg(2) };
+    if (rel.startsWith("domain/repository/")) return { kind: "repo", key: "repo:" + seg(2) };
     if (rel.startsWith("domain/repo/")) return { kind: "repo", key: "repo:" + seg(2) };
     if (rel.startsWith("domain/manager/")) return { kind: "manager", key: "manager:" + seg(2) };
     if (rel.startsWith("domain/")) return { kind: "domain-legacy", key: "domain-legacy" };
@@ -188,6 +193,8 @@ function judgeRule(src: Layer, target: Layer): string | null {
     if (src.key === target.key) return null;
     if (src.kind === "model") return null;
     if (src.kind === "component" && COMPONENT_PUBLIC_THEMES.has(target.key.slice("component:".length))) return null;
+    // 公共基类主题（manager/common 的 BaseManager 与 repository/common 的 BaseRepository）：各功能管理器/仓储都继承它，与 component common 同口径放行。
+    if ((src.kind === "manager" || src.kind === "repo") && target.key === `${src.kind}:common`) return null;
     if (src.kind === "manager" && R3_CROSS_MANAGER_ALLOWED.has(`${src.key} -> ${target.key}`)) return null;
     return `同层跨功能/主题 ${src.key} → ${target.key}`;
 }
@@ -223,7 +230,7 @@ function collectLegacyDirs(rootDir: string): string[] {
     for (const entry of readdirSync(domainDir, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
         // domain 顶层只允许四种层目录。
-        if (!["model", "component", "repo", "manager"].includes(entry.name)) {
+        if (!["model", "component", "repository", "manager"].includes(entry.name)) {
             violations.push(`domain/${entry.name}（顶层非法层目录）`);
             continue;
         }
@@ -234,7 +241,7 @@ function collectLegacyDirs(rootDir: string): string[] {
             // 用户 2026-12-06 拍板：repo/<功能>/ 一级子目录只允许 port/（接口）与 impl/（实现），
             // 其余位置的旧层目录名照旧违规。chat/usage-stats 是 Step 8 的统计仓储子组
             // （含自有 mapper 生成物），随结构②豁免同口径放行。
-            if (entry.name === "repo" && ["port", "impl"].includes(name) && (rel.split("/").length === 2 || rel.split("/")[1] === "usage-stats")) {
+            if ((entry.name === "repository" || entry.name === "repo") && ["port", "impl"].includes(name) && (rel.split("/").length === 2 || rel.split("/")[1] === "usage-stats")) {
                 continue;
             }
             if (LEGACY_LAYER_DIR_NAMES.has(name)) {
@@ -316,7 +323,7 @@ const MIGRATION_DEBT = new Map<string, string>([
     // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
     // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
-    ["internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
+    ["internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
     // G-4（workplace-tree -> parent-dir）已随 vfs-path-interface 节点清偿：ParentDir 删除，
     // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
     // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
@@ -325,9 +332,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // SKILLS_ROOT 归位 api/model/vfs（数据契约面），skills 改引 @/api/model/vfs/vfs-roots.js，
     // 出分层扫描范围，方向债不复存在，键随之删。
     // —— component 层其余 R2 / 向上引用（共用件候选按拍板 3）——
-    ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
-    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/action-xml-to-tool-uses.js", "R2 跨主题：同上，暂记"],
-    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/user-vfs-action-xml.js", "R2 跨主题：同上，暂记"],
+    ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml-codec.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.ts -> ../../vfs/action-xml-to-tool-uses-calculator.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.ts -> ../../vfs/user-vfs-action-xml-codec.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
     // Step 4 归层复核结论：format-tool-output 认识 vfs/tool 输出形状（引 component/vfs 的
     // VfsErrorForLlm），落 component/tool 会与 component/vfs 形成 R2 跨主题（vfs 非公共
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
@@ -342,8 +349,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // —— service-rules（2026-12-10）：零件从 api/common 收回 internal 后，既有横边进入
     //    分层扫描面显形（原位置 api/ 不判层；方案 §1.4「随迁/原样保留」的边逐条落账，
     //    清偿挂拍板 3 主题合并或后续结构节点）——
-    ["internal/domain/component/chat/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
-    ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：与上方 compile-smart-sort-rule 同族同债——SmartSortPattern 随方案 §1.2 表 23 收 component/smart-sort-rule 后既有横边显形，拍板3 主题合并调整时一并清偿，暂记"],
+    ["internal/domain/component/chat/message-body-text-formatter.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
+    ["internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：与上方 compile-smart-sort-rule 同族同债——SmartSortPattern 随方案 §1.2 表 23 收 component/smart-sort-rule 后既有横边显形，拍板3 主题合并调整时一并清偿，暂记"],
+    ["internal/domain/component/tool/tool-path-policy.ts -> @/internal/domain/component/vfs/vfs-path-scope.policy.js", "R2 跨主题：工具路径策略收进 component/tool 后消费 vfs 路径范围策略（原住 manager 不判层），拍板 3 主题合并/下沉调整时清偿，暂记"],
     ["internal/domain/component/zip/vfs-zip-validate.ts -> @/internal/domain/component/vfs/vfs-zip-path.js", "R2 跨主题：VfsZipPath 随方案 §1.2 表 28 收 component/vfs 后，zip 校验器的既有横边进入扫描面显形（zip 校验与 vfs 路径公式是既有同族边，同 attachment-xml-codec → user-vfs-action-xml 先例），主题合并调整时一并清偿，暂记"],
 ]);
 
@@ -459,7 +467,7 @@ describe("守卫有牙（夹具）", () => {
                 legacy.sort(),
                 [
                     "domain/manager/tool/content（旧层目录 content，仅 component 主题子分组可用）",
-                    "domain/repo/tool/legacy/logic（旧层目录 logic）",
+                    "domain/repository/tool/legacy/logic（旧层目录 logic）",
                 ],
                 "repo/manager 下的旧层目录被抓出；repo/<功能>/{port,impl} 一级子目录与 component 主题子分组 content 合法放行",
             );
@@ -825,7 +833,7 @@ function collectImportClosure(entryRel: string): Set<string> {
 
 describe("密钥保管（sksp）归位守卫", () => {
     it("sksp 四层落位：domain/{model,component,repo,manager}/sksp 四目录齐全", () => {
-        const missing = ["model", "component", "repo", "manager"]
+        const missing = ["model", "component", "repository", "manager"]
             .filter((layer) => !existsSync(join(SRC_ROOT, "internal/domain", layer, "sksp")))
             .map((layer) => `internal/domain/${layer}/sksp`);
         assert.deepEqual(missing, [], "密钥保管是 domain 功能，四层目录必须齐全（infra 下不留 sksp）");

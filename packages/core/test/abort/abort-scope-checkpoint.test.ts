@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 describe("checkpoint：两态与不抛错（T-S4）", () => {
     it("未 abort 时严格返回 null（不是 undefined）", () => {

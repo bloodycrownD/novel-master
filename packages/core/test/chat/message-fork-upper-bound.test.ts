@@ -7,7 +7,8 @@
  */
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
@@ -27,12 +28,12 @@ function spyReadMouths(): {
     const origUpTo = proto.listBySessionUpToSeq;
     let listCalls = 0;
     let upToCalls = 0;
-    proto.listBySession = function patched(...args: never[]) {
+    proto.listBySession = function patched(this: SqliteMessageRepository, ...args: never[]) {
         listCalls += 1;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         return (origList as any).apply(this, args);
     } as typeof origList;
-    proto.listBySessionUpToSeq = function patched(...args: never[]) {
+    proto.listBySessionUpToSeq = function patched(this: SqliteMessageRepository, ...args: never[]) {
         upToCalls += 1;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         return (origUpTo as any).apply(this, args);
@@ -100,7 +101,7 @@ describe("fork 上界读口（CD-13）", () => {
 
         const anchorId = ids[20]!;
         const anchor = unwrap(await ctx.messages.get(anchorId));
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const all = outcomeValue(await repo.listBySession(session.id));
         const expected = all.filter((m) => m.seq <= anchor.seq);
         assert.ok(
@@ -151,13 +152,13 @@ describe("fork 上界读口（CD-13）", () => {
             return (origTx as any).apply(ctx.conn, args);
         };
         try {
-            // 错误通道迁移二期：空集合守卫改走 Result.err（事务外拒绝，文案保留）。
-            await rejectsErr(
-                () => ctx.messages.fork(session.id, ids[0]!),
-                (error: unknown) =>
-                    AppErrorOps.is(error, "CHAT_INVALID_ARGUMENT") &&
-                    error.message.includes("No messages to fork up to the given id"),
-            );
+            // 空集合守卫在事务外拒绝：Outcome failed 分支带错误码与原文案。
+            const emptyFork = await ctx.messages.fork(session.id, ids[0]!);
+            assert.equal(emptyFork.kind, "failed", "空集合守卫返回 failed");
+            if (emptyFork.kind === "failed") {
+                assert.ok(AppErrorOps.is(emptyFork.error, "CHAT_INVALID_ARGUMENT"));
+                assert.ok(emptyFork.error.message.includes("No messages to fork up to the given id"));
+            }
             assert.equal(txCalls, 0, "空集合守卫必须发生在开事务之前");
         } finally {
             proto.listBySessionUpToSeq = orig;
@@ -183,7 +184,7 @@ describe("fork 上界读口（CD-13）", () => {
         await seedSession(session.id, 120);
 
         let yieldCount = 0;
-        const repo = new SqliteMessageRepository(ctx.conn, async () => {
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn), async () => {
             yieldCount += 1;
         });
         const rows = outcomeValue(await repo.listBySessionUpToSeq(session.id, 1000));

@@ -15,19 +15,19 @@
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
-import type { SkillService } from "../../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
+import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
-import type { PersistentPreferences } from "../../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  Result  } from "../../../src/api/common/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  AgentStreamRegistryImpl  } from "../../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/tool-registry.manager.js";
-import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -35,7 +35,7 @@ import { mountToolRegistry } from "../../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import type { VfsManager } from "../../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../../helpers/noop-saved-model-repo.js";
 
@@ -68,10 +68,10 @@ function registerRunnerDeps(options: {
     streamRegistry?: AgentStreamRegistryImpl;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    registerInternalRow("modelRequestService", options.modelRequests as unknown as CoreSet["modelRequestService"]);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) registerInternalRow("skillsService", options.skills() as unknown as CoreSet["skillsService"]);
+    if (options.preferences != null) registerInternalRow("persistentPreferences", options.preferences as unknown as CoreSet["persistentPreferences"]);
     registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
     if (options.streamRegistry != null) {
         core.register("agentTurnExtras", {
@@ -79,8 +79,9 @@ function registerRunnerDeps(options: {
             streamRegistry: options.streamRegistry,
         });
     }
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    // 仓储取件口现在是 repositoryManager 行（repos 行已删）：只拦 SavedModelPort 的 noop 假件，其余转投真件。
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -227,15 +228,15 @@ describe("AgentStreamRegistry 单测", () => {
 // 集成测试：跑真实 runner.run 两个 step，验证 step commit 后 registry reset。
 // ---------------------------------------------------------------------------
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
-            return { path, content: files.get(path) ?? "", version: 1, mtimeMs: 0 };
+            return Result.ok({ path, content: files.get(path) ?? "", version: 1, mtimeMs: 0 });
         },
         async write(path: string, content: string) {
             files.set(path, content);
-            return { version: 1 };
+            return Result.ok(undefined);
         },
         async replace(path: string, oldString: string, newString: string) {
             const c = files.get(path) ?? "";
@@ -254,11 +255,11 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
 function mockToolCtx(
-    vfs: VfsPort,
+    vfs: VfsManager,
     sessionKkv: ReturnType<typeof createMemorySessionKkv>,
 ): BuiltinToolContext {
     return {

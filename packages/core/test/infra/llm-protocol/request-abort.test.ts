@@ -7,7 +7,6 @@ describe("request-abort", () => {
     it("isAbortLikeError matches Error.name AbortError without DOMException", () => {
         const g = globalThis as { DOMException?: typeof DOMException };
         const saved = g.DOMException;
-        // @ts-expect-error Hermes has no DOMException
         delete g.DOMException;
         try {
             const err = new Error("aborted");
@@ -24,7 +23,6 @@ describe("request-abort", () => {
     it("AbortError.create works without DOMException global", () => {
         const g = globalThis as { DOMException?: typeof DOMException };
         const saved = g.DOMException;
-        // @ts-expect-error Hermes has no DOMException
         delete g.DOMException;
         try {
             const err = AbortError.create("cancelled");

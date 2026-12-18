@@ -13,7 +13,9 @@ import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
+import { unwrap } from "../helpers/result-unwrap.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { SqliteMessageRepository } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
@@ -38,15 +40,15 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             const rows = await conn.query<{ user_version: number }>("PRAGMA user_version");
             assert.equal(rows[0]!.user_version, SCHEMA_BOOT_VERSION);
 
-            const repo = new SqliteProjectRepository(conn);
+            const repo = new SqliteProjectRepository(new TdbcTemplate(conn));
             const project = { id: "p-soft", name: "soft", createdAtMs: 1, updatedAtMs: 1 };
-            await repo.insert(project);
-            assert.equal(await repo.markDeleted([project.id], 123), 1);
-            assert.equal((await repo.list()).length, 0);
-            assert.equal((await repo.listDeleted()).map((p) => p.id).join(","), project.id);
-            assert.equal(await repo.countAlive([project.id]), 0);
-            assert.equal(await repo.isDeleted(project.id), true);
-            assert.notEqual(await repo.findById(project.id), null, "findById 不过滤已标记行");
+            unwrap(await repo.insert(project));
+            assert.equal(unwrap(await repo.markDeleted([project.id], 123)), 1);
+            assert.equal(unwrap(await repo.list()).length, 0);
+            assert.equal(unwrap(await repo.listDeleted()).map((p) => p.id).join(","), project.id);
+            assert.equal(unwrap(await repo.countAlive([project.id])), 0);
+            assert.equal(unwrap(await repo.isDeleted(project.id)), true);
+            assert.notEqual(unwrap(await repo.findById(project.id)), null, "findById 不过滤已标记行");
         } finally {
             await conn.close();
         }
@@ -66,7 +68,7 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             assert.equal(await columnType(conn, "deleted_at_ms"), "INTEGER");
             const rows = await conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_project WHERE id = 'legacy'");
             assert.equal(rows[0]!.deleted_at_ms, null);
-            assert.equal((await new SqliteProjectRepository(conn).list()).map((p) => p.id).join(","), "legacy");
+            assert.equal(unwrap(await new SqliteProjectRepository(new TdbcTemplate(conn)).list()).map((p) => p.id).join(","), "legacy");
         } finally {
             await conn.close();
         }
@@ -81,13 +83,13 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             // 造一个带数据的项目并整体软删（项目与会话行都标记）。
             await conn.execute("INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('p-startup', '已删项目', 1, 1, 123)");
             await conn.execute("INSERT INTO chat_session (id, project_id, title, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('s-startup', 'p-startup', '已删会话', 1, 1, 123)");
-            await new SqliteMessageRepository(conn).batchInsert([{ id: "m-startup", sessionId: "s-startup", seq: 1, role: "user", content: TextBlocks.of("数据还在"), provider: null, modelName: null, providerId: null, raw: null, createdAtMs: 1, hidden: false }]);
+            // 启动维护链（不含「清理已软删数据」）：已软删项目 / 会话 / 数据原样保留。
+            const template = new TdbcTemplate(conn);
+            unwrap(await new SqliteMessageRepository(template).batchInsert([{ id: "m-startup", sessionId: "s-startup", seq: 1, role: "user", content: TextBlocks.of("数据还在"), provider: null, modelName: null, providerId: null, raw: null, createdAtMs: 1, hidden: false }]));
+            unwrap(await CoreContainer.get("dbMaintenance").runStartupChain());
 
-            // 启动全跑（装配清单已无 purge-deleted）：已软删项目 / 会话 / 数据原样保留。
-            await Maintenance.runAllAtStartup();
-
-            assert.notEqual(await new SqliteProjectRepository(conn).findById("p-startup"), null, "已软删项目行保留");
-            assert.notEqual(await new SessionRepository(conn).findById("s-startup"), null, "已软删会话行保留");
+            assert.notEqual(unwrap(await new SqliteProjectRepository(template).findById("p-startup")), null, "已软删项目行保留");
+            assert.notEqual(unwrap(await new SessionRepository(template).findById("s-startup")), null, "已软删会话行保留");
             const messages = await conn.query<{ n: number }>("SELECT COUNT(*) AS n FROM chat_message WHERE session_id = 's-startup'");
             assert.equal(Number(messages[0]!.n), 1, "会话数据（消息行）保留");
         } finally {

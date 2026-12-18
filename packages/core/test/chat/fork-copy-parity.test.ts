@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 
 let db: CheckpointDb;
@@ -52,11 +53,12 @@ describe("fork/copy parity (F1)", () => {
         assert.ok(targetEntry != null);
 
         const live = unwrap(await db.vfs.read(forkPath));
-        const revisions = new SqliteVfsRevisionRepository(db.conn);
+        const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(db.conn));
         const rev = unwrap(await revisions.findByPathAndVersion(forkPath, live.version));
         assert.ok(rev, "须存在带 content 的 vfs_revision，不得靠 backfill");
-        assert.equal(rev.content, "fork-body");
         assert.equal(rev.status, "active");
+        // 版本行只留指针，正文按 content_hash 从内容池读。
+        assert.equal(unwrap(await db.contentStore.get(rev.contentHash!)), "fork-body");
 
         const targetEntryHash = await db.conn.query<{ content_hash: string | null }>(
             `SELECT content_hash FROM vfs_entry WHERE path = ?`,
@@ -78,11 +80,11 @@ describe("fork/copy parity (F1)", () => {
         // fork/copy 锚点：全部消息共享一条 record，payload 引用目标树 head（全局新号）
         const checkpoints = db.checkpointRepo;
         for (const msg of forkedMsgs) {
-            const tree = await checkpoints.loadRecordTree(forked.id, msg.id);
+            const tree = unwrap(await checkpoints.loadRecordTree(forked.id, msg.id));
             assert.ok(tree, `消息 ${msg.id} 须有 checkpoint`);
             assert.equal(tree.get("note.md"), live.version);
         }
-        assert.equal((await checkpoints.listAliveRecordHashes()).size, 1, "fork 全部锚点应共享一条 record");
+        assert.equal(unwrap(await checkpoints.listAliveRecordHashes()).size, 1, "fork 全部锚点应共享一条 record");
         // 源消息 id 未参与
         assert.notEqual(forkedMsgs[0]!.id, m2.id);
     });
@@ -100,7 +102,7 @@ describe("fork/copy parity (F1)", () => {
         const metaWrite = await db.vfs.write(srcMetaPath, "meta-body");
         if (!metaWrite.ok) throw metaWrite.error;
 
-        const forked = unwrap(await db.messages.fork(sid, (await db.messages.listBySession(sid)).value.at(-1)!.id));
+        const forked = unwrap(await db.messages.fork(sid, outcomeValue(await db.messages.listBySession(sid)).at(-1)!.id));
         const forkedMsgs = outcomeValue(await db.messages.listBySession(forked.id));
         assert.ok(forkedMsgs.length >= 1);
         const forkMetaPath = `/projects/${pid}/sessions/${forked.id}/meta/secret.md`;
@@ -119,13 +121,13 @@ describe("fork/copy parity (F1)", () => {
         // record 不含 meta：锚点 payload 仍只锁 workplace 相对路径
         const checkpoints = db.checkpointRepo;
         for (const msg of forkedMsgs) {
-            const tree = await checkpoints.loadRecordTree(forked.id, msg.id);
+            const tree = unwrap(await checkpoints.loadRecordTree(forked.id, msg.id));
             assert.ok(tree, `消息 ${msg.id} 须有 checkpoint`);
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md"], "record 只含 workplace 相对路径，不含 meta");
         }
         // workplace 文件照常复制 + 播种全局号
         const live = unwrap(await db.vfs.read(SessionFiles.workplacePath(pid, forked.id, "story/a.md")));
-        const revisions = new SqliteVfsRevisionRepository(db.conn);
+        const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(db.conn));
         assert.ok(unwrap(await revisions.findByPathAndVersion(SessionFiles.workplacePath(pid, forked.id, "story/a.md"), live.version)) != null);
 
         // 目标父链目录行：fork 目标会话根与 workplace 根必须是真实目录行——copyTree

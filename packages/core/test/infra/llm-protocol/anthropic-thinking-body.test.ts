@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  describe, it, mock, afterEach  } from "node:test";
 import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
 import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
@@ -49,6 +50,7 @@ describe("Anthropic thinking body", () => {
             apiKey: "k",
             vendorModelId: "claude-3-5-sonnet",
             userContent: "hi",
+            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "anthropic",
                 anthropic: { type: "enabled", budget_tokens: 4095 },

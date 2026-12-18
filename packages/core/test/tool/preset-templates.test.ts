@@ -4,7 +4,7 @@ import {  afterEach, describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  TemplateEngine  } from "../../src/internal/domain/manager/tool/search/engines/template-engine.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/api/model/search/preset-templates.js";
-import {  SearchEngine, type SearchResponse, type  SearchToolOptions  } from "../../src/internal/domain/component/tool/search/types.js";
+import {  SearchEngine, type SearchResponse, type  SearchToolOptions  } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
 import { TransportRegistry } from "../../src/api/driver/transport.js";
 
 const QUERY = "测试 查询";
@@ -39,7 +39,7 @@ async function runPreset(
 /** v2 透传：模板引擎成功结果恒为提取数组的 JSON 文本，断言并解析出来。 */
 function parseResults(out: SearchResponse): unknown[] {
     assert.equal(typeof out.results, "string", "模板引擎成功结果应为 JSON 文本");
-    const parsed: unknown = JSON.parse(out.results);
+    const parsed: unknown = JSON.parse(out.results as string);
     assert.ok(Array.isArray(parsed), "提取结果应为数组");
     return parsed;
 }

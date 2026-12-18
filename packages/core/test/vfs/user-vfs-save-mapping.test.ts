@@ -4,16 +4,16 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  UserVfsSaveMapping  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping.js";
+import {  UserVfsSaveMappingCalculator  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping-calculator.js";
 
-describe("UserVfsSaveMapping.mapToToolUses", () => {
+describe("UserVfsSaveMappingCalculator.mapToToolUses", () => {
     it("内容相等时返回 noop", () => {
-        const result = UserVfsSaveMapping.mapToToolUses({ baseline: "hello", path: "a.md", fileContentAtSave: "hello" });
+        const result = UserVfsSaveMappingCalculator.mapToToolUses({ baseline: "hello", path: "a.md", fileContentAtSave: "hello" });
         assert.equal(result.kind, "noop");
     });
 
     it("新文件返回 write", () => {
-        const result = UserVfsSaveMapping.mapToToolUses({ baseline: null, path: "new.md", fileContentAtSave: "new" });
+        const result = UserVfsSaveMappingCalculator.mapToToolUses({ baseline: null, path: "new.md", fileContentAtSave: "new" });
         assert.equal(result.kind, "write");
         if (result.kind === "write") {
             assert.equal(result.path, "new.md");
@@ -25,7 +25,7 @@ describe("UserVfsSaveMapping.mapToToolUses", () => {
     it("小改锚点 edit", () => {
         const baseline = "line1\nline2\nline3";
         const saved = "line1\nLINE2\nline3";
-        const result = UserVfsSaveMapping.mapToToolUses({ baseline, path: "ch.md", fileContentAtSave: saved });
+        const result = UserVfsSaveMappingCalculator.mapToToolUses({ baseline, path: "ch.md", fileContentAtSave: saved });
         assert.equal(result.kind, "edit");
         if (result.kind === "edit") {
             assert.equal(result.toolUses.length, 1);
@@ -38,7 +38,7 @@ describe("UserVfsSaveMapping.mapToToolUses", () => {
     it("锚点不唯一时 fallback write", () => {
         const baseline = "aa\naa";
         const saved = "AA\naa";
-        const result = UserVfsSaveMapping.mapToToolUses({ baseline, path: "x.md", fileContentAtSave: saved });
+        const result = UserVfsSaveMappingCalculator.mapToToolUses({ baseline, path: "x.md", fileContentAtSave: saved });
         assert.equal(result.kind, "write");
         if (result.kind === "write") {
             assert.equal(result.reason, "anchor-not-unique");
@@ -48,7 +48,7 @@ describe("UserVfsSaveMapping.mapToToolUses", () => {
     it("多 hunk 生成多个 edit tool_use", () => {
         const baseline = "aaa\nsep\nbbb\nsep\nccc";
         const saved = "AAA\nsep\nbbb\nsep\nCCC";
-        const result = UserVfsSaveMapping.mapToToolUses({ baseline, path: "multi.md", fileContentAtSave: saved });
+        const result = UserVfsSaveMappingCalculator.mapToToolUses({ baseline, path: "multi.md", fileContentAtSave: saved });
         assert.equal(result.kind, "edit");
         if (result.kind === "edit") {
             assert.equal(result.toolUses.length, 2);
@@ -59,7 +59,7 @@ describe("UserVfsSaveMapping.mapToToolUses", () => {
 
 describe("buildUserVfsSaveActionXml", () => {
     it("生成 edit action XML", () => {
-        const xml = UserVfsSaveMapping.buildEditActionXml("a.md", [
+        const xml = UserVfsSaveMappingCalculator.buildEditActionXml("a.md", [
             { index: 1, oldString: "old", newString: "new" },
         ]);
         assert.ok(xml.includes('<action name="edit">'));
@@ -68,7 +68,7 @@ describe("buildUserVfsSaveActionXml", () => {
     });
 
     it("生成 write action XML（JSON 正文）", () => {
-        const xml = UserVfsSaveMapping.buildWriteActionXml(
+        const xml = UserVfsSaveMappingCalculator.buildWriteActionXml(
             "a.md",
             "anchor-not-unique",
             "full body",

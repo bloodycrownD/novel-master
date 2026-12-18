@@ -3,12 +3,13 @@ import { describe, it } from "node:test";
 import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { Hash } from "../../src/api/common/hash.js";
+import { Hash } from "../../src/api/common/util/hash.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
-import { SkillFrontMatter } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
+import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
+import { SkillFrontMatter } from "../../src/internal/domain/component/skills/skill-front-matter-parser.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
-import { SqliteVfsContentStore } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { assertMinimumBaseline, NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
@@ -221,7 +222,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const renamedVersions = await versionsOf(conn, renamedSkillMd);
         assert.equal(renamedVersions.length, 3, "改名技能 = 旧 2 版本 + frontmatter 改写新版本");
         assert.deepEqual(renamedVersions.slice(0, 2).map((row) => row.hash), [hashOf("skGOld"), hashOf("skG")], "旧版本 hash 原样保留");
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const headPlain = await store.get(renamedVersions.at(-1)!.hash!);
         assert.ok(headPlain.ok);
         assert.equal(Hash.sha256Hex(headPlain.value), renamedVersions.at(-1)!.hash, "head 版本 hash = 改写后 frontmatter 明文 hash（豁免条款）");
@@ -252,7 +253,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(projectName, globalName, "两域同名映射到同一个新 name");
 
         // head 解码：frontmatter name = 新随机 name、displayName = 原中文名（$旧中文名 引用的命中基础）。
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         for (const dirPath of [String(globalSkillDir.path), String(projectSkillDir.path)]) {
             const head = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [`${dirPath}/SKILL.md`]))[0]!.head);
             const rev = (await conn.query<{ hash: string; path: string }>("SELECT content_hash AS hash, path AS path FROM vfs_revision WHERE version = ?", [head]))[0]!;
@@ -289,7 +290,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const conn = await openLegacyFiveDomainConn();
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
-        const store = new SqliteVfsContentStore(conn);
+        const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const agentFiles = (await conn.query<{ path: string }>("SELECT path AS path FROM vfs_entry WHERE path LIKE '/meta/agents/%' ORDER BY path")).map((row) => String(row.path));
         assert.equal(agentFiles.length, 4, "3 个 agent 定义 + general.yaml 共 4 个文件");
 
@@ -424,7 +425,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM vfs_content_blob WHERE content_hash = ?", [hashOf("g1")]), 1, "在用 blob 保留");
 
         // 打包抽回：被引用成员（orphanKept）物化成 blob 且明文可读；pack 两表退役。
-        const keptPlain = await new SqliteVfsContentStore(conn).get(hashOf("orphanKept"));
+        const keptPlain = await new SqliteVfsContentRepository(new TdbcTemplate(conn)).get(hashOf("orphanKept"));
         assert.ok(keptPlain.ok, "pack 内被引用成员已抽回（active 且 blob 缺失由步骤 9 兜住）");
         assert.equal(keptPlain.value, FIVE_DOMAIN.plains.orphanKept);
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('vfs_content_pack', 'vfs_content_pack_member')"), 0, "pack 两表已 DROP");

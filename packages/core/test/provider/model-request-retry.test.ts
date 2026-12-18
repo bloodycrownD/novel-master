@@ -1,20 +1,18 @@
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  CoreServices  } from "@novel-master/core/registry";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { ModelRetryPolicy } from "../../src/internal/domain/model/provider/model-retry-policy.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
 import type { SavedModelPort } from "../../src/internal/domain/repository/provider/port/saved-model.port.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -35,13 +33,14 @@ const providerRepo: ProviderPort = {
         displayName: "OpenAI",
         secretRef: null,
         headers: {},
+        bodyParams: {},
         isBuiltin: false,
         createdAtMs: 0,
         updatedAtMs: 0,
     }),
-    insert: async () => undefined,
-    update: async () => undefined,
-    delete: async () => false,
+    insert: async () => Result.ok(undefined),
+    update: async () => Result.ok(undefined),
+    delete: async () => Result.ok(false),
 };
 
 const SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000001";
@@ -61,16 +60,10 @@ const savedModels: SavedModelPort = {
                     updatedAtMs: 0,
                 })
             : Result.ok(null),
-    insert: async () => undefined,
-    updateById: async () => undefined,
-    deleteById: async () => false,
-    deleteByProvider: async () => undefined,
-};
-
-const secretStore: SecretStore = {
-    get: async () => "k",
-    set: async () => undefined,
-    delete: async () => undefined,
+    insert: async () => Result.ok(undefined),
+    updateById: async () => Result.ok(undefined),
+    deleteById: async () => Result.ok(false),
+    deleteByProvider: async () => Result.ok(undefined),
 };
 
 const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
@@ -89,12 +82,13 @@ let currentPolicy: ModelRetryPolicy;
 function installStubs(adapter: LlmProtocolService, policy: ModelRetryPolicy): void {
     currentAdapter = adapter;
     currentPolicy = policy;
-    registerInternalRow("repos", {
-        get: (ctor) =>
+    registerInternalRow("repositoryManager", {
+        get: (ctor: abstract new (...args: never[]) => unknown) =>
             ctor === SqliteProviderRepository
                 ? (providerRepo as never)
                 : (savedModels as never),
-        execute: (fn) => fn({ get: (innerCtor) => installStubsReposGet(innerCtor) } as never),
+        execute: (fn: (repos: { get: (innerCtor: unknown) => unknown }) => unknown) =>
+            fn({ get: (innerCtor: unknown) => installStubsReposGet(innerCtor) }),
     } as never);
     registerInternalRow("savedModelUuid", {
         assert: async (savedModelId: string) => {
@@ -106,7 +100,7 @@ function installStubs(adapter: LlmProtocolService, policy: ModelRetryPolicy): vo
         },
     } as never);
     registerInternalRow("providerApiKey", { resolve: async () => Result.ok("k") } as never);
-    CoreServices.register("retryPolicy", noRetryPolicies as never);
+    CoreServices.register("modelRetryPolicyService", noRetryPolicies as never);
 }
 
 function installStubsReposGet(ctor: unknown): unknown {
@@ -114,10 +108,11 @@ function installStubsReposGet(ctor: unknown): unknown {
 }
 
 /** request 调用的统一 options 追加项（adapter 与重试策略走数据参数）。 */
-function stubOptions(): { resolveAdapter: (kind: never) => LlmProtocolService; retryPolicy: ModelRetryPolicy } {
+function stubOptions() {
     return {
         resolveAdapter: () => currentAdapter,
         retryPolicy: currentPolicy,
+        scope: AbortScopeFactory.create(),
     };
 }
 
@@ -130,7 +125,7 @@ describe("DefaultModelRequestService retry", () => {
             chat: async () => {
                 calls += 1;
                 if (calls < 3) {
-                    throw new AppError("PROVIDER_HTTP_ERROR", "HTTP 500: upstream");
+                    throw new AppError("PROVIDER_HTTP_ERROR", { detail: "HTTP 500: upstream" });
                 }
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
@@ -166,7 +161,7 @@ describe("DefaultModelRequestService retry", () => {
             chat: async () => {
                 calls += 1;
                 if (calls === 1) {
-                    throw new AppError("PROVIDER_HTTP_ERROR", "HTTP 429: rate limited");
+                    throw new AppError("PROVIDER_HTTP_ERROR", { detail: "HTTP 429: rate limited" });
                 }
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
@@ -205,7 +200,7 @@ describe("DefaultModelRequestService retry", () => {
             listModels: async () => ({ models: [] }),
             chat: async () => {
                 calls += 1;
-                throw new AppError("PROVIDER_HTTP_ERROR", "HTTP 500: upstream");
+                throw new AppError("PROVIDER_HTTP_ERROR", { detail: "HTTP 500: upstream" });
             },
         };
         installStubs(adapter, { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
@@ -224,7 +219,7 @@ describe("DefaultModelRequestService retry", () => {
             listModels: async () => ({ models: [] }),
             chat: async () => {
                 calls += 1;
-                throw new AppError("PROVIDER_HTTP_ERROR", "HTTP 500: upstream");
+                throw new AppError("PROVIDER_HTTP_ERROR", { detail: "HTTP 500: upstream" });
             },
         };
         installStubs(adapter, { maxRetries: 3, baseDelayMs: 50, maxDelayMs: 50, jitterRatio: 0 } as ModelRetryPolicy);
@@ -302,7 +297,6 @@ describe("DefaultModelRequestService retry", () => {
     it("surfaces HTTP 400 without DOMException global (React Native Hermes)", async () => {
         const g = globalThis as { DOMException?: typeof DOMException };
         const savedDom = g.DOMException;
-        // @ts-expect-error simulate Hermes missing DOMException
         delete g.DOMException;
         let calls = 0;
         const adapter: LlmProtocolService = {

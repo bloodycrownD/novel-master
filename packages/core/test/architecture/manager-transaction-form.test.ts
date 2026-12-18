@@ -32,58 +32,7 @@ const SRC_ROOT = join(CORE_ROOT, "src");
 const MANAGER_TREE = "internal/domain/manager";
 
 /** ① 的欠账：参数还带 TxRepositories 的管理器方法（调用方在别人的事务回调里把取件口按参数递进来）。迁到事务范围容器（实例取自回调给的容器，签名不带事务参数）之后删键。 */
-const TX_PARAM_DEBT: readonly string[] = [
-    "internal/domain/manager/chat/fork-copy-seeder.manager.ts#prepareTarget",
-    "internal/domain/manager/chat/fork-copy-seeder.manager.ts#seedMessages",
-    "internal/domain/manager/chat/message-deletion-chain.manager.ts#deleteInTransaction",
-    "internal/domain/manager/chat/session-copy-machine.manager.ts#placeholderCopyingVia",
-    "internal/domain/manager/chat/session-copy-machine.manager.ts#purgeSessionData",
-    "internal/domain/manager/chat/session-copy-machine.manager.ts#sourceAliveVia",
-    "internal/domain/manager/session/session.manager.ts#collectSubtreeIdsInTransaction",
-    "internal/domain/manager/maintenance/purge-deleted.manager.ts#clear",
-    "internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts#writeGap",
-    "internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#backfillIfNeededInTransaction",
-    "internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.ts#backfillIfNeededVia",
-    "internal/domain/manager/message-checkpoint/checkpoint-capture.manager.ts#captureInTransaction",
-    "internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.ts#ensure",
-    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#encodeRecordInTransaction",
-    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#encodeRecordVia",
-    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#listHeadsInTransaction",
-    "internal/domain/manager/message-checkpoint/list-session-files.manager.ts#listHeadsVia",
-    "internal/domain/manager/message-checkpoint/restore-path.manager.ts#restoreToRevision",
-    "internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.ts#revive",
-    "internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#reconcileVfsPaths",
-    "internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts#truncate",
-    "internal/domain/manager/skills/skills.manager.ts#skillDirExistsInTransaction",
-    "internal/domain/manager/skills/skills.manager.ts#skillDirExistsVia",
-    "internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#renumberInTransaction",
-    "internal/domain/manager/template/initialize-session-workspace.manager.ts#initialize",
-    "internal/domain/manager/template/push-session-workspace.manager.ts#push",
-    "internal/domain/manager/vfs/ensure-import-dir-rules.manager.ts#ensureInTransaction",
-    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureDirInTransaction",
-    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureInTransaction",
-    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureRowsVia",
-    "internal/domain/manager/vfs/ensure-parent-dirs.manager.ts#ensureVia",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#appendDeletedRevisionsForSubtree",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#deleteInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#hardDeleteInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#mkdirInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#readInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#renamePathInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#renamePrefixInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#resetHeadToVersionInTransaction",
-    "internal/domain/manager/vfs/revision-aware.manager.ts#writeInTransaction",
-    "internal/domain/manager/vfs/live-head-revision-seed.manager.ts#insertFileSeedingInTransaction",
-    "internal/domain/manager/vfs/live-head-revision-seed.manager.ts#insertFreshFilesBatchInTransaction",
-    "internal/domain/manager/vfs/live-head-revision-seed.manager.ts#seedUnderPrefixInTransaction",
-    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#copyTreeInTransaction",
-    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#deletePrefixInTransaction",
-    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#replaceSubtreeInTransaction",
-    "internal/domain/manager/vfs/vfs-tree-copy.manager.ts#resolvePlainContentMapVia",
-    "internal/domain/manager/vfs/vfs.manager.ts#mkdirInTransaction",
-    "internal/domain/manager/vfs/vfs.manager.ts#readInTransaction",
-    "internal/domain/manager/vfs/write-with-revision.manager.ts#writeInTransaction",
-];
+const TX_PARAM_DEBT: readonly string[] = [];
 
 interface Violation {
     rel: string;
@@ -155,7 +104,7 @@ function resolvesToTxRepositories(typeNode: ts.TypeNode | undefined, named: Impo
 }
 
 /** 调用是不是 Transactional.execute（直名或 import 别名，来源模块说明符含 transactional）。 */
-function isTransactionalExecute(sf: ts.SourceFile, node: ts.CallExpression, named: ImportBindings["named"]): boolean {
+function isTransactionalExecute(node: ts.CallExpression, named: ImportBindings["named"]): boolean {
     if (!ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "execute" || !ts.isIdentifier(node.expression.expression)) return false;
     const name = node.expression.expression.text;
     const binding = named.get(name);
@@ -188,7 +137,7 @@ function callbackArg(call: ts.CallExpression): ts.ArrowFunction | ts.FunctionExp
 /** ④ 回调体里收集 throw（含嵌套闭包里的；嵌套 execute 的回调归内层管，不重复记到外层）。 */
 function collectCallbackThrows(rel: string, lineAt: (node: ts.Node) => number, callback: ts.ArrowFunction | ts.FunctionExpression, sf: ts.SourceFile, named: ImportBindings["named"], out: TxFormViolations): void {
     const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && (isReposExecuteCall(sf, node) || isTransactionalExecute(sf, node, named))) return;
+        if (ts.isCallExpression(node) && (isReposExecuteCall(sf, node) || isTransactionalExecute(node, named))) return;
         if (ts.isThrowStatement(node)) out.callbackThrows.push({ rel, line: lineAt(node), rule: "④ 事务回调 throw", detail: node.getText(sf).split("\n")[0] });
         ts.forEachChild(node, visit);
     };
@@ -212,7 +161,7 @@ function collectManagerTxFormViolations(rootDir: string, ledger: readonly string
             if (ts.isCallExpression(node) && isReposExecuteCall(sf, node)) {
                 out.wrongEntry.push({ rel, line: lineAt(node), rule: "② 开事务只认 Transactional.execute", detail: node.getText(sf).split("\n")[0] });
             }
-            if (ts.isCallExpression(node) && isTransactionalExecute(sf, node, named)) {
+            if (ts.isCallExpression(node) && isTransactionalExecute(node, named)) {
                 const callback = callbackArg(node);
                 if (callback != null) collectCallbackThrows(rel, lineAt, callback, sf, named, out);
             }

@@ -3,11 +3,12 @@ import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import type {  AgentRunnerPreferences, AgentRunnerSkills, AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type {  AgentRunnerPreferences, AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
@@ -15,8 +16,7 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
-import type { WorkplacePort } from "@novel-master/core/service/workplace";
+import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 
 // runner 已不再现造 WorkplaceManager：装配改造后经内部行 workplaceManager 取件
 //（零参行，agent-runner.manager.ts 的 wt 取件处），观测缝随之从 mock.module 换类
@@ -30,9 +30,9 @@ const { freshCore, getInternalRow, registerInternalRow } = await import("../help
 const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js");
 const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
 const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
-const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/in-memory-agent-session.js");
+const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/agent-in-memory-session.js");
 const { TextBlocks } = await import("@novel-master/core/model/chat");
-const { MessageBodyText } = await import("../../src/internal/domain/component/chat/message-body-text.js");
+const { MessageBodyText } = await import("../../src/internal/domain/component/chat/message-body-text-formatter.js");
 const { SimpleEventBus } = await import("@novel-master/core/common");
 const { BuiltinTools } = await import("../../src/internal/domain/manager/tool/register-builtin-tools.manager.js");
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -62,23 +62,23 @@ function registerRunnerDeps(options: {
     modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
-    eventBus?: SimpleEventBus;
+    eventBus?: InstanceType<typeof SimpleEventBus>;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-    workplace?: WorkplacePort;
+    workplace?: WorkplaceManager;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     if (options.workplace != null) registerInternalRow("workplaceManager", options.workplace as unknown as WorkplaceManager);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
-                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                ? (noopSavedModelRepository() as unknown as InstanceType<typeof SqliteSavedModelRepository>)
                 : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
@@ -91,7 +91,7 @@ function registerRunnerDeps(options: {
     return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -116,10 +116,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: PROJECT_ID,
@@ -156,7 +156,7 @@ describe("AgentRunner macro turn snapshot", () => {
         // 每次调用返回不同内容：若某 step 走了实时渲染，跨 step 文本必然不一致。
         let renderCount = 0;
         const renderFileTree = mock.fn(async () => Result.ok(`/tree-call-${++renderCount}`));
-        const workplace: WorkplacePort = {
+        const workplace: WorkplaceManager = {
             scope: { kind: "session", projectId: PROJECT_ID, sessionId: SESSION_ID },
             renderFileTree,
             renderDisplay: async () => "",
@@ -166,11 +166,12 @@ describe("AgentRunner macro turn snapshot", () => {
                 rows: [],
                 displayByPath: new Map(),
             }),
-        } as unknown as WorkplacePort;
+        } as unknown as WorkplaceManager;
 
         const histories: ModelRequestOptions[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
             request: mock.fn(async (_modelId, _content, options) => {
+                assert.ok(options);
                 histories.push(options);
                 if (histories.length < 2) {
                     return Result.ok({
@@ -184,13 +185,13 @@ describe("AgentRunner macro turn snapshot", () => {
                             },
                         ],
                         raw: {},
-                    }) satisfies LlmChatResult;
+                    } satisfies LlmChatResult);
                 }
                 return Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                }) satisfies LlmChatResult;
+                } satisfies LlmChatResult);
             }),
         };
 
@@ -255,7 +256,7 @@ describe("AgentRunner macro turn snapshot", () => {
         };
 
         const renderFileTree = mock.fn(async () => Result.ok("/tree"));
-        const workplace: WorkplacePort = {
+        const workplace: WorkplaceManager = {
             scope: { kind: "session", projectId: PROJECT_ID, sessionId: SESSION_ID },
             renderFileTree,
             renderDisplay: async () => "",
@@ -265,7 +266,7 @@ describe("AgentRunner macro turn snapshot", () => {
                 rows: [],
                 displayByPath: new Map(),
             }),
-        } as unknown as WorkplacePort;
+        } as unknown as WorkplaceManager;
 
         const captured: { options?: ModelRequestOptions } = {};
         const model: Pick<DefaultModelRequestService, "request"> = {
@@ -275,7 +276,7 @@ describe("AgentRunner macro turn snapshot", () => {
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                }) satisfies LlmChatResult;
+                } satisfies LlmChatResult);
             }),
         };
 

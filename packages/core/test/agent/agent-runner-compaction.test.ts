@@ -19,7 +19,7 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
 // savedModels 走 noop 启用假件（run 前奏对悬空引用 fail-fast 后，findById→null 会在发请求前被拦）。
 import type { CoreSet } from "@/api/registry/core-set.port.js";
@@ -29,7 +29,7 @@ import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
-import type { VfsPort } from "@novel-master/core/service/vfs";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** 捕获压缩 ops.run 调用参数，供断言。 */
 const runCompactionCalls: Array<{
@@ -79,10 +79,9 @@ import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.
 const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/agent-runner.manager.js");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
-    "../../src/internal/domain/component/agent/in-memory-agent-session.js"
+    "../../src/internal/domain/component/agent/agent-in-memory-session.js"
 );
 const { TextBlocks } = await import("@novel-master/core/model/chat");
-const { SimpleEventBus } = await import("@novel-master/core/common");
 const { BuiltinTools } = await import("@/internal/domain/manager/tool/register-builtin-tools.manager.js");
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 const { createMemorySessionKkv } = await import(
@@ -104,7 +103,7 @@ function minimalDefinition(): AgentDefinition {
     };
 }
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -132,10 +131,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: MOCK_PROJECT_ID,
@@ -152,7 +151,7 @@ novelMasterTestFixture();
  * findById 查不到会在发请求前被拦，所以登记只拦 SavedModelPort 的 noop 启用假件、其余转投真 repos。 */
 function runnerDeps(
     deps: {
-        readonly session: InMemoryAgentSession | CountingAgentSession;
+        readonly session: InstanceType<typeof InMemoryAgentSession> | CountingAgentSession;
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
@@ -161,20 +160,20 @@ function runnerDeps(
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", deps.modelRequestService as unknown as CoreSet["modelRequestService"]);
-    if (deps.compactionConditionsService != null) core.register("compactionConditions", deps.compactionConditionsService as unknown as CoreSet["compactionConditionsService"]);
-    if (deps.messageRuntimeService != null) core.register("messages", deps.messageRuntimeService as unknown as CoreSet["messageRuntimeService"]);
+    core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
+    if (deps.compactionConditions != null) core.register("compactionConditionsService", deps.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
+    if (deps.messages != null) core.register("messageRuntimeService", deps.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     // di 测试改道：runner 的压缩 ops 已从「构造体绑死」改为压缩分支每 step 经内部行
     // compactionOps 现取（CoreContainer.get("compactionOps")）——上面的 mock.module 只拦
     // 「模块新加载时的类」，拦不住行工厂装载期攥住的真类实例；计数桩改走行位登记
     // （entries 优先于行缓存，run 内现取当代必命中本桩），runCompactionCalls 记录口径不变。
     registerInternalRow("compactionOps", { run: runCompactionMock } as unknown as CoreSet["compactionOps"]);
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
-                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                ? (noopSavedModelRepository() as unknown as InstanceType<typeof SqliteSavedModelRepository>)
                 : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据

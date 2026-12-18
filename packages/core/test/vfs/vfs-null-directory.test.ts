@@ -8,6 +8,7 @@ import {  readFileSync  } from "node:fs";
 import {  fileURLToPath  } from "node:url";
 import path from "node:path";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
@@ -16,9 +17,9 @@ novelMasterTestFixture();
 
 describe("directory NULL content contract", () => {
 
-    it("T-NULL-DIR: insertDirectory 后 content_hash 为 NULL；读不解 blob、不泄漏伪串", async () => {
+    it("T-NULL-DIR: insertDirectory 后 content_hash 为 NULL；条目读出的 contentHash 也是 null，目录读取报 IS_DIRECTORY", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteVfsEntryRepository(ctx.conn);
+        const repo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         const dir = `/null-dir-${testIsolationSuffix()}/d`;
         unwrap(await repo.insertDirectory(dir));
 
@@ -33,8 +34,7 @@ describe("directory NULL content contract", () => {
         const entry = unwrap(await repo.findByPath(dir));
         assert.ok(entry);
         assert.equal(entry!.entryKind, "directory");
-        assert.equal(entry!.content, "");
-        assert.notEqual(entry!.content, "null");
+        assert.equal(entry!.contentHash, null, "目录行没有正文指纹");
 
         const vfs = ctx.globalVfs();
         await rejectsErr(() => vfs.read(dir), (e: unknown) => {

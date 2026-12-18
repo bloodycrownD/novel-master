@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {  GeminiProtocolService  } from "../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -24,6 +25,7 @@ describe("GeminiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         const result = await adapter.listModels({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
         });
@@ -49,6 +51,7 @@ describe("GeminiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
@@ -78,6 +81,7 @@ describe("GeminiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
@@ -121,6 +125,7 @@ describe("GeminiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
@@ -159,6 +164,7 @@ describe("GeminiProtocolService HTTP", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new GeminiProtocolService();
         const result = await adapter.chat({
+            scope: AbortScopeFactory.create(),
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",

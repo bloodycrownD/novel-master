@@ -37,9 +37,10 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat"
-import type { type SessionService } from "@novel-master/core/service/session";
+import type { SessionService } from "@novel-master/core/service/session";
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import type { Row, TdbcConnection } from "../../../src/api/driver/tdbc.js";
@@ -236,7 +237,7 @@ async function seedSession(prefix: string): Promise<{
     lastMessageId: string;
 }> {
     const project = unwrap(await ctx.projects.create(`P-${prefix}-${testIsolationSuffix()}`));
-    const session = unwrap(await ctx.sessions.create(project.id, `S-${testIsolationSuffix()}`));
+    const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
     let lastMessageId = "";
     for (let i = 0; i < MSG_COUNT; i++) {
         const m = unwrap(await ctx.messages.append(
@@ -260,7 +261,7 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
         const { sessionId } = await seedSession("c0");
         const { reads } = await observe(() =>
             ctx.conn.transaction(async (tx) => {
-                outcomeValue(await new SqliteMessageRepository(tx).listBySession(sessionId));
+                unwrap(await new SqliteMessageRepository(new TdbcTemplate(tx)).listBySession(sessionId));
                 return null;
             })
         );
@@ -375,7 +376,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         const project = unwrap(await ctx.projects.create(
             `P-c3-${testIsolationSuffix()}`
         ));
-        const session = unwrap(await ctx.sessions.create(project.id, `S-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
 
         // ① user + attachments
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("第一条"), {

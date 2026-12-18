@@ -20,6 +20,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -112,7 +113,7 @@ describe("message usage round-trip (T-S1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-usage"}));
 
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         // 模拟老消息：构造一个不带 usage 的 ChatMessageData（三列会绑成 NULL）
         const legacy: ChatMessageData = {
             id: randomUUID(),
@@ -127,7 +128,7 @@ describe("message usage round-trip (T-S1)", () => {
         };
         await repo.insert(legacy);
 
-        const read = await repo.findById(legacy.id);
+        const read = unwrap(await repo.findById(legacy.id));
         assert.ok(read);
         // 关键：三列全 NULL → 不展开成空对象，usage 字段根本不在
         assert.equal(read!.usage, undefined);
@@ -207,7 +208,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "timing-only"}));
 
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const message: ChatMessageData = {
             id: randomUUID(),
             sessionId: session.id,
@@ -223,7 +224,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         };
         await repo.insert(message);
 
-        const read = await repo.findById(message.id);
+        const read = unwrap(await repo.findById(message.id));
         assert.ok(read);
         assert.deepEqual(read!.usage, { firstTokenMs: 500, durationMs: 500 });
     });
@@ -335,7 +336,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             },
         }));
         // repo 直接 insert 带 cache 的消息（同样走 provider 列写入）。
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         await repo.insert({
             id: randomUUID(),
             sessionId: session.id,
@@ -400,7 +401,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-only"}));
 
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const message: ChatMessageData = {
             id: randomUUID(),
             sessionId: session.id,
@@ -416,7 +417,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         };
         await repo.insert(message);
 
-        const read = await repo.findById(message.id);
+        const read = unwrap(await repo.findById(message.id));
         assert.ok(read);
         assert.deepEqual(read!.usage, { cacheReadTokens: 33 });
         assert.equal(read!.provider, "openai");
@@ -428,7 +429,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-cache"}));
 
-        const repo = new SqliteMessageRepository(ctx.conn);
+        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         const legacy: ChatMessageData = {
             id: randomUUID(),
             sessionId: session.id,
@@ -442,7 +443,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         };
         await repo.insert(legacy);
 
-        const read = await repo.findById(legacy.id);
+        const read = unwrap(await repo.findById(legacy.id));
         assert.ok(read);
         assert.equal(read!.usage, undefined);
         assert.equal("usage" in read!, false);

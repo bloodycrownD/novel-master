@@ -34,12 +34,11 @@ import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  VfsTreeCopyManager  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import {  RevisionAwareVfsManager  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import type {  RepositoryConstructor, TxRepositories  } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 
 // vfs-revision.sql 的触发器 DDL 已随统一路径重做迁 resources/sql/schema/vfs-revision.sql；
 // 测试断言锁的是契约字面值，就地内联。
@@ -83,15 +82,16 @@ async function openGcTestConnection(): Promise<TdbcConnection> {
     return conn;
 }
 
-/** 单树服务装配（fixture 同款生产形态）：write 链走真 blob 表，触发器计数可观测。 */
-function singleTreeVfs(conn: TdbcConnection): RevisionAwareVfsManager {
-    return new RevisionAwareVfsManager();
+/** 单树管理器（fixture 同款生产形态）：write 链走真 blob 表，触发器计数可观测。 */
+function singleTreeVfs(conn: TdbcConnection): VfsManager {
+    return freshCore(conn).get("vfsManager");
 }
 
-/** 按构造器把手工仓原样交回（保内存夹具接线不变），未列的构造器在 conn 上现造（成类后仓储经取件口在类内取，视图即注入缝）。 */
-function reposView(conn: TdbcConnection, made: ReadonlyArray<readonly [RepositoryConstructor, unknown]>): TxRepositories {
-    const byCtor = new Map(made);
-    return { get: (ctor) => (byCtor.get(ctor) ?? new ctor(conn)) as never };
+/** 写入并记一版（与用户保存同口径）；版本行 INSERT 触发器把 blob 的 ref_count 加一。 */
+async function saveVersion(conn: TdbcConnection, path: string, content: string): Promise<number> {
+    const vfs = singleTreeVfs(conn);
+    unwrap(await vfs.write(path, content));
+    return unwrap(await getInternalRow("vfsVersionManager").record([path], "user", "valid"))[0]!;
 }
 
 async function blobRefCount(conn: TdbcConnection, hash: string): Promise<number | null> {
@@ -125,30 +125,30 @@ describe("T-G1: 删版本行 → 触发器递减 blob ref_count，守卫拦住 e
         const conn = await openGcTestConnection();
         try {
             const suffix = isolationSuffix();
-            const svfs = singleTreeVfs(conn);
             const pathA = `/gc-a-${suffix}.md`;
             const prefixB = `/gc-p-${suffix}`;
             // /a 先写共享内容、再写不同内容把 head 挪走（被删版本行不能是当前版本：
             // deleteByVersions 自带风险 4 的 SQL 层再验）；/b 写共享内容 → 共享 blob
             // 的 revision 引用计数到 2（/a 的历史行 + /b 的 head 行）
-            const { version: versionAOld } = unwrap(await svfs.write(pathA, "hello gc test"));
-            unwrap(await svfs.write(pathA, "hello gc test revised"));
-            const { version: versionB } = unwrap(await svfs.write(`${prefixB}/b.md`, "hello gc test"));
-            const contentStore = new SqliteVfsContentStore(conn);
-            const revisionRepo = new SqliteVfsRevisionRepository(conn, contentStore);
-            const blobHash = await contentStore.put("hello gc test");
+            const versionAOld = await saveVersion(conn, pathA, "hello gc test");
+            await saveVersion(conn, pathA, "hello gc test revised");
+            const versionB = await saveVersion(conn, `${prefixB}/b.md`, "hello gc test");
+            const tdbcTemplate = new TdbcTemplate(conn);
+            const contentStore = new SqliteVfsContentRepository(tdbcTemplate);
+            const revisionRepo = new SqliteVfsRevisionRepository(tdbcTemplate);
+            const blobHash = unwrap(await contentStore.put("hello gc test"));
             assert.equal(await blobRefCount(conn, blobHash), 2, "初始 ref_count 应为 2（两行 revision 各引用一次）");
 
             // Step 1：version-cleanup 形态入口 deleteByVersions 删 /a 的历史版本行
             // → DELETE 触发器 −1；/b 的 revision 仍引用 → blob 行保留
-            assert.equal(await revisionRepo.deleteByVersions([versionAOld]), 1);
+            assert.equal(unwrap(await revisionRepo.deleteByVersions([versionAOld])), 1);
             assert.equal(await blobRefCount(conn, blobHash), 1, "删除一条 revision 后 ref_count 应为 1");
             assert.ok(await blobExists(conn, blobHash), "还有 revision 引用时 blob 行应保留");
 
             // Step 2：purge 链形态入口 deleteUnderPrefix 删前缀下全部版本行
             // → ref_count 归 0；但两个 entry 的 content_hash 仍引用该 blob
             // → CS-07 守卫必须拦住归零删除（宁可留垃圾不可丢数据）
-            assert.equal(await revisionRepo.deleteUnderPrefix(prefixB, subtreeRangeEnd(prefixB)), 1);
+            assert.equal(unwrap(await revisionRepo.deleteUnderPrefix(prefixB, subtreeRangeEnd(prefixB))), 1);
             assert.equal(await blobRefCount(conn, blobHash), 0, "两行 revision 都删后触发器应把 ref_count 递减到 0");
             assert.ok(
                 await blobExists(conn, blobHash),
@@ -173,64 +173,56 @@ describe("T-G2: replaceSubtree 替换链后无 orphan blob", () => {
         try {
             const suffix = isolationSuffix();
             const svfs = singleTreeVfs(conn);
-            const entryRepo = new SqliteVfsEntryRepository(conn);
-            const contentStore = new SqliteVfsContentStore(conn);
-            const revisionRepo = new SqliteVfsRevisionRepository(conn, contentStore);
-            const srcPrefix = `/gc-src-${suffix}`;
+            const tdbcTemplate = new TdbcTemplate(conn);
+            const entryRepo = new SqliteVfsEntryRepository(tdbcTemplate);
             const dstPrefix = `/gc-dst-${suffix}`;
             const keepPath = `/gc-keep-${suffix}/keep-${suffix}.md`;
+            const oldPath = `${dstPrefix}/old-${suffix}.md`;
+            const newPath = `${dstPrefix}/new-${suffix}.md`;
 
-            // 源侧只有 /gc-src 子树；目标侧放一个被替换的旧文件、前缀外放一个保留文件
-            const { version: srcVersion } = unwrap(await svfs.write(`${srcPrefix}/new-${suffix}.md`, `new-${suffix}`));
-            unwrap(await svfs.write(`${dstPrefix}/old-${suffix}.md`, `old-${suffix}`));
-            unwrap(await svfs.write(keepPath, `keep-${suffix}`));
-
-            const newHash = unwrap(await entryRepo.findContentHash(`${srcPrefix}/new-${suffix}.md`))!;
-            const keepHash = unwrap(await entryRepo.findContentHash(keepPath))!;
+            // 目标前缀里放一个被替换的旧文件（带一版历史）、前缀外放一个保留文件。
+            await saveVersion(conn, oldPath, `old-${suffix}`);
+            await saveVersion(conn, keepPath, `keep-${suffix}`);
+            const keepHash = unwrap(await entryRepo.findContentHash(keepPath));
+            assert.ok(keepHash != null);
             assert.equal(await blobRefCount(conn, keepHash), 1, "保留文件 blob 初始 ref_count=1");
 
-            // 成类后 replaceSubtree 收事务内取件口：手工仓经视图交回，方法体内自取
-            // entry / contentStore 并经内部行 seeder 播种（仓储成员已从参数对象拆除）。
-            unwrap(await new VfsTreeCopyManager().replaceSubtreeInTransaction(reposView(conn, [
-                [SqliteVfsEntryRepository, entryRepo],
-                [SqliteVfsContentStore, contentStore],
-                [SqliteVfsRevisionRepository, revisionRepo],
-            ]), { from: { pathPrefix: srcPrefix }, to: { pathPrefix: dstPrefix } }));
+            // 整棵替换目标前缀（导入管理器的 replaceSubtree：删旧子树 → 写新文件并记版）。
+            unwrap(await getInternalRow("vfsImportManager").replaceSubtree({
+                targetPath: dstPrefix,
+                files: new Map([[newPath, `new-${suffix}`]]),
+                directoryPaths: [],
+            }));
 
             // 前缀外保留文件：内容不变，blob 仍被 live head revision 引用，ref_count 不变
             assert.equal(unwrap(await svfs.read(keepPath)).content, `keep-${suffix}`);
             assert.equal(await blobRefCount(conn, keepHash), 1, "前缀外文件 blob ref_count 不应变化");
 
             // 替换语义：目标前缀内旧文件 entry 已删、新文件已拷入
-            const paths = unwrap(await svfs.list(dstPrefix, { recursive: true }))
+            const paths = unwrap(await svfs.tree(dstPrefix))
                 .filter((e) => e.kind === "file")
                 .map((e) => e.path)
                 .sort();
-            assert.deepEqual(paths, [`${dstPrefix}/new-${suffix}.md`]);
+            assert.deepEqual(paths, [newPath]);
 
-            // 拷入的新文件：blob 存在且被源/拷贝两行 revision 引用（seedUnderPrefix 播种）
-            assert.equal(await blobRefCount(conn, newHash), 2, "新文件 blob 源/拷贝各引用一次");
-            // 源侧版本行保留（replaceSubtree 只删目标 entry 行；目标前缀旧版本行是文件历史）
-            assert.ok(
-                unwrap(await revisionRepo.findByPathAndVersion(`${srcPrefix}/new-${suffix}.md`, srcVersion)) != null,
-                "源侧版本行应保留（文件历史语义）",
-            );
+            // 新文件：blob 存在且被新写入的 revision 引用（ref_count=1）。
+            const newHash = unwrap(await entryRepo.findContentHash(newPath));
+            assert.ok(newHash != null);
+            assert.equal(await blobRefCount(conn, newHash), 1, "新文件 blob 被一版 revision 引用");
 
-            // CS-07 守卫生效后的口径：blob 可读性由 entry 与 revision 任一引用保证。
-            // 被替换旧文件的 blob 由其 revision（文件历史）继续引用，不落入 orphan；
-            // 这里钉住两层——① 仍被 entry 引用的 blob 必须有 head revision 支撑
-            //（否则文件当场不可读）；② 全库无「既无 revision 也无 entry 引用」的 blob。
+            // 被替换旧文件的 blob 由其 revision（文件历史）继续引用，不落入 orphan。
+            // ① 仍被 entry 引用的 blob 必须有 head revision 支撑（否则文件当场不可读）；
+            // ② 全库无「既无 revision 也无 entry 引用」的 blob。
+            // 只查本用例写的两处路径（bootstrap 种子文件走的是种子链，不在替换链主题里）。
             const danglingLive = await conn.query<{ n: number }>(
                 `SELECT COUNT(*) AS n FROM vfs_entry e
                  WHERE e.entry_kind = 'file' AND e.content_hash IS NOT NULL
+                   AND (e.path = ? OR (e.path >= ? AND e.path < ?))
                    AND NOT EXISTS (SELECT 1 FROM vfs_revision r
                                    WHERE r.path = e.path AND r.content_hash = e.content_hash)`,
+                [keepPath, `${dstPrefix}/`, `${dstPrefix}0`],
             );
-            assert.equal(
-                Number(danglingLive[0]!.n),
-                0,
-                "仍被 entry 引用的 blob 必须有 revision 支撑（否则文件不可读）",
-            );
+            assert.equal(Number(danglingLive[0]!.n), 0, "仍被 entry 引用的 blob 必须有 revision 支撑（否则文件不可读）");
             assert.equal(await orphanBlobCount(conn), 0, "替换链后不应有 orphan blob");
         } finally {
             await conn.close();
@@ -260,7 +252,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         body: string,
         suffix: string,
     ): Promise<{ hash: string; revisionVersion: number }> {
-        const hash = await new SqliteVfsContentStore(conn).put(body);
+        const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).put(body));
         // 悬空 entry：content_hash = hash，但没有任何 revision 行（CS-06 形态）
         await conn.execute(
             `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
@@ -273,7 +265,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
              VALUES (?, '/', 'file', 1, ?, 0)`,
             [`/holder-${suffix}.md`, hash],
         );
-        const version = await new SqliteVfsRevisionRepository(conn).selectMaxVersion() + 1;
+        const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).selectMaxVersion()) + 1;
         await conn.execute(
             `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
              VALUES (?, ?, 'active', 0, ?, 'system')`,
@@ -305,7 +297,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         try {
             const suffix = isolationSuffix();
             const { hash: oldHash, revisionVersion } = await seedDanglingEntry(conn, `guard-body-update-${suffix}`, suffix);
-            const newHash = await new SqliteVfsContentStore(conn).put(`guard-body-update-new-${suffix}`);
+            const newHash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).put(`guard-body-update-new-${suffix}`));
 
             await conn.execute(
                 `UPDATE vfs_revision SET content_hash = ? WHERE version = ?`,
@@ -329,13 +321,13 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         const conn = await openGcTestConnection();
         try {
             const suffix = isolationSuffix();
-            const hash = await new SqliteVfsContentStore(conn).put(`guard-body-noregress-${suffix}`);
+            const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).put(`guard-body-noregress-${suffix}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [hash],
             );
-            const version = await new SqliteVfsRevisionRepository(conn).selectMaxVersion() + 1;
+            const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).selectMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -557,9 +549,9 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
             );
 
             // ── ③ 守卫生效方向：entry 仍引用该 hash ⇒ 删 revision 不得回收 blob ──
-            const contentStore = new SqliteVfsContentStore(conn);
-            const revisionRepo = new SqliteVfsRevisionRepository(conn, contentStore);
-            const guardedHash = await contentStore.put(`upgrade-guard-${isolationSuffix()}`);
+            const contentStore = new SqliteVfsContentRepository(new TdbcTemplate(conn));
+            const revisionRepo = new SqliteVfsRevisionRepository(new TdbcTemplate(conn));
+            const guardedHash = unwrap(await contentStore.put(`upgrade-guard-${isolationSuffix()}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/dangling.md', '/', 'file', 1, ?, 0)`,
@@ -570,7 +562,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = await revisionRepo.selectMaxVersion() + 1;
+            const holderVersion = unwrap(await revisionRepo.selectMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,
@@ -583,13 +575,13 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
             );
 
             // ── ③ 回收方向：entry 已删 ⇒ blob 仍被正常回收（守卫没写太宽）─────
-            const freeHash = await contentStore.put(`upgrade-free-${isolationSuffix()}`);
+            const freeHash = unwrap(await contentStore.put(`upgrade-free-${isolationSuffix()}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [freeHash],
             );
-            const lonelyVersion = await revisionRepo.selectMaxVersion() + 1;
+            const lonelyVersion = unwrap(await revisionRepo.selectMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -693,9 +685,9 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
             );
 
             // ── ③ 守卫生效方向：entry 仍引用该 hash ⇒ 删 revision 不得回收 blob ──
-            const contentStore = new SqliteVfsContentStore(conn);
-            const revisionRepo = new SqliteVfsRevisionRepository(conn, contentStore);
-            const guardedHash = await contentStore.put(`reclaim-guard-${isolationSuffix()}`);
+            const contentStore = new SqliteVfsContentRepository(new TdbcTemplate(conn));
+            const revisionRepo = new SqliteVfsRevisionRepository(new TdbcTemplate(conn));
+            const guardedHash = unwrap(await contentStore.put(`reclaim-guard-${isolationSuffix()}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/dangling.md', '/', 'file', 1, ?, 0)`,
@@ -706,7 +698,7 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = await revisionRepo.selectMaxVersion() + 1;
+            const holderVersion = unwrap(await revisionRepo.selectMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,

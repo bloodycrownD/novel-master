@@ -13,10 +13,12 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type {  Row, TdbcConnection  } from "../../src/api/driver/tdbc.js";
-import type {  TxRepositories  } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 
 let db: CheckpointDb;
 
@@ -28,9 +30,9 @@ after(async () => {
     await db.conn.close();
 });
 
-/** 事务连接 → 事务内取件口：按构造器在 tx 连接上现造仓储（live-head-revision-seeder.test 的 reposView 同款——成类后仓储经取件口在类内取，视图即注入缝）。 */
-function txRepos(conn: TdbcConnection): TxRepositories {
-    return { get: (ctor) => new ctor(conn) as never };
+/** 在事务连接上现造 entry 仓储（仓储构造只收 TdbcTemplate）：capture 扫描面的同一条子树查询。 */
+function txEntryRepo(conn: TdbcConnection): SqliteVfsEntryRepository {
+    return new SqliteVfsEntryRepository(new TdbcTemplate(conn));
 }
 
 /** 记录 SQL 文本的连接探针。 */
@@ -69,16 +71,15 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
         await db.writeWorkplaceFile(pid, sid, "a.md", "alpha");
         await db.writeWorkplaceFile(pid, sid, "c.md", "charlie");
 
-        // 开启一个事务 tx1，在 tx1 内扫描 heads（成类后 listHeads 收事务内取件口，
-        // 事务回调内经回调连接现造仓储）
+        // 开启一个事务 tx1，在 tx1 内按会话 workplace 前缀扫描 heads（capture 的扫描面）。
         const tx1Heads = await db.conn.transaction(async (tx) => {
-            return getInternalRow("sessionFiles").listHeadsInTransaction(txRepos(tx), pid, sid);
+            return unwrap(await txEntryRepo(tx).listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(pid, sid)));
         });
 
         // tx1 提交后写 b.md，再开 tx2 扫描
         await db.writeWorkplaceFile(pid, sid, "b.md", "bravo");
         const tx2Heads = await db.conn.transaction(async (tx) => {
-            return getInternalRow("sessionFiles").listHeadsInTransaction(txRepos(tx), pid, sid);
+            return unwrap(await txEntryRepo(tx).listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(pid, sid)));
         });
 
         const tx1Paths = tx1Heads.map((h) => h.path).sort();
@@ -96,16 +97,17 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
         await db.writeWorkplaceFile(pid, sid, "y.md", "yankee");
 
         const msg = await db.appendMessage(sid, "assistant", "capture-test");
-        await freshCore(db.conn).get('messageCheckpoint').capture(sid, pid, msg.id);
+        unwrap(await freshCore(db.conn).get("messageCheckpointManager").capture(sid, pid, msg.id));
 
-        const tree = await db.checkpointRepo.loadRecordTree(sid, msg.id);
+        const tree = unwrap(await db.checkpointRepo.loadRecordTree(sid, msg.id));
         assert.ok(tree != null);
         assert.deepEqual([...tree.keys()].sort(), ["x.md", "y.md"]);
 
         // capture 后再写 z.md：已有 checkpoint 不受影响
         await db.writeWorkplaceFile(pid, sid, "z.md", "zulu");
-        const treeAfter = await db.checkpointRepo.loadRecordTree(sid, msg.id);
-        assert.equal(treeAfter!.size, 2);
+        const treeAfter = unwrap(await db.checkpointRepo.loadRecordTree(sid, msg.id));
+        assert.ok(treeAfter != null);
+        assert.equal(treeAfter.size, 2);
     });
 
     it("V8: 并发 capture 顺序执行不相互污染", async () => {
@@ -119,11 +121,14 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
 
         const msgA = await db.appendMessage(sid, "assistant", "msgA");
         const msgB = await db.appendMessage(sid, "assistant", "msgB");
-        const capture = freshCore(db.conn).get('messageCheckpoint');
-        await Promise.all([capture.capture(sid, pid, msgA.id), capture.capture(sid, pid, msgB.id)]);
+        const capture = freshCore(db.conn).get("messageCheckpointManager");
+        const captured = await Promise.all([capture.capture(sid, pid, msgA.id), capture.capture(sid, pid, msgB.id)]);
+        for (const result of captured) {
+            unwrap(result);
+        }
 
-        const treeA = await db.checkpointRepo.loadRecordTree(sid, msgA.id);
-        const treeB = await db.checkpointRepo.loadRecordTree(sid, msgB.id);
+        const treeA = unwrap(await db.checkpointRepo.loadRecordTree(sid, msgA.id));
+        const treeB = unwrap(await db.checkpointRepo.loadRecordTree(sid, msgB.id));
         assert.ok(treeA != null && treeB != null);
         assert.equal(treeA.size, 5);
         assert.equal(treeB.size, 5);
@@ -144,10 +149,12 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
             }
             const msg = await db.appendMessage(sid, "assistant", "ls2");
             const probe = sqlProbe(db.conn);
-            const captureOnProbe = freshCore(probe.conn).get('messageCheckpoint');
-            await captureOnProbe.capture(sid, pid, msg.id);
+            const captureOnProbe = freshCore(probe.conn).get("messageCheckpointManager");
+            unwrap(await captureOnProbe.capture(sid, pid, msg.id));
             counts.push({ files: fileCount, selects: vfsEntrySelectCount(probe.sqls) });
-            assert.equal((await db.checkpointRepo.loadRecordTree(sid, msg.id))!.size, fileCount);
+            const tree = unwrap(await db.checkpointRepo.loadRecordTree(sid, msg.id));
+            assert.ok(tree != null);
+            assert.equal(tree.size, fileCount);
         }
         // 扫描次数是常数：50 文件与 200 文件的 vfs_entry SELECT 数相同
         assert.equal(counts[0]!.selects, counts[1]!.selects, `查库调用数应与文件数无关：${JSON.stringify(counts)}`);
@@ -162,13 +169,13 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
             await db.writeWorkplaceFile(pid, sid, `file-${i}.txt`, `body-${i}`);
         }
         const msg = await db.appendMessage(sid, "assistant", "perf-capture");
-        const capture = freshCore(db.conn).get('messageCheckpoint');
+        const capture = freshCore(db.conn).get("messageCheckpointManager");
 
         const SAMPLE_RUNS = 3;
         const durations: number[] = [];
         for (let run = 0; run < SAMPLE_RUNS; run++) {
             const start = performance.now();
-            await capture.capture(sid, pid, msg.id);
+            unwrap(await capture.capture(sid, pid, msg.id));
             durations.push(performance.now() - start);
         }
         // 性能基线：capture 移入事务后持锁时长 ≤ 200ms × 4 (CI slack) = 800ms

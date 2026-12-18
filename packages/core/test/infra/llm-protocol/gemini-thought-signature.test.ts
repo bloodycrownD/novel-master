@@ -3,16 +3,24 @@ import {  describe, it  } from "node:test";
 import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 
+/**
+ * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ */
+function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+}
+
+
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError），调用点与断言语义零改动。
-const blocksToGeminiParts = (blocks: Parameters<typeof blocksToGeminiPartsImpl>[0]) => {
+const blocksToGeminiParts = (blocks: Parameters<typeof GeminiMapper.blocksToParts>[0]) => {
     const result = GeminiMapper.blocksToParts(blocks);
     if (!result.ok) throw result.error;
     return result.value;
 };
 const chatMessagesToGeminiContents = (
-    messages: Parameters<typeof chatMessagesToGeminiContentsImpl>[0],
-    options?: Parameters<typeof chatMessagesToGeminiContentsImpl>[1],
+    messages: Parameters<typeof GeminiMapper.chatMessagesToContents>[0],
+    options?: Parameters<typeof GeminiMapper.chatMessagesToContents>[1],
 ) => {
     const result = GeminiMapper.chatMessagesToContents(messages, options);
     if (!result.ok) throw result.error;
@@ -88,24 +96,21 @@ describe("gemini thought_signature", () => {
 
     it("chatMessagesToGeminiContents preserves thought_signature on model turn", () => {
         const messages: ChatMessageData[] = [
-            {
-                role: "assistant",
-                content: {
-                    blocks: [
-                        {
-                            type: "thinking",
-                            text: "plan",
-                            thinkingSignature: "sig-history",
-                        },
-                        {
-                            type: "tool_use",
-                            id: "call_1",
-                            name: "read",
-                            input: { path: "/a" },
-                        },
-                    ],
-                },
-            },
+            msg("assistant", {
+                blocks: [
+                    {
+                        type: "thinking",
+                        text: "plan",
+                        thinkingSignature: "sig-history",
+                    },
+                    {
+                        type: "tool_use",
+                        id: "call_1",
+                        name: "read",
+                        input: { path: "/a" },
+                    },
+                ],
+            }),
         ];
         const contents = chatMessagesToGeminiContents(messages);
         const modelTurn = contents.find((c) => c.role === "model");

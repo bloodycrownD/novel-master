@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import { LogFactory } from "@novel-master/core/common";
 // LogSanitize / LogDetail / LogSink 零外部引用、已收敛回 internal；测试经源文件相对路径导入。
-import {  LogSanitize  } from "../../../src/api/common/log/sanitize-log.js";
+import {  LogSanitize  } from "../../../src/api/common/log/log-sanitize.js";
 import type { LogRecord } from "@novel-master/core/common";
 import type { LogDetail, LogSink } from "../../../src/api/common/log/log-record.js";
 

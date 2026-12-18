@@ -15,7 +15,7 @@ import {  tmpdir  } from "node:os";
 import {  join  } from "node:path";
 import {  CloudSyncCoordinator  } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PushOptions } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  RequestAbort  } from "@/api/common/cancel/request-abort.js";
 import {  PushAgentMutex  } from "../../src/internal/infra/cloud-sync/logic/push-agent-mutex.js";
 import {  CloudSyncPaths  } from "../../src/internal/infra/cloud-sync/logic/paths.js";

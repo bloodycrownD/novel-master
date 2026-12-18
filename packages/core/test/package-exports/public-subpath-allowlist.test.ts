@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {  readFileSync  } from "node:fs";
 import {  describe, it  } from "node:test";
 import {  collectNamedExports  } from "./helpers/export-snapshot.js";
 
@@ -90,11 +91,7 @@ describe("public 子入口 export allowlist 快照", () => {
     }
 
     it("T-WEC18: workplace allowlist 无 markDirty 遗留 API", async () => {
-        const snapshot = (
-            await import("./snapshots/public-service-workplace-allowlist.json", {
-                with: { type: "json" },
-            })
-        ).default as string[];
+        const snapshot = JSON.parse(readFileSync(new URL("./snapshots/public-service-workplace-allowlist.json", import.meta.url), "utf8")) as string[];
         const forbidden = ["createSessionWorktreeSnapshotStore", "markDirty", "getOrRefresh", "invalidateSessionWorktreeSnapshot"];
         for (const name of forbidden) {
             assert.equal(snapshot.includes(name), false, `service/workplace 不应导出 ${name}`);

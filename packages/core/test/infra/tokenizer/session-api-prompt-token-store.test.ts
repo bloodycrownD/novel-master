@@ -11,6 +11,9 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
+import { AppError } from "../../../src/api/common/errors/app-error.js";
+import { Result } from "../../../src/api/common/errors/result.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
@@ -94,10 +97,12 @@ describe("session-api-prompt-token-store 编解码", () => {
         });
         // KKV 行也带着（跨重启续命）
         assert.equal(
-            await kkv.get(
-                "sess-anchor",
-                SESSION_KKV_DOMAIN_PROMPT_TOKENS,
-                PROMPT_TOKENS_LAST_USAGE_KEY
+            unwrap(
+                await kkv.get(
+                    "sess-anchor",
+                    SESSION_KKV_DOMAIN_PROMPT_TOKENS,
+                    PROMPT_TOKENS_LAST_USAGE_KEY
+                )
             ),
             JSON.stringify({
                 promptTokens: 4_242,
@@ -283,11 +288,11 @@ describe("session-api-prompt-token-store 读取", () => {
         assert.equal(await SessionApiPromptTokenEntry.read(kkv, SESSION_ID), null);
     });
 
-    it("读库抛错 → 按 miss 返回 null，不冒泡", async () => {
+    it("读库失败（get 返回 err）→ 按 miss 返回 null，不冒泡", async () => {
         const kkv = {
             ...createMemorySessionKkv(),
-            async get(): Promise<string | null> {
-                throw new Error("db down");
+            async get(): Promise<Result<string | null, AppError>> {
+                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "db down" }));
             },
         };
         assert.equal(await SessionApiPromptTokenEntry.read(kkv, SESSION_ID), null);
@@ -330,11 +335,7 @@ describe("session-api-prompt-token-store 写入与失效", () => {
             "openai/gpt-4o",
             "热层透传指纹"
         );
-        const raw = await kkv.get(
-            SESSION_ID,
-            SESSION_KKV_DOMAIN_PROMPT_TOKENS,
-            PROMPT_TOKENS_LAST_USAGE_KEY
-        );
+        const raw = unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY));
         assert.equal(
             raw,
             JSON.stringify({
@@ -345,11 +346,11 @@ describe("session-api-prompt-token-store 写入与失效", () => {
         );
     });
 
-    it("写：KKV set 抛错只吞掉（热层仍写成功）", async () => {
+    it("写：KKV set 失败（返回 err）只吞掉（热层仍写成功）", async () => {
         const kkv = {
             ...createMemorySessionKkv(),
-            async set(): Promise<void> {
-                throw new Error("disk full");
+            async set(): Promise<Result<void, AppError>> {
+                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "disk full" }));
             },
         };
         SessionApiPromptTokenEntry.write(kkv, SESSION_ID, {
@@ -380,20 +381,16 @@ describe("session-api-prompt-token-store 写入与失效", () => {
         assert.equal(sessionApiPromptTokenCache.get(SESSION_ID), undefined);
         assert.equal(calls.delete, 1);
         assert.equal(
-            await kkv.get(
-                SESSION_ID,
-                SESSION_KKV_DOMAIN_PROMPT_TOKENS,
-                PROMPT_TOKENS_LAST_USAGE_KEY
-            ),
+            unwrap(await kkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY)),
             null
         );
     });
 
-    it("失效：KKV delete 抛错只吞掉（热层已清）", async () => {
+    it("失效：KKV delete 失败（返回 err）只吞掉（热层已清）", async () => {
         const kkv = {
             ...createMemorySessionKkv(),
-            async delete(): Promise<void> {
-                throw new Error("db locked");
+            async delete(): Promise<Result<void, AppError>> {
+                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "db locked" }));
             },
         };
         sessionApiPromptTokenCache.set(SESSION_ID, {

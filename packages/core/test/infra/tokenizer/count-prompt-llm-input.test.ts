@@ -11,14 +11,13 @@
  */
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
-import { PromptLlmInputCount } from "../../../src/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { TokenCountCancelledError, TokenizerRegistry, type TokenCounterFactory } from "@/api/driver/nmtp.js";
 import { TokenChunkCache } from "../../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
-import { TokenCountTools } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenCountTools } from "../../../src/internal/domain/component/tokenizer/token-count-tools-serializer.js";
 import { CHARACTERS_PER_TOKEN_RATIO } from "@/api/common/tokenizer/heuristic-token-count.js";
-import { Result } from "../../../src/api/common/errors/either.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
@@ -226,14 +225,14 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
     it("savedModels 解析：savedModelId → vendorModelId 决定家族路由", async () => {
         const glmFake = fakeCounterFactory("glm", { tokenCount: 444, estimated: false });
         mountTokenizerRegistryForTests({ families: { glm: glmFake.factory } });
-        // di 测试改道（账本归位波次）：savedModels 仓储改经取值属性现取——假 findById 经 repos 行按类拦
-        // （agent-runner 测试同款；其余仓储转投真 repos），断言零改动。
-        const realRepos = getInternalRow("repos");
-        registerInternalRow("repos", {
+        // di 测试改道（账本归位波次）：savedModels 仓储改经取值属性现取——假 findById 经 repositoryManager 行按类拦
+        // （agent-runner 测试同款；其余仓储转投真 repositoryManager 行），断言零改动。
+        const realRepos = getInternalRow("repositoryManager");
+        registerInternalRow("repositoryManager", {
             get: (ctor, ...rest) =>
                 ctor === SqliteSavedModelRepository
                     ? ({
-                        findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
+                        findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
                     } as unknown as SqliteSavedModelRepository)
                     : realRepos.get(ctor, ...rest),
         } as typeof realRepos);

@@ -4,10 +4,11 @@ import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/mod
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();
     return {
@@ -53,7 +54,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        core.register("secretStore", secrets);
+        registerInternalRow("compositeSecretStore", secrets);
         const bundle = { providerModels: core.get("providerModelService"), modelRequests: core.get("modelRequestService") };
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_ANTHROPIC}/apiKey`, "sk-ant-test");
         const model = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
@@ -68,7 +69,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
         const result = unwrap(await bundle.modelRequests.request(
             model.id,
             "find foo",
-            { history },
+            { history, scope: AbortScopeFactory.create() },
         ));
 
         const saved = unwrap(await ctx.messages.append(session.id, "assistant", {

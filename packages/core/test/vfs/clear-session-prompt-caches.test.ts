@@ -1,5 +1,5 @@
 /**
- * clearSessionPromptCaches 单测：四件套（rule_snapshot/file_cache 两域清空、
+ * clearSessionPromptCaches 单测：三件套（file_cache 域清空、
  * prompt token cache 失效、工具调用数缓存失效写哨兵）、pending 域保留、
  * 故障注入吞错。
  *
@@ -8,27 +8,39 @@
  */
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
-import type { SessionKkvService } from "../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
-import {  SessionPromptCaches  } from "../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import {  SessionPromptCaches  } from "../../src/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
+import { unwrap } from "../helpers/result-unwrap.js";
+
+/** 内存 KKV 的裸值读法（本文件断言直接比值）：Result 在测试边界解包。 */
+async function rawSet(kkv: ReturnType<typeof createMemorySessionKkv>, sessionId: string, domain: string, key: string, value: string): Promise<void> {
+    unwrap(await kkv.set(sessionId, domain, key, value));
+}
+
+async function rawListKeys(kkv: ReturnType<typeof createMemorySessionKkv>, sessionId: string, domain: string): Promise<string[]> {
+    return unwrap(await kkv.listKeys(sessionId, domain));
+}
+
+async function rawGet(kkv: ReturnType<typeof createMemorySessionKkv>, sessionId: string, domain: string, key: string): Promise<string | null> {
+    return unwrap(await kkv.get(sessionId, domain, key));
+}
 
 afterEach(() => {
     sessionApiPromptTokenCache.clearAll();
 });
 
 describe("clearSessionPromptCaches", () => {
-    it("清空 rule_snapshot/file_cache 并 invalidate token cache，保留 user_vfs_pending", async () => {
+    it("清空 file_cache 并 invalidate token cache，保留 user_vfs_pending", async () => {
         const kkv = createMemorySessionKkv();
         // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreContainer 取内部行 sessionKkv），内存假件登记进登记表。
         const sessionId = "s-clear-ok";
-        await kkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
-        await kkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
-        await kkv.set(
+        await rawSet(kkv, sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
+        await rawSet(kkv, 
             sessionId,
             SESSION_KKV_DOMAIN_USER_VFS_PENDING,
             "queue",
@@ -44,15 +56,11 @@ describe("clearSessionPromptCaches", () => {
         await SessionPromptCaches.clear(sessionId);
 
         assert.deepEqual(
-            await kkv.listKeys(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT),
-            [],
-        );
-        assert.deepEqual(
-            await kkv.listKeys(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE),
+            await rawListKeys(kkv, sessionId, SESSION_KKV_DOMAIN_FILE_CACHE),
             [],
         );
         assert.equal(
-            await kkv.get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, "queue"),
+            await rawGet(kkv, sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, "queue"),
             "[]",
         );
         assert.equal(sessionApiPromptTokenCache.get(sessionId), undefined);
@@ -62,7 +70,7 @@ describe("clearSessionPromptCaches", () => {
         const kkv = createMemorySessionKkv();
         // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreContainer 取内部行 sessionKkv），内存假件登记进登记表。
         const sessionId = "s-clear-tool-use";
-        await kkv.set(
+        await rawSet(kkv, 
             sessionId,
             SESSION_KKV_DOMAIN_USAGE_STATS,
             USAGE_STATS_TOOL_USE_COUNT_KEY,
@@ -74,7 +82,7 @@ describe("clearSessionPromptCaches", () => {
 
         // 哨兵语义（s3/B-1）：键在、值非数字（parseInt("")=NaN 当 miss）——
         // 与 delete 不同，读口靠它复核「原值仍等于 miss 时所见」防陈旧回写。
-        const value = await kkv.get(
+        const value = await rawGet(kkv, 
             sessionId,
             SESSION_KKV_DOMAIN_USAGE_STATS,
             USAGE_STATS_TOOL_USE_COUNT_KEY,
@@ -84,13 +92,14 @@ describe("clearSessionPromptCaches", () => {
     });
 
     it("clearDomain 抛错时吞错 + warn 日志，且短路后续步骤不抛出", async () => {
-        const boom: SessionKkvService = Object.assign(createMemorySessionKkv(), {
-            clearDomain: async (): Promise<void> => {
+        const boom = createMemorySessionKkv();
+        Object.assign(boom, {
+            clearDomain: async (): Promise<never> => {
                 throw new Error("kkv-boom");
             },
         });
         const sessionId = "s-clear-boom";
-        await boom.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
+        await rawSet(boom, sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
         sessionApiPromptTokenCache.set(sessionId, {
             promptTokens: 7,
             updatedAt: Date.now(),
@@ -111,7 +120,7 @@ describe("clearSessionPromptCaches", () => {
         assert.match(warns[0]!.message, /清空提示词缓存失败/);
         // 首步抛错后整体短路：file_cache 未被清、token cache 未被 invalidate
         assert.deepEqual(
-            await boom.listKeys(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE),
+            await rawListKeys(boom, sessionId, SESSION_KKV_DOMAIN_FILE_CACHE),
             ["full:/a.md"],
         );
         assert.ok(sessionApiPromptTokenCache.get(sessionId) != null);

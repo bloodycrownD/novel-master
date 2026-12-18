@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 
 novelMasterTestFixture();
@@ -11,8 +11,9 @@ novelMasterTestFixture();
 describe("KkvModelSuggestionRepository", () => {
     it("fetch upserts to KKV and provider delete clears key", async () => {
         const ctx = getNovelMasterTestContext();
+        // 仓储构造已清空：kkv 经取值属性取登记行 kkvService，测试另取同一行做断言。
         const kkv = freshCore(ctx.conn).get("kkvService");
-        const repo = new KkvModelSuggestionRepository(kkv);
+        const repo = new KkvModelSuggestionRepository();
 
         await repo.upsert({
             providerId: "openai",
@@ -41,7 +42,7 @@ describe("KkvModelSuggestionRepository", () => {
         assert.equal(mini?.stale, true);
 
         await repo.deleteByProvider("openai");
-        const keys = await kkv.listKeys("nm-model-suggestions");
+        const keys = unwrap(await kkv.listKeys("nm-model-suggestions"));
         assert.ok(!keys.includes("openai"));
     });
 });

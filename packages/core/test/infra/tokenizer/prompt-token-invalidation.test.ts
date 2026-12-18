@@ -7,7 +7,7 @@
  * 覆盖挂点：
  * - message.service：delete / updateContent / hideRange /
  *   showRange / truncateAfter（append 不失效，见首条用例）
- * - session.service：updateSessionAgentConfig（会话级切 Agent / 切模型）
+ * - session.service：setSessionAgentConfig（会话级切 Agent / 切模型）
  * - message-checkpoint：rollbackToMessage（回滚）
  * - message-transcript-effects：setMessageFloorAtMessage（置位）
  * - persistent-state：setCurrentModelId（切模型 / 切 Agent）
@@ -23,8 +23,8 @@ import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
-import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import type { SessionKkvService } from "../../../src/internal/domain/repository/session-kkv/port/session-kkv.port.js";
+import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
+import type { SessionKkvService } from "../../../src/api/model/session-kkv/session-kkv.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -170,7 +170,7 @@ describe("prompt 占用失效挂点", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("tail")));
         await seedRow(ctx.sessionKkv, session.id);
 
-        unwrap(await ctx.messages.truncateAfter(session.id, first.id));
+        unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, first.id));
         await assertRowGone(ctx.sessionKkv, session.id);
     });
 
@@ -237,28 +237,28 @@ describe("prompt 占用失效挂点", () => {
         await assertRowGone(ctx.sessionKkv, session.id);
     });
 
-    it("切 Agent（sessions.updateSessionAgentConfig）后 KKV 行被清", async () => {
+    it("切 Agent（sessions.setSessionAgentConfig）后 KKV 行被清", async () => {
         const { ctx, session } = await makeSession();
         const before = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         await seedRow(ctx.sessionKkv, session.id);
 
         // agentId 变更时 savedModelId 指纹不变，读口没有任何 agent 指纹可作第二道
         // 防线：正确性完全依赖这一个失效挂点，所以它必须被本用例钉住。
-        const after = unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "other-agent",
         }));
         assert.notEqual(after.agentId, before.agentId);
         await assertRowGone(ctx.sessionKkv, session.id);
     });
 
-    it("updateSessionAgentConfig 传与当前相同的配置 → KKV 行保留（收窄口径）", async () => {
+    it("setSessionAgentConfig 传与当前相同的配置 → KKV 行保留（收窄口径）", async () => {
         const { ctx, session } = await makeSession();
         const current = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
         await seedRow(ctx.sessionKkv, session.id);
 
         // overlay 语义下 patch 常常带与当前相同的值（前端表单整体回传 / CLI 重放
         // 同配置）。这类无效写不该清缓存，否则收窄白写、还多一次 KKV 写。
-        const after = unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
+        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: current.agentId,
             ...(current.modelId != null ? { modelId: current.modelId } : {}),
         }));
@@ -282,7 +282,7 @@ describe("prompt 占用失效挂点", () => {
         await seedRow(ctx.sessionKkv, session.id);
         await ctx.sessionKkv.set(session.id, "user_vfs_pending", "queue", "[]");
 
-        await SessionPromptCaches.clear(session.id, ctx.sessionKkv);
+        await SessionPromptCaches.clear(session.id);
         await assertRowGone(ctx.sessionKkv, session.id);
 
         assert.equal(

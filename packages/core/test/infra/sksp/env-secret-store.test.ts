@@ -1,6 +1,6 @@
 import {  describe, it, beforeEach, afterEach  } from "node:test";
 import assert from "node:assert/strict";
-import {  SkspRefToEnv  } from "../../../src/internal/domain/component/sksp/ref-to-env.js";
+import {  SkspRefToEnv  } from "../../../src/internal/domain/component/sksp/sksp-env-ref-mapper.js";
 import {  EnvSecretStore  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
 
 describe("refToEnvVar", () => {

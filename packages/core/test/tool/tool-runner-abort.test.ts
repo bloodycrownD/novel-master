@@ -13,7 +13,7 @@ import {  z  } from "zod";
 
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 
 describe("ToolRunner：回合取消竞速（A-24）", () => {
     it("工具永不返回时，在途取消不再抛 AbortError：call 沿 Result.err(TOOL_CANCELLED) 返回（不等工具）", async () => {
@@ -24,7 +24,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
             inputSchema: z.object({}),
             run: async () => {
                 await new Promise<void>(() => undefined); // 永不 resolve
-                return "unreachable";
+                return Result.ok("unreachable");
             },
         });
         const runner = new ToolRunner();
@@ -57,7 +57,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
             inputSchema: z.object({}),
             run: async () => {
                 runCount += 1;
-                return "done";
+                return Result.ok("done");
             },
         });
         const runner = new ToolRunner();
@@ -149,7 +149,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
             inputSchema: z.object({}),
             run: async () => {
                 await new Promise<void>(() => undefined); // 永不 resolve
-                return "unreachable";
+                return Result.ok("unreachable");
             },
         });
         const runner = new ToolRunner();
@@ -178,7 +178,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
             description: () => "late-reject",
             inputSchema: z.object({}),
             run: async () =>
-                new Promise<string>((_, reject) => {
+                new Promise<never>((_, reject) => {
                     rejectWork = reject;
                 }),
         });

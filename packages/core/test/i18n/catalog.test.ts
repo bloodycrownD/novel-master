@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import {  readFileSync, readdirSync } from "node:fs";
 import {  describe, it  } from "node:test";
-import {  Catalog  } from "../../src/api/common/i18n/catalog.js";
 import {  CORE_MESSAGE_KEYS, CORE_MESSAGE_KEY_PATTERN, ERROR_KEY_DOMAINS, LABEL_KEY_DOMAINS, UI_KEY_DOMAINS, type CoreMessageKey  } from "../../src/api/common/i18n/keys.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  CORE_CATALOGS  } from "../../src/api/common/i18n/generated-catalog.js";

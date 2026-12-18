@@ -17,22 +17,22 @@ import {  SqliteSavedModelRepository  } from "../../src/internal/domain/reposito
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { LlmChatRequest } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
+import type { LlmChatResult } from "../../src/api/model/llm/index.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import { type VfsPort } from "@novel-master/core/service/vfs";
+import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 
@@ -59,13 +59,13 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
-    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repos");
-    registerInternalRow("repos", {
+    const realRepos = getInternalRow("repositoryManager");
+    registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteSavedModelRepository
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
@@ -95,7 +95,7 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function mockVfs(): VfsPort {
+function mockVfs(): VfsManager {
     const files = new Map<string, string>();
     return {
         async read(path: string) {
@@ -123,10 +123,10 @@ function mockVfs(): VfsPort {
         async delete() {
             return { deleted: true };
         },
-    } as unknown as VfsPort;
+    } as unknown as VfsManager;
 }
 
-function mockToolCtx(vfs: VfsPort): BuiltinToolContext {
+function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     return {
         vfs,
         projectId: MOCK_PROJECT_ID,
@@ -166,13 +166,13 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             await session.append("user", TextBlocks.of("go"));
 
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_id, _prompt, req: LlmChatRequest) => {
+                request: async (_id, _prompt, req?: ModelRequestOptions) => {
                     // 此刻 runner 已记录 requestStartedAtMs；推进时钟模拟各事件时点。
                     const started = Date.now();
                     clock.now = started + 300;
-                    req.onStream?.({ type: "thinking-delta", text: "hmm" });
+                    req?.onStream?.({ type: "thinking-delta", text: "hmm" });
                     clock.now = started + 500;
-                    req.onStream?.({ type: "text-delta", text: "he" });
+                    req?.onStream?.({ type: "text-delta", text: "he" });
                     clock.now = started + 2300;
                     const result: LlmChatResult = {
                         assistantText: "hi",
@@ -215,7 +215,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             await session.append("user", TextBlocks.of("go"));
 
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_id, _prompt, _req: LlmChatRequest) => {
+                request: async (_id, _prompt, _req?: ModelRequestOptions) => {
                     const started = Date.now();
                     clock.now = started + 1800;
                     return Result.ok({
@@ -223,7 +223,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
                         blocks: [{ type: "text", text: "hi" }],
                         raw: {},
                         usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
-                    }) satisfies LlmChatResult;
+                    } satisfies LlmChatResult);
                 },
             };
 
@@ -257,7 +257,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
 
             const controller = new AbortController();
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_id, _prompt, _req: LlmChatRequest) => {
+                request: async (_id, _prompt, _req?: ModelRequestOptions) => {
                     const started = Date.now();
                     // 请求进行中 abort，但 request 正常返回（post-model abort 路径）
                     controller.abort();
@@ -267,7 +267,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
                         blocks: [{ type: "text", text: "partial" }],
                         raw: {},
                         // 无 usage：断言 usage 仅含两个耗时字段
-                    }) satisfies LlmChatResult;
+                    } satisfies LlmChatResult);
                 },
             };
 
@@ -283,9 +283,9 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const msgs = await session.list();
             const assistant = msgs.find((m) => m.role === "assistant");
             assert.ok(assistant, "abort 前已写入 partial assistant");
-            assert.deepEqual(assistant!.usage, { firstTokenMs: 900, durationMs: 900 });
             // token 字段缺失 → 不影响统计口径（USAGE_NOT_NULL_SQL 不计入该行）
             assert.equal(assistant!.usage?.promptTokens, undefined);
+            assert.deepEqual(assistant!.usage, { firstTokenMs: 900, durationMs: 900 });
         } finally {
             restore();
         }

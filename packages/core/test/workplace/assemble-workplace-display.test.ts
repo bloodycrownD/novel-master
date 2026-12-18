@@ -3,15 +3,18 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import { Result } from "../../src/api/common/errors/result.js";
+import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder } from "../../src/api/model/workplace/workplace.js";
+import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
 import {  TextBlocks  } from "../../src/api/model/chat/text-blocks.js";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 
 // di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
@@ -26,6 +29,17 @@ function testSessionKkv(conn: TdbcConnection) {
 }
 
 novelMasterTestFixture();
+
+/** 改目录规则：整份覆盖写到目录条目上（目录条目必须已存在）；没给的字段取默认目录规则，没给 ruleEnabled 视为启用。 */
+async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField?: SortField; sortOrder?: SortOrder; headCount?: number; tailCount?: number; fillPolicy?: FillPolicy }): Promise<void> {
+    const rule: VfsEntryRule = { kind: "directory", enabled: p.ruleEnabled ?? true, sortField: p.sortField ?? DEFAULT_WORKPLACE_DIR_RULE.sortField, sortOrder: p.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder, headCount: p.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount, tailCount: p.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount, fillPolicy: p.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy };
+    unwrap(await getInternalRow("vfsMetaService").update(p.dirPath, rule));
+}
+
+/** 改文件规则：整份覆盖写到文件条目上（文件条目必须已存在）。 */
+async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): Promise<void> {
+    unwrap(await getInternalRow("vfsMetaService").update(p.path, { kind: "file", inclusionMode: p.inclusionMode }));
+}
 
 function layoutWithWorkplace(): Pick<AgentPromptLayout, "workplace"> {
     return { workplace: "【done】" };
@@ -42,7 +56,7 @@ async function assembleDisplay(...args: Parameters<typeof WorkplaceDisplayAssemb
 }
 
 describe("assembleWorkplaceDisplay", () => {
-    it("T-WP1: 无 worktree 块返回空且不写 kkv", async () => {
+    it("T-WP1: 无 worktree 块返回空且不写 kkv（不写 file_cache）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -50,12 +64,11 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/a.md`, "hello");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
 
         const out = await assembleDisplay(
             session.id,
             {
-                sessionKkv: sk,
                 workplace: wt, workplaceRootPath: root,
                 vfs,
                 layout: layoutWithoutWorkplace(),
@@ -63,10 +76,10 @@ describe("assembleWorkplaceDisplay", () => {
         );
         assert.equal(out.workplaceDisplay, "");
         assert.deepEqual(out.prefixPaths, []);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY)), null);
+        assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), [], "无 workplace 块时不写 file_cache");
     });
 
-    it("T-WP2: 空 kkv + 有 worktree 块 → 写快照与 file_cache，display 含 file", async () => {
+    it("T-WP2: 空 kkv + 有 worktree 块 → 写 file_cache，display 含 file", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -74,13 +87,12 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/note.md`, "hello-world");
-        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
+        await setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
         const out = await assembleDisplay(
             session.id,
             {
-                sessionKkv: sk,
                 workplace: wt, workplaceRootPath: root,
                 vfs,
                 layout: layoutWithWorkplace(),
@@ -93,49 +105,23 @@ describe("assembleWorkplaceDisplay", () => {
         assert.equal(out.workplaceDisplay.includes("<<workplace>"), false);
         assert.equal(out.workplaceDisplay.includes("<workplace>\n<workplace>"), false);
         assert.deepEqual(out.prefixPaths, [`${root}/note.md`]);
-        assert.ok((unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY))) != null);
         // file_cache 回填是 fire-and-forget（2026-09-30 冷路径优化：压缩+落库
         // 推迟到宏任务，不挡 assemble 返回），所以「最终被回填」要在 settle
         // 闸门之后断言，而不是 assemble 返回那一刻。
         await FileCache.settlePendingBackfills();
-        assert.ok((unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/note.md`)))) != null);
+        assert.ok((unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/note.md`)))) != null);
     });
 
     // T-SR4：kkv canon=[] 后 assemble 仍能对有规则文件产出非空 display（空 [] 不粘住）
-    it("T-SR4: 空 rule_snapshot 数组不粘住：重新 evaluate 后能出工作区", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write(`${root}/note.md`, "revived");
-        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
-
-        await sk.set(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, "[]");
-
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
-        const out = await assembleDisplay(
-            session.id,
-            {
-                sessionKkv: sk,
-                workplace: wt, workplaceRootPath: root,
-                vfs,
-                layout: layoutWithWorkplace(),
-            }
-        );
-        assert.match(out.workplaceDisplay, /revived/);
-        assert.deepEqual(out.prefixPaths, [`${root}/note.md`]);
-    });
     it("T-WP3: 二次 assemble 不重复 vfs.read", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
+        testSessionKkv(ctx.conn);
         const baseVfs = ctx.sessionVfs(project.id, session.id);
         await baseVfs.write(`${root}/once.md`, "body");
-        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/once.md`, inclusionMode: "show" });
+        await setFileRule({ path: `${root}/once.md`, inclusionMode: "show" });
 
         const read = mock.fn(async (path: string) => baseVfs.read(path));
         const vfs = new Proxy(baseVfs, {
@@ -147,9 +133,8 @@ describe("assembleWorkplaceDisplay", () => {
             },
         });
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
         const deps = {
-            sessionKkv: sk,
             workplace: wt, workplaceRootPath: root,
             vfs: vfs as typeof baseVfs,
             layout: layoutWithWorkplace(),
@@ -177,10 +162,10 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
+        testSessionKkv(ctx.conn);
         const baseVfs = ctx.sessionVfs(project.id, session.id);
         await baseVfs.write(`${root}/race.md`, "body");
-        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/race.md`, inclusionMode: "show" });
+        await setFileRule({ path: `${root}/race.md`, inclusionMode: "show" });
 
         const read = mock.fn(async (path: string) => baseVfs.read(path));
         const vfs = new Proxy(baseVfs, {
@@ -191,8 +176,8 @@ describe("assembleWorkplaceDisplay", () => {
                 return Reflect.get(target, prop, receiver);
             },
         });
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
-        const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs: vfs as typeof baseVfs, layout: layoutWithWorkplace() };
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
+        const deps = { workplace: wt, workplaceRootPath: root, vfs: vfs as typeof baseVfs, layout: layoutWithWorkplace() };
 
         await assembleDisplay(session.id, deps);
         const firstReads = read.mock.callCount();
@@ -203,57 +188,7 @@ describe("assembleWorkplaceDisplay", () => {
         await FileCache.settlePendingBackfills();
     });
 
-    it("T-FC1: write 工具成功 upsert full:{path}", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        const writeTool = FileTools.create().find((t) => t.name === "write");
-        assert.ok(writeTool != null);
-        await writeTool!.run(
-            { path: `${root}/w.md`, content: "full-content" },
-            {
-                vfs,
-                projectId: project.id,
-                sessionId: session.id,
-                sessionKkv: sk,
-            }
-        );
-        const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/w.md`)));
-        assert.ok(raw != null);
-        const payload = RuleSnapshotCodec.parseFileCachePayload(raw!);
-        assert.ok(payload.ok);
-        assert.equal(payload.value.body, "full-content");
-    });
-
-    it("T-FC2: edit 成功不改 file_cache", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write(`${root}/e.md`, "alpha");
-        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/e.md`), JSON.stringify({ body: "cached-before-edit", mtimeMs: 1 }));
-        const editTool = FileTools.create().find((t) => t.name === "edit");
-        assert.ok(editTool != null);
-        await editTool!.run(
-            { path: `${root}/e.md`, oldString: "alpha", newString: "beta" },
-            {
-                vfs,
-                projectId: project.id,
-                sessionId: session.id,
-                sessionKkv: sk,
-            }
-        );
-        const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/e.md`)));
-        assert.equal(raw, JSON.stringify({ body: "cached-before-edit", mtimeMs: 1 }));
-        assert.equal(unwrap(await vfs.read(`${root}/e.md`)).content, "beta");
-    });
-
-    it("T-WP4: clearSession 后再度 assemble 重新跑规则引擎并写快照", async () => {
+    it("T-WP4: clearSession 清掉缓存后再度 assemble 重读 VFS，拿到新正文", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -261,62 +196,29 @@ describe("assembleWorkplaceDisplay", () => {
         const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/again.md`, "v1");
-        await boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root).setFileRule({ path: `${root}/again.md`, inclusionMode: "show" });
+        await setFileRule({ path: `${root}/again.md`, inclusionMode: "show" });
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
         const deps = {
-            sessionKkv: sk,
             workplace: wt, workplaceRootPath: root,
             vfs,
             layout: layoutWithWorkplace(),
         };
-        await assembleDisplay(session.id, deps);
-        assert.ok((unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY))) != null);
+        const first = await assembleDisplay(session.id, deps);
+        assert.match(first.workplaceDisplay, /v1/);
+        await FileCache.settlePendingBackfills();
+        assert.equal(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)).length, 1, "首次组装后 file_cache 有一行");
 
-        await sk.clearSession(session.id);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY)), null);
+        unwrap(await sk.clearSession(session.id));
+        assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), []);
 
-        await vfs.replace(`${root}/again.md`, "v1", "v2-after-clear");
+        await vfs.write(`${root}/again.md`, "v2-after-clear");
         const out = await assembleDisplay(session.id, deps);
         assert.match(out.workplaceDisplay, /v2-after-clear/);
         assert.deepEqual(out.prefixPaths, [`${root}/again.md`]);
-        assert.ok((unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY))) != null);
+        await FileCache.settlePendingBackfills();
     });
 
-    it("T-FC3: delete/rename/move 不碰 file_cache 原 key", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        const cachedBody = JSON.stringify({ body: "keep-me", mtimeMs: 42 });
-        const delKey = RuleSnapshotCodec.fileCacheKey("full", `${root}/del.md`);
-        const mvKey = RuleSnapshotCodec.fileCacheKey("full", `${root}/old.md`);
-        await vfs.write(`${root}/del.md`, "will-delete");
-        await vfs.write(`${root}/old.md`, "will-move");
-        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, delKey, cachedBody);
-        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, mvKey, cachedBody);
-
-        const fsTool = FileTools.create().find((t) => t.name === "fs");
-        assert.ok(fsTool != null);
-        const toolCtx = {
-            vfs,
-            projectId: project.id,
-            sessionId: session.id,
-            sessionKkv: sk,
-        };
-        await fsTool!.run({ action: "rm", path: `${root}/del.md` }, toolCtx);
-        await fsTool!.run({ action: "mv", from: `${root}/old.md`, to: `${root}/new.md` }, toolCtx);
-
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, delKey)), cachedBody);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, mvKey)), cachedBody);
-        // 新 path 不自动拷贝 cache
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/new.md`))), null);
-    });
-
-    // huge-card-import-crash：误导入巨型角色卡的存量用户重启后，workplace
-    // 前缀组装不得整读毒数据（原生 OOM 崩溃循环），超大文件降级为占位符
     it("超大文件降级：display 含占位、不含正文、不写 file_cache，正常文件不受影响", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-oversize-${testIsolationSuffix()}`));
@@ -326,25 +228,33 @@ describe("assembleWorkplaceDisplay", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/毒卡/巨型设定.md`, "poison-body");
         await vfs.write(`${root}/正常.md`, "hello-world");
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
-        await wt.setFileRule({ path: `${root}/毒卡/巨型设定.md`, inclusionMode: "show" });
-        await wt.setFileRule({ path: `${root}/正常.md`, inclusionMode: "show" });
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
+        await setFileRule({ path: `${root}/毒卡/巨型设定.md`, inclusionMode: "show" });
+        await setFileRule({ path: `${root}/正常.md`, inclusionMode: "show" });
 
-        // 伪造毒数据：把该文件 content blob 的 byte_len 改成超闸门大小
-        // （真实毒卡是压缩后仍巨大的 blob，这里直改长度列避免真的写入 MB 级正文）
-        await ctx.conn.execute(
-            `UPDATE vfs_content_blob
-    SET byte_len = ?
-    WHERE content_hash = ( SELECT content_hash
-    FROM vfs_entry
-    WHERE path = ? )`,
-            [9 * 1024 * 1024, `${root}/毒卡/巨型设定.md`]
-        );
+        // 伪造毒数据：体积探测（vfsVersionManager.stat）对这份文件报超闸门大小
+        // （真实毒卡是 8MiB 以上的正文，这里拦在探测口，避免夹具里真的写 MB 级字符串）
+        const realVersionManager = getInternalRow("vfsVersionManager");
+        const giantPath = `${root}/毒卡/巨型设定.md`;
+        registerInternalRow("vfsVersionManager", new Proxy(realVersionManager, {
+            get(target, prop) {
+                if (prop === "stat") {
+                    return async (path: string, version?: number) => {
+                        const result = await target.stat(path, version);
+                        if (result.ok && path === giantPath) {
+                            return Result.ok({ ...result.value, size: 9 * 1024 * 1024 });
+                        }
+                        return result;
+                    };
+                }
+                const value = target[prop as keyof typeof target];
+                return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+            },
+        }) as never);
 
         const out = await assembleDisplay(
             session.id,
             {
-                sessionKkv: sk,
                 workplace: wt, workplaceRootPath: root,
                 vfs,
                 layout: layoutWithWorkplace(),
@@ -358,12 +268,12 @@ describe("assembleWorkplaceDisplay", () => {
         assert.ok(placeholderBlock, "占位块带 file 头属性");
         assert.equal(placeholderBlock[1]!.startsWith("1970"), false, `占位块时间应为真实 mtime，实际：${placeholderBlock[1]}`);
         assert.equal(out.workplaceDisplay.includes("poison-body"), false);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/毒卡/巨型设定.md`))), null);
+        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/毒卡/巨型设定.md`))), null);
         // 正常文件不受降级影响：正文照常进 display 并写 cache
         // （回填是 fire-and-forget，落定后再断言缓存）
         assert.equal(out.workplaceDisplay.includes("hello-world"), true);
         await FileCache.settlePendingBackfills();
-        assert.notEqual(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/正常.md`))), null);
+        assert.notEqual(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/正常.md`))), null);
     });
 
     it("filename 档不得渲染 1970 假时间戳", async () => {
@@ -374,15 +284,15 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = testSessionKkv(ctx.conn);
+        testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/卷/第一章.md`, "正文一");
         await vfs.write(`${root}/卷/第二章.md`, "正文二");
         await vfs.write(`${root}/卷/第三章.md`, "正文三");
 
-        const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+        const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
         // head/tail 归零 + fillPolicy=filename ⇒ 非优先文件一律走 filename 档
-        await wt.setDirRule({
+        await setDirRule({
             dirPath: `${root}/卷`,
             ruleEnabled: true,
             headCount: 0,
@@ -390,7 +300,7 @@ describe("assembleWorkplaceDisplay", () => {
             fillPolicy: "filename",
         });
 
-        const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() });
+        const out = await assembleDisplay(session.id, { workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() });
 
         assert.match(out.workplaceDisplay, /<file path="[^"]*\/卷\//, "应有 filename 档文件块");
     assert.equal(out.workplaceDisplay.includes('createdAt="1970'), false, `filename 档不得渲染 1970 假时间戳：${out.workplaceDisplay}`);
@@ -415,13 +325,12 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const sk = testSessionKkv(ctx.conn);
+    testSessionKkv(ctx.conn);
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/a.md`, "hello");
-    const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+    const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
 
     const noLayout = await assembleDisplay(session.id, {
-      sessionKkv: sk,
       workplace: wt, workplaceRootPath: root,
       vfs,
       layout: layoutWithoutWorkplace(),
@@ -435,27 +344,19 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const sk = testSessionKkv(ctx.conn);
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/full.md`, "full-body");
     await vfs.write(`${root}/hdr.md`, "header-body");
 
-    // 直接预置快照（绕开规则评估的 head/tail 计算，精确控制 status 档位）。
-    await sk.set(
-      session.id,
-      SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
-      RULE_SNAPSHOT_CANON_KEY,
-      RuleSnapshotCodec.serialize([
-        { path: `${root}/full.md`, status: "full" },
-        { path: `${root}/hdr.md`, status: "header" },
-      ])
-    );
+    // 规则直接配在根目录条目上：name 升序下 full.md 名次 0 进 head 得 full 档，
+    // hdr.md 名次 1 落在 fill 分支（header）得 header 档。
+    await setDirRule({ dirPath: root, headCount: 1, tailCount: 0, fillPolicy: "header" });
 
     const out = await assembleDisplay(
       session.id,
       {
-        sessionKkv: sk,
-        workplace: boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root),
+        workplace: boundWorkplace(getInternalRow("workplaceManager"), root),
+        workplaceRootPath: root,
         vfs,
         layout: layoutWithWorkplace(),
       }
@@ -467,17 +368,6 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     assert.match(out.workplaceDisplay, /full-body/);
   });
 
-  /**
-   * T-S01-E2E（e-tests/G-1）：S0 收窄的**唯一真实触发链**端到端覆盖，
-   * 三段串在一条用例里——规则引擎 → assemble → prepare。
-   *
-   * 为什么必须这么长：T-WP-VP2 手写快照绕开规则引擎、T-S01 手喂
-   * seenPaths 绕开 assemble，两段之间的接线（谁产出什么、怎么往下传）
-   * 零覆盖——把 `evaluateFileDisplay` 的 header 判定或 assemble 的 full
-   * 条件改坏，两份用例都照绿。这里从 `setDirRule` 真配目录起手，不预置
-   * 任何快照，让 assemble 真跑 `evaluateRuleView`；尾部把 assemble 的
-   * 产物按真实接线喂 `promptAssembler`。
-   */
   it("T-S01-E2E: 显式 header 目录 → 规则引擎出 header 档 → 只进 visiblePaths → attach 拿全文", async () => {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -487,20 +377,19 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/hdr.md`, "HEADER-BODY");
 
-    const wt = boundWorkplace(freshCore(ctx.conn).get("workplaceService"), root);
+    const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
     // 显式 header 目录：head/tail 都收 0 ⇒ 优先集为空，没有文件走 full；
     // fill=header ⇒ 落在 fill 分支的 .md 得 header 档（非 .md 直接 hidden）。
     // 这套组合是 prefixPaths 与 visiblePaths 唯一会分家的配置。
-    await wt.setDirRule({
-      dirPath: `${root}/`,
+    await setDirRule({
+      dirPath: root,
       fillPolicy: "header",
       headCount: 0,
       tailCount: 0,
     });
 
-    // 段②：不预置快照，让 assemble 走真 evaluateRuleView（规则引擎段①
-    // 的产物就是这里的输入）。
-    const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() });
+    // 段②：assemble 走真 evaluateRuleView（规则引擎段①的产物就是这里的输入）。
+    const out = await assembleDisplay(session.id, { workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() });
 
     // 牙齿：header 档进 visiblePaths、不进 prefixPaths。
     assert.equal(out.visiblePaths.includes(`${root}/hdr.md`), true, `规则引擎应把 /hdr.md 判成 header 档并进 visiblePaths，实际 visiblePaths=${JSON.stringify(out.visiblePaths)}`);

@@ -3,10 +3,10 @@
  * （按展示名或身份 name，双名归一后走 seen 与读取）；管理页与智能体的
  * 技能读写改走通用文件工具（读写面见 skills-dual-name.test.ts）。
  */
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import type { Outcome } from "../../src/api/common/errors/outcome.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
@@ -20,13 +20,13 @@ import type {
     EffectiveSkill,
 } from "../../src/api/model/skills/effective-skill.js";
 import type {
-    SkillListItem,
+    SkillFileContent,
     SkillService,
 } from "../../src/api/service/skills/port/skill.port.js";
 
 /** 构造 fake SkillService：实现 skill 工具（仅 load）用到的服务方法，按调用记录断言。 */
 function fakeSkillService(overrides?: {
-    readonly read?: (domain: unknown, name: string, path?: string, projectId?: string) => Promise<SkillListItem & { content: string }>;
+    readonly read?: (domain: unknown, name: string, path?: string, projectId?: string) => Promise<SkillFileContent>;
     readonly list?: (scope: unknown) => Promise<unknown[]>;
 }): SkillService & {
     readonly calls: { readonly method: string; readonly args: unknown[] }[];
@@ -50,26 +50,24 @@ function fakeSkillService(overrides?: {
         readSkillFile: record(
             "readSkillFile",
             async (...args: Parameters<SkillService["readSkillFile"]>) =>
-                okv(await (overrides?.read ?? (async () => ({
+                okv(await (overrides?.read ?? (async (): Promise<SkillFileContent> => ({
                     domain: "project",
                     name: "demo",
                     path: "SKILL.md",
                     content: "---\nname: demo\ndescription: 演示\n---\n正文",
                     version: 3,
-                }) satisfies Promise<SkillListItem & { content: string }>))(...args)),
+                })))(...args)),
         ) as SkillService["readSkillFile"],
-        writeSkillFile: record("writeSkillFile", async () => okv({ version: 5 })) as SkillService["writeSkillFile"],
-        editSkillFile: record("editSkillFile", async () => okv({ version: 6, replacements: 1 })) as SkillService["editSkillFile"],
+        writeSkillFile: record("writeSkillFile", async () => okv(undefined)) as SkillService["writeSkillFile"],
         effectiveSkills: record(
             "effectiveSkills",
-            (async (...args: Parameters<SkillService["effectiveSkills"]>) =>
-                okv([])) as SkillService["effectiveSkills"],
+            (async () => okv([])) as SkillService["effectiveSkills"],
         ),
         listSkills: record(
             "listSkills",
             // 错误通道迁移七期：listSkills 走 Outcome 通道。
             (async (...args: Parameters<SkillService["listSkills"]>) =>
-                outcomev(await (overrides?.list ?? (async () => []))(...args as never))) as SkillService["listSkills"],
+                outcomev(await (overrides?.list ?? (async () => []))(args[0]))) as SkillService["listSkills"],
         ),
         setDisabled: record("setDisabled", async () => undefined),
         deleteSkill: record("deleteSkill", async () => undefined),

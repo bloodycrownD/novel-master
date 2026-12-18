@@ -3,8 +3,7 @@ import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 
-import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/agent-tool-policy-validator.js";
 
 function vfsRegistryNames(): Set<string> {
     const registry = mountToolRegistry();

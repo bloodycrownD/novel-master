@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 import { SerializationParseText, SerializationStringifyText } from "@novel-master/core/common";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../../src/api/common/serialization/encode.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
+import {  SerializationEncode  } from "../../../src/api/common/serialization/serialization-encode.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 
 describe("serialization", () => {
@@ -13,10 +14,12 @@ describe("serialization", () => {
         .transform((doc) => ({ name: doc.name }));
 
     const encodable = Object.assign(schema, {
-        toWire: (value: { name: string }) => ({
-            schemaVersion: 1 as const,
-            name: value.name,
-        }),
+        // toWire 现在返回 Result（编码失败走返回值，不抛）。
+        toWire: (value: { name: string }) =>
+            Result.ok({
+                schemaVersion: 1 as const,
+                name: value.name,
+            }),
     });
 
     it("SER1: parseText yaml/json → decode → encode stable", () => {
@@ -29,7 +32,7 @@ describe("serialization", () => {
         const fromJson = unwrap(SerializationDecode.decode(unwrap(SerializationParseText.parse(json, "json")), schema));
         assert.deepEqual(fromJson, { name: "test" });
 
-        const wire = SerializationEncode.encode(fromYaml, encodable);
+        const wire = unwrap(SerializationEncode.encode(fromYaml, encodable));
         const again = unwrap(SerializationDecode.decode(wire, schema));
         assert.deepEqual(again, fromYaml);
 

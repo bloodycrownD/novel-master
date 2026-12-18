@@ -13,11 +13,11 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokenizer/last-prompt-usage.js";
+import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
-import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
+import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/cjk-aware-token-estimator.js";
+import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
@@ -25,10 +25,10 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { TokenizerRegistry } from "../../../src/api/driver/nmtp.js";
 
 // di 测试改道（对象装配方案「测试」节）：PromptTokenUsage 单例补成类 PromptUsageManager 登记内部行
-// promptTokenUsage（静态调用改取行后调实例方法）；分词器登记行随驱动整改退役，resolve 的
+// promptUsageManager（静态调用改取行后调实例方法）；分词器登记行随驱动整改退役，resolve 的
 // registry 数据参数改传 TokenizerRegistry 登记表常量（api/driver/nmtp）。
 freshCore({} as TdbcConnection);
-const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
+const promptUsageManager: PromptUsageManager = getInternalRow("promptUsageManager");
 // 两层 token 缓存随驱动系统 F.3 补成类登记常驻内部行，测试经行取同一实例（读口
 // 管理器的取值属性取的就是这两行；clearForTests/stats 断言必须命中同一份状态）。
 // 三个常量必须在 freshCore 之后取：install 会清非常驻行缓存，模块顶层先取到的
@@ -55,7 +55,7 @@ async function resolveCompleted(
     if (options?.sessionKkv != null) {
         registerInternalRow("sessionKkv", options.sessionKkv);
     }
-    const outcome = await promptTokenUsage.resolve(sessionId, params, {
+    const outcome = await promptUsageManager.resolve(sessionId, params, {
         ...(options?.preferEstimate === true ? { preferEstimate: true } : {}),
         ...(options?.shouldBail != null ? { shouldBail: options.shouldBail } : {}),
     });
@@ -82,7 +82,7 @@ function countParams() {
     };
 }
 
-describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
+describe("LastPromptUsage.pick / promptUsageManager.resolve", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         // 每例登记一代新空 sessionKkv 假件：行条目登记整代留存，不覆盖会让本例读到上一例遗留的 KKV 残行。
@@ -138,7 +138,7 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
 
     it("T-T9(KKV): 热层 miss、KKV 命中 ⇒ api 并带上 atMs", async () => {
         const sessionKkv = createMemorySessionKkv();
-        await sessionKkv.set(
+        unwrap(await sessionKkv.set(
             SESSION_ID,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
             PROMPT_TOKENS_LAST_USAGE_KEY,
@@ -147,7 +147,7 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
                 atMs: 1_700_000_000_000,
                 savedModelId: RUN_MODEL_ID,
             }),
-        );
+        ));
 
         const resolved = await resolveCompleted(
             SESSION_ID,
@@ -186,7 +186,7 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
 
     it("T-T9(指纹): KKV 值的 savedModelId 与本次请求不符 ⇒ 当 miss 走 local", async () => {
         const sessionKkv = createMemorySessionKkv();
-        await sessionKkv.set(
+        unwrap(await sessionKkv.set(
             SESSION_ID,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
             PROMPT_TOKENS_LAST_USAGE_KEY,
@@ -195,7 +195,7 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
                 atMs: 1,
                 savedModelId: "anthropic/claude-old",
             })
-        );
+        ));
         const resolved = await resolveCompleted(
             SESSION_ID,
             countParams(),
@@ -218,12 +218,12 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
     it("T-T6(KKV-badAtMs): KKV 行只有 promptTokens 无 atMs ⇒ 判 local（atMs 必填）", async () => {
         const sessionKkv = createMemorySessionKkv();
         // 直接落一行「缺 atMs」的坏值（绕过写 helper，模拟历史/损坏行）。
-        await sessionKkv.set(
+        unwrap(await sessionKkv.set(
             SESSION_ID,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
             PROMPT_TOKENS_LAST_USAGE_KEY,
             JSON.stringify({ promptTokens: 999 })
-        );
+        ));
         sessionApiPromptTokenCache.clearAll();
 
         const resolved = await resolveCompleted(
@@ -240,12 +240,12 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
 
     it("T-T6(KKV): KKV 行被删后跨重启也不复活（读回 local）", async () => {
         const sessionKkv = createMemorySessionKkv();
-        await sessionKkv.set(
+        unwrap(await sessionKkv.set(
             SESSION_ID,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
             PROMPT_TOKENS_LAST_USAGE_KEY,
             SessionApiPromptTokenEntry.serialize({ promptTokens: 999, atMs: 1 })
-        );
+        ));
         sessionApiPromptTokenCache.clearAll();
 
         unwrap(await sessionKkv.delete(
@@ -265,12 +265,12 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
     it("T-T11: prompt_tokens 旧行带未知键照常读出（旧格式兼容，不迁移不清库）", async () => {
         const sessionKkv = createMemorySessionKkv();
         // 手工构造「带已移除加固字段」的旧格式行：未知键必须被静默忽略。
-        await sessionKkv.set(
+        unwrap(await sessionKkv.set(
             SESSION_ID,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
             PROMPT_TOKENS_LAST_USAGE_KEY,
             JSON.stringify({ promptTokens: 7_777, atMs: 1_700_000_000_000, savedModelId: RUN_MODEL_ID, runId: "run-old", tailSeq: 41 }),
-        );
+        ));
         sessionApiPromptTokenCache.clearAll();
 
         const resolved = await resolveCompleted(SESSION_ID, countParams(), { sessionKkv });
@@ -283,7 +283,7 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
         const sessionKkv = createMemorySessionKkv();
         // recordUsage / invalidate 不再收 sessionKkv 参数（管理器行间现取），假件先登记进内部行。
         registerInternalRow("sessionKkv", sessionKkv);
-        promptTokenUsage.recordUsage(SESSION_ID, {
+        promptUsageManager.recordUsage(SESSION_ID, {
             promptTokens: 6_600,
             atMs: 1_700_000_000_000,
             savedModelId: RUN_MODEL_ID,
@@ -309,10 +309,10 @@ describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
         const sessionKkv = createMemorySessionKkv();
         // recordUsage / invalidate 不再收 sessionKkv 参数（管理器行间现取），假件先登记进内部行。
         registerInternalRow("sessionKkv", sessionKkv);
-        promptTokenUsage.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID });
+        promptUsageManager.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID });
         sessionApiPromptTokenCache.clearAll();
 
-        await promptTokenUsage.invalidate(SESSION_ID);
+        await promptUsageManager.invalidate(SESSION_ID);
         const raw = unwrap(await sessionKkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY));
         assert.equal(raw, null, "KKV 行已删");
         const resolved = await resolveCompleted(SESSION_ID, countParams(), { sessionKkv });
@@ -326,7 +326,7 @@ async function writeEntryFor(
     savedModelId: string,
     promptTokens: number
 ): Promise<void> {
-    await sessionKkv.set(
+    unwrap(await sessionKkv.set(
         SESSION_ID,
         SESSION_KKV_DOMAIN_PROMPT_TOKENS,
         PROMPT_TOKENS_LAST_USAGE_KEY,
@@ -335,7 +335,7 @@ async function writeEntryFor(
             atMs: Date.now(),
             savedModelId,
         })
-    );
+    ));
 }
 
 /**
@@ -676,9 +676,9 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
                 domain: string,
                 key: string,
                 value: string
-            ): Promise<void> {
+            ) {
                 if (isChunkRow(domain, key)) sets += 1;
-                await base.set(sessionId, domain, key, value);
+                return base.set(sessionId, domain, key, value);
             },
         };
         return { kkv, gets: () => gets, sets: () => sets };
@@ -869,7 +869,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             registry: TokenizerRegistry,
         };
 
-        const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
+        const bailed = await promptUsageManager.resolve(SESSION_ID, params, {
             preferEstimate: true,
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });
@@ -913,7 +913,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
 
         // sessionKkv 改经内部行登记（resolve 的 options 不再收它）。
         registerInternalRow("sessionKkv", sessionKkv);
-        const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
+        const bailed = await promptUsageManager.resolve(SESSION_ID, params, {
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });
         assert.equal(bailed.kind, "cancelled", "命中弃权点必须收成 Outcome.cancelled（不再 throw 哨兵）");
