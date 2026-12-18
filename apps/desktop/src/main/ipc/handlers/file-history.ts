@@ -2,8 +2,8 @@
  * 文件历史 IPC handlers（变更点 36/37）：按树内绝对路径列版本序列 / 单文件还原。
  *
  * 统一路径模型下请求即绝对路径，无 scope 维度；合并展示与墓碑还原语义都在
- * core 的 `FileHistory`（`domain/vfs/logic/file-history.ts`），本 handler 只是
- * 错误边界 + DTO 出口。界面入口（历史面板 / 还原对话框）归 Step 14。
+ * core 的文件历史服务（`FileHistoryService`，行名 `fileHistoryService`），本 handler 只是
+ * 错误边界 + DTO 出口。
  *
  * @module ipc/handlers/file-history
  */
@@ -19,7 +19,7 @@ export const FileHistoryIpc = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-            const listed = await built.value.fileHistory().listHistory(req.path);
+            const listed = await built.value.fileHistoryService().listHistory(req.path);
             if (!listed.ok) return IpcResults.err(FormatIpcError.format(listed.error));
             return IpcResults.ok({ path: req.path, entries: listed.value });
         } catch (err) {
@@ -31,7 +31,7 @@ export const FileHistoryIpc = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-            const restored = await built.value.fileHistory().restoreToVersion(req.path, req.version);
+            const restored = await built.value.fileHistoryService().restoreToVersion(req.path, req.version);
             if (!restored.ok) return IpcResults.err(FormatIpcError.format(restored.error));
             return IpcResults.ok({ restoredVersion: restored.value.restoredVersion });
         } catch (err) {

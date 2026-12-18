@@ -506,7 +506,6 @@ export type VfsRenameRequest = {
 };
 
 export type VfsZipRequest = {
-    readonly confirmed?: boolean;
     /** 子树目标目录（绝对路径）；由调用方按所在面板映射，不再有「缺省 ≡ `/`」语义。 */
     readonly directoryPath: string;
     /** 保存框默认名覆盖（如技能导出 `{技能名}.zip`）；仅导出方向消费，导入忽略。 */
@@ -514,22 +513,21 @@ export type VfsZipRequest = {
 };
 
 export type VfsZipExportResult = "saved" | "cancelled";
+/** zip 导入结果：用户取消选文件或在覆盖确认框点取消都记 cancelled。 */
 export type VfsZipImportResult = "imported" | "cancelled";
 
 /** zipPick 结果：所选文件字节；null = 用户取消。 */
 export type VfsZipPickResult = Uint8Array | null;
 
-/** 字节导入请求：选文件（zipPick）与确认（Renderer 预检）已前置，不再弹框。 */
+/** 字节导入请求：选文件（zipPick）已前置，不再弹选择框；目标目录已有文件时主进程弹覆盖确认框。 */
 export type VfsZipBytesImportRequest = {
     readonly bytes: Uint8Array;
-    readonly confirmed?: boolean;
     /** 子树目标目录（绝对路径，六个合法根之一或其子目录）。 */
     readonly directoryPath: string;
 };
 
-/** 角色卡导入请求：与 {@link VfsZipRequest} 同构（确认在 Renderer，选文件在 Main）。 */
+/** 角色卡导入请求：与 {@link VfsZipRequest} 同构（选文件在 Main；目标目录已有文件时主进程弹覆盖确认框）。 */
 export type VfsCharacterCardImportRequest = {
-    readonly confirmed?: boolean;
     /** 子树目标目录（绝对路径，六个合法根之一或其子目录）。 */
     readonly directoryPath: string;
 };
@@ -548,8 +546,8 @@ export type VfsFilePickResult = string | null;
 /**
  * 单文件导出请求。
  *
- * `logicalPath` 必须是**单个文件**逻辑路径：Main 侧据此 `planBatchExport`，
- * 并硬校验 plan.files.length === 1（传目录会递归整棵子树且不报错）。
+ * `logicalPath` 必须是**单个文件**逻辑路径：Main 侧调核心 `exportFiles`，
+ * 并硬校验导出恰好一条（传目录会递归整棵子树且不报错）。
  */
 export type VfsFileExportRequest = {
     readonly logicalPath: string;
@@ -597,10 +595,9 @@ export type VfsBatchExportStageRequest = {
 /**
  * 一条被跳过的批量导出项（不丢数据、只报告）。
  *
- * 形状与 core 的 `BatchExportSkip`（`@novel-master/core/service/vfs`）逐字段一致。
+ * 这是 desktop 自己声明的 DTO，核心包里没有对应的导出类型。
  * 这里**刻意不 import core 的类型**：本文件是「零 import 的可序列化 DTO 面」，
- * 跨包 import 会把 DTO 面绑进 core 的编译面。本地复刻形状的代价是 core 改字段时
- * 要手工同步一次，故 JSDoc 显式点名两处必须一起看。
+ * 跨包 import 会把 DTO 面绑进 core 的编译面。
  */
 export type VfsBatchExportSkippedDto = {
     /** 被跳过的逻辑路径（含 leading `/`） */

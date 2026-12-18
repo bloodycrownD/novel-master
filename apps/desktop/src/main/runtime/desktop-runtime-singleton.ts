@@ -41,7 +41,7 @@ import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
 import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
 import type { WorkplaceService } from "@novel-master/core/service/workplace";
-import type { VfsFileHistoryBound, VfsIoPort, VfsService } from "@novel-master/core/service/vfs";
+import type { VfsFileHistoryService, VfsIoService, VfsService } from "@novel-master/core/service/vfs";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
@@ -82,10 +82,10 @@ export interface DesktopNovelMasterRuntime {
     readonly compactionConditions: CompactionConditionsService;
     /** 文件树服务（全库一棵真实树，入参即绝对路径）。 */
     vfs(): VfsService;
-    /** 统一导入导出服务（zip / 单文件 / 角色卡 + 批量协议），与 {@link vfs} 同 conn。 */
-    vfsIo(): VfsIoPort;
+    /** 统一导入导出服务（zip / 角色卡导入与批量文件导入，zip / 文件导出），与 {@link vfs} 同 conn。 */
+    vfsIo(): VfsIoService;
     /** 文件历史（按树内绝对路径列版本 / 还原）：函数形态，每次调用取当一代实例。 */
-    fileHistory(): VfsFileHistoryBound;
+    fileHistoryService(): VfsFileHistoryService;
     /** 工作区服务（基于条目规则的计算）：rootPath 由调用方逐方法上传。 */
     readonly workplace: WorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */

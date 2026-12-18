@@ -308,7 +308,6 @@ function DesktopOverlays() {
         }
         if (confirm.kind === 'import-zip') {
             const result = await ipcVfsZipImport({
-                confirmed: true,
                 directoryPath: confirm.directoryPath,
             });
             if (result.ok && result.data === 'imported') {
@@ -321,7 +320,6 @@ function DesktopOverlays() {
         }
         if (confirm.kind === 'import-character-card') {
             const result = await ipcVfsCharacterCardImport({
-                confirmed: true,
                 directoryPath: confirm.directoryPath,
             });
             if (result.ok && result.data === 'imported') {

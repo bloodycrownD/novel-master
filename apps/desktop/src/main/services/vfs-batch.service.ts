@@ -4,19 +4,13 @@
  *
  * @module services/vfs-batch
  */
-import { type BatchExportSkip } from "@novel-master/core/service/vfs";
-import { AppError } from "@novel-master/core/common";
-import { Result } from "@novel-master/core/common";
-import { assert } from "@novel-master/core/common";
+import { AppError, Path, Result, assert } from "@novel-master/core/common";
 import { app, nativeImage, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { AppIcon } from "../runtime/resolve-app-icon.js";
 import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
-import { LogFactory } from "@novel-master/core/common";
-
-const log = LogFactory.create("desktop.vfs-batch");
 
 /**
  * Windows 上 `nativeImage.createEmpty()` + `startDrag` 会硬崩主进程（try/catch 拦不住）。
@@ -24,23 +18,9 @@ const log = LogFactory.create("desktop.vfs-batch");
  */
 const FALLBACK_DRAG_ICON_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-/**
- * `UserVfsTurnExecuteService.executeSessionOp` 的错误侧是 `unknown`（user-vfs-turn port 的异构
- * 形态），writer 端口契约是 `Result<void, AppError>`——在此归一：AppError 原样
- * 透传，其余包 INFRA_UNEXPECTED_ERROR（与 formatIpcError 的未知分支同款）。
- * （原 ingestVfsFromHostPaths / collectHostPathEntries / pickHostFileWithDialog /
- * exportVfsFileWithDialog 已内联进 ipc/handlers/vfs.ts 的对应 handler。）
- */
-
 type ExportStageResult = {
     readonly stagingRoot: string;
     readonly filePaths: readonly string[];
-    /**
-   * CS-08：因相对路径碰撞被跳过、**没有**物化进 staging 的选中项。
-   * 可选字段，仅在有跳过时才出现（不出现即无跳过）。
-   * ⚠️ UI 呈现面尚未做（列为债务池），但信息已到达 main 进程。
-   */
-    readonly skipped?: readonly BatchExportSkip[];
 };
 
 /** 未显式清理时 main 侧兜底回收 staging 目录。 */
@@ -121,35 +101,58 @@ export const VfsBatchService = {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "没有可导出的路径" }));
         }
 
-        const planned = await runtime.vfsIo().planBatchExport(logicalPaths);
+        const exported = await runtime.vfsIo().exportFiles({ paths: logicalPaths });
         // 失败沿 Result 返回，由唯一调用方 handleVfsBatchExportStage 转码。
-        if (!planned.ok) return Result.err(planned.error);
-        const plan = planned.value;
-        if (plan.files.length === 0 && plan.mkdirPaths.length === 0) {
+        if (!exported.ok) {
+            return Result.err(exported.error);
+        }
+        const exportedFiles = exported.value.files;
+        const directoryPaths = exported.value.directoryPaths;
+        if (exportedFiles.length === 0 && directoryPaths.length === 0) {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "导出内容为空" }));
+        }
+
+        const selectionParents: Array<{ path: string; parent: string }> = [];
+        for (const logicalPath of logicalPaths) {
+            const normalized = Path.normalize(logicalPath);
+            assert(normalized.ok, `导出路径规范化失败: ${logicalPath}`);
+            const parent = Path.dirname(normalized.value);
+            assert(parent.ok, `导出路径父目录解析失败: ${logicalPath}`);
+            selectionParents.push({ path: normalized.value, parent: parent.value });
+        }
+
+        const directoryRels: string[] = [];
+        for (const directoryPath of directoryPaths) {
+            const selection = selectionParents.find((candidate) => Path.hasPrefix(directoryPath, candidate.path));
+            assert(selection != null, `导出目录不在任何选中路径之下: ${directoryPath}`);
+            const relative = Path.relative(selection.parent, directoryPath);
+            assert(relative.ok, `导出目录相对路径计算失败: ${directoryPath}`);
+            if (relative.value.length > 0) {
+                directoryRels.push(relative.value);
+            }
         }
 
         const stagingRoot = join(stagingBase(), randomUUID());
         await mkdir(stagingRoot, { recursive: true });
 
         try {
-            for (const dirRel of plan.mkdirPaths) {
+            for (const dirRel of directoryRels) {
                 await mkdir(join(stagingRoot, ...dirRel.split("/")), { recursive: true });
             }
-            for (const file of plan.files) {
+            for (const file of exportedFiles) {
                 const abs = join(stagingRoot, ...file.relativePath.split("/"));
                 await mkdir(dirname(abs), { recursive: true });
                 await writeFile(abs, file.content, "utf8");
             }
 
             const topNames = new Set<string>();
-            for (const file of plan.files) {
+            for (const file of exportedFiles) {
                 const top = file.relativePath.split("/")[0];
                 if (top) {
                     topNames.add(top);
                 }
             }
-            for (const dirRel of plan.mkdirPaths) {
+            for (const dirRel of directoryRels) {
                 const top = dirRel.split("/")[0];
                 if (top) {
                     topNames.add(top);
@@ -157,7 +160,7 @@ export const VfsBatchService = {
             }
 
             const filePaths = [...topNames].map((name) => join(stagingRoot, name));
-            // 不可达分支：本函数早段已挡掉 files 与 mkdirPaths 皆空的情况，topNames 必非空，命中即不变量破坏（走 assert）。
+            // 不可达分支：本函数早段已挡掉 files 与 directoryPaths 皆空的情况，topNames 必非空，命中即不变量破坏（走 assert）。
             assert(filePaths.length > 0, "导出物化失败：无顶层条目");
 
             const previousTtlTimer = stagingTtlTimers.get(stagingRoot);
@@ -167,18 +170,7 @@ export const VfsBatchService = {
                 void rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
             }, STAGING_TTL_MS);
             stagingTtlTimers.set(stagingRoot, ttlTimer);
-            // CS-08：`skipped` 是**必需通道**，不是死字段——相对路径碰撞（文件与目录
-            // 同选）无法靠改锚点消除，必须让信息到达 main 进程，否则 ZIP 里会静默少文件。
-            // UI 如何呈现列为债务池；此处至少留日志与计数。
-            const skipped = plan.skipped ?? [];
-            if (skipped.length > 0) {
-                log.warn(`导出跳过 ${skipped.length} 项（相对路径碰撞）`, { skipped: skipped.map((s) => s.logicalPath) });
-            }
-            return Result.ok({
-                stagingRoot,
-                filePaths,
-                ...(skipped.length > 0 ? { skipped } : {}),
-            });
+            return Result.ok({ stagingRoot, filePaths });
         } catch (err) {
             await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
             // 本函数契约是 Result（判据 1）：物化中途的 fs 未知异常包 INFRA_UNEXPECTED_ERROR 沿 Result 上行，

@@ -1,27 +1,30 @@
 /**
- * Desktop VFS 角色卡导入：Electron dialog 选 png/json → Core 统一导入服务（format character-card）。
+ * Desktop VFS 角色卡导入：Electron dialog 选 png/json → Core 统一导入服务（importCharacterCard）。
  *
- * 编排与 ZIP 导入同构：确认在 Renderer，选文件在 Main，解析在选文件之后、写库之前。
+ * 选文件在 Main，解析在选文件之后、写库之前；核心报 needs-confirm 时把字节连同冲突交还处理器弹覆盖确认框。
  *
  * @module services/vfs-character-card
  */
-import { AppError, Result } from "@novel-master/core/common";
+import { type AppError, Result } from "@novel-master/core/common";
+import type { VfsImportOutcome } from "@novel-master/core/service/vfs";
 import { coreT } from "../../../shared/logic/core-i18n.js";
 import { dialog, type BrowserWindow } from "electron";
 import { readFile } from "node:fs/promises";
 import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 
-type ImportCardOptions = { readonly confirmed: boolean; readonly directoryPath: string };
+type ImportCardOptions = { readonly directoryPath: string };
+
+/** 选文件后的进度：用户取消选文件，或核心导入结果（需要确认时带上字节，供确认后重调）。 */
+type ImportCardProgress = "cancelled" | ({ readonly bytes: Uint8Array } & VfsImportOutcome);
 
 export const VfsCharacterCardService = {
     /**
-   * 弹出文件选择框，读取 png/json 字节后调用 Core 统一导入服务。
-   * 取消选文件返回 `cancelled`；解析/写库失败沿 `Result.err` 返回——失败不再
-   * 返回 imported（旧账修复：此前不检查 Result，失败也谎报 imported）。
-   * targetDir 为绝对路径（六个合法根之一或其子目录，白名单校验在 core）。
+   * 弹出文件选择框，读取 png/json 字节后调用 Core 角色卡导入服务。
+   * 取消选文件返回 `cancelled`；解析/写库失败沿 `Result.err` 返回；
+   * 目标目录已有文件且未确认覆盖时返回核心的 needs-confirm（带字节）。targetPath 为绝对路径。
    */
     // nm-style: keep-public — Electron 平台边界（dialog 选文件）与 core 导入的编排入口：core 不碰平台 API，desktop 侧此编排即角色卡导入的唯一入口，测试直引对拍编排。
-    async importWithDialog(runtime: DesktopNovelMasterRuntime, options: ImportCardOptions, parentWindow?: BrowserWindow | null): Promise<Result<"imported" | "cancelled", AppError>> {
+    async importWithDialog(runtime: DesktopNovelMasterRuntime, options: ImportCardOptions, parentWindow?: BrowserWindow | null): Promise<Result<ImportCardProgress, AppError>> {
         const win = parentWindow ?? undefined;
         const dialogOpts = {
             filters: [
@@ -37,14 +40,11 @@ export const VfsCharacterCardService = {
         }
 
         const bytes = new Uint8Array(await readFile(result.filePaths[0]!));
-        const outcome = await runtime.vfsIo().import({ format: "character-card", targetDir: options.directoryPath, bytes, fileName: "", overwriteConfirmed: options.confirmed });
-        if (!outcome.ok) return Result.err(outcome.error);
-        // desktop 的确认框在 Renderer 前置，正常调用恒带确认；统一协议里未确认
-        // 返回 needs-confirm（非错误），此处映射回改前的 NOT_CONFIRMED 错误面。
-        if (outcome.value.kind !== "done") {
-            return Result.err(new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", { detail: "import requires explicit confirmation (confirm dialog)" }));
+        const outcome = await runtime.vfsIo().importCharacterCard({ bytes, targetPath: options.directoryPath });
+        if (!outcome.ok) {
+            return Result.err(outcome.error);
         }
-        return Result.ok("imported");
+        return Result.ok({ ...outcome.value, bytes });
     },
 } as const;
 

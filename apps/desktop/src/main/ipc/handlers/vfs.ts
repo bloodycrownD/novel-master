@@ -29,9 +29,9 @@ import type {
     VfsZipBytesImportRequest,
     VfsZipRequest,
 } from "../../../../shared/ipc-types.js";
-import { AppError, AppErrorOps, Result } from "@novel-master/core/common";
-import { Path, assert } from "@novel-master/core/common";
-import type { BatchApplyReport, BatchIngestRawEntry, BatchIngestWriter } from "@novel-master/core/service/vfs";
+import { AppError, AppErrorOps, LogFactory, Path, Result } from "@novel-master/core/common";
+import { assert } from "@novel-master/core/common";
+import type { VfsImportFileEntry } from "@novel-master/core/service/vfs";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import type { VfsBatchMoveOutcome } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
@@ -46,12 +46,13 @@ import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { CoreServices } from "@novel-master/core/registry";
-import { coreT } from "../../../../shared/logic/core-i18n.js";
 
 /** VFS 带依赖零件（保存基线 / entry 操作，登记表常驻行 vfsService，即文件树服务）。 */
 const VfsService = CoreServices.get("vfsService");
 
-/** 根目录导出的备用名：项目已删除或域无 projectId 时使用（原 vfs-zip.service 内联携带）。 */
+const log = LogFactory.create("desktop.ipc.vfs-import");
+
+/** 根目录 / 项目根导出的备用名：项目名查不到或导出根无末段时使用（原 vfs-zip.service 内联携带）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = "workspace.zip";
 
 /**
@@ -64,40 +65,14 @@ function dirnameOf(path: string): string {
     return dir.value;
 }
 
-/** 批量导入（两段式 plan/apply + needs_confirm 协议）的结果形态（原 vfs-batch.service 内联携带）。 */
-type BatchIngestFromPathsOutcome =
-    | {
-            readonly status: "needs_confirm";
-            readonly conflicts: ReadonlyArray<{
-                readonly logicalPath: string;
-                readonly reason: "exists";
-            }>;
-            readonly skippedBinary: readonly string[];
-        }
-    | {
-            readonly status: "applied";
-            readonly report: BatchApplyReport;
-            readonly skippedBinary: readonly string[];
-        };
-
-/**
-   * `executeSessionUserVfsOp` 的错误侧是 `unknown`（user-vfs-turn port 的异构
-   * 形态），writer 端口契约是 `Result<void, AppError>`——在此归一：AppError 原样
-   * 透传，其余包 INFRA_UNEXPECTED_ERROR（与 formatIpcError 的未知分支同款）。
-   */
-function toWriterResult(r: Result<void, unknown>): Result<void, AppError> {
-    if (r.ok) return Result.ok(undefined);
-    return Result.err(AppErrorOps.is(r.error) ? r.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: r.error instanceof Error ? r.error.message : String(r.error) }, { cause: r.error }));
-}
-
 function focusedWindow(): BrowserWindow | undefined {
     return BrowserWindow.getFocusedWindow() ?? undefined;
 }
 
 /**
    * 弹框选 zip 并读字节（zip 导入首段 + 技能新建预检用）；用户取消返回 `Result.ok(null)`。
-   * R3 后 pick 不再做归档魔数预检：导入链的断言由核心 `importZipArchive`（按
-   * assertDepth）承载，技能预检由 skills 域解析链承载——与 mobile pick 同款定案。
+   * pick 不再做归档魔数预检：导入链的完整性校验由核心 `importZip` 承载，
+   * 技能预检由 skills 域解析链承载——与 mobile pick 同款定案。
    */
 async function pickZipBytesWithDialog(parentWindow?: BrowserWindow | null): Promise<Result<Uint8Array | null, AppError>> {
     const win = parentWindow ?? undefined;
@@ -114,19 +89,70 @@ function pushWorkspaceMutated(changedDirs: readonly string[]): void {
     WorkspaceMutatedForwarder.notify({ changedDirs });
 }
 
+/**
+ * 覆盖确认框：核心导入返回 needs-confirm 时弹出，说明目标目录下已有的文件会被覆盖或删除。
+ * 用户选「继续导入」返回 true，取消返回 false。
+ */
+async function confirmImportOverwrite(parentWindow: BrowserWindow | undefined, conflicts: readonly string[]): Promise<boolean> {
+    const messageBoxOptions = {
+        type: "warning" as const,
+        title: "确认覆盖导入",
+        message: "目标目录下已有 " + conflicts.length + " 个文件，继续导入会覆盖或删除这些文件。是否继续？",
+        detail: conflicts.slice(0, 10).join("\n"),
+        buttons: ["继续导入", "取消"],
+        defaultId: 0,
+        cancelId: 1,
+    };
+    const shown = parentWindow ? await dialog.showMessageBox(parentWindow, messageBoxOptions) : await dialog.showMessageBox(messageBoxOptions);
+    return shown.response === 0;
+}
+
+/** 导入成功后的收尾：目标目录落在会话工作区子树下时清该会话的提示词缓存，清理失败只记日志。 */
+async function clearPromptCachesIfInSessionWorkplace(rt: DesktopNovelMasterRuntime, targetPath: string): Promise<void> {
+    const session = VfsRoots.sessionContextOfPath(targetPath);
+    if (session != null && Path.hasPrefix(targetPath, VfsRoots.sessionWorkplace(session.projectId, session.sessionId))) {
+        const cleared = await rt.userVfsTurn.clearPromptCaches(session.sessionId);
+        if (!cleared.ok) {
+            log.warn("clear prompt caches after import failed", { targetPath, code: cleared.error.code });
+        }
+    }
+}
+
+/**
+ * zip 整树导入：核心报 needs-confirm 时弹覆盖确认框，确认后带 overwriteConfirmed 重调，取消则静默结束；
+ * 成功后清目标会话的提示词缓存。
+ */
+async function importZipWithOverwriteConfirm(rt: DesktopNovelMasterRuntime, bytes: Uint8Array, targetPath: string): Promise<Result<"imported" | "cancelled", AppError>> {
+    const imported = await rt.vfsIo().importZip({ bytes, targetPath });
+    if (!imported.ok) {
+        return Result.err(imported.error);
+    }
+    if (imported.value.status === "needs-confirm") {
+        const confirmed = await confirmImportOverwrite(focusedWindow(), imported.value.conflicts);
+        if (!confirmed) {
+            return Result.ok("cancelled");
+        }
+        const retried = await rt.vfsIo().importZip({ bytes, targetPath, overwriteConfirmed: true });
+        if (!retried.ok) {
+            return Result.err(retried.error);
+        }
+    }
+    await clearPromptCachesIfInSessionWorkplace(rt, targetPath);
+    return Result.ok("imported");
+}
+
 type IngestOptions = {
     targetDir: string;
     hostPaths: readonly string[];
     overwriteConfirmed: boolean;
 };
-type IngestResult = Result<BatchIngestFromPathsOutcome, AppError>;
 
 /**
    * 单棵目录树递归展开进 entries：只 push 不重绑，数组引用传参即保共享；空目录显式记 directory。
    *
    * nm-style: keep-local — 递归函数（自引用即「唯一调用点」的计数假象），不可内联。
    */
-async function walkDir(entries: BatchIngestRawEntry[], absDir: string, relativePrefix: string): Promise<void> {
+async function walkDir(entries: VfsImportFileEntry[], absDir: string, relativePrefix: string): Promise<void> {
     const children = await readdir(absDir, { withFileTypes: true });
     if (children.length === 0) {
         entries.push({ relativePath: relativePrefix, kind: "directory" });
@@ -151,12 +177,12 @@ async function walkDir(entries: BatchIngestRawEntry[], absDir: string, relativeP
 }
 
 /**
-   * 批量摄取完整一跳：本机路径树展开（顶层文件→basename、顶层目录→以目录名为根保留相对结构）→ core plan（两段式 needs_confirm 协议）→ apply（会话子树统一 tool turn 时走 writer 适配器）。
+   * 批量摄取完整一跳：本机路径树展开（顶层文件→basename、顶层目录→以目录名为根保留相对结构）→ core importFiles（两段式 needs_confirm 协议）。
    *
-   * nm-style: keep-local — 独立 IO 管线（宿主目录展开 → plan → apply/writer 分派），
+   * nm-style: keep-local — 独立 IO 管线（宿主目录展开 → importFiles），
    * 内联进 handler 会把两段式协议编排与 IPC 边界耦成一段。
    */
-async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions): Promise<IngestResult> {
+async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions): Promise<Result<VfsBatchIngestFromPathsResult, AppError>> {
     const targetDir = options.targetDir;
     if (options.hostPaths.length === 0) {
         return Result.ok({
@@ -166,7 +192,7 @@ async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions
         });
     }
 
-    const entries: BatchIngestRawEntry[] = [];
+    const entries: VfsImportFileEntry[] = [];
     for (const hostPath of options.hostPaths) {
         const info = await stat(hostPath);
         const topName = basename(hostPath);
@@ -178,56 +204,24 @@ async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions
         }
     }
 
-    const rawEntries = entries;
-    const io = rt.vfsIo();
-    const planned = await io.planBatchIngest(targetDir, rawEntries);
-    // 失败沿 Result 返回，由本 handler 就地转码。
-    if (!planned.ok) return Result.err(planned.error);
-    const plan = planned.value;
+    const imported = await rt.vfsIo().importFiles({ targetDir, entries, overwriteConfirmed: options.overwriteConfirmed });
+    if (!imported.ok) {
+        return Result.err(imported.error);
+    }
+    const outcome = imported.value;
 
-    if (plan.conflicts.length > 0 && !options.overwriteConfirmed) {
+    if (outcome.kind === "needs-confirm") {
         return Result.ok({
             status: "needs_confirm",
-            conflicts: plan.conflicts.map((c) => ({
-                logicalPath: c.logicalPath,
-                reason: c.reason,
-            })),
-            skippedBinary: [...plan.skippedBinary],
+            conflicts: outcome.conflicts.map((logicalPath) => ({ logicalPath, reason: "exists" as const })),
+            skippedBinary: [],
         });
-    }
-
-    const applyOptions = { overwriteConfirmed: options.overwriteConfirmed };
-    let report: BatchApplyReport;
-
-    const session = VfsRoots.sessionContextOfPath(targetDir);
-    // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
-    if (session != null && rt.userVfsTurn.isUnifiedToolTurnEnabled()) {
-        // BatchIngestWriter 适配器（core port）：
-        // writer 端口已知失败沿 `Result.err` 回传，由 `applyBatchIngestWithWriter` 逐项聚合进
-        // `Report.failed`（Result 契约之外的未知异常仍按 catch 落表，不整批 err）。
-        const writer: BatchIngestWriter = {
-            async mkdir(logicalPath: string): Promise<Result<void, AppError>> {
-                return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, logicalPath)));
-            },
-            async writeFile(logicalPath: string, content: string): Promise<Result<void, AppError>> {
-                const exec = await rt.userVfsTurn.save(session.sessionId, { path: logicalPath, fileContentAtSave: content });
-                if (exec == null) return Result.ok(undefined);
-                return toWriterResult(exec.ok ? Result.ok(undefined) : Result.err(exec.error));
-            },
-        };
-        const appliedWithWriter = await io.applyBatchIngestWithWriter({ sessionId: session.sessionId, targetDir, plan, options: applyOptions, writer });
-        if (!appliedWithWriter.ok) return Result.err(appliedWithWriter.error);
-        report = appliedWithWriter.value;
-    } else {
-        const applied = await io.applyBatchIngest(targetDir, plan, applyOptions);
-        if (!applied.ok) return Result.err(applied.error);
-        report = applied.value;
     }
 
     return Result.ok({
         status: "applied",
-        report,
-        skippedBinary: [...plan.skippedBinary],
+        report: { written: outcome.written, skipped: [], failed: [] },
+        skippedBinary: outcome.skippedBinary,
     });
 }
 
@@ -342,7 +336,13 @@ export const Vfs = {
             const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.oldPath) : null;
             let moved: Result<void, AppError>;
             if (session != null) {
-                moved = toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.rename(session.sessionId, req.oldPath, req.newPath)));
+                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.rename(session.sessionId, req.oldPath, req.newPath));
+                if (exec.ok) {
+                    moved = Result.ok(undefined);
+                } else {
+                    // executeSessionOp 的错误侧是 unknown（user-vfs-turn port 异构形态），归一为 AppError：原样透传，其余包 INFRA_UNEXPECTED_ERROR。
+                    moved = Result.err(AppErrorOps.is(exec.error) ? exec.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: exec.error instanceof Error ? exec.error.message : String(exec.error) }, { cause: exec.error }));
+                }
             } else {
                 moved = await rt.vfs().mv(req.oldPath, req.newPath);
             }
@@ -396,13 +396,29 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // R3 一行转调：导出 VFS 子树为 ZIP（路径归一 → zip 导出 → 归档魔数断言
-            // → 命名链：精确项目根取项目名 > 子目录末段 > 备用名，全在核心）；桌面
-            // 断言深度恒 'magic'（红线 R3）。覆盖名（req.fileName）由调用方拿到
-            // fileName 后自行覆盖——仅作保存框默认值，用户可改。
-            const exported = await rt.vfsIo().exportZipArchive({ path: req.directoryPath, fallbackName: WORKSPACE_FALLBACK_ZIP_NAME, assertDepth: "magic" });
-            if (!exported.ok) return IpcResults.err(FormatIpcError.format(exported.error));
-            const defaultPath = req.fileName ?? exported.value.fileName;
+            // 导出 VFS 子树为 ZIP（目录归一 → zip 导出 → 命名链：精确项目根取项目名
+            // > 子目录末段 > 备用名）；覆盖名（req.fileName）仅作保存框默认值，用户可改。
+            const trimmedDirectory = req.directoryPath.trim();
+            const normalizedDirectory = Path.normalize(trimmedDirectory === "" ? "/" : trimmedDirectory);
+            const directoryPath = normalizedDirectory.ok ? normalizedDirectory.value : req.directoryPath;
+            const exported = await rt.vfsIo().exportZip({ baseDirectory: directoryPath, paths: [directoryPath] });
+            if (!exported.ok) {
+                return IpcResults.err(FormatIpcError.format(exported.error));
+            }
+            let zipName = WORKSPACE_FALLBACK_ZIP_NAME;
+            const projectId = VfsRoots.projectIdOfPath(directoryPath);
+            if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
+                const foundProject = await rt.projects.getById(projectId);
+                if (foundProject.ok) {
+                    zipName = `${foundProject.value.name}.zip`;
+                }
+            } else {
+                const base = Path.basename(directoryPath);
+                if (base !== "/") {
+                    zipName = `${base}.zip`;
+                }
+            }
+            const defaultPath = req.fileName ?? zipName;
 
             const win = focusedWindow();
             const saveDialogOptions: Electron.SaveDialogOptions = {
@@ -413,7 +429,7 @@ export const Vfs = {
             if (saved.canceled || saved.filePath == null) {
                 return IpcResults.ok("cancelled");
             }
-            await writeFile(saved.filePath, exported.value.bytes);
+            await writeFile(saved.filePath, exported.value);
             return IpcResults.ok("saved");
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -426,22 +442,20 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // 弹框选 zip → 字节直写导入（选文件与确认已在 Renderer 前置）。R3 一行
-            // 转调 importZipArchive（归档魔数断言 + 已确认子树整替换，断言深度恒
-            // 'magic'——红线 R3）；desktop 的确认协议留 handler：未确认在字节进核心
-            // 前映射回改前的 NOT_CONFIRMED 错误面（核心统一协议本就未确认不解析、
-            // 不写库，行为不变）。
+            // 弹框选 zip → 字节直写导入；归档完整性与解析由核心 importZip 统一校验，
+            // 目标目录已有文件时由核心报 needs-confirm，这里弹覆盖确认框。
             const picked = await pickZipBytesWithDialog(focusedWindow());
             if (!picked.ok) return { ok: false, error: FormatIpcError.format(picked.error) };
             if (picked.value == null) {
                 return { ok: true, data: "cancelled" };
             }
-            if (req.confirmed !== true) {
-                return { ok: false, error: FormatIpcError.format(new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (confirm dialog)" })) };
+            const imported = await importZipWithOverwriteConfirm(rt, picked.value, req.directoryPath);
+            if (!imported.ok) {
+                return IpcResults.err(FormatIpcError.format(imported.error));
             }
-            const imported = await rt.vfsIo().importZipArchive({ bytes: picked.value, targetPath: req.directoryPath, assertDepth: "magic" });
-            if (!imported.ok)
-                return { ok: false, error: FormatIpcError.format(imported.error) };
+            if (imported.value === "cancelled") {
+                return { ok: true, data: "cancelled" };
+            }
             return { ok: true, data: "imported" };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -466,13 +480,13 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // R3 一行转调 importZipArchive；未确认映射同 importZip（确认协议留 handler）。
-            if (req.confirmed !== true) {
-                return { ok: false, error: FormatIpcError.format(new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (confirm dialog)" })) };
+            const imported = await importZipWithOverwriteConfirm(rt, req.bytes, req.directoryPath);
+            if (!imported.ok) {
+                return IpcResults.err(FormatIpcError.format(imported.error));
             }
-            const imported = await rt.vfsIo().importZipArchive({ bytes: req.bytes, targetPath: req.directoryPath, assertDepth: "magic" });
-            if (!imported.ok)
-                return { ok: false, error: FormatIpcError.format(imported.error) };
+            if (imported.value === "cancelled") {
+                return { ok: true, data: undefined };
+            }
             pushWorkspaceMutated([req.directoryPath]);
             return { ok: true, data: undefined };
         } catch (err) {
@@ -486,10 +500,25 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // 已知失败（解析/写库）沿 Result 返回给渲染层——不再失败也返回 imported。
-            const imported = await VfsCharacterCardService.importWithDialog(rt, { confirmed: req.confirmed === true, directoryPath: req.directoryPath }, focusedWindow());
+            // 选文件在服务里；核心报 needs-confirm 时在这里弹覆盖确认框，确认后带 overwriteConfirmed 重调。
+            const imported = await VfsCharacterCardService.importWithDialog(rt, { directoryPath: req.directoryPath }, focusedWindow());
             if (!imported.ok) return IpcResults.err(FormatIpcError.format(imported.error));
-            return { ok: true, data: imported.value };
+            if (imported.value === "cancelled") {
+                return { ok: true, data: "cancelled" };
+            }
+            const progress = imported.value;
+            if (progress.status === "needs-confirm") {
+                const confirmed = await confirmImportOverwrite(focusedWindow(), progress.conflicts);
+                if (!confirmed) {
+                    return { ok: true, data: "cancelled" };
+                }
+                const retried = await rt.vfsIo().importCharacterCard({ bytes: progress.bytes, targetPath: req.directoryPath, overwriteConfirmed: true });
+                if (!retried.ok) {
+                    return IpcResults.err(FormatIpcError.format(retried.error));
+                }
+            }
+            await clearPromptCachesIfInSessionWorkplace(rt, req.directoryPath);
+            return { ok: true, data: "imported" };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -506,7 +535,7 @@ export const Vfs = {
         try {
             // 原 pickHostFileWithDialog 内联：弹框选单个本机文件，只回路径。⚠️ 刻意不传
             // filters——VFS 内容既不限扩展名也不限格式，白名单只会把无扩展名文件挡在门外；
-            // 非 UTF-8 的把关在 core 的 planBatchIngest（skippedBinary）。取消/未选返回 null。
+            // 非 UTF-8 的把关在 core 的 importFiles（skippedBinary）。取消/未选返回 null。
             const win = focusedWindow();
             const dialogOpts = { properties: ["openFile" as const] };
             const picked = win ? await dialog.showOpenDialog(win, dialogOpts) : await dialog.showOpenDialog(dialogOpts);
@@ -524,33 +553,33 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // 原 exportVfsFileWithDialog 内联：单文件「另存为」导出（plan 单条目 → 校验恰好
-            // 一条 → 保存框 → utf8 写盘）。⚠️ files.length === 1 是安全闸：planBatchExport 收到
+            // 原 exportVfsFileWithDialog 内联：单文件「另存为」导出（exportFiles 单条目 → 校验恰好
+            // 一条 → 保存框 → utf8 写盘）。⚠️ files.length === 1 是安全闸：exportFiles 收到
             // 目录会递归整棵子树且不报错，多文件目录只取 files[0] 会静默降级成「导出目录里的
             // 某个文件」；不变量靠调用方保证只传文件行路径（目录行走 ZIP 分支）。
-            const planned = await rt.vfsIo().planBatchExport([req.logicalPath]);
-            if (!planned.ok) return IpcResults.err(FormatIpcError.format(planned.error));
-            const plan = planned.value;
-            if (plan.files.length !== 1) {
-                return IpcResults.err(FormatIpcError.format(new AppError("CLI_INVALID_ARGUMENT", { detail: `只能导出单个文件（收到 ${plan.files.length} 个条目）：${req.logicalPath}` })));
-            }
-            const file = plan.files[0]!;
-            // 逻辑路径 → 末段文件名（`/a/b.md` → `b.md`；根/空路径报错）。与 VfsZipPath
-            // .baseNameFromPath 同款语义，取名单源在 core 的 Path.basename；几行边界
-            // 判空留在调用处，测试锁住行为。
-            const trimmedExportPath = req.logicalPath.replace(/\/+$/, "");
-            const base = trimmedExportPath === "" ? null : Path.basename(trimmedExportPath);
-            if (base == null || base === "/") {
-                return IpcResults.err(FormatIpcError.format(new AppError("CLI_INVALID_ARGUMENT", { detail: `无法解析导出文件名：${req.logicalPath}` })));
-            }
+            const exported = await rt.vfsIo().exportFiles({ paths: [req.logicalPath] });
+            if (!exported.ok) return IpcResults.err(FormatIpcError.format(exported.error));
+            const files = exported.value.files;
+            if (files.length === 1) {
+                const file = files[0]!;
+                // 逻辑路径 → 末段文件名（`/a/b.md` → `b.md`；根/空路径报错）。与 VfsZipPath
+                // .baseNameFromPath 同款语义，取名单源在 core 的 Path.basename；几行边界
+                // 判空留在调用处，测试锁住行为。
+                const trimmedExportPath = req.logicalPath.replace(/\/+$/, "");
+                const base = trimmedExportPath === "" ? null : Path.basename(trimmedExportPath);
+                if (base == null || base === "/") {
+                    return IpcResults.err(FormatIpcError.format(new AppError("CLI_INVALID_ARGUMENT", { detail: `无法解析导出文件名：${req.logicalPath}` })));
+                }
 
-            const win = focusedWindow();
-            const saved = win ? await dialog.showSaveDialog(win, { defaultPath: base }) : await dialog.showSaveDialog({ defaultPath: base });
-            if (saved.canceled || saved.filePath == null) {
-                return IpcResults.ok("cancelled");
+                const win = focusedWindow();
+                const saved = win ? await dialog.showSaveDialog(win, { defaultPath: base }) : await dialog.showSaveDialog({ defaultPath: base });
+                if (saved.canceled || saved.filePath == null) {
+                    return IpcResults.ok("cancelled");
+                }
+                await writeFile(saved.filePath, file.content, "utf8");
+                return IpcResults.ok("saved");
             }
-            await writeFile(saved.filePath, file.content, "utf8");
-            return IpcResults.ok("saved");
+            return IpcResults.err(FormatIpcError.format(new AppError("CLI_INVALID_ARGUMENT", { detail: `只能导出单个文件（收到 ${files.length} 个条目）：${req.logicalPath}` })));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -568,21 +597,19 @@ export const Vfs = {
                 overwriteConfirmed: req.overwriteConfirmed === true,
             };
             const ingested = await ingestBatch(rt, ingestOptions);
-            // plan/apply 的已知失败沿 Result 到达，就地转码（错误通道迁移四期）；
-            // writer 协议内的部分失败不落 err（core 聚合进 report.failed）。
+            // 批量导入的已知失败沿 Result 到达，就地转码（错误通道迁移四期）。
             if (!ingested.ok) return IpcResults.err(FormatIpcError.format(ingested.error));
             const outcome = ingested.value;
             if (outcome.status === "applied") {
                 // 涉及目录去重集合：targetDir 自身 + 全部写入路径的父目录。
                 const dirs = new Set<string>([req.targetDir]);
-                for (const written of outcome.status === "applied" ? outcome.report.written : []) {
+                for (const written of outcome.report.written) {
                     dirs.add(dirnameOf(written));
                 }
                 pushWorkspaceMutated([...dirs]);
+                await clearPromptCachesIfInSessionWorkplace(rt, req.targetDir);
             }
-            // failed[].message 可能是 descriptor（error.vfs.batch_ingest_partial）：main 翻译后写 string DTO
-            const data: VfsBatchIngestFromPathsResult = outcome.status === "applied" ? { ...outcome, report: { ...outcome.report, failed: outcome.report.failed.map((f) => ({ ...f, message: coreT(f.message) })) } } : outcome;
-            return { ok: true, data };
+            return { ok: true, data: outcome };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
