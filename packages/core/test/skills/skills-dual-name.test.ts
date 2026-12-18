@@ -23,7 +23,7 @@ import {  openCheckpointDb  } from "../helpers/checkpoint-db.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills-calculator.js";
+import {  EffectiveSkillsCalculator  } from "../../src/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import {  SKILLS_ROOT  } from "../../src/api/model/vfs/vfs-roots.js";
 
 function skillMd(name: string, displayName?: string): string {
@@ -68,11 +68,11 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
             { name: "another", description: null, displayName: null, domain: "global" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
         ];
         // 展示名命中 → 归一到 name
-        assert.deepEqual(EffectiveSkills.resolveRef(skills, "写作助手"), { name: "skill-8f3a2c", ambiguous: false });
+        assert.deepEqual(EffectiveSkillsCalculator.resolveRef(skills, "写作助手"), { name: "skill-8f3a2c", ambiguous: false });
         // name 直命中
-        assert.deepEqual(EffectiveSkills.resolveRef(skills, "another"), { name: "another", ambiguous: false });
+        assert.deepEqual(EffectiveSkillsCalculator.resolveRef(skills, "another"), { name: "another", ambiguous: false });
         // 未命中：统一 null（不区分名字非法与不存在）
-        assert.deepEqual(EffectiveSkills.resolveRef(skills, "no-such"), { name: null, ambiguous: false });
+        assert.deepEqual(EffectiveSkillsCalculator.resolveRef(skills, "no-such"), { name: null, ambiguous: false });
     });
 
     it("T-SK1：展示名重名运行时按 name 兜底（清单排序后取第一个）并标歧义", async () => {
@@ -80,7 +80,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
             { name: "aaa", description: null, displayName: "同名展示", domain: "global" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
             { name: "bbb", description: null, displayName: "同名展示", domain: "project" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
         ];
-        const resolved = EffectiveSkills.resolveRef(skills, "同名展示");
+        const resolved = EffectiveSkillsCalculator.resolveRef(skills, "同名展示");
         assert.equal(resolved.name, "aaa");
         assert.equal(resolved.ambiguous, true);
     });
@@ -91,14 +91,14 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
         unwrap(await skills.writeSkillFile({ domain: "global", name: "rename-me", content: skillMd("rename-me") }));
         unwrap(await skills.updateSkillInfo({ domain: "global", name: "rename-me" }, { displayName: "新展示名" }));
         const read = unwrap(await skills.readSkillFile("global", "rename-me"));
-        // frontmatter 重写按 YAML 双引号标量落值（SkillFrontMatterValues 契约）
+        // frontmatter 重写按 YAML 双引号标量落值（SkillFrontMatterRewriter 契约）
         assert.match(read.content, /displayName: "新展示名"/);
         const list = await skills.listSkills("global");
         assert.ok(list.kind === "completed");
         assert.equal(list.value.find((s) => s.name === "rename-me")?.displayName, "新展示名");
         // `$` 引用（展示名）经 resolveRef 命中
         const effective = unwrap(await skills.effectiveSkills("proj-x"));
-        assert.deepEqual(EffectiveSkills.resolveRef(effective, "新展示名"), { name: "rename-me", ambiguous: false });
+        assert.deepEqual(EffectiveSkillsCalculator.resolveRef(effective, "新展示名"), { name: "rename-me", ambiguous: false });
     });
 
     it("T-SK1（A-1）：displayName 两条保存校验——非法字符拒存；与现存展示名重复拒存", async () => {

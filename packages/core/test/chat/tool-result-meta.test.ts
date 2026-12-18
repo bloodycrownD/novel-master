@@ -2,10 +2,10 @@
  * agent-subagent M1 / Step 4 (C5 + C36) ToolResultBlock.meta 持久化闭环测试。
  *
  * T-S5（P1-A）：写入 tool_result 带 meta.subagentSessionId 后，重读消息
- * （走 MessageContentParse.parse 反序列化）仍能拿到同一个 subagentSessionId。
+ * （走 MessageContentParser.parse 反序列化）仍能拿到同一个 subagentSessionId。
  *
- * 这里同时覆盖纯函数层（MessageContentParse.parse）和集成层（messages service
- * 写 → list 读 → MessageContentParse.parse）。
+ * 这里同时覆盖纯函数层（MessageContentParser.parse）和集成层（messages service
+ * 写 → list 读 → MessageContentParser.parse）。
  *
  * @module test/chat/tool-result-meta.test
  */
@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ToolResultBlock } from "../../src/api/model/chat/content-block.js";
-import {  MessageContentParse  } from "../../src/internal/domain/component/chat/content/message-content-parser.js";
+import {  MessageContentParser  } from "../../src/internal/domain/component/chat/content/message-content.parser.js";
 import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -41,7 +41,7 @@ describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
                 },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(payload));
+        const parsed = MessageContentParser.parse(JSON.stringify(payload));
         assert.ok(parsed.ok);
         assert.equal(parsed.value.blocks.length, 1);
         const block = parsed.value.blocks[0] as ToolResultBlock;
@@ -60,7 +60,7 @@ describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
                 },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(payload));
+        const parsed = MessageContentParser.parse(JSON.stringify(payload));
         assert.ok(parsed.ok);
         const block = parsed.value.blocks[0] as ToolResultBlock;
         assert.equal(block.meta, undefined);
@@ -77,7 +77,7 @@ describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
                 },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(payload));
+        const parsed = MessageContentParser.parse(JSON.stringify(payload));
         assert.ok(parsed.ok);
         const block = parsed.value.blocks[0] as ToolResultBlock;
         // subagentSessionId 缺失 → meta 折叠成 undefined（向前兼容）。
@@ -85,7 +85,7 @@ describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
     });
 
     it("tool_result meta.subagentSessionId 非字符串时返回 CHAT_INVALID_ARGUMENT", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({
                 blocks: [
                     {
@@ -104,7 +104,7 @@ describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
     });
 
     it("tool_result meta 非对象时返回 CHAT_INVALID_ARGUMENT", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({
                 blocks: [
                     {
@@ -135,7 +135,7 @@ describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
                 },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(payload));
+        const parsed = MessageContentParser.parse(JSON.stringify(payload));
         assert.ok(parsed.ok);
         const block = parsed.value.blocks[0] as ToolResultBlock;
         assert.equal(block.ok, true);

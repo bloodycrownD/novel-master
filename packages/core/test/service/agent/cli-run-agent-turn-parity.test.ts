@@ -18,7 +18,6 @@ import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agen
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { MessageMetadata } from "../../../src/internal/domain/component/chat/message-metadata-reader.js";
-import {  userVfsUnifiedToolTurnFlag  } from "../../../src/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
@@ -54,19 +53,6 @@ const customDefinition: AgentDefinition = {
     },
     model: PROJECT_MODEL_ID,
 };
-
-function writeOp(path: string, content: string, toolId = "tu_write") {
-    return {
-        actionXml: `<action name="write">\n${JSON.stringify({ path, content }, null, 2)}\n</action>`,
-        tools: [
-            {
-                id: toolId,
-                name: "write",
-                input: { path, content },
-            },
-        ],
-    };
-}
 
 type TestRuntime = AgentTurnDeps & {
     readonly conn: ReturnType<typeof getNovelMasterTestContext>["conn"];
@@ -178,16 +164,13 @@ describe("cli-run-agent-turn parity", () => {
     });
 
     it("T-R2：空续跑 + 已执行 VFS 写后 transcript 顺序不变（无 ops 注入，E-core）", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(true);
-
         const ctx = getNovelMasterTestContext();
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const runtime = await makeRuntime(ctx);
-        // userVfsTurn 已不在 runtime deps 面（VFS 写链路直用），用例内自取服务执行写操作。
-        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurnService");
+        // 会话通道已删：用户改文件直接调文件树服务（保存走 VfsService.save），用例内直接写一次。
+        unwrap(await freshCore(ctx.conn).get("vfsService").save("/parity.md", "content"));
 
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("模型回复")));
         const originalUser = unwrap(await ctx.messages.append(
@@ -195,10 +178,6 @@ describe("cli-run-agent-turn parity", () => {
             "user",
             TextBlocks.of("用户续跑"),
         ));
-        await userVfsTurn.executeOp(
-            session.id,
-            writeOp("/parity.md", "content"),
-        );
 
         await runUntilRunner(
             runtime,
@@ -223,8 +202,6 @@ describe("cli-run-agent-turn parity", () => {
             (listed[1]!.attachments ?? []).some((a) => a.source === "user_ops"),
             false,
         );
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-R2-cont：visible 末条 user 空续跑不 append 新 user", async () => {

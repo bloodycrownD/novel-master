@@ -8,7 +8,7 @@ import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 
-import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
@@ -245,10 +245,10 @@ describe("ModelRequest tools + stream (adapters)", () => {
         assert.equal(parsed.tools![0]!.functionDeclarations!.length, 1);
     });
 
-    it("ToolDefinitions.fromRegistry produces serializable schemas", () => {
+    it("ToolDefinitionsRegistry.fromRegistry produces serializable schemas", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const tools = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } });
+        const tools = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } });
         assert.ok(tools.length >= 6);
         for (const t of tools) {
             assert.equal(typeof t.name, "string");

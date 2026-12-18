@@ -9,7 +9,6 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import {  userVfsUnifiedToolTurnFlag  } from "../../../src/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  UserMessageFormatter  } from "../../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "../../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
@@ -147,7 +146,6 @@ function turnService(runtime: TestRuntime) {
 
 describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
     it("T-AN4: 仅 annotateDrafts → hasInput/shouldAppend；禁空续跑删末条", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         const deleted: string[] = [];
         const appended: Array<{
             attachments?: readonly MessageAttachment[];
@@ -198,12 +196,9 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.ok(atts.some((a) => a.action === "annotate"));
         // user ops 拆除（E-core）：手改 write 附件不再随发送产生
         assert.equal(atts.some((a) => a.action === "write"), false);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-AN3: append 成功后附件含 annotate action XML；回调可触发", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         let appendedAtts: readonly MessageAttachment[] | undefined;
         let callbackCount = 0;
         const runtime = await makeRuntime({
@@ -245,12 +240,9 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.match(ann[0]!.content ?? "", /"originalText"/);
         assert.match(ann[0]!.content ?? "", /"userAnnotation"/);
         assert.equal(callbackCount, 1);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-AN6: 同 path 两条 annotate concat 进落库；禁 path 去重丢条", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         const drafts = [
             {
                 id: "1",
@@ -309,8 +301,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.equal(ann[1]!.path, "/same.md");
         assert.match(ann[0]!.content ?? "", /"userAnnotation": "一"/);
         assert.match(ann[1]!.content ?? "", /"userAnnotation": "二"/);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-MA6: 文件形 AttachmentXmlCodec.encodeAnnotateAttachment(AnnotateDraft) 签名仍可用", () => {
@@ -328,7 +318,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
     });
 
     it("无输入且无 annotate → 仍返回消息不能为空", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         const runtime = await makeRuntime({});
         // 发送门是业务失败：沿 Result.err 交回（AGENT_MESSAGE_EMPTY 自带 code + messageKey）。
         await rejectsErr(
@@ -341,7 +330,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             (err: unknown) =>
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY") && err.messageKey === "error.agent.message_empty"),
         );
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 });
 
@@ -388,7 +376,6 @@ describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", (
 
 describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", () => {
     it("草稿缺 startLine、VFS 能读到源文本且 originalText 命中 → 落库附件含行号 + locationLabel", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         // 源文件第 3 行包含 "find-me"
         const source = "L1\nL2\nfind-me\nL4\nL5\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
@@ -428,12 +415,9 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         // padding=0 精确行号：命中原第 3 行
         assert.match(ann[0]!.content ?? "", /"startLine": 3/);
         assert.match(ann[0]!.content ?? "", /"locationLabel": "第 3 行"/);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("草稿缺 startLine、VFS 拿不到源文本（read 招错） → 静默跳过，不写行号也不报错", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
@@ -472,12 +456,9 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         // 招错 → 不行行号补算，locationLabel / startLine 均不出现
         assert.doesNotMatch(ann[0]!.content ?? "", /locationLabel/);
         assert.doesNotMatch(ann[0]!.content ?? "", /startLine/);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("originalText 在源文本里查不到 → 静默跳过行号补算", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         const source = "aaa\nbbb\nccc\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
@@ -513,12 +494,9 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         const ann = (appendedAtts ?? []).filter((a) => a.action === "annotate");
         assert.equal(ann.length, 1);
         assert.doesNotMatch(ann[0]!.content ?? "", /locationLabel/);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("草稿已带 startLine/endLine → 不覆盖，原样物化", async () => {
-        userVfsUnifiedToolTurnFlag.refresh(true);
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
@@ -558,7 +536,5 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         // 草稿自带 99/99 不应被 VFS 反查出的 3 覆盖
         assert.match(ann[0]!.content ?? "", /"startLine": 99/);
         assert.match(ann[0]!.content ?? "", /"locationLabel": "第 99 行"/);
-
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 });

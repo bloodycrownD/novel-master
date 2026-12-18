@@ -3,7 +3,7 @@
  *
  * 锁的是「新建模板的 front matter 必须经 yamlScalar 转义」这条单源口径：
  * 回收前 desktop 端裸插值，description 里出现**半角** `": "` 时
- * `SkillFrontMatter.parse` 判 invalid ⇒ 技能一建出来就显示「无效技能」。
+ * `SkillFrontMatterParser.parse` 判 invalid ⇒ 技能一建出来就显示「无效技能」。
  *
  * ⚠️ 断言输入必须是**半角**冒号 + 后跟空格：全角 `：` 在有 bug 的裸插值实现上
  * 同样 valid===true，拿全角写这条用例就没有牙齿（wave-e MF-12 实测）。
@@ -14,12 +14,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { NewSkillDoc } from "../../src/internal/domain/component/skills/new-skill-doc-builder.js";
-import {  SkillFrontMatter  } from "../../src/internal/domain/component/skills/skill-front-matter-parser.js";
+import {  SkillFrontMatterParser  } from "../../src/internal/domain/component/skills/skill-front-matter.parser.js";
 
 describe("NewSkillDoc.build（wave-e H3）", () => {
-    it("description 含半角冒号时产出的 front matter 可被 SkillFrontMatter.parse 解析", () => {
+    it("description 含半角冒号时产出的 front matter 可被 SkillFrontMatterParser.parse 解析", () => {
         const doc = NewSkillDoc.build("s", "用途: 调研");
-        const parsed = SkillFrontMatter.parse(doc);
+        const parsed = SkillFrontMatterParser.parse(doc);
         assert.equal(parsed.valid, true, parsed.valid ? "" : String(parsed.invalidReason));
         assert.equal(parsed.name, "s");
         assert.equal(parsed.description, "用途: 调研");
@@ -28,7 +28,7 @@ describe("NewSkillDoc.build（wave-e H3）", () => {
     it("description 含引号/换行/井号时同样可解析", () => {
         for (const description of ['He said "hi"', "第一行\n第二行", "#h 不是标题", "- 不是序列项"]) {
             const doc = NewSkillDoc.build("s", description);
-            const parsed = SkillFrontMatter.parse(doc);
+            const parsed = SkillFrontMatterParser.parse(doc);
             assert.equal(
                 parsed.valid,
                 true,
@@ -40,7 +40,7 @@ describe("NewSkillDoc.build（wave-e H3）", () => {
 
     it("name 含半角冒号时同样可解析", () => {
         const doc = NewSkillDoc.build("ns: v2", "普通描述");
-        const parsed = SkillFrontMatter.parse(doc);
+        const parsed = SkillFrontMatterParser.parse(doc);
         assert.equal(parsed.valid, true, parsed.valid ? "" : String(parsed.invalidReason));
         assert.equal(parsed.name, "ns: v2");
     });

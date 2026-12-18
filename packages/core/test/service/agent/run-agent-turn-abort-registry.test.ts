@@ -32,7 +32,7 @@ import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // isRunActive / abortRun 观测与中断；根 scope 断言（T-S24）改挂
 // AbortRegistry.prototype.register 的观测窗（先例：本文件 T-BACKFILL-ABORT 的
 // checkpoint 原型观测面），用后 restore。
-import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-scope-registry.js";
+import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
 import {  AgentRegistryManager  } from "../../../src/internal/domain/manager/agent/agent-registry.manager.js";
 import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";

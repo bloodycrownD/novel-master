@@ -16,12 +16,12 @@ import { type SearchConfigPublic } from "@/api/model/search/search-config-store.
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { KkvService } from "../../src/api/model/kkv/kkv.js";
+import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
@@ -930,7 +930,7 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
         const { runner } = makeRunner();
         const ctx = makeCtx({ search: await assembleSearchToolContext(store), fetchFn });
 
-        // 现状口径：count:"7" 非 nullish 短路 ?? 链后被 typeof 守卫打回 → SearchEngine.normalizeMaxResults(undefined) = 默认 5；
+        // 现状口径：count:"7" 非 nullish 短路 ?? 链后被 typeof 守卫打回 → SearchEngineValidator.normalizeMaxResults(undefined) = 默认 5；
         // max_results:2 因 ?? 已短路不参与（DDG 完全忽略 params，截断只随归一条数）。若实现改为 typeof 感知回落，需同步更新本断言。
         const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", count: "7", max_results: 2 } }, ctx));
         assert.equal((out as { results: unknown[] }).results.length, 5, "字符串 count 不采纳，按默认 5 截断；max_results 不参与");
@@ -1131,7 +1131,7 @@ describe("dispatch：引擎分发与链空文案", () => {
         assert.ok(urls[1]!.startsWith("https://html.duckduckgo.com/html/"));
     });
 
-    it("SearchDispatch.dispatch 未知 id / 无模板：Result.err 携带 SearchEngine.failed 可读错误（含引擎 id，模板缺失不再走异常通道）", async () => {
+    it("SearchDispatch.dispatch 未知 id / 无模板：Result.err 携带 SearchEngineValidator.failed 可读错误（含引擎 id，模板缺失不再走异常通道）", async () => {
         const fetchFn = (async () => bochaResponse()) as typeof globalThis.fetch;
         TransportRegistry.register({ name: "test", fetch: fetchFn, postSse: async () => {} });
         const r = await SearchDispatch.dispatch({ resolved: { engine: "custom:missing" }, query: "q", options: {}, params: {} });

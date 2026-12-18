@@ -12,6 +12,8 @@ import {
     VFS_SCHEMA_STATEMENTS,
 } from "../../src/internal/generated/schema/schema.generated.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  VfsRoots  } from "../../src/api/model/vfs/vfs-roots.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -60,6 +62,8 @@ async function openAccess(): Promise<{ conn: TdbcConnection; inner: VfsManager }
     }
     // 默认装配与生产同构（freshCore 装代绑 conn）。
     freshCore(conn);
+    // 夹具只建表、没走 bootstrap：列根目录前先种根行 `/`（与 bootstrap 的 seedRootEntry 同口径）。
+    unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).insertDirectory("/"));
     const inner = new VfsManager();
     for (const [path, content] of TREE_FILES) {
         unwrap(await inner.write(path, content));

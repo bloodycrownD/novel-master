@@ -6,9 +6,9 @@ import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master
 import { Hash } from "../../src/api/common/util/hash.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
-import { SkillFrontMatter } from "../../src/internal/domain/component/skills/skill-front-matter-parser.js";
+import { SkillFrontMatterParser } from "../../src/internal/domain/component/skills/skill-front-matter.parser.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
-import { SqliteVfsContentRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import { SqliteVfsContentRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { assertMinimumBaseline, NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
@@ -186,11 +186,11 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
 
-        // 未受改名影响的文件：版本序列一一对应 + content_hash 不变 + source='system'。
+        // 未受改名影响的文件：版本序列一一对应 + content_hash 不变 + source 统一 'user'（存量无来源信息，spec 步骤 3）。
         const notes = await versionsOf(conn, "/workplace/笔记.md");
         assert.deepEqual(notes.map((row) => row.version), [1], "global /笔记.md 版本重编号为全局 1 号");
         assert.equal(notes[0]!.hash, hashOf("g1"));
-        assert.equal(notes[0]!.source, "system");
+        assert.equal(notes[0]!.source, "user");
         const outline = await versionsOf(conn, `/projects/${pid}/sessions/${sid}/workplace/大纲.md`);
         assert.deepEqual(outline.map((row) => row.version), [10, 11], "sess-1 /大纲.md 两版本按 mtime 序重编号 10/11");
         assert.deepEqual(outline.map((row) => row.hash), [hashOf("s1a"), hashOf("s1b")], "版本序列内容 hash 不变");
@@ -208,11 +208,11 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(emptyHead, 0, "无历史文件行置 head_version=0");
 
         // 孤儿无指针 / 快照 NULL / 会话行已删三类被丢弃：全局号 15 起由迁移体新版本占用
-        //（技能改写 3：两域翻译技能 + mixed_dir；智能体 4）——bootstrap 事务结束后启动段
-        // 的 seed 还会发 1 行（agent-config SKILL.md），总账把 seed 行一并计入。
+        //（技能改写 3：两域翻译技能 + mixed_dir；智能体 4）——版本只在保存 / 检查点 / 导入 /
+        // 整树拷贝时记，启动段 seed 的 agent-config SKILL.md 走 write 不记版本。
         const maxVersion = Number((await conn.query<{ m: number }>("SELECT MAX(version) AS m FROM vfs_revision"))[0]!.m);
-        assert.equal(maxVersion, 22, "版本终态 = rev_map 14 + 技能改写 3 + 智能体 4 + 启动段 seed 1（agent-config）= 22");
-        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM vfs_revision"), 22);
+        assert.equal(maxVersion, 21, "版本终态 = rev_map 14 + 技能改写 3 + 智能体 4 = 21（启动段 seed 不记版本）");
+        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM vfs_revision"), 21);
 
         // frontmatter 改写豁免条款：改名技能 head hash = 改写后明文 hash，其余版本不变。
         // 目标锁定「翻译技能」的新目录：两域同名共享同一随机名，先取项目副本目录名
@@ -260,7 +260,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
             assert.equal(String(rev.path), `${dirPath}/SKILL.md`, "改名技能 head 版本行 path 与 entry 同步（含 project 副本）");
             const plain = await store.get(String(rev.hash));
             assert.ok(plain.ok);
-            const fm = SkillFrontMatter.parse(plain.value);
+            const fm = SkillFrontMatterParser.parse(plain.value);
             assert.equal(fm.valid, true, "改写后的 frontmatter 合法");
             assert.equal(fm.name, globalName, "frontmatter name = 新随机 name（不产生 name≠目录名的 invalid 技能）");
             assert.equal(fm.displayName, "翻译技能", "原中文名写入 displayName");
@@ -430,8 +430,8 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(keptPlain.value, FIVE_DOMAIN.plains.orphanKept);
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('vfs_content_pack', 'vfs_content_pack_member')"), 0, "pack 两表已 DROP");
 
-        // 版本行数终态对账（校验①的等式 + 启动段 seed 的 agent-config 1 行）：rev_map 14 + 技能改写 3 + 智能体 4 + seed 1 = 22。
-        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM vfs_revision"), 22);
+        // 版本行数终态对账（校验①的等式，启动段 seed 的 agent-config 走 write 不记版本）：rev_map 14 + 技能改写 3 + 智能体 4 = 21。
+        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM vfs_revision"), 21);
         // 文件行数对账：旧文件行 12 + 智能体落盘 4 + seed 段 agent-config 1 = 17；目录行 = 搬入 ∪ 补种 ∪ /meta/agents ∪ seed 目录链。
         const fileRows = await count(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'file'");
         assert.equal(fileRows, 17, "文件行 = 旧文件行 12 + 智能体定义 4 + seed 段 agent-config 1");

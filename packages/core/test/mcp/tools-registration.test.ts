@@ -13,7 +13,7 @@ import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-r
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
-import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
@@ -258,7 +258,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
 
     it("T-P6: 模型侧工具定义里从不出现名为 mcp 的占位工具（展开后的回合名单）", () => {
         const { registry, turnNames } = makeTurn(mcpSnapshot("fs", ["query"]));
-        const defs = ToolDefinitions.fromRegistry(registry.resolveTools(turnNames), mockToolCtx);
+        const defs = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(turnNames), mockToolCtx);
         assert.ok(defs.length >= 11);
         assert.ok(defs.every((def) => def.name !== "mcp"));
         assert.ok(defs.some((def) => def.name === "mcp__fs__query"));

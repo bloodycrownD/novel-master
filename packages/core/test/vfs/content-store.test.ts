@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { Hash } from "../../src/api/common/util/hash.js";

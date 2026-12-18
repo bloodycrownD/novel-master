@@ -11,14 +11,14 @@ import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { ContentBlock } from "../../src/api/model/chat/content-block.js";
 import {  HideMessageRange  } from "../../src/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
-import {  DepthSlice  } from "../../src/internal/domain/component/depth/depth-slice-parser.js";
+import {  DepthSliceParser, type DepthSlice  } from "../../src/internal/domain/component/depth/depth-slice.parser.js";
 
 function filterVisible(messages: readonly ChatMessageData[]): ChatMessageData[] {
     return messages.filter((message) => !message.hidden);
 }
 
 function idsInSlice(visible: readonly ChatMessageData[], slice: DepthSlice): string[] {
-    const r = DepthSlice.messageIds(visible, slice);
+    const r = DepthSliceParser.messageIds(visible, slice);
     assert.ok(r.ok);
     return r.value;
 }

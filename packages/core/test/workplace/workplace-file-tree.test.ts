@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceFileTree  } from "../../src/internal/domain/component/workplace/workplace-file-tree-formatter.js";
+import {  WorkplaceFileTreeFormatter  } from "../../src/internal/domain/component/workplace/workplace-file-tree.formatter.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 describe("worktree file tree", () => {
@@ -14,7 +14,7 @@ describe("worktree file tree", () => {
             `${root}/package.json`,
             `${root}/README.md`,
         ]);
-        const tree = unwrap(WorkplaceFileTree.render({
+        const tree = unwrap(WorkplaceFileTreeFormatter.render({
             rootPath: root,
             allDirs,
             fileSet,
@@ -37,13 +37,13 @@ describe("worktree file tree", () => {
     });
 
     it("uses last segment as root label（根 `/` 原样）", () => {
-        assert.equal(WorkplaceFileTree.rootLabel("/projects/p1/sessions/s1/workplace"), "workplace");
-        assert.equal(WorkplaceFileTree.rootLabel("/workplace"), "workplace");
-        assert.equal(WorkplaceFileTree.rootLabel("/"), "/");
+        assert.equal(WorkplaceFileTreeFormatter.rootLabel("/projects/p1/sessions/s1/workplace"), "workplace");
+        assert.equal(WorkplaceFileTreeFormatter.rootLabel("/workplace"), "workplace");
+        assert.equal(WorkplaceFileTreeFormatter.rootLabel("/"), "/");
     });
 
     it("returns root line only when empty", () => {
-        const tree = unwrap(WorkplaceFileTree.render({
+        const tree = unwrap(WorkplaceFileTreeFormatter.render({
             rootPath: "/projects/p1/sessions/s1/workplace",
             allDirs: new Set(["/projects/p1/sessions/s1/workplace"]),
             fileSet: new Set(),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 
 import {  Duckduckgo  } from "../../src/internal/domain/manager/tool/search/engines/duckduckgo.manager.js";
-import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
 import { TransportRegistry } from "../../src/api/driver/transport.js";
 
 /** 与实现内联字面量保持同步的请求形状断言基线（实现侧常量已撤 export）。 */
@@ -180,7 +180,7 @@ describe("search 引擎适配器：duckduckgo（T-A6，内置免费兜底）", (
         assert.match(r.error.message, /no parseable results/);
     });
 
-    it("非 2xx 抛错且文案含 status（统一 SearchEngine.apiErrorMessage 范式）", async () => {
+    it("非 2xx 抛错且文案含 status（统一 SearchEngineValidator.apiErrorMessage 范式）", async () => {
         makeFetch(
             () => new Response("anomaly detected", { status: 403 })
         );

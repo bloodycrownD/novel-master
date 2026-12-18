@@ -109,7 +109,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/project/impl/project.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/session-runtime.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/usage-stats.service.js",
-    "api/registry/core-rows.ts -> @/api/service/chat/impl/user-vfs-turn.service.js",
     "api/registry/core-rows.ts -> @/api/service/cloud-sync/impl/cloud-sync.service.js",
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
@@ -128,6 +127,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/provider/impl/provider-model.service.js",
     "api/registry/core-rows.ts -> @/api/service/search/impl/search-config.service.js",
     "api/registry/core-rows.ts -> @/api/service/search/impl/search-parts.service.js",
+    "api/registry/core-rows.ts -> @/api/service/session-cache/impl/session-cache.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-fs/impl/session-fs.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
     "api/registry/core-rows.ts -> @/api/service/skills/impl/skills.service.js",
@@ -138,7 +138,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-meta.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-io.service.js",
-    "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace.service.js",
     // —— api/registry → api/service（CoreRows 行类型的端口/实现类型边，di 方案 core-set.port.ts）——
     // 每行一条 core-set.port.ts 对服务端口或「类型按产物写实现类」的实现类的真实 import
@@ -155,7 +154,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/project/port/project.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/runtime-slice.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/usage-stats.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
     "api/registry/core-set.port.ts -> @/api/service/cloud-sync/port/cloud-sync.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
@@ -176,6 +174,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/provider/port/provider.port.js",
     "api/registry/core-set.port.ts -> @/api/service/search/port/search-config.port.js",
     "api/registry/core-set.port.ts -> @/api/service/search/port/search-parts.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/session-cache/port/session-cache.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-fs/port/session-fs.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/skills/port/skill.port.js",
@@ -185,9 +184,8 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/file-history.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-meta.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/workplace/impl/workplace.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/workplace/port/workplace.port.js",
 ]);
 
 /** ② 的边收集：internal 全树与 api/registry 装配树扫 api/service、api/factory、api/registry 引用；

@@ -7,7 +7,7 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { ToolRunner } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
@@ -82,7 +82,7 @@ describe("to-nm-tool", () => {
         const inputSchema = {type: "object", properties: {sql: {type: "string", description: "要执行的 SQL"}, limit: {type: "integer", minimum: 1}}, required: ["sql"]};
         const registry = mountToolRegistry();
         registry.register(McpToolAdapter.toNmTool({...SNAPSHOT, inputSchema}, {call: async () => Result.ok({})}));
-        const def = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema;
+        const def = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema;
         assert.equal(def?.type, "object");
         assert.deepEqual(def?.required, ["sql"]);
         const limit = (def?.properties as Record<string, {type?: string; minimum?: number}>).limit;
@@ -95,14 +95,14 @@ describe("to-nm-tool", () => {
     it("T-T6: server 未声明参数定义 → 模型侧为 {type:\"object\", properties:{}}", () => {
         const registry = mountToolRegistry();
         registry.register(McpToolAdapter.toNmTool(SNAPSHOT, {call: async () => Result.ok({})}));
-        assert.deepEqual(ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, {type: "object", properties: {}});
+        assert.deepEqual(ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, {type: "object", properties: {}});
     });
 
     it("T-T7: 声明含 not / if-then-else → 模型侧原样可见，不再回退为空", () => {
         for (const inputSchema of [{type: "object", properties: {a: {not: {type: "string"}}}}, {type: "object", properties: {a: {type: "string"}}, if: {properties: {a: {const: "x"}}}, then: {required: ["b"]}}]) {
             const registry = mountToolRegistry();
             registry.register(McpToolAdapter.toNmTool({...SNAPSHOT, inputSchema}, {call: async () => Result.ok({})}));
-            assert.deepEqual(ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, inputSchema);
+            assert.deepEqual(ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, inputSchema);
         }
     });
 

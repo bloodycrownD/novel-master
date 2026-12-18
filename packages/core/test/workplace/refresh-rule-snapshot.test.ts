@@ -28,7 +28,7 @@ describe("clearPromptCaches(T-CR2)", () => {
         unwrap(await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "stale", mtimeMs: 1 })));
         unwrap(await sk.set(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "keep", mtimeMs: 1 })));
 
-        unwrap(await getInternalRow("userVfsTurnService").clearPromptCaches(session.id));
+        unwrap(await getInternalRow("sessionCacheService").clearPromptCaches(session.id));
 
         assert.deepEqual(unwrap(await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE)), []);
         assert.deepEqual(unwrap(await sk.listKeys(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE)), [FileCacheCodec.fileCacheKey("full", notePath)]);

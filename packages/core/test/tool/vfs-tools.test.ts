@@ -94,7 +94,12 @@ describe("Builtin file tools V2 (unit)", () => {
         // 相对路径不再有宽容入口：run 内 Path.normalize 失败，经 ToolRunner 收 TOOL_FAILED
         //（messageKey 保留 VFS_INVALID_PATH，模型可见「path must start with /」）。
         const rejected = await runner.call("write", { path: "drafts/a.md", content: "hi" }, ctx);
-        assert.ok(!rejected.ok && AppErrorOps.is(rejected.error, "VFS_INVALID_PATH"));
+        assert.ok(
+            !rejected.ok &&
+            rejected.error.key === "TOOL_FAILED" &&
+            (rejected.error.messageKey as string) === "VFS_INVALID_PATH" &&
+            AppErrorOps.is(rejected.error.cause, "VFS_INVALID_PATH"),
+        );
         const result = unwrap(await runner.call("write",
             { path: "/drafts/a.md", content: "hi" },
             ctx,

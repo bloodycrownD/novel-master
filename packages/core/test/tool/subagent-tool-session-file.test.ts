@@ -34,7 +34,7 @@ import type { AgentRegistryService } from "../../src/api/service/agent/port/agen
 import type { Session } from "../../src/api/model/session/session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";

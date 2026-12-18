@@ -335,7 +335,7 @@ describe("runCompaction", () => {
         const sessionId = sessionRow.id;
 
         // 只放 3 条消息：startDepth=10 远超可见深度，
-        // DepthSlice.messageIds 会返回空 → hide-messages 不 hide 任何消息，
+        // DepthSliceParser.messageIds 会返回空 → hide-messages 不 hide 任何消息，
         // 但 runCompaction 仍走完整流程（清 kkv + invalidate cache）并返回 ok。
         await appendMany(sessionId, [
             "user",

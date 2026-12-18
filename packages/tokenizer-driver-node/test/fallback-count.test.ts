@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { before, describe, it } from "node:test";
 
 import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
+import { TokenizerRegistry } from "@novel-master/core/driver/nmtp";
 import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { PromptBuilder } from "../../core/dist/internal/domain/manager/prompt/render-prompt.manager.js";
 import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/token-count-tools-serializer.js";
@@ -89,14 +90,21 @@ describe("兜底计数口径", () => {
 
             const layout = { system: CHINESE, persist: [], dynamic: [] };
             const ctx = { workplaceDisplay: "", messages: [] };
-            const result = (await promptLlmInputCount.count({
+            const counted = await promptLlmInputCount.count({
                 layout,
                 ctx,
                 savedModelId: "openai/my-custom/foo",
-            })).value;
-            const serialized =
-                (await serializePromptLlmInput(layout, ctx)).value +
-                TokenCountTools.serialize(undefined);
+                registry: TokenizerRegistry,
+            });
+            if (!counted.ok) {
+                assert.fail(counted.error.message);
+            }
+            const result = counted.value;
+            const serializedResult = await serializePromptLlmInput(layout, ctx);
+            if (!serializedResult.ok) {
+                assert.fail(serializedResult.error.message);
+            }
+            const serialized = serializedResult.value + TokenCountTools.serialize(undefined);
 
             assert.equal(result.counterKind, "heuristic");
             assert.equal(result.estimated, true);

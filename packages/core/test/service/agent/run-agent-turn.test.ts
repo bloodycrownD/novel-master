@@ -4,7 +4,6 @@ import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
-import {  userVfsUnifiedToolTurnFlag  } from "../../../src/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
@@ -240,8 +239,6 @@ describe("runAgentTurn", () => {
 
     // T-AT5（落库 path 一律带前导 `/`；composer-at-token-prompt-dedup SPEC / scanAtPathAttachments）
     it("T-AT5: 手输 @path 入库 attachments 且 content 保留 token", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appendedContent: unknown;
         let appendedOptions: { attachments?: readonly { path?: string; source?: string }[] } | undefined;
         const runtime = await makeRuntime({
@@ -265,12 +262,9 @@ describe("runAgentTurn", () => {
         assert.equal(appendedOptions?.attachments?.length, 1);
         assert.equal(appendedOptions?.attachments?.[0]?.source, "attach");
         assert.equal(appendedOptions?.attachments?.[0]?.path, "/notes/a.md");
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-AT6: chips 与手输同一 @path 发送时按 path 去重", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appendedOptions: { attachments?: readonly { path?: string }[] } | undefined;
         const runtime = await makeRuntime({
             append: async (_sid, _role, _content, opts) => {
@@ -299,12 +293,9 @@ describe("runAgentTurn", () => {
         }
         assert.equal(appendedOptions?.attachments?.length, 1);
         assert.equal(appendedOptions?.attachments?.[0]?.path, "/notes/a.md");
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-CA9: attachments 区间结果 + excludedScanRanges 掩码驱动发送挂点补挂（贴邻 chip）", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appendedOptions:
             | {
                     attachments?: readonly {
@@ -343,12 +334,9 @@ describe("runAgentTurn", () => {
             ["agent-config", "节拍成章"],
             "贴邻两颗技能都应挂载（全量扫描只认第一颗）",
         );
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-CA9: excludedScanRanges 掩码后 @path 不被贴邻 $技能 污染", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appendedOptions:
             | {
                     attachments?: readonly {
@@ -390,12 +378,9 @@ describe("runAgentTurn", () => {
                 .map((a) => a.skillName),
             ["写作"],
         );
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("仅 attach attachments 非空允许发送并 append", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appended = false;
         const runtime = await makeRuntime({
             append: async () => {
@@ -419,11 +404,9 @@ describe("runAgentTurn", () => {
             // runner deps stubbed
         }
         assert.equal(appended, true);
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-SR1：丢弃预览 workplace/user_ops；不 materialize workplace（user ops 拆除后无 flush 注入）", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
         let appendedOpts:
             | {
                     attachments?: readonly {
@@ -486,12 +469,9 @@ describe("runAgentTurn", () => {
             "误传的 user_ops 预览一律丢弃（flush 已拆除）",
         );
         assert.ok(atts.some((a) => a.source === "attach" && a.path === "/chip.md"));
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("T-CR3：空正文+仅规则可见文件（无 pending/批注）→ 返回「消息不能为空」且不 append", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appendCount = 0;
         let evaluateCalled = false;
         const runtime = await makeRuntime({
@@ -514,12 +494,9 @@ describe("runAgentTurn", () => {
             false,
             "发送路径不得再 evaluateRuleView materialize",
         );
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("B-01：空输入且末条 assistant → 返回「消息不能为空」、不 append 空 user", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         const existing = [
             {
                 id: "a1",
@@ -550,12 +527,9 @@ describe("runAgentTurn", () => {
             false,
             "不得新增空 user",
         );
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     it("A7: workplace=false → 空输入仍返回「消息不能为空」", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         let appendCount = 0;
         const runtime = await makeRuntime({
             append: async () => {
@@ -572,15 +546,12 @@ describe("runAgentTurn", () => {
             },
         );
         assert.equal(appendCount, 0);
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     // T-DS3（S-13 治本）：普通纯文本 chat 路径下，runAgentTurn 必须为新 append
     // 的 user 消息写 baseline checkpoint。原先仅 userOpsAttachments 非空时才写，
     // 导致 plain chat 无 baseline → undo_send 时 targetTree 空 → 删光工作区。
     it("T-DS3a：普通纯文本 chat 路径为新 user 消息写 baseline checkpoint", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         const captured: Array<{
             sessionId: string;
             projectId: string;
@@ -606,14 +577,11 @@ describe("runAgentTurn", () => {
             projectId: "p",
             messageId: "u-plain-1",
         });
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     // T-DS3b：baseline checkpoint 写入失败必须向上抛出，不能静默吞掉，否则
     // 调用方无法感知 baseline 缺失，后续 undo_send 仍会撞护栏。
     it("T-DS3b：baseline capture 抛错时 runAgentTurn 向上抛出", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         const runtime = await makeRuntime({
             append: async () => ({ id: "u-plain-2" }),
             capture: async () => {
@@ -630,14 +598,11 @@ describe("runAgentTurn", () => {
         );
         assert.equal(rD.key, "INFRA_UNEXPECTED_ERROR");
         assert.match((rD.cause as Error).message, /baseline capture failed/);
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 
     // T-SC1（S-1 迁移）：runAgentTurn 的 append+capture 链走 CoordinatedWrite 后，
     // capture 步骤抛错时必须逆序回滚——删掉刚 append 的 user 消息。
     it("T-SC1：capture 抛错时 append 被逆序回滚", async () => {
-        userVfsUnifiedToolTurnFlag.resetForTests();
-        userVfsUnifiedToolTurnFlag.refresh(false);
         const deletedIds: string[] = [];
         const released: Array<{ sessionId: string; messageId: string }> = [];
         const runtime = await makeRuntime({
@@ -665,7 +630,6 @@ describe("runAgentTurn", () => {
         assert.deepEqual(deletedIds, ["u-sc1"], "capture 失败后 append 必须被逆序回滚");
         // capture 的补偿动作（release）在 execute 抛错前未实际写入，这里仅验证调度路径
         assert.equal(released.length, 0, "capture execute 抛错，其自身回滚不触发");
-        userVfsUnifiedToolTurnFlag.resetForTests();
     });
 });
 

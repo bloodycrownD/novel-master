@@ -9,7 +9,7 @@ import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
-import type { KkvService } from "../../src/api/model/kkv/kkv.js";
+import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
 
 /**
  * McpServerRename.withAfterStep（换 ID 编排，rewrite-mcp-tool-references 精简后

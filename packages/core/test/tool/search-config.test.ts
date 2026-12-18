@@ -4,14 +4,14 @@ import {  describe, it  } from "node:test";
 
 import {  KEY_CUSTOM_ENGINES, KEY_ENABLED_ENGINES, KEY_ENGINE_BASE_URLS, KEY_ENGINE_ORDER_V2, KEY_PRESET_OVERRIDES, SEARCH_KKV_MODULE, SearchConfig, type SearchConfigDeps  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
-import { SearchEngine } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
+import { SearchEngineValidator } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 
 import { type SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { KkvService } from "../../src/api/model/kkv/kkv.js";
+import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 
 /** 出厂缺省序（对象声明序即出厂序，DDG 队尾）。 */
@@ -135,7 +135,7 @@ function customTemplate(): SearchEngineTemplate {
 
 /** 断言模板校验失败并返回错误（Result 失败分支收窄）。 */
 function invalidTemplateError(raw: unknown): AppError<"TOOL_SEARCH_TEMPLATE_INVALID"> {
-    const result = SearchEngine.validateTemplate(raw);
+    const result = SearchEngineValidator.validateTemplate(raw);
     assert.equal(result.ok, false, "预期模板校验失败");
     if (result.ok) throw new Error("expected invalid search engine template");
     return result.error;
@@ -746,17 +746,17 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
     });
 });
 
-describe("search-config：T-C7 SearchEngine.validateTemplate 全规则 + 保存路径密钥拒绝", () => {
+describe("search-config：T-C7 SearchEngineValidator.validateTemplate 全规则 + 保存路径密钥拒绝", () => {
     it("六份出厂模板全部通过校验；v3 出厂 searxng 为完整端点（URL 内无 {{baseUrl}} 占位符）", () => {
         for (const [engineId, template] of Object.entries(PRESET_ENGINE_TEMPLATES)) {
-            const result = SearchEngine.validateTemplate(template);
+            const result = SearchEngineValidator.validateTemplate(template);
             assert.equal(result.ok, true, `${engineId} 出厂模板应通过校验`);
         }
     });
 
     it("结构规则：method / URL / defaultBody 可选 / 占位符 / paramHint", () => {
         // 合法基线 + trim 归一。
-        const okTemplate = SearchEngine.validateTemplate({
+        const okTemplate = SearchEngineValidator.validateTemplate({
             ...validTemplate(),
             name: "  测试引擎  ",
         });
@@ -764,7 +764,7 @@ describe("search-config：T-C7 SearchEngine.validateTemplate 全规则 + 保存�
         if (okTemplate.ok) assert.equal(okTemplate.value.name, "测试引擎");
 
         // v2：POST 不再强制 defaultBody（留空则依赖 agent 调用时传 params）。
-        const postNoBody = SearchEngine.validateTemplate({
+        const postNoBody = SearchEngineValidator.validateTemplate({
             ...validTemplate(),
             method: "POST",
             url: "https://api.example.com/search",
@@ -823,7 +823,7 @@ describe("search-config：T-C7 SearchEngine.validateTemplate 全规则 + 保存�
             /whole-string/
         );
         // paramHint 不限长：超长说明原样通过校验（装配期也不再截断）。
-        const longHint = SearchEngine.validateTemplate({
+        const longHint = SearchEngineValidator.validateTemplate({
             ...validTemplate(),
             paramHint: "x".repeat(800),
         });
@@ -855,7 +855,7 @@ describe("search-config：T-C7 SearchEngine.validateTemplate 全规则 + 保存�
         assert.equal(bodySecret.messageParams?.field, "defaultBody");
 
         // 占位符自身 / 短 token 不是命中项。
-        const placeholderOk = SearchEngine.validateTemplate({
+        const placeholderOk = SearchEngineValidator.validateTemplate({
             ...validTemplate(),
             headers: {
                 Authorization: "Bearer {{apiKey}}",
@@ -863,7 +863,7 @@ describe("search-config：T-C7 SearchEngine.validateTemplate 全规则 + 保存�
             },
         });
         assert.equal(placeholderOk.ok, true);
-        const shortTokenOk = SearchEngine.validateTemplate({
+        const shortTokenOk = SearchEngineValidator.validateTemplate({
             ...validTemplate(),
             headers: { Authorization: "Bearer short-token" },
         });
@@ -1001,7 +1001,7 @@ describe("search-config：T-C7 SearchEngine.validateTemplate 全规则 + 保存�
         assert.match(String(invalidTemplateError({ ...validTemplate(), headers: { 'a"b': "x" } }).messageParams?.reason), /must be a valid HTTP token/);
         assert.match(String(invalidTemplateError({ ...validTemplate(), headers: { "a,b": "x" } }).messageParams?.reason), /must be a valid HTTP token/);
         assert.match(String(invalidTemplateError({ ...validTemplate(), headers: { "a\\b": "x" } }).messageParams?.reason), /must be a valid HTTP token/);
-        const tokenOk = SearchEngine.validateTemplate({
+        const tokenOk = SearchEngineValidator.validateTemplate({
             ...validTemplate(),
             headers: {
                 "X-API-Key": "{{apiKey}}",

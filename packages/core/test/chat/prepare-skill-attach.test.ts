@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";

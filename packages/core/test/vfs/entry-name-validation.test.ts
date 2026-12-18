@@ -14,7 +14,7 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Errors  } from "../../src/api/common/errors/errors.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/common";

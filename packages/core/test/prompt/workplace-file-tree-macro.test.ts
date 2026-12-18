@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceFileTree  } from "../../src/internal/domain/component/workplace/workplace-file-tree-formatter.js";
+import {  WorkplaceFileTreeFormatter  } from "../../src/internal/domain/component/workplace/workplace-file-tree.formatter.js";
 import {  WorkplaceLabels  } from "../../src/api/common/workplace/workplace-labels.js";
 import type { DisplayState } from "../../src/api/model/workplace/workplace.js";
 
@@ -27,7 +27,7 @@ describe("renderWorkplaceFileTreeForMacro", () => {
         const displayByPath = new Map<string, DisplayState>(
             [...fileSet].map((p) => [p, "full" as const]),
         );
-        const tree = unwrap(WorkplaceFileTree.renderForMacro({
+        const tree = unwrap(WorkplaceFileTreeFormatter.renderForMacro({
             rootPath: "/",
             allDirs,
             fileSet,
@@ -54,7 +54,7 @@ describe("renderWorkplaceFileTreeForMacro", () => {
             ["/notes/draft.md", "full"],
             ["/refs/index.md", "filename"],
         ]);
-        const tree = unwrap(WorkplaceFileTree.renderForMacro({
+        const tree = unwrap(WorkplaceFileTreeFormatter.renderForMacro({
             rootPath: "/",
             allDirs,
             fileSet,
@@ -75,7 +75,7 @@ describe("renderWorkplaceFileTreeForMacro", () => {
         const displayByPath = new Map<string, DisplayState>([
             ["/hidden.md", "hidden"],
         ]);
-        const tree = unwrap(WorkplaceFileTree.renderForMacro({
+        const tree = unwrap(WorkplaceFileTreeFormatter.renderForMacro({
             rootPath: "/",
             allDirs,
             fileSet,

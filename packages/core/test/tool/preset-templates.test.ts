@@ -4,7 +4,7 @@ import {  afterEach, describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  TemplateEngine  } from "../../src/internal/domain/manager/tool/search/engines/template-engine.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/api/model/search/preset-templates.js";
-import {  SearchEngine, type SearchResponse, type  SearchToolOptions  } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
+import {  SearchEngineValidator, type SearchResponse, type  SearchToolOptions  } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
 import { TransportRegistry } from "../../src/api/driver/transport.js";
 
 const QUERY = "测试 查询";
@@ -201,7 +201,7 @@ describe("出厂模板：常量数据锁（T-P 附带）", () => {
 
     it("六份出厂模板全部通过保存路径校验（含明文密钥启发式检测，占位符不误报）", () => {
         for (const [id, template] of Object.entries(PRESET_ENGINE_TEMPLATES)) {
-            const validated = SearchEngine.validateTemplate(template);
+            const validated = SearchEngineValidator.validateTemplate(template);
             assert.ok(validated.ok, `${id} 模板应通过校验：${validated.ok ? "" : validated.error.message}`);
         }
     });

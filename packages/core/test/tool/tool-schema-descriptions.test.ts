@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolDefinitions  } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 
-describe("ToolDefinitions.fromRegistry parameter descriptions", () => {
+describe("ToolDefinitionsRegistry.fromRegistry parameter descriptions", () => {
     it("edit tool schema includes property descriptions for LLM", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const edit = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } }).find((t) => t.name === "edit");
+        const edit = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } }).find((t) => t.name === "edit");
         assert.ok(edit);
         assert.match(edit!.description, /尾追/);
 

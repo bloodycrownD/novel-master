@@ -6,7 +6,7 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  Path  } from "../../src/api/common/util/path.js";
-import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { VfsEntryKind } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";

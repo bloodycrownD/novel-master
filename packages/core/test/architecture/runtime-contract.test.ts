@@ -235,9 +235,9 @@ describe("运行时契约守卫（G-G：契约 denylist + 死字段 + 装配目�
     });
 
     it("守卫有牙（夹具）：③装配目录 internal 值 import 红，import type 与公开面放行", () => {
-        assert.deepEqual(internalValueImportHits(`import { AbortRegistry } from "@novel-master/core/internal/domain/component/abort/abort-scope-registry.js";\n`).map((h) => h.specifier), ["@novel-master/core/internal/domain/component/abort/abort-scope-registry.js"], "值 import internal 必须红");
-        assert.deepEqual(internalValueImportHits(`import type { AbortRegistry } from "@novel-master/core/internal/domain/component/abort/abort-scope-registry.js";\n`), [], "import type 豁免");
+        assert.deepEqual(internalValueImportHits(`import { AbortRegistry } from "@novel-master/core/internal/domain/component/abort/abort-registry.js";\n`).map((h) => h.specifier), ["@novel-master/core/internal/domain/component/abort/abort-registry.js"], "值 import internal 必须红");
+        assert.deepEqual(internalValueImportHits(`import type { AbortRegistry } from "@novel-master/core/internal/domain/component/abort/abort-registry.js";\n`), [], "import type 豁免");
         assert.deepEqual(internalValueImportHits(`import { CoreServices } from "@novel-master/core/registry";\nimport "@novel-master/core/common";\n`), [], "公开面（registry / common）放行");
-        assert.deepEqual(internalValueImportHits(`export { AbortRegistry } from "@novel-master/core/internal/domain/component/abort/abort-scope-registry.js";\n`).length, 1, "export from 转出 internal 同样红");
+        assert.deepEqual(internalValueImportHits(`export { AbortRegistry } from "@novel-master/core/internal/domain/component/abort/abort-registry.js";\n`).length, 1, "export from 转出 internal 同样红");
     });
 });

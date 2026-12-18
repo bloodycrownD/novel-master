@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortRegistryFactory  } from "../../src/internal/domain/component/abort/abort-scope-registry.js";
+import {  AbortRegistryFactory  } from "../../src/internal/domain/component/abort/abort-registry.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  ABORT_KEY  } from "../../src/api/model/abort/abort-key.js";
 

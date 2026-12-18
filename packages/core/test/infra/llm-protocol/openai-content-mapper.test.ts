@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 import {  OpenAiMapper  } from "../../../src/api/service/llm-protocol/impl/openai/openai-content-mapper.js";
-import {  ThinkingContext  } from "../../../src/internal/domain/component/prompt/llm-thinking-context-filter.js";
+import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError，assert.throws 用例语义不变），调用点与断言语义零改动。
@@ -398,7 +398,7 @@ describe("openai-content-mapper", () => {
         const history = [userMsg("u1"), mk("a1", "第一轮思考"), userMsg("u2"), mk("a2", "第二轮思考")];
 
         const onOut = chatMessagesToOpenAi(
-            ThinkingContext.applyForLlm(history, {
+            ThinkingContextFilter.applyForLlm(history, {
                 enabled: true,
                 protocol: "openai",
                 retainProtocolMinimum: true,
@@ -409,7 +409,7 @@ describe("openai-content-mapper", () => {
         assert.equal(onOut[3]!.reasoning_content, "第二轮思考");
 
         const offOut = chatMessagesToOpenAi(
-            ThinkingContext.applyForLlm(history, {
+            ThinkingContextFilter.applyForLlm(history, {
                 enabled: false,
                 protocol: "openai",
                 retainProtocolMinimum: true,

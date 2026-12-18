@@ -25,7 +25,7 @@ import {  SessionRepository  } from "../../src/internal/domain/repository/sessio
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type {  VfsContentRepository  } from "../../src/internal/domain/repository/vfs/port/vfs-content-repository.port.js";
 import type {  ChatMessageData  } from "@/api/model/chat/message.js";
 import type {  Project  } from "@/api/model/project/project.js";

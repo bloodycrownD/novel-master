@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-md-tree-parser.js";
+import {  CharacterCardToMdTreeParser  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.parser.js";
 import {  buildBrokenPngBytes, buildPngWithOnlyItxtChara, buildPngWithOnlyZtxtChara, buildPngWithTextChara  } from "./helpers/png-chara-fixture.js";
 
 const SAMPLE_CARD = {
@@ -11,7 +11,7 @@ const SAMPLE_CARD = {
     },
 };
 
-function expectUnrecognized(result: ReturnType<typeof CharacterCardToMdTree.parse>): void {
+function expectUnrecognized(result: ReturnType<typeof CharacterCardToMdTreeParser.parse>): void {
     assert.equal(result.ok, false);
     if (result.ok) {
         return;
@@ -19,9 +19,9 @@ function expectUnrecognized(result: ReturnType<typeof CharacterCardToMdTree.pars
     assert.equal(result.error.key, "VFS_CHARACTER_CARD_UNRECOGNIZED");
 }
 
-describe("CharacterCardToMdTree.parse PNG", () => {
-    it("fixture PNG（IHDR+tEXt chara+IEND）经 CharacterCardToMdTree.parse 取出角色描述与开场", () => {
-        const result = CharacterCardToMdTree.parse(buildPngWithTextChara(SAMPLE_CARD));
+describe("CharacterCardToMdTreeParser.parse PNG", () => {
+    it("fixture PNG（IHDR+tEXt chara+IEND）经 CharacterCardToMdTreeParser.parse 取出角色描述与开场", () => {
+        const result = CharacterCardToMdTreeParser.parse(buildPngWithTextChara(SAMPLE_CARD));
         assert.equal(result.ok, true);
         if (!result.ok) {
             return;
@@ -31,14 +31,14 @@ describe("CharacterCardToMdTree.parse PNG", () => {
     });
 
     it("T-C6: 仅 iTXt chara → VFS_CHARACTER_CARD_UNRECOGNIZED，且不 JSON 回退成功", () => {
-        expectUnrecognized(CharacterCardToMdTree.parse(buildPngWithOnlyItxtChara(SAMPLE_CARD)));
+        expectUnrecognized(CharacterCardToMdTreeParser.parse(buildPngWithOnlyItxtChara(SAMPLE_CARD)));
     });
 
     it("T-C6: 仅 zTXt chara → VFS_CHARACTER_CARD_UNRECOGNIZED", () => {
-        expectUnrecognized(CharacterCardToMdTree.parse(buildPngWithOnlyZtxtChara(SAMPLE_CARD)));
+        expectUnrecognized(CharacterCardToMdTreeParser.parse(buildPngWithOnlyZtxtChara(SAMPLE_CARD)));
     });
 
     it("T-C6: 坏 PNG → VFS_CHARACTER_CARD_UNRECOGNIZED", () => {
-        expectUnrecognized(CharacterCardToMdTree.parse(buildBrokenPngBytes()));
+        expectUnrecognized(CharacterCardToMdTreeParser.parse(buildBrokenPngBytes()));
     });
 });

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  MessageContentParse  } from "../../src/internal/domain/component/chat/content/message-content-parser.js";
+import {  MessageContentParser  } from "../../src/internal/domain/component/chat/content/message-content.parser.js";
 
-describe("MessageContentParse.parse", () => {
+describe("MessageContentParser.parse", () => {
     it("round-trips all five block types", () => {
         const payload = {
             blocks: [
@@ -33,7 +33,7 @@ describe("MessageContentParse.parse", () => {
                 { type: "thinking", text: "hmm" },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(payload));
+        const parsed = MessageContentParser.parse(JSON.stringify(payload));
         assert.ok(parsed.ok);
         assert.equal(parsed.value.blocks.length, 6);
         assert.equal(parsed.value.blocks[0]!.type, "text");
@@ -41,7 +41,7 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("accepts thinking-only blocks (no empty text)", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({ blocks: [{ type: "thinking", text: "chain only" }] }),
         );
         assert.ok(parsed.ok);
@@ -56,11 +56,11 @@ describe("MessageContentParse.parse", () => {
                 { type: "text", text: "" },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(legacy));
+        const parsed = MessageContentParser.parse(JSON.stringify(legacy));
         assert.ok(parsed.ok);
         assert.equal(parsed.value.blocks.length, 1);
 
-        const inMemory = MessageContentParse.parseValue(legacy);
+        const inMemory = MessageContentParser.parseValue(legacy);
         assert.ok(inMemory.ok);
         assert.equal(inMemory.value.blocks.length, 1);
         // 不再就地改写调用方对象：归一结果是新值。
@@ -68,7 +68,7 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("rejects legacy { content } shape with CHAT_INVALID_ARGUMENT", () => {
-        const parsed = MessageContentParse.parse(JSON.stringify({ content: "x" }));
+        const parsed = MessageContentParser.parse(JSON.stringify({ content: "x" }));
         assert.equal(parsed.ok, false);
         if (parsed.ok) return;
         assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
@@ -77,7 +77,7 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("rejects legacy { parts } shape", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({ parts: [{ type: "text", text: "x" }] }),
         );
         assert.equal(parsed.ok, false);
@@ -87,7 +87,7 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("rejects unknown block type", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({ blocks: [{ type: "video", url: "x" }] }),
         );
         assert.equal(parsed.ok, false);
@@ -96,21 +96,21 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("allows empty blocks array", () => {
-        const parsed = MessageContentParse.parse(JSON.stringify({ blocks: [] }));
+        const parsed = MessageContentParser.parse(JSON.stringify({ blocks: [] }));
         assert.ok(parsed.ok);
         assert.deepEqual(parsed.value.blocks, []);
     });
 
     it("rejects invalid JSON", () => {
-        const parsed = MessageContentParse.parse("{");
+        const parsed = MessageContentParser.parse("{");
         assert.equal(parsed.ok, false);
         if (parsed.ok) return;
         assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
         assert.match(parsed.error.message, /Invalid JSON in message content/);
     });
 
-    it("MessageContentParse.parseValue validates in memory", () => {
-        const parsed = MessageContentParse.parseValue({
+    it("MessageContentParser.parseValue validates in memory", () => {
+        const parsed = MessageContentParser.parseValue({
             blocks: [{ type: "text", text: "ok" }],
         });
         assert.ok(parsed.ok);
@@ -118,7 +118,7 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("rejects tool_result with non-boolean ok", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({
                 blocks: [
                     {
@@ -137,7 +137,7 @@ describe("MessageContentParse.parse", () => {
     });
 
     it("rejects tool_result with non-string summary", () => {
-        const parsed = MessageContentParse.parse(
+        const parsed = MessageContentParser.parse(
             JSON.stringify({
                 blocks: [
                     {
@@ -168,7 +168,7 @@ describe("MessageContentParse.parse", () => {
                 },
             ],
         };
-        const parsed = MessageContentParse.parse(JSON.stringify(payload));
+        const parsed = MessageContentParser.parse(JSON.stringify(payload));
         assert.ok(parsed.ok);
         if (!parsed.ok) return;
         assert.equal(parsed.value.blocks.length, 1);

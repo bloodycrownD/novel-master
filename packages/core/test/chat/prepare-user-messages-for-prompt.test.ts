@@ -10,7 +10,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
-import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message-entity.js";
+import {  ChatMessageClassifier  } from "../../src/internal/domain/component/chat/message/chat-message.classifier.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -21,11 +21,11 @@ const promptAssembler: PromptAssembler = getInternalRow("promptAssembler");
 const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
-import {  DirAttachTreeRenderer  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree-formatter.js";
+import {  DirAttachTreeFormatter  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree.formatter.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  VfsPathScopePolicy  } from "../../src/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -325,9 +325,11 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
 
         const sk = testSessionKkv(ctx.conn);
         // render 拆层后只收已取到的条目：先按管理器同款口径 ls（Err 按空清单），再同步渲染。
-        const root = DirAttachTreeRenderer.normalizeRoot("/notes");
-        const listed = await VfsPathScopePolicy.listEntries(vfs, root, undefined);
-        const tree = DirAttachTreeRenderer.render({rootDir: root, entries: listed.ok ? listed.value : []});
+        const root = DirAttachTreeFormatter.normalizeRoot("/notes");
+        const scoped = VfsPathScopePolicy.check(root, "read", undefined);
+        const listed = scoped.ok ? await vfs.ls(scoped.value) : null;
+        const entries = listed?.ok ? VfsPathScopePolicy.filterEntries(listed.value, undefined) : [];
+        const tree = DirAttachTreeFormatter.render({rootDir: root, entries});
 
         // 外层无 <dir>；内层 basename+/ ASCII；├──/└──；dirs 先 files 后
         assert.equal(
@@ -467,7 +469,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             { attachments },
         ));
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "你好");
-        assert.equal(ChatMessage.from(stored).editableText(), "你好");
+        assert.equal(ChatMessageClassifier.from(stored).editableText(), "你好");
         assert.deepEqual(stored.attachments, attachments);
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks).includes("<user-input>"), false);
     });

@@ -96,7 +96,7 @@ describe("AgentPromptLayoutNormalize.normalizeDomain: 全字段白名单往返�
         assert.equal(normalized.skillsEnabled, false);
     });
 
-    it("skillsEnabled:true 归一后省略（与 AgentPromptLayoutValidate.validateFromMaps 对齐）", () => {
+    it("skillsEnabled:true 归一后省略（与 AgentPromptLayoutValidator.validateFromMaps 对齐）", () => {
         const normalized = AgentPromptLayoutNormalize.normalizeDomain({
             ...BASE_LAYOUT,
             skillsEnabled: true,

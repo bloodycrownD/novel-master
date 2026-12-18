@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
-import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content-repository.js";
+import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { ToolDefinitions } from "../../src/internal/domain/component/tool/tool-definitions-registry.js";
+import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 
 /**
  * T-T8：自带工具的 `fromRegistry` 输出与工具类型拆分（Tool / ExternalTool）前的
@@ -23,7 +23,7 @@ describe("T-T8: 自带工具 fromRegistry 输出与拆分前夹具逐字节一�
         const fixture = JSON.parse(fs.readFileSync(FIXTURE_URL, "utf8")) as { readonly tools: unknown };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const defs = ToolDefinitions.fromRegistry(registry.resolveTools(registry.list()), CTX);
+        const defs = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), CTX);
         // mcp 占位（spec §D）不在拆分前的夹具内：锁总数 11，自带 10 条单独对夹具（变更点 32：agent 工具退役）。
         assert.equal(defs.length, 11);
         const builtins = defs.filter((def) => def.name !== "mcp");

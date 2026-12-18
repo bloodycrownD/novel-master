@@ -11,7 +11,7 @@ import {  tCore  } from "../helpers/core-i18n.js";
 /** DTO 断言 helper：summaryText 为 MessageLike、metaText 为 MessageLike[]（G3.5），渲染后比对。 */
 const summaryOf = (m: unknown) => tCore(m as Parameters<typeof tCore>[0]);
 const metaOf = (parts: readonly unknown[]) => parts.map((m) => summaryOf(m)).join(" · ");
-import {  UserVfsActionXml  } from "../../src/internal/domain/component/vfs/user-vfs-action-xml-codec.js";
+import {  UserVfsActionXmlCodec  } from "../../src/internal/domain/component/vfs/user-vfs-action-xml.codec.js";
 
 import { type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData } from "@novel-master/core/model/prompt";
 import { type PromptTurnCardData } from "../../src/api/model/prompt/prompt-preview.js"
@@ -1454,7 +1454,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
     });
 
     it("annotate 块不动（没有 `content` 键，原文一律不碰）", async () => {
-        const actionXml = UserVfsActionXml.build("annotate", {
+        const actionXml = UserVfsActionXmlCodec.build("annotate", {
             path: "notes/a.md",
             originalText: "1|这行不是行号",
             userAnnotation: "2|批注也不是",
@@ -1499,7 +1499,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
     });
 
     it("skillAttach 块不动（`content` 是无行号原文，判据不适用）", async () => {
-        const actionXml = UserVfsActionXml.build("skillAttach", {
+        const actionXml = UserVfsActionXmlCodec.build("skillAttach", {
             name: "novel-master",
             content: "第一行\n12|这不是行号",
         });

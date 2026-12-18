@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
-import {  UserVfsTurns, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.js";
+import {  UserVfsTurnViewBuilder, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
@@ -39,7 +39,7 @@ const BURST_ACTIONS_XML =
 
 describe("parseAllUserVfsActionsFromText", () => {
     it("解析 burst 合并的多条 action", () => {
-        const actions = UserVfsTurns.parseActions(BURST_ACTIONS_XML);
+        const actions = UserVfsTurnViewBuilder.parseActions(BURST_ACTIONS_XML);
         assert.equal(actions.length, 2);
         assert.equal(actions[0]?.kind, "delete");
         assert.equal(actions[1]?.method, "edit");
@@ -57,9 +57,9 @@ describe("matchUserVfsTurnAt", () => {
                 metadata: { kind: "user_vfs_ack", synthetic: true },
             }),
         ];
-        const turn = UserVfsTurns.matchAt(messages, 0);
+        const turn = UserVfsTurnViewBuilder.matchAt(messages, 0);
         assert.ok(turn != null);
-        const view = UserVfsTurns.buildView(turn);
+        const view = UserVfsTurnViewBuilder.buildView(turn);
         assert.equal(view.id, "u1");
         assert.equal(view.bridgeText, USER_VFS_TURN_ACK_TEXT);
         assert.equal(view.actions.length, 1);
@@ -86,7 +86,7 @@ describe("matchUserVfsTurnAt", () => {
         hiddenMessages[0] = { ...hiddenMessages[0]!, hidden: true };
         hiddenMessages[1] = { ...hiddenMessages[1]!, hidden: true };
 
-        assert.equal(UserVfsTurns.matchAt(hiddenMessages, 0), null);
+        assert.equal(UserVfsTurnViewBuilder.matchAt(hiddenMessages, 0), null);
     });
 
     it("仅 ack hidden 时 At 返回 null", () => {
@@ -107,7 +107,7 @@ describe("matchUserVfsTurnAt", () => {
             ),
         ];
         messages[1] = { ...messages[1]!, hidden: true };
-        assert.equal(UserVfsTurns.matchAt(messages, 0), null);
+        assert.equal(UserVfsTurnViewBuilder.matchAt(messages, 0), null);
     });
 
     it("旧 U-A-U-A 四段不匹配", () => {
@@ -125,7 +125,7 @@ describe("matchUserVfsTurnAt", () => {
                 metadata: { kind: "tool_turn_bridge", synthetic: true },
             }),
         ];
-        assert.equal(UserVfsTurns.matchAt(messages, 0), null);
+        assert.equal(UserVfsTurnViewBuilder.matchAt(messages, 0), null);
     });
 });
 

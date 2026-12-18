@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills-calculator.js";
+import {  EffectiveSkillsCalculator  } from "../../src/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { SkillSummary } from "../../src/api/model/skills/skill.schema.js";
 
 function skill(
@@ -23,9 +23,9 @@ function skill(
     };
 }
 
-describe("EffectiveSkills.compute（T-SK4）", () => {
+describe("EffectiveSkillsCalculator.compute（T-SK4）", () => {
     it("global ∪ project 合并，按名称排序", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [skill("alpha", "global"), skill("gamma", "global")],
             project: [skill("beta", "project")],
         });
@@ -42,7 +42,7 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("同名时 project 副本覆盖 global 版并标 overridden，global 原件不出现", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [skill("helper", "global", { description: "global 版" })],
             project: [skill("helper", "project", { description: "project 版" })],
         });
@@ -53,7 +53,7 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("关闭判定：global 条目命中全局名单时保留但关闭、标 disabledByGlobal", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [skill("alpha", "global"), skill("beta", "global")],
             project: [],
             globalDisabledNames: ["alpha"],
@@ -70,7 +70,7 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("同名覆盖时关闭按范围 + 名命中（覆盖后的项目副本看项目名单）", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [skill("helper", "global")],
             project: [skill("helper", "project")],
             projectDisabledNames: new Set(["helper"]),
@@ -84,7 +84,7 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("无效技能保留并标 invalid，不计入生效", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [
                 skill("broken", "global", {
                     valid: false,
@@ -102,7 +102,7 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("无效技能的同名 project 副本有效时按副本生效", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [
                 skill("helper", "global", { valid: false, invalidReason: "YAML 坏了" }),
             ],
@@ -115,11 +115,11 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("空输入返回空数组", () => {
-        assert.deepEqual(EffectiveSkills.compute({ global: [], project: [] }), []);
+        assert.deepEqual(EffectiveSkillsCalculator.compute({ global: [], project: [] }), []);
     });
 
     it("T-R5-7①：项目条目只看项目名单——名字只在全局名单里时项目条目不关闭", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [],
             project: [skill("solo", "project")],
             globalDisabledNames: ["solo"],
@@ -131,7 +131,7 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("T-R5-7②：全局条目两份名单并查——名字只在项目名单里时全局条目关闭", () => {
-        const result = EffectiveSkills.compute({
+        const result = EffectiveSkillsCalculator.compute({
             global: [skill("shared", "global")],
             project: [],
             globalDisabledNames: [],
@@ -144,12 +144,12 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
     });
 
     it("T-R5-7③：disabledByGlobal——全局条目命中全局名单为 true、仅命中项目名单为 false；项目条目恒 false", () => {
-        const byGlobal = EffectiveSkills.compute({ global: [skill("g1", "global")], project: [], globalDisabledNames: ["g1"] })[0]!;
+        const byGlobal = EffectiveSkillsCalculator.compute({ global: [skill("g1", "global")], project: [], globalDisabledNames: ["g1"] })[0]!;
         assert.equal(byGlobal.disabledByGlobal, true);
-        const byProject = EffectiveSkills.compute({ global: [skill("g2", "global")], project: [], projectDisabledNames: ["g2"] })[0]!;
+        const byProject = EffectiveSkillsCalculator.compute({ global: [skill("g2", "global")], project: [], projectDisabledNames: ["g2"] })[0]!;
         assert.equal(byProject.disabledByGlobal, false);
         assert.equal(byProject.disabled, true);
-        const projectEntry = EffectiveSkills.compute({ global: [], project: [skill("p1", "project")], globalDisabledNames: ["p1"], projectDisabledNames: ["p1"] })[0]!;
+        const projectEntry = EffectiveSkillsCalculator.compute({ global: [], project: [skill("p1", "project")], globalDisabledNames: ["p1"], projectDisabledNames: ["p1"] })[0]!;
         assert.equal(projectEntry.disabledByGlobal, false, "disabledByGlobal 仅对 global 条目有意义");
         assert.equal(projectEntry.disabled, true);
     });

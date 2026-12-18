@@ -22,20 +22,21 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { TdbcOpen } from "@/api/common/tdbc-open.js";
+import { TdbcOpen } from "@/api/common/tdbc/tdbc-open.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
+import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { freshCore } from "./helpers/fresh-core.js";
 import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
-import { SkillFrontMatter } from "@/internal/domain/component/skills/skill-front-matter-parser.js";
+import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { LegacyPackCodec } from "@/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 
 /** 验证工作目录（相对 packages/core；正本副本 / crash 副本 / 空库 / 报告都在这里）。 */
@@ -71,7 +72,7 @@ async function openDb(dbPath: string): Promise<TdbcConnection> {
 const q = async <T extends Row>(conn: TdbcConnection, sql: string, params: readonly unknown[] = []): Promise<T[]> => (await conn.query(sql, [...params])) as T[];
 
 /** blob 优先、pack 兜底取明文（旧库 SKILL.md 可能仍在 pack 内，迁移体 readPlainByHash 同口径）。 */
-async function readPlainByHash(conn: TdbcConnection, store: SqliteVfsContentStore, hash: string): Promise<string | null> {
+async function readPlainByHash(conn: TdbcConnection, store: SqliteVfsContentRepository, hash: string): Promise<string | null> {
     const inBlob = await store.get(hash);
     if (inBlob.ok) return inBlob.value;
     const pack = (await q<Row>(conn, "SELECT p.format AS format, p.bytes AS bytes, m.offset AS offset, m.length AS length FROM vfs_content_pack_member m JOIN vfs_content_pack p ON p.pack_id = m.pack_id WHERE m.content_hash = ?", [hash]))[0];
@@ -233,7 +234,7 @@ function buildExpectation(b: Baseline): Expectation {
     // 时间序全局重编号（spec 步骤 2：ORDER BY mtime_ms, entry_id, version）。
     pending.sort((x, y) => x.mtimeMs - y.mtimeMs || x.entryId - y.entryId || x.oldVersion - y.oldVersion);
     const expRevs: ExpRev[] = pending.map((item, i) => ({ ...item, newVersion: i + 1 }));
-    const revByKey = new Map(expRevs.map((r) => [`${r.entryId}:${r.oldVersion}`, r] as const));
+    const revByKey = new Map<string, ExpRev>(expRevs.map((r) => [`${r.entryId}:${r.oldVersion}`, r] as const));
     const maxNewOf = (entryId: number): number => {
         let max = 0;
         for (const r of expRevs) if (r.entryId === entryId && r.newVersion > max) max = r.newVersion;
@@ -428,12 +429,12 @@ async function runMigration(conn: TdbcConnection): Promise<{ totalMs: number; st
 type SkillMdInfo = { name: string | null; display: string | null };
 const mdCache = new Map<string, SkillMdInfo>();
 
-async function readNewSkillMd(conn: TdbcConnection, store: SqliteVfsContentStore, skillRoot: string): Promise<SkillMdInfo | null> {
+async function readNewSkillMd(conn: TdbcConnection, store: SqliteVfsContentRepository, skillRoot: string): Promise<SkillMdInfo | null> {
     const row = (await q<Row>(conn, "SELECT content_hash AS h FROM vfs_entry WHERE path = ?", [`${skillRoot}/SKILL.md`]))[0];
     if (row?.h == null) return null;
     const text = await readPlainByHash(conn, store, String(row.h));
     if (text == null) return null;
-    const parsed = SkillFrontMatter.parse(text);
+    const parsed = SkillFrontMatterParser.parse(text);
     // rewrite 写出的是 YAML 引号形态（displayName: "自动大纲"）——剥引号后再比对。
     const stripQuotes = (v: string): string => (v.length >= 2 && (v.startsWith('"') && v.endsWith('"') || v.startsWith("'") && v.endsWith("'")) ? v.slice(1, -1) : v);
     const dm = text.match(/^displayName:\s*(.+)$/m);
@@ -443,7 +444,7 @@ async function readNewSkillMd(conn: TdbcConnection, store: SqliteVfsContentStore
 async function inferSkillRenames(conn: TdbcConnection, exp: Expectation): Promise<Map<string, string>> {
     const renameMap = new Map<string, string>();
     if (exp.skillDirs.length === 0) return renameMap;
-    const store = new SqliteVfsContentStore(conn);
+    const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
     // 新库两域 meta/skills 一级目录 + 各自 SKILL.md 的 frontmatter 信息。
     const roots = new Set<string>(["/meta/skills"]);
     for (const e of exp.entryMap.values()) if (e.path.endsWith("/meta/skills")) roots.add(e.path);
@@ -464,7 +465,7 @@ async function inferSkillRenames(conn: TdbcConnection, exp: Expectation): Promis
         // 旧版本 blob 由迁移保留，按基线 hash 直接读迁移后库）。
         const oldMdFile = [...exp.entryMap.values()].find((e) => e.path === `${dir.oldPath}/SKILL.md`);
         const oldText = oldMdFile?.contentHash == null ? null : await readPlainByHash(conn, store, oldMdFile.contentHash);
-        const fmName = oldText == null ? null : SkillFrontMatter.parse(oldText)?.name ?? null;
+        const fmName = oldText == null ? null : SkillFrontMatterParser.parse(oldText)?.name ?? null;
         const hit = newDirs.find((d) => {
             if (SKILL_ID_PATTERN.test(dir.oldName)) {
                 // 合规旧名：原样保留（name==目录名）或目录迁就 frontmatter name。
@@ -608,7 +609,7 @@ async function verifyPostMigration(conn: TdbcConnection, b: Baseline, exp: Expec
     // ---- 检查点比对（§6.2 步骤 4：每条旧指针 ↔ 新记录条目，剔除对账）----
     const newAnchors = (await q<Row>(conn, "SELECT session_id AS sid, message_id AS mid, created_at_ms AS at, record_hash AS rh FROM message_checkpoint"))
         .map((r) => ({ sid: String(r.sid), mid: String(r.mid), at: num(r.at), rh: String(r.rh) }));
-    const newAnchorByKey = new Map(newAnchors.map((a) => [`${a.sid}\u0000${a.mid}`, a] as const));
+    const newAnchorByKey: Map<string, { sid: string; mid: string; at: number; rh: string }> = new Map(newAnchors.map((a) => [`${a.sid}\u0000${a.mid}`, a] as const));
     const recordRows = new Map((await q<Row>(conn, "SELECT record_hash AS rh, payload FROM checkpoint_record")).map((r) => [String(r.rh), String(r.payload)] as const));
     let anchorMatch = 0;
     let removedTotal = 0;
@@ -672,7 +673,7 @@ async function verifyPostMigration(conn: TdbcConnection, b: Baseline, exp: Expec
     await verifyAgentFiles(conn, b, exp, results);
 
     // ---- 正文可读性抽样（读明文）----
-    const store = new SqliteVfsContentStore(conn);
+    const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
     for (const p of ["/meta/agents/general.yaml", "/meta/skills/agent-config/SKILL.md"]) {
         const e = newEntryByPath.get(p);
         if (e == null || e.hash == null) { add(`4.x 抽读 ${p}`, false, "文件行或 hash 缺失"); continue; }
@@ -741,7 +742,7 @@ async function verifySkillRenames(conn: TdbcConnection, exp: Expectation, rename
 
 async function verifyAgentFiles(conn: TdbcConnection, b: Baseline, exp: Expectation, results: CheckResult[]): Promise<void> {
     const add = (id: string, ok: boolean, detail: string): void => { results.push({ id, ok, detail }); };
-    const store = new SqliteVfsContentStore(conn);
+    const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
     const files = (await q<Row>(conn, "SELECT path, content_hash AS h FROM vfs_entry WHERE path >= '/meta/agents/' AND path < '/meta/agents0' AND entry_kind='file'")).map((r) => ({ path: String(r.path), hash: orNull(r.h) }));
     let okCount = 0;
     const bad: string[] = [];
@@ -778,8 +779,8 @@ function stableStringify(v: unknown): string {
     return JSON.stringify(v) ?? "null";
 }
 
-function diffEntries(expect: { path: string; version: number }[], actual: { path: string; version: number }[]): string {
-    const only = (arr: { path: string; version: number }[], other: { path: string; version: number }[]): string =>
+function diffEntries(expect: readonly { readonly path: string; readonly version: number }[], actual: readonly { readonly path: string; readonly version: number }[]): string {
+    const only = (arr: readonly { readonly path: string; readonly version: number }[], other: readonly { readonly path: string; readonly version: number }[]): string =>
         arr.filter((e) => !other.some((o) => o.path === e.path && o.version === e.version)).slice(0, 3).map((e) => `${e.path}@${e.version}`).join(",");
     return `仅预期:${only(expect, actual)} 仅实际:${only(actual, expect)}`;
 }

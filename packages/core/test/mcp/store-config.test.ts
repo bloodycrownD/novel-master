@@ -8,7 +8,7 @@ import { McpSecretRefs } from "../../src/internal/domain/repository/mcp/port/mcp
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
-import type { KkvService } from "../../src/api/model/kkv/kkv.js";
+import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
 
 /** 内存 fake SecretStore：明文落 Map，断言直接读。 */
 function fakeSecretStore(): SecretStore & { readonly map: Map<string, string> } {

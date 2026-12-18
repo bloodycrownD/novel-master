@@ -142,7 +142,7 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */
-const COMPONENT_PUBLIC_THEMES = new Set(["abort", "command", "zip", "skills", "rule-snapshot-codec", "effective-skills", "common"]);
+const COMPONENT_PUBLIC_THEMES = new Set(["abort", "command", "skills", "effective-skills", "common"]);
 
 function layerOf(rel: string): Layer | null {
     // api/internal 重组：internal/ 前缀解包后按原规则判定（夹具旧布局无前缀，同样适用）。
@@ -322,8 +322,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
     // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
     // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
-    // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
-    ["internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
+    // —— move-map gaps G-3：组件主题值级跨引原按拍板 3 调整主题前暂记（R2）——
+    // smart-sort-rule-compiler / smart-sort-pattern → component/workplace/smart-sort 两条已随
+    // smart-sort 下沉 api/common/workplace 清偿（smart-sort 出 component 层扫描范围，compiler 也不再引它），键随之删。
     // G-4（workplace-tree -> parent-dir）已随 vfs-path-interface 节点清偿：ParentDir 删除，
     // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
     // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
@@ -332,9 +333,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // SKILLS_ROOT 归位 api/model/vfs（数据契约面），skills 改引 @/api/model/vfs/vfs-roots.js，
     // 出分层扫描范围，方向债不复存在，键随之删。
     // —— component 层其余 R2 / 向上引用（共用件候选按拍板 3）——
-    ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml-codec.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
-    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.ts -> ../../vfs/action-xml-to-tool-uses-calculator.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
-    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.ts -> ../../vfs/user-vfs-action-xml-codec.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
+    ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml.codec.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts -> ../../vfs/action-xml-to-tool-uses-calculator.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts -> ../../vfs/user-vfs-action-xml.codec.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
     // Step 4 归层复核结论：format-tool-output 认识 vfs/tool 输出形状（引 component/vfs 的
     // VfsErrorForLlm），落 component/tool 会与 component/vfs 形成 R2 跨主题（vfs 非公共
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
@@ -350,9 +351,8 @@ const MIGRATION_DEBT = new Map<string, string>([
     //    分层扫描面显形（原位置 api/ 不判层；方案 §1.4「随迁/原样保留」的边逐条落账，
     //    清偿挂拍板 3 主题合并或后续结构节点）——
     ["internal/domain/component/chat/message-body-text-formatter.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
-    ["internal/domain/component/smart-sort-rule/smart-sort-pattern-matcher.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：与上方 compile-smart-sort-rule 同族同债——SmartSortPattern 随方案 §1.2 表 23 收 component/smart-sort-rule 后既有横边显形，拍板3 主题合并调整时一并清偿，暂记"],
     ["internal/domain/component/tool/tool-path-policy.ts -> @/internal/domain/component/vfs/vfs-path-scope.policy.js", "R2 跨主题：工具路径策略收进 component/tool 后消费 vfs 路径范围策略（原住 manager 不判层），拍板 3 主题合并/下沉调整时清偿，暂记"],
-    ["internal/domain/component/zip/vfs-zip-validate.ts -> @/internal/domain/component/vfs/vfs-zip-path.js", "R2 跨主题：VfsZipPath 随方案 §1.2 表 28 收 component/vfs 后，zip 校验器的既有横边进入扫描面显形（zip 校验与 vfs 路径公式是既有同族边，同 attachment-xml-codec → user-vfs-action-xml 先例），主题合并调整时一并清偿，暂记"],
+    // zip 校验器 vfs-zip-validate 已随导入导出重写删除，该条边不复存在，键随之删。
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {

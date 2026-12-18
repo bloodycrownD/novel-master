@@ -54,11 +54,11 @@ const CORE_RESTRICTED: RestrictedSource[] = [
 /**
  * 规则④值对象与错误类放行清单（有名字；新增要过人——负责人批准后才许加，引擎会机械校验
  * 「清单条目必须零依赖构造参数」）。只装调用数据、在方法里按调用现造的类不属托管对象：
- * ChatAgentSession（装会话号）、EphemeralOverlayAgentSession、MutatingPathRestoreCompositeError
- * 是负责人点名的形态先例；其余条目逐个按「构造参数只收数据、不收仓储/取件口/事务/连接/
- * 服务/管理器」机械核验后列入（见交付说明的清单逐条对照）。
+ * ChatAgentSession（装会话号）、EphemeralOverlayAgentSession 是负责人点名的形态先例；其余条目
+ * 逐个按「构造参数只收数据、不收仓储/取件口/事务/连接/服务/管理器」机械核验后列入（见交付说明的
+ * 清单逐条对照）。MutatingPathRestoreCompositeError 随会话通道删除从清单移除（类已不存在）。
  */
-const CORE_VALUE_OBJECT_ALLOWLIST: string[] = ["ChatAgentSession", "EphemeralOverlayAgentSession", "MutatingPathRestoreCompositeError"];
+const CORE_VALUE_OBJECT_ALLOWLIST: string[] = ["ChatAgentSession", "EphemeralOverlayAgentSession"];
 
 const CORE_REAL_CONFIG: EndConfig = {
     end: "核心包",

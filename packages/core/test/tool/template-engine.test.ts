@@ -7,7 +7,7 @@ import { TransportRegistry } from "../../src/api/driver/transport.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import {  Encoding  } from "../../src/api/common/util/encoding.js";
-import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine-contract.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
 
 import type { SearchEngineTemplate } from "../../src/api/model/search/search-engine-template.js";
 
@@ -255,7 +255,7 @@ describe("模板执行器：错误通道与脱敏（T-E5）", () => {
         makeFetch([new Response(longBody, { status: 401 })]);
         await rejectsErr(TemplateEngine.run({ template: tpl, resolved: resolved("bocha", { apiKey: KEY }), query: "q", options: {}, params: {} }), (error: unknown) => {
             const message = error instanceof Error ? error.message : String(error);
-            assert.equal((error as { key?: string }).key, "TOOL_SEARCH_FAILED", "运行时错误走 SearchEngine.failed 通道供串行降级");
+            assert.equal((error as { key?: string }).key, "TOOL_SEARCH_FAILED", "运行时错误走 SearchEngineValidator.failed 通道供串行降级");
             assert.match(message, /博查搜索 API error 401: /);
             assert.equal(message.includes(KEY), false);
             assert.ok(message.includes("***"));
@@ -312,7 +312,7 @@ describe("模板执行器：错误通道与脱敏（T-E5）", () => {
                 init?.signal?.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")));
             })) as unknown as typeof globalThis.fetch;
         TransportRegistry.register({ name: "test", fetch: hangingFetch, postSse: async () => {} });
-        // 超时路径沿 Result.err 回来（SearchEngine.timeoutError 统一收 TOOL_SEARCH_FAILED）。
+        // 超时路径沿 Result.err 回来（SearchEngineValidator.timeoutError 统一收 TOOL_SEARCH_FAILED）。
         const pending = TemplateEngine.run({ template: tpl, resolved: resolved("bocha"), query: "q", options: {}, params: {} });
         await new Promise((resolve) => setImmediate(resolve));
         mock.timers.tick(30_000);
@@ -420,7 +420,7 @@ describe("模板执行器：父级取消透传（G-1）", () => {
 
         const error = await pending;
         const message = error instanceof Error ? error.message : String(error);
-        // 父级取消 → TOOL_CANCELLED 控制流码（30s 计时器才走 SearchEngine.timeoutError
+        // 父级取消 → TOOL_CANCELLED 控制流码（30s 计时器才走 SearchEngineValidator.timeoutError
         // 引擎失败通道），降级链在 search-tool 侧按取消短路。message 走 desc 中性
         // 文案（三期撤 detail 的既成设计），引擎名从 details.toolName 断言。
         assert.equal((error as { key?: string }).key, "TOOL_CANCELLED");
