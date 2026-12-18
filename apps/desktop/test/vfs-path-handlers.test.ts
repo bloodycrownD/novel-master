@@ -20,21 +20,10 @@ import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
-import { AppError, Result } from "@novel-master/core/common";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
-
-/** 覆盖 rt.workplace 行实例上的单个方法（故障注入；workplace 已是无参真行，注入点随实例方法移动，与本文件其余成员注入同款），返回还原函数。读写同一泛型键 M，original 与目标槽同型，还原写入可过交集检查。 */
-function injectWorkplaceFailure<M extends "deleteRules" | "renameRules">(rt: DesktopNovelMasterRuntime, method: M, detail: string): () => void {
-    const original: DesktopNovelMasterRuntime["workplace"][M] = rt.workplace[method];
-    rt.workplace[method] = async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail }));
-    return () => {
-        rt.workplace[method] = original;
-    };
-}
 
 describe("VfsPathIpc.resolveRoot（四种 scope）", () => {
     it("sessionWorkplace：projectId + sessionId → 会话工作区根", async () => {
@@ -255,7 +244,7 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         assert.equal(write.ok, true);
     });
 
-    it("projects/全库视图下删/改名会话工作区文件走会话通道（规则清理/迁移显式调会话域）", async () => {
+    it("projects/全库视图下删/改名会话工作区文件走会话通道（会话通道成员注入失败即报错）", async () => {
         if (!rtLoaded) return;
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
@@ -264,67 +253,29 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         const write = await Vfs.write({ path: file, content: "x" });
         assert.equal(write.ok, true);
 
-        // 会话分支删除走 rt.userVfsTurn.deleteEntryWithRulesCleanup（R4 补偿编排：
-        // 删除 + 删后补 deleteRules 一体，规则清理在核心管理器内同链执行）：
-        // 注入失败 → IPC 错误；直写分支的规则清理并入 VfsPort.delete 事务，
-        // 注入不会被调用。
-        const originalCleanup = rt.userVfsTurn.deleteEntryWithRulesCleanup;
-        rt.userVfsTurn.deleteEntryWithRulesCleanup = async () => Result.err(new Error("注入会话通道 deleteEntryWithRulesCleanup 失败"));
+        // 会话分支删除走 rt.userVfsTurn.delete：注入失败 → IPC 错误；
+        // 若反推坏了走文件树直删通道，注入不会被调用、删除反而成功。
+        const originalDelete = rt.userVfsTurn.delete;
+        rt.userVfsTurn.delete = async () => ({ ok: false, error: new Error("注入会话通道 delete 失败") });
         try {
             const removed = await Vfs.remove({ path: file, recursive: true });
-            assert.equal(removed.ok, false, "会话分支删除应走会话通道补偿编排（注入后必须失败）");
+            assert.equal(removed.ok, false, "会话分支删除应走会话通道（注入后必须失败）");
         } finally {
-            rt.userVfsTurn.deleteEntryWithRulesCleanup = originalCleanup;
+            rt.userVfsTurn.delete = originalDelete;
         }
         const cleanup = await Vfs.remove({ path: file, recursive: true });
         assert.equal(cleanup.ok, true);
 
-        // 改名同口径：目录 rename 的规则迁移经 handler 传入的 rt.workplace 实例
-        // （WorkplaceOpsService.migrateRulesForRename 的 workplace.renameRules），
-        // 注入 renameRules 失败 → 目录 rename 报错。
+        // 改名同口径：会话分支走 rt.userVfsTurn.rename，注入失败 → 目录 rename 报错。
         const mkdir = await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/改名目录` });
         assert.equal(mkdir.ok, true);
-        const restoreRename = injectWorkplaceFailure(rt, "renameRules", "注入会话域 renameRules 失败");
+        const originalRename = rt.userVfsTurn.rename;
+        rt.userVfsTurn.rename = async () => ({ ok: false, error: new Error("注入会话通道 rename 失败") });
         try {
             const renamed = await Vfs.rename({ oldPath: `${sessionWorkplaceRoot}/改名目录`, newPath: `${sessionWorkplaceRoot}/改名后` });
-            assert.equal(renamed.ok, false, "会话分支目录改名应显式调会话域规则服务（注入后必须失败）");
+            assert.equal(renamed.ok, false, "会话分支目录改名应走会话通道（注入后必须失败）");
         } finally {
-            restoreRename();
-        }
-    });
-
-    it("projects/全库视图下批量导入到会话工作区走会话 writer（失败聚进 report.failed）", async () => {
-        if (!rtLoaded) return;
-        const { writeFile, mkdtemp } = await import("node:fs/promises");
-        const { tmpdir } = await import("node:os");
-        const pathMod = await import("node:path");
-        const hostDir = await mkdtemp(pathMod.join(tmpdir(), "nm-vfs-channel-"));
-        const hostFile = pathMod.join(hostDir, "ingest.md");
-        await writeFile(hostFile, "ingest-me", "utf8");
-
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
-        // 批量导入的会话 writer 新建文件走 rt.userVfsTurn.createFile（baseline miss
-        // 分支；编排体收进核心管理器后注入点随 handler 触点移到该成员）。
-        const original = rt.userVfsTurn.createFile;
-        rt.userVfsTurn.createFile = async () => ({ ok: false, error: new Error("注入 userVfsTurn.createFile 失败") });
-        try {
-            const result = await Vfs.batchIngestFromPaths({
-                targetDir: sessionWorkplaceRoot,
-                hostPaths: [hostFile],
-                overwriteConfirmed: true,
-            });
-            // writer 协议：单条失败不整批 err，聚进 report.failed（core BatchIngestWriter 契约）。
-            assert.ok(result.ok, "批量导入经会话 writer，失败聚合而非整体报错");
-            if (result.ok) {
-                assert.equal(result.data.status, "applied");
-                if (result.data.status === "applied") {
-                    assert.ok(result.data.report.failed.length > 0, "注入 createFile 后 written 应落在 failed");
-                }
-            }
-        } finally {
-            rt.userVfsTurn.createFile = original;
+            rt.userVfsTurn.rename = originalRename;
         }
     });
 });

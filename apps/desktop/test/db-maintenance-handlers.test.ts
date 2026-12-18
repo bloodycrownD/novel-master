@@ -87,6 +87,11 @@ describe("db-maintenance ipc handlers", () => {
         };
         const originalExecute = conn.execute.bind(conn);
         let busyAtVacuum: boolean | undefined;
+        const pageRows = await runtime.conn.query<{ page_size: number }>("PRAGMA page_size");
+        const pageSize = pageRows[0]?.page_size;
+        if (pageSize == null || pageSize <= 0) {
+            throw new Error(`PRAGMA page_size 应读出正整数，实际 ${String(pageSize)}`);
+        }
         conn.execute = async (sql: string) => {
             if (sql.includes("VACUUM")) {
                 busyAtVacuum = maintenanceBusy.isBusy();
@@ -99,8 +104,9 @@ describe("db-maintenance ipc handlers", () => {
             if (res.ok) {
                 assert.ok(res.data.beforeBytes > 0);
                 assert.ok(res.data.afterBytes > 0);
-                // VACUUM 只会收缩或持平，文件不应变大
-                assert.ok(res.data.afterBytes <= res.data.beforeBytes);
+                // WAL 模式下空余页为零的库做一次 VACUUM 也可能多一页，所以这里不对增减下断言，只钉体积是整页。
+                assert.ok(res.data.beforeBytes % pageSize === 0, `beforeBytes=${res.data.beforeBytes} 不是页大小 ${pageSize} 的整数倍`);
+                assert.ok(res.data.afterBytes % pageSize === 0, `afterBytes=${res.data.afterBytes} 不是页大小 ${pageSize} 的整数倍`);
             }
         } finally {
             conn.execute = originalExecute;

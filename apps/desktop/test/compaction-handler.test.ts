@@ -2,7 +2,7 @@
  * Manual 压缩 IPC 测试：handleCompactionManual 调 runCompaction 后的行为。
  *
  * T-IPC1R（原 T-IPC1 反转）：runCompaction 以 `trigger:"manual"` 成功后**清掉**
- * 预置的 session kkv（file_cache / rule_snapshot 都空——手动压缩是用户主动的
+ * 预置的 session kkv（file_cache 空——手动压缩是用户主动的
  * 重整意图，下一次拼提示词时 workplace 块按当前工作区重评估；自动压缩才不清），
  * 保留 user_vfs_pending，并调 refreshComposerStatusAfterFloorOrCompaction。
  * 该函数最终经 ComposerAttachmentsSuggestForwarder 向 renderer 广播
@@ -14,7 +14,7 @@
  * `--experimental-test-module-mocks`，**不能用 mock.module**，先例见
  * chat-prompt-tokens-run-suppression.test.ts 的 registerRunInFlight）。
  * 断言走副作用代理（拦下时 runCompaction 压根没跑）：composer 广播 0 次 +
- * 两域 listKeys 与触发前一致。
+ * file_cache 的 listKeys 与触发前一致。
  *
  * T-CR5：原测 condition 压缩走 eventOrchestrator.emit 的旧路径（Step 9 已删该装配）。
  * Step 20 改为测 runCompaction：验证「无预置 kkv」的干净 session 下再次调
@@ -35,7 +35,7 @@ import {
     promptWholeCache,
     sessionApiPromptTokenCache,
 } from "./core-shim.js";
-// session kkv 三域（file_cache / rule_snapshot / user_vfs_pending）的读写口随
+// session kkv 两域（file_cache / user_vfs_pending）的读写口随
 // service-rules 裁决②撤出 runtime 契约：测试按「测试一律直调装配落点」的口径
 // 经 conn 现造（形态对齐 core-shim 的 dist 深文件直连）。
 import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
@@ -58,6 +58,14 @@ import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
+
+/** 会话 KKV 的读写口统一返回 Result 后的测试边界解包：拿到 Err 直接抛出让用例红。 */
+function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown }): T {
+    if (!result.ok) {
+        throw new Error(`unwrap 拿到 Err：${String(result.error)}`);
+    }
+    return result.value;
+}
 
 describe("handleCompactionManual", () => {
     let tempDir: string;
@@ -100,7 +108,7 @@ describe("handleCompactionManual", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("T-IPC1R: manual 压缩（trigger:manual）成功后清 file_cache / rule_snapshot，保留 pending", async () => {
+    it("T-IPC1R: manual 压缩（trigger:manual）成功后清 file_cache，保留 pending", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const sessionKkv = new SqliteSessionKkv();
@@ -117,7 +125,6 @@ describe("handleCompactionManual", () => {
             "full:/a.md",
             JSON.stringify({ body: "x", mtimeMs: 1 }),
         );
-        await sessionKkv.set(sessionId, "rule_snapshot", "canon", "[]");
         await sessionKkv.set(
             sessionId,
             "user_vfs_pending",
@@ -126,11 +133,8 @@ describe("handleCompactionManual", () => {
         );
 
         // 入口传了 trigger:"manual"，runCompaction 成功后清两域。
-        assert.deepEqual(await sessionKkv.listKeys(sessionId, "file_cache"), [
+        assert.deepEqual(unwrap(await sessionKkv.listKeys(sessionId, "file_cache")), [
             "full:/a.md",
-        ]);
-        assert.deepEqual(await sessionKkv.listKeys(sessionId, "rule_snapshot"), [
-            "canon",
         ]);
 
         // SPEC L274：runCompaction 成功后调 refreshComposerStatusAfterFloorOrCompaction，
@@ -148,23 +152,17 @@ describe("handleCompactionManual", () => {
 
         const result = await CompactionIpc.handleManual({ projectId, sessionId });
         assert.equal(result.ok, true);
-        // 手动压缩是用户主动的「重整 + 刷新」意图：按内容寻址的 file_cache 与
-        // workplace 规则快照一并作废，下一次拼提示词（发送或预览）时 workplace
-        // 块按当前工作区重评估（新文件进清单、正文重读）。
+        // 手动压缩是用户主动的「重整 + 刷新」意图：按内容寻址的 file_cache 作废，
+        // 下一次拼提示词（发送或预览）时 workplace 块按当前工作区重评估（新文件进清单、正文重读）。
         assert.deepEqual(
-            await sessionKkv.listKeys(sessionId, "file_cache"),
+            unwrap(await sessionKkv.listKeys(sessionId, "file_cache")),
             [],
             "手动压缩应清空 file_cache（workplace 刷新前置）",
-        );
-        assert.deepEqual(
-            await sessionKkv.listKeys(sessionId, "rule_snapshot"),
-            [],
-            "手动压缩应清空 rule_snapshot（workplace 规则重评估前置）",
         );
         // user_vfs_pending 不在清理范围内：它是待执行的写盘动作队列，与
         // workplace 刷新正交。
         assert.equal(
-            await sessionKkv.get(sessionId, "user_vfs_pending", "queue"),
+            unwrap(await sessionKkv.get(sessionId, "user_vfs_pending", "queue")),
             pendingJson,
         );
 
@@ -199,7 +197,7 @@ describe("handleCompactionManual", () => {
    *
    * 断言走**副作用代理**（拦下时 runCompaction 压根没被调用，spy 本体做不到）：
    * ①返回 error 形态（`IpcResult` 既有失败分支，无 data 层 reason 字段）；
-   * ②composer 广播 0 次；③两域 listKeys 与触发前逐字相同——先预置各一键，
+   * ②composer 广播 0 次；③file_cache 的 listKeys 与触发前逐字相同——先预置一键，
    * 防「空对空恒真」。
    */
     it("T-CR6: run 在途时手动压缩被拦（AGENT_RUN_IN_FLIGHT），不广播不清理", async () => {
@@ -219,18 +217,12 @@ describe("handleCompactionManual", () => {
         }
         const cr6SessionId = session.data.id;
 
-        // 预置：先让两域非空，拦截后必须原样保留。
+        // 预置：先让 file_cache 非空，拦截后必须原样保留。
         await sessionKkv.set(
             cr6SessionId,
             "file_cache",
             "full:/cr6.md",
             JSON.stringify({ body: "y", mtimeMs: 2 }),
-        );
-        await sessionKkv.set(
-            cr6SessionId,
-            "rule_snapshot",
-            "canon-cr6",
-            "[]",
         );
 
         const sent: Array<{ channel: string; payload: unknown }> = [];
@@ -272,14 +264,9 @@ describe("handleCompactionManual", () => {
             );
 
             assert.deepEqual(
-                await sessionKkv.listKeys(cr6SessionId, "file_cache"),
+                unwrap(await sessionKkv.listKeys(cr6SessionId, "file_cache")),
                 ["full:/cr6.md"],
                 "被拦下时不得清 file_cache",
-            );
-            assert.deepEqual(
-                await sessionKkv.listKeys(cr6SessionId, "rule_snapshot"),
-                ["canon-cr6"],
-                "被拦下时不得清 rule_snapshot",
             );
         } finally {
             // 等 fake run 收尾（AGENT_MESSAGE_EMPTY 沿 Result.err 回传，异常通道只
@@ -291,7 +278,7 @@ describe("handleCompactionManual", () => {
 
     // T-CR5：原测 condition 压缩走 eventOrchestrator.emit（Step 9 已删），
     // Step 20 改为测 runCompaction 对「无预置 kkv」的干净 session 的容错。
-    // T-IPC1R 预置了 file_cache / rule_snapshot / user_vfs_pending；本用例不预置，
+    // T-IPC1R 预置了 file_cache / user_vfs_pending；本用例不预置，
     // 验证 runCompaction 在 kkv 空时仍返回 ok:true 并触发 composer 广播。
     //
     // 注意：core 侧 run-compaction.test.ts 已覆盖 runCompaction 的成败两路；

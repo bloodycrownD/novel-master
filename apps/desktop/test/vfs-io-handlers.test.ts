@@ -24,8 +24,8 @@ import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
-// VfsZipArchive 已随 service-rules R3 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
-import { VfsZipArchive, VfsZipBuild, VfsZipParse, userVfsUnifiedToolTurnFlag } from "./core-shim.js";
+// VfsZipBuild / VfsZipParse 经 shim 直连 dist 深文件（zip 合法性由 VfsZipParse.parse 判定）。
+import { VfsZipBuild, VfsZipParse, userVfsUnifiedToolTurnFlag } from "./core-shim.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -84,26 +84,49 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("T-D2：zip 导入经统一服务行为不变（confirmed 写入 / 未确认保持 NOT_CONFIRMED 错误面）", async () => {
+    it("T-D2：zip 导入（目标无已有文件直接写入；已有文件时覆盖确认框取消不写、继续则整棵替换）", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
         const zipBytes = VfsZipBuild.build(new Map([["包内文件.txt", "zip 内容"]]), ["包内目录/"]);
+        const target = `${projectRoot}/zip目标`;
 
-        const imported = await Vfs.importZipBytes({ bytes: zipBytes, confirmed: true, directoryPath: `${projectRoot}/zip目标` });
+        const imported = await Vfs.importZipBytes({ bytes: zipBytes, directoryPath: target });
         assert.equal(imported.ok, true);
-        const read = await rt.vfs().read(`${projectRoot}/zip目标/包内文件.txt`);
-        assert.ok(read.ok, "confirmed 导入后文件应落库");
+        const read = await rt.vfs().read(`${target}/包内文件.txt`);
+        assert.ok(read.ok, "导入后文件应落库");
         assert.equal(read.value.content, "zip 内容");
 
-        const refused = await Vfs.importZipBytes({ bytes: zipBytes, confirmed: false, directoryPath: `${projectRoot}/zip拒绝目标` });
-        assert.equal(refused.ok, false, "未确认导入保持改前的 NOT_CONFIRMED 错误面");
-        if (refused.ok) return;
-        // 导入入口是 IPC 面（确认协议留 handler）：IpcErrorPayload.code 即 ErrorKey 字符串。
-        assert.equal(refused.error.code, "VFS_ZIP_NOT_CONFIRMED");
-        const listed = await rt.vfs().list(projectRoot);
+        // 目标目录已有文件：核心报 needs-confirm，主进程弹覆盖确认框；点「取消」不导入。
+        const overwriteTarget = `${projectRoot}/zip覆盖目标`;
+        const seeded = await Vfs.importZipBytes({ bytes: zipBytes, directoryPath: overwriteTarget });
+        assert.equal(seeded.ok, true);
+        const nextZipBytes = VfsZipBuild.build(new Map([["新文件.txt", "新内容"]]), []);
+        let shown = 0;
+        dialog.showMessageBox = async () => {
+            shown += 1;
+            return { response: 1, checkboxChecked: false };
+        };
+        const cancelled = await Vfs.importZipBytes({ bytes: nextZipBytes, directoryPath: overwriteTarget });
+        assert.equal(cancelled.ok, true);
+        assert.equal(shown, 1, "目标已有文件时应弹覆盖确认框");
+        const kept = await rt.vfs().read(`${overwriteTarget}/包内文件.txt`);
+        assert.ok(kept.ok, "覆盖确认框点取消后原文件保持");
+        assert.equal(kept.value.content, "zip 内容");
+        const listed = await rt.vfs().ls(overwriteTarget);
         if (!listed.ok) throw listed.error;
-        assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/zip拒绝目标`), "未确认导入零写库");
+        assert.ok(!listed.value.some((e) => e.path === `${overwriteTarget}/新文件.txt`), "点取消后新条目零写库");
+
+        // 点「继续导入」：整棵替换，旧文件让位给新内容。
+        dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
+        const confirmed = await Vfs.importZipBytes({ bytes: nextZipBytes, directoryPath: overwriteTarget });
+        assert.equal(confirmed.ok, true);
+        const replaced = await rt.vfs().ls(overwriteTarget);
+        if (!replaced.ok) throw replaced.error;
+        assert.deepEqual(replaced.value.map((e) => e.path), [`${overwriteTarget}/新文件.txt`]);
+        const fresh = await rt.vfs().read(`${overwriteTarget}/新文件.txt`);
+        assert.ok(fresh.ok);
+        assert.equal(fresh.value.content, "新内容");
     });
 
     it("T-D2：zip 导出经统一服务行为不变（保存框字节与库内容一致）", async () => {
@@ -114,7 +137,6 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         assert.equal(exported.data, "saved");
 
         const bytes = new Uint8Array(await readFile(exportTarget));
-        assert.equal(VfsZipArchive.assert(bytes, "magic").ok, true);
         const parsed = VfsZipParse.parse(bytes);
         assert.ok(parsed.ok, "导出字节应为合法 zip");
         const fileEntry = [...parsed.value.entries()].find(([name]) => name.includes("包内文件.txt"));
@@ -132,23 +154,23 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         await writeFile(brokenCard, broken);
 
         mockOpenDialogFrom(brokenCard);
-        const result = await Vfs.characterCardImport({ confirmed: true, directoryPath: `${projectRoot}/坏卡目标` });
+        const result = await Vfs.characterCardImport({ directoryPath: `${projectRoot}/坏卡目标` });
         assert.equal(result.ok, false, "损坏角色卡必须返回错误，不得谎报 imported");
         if (result.ok) return;
         assert.match(result.error.code, /^VFS_CHARACTER_CARD_/);
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const listed = await rtR.value.vfs().list(projectRoot);
+        const listed = await rtR.value.vfs().ls(projectRoot);
         if (!listed.ok) throw listed.error;
         assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/坏卡目标`), "失败导入零写库");
     });
 
-    it("T-D2：角色卡导入成功（JSON 卡 confirmed）→ imported 且文件落库", async () => {
+    it("T-D2：角色卡导入成功（JSON 卡）→ imported 且文件落库", async () => {
         const goodCard = join(tempDir, "好卡.json");
         await writeFile(goodCard, JSON.stringify({ spec: "chara_card_v2", data: { description: "卡片描述", first_mes: "开场白" } }), "utf8");
         mockOpenDialogFrom(goodCard);
 
-        const result = await Vfs.characterCardImport({ confirmed: true, directoryPath: `${projectRoot}/卡目标` });
+        const result = await Vfs.characterCardImport({ directoryPath: `${projectRoot}/卡目标` });
         assert.equal(result.ok, true);
         assert.equal(result.data, "imported");
 
@@ -173,7 +195,8 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         assert.equal(planned.ok, true);
         if (planned.data.status !== "needs_confirm") throw new Error(`期望 needs_confirm，实际 ${planned.data.status}`);
         assert.deepEqual(planned.data.conflicts, [{ logicalPath: `/projects/${projectId}/workplace/批目标/宿主目录/已有.md`, reason: "exists" }]);
-        assert.deepEqual(planned.data.skippedBinary, ["宿主目录/二进制.bin"]);
+        // needs-confirm 段只带冲突清单；跳过的二进制等确认执行后的 applied 段才透出。
+        assert.deepEqual(planned.data.skippedBinary, []);
 
         // 未确认不写入
         const rtR = await DesktopRuntimeSingleton.get();
@@ -245,10 +268,10 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
 
         const topPath = staged.data.filePaths[0]!;
         const topStat = await stat(topPath);
-        // 单选目录导出：锚点即所选目录本身，子文件以相对路径直接物化在顶层（不带目录名，
-        // 改前 planBatchExport 同口径，core vfs-batch-io.test 的 /chap 用例锁定）。
-        assert.ok(topStat.isFile(), "单选目录导出顶层为子文件本身");
-        assert.equal(await readFile(topPath, "utf8"), "拖拽内容");
+        // 导出条目的相对路径以「选中路径的父目录」为基准：单选目录导出的顶层是所选目录本身，
+        // 子文件带目录名物化在它之下（核心导出管理器口径）。
+        assert.ok(topStat.isDirectory(), "单选目录导出顶层为所选目录本身");
+        assert.equal(await readFile(join(topPath, "拖拽文件.md"), "utf8"), "拖拽内容");
 
         // 清 staging 同时清 TTL timer（参照 vfs-batch-staging.test.ts 模式）
         const cleared = await Vfs.batchClearStaging({ stagingRoot });

@@ -67,7 +67,7 @@ function makeKkv(initialServers: readonly McpServerConfig[]): CoreRows["kkvServi
     const map = new Map<string, string>();
     if (initialServers.length > 0) map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, JSON.stringify([...initialServers]));
     return {
-        listKeys: async (module) => [...map.keys()].filter((composite) => composite.startsWith(`${module}/`)).map((composite) => composite.slice(module.length + 1)),
+        listKeys: async (module) => Result.ok([...map.keys()].filter((composite) => composite.startsWith(`${module}/`)).map((composite) => composite.slice(module.length + 1))),
         get: async (module, key) => {
             const value = map.get(`${module}/${key}`);
             if (value == null) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
@@ -75,6 +75,7 @@ function makeKkv(initialServers: readonly McpServerConfig[]): CoreRows["kkvServi
         },
         set: async (module, key, value) => {
             map.set(`${module}/${key}`, value);
+            return Result.ok(undefined);
         },
         delete: async (module, key) => {
             const composite = `${module}/${key}`;

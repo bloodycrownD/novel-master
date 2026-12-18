@@ -92,6 +92,11 @@ describe("handleVfsZipExport 保存框默认名", () => {
     });
 
     it("子目录取末段（与 mobile 同规则）", async () => {
+        // 导出管理器对不存在的路径报 VFS_NOT_FOUND、mkdir 不递归建父目录：先逐级建出子目录。
+        const madeParent = await Vfs.mkdir({ path: `/projects/${projectId}/meta/skills` });
+        assert.equal(madeParent.ok, true);
+        const made = await Vfs.mkdir({ path: `/projects/${projectId}/meta/skills/写作` });
+        assert.equal(made.ok, true);
         const res = await Vfs.exportZip({
             directoryPath: `/projects/${projectId}/meta/skills/写作`,
         });

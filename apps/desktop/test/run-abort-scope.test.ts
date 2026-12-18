@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { AppError, type Interrupt } from "@novel-master/core/common";
+import { AppError, Cancelled, type Interrupt } from "@novel-master/core/common";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { DbBackupService } from "../src/main/services/db-backup.service.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
@@ -108,6 +108,7 @@ describe("六类长任务的入口检查点（T-S15）", () => {
 
     it("compaction：已 abort 时不进入 hide / KKV 清理", async () => {
         const outcome = await rt.compactionRun.runManualCompaction({ projectId: "project-1", sessionId: "session-1", cancel: { signal: preAbortedSignal() } });
-        assert.deepEqual(outcome, CANCELLED);
+        // 取消分支是数据类 Cancelled（名字表：取消走 Outcome 数据类，不再是字面量）。
+        assert.deepEqual(outcome, new Cancelled("user-stop"));
     });
 });

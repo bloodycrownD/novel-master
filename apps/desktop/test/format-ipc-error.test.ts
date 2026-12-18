@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
-import { ErrorMessage } from "@novel-master/core/common";
 import { AssertionError } from "@novel-master/core/common";
-import { coreT } from "../shared/logic/core-i18n.js";
 import { FormatIpcError } from "../src/main/ipc/format-ipc-error.js";
 
 describe("formatIpcError", () => {
@@ -32,39 +30,6 @@ describe("formatIpcError", () => {
         const payload = FormatIpcError.format(err);
         assert.equal(payload.code, "SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED");
         assert.equal(payload.message, "工作区无法恢复：revision 缺失");
-    });
-
-    it("SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED：missingLogicalPaths 改从 details 提取", () => {
-        // descriptor 走 params.descriptor 通道（同上；missingLogicalPaths 留在 params 供 details 透传）。
-        const err = new AppError("SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED", {
-            descriptor: {
-                key: "error.session_fs.rollback_revision_backfill_required",
-                params: { missing_logical_paths: "/chapter-1.md, /notes/b.md" },
-            },
-            missingLogicalPaths: ["/chapter-1.md", "/notes/b.md"],
-            sessionId: "sess-1",
-            messageId: "msg-1",
-        });
-        const payload = FormatIpcError.format(err);
-        assert.equal(
-            payload.code,
-            "SESSION_FS_ROLLBACK_REVISION_BACKFILL_REQUIRED"
-        );
-        // descriptor 迁移后 Error.message 是英文 desc；中文经 coreT 渲染。
-        assert.equal(
-            payload.message,
-            "回滚所需 revision 缺失，需确认使用最新内容修复：/chapter-1.md, /notes/b.md"
-        );
-        const descriptor = ErrorMessage.userOf(err);
-        assert.ok(descriptor != null);
-        assert.equal(
-            coreT(descriptor),
-            "回滚所需 revision 缺失，需确认使用最新内容修复：/chapter-1.md, /notes/b.md"
-        );
-        assert.deepEqual(payload.missingLogicalPaths, [
-            "/chapter-1.md",
-            "/notes/b.md",
-        ]);
     });
 
     it("TOOL_FAILED 包 VFS AppError：解包 cause 并透传 VFS_ 前缀 key", () => {

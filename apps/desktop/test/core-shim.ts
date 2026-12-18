@@ -19,23 +19,21 @@ import type { SessionApiPromptTokenCache } from "../../../packages/core/dist/int
 // 经本 shim 直连 dist 深文件）。
 export const promptWholeCache = (): PromptWholeCache => CoreContainer.get("promptWholeCache");
 export const sessionApiPromptTokenCache = (): SessionApiPromptTokenCache => CoreContainer.get("sessionApiPromptTokenCache");
-export { ATTACH_PROMPT_CHAR_BUDGET } from "../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js";
+export { ATTACH_PROMPT_CHAR_BUDGET } from "../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-budget-tracker.js";
 // AttachmentXmlCodec 随对象装配搬 Component 本体（方案「带业务的零件」表：服务端口与
 // 实现文件删除），仅测试仍需，经本 shim 直连 dist 深文件。
 export { AttachmentXmlCodec } from "../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 export { RuleSnapshotCodec } from "../../../packages/core/dist/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 // VfsZipBuild / VfsZipParse 生产零消费已撤面（layer-exports §4-T）：仅测试仍需，
 // 经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
-export { VfsZipBuild } from "../../../packages/core/dist/internal/domain/component/zip/vfs-zip-build.js";
-export { VfsZipParse } from "../../../packages/core/dist/internal/domain/component/zip/vfs-zip-parse.js";
+export { ZipBuild as VfsZipBuild } from "../../../packages/core/dist/api/common/zip/zip-build.js";
+export { ZipParse as VfsZipParse } from "../../../packages/core/dist/api/common/zip/zip-parse.js";
 // userVfsTurnStorage 已随裁定五下沉撤销（layout 重构删符号）；仅测试构造仍需的
 // USER_VFS_TURN_ACK_TEXT 经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
-export { USER_VFS_TURN_ACK_TEXT } from "../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
+export { USER_VFS_TURN_ACK_TEXT } from "../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view-builder.js";
 // userVfsUnifiedToolTurnFlag 已随 service-rules §一表 31 撤桶（旗标单例只经
 // UserVfsTurnService 触达）；生产断言改调服务成员，测试直断旗标本体仍经本 shim 直连 dist 深文件。
 export { userVfsUnifiedToolTurnFlag } from "../../../packages/core/dist/internal/infra/config/user-vfs-unified-tool-turn.js";
-// DefaultAgentDefinition 已随 service-rules R1 收进 internal（默认模板统一核心一份）；
-// VfsZipArchive 已随 R3 收进 internal/component/vfs（编排内部不再暴露）。仅测试仍需，
+// DefaultAgentDefinition 已随 service-rules R1 收进 internal（默认模板统一核心一份）。仅测试仍需，
 // 经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
 export { DefaultAgentDefinition } from "../../../packages/core/dist/internal/domain/component/agent/stored-config-validity/index.js";
-export { VfsZipArchive } from "../../../packages/core/dist/internal/domain/component/vfs/vfs-zip-archive.js";

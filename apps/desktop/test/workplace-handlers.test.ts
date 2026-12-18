@@ -1,9 +1,8 @@
 /**
- * Workplace IPC：规则保存 → refreshRuleSnapshot；差集 suggest 已废止；遗留 capture → clear kkv。
+ * Workplace IPC：规则整份覆盖写条目元信息；不再推差集 suggest；composerAttachmentsSuggest 通道独立。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
@@ -11,9 +10,6 @@ import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Workplace } from "../src/main/ipc/handlers/workplace.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
-// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
-// 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
-import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -67,19 +63,8 @@ describe("workplace ipc handlers", () => {
         }
     });
 
-    it("T-CR2: setDirRule → 写 rule_snapshot canon；file_cache 空；不推差集 suggest", async () => {
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const sessionKkv = new SqliteSessionKkv();
-        // file_cache 键形 = `full:{绝对路径}`（变更点 35）
+    it("updateRule → 整份覆盖条目规则；不推差集 suggest", async () => {
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        await sessionKkv.set(
-            sessionId,
-            "file_cache",
-            `full:${workplaceRoot}/stale.md`,
-            JSON.stringify({ body: "stale", mtimeMs: 1 }),
-        );
-
         const sent: Array<{ channel: string; payload: unknown }> = [];
         ComposerAttachmentsSuggestForwarder.setTarget(() => {
             return {
@@ -89,82 +74,21 @@ describe("workplace ipc handlers", () => {
             } as never;
         });
 
-        const result = await Workplace.setDirRule({
-            rootPath: workplaceRoot,
-            dirPath: workplaceRoot,
-            ruleEnabled: true,
-        });
+        const rule = { kind: "directory" as const, enabled: true, sortField: "name" as const, sortOrder: "asc" as const, headCount: 0, tailCount: 0, fillPolicy: "hidden" as const };
+        const result = await Workplace.updateRule({ rootPath: workplaceRoot, path: workplaceRoot, rule });
 
         assert.equal(result.ok, true);
-        const canon = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
-        assert.ok(canon != null && canon !== "");
-        assert.deepEqual(await sessionKkv.listKeys(sessionId, "file_cache"), []);
+        const readBack = await Workplace.getRule({ path: workplaceRoot });
+        assert.equal(readBack.ok, true);
+        if (readBack.ok) {
+            assert.deepEqual(readBack.data.rule, rule);
+        }
         assert.equal(
-            sent.filter((s) => s.channel === IPC_CHANNELS.COMPOSER_ATTACHMENTS_SUGGEST)
-                .length,
+            sent.filter((s) => s.channel === IPC_CHANNELS.COMPOSER_ATTACHMENTS_SUGGEST).length,
             0,
             "规则保存不得再推 workplace 差集 suggest",
         );
         ComposerAttachmentsSuggestForwarder.setTarget(() => undefined);
-    });
-
-    it("T-CR2: setFileRule → 写 rule_snapshot；file_cache 空", async () => {
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const sessionKkv = new SqliteSessionKkv();
-        const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        await sessionKkv.set(
-            sessionId,
-            "file_cache",
-            `full:${workplaceRoot}/note.md`,
-            JSON.stringify({ body: "stale", mtimeMs: 1 }),
-        );
-
-        const result = await Workplace.setFileRule({
-            rootPath: workplaceRoot,
-            path: `${workplaceRoot}/note.md`,
-            inclusionMode: "show",
-        });
-
-        assert.equal(result.ok, true);
-        const canon = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
-        assert.ok(canon != null && canon !== "");
-        assert.deepEqual(await sessionKkv.listKeys(sessionId, "file_cache"), []);
-    });
-
-    it("规则快照刷新只在精确等于会话工作区根时触发：会话根（非 workplace 根）不刷新", async () => {
-        // vfs-path-interface §5.4：反推下沉 VfsRoots.sessionContextOfPath 后保持
-        // 「rootPath === sessionWorkplace(ctx)」精确判定，会话根之下的其他子树
-        // （含会话根自身、会话元数据）不触发快照刷新。
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const sessionKkv = new SqliteSessionKkv();
-        const sessionRoot = `/projects/${projectId}/sessions/${sessionId}`;
-        const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
-        const result = await Workplace.setDirRule({
-            rootPath: sessionRoot,
-            dirPath: `${sessionRoot}/workplace`,
-            ruleEnabled: true,
-        });
-        assert.equal(result.ok, true);
-        const after = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
-        assert.equal(after, before, "rootPath=会话根不得刷新规则快照");
-    });
-
-    it("规则快照刷新只在精确等于会话工作区根时触发：会话元数据根不刷新", async () => {
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const sessionKkv = new SqliteSessionKkv();
-        const sessionMetaRoot = `/projects/${projectId}/sessions/${sessionId}/meta`;
-        const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
-        const result = await Workplace.setDirRule({
-            rootPath: sessionMetaRoot,
-            dirPath: `${sessionMetaRoot}`,
-            ruleEnabled: true,
-        });
-        assert.equal(result.ok, true);
-        const after = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
-        assert.equal(after, before, "rootPath=会话元数据根不得刷新规则快照");
     });
 
     it("composerAttachmentsSuggest 通道独立；空 attachments 仍 send（整表替换）", async () => {

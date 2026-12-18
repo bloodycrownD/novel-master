@@ -182,8 +182,13 @@ describe("agent-registry invalid 行进清单（变更点 37：损坏标记 + �
         const badWrite = await rt.vfs().write("/meta/agents/broken-list.yaml", "schemaVersion: 1\nname: broken-list\nprompts:\n  blocks: {}\n");
         if (!badWrite.ok) throw badWrite.error;
         // listAgentIds 的口径：invalid 不进候选（core T-AG1 契约）
-        const ids = await rt.agentRegistry.listAgentIds();
-        assert.ok(!ids.includes("broken-list"), "listAgentIds 应排除 invalid（回落候选口）");
+        // 仓储统一返回 Result 后 listAgentIds 也走 Result：先解包再断言，解包失败直接短路。
+        const idsR = await rt.agentRegistry.listAgentIds();
+        assert.equal(idsR.ok, true);
+        if (!idsR.ok) {
+            return;
+        }
+        assert.ok(!idsR.value.includes("broken-list"), "listAgentIds 应排除 invalid（回落候选口）");
         await DesktopRuntimeSingleton.resetForTest();
 
         // 管理页清单口：坏文件行必须出现（损坏标记 + 删除修复路径的前提）
@@ -284,8 +289,14 @@ describe("agent-registry mode 透传（agent-config-tabs T-D1/T-D2）", () => {
         const rtR = await DesktopRuntimeFactory.create();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const subWire = await rt.agentRegistry.getRawWire(sub.data.agentId) as Record<string, unknown> | null;
+        // 仓储统一返回 Result 后 getRawWire 也走 Result：先解包再断言，解包失败直接短路。
+        const subWireR = await rt.agentRegistry.getRawWire(sub.data.agentId);
         await DesktopRuntimeSingleton.resetForTest();
+        assert.equal(subWireR.ok, true);
+        if (!subWireR.ok) {
+            return;
+        }
+        const subWire = subWireR.value as Record<string, unknown> | null;
         assert.ok(subWire != null);
         assert.equal(subWire.mode, "subagent");
 
@@ -298,8 +309,13 @@ describe("agent-registry mode 透传（agent-config-tabs T-D1/T-D2）", () => {
         // 错误通道迁移七期后 runtime 工厂返回 Result，解包取实体。
         const rt2R = await DesktopRuntimeFactory.create();
         if (!rt2R.ok) throw rt2R.error;
-        const plainWire = await rt2R.value.agentRegistry.getRawWire(plain.data.agentId) as Record<string, unknown> | null;
+        const plainWireR = await rt2R.value.agentRegistry.getRawWire(plain.data.agentId);
         await DesktopRuntimeSingleton.resetForTest();
+        assert.equal(plainWireR.ok, true);
+        if (!plainWireR.ok) {
+            return;
+        }
+        const plainWire = plainWireR.value as Record<string, unknown> | null;
         assert.ok(plainWire != null);
         assert.equal("mode" in plainWire, false);
     });

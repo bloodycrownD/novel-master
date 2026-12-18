@@ -16,7 +16,6 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import { DefaultAgentDefinition } from "./core-shim.js";
-import { RuleSnapshotCodec } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
@@ -27,11 +26,7 @@ import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runt
 // 一行转调——本套件直测管理器。对象装配拍板②后管理器零参构造、依赖在类内经
 // 取值属性按代取（CoreContainer），替身改挂同一登记表（见 makeManager 注）。
 import { SessionPromptInputManager } from "../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js";
-// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：对象装配后工厂
-// 退役（方案行表「sessionKkv 行改 new SqliteSessionKkv」），按「测试一律直调
-// 装配落点」的口径经 shim 同款深路径现造（conn 在类内经取值属性取当代条目）。
-import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
-import { type CoreRows, CoreServices } from "@novel-master/core/registry";
+import { CoreServices } from "@novel-master/core/registry";
 import type { MessageRuntimeService } from "@novel-master/core/service/chat";
 import {
     setupDesktopDbTestEnv,
@@ -62,9 +57,13 @@ function bodyText(content: unknown): string {
  * 直构核心组装管理器（R7 后壳是一行转调）：对象装配拍板②后管理器零参构造，
  * 依赖在类内经取值属性按代取（CoreContainer）——替身改挂同一登记表（register
  * 只盖同名、不清行缓存，条目优先于行缓存，引擎 LazyRegistry 语义；真实栈
- * 切片仍取 rt，行为零变化）。`counts` 数各段的调用足迹（语义与旧 runtime
- * 探针一致：listBySession → list，workplace 段第一个句柄 vfs() → workplace，
- * prepare 段起步 → skills）。三个 describe（T-CA5 / T-A8 / 分段弃权）共用。
+ * 切片仍取 rt，行为零变化）。`counts` 数各段的调用足迹：listBySession → list，
+ * workplace 段起步（workplaceManager 行的 evaluateRuleView，assemble 的第一步）→
+ * workplace，prepare 段起步 → skills。三个 describe（T-CA5 / T-A8 / 分段弃权）共用。
+ *
+ * 管理器现在经登记表内部行取依赖：workplaceManager / vfsManager 各在弃权检查点②
+ * 之后取一次（`this.workplaceManager` / `this.vfs`），不再有 vfs 行工厂可数，所以
+ * workplace 足迹改数 evaluateRuleView，vfs 读口替身改挂 vfsManager 行本身。
  *
  * skills 足迹挂内部行 promptAssembler 的 prepare 读：管理器取值属性改直构
  * SkillsManager（不走登记表行），旧 deps.skills 探针没有缝；prepare 段在
@@ -75,7 +74,7 @@ function bodyText(content: unknown): string {
 function makeManager(
     rt: DesktopNovelMasterRuntime,
     counts?: { list: number; workplace: number; skills: number },
-    wrapVfs?: (base: ReturnType<CoreRows["vfs"]>) => ReturnType<CoreRows["vfs"]>,
+    wrapVfs?: (base: ReturnType<typeof CoreServices.get<"vfsManager">>) => ReturnType<typeof CoreServices.get<"vfsManager">>,
 ): SessionPromptInputManager {
     if (counts != null || wrapVfs != null) {
         if (counts != null) {
@@ -93,19 +92,24 @@ function makeManager(
             });
             CoreServices.register("messageRuntimeService", messagesProbe);
         }
-        // workplace 足迹：vfs 行（行缓存「造的函数」）；rt.vfs 是装配期捕获的原行
-        // 函数引用，替身内调它不会经条目回环。行面返回 RevisionAwareVfsManager
-        // （runtime 契约面放宽成 VfsPort，装配点 rt.vfs 即本行函数），断言回行
-        // 面。计数口径 = 装配段句柄获取（build 在 assemble 前经该工厂现造读口，
-        // 弃权检查点②之后才执行）；分段弃权用例显式传 definition 短路 resolver——
-        // agent 定义解析也消费本工厂，不短路时解析段的调用会污染「弃权后计数
+        // workplace 足迹：workplaceManager 行的 evaluateRuleView（assemble 的第一步，
+        // 在弃权检查点②之后才执行）。分段弃权用例显式传 definition 短路 resolver——
+        // agent 定义解析也可能取登记表行，不短路时解析段的调用会污染「弃权后计数
         // 为 0」的判据。
-        CoreServices.register("vfs", (): ReturnType<CoreRows["vfs"]> => {
-            if (counts != null) counts.workplace += 1;
-            const base = rt.vfs() as ReturnType<CoreRows["vfs"]>;
-            return wrapVfs == null ? base : wrapVfs(base);
-        });
         if (counts != null) {
+            const workplaceManager = CoreServices.get("workplaceManager");
+            const workplaceProbe = new Proxy(workplaceManager, {
+                get(target, prop, receiver) {
+                    if (prop === "evaluateRuleView") {
+                        return (...args: Parameters<typeof workplaceManager.evaluateRuleView>) => {
+                            counts.workplace += 1;
+                            return target.evaluateRuleView(...args);
+                        };
+                    }
+                    return Reflect.get(target, prop, receiver);
+                },
+            });
+            CoreServices.register("workplaceManager", workplaceProbe);
             const promptAssembler = (CoreServices as unknown as { get(name: string): unknown }).get("promptAssembler") as object;
             const skillsProbe = new Proxy(promptAssembler, {
                 get(target, prop, receiver) {
@@ -115,6 +119,9 @@ function makeManager(
             });
             (CoreServices as unknown as { register(name: string, value: unknown): void }).register("promptAssembler", skillsProbe);
         }
+    }
+    if (wrapVfs != null) {
+        CoreServices.register("vfsManager", wrapVfs(CoreServices.get("vfsManager")));
     }
     return new SessionPromptInputManager();
 }
@@ -355,10 +362,13 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
     }
 
     // 分段弃权用例统一显式传定义：resolver 的 agent 定义解析（file-based 仓储）
-    // 也消费 vfs 行工厂——workplace 探针缝，显式定义短路 resolver 段，工厂调用
-    // 回到「装配段句柄获取」专属坐标，「弃权后计数为 0」的判据不被解析段污染。
-    // 内容与 workspace 当前空白 agent 同构（assemble / prepare 的五段结构一致）。
-    const definition = DefaultAgentDefinition.build("build-bail");
+    // 也会取登记表行——workplace 探针缝，显式定义短路 resolver 段，evaluateRuleView
+    // 计数回到「装配段起步」专属坐标，「弃权后计数为 0」的判据不被解析段污染。
+    // 定义带空的 workplace 块（空白 agent 没有这个块，assemble 会在第一步之前直接
+    // 返回空结果，workplace 足迹无从计数）；工作区本身没有文件，assemble / prepare
+    // 的五段结构不变。
+    const blank = DefaultAgentDefinition.build("build-bail");
+    const definition = { ...blank, prompts: { ...blank.prompts, workplace: "【工作区】" } };
 
     it("检查点①（解析 agent 之后）翻真：取消息一步都不许跑", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
@@ -455,22 +465,19 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
             sessionId: session.data.id,
         };
 
-        // 预置两条 full 文件的规则快照（域/键字面量与 core 常量一致），不写
-        // VFS 正文 → file_cache miss → 逐文件回填（read 走 (missing) 兜底）。
-        await new SqliteSessionKkv().set(
-            sessionId,
-            "rule_snapshot",
-            "canon",
-            RuleSnapshotCodec.serialize([
-                { path: "/a.md", status: "full" },
-                { path: "/b.md", status: "full" },
-            ]),
-        );
+        // 规则只存在条目上（无会话级规则副本）：工作区里真写两个文件（文件规则默认
+        // 纳入），新会话的 file_cache 必 miss → 逐文件回填读 VFS。
+        const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
+        const writtenA = await rt.vfs().write(`${workplaceRoot}/a.md`, "甲");
+        assert.equal(writtenA.ok, true);
+        const writtenB = await rt.vfs().write(`${workplaceRoot}/b.md`, "乙");
+        assert.equal(writtenB.ok, true);
 
         // 数 vfs.read：shouldBail 在第一个文件回填后翻真，第二个文件的检查点
-        // 上 assemble 抛 WorkplaceAssemblyAbortedError → build 必须转抛统一哨兵。
-        // vfs 探针挂管理器 deps（不再改写 runtime 对象）。
+        // 上 assemble 返回取消 → build 收成 null 哨兵。vfs 探针挂 vfsManager 行
+        // （不再改写 runtime 对象）。
         let readCalls = 0;
+        const realVfsManager = CoreServices.get("vfsManager");
         const base = DefaultAgentDefinition.build("wp-bail");
         const definition = {
             ...base,
@@ -491,6 +498,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         });
         assert.ok(rw.ok && rw.value === null, "assemble 的文件粒度中止必须收成 null 哨兵（error-matrix-final R3）");
         assert.equal(readCalls, 1, "第二个文件的 read 不该发生（文件粒度检查点）");
+        CoreServices.register("vfsManager", realVfsManager);
     });
 
     it("判据恒假 / 不传 options ⇒ 行为零变化（弃权检查点不许误伤）", async () => {

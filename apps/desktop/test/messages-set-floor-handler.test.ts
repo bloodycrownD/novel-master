@@ -1,5 +1,5 @@
 /**
- * T-SF1：Desktop IPC handleMessagesSetFloor 清空 session kkv，不 capture。
+ * T-SF1：Desktop IPC handleMessagesSetFloor 清空会话 file_cache，不 capture。
  * T-SF18：幂等置位返回零变更 counts，驱动 Toast「上下文已是最新状态」。
  */
 import assert from "node:assert/strict";
@@ -17,6 +17,13 @@ import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
+
+// 仓储方法统一返回 Result：读口失败直接判失败（不弱化断言），成功回值。
+async function readKv(sessionKkv: SqliteSessionKkv, sessionId: string, domain: string, key: string): Promise<string | null> {
+    const read = await sessionKkv.get(sessionId, domain, key);
+    if (!read.ok) throw new Error(`kkv 读取失败: ${read.error.message}`);
+    return read.value;
+}
 
 /** Mirrors ConversationPanel handleConfirm set-floor toast selection. */
 function resolveSetFloorToastMessage(result: {
@@ -75,7 +82,7 @@ describe("handleMessagesSetFloor", () => {
         return result.data.id;
     }
 
-    it("T-SF1/T-CR5: 置位成功仅清 file_cache（+rule_snapshot），保留 pending；不依赖 BlockStore capture", async () => {
+    it("T-SF1/T-CR5: 置位成功仅清 file_cache，保留 pending；不依赖 BlockStore capture", async () => {
         const sessionId = await createSession("sf1");
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
@@ -93,7 +100,6 @@ describe("handleMessagesSetFloor", () => {
             "full:/a.md",
             JSON.stringify({ body: "x", mtimeMs: 1 })
         );
-        await sessionKkv.set(sessionId, "rule_snapshot", "canon", "[]");
         await sessionKkv.set(
             sessionId,
             "user_vfs_pending",
@@ -120,15 +126,11 @@ describe("handleMessagesSetFloor", () => {
         }
 
         assert.equal(
-            await sessionKkv.get(sessionId, "file_cache", "full:/a.md"),
+            await readKv(sessionKkv, sessionId, "file_cache", "full:/a.md"),
             null
         );
         assert.equal(
-            await sessionKkv.get(sessionId, "rule_snapshot", "canon"),
-            null
-        );
-        assert.equal(
-            await sessionKkv.get(sessionId, "user_vfs_pending", "queue"),
+            await readKv(sessionKkv, sessionId, "user_vfs_pending", "queue"),
             JSON.stringify([
                 {
                     actionXml: '<action name="mkdir"><path>/keep</path></action>',

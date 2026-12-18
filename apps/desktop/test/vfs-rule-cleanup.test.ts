@@ -1,18 +1,13 @@
 /**
- * T-D1：删除与规则清理（desktop 侧）。
+ * T-D1：删除后条目与规则一起消失（desktop 侧）。
  *
- * - 非会话分支：规则清理并入 VfsPort.delete 的事务（cleanupRules 通道），
- *   handler 不再删除后单独调规则服务——注入 deleteRules 失败也不影响删除成功；
- * - 会话分支（userVfsTurn 通道，按路径前缀判据）：删除后仍清理规则，清理失败以错误返回；
- * - 目录改名 renameRules 失败以错误返回（不并入 VFS 改名事务：move 已生效）。
+ * 规则存在条目的 rule_json 上：删掉条目就没有规则可查，
+ * 项目图 workplace 直删分支与会话子树（userVfsTurn）分支同口径。
  *
- * 仿 vfs-rename-handler.test.ts 的 setupDesktopDbTestEnv + 直调 handler 模式；
- * 规则服务故障注入钉核心 workplaceManager 行实例一处（会话/改名两条消费链的
- * 汇聚点，见 injectWorkplaceFailure 注；还原见 restore）。
+ * 仿 vfs-rename-handler.test.ts 的 setupDesktopDbTestEnv + 直调 handler 模式。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { CoreServices } from "@novel-master/core/registry";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
@@ -21,44 +16,22 @@ import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 import { Workplace } from "../src/main/ipc/handlers/workplace.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
-import { AppError, Result } from "@novel-master/core/common";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
 
-/**
- * 故障注入（覆盖规则服务单个方法），返回还原函数。
- *
- * R4 下沉后规则清理有两条通道，注入必须双双覆盖：
- * - 会话分支（userVfsTurn）的 deleteRules 走核心内部行 workplaceManager（管理器
- *   取值属性现取该行，deleteRules 直下仓储 deleteRulesUnderPrefix）；
- * - 改名分支经 workplaceOps.migrateRulesForRename 消费 rt.workplace 行门面，
- *   门面 renameRules 是一行转调、回同一 workplaceManager 行。
- * 两条链汇聚在 workplaceManager 行实例上：坏方法钉实例一处（行缓存一代一份，
- * 取值属性每次现取同一实例）即双缝都过；非会话分支的 cleanupRules 事务直走
- * 仓储 deleteRulesUnderPrefix，不碰服务方法，注入不会被误消费。rt.workplace
- * 随对象装配拍平成 readonly 行实例（装配期捕获同一门面），不再是可赋值字段；
- * restore 把原方法还原回去，仍检查原来那件事。
- */
-function injectWorkplaceFailure(method: "deleteRules" | "renameRules", detail: string): () => void {
-    const brokenMethod = async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail }));
-    const manager = CoreServices.get("workplaceManager");
-    if (method === "deleteRules") {
-        const original = manager.deleteRules.bind(manager);
-        manager.deleteRules = brokenMethod;
-        return () => {
-            manager.deleteRules = original;
-        };
-    }
-    const original = manager.renameRules.bind(manager);
-    manager.renameRules = brokenMethod;
-    return () => {
-        manager.renameRules = original;
-    };
-}
+const DISTINCT_DIR_RULE = {
+    kind: "directory" as const,
+    enabled: true,
+    sortField: "updated" as const,
+    sortOrder: "desc" as const,
+    headCount: 3,
+    tailCount: 7,
+    fillPolicy: "hidden" as const,
+};
 
-describe("T-D1 Vfs.remove/rename 的规则清理", () => {
+describe("T-D1 Vfs.remove 后条目与规则一起消失", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
@@ -101,126 +74,49 @@ describe("T-D1 Vfs.remove/rename 的规则清理", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("非会话分支：删带规则目录后文件与规则同时消失（事务内清理）", async () => {
+    it("非会话分支：删带规则目录后条目与其下子目录规则一并消失", async () => {
         await Vfs.mkdir({ path: `${projectRoot}/清理目录` });
         await Vfs.mkdir({ path: `${projectRoot}/清理目录/子目录` });
-        const setRule = await Workplace.setDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/清理目录`, sortField: "updated", sortOrder: "desc", headCount: 3, tailCount: 7, fillPolicy: "hidden", ruleEnabled: true });
+        const setRule = await Workplace.updateRule({ rootPath: projectRoot, path: `${projectRoot}/清理目录`, rule: DISTINCT_DIR_RULE });
         assert.equal(setRule.ok, true);
-        const setSubRule = await Workplace.setDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/清理目录/子目录`, sortField: "updated", sortOrder: "asc", headCount: 1, tailCount: 2, fillPolicy: "hidden", ruleEnabled: true });
+        const setSubRule = await Workplace.updateRule({ rootPath: projectRoot, path: `${projectRoot}/清理目录/子目录`, rule: DISTINCT_DIR_RULE });
         assert.equal(setSubRule.ok, true);
 
         const result = await Vfs.remove({ path: `${projectRoot}/清理目录` });
         assert.equal(result.ok, true);
 
-        const listed = await rt.vfs().list(projectRoot);
+        const listed = await rt.vfs().ls(projectRoot);
         if (!listed.ok) throw listed.error;
         assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/清理目录`));
 
-        const oldRule = await Workplace.getDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/清理目录` });
-        assert.equal(oldRule.ok && oldRule.data == null, true);
-        const subRule = await Workplace.getDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/清理目录/子目录` });
-        assert.equal(subRule.ok && subRule.data == null, true);
-    });
-
-    it("非会话分支不再单独调规则服务：注入 deleteRules 失败也不影响删除", async () => {
-        await Vfs.mkdir({ path: `${projectRoot}/注入目录` });
-        await Vfs.write({ path: `${projectRoot}/注入目录/内容.md`, content: "c" });
-        const setRule = await Workplace.setDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/注入目录`, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "hidden", ruleEnabled: true });
-        assert.equal(setRule.ok, true);
-
-        // 若 handler 回退成「删除后单独调规则服务」，注入的失败会冒成删除错误；
-        // 走 cleanupRules 事务通道时该注入根本不会被调用。
-        const restore = injectWorkplaceFailure("deleteRules", "注入 deleteRules 失败");
-        try {
-            const result = await Vfs.remove({ path: `${projectRoot}/注入目录` });
-            assert.equal(result.ok, true, "非会话分支删除不应依赖单独的规则服务调用");
-        } finally {
-            restore();
+        const oldRule = await Workplace.getRule({ path: `${projectRoot}/清理目录` });
+        assert.equal(oldRule.ok, false);
+        if (!oldRule.ok) {
+            assert.equal(oldRule.error.code, "VFS_NOT_FOUND");
         }
-
-        const listed = await rt.vfs().list(projectRoot);
-        if (!listed.ok) throw listed.error;
-        assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/注入目录`));
-        const rule = await Workplace.getDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/注入目录` });
-        assert.equal(rule.ok && rule.data == null, true);
+        const subRule = await Workplace.getRule({ path: `${projectRoot}/清理目录/子目录` });
+        assert.equal(subRule.ok, false);
+        if (!subRule.ok) {
+            assert.equal(subRule.error.code, "VFS_NOT_FOUND");
+        }
     });
 
-    it("会话分支：删除后仍清理规则", async () => {
+    it("会话分支：删带规则目录后条目与规则一起消失", async () => {
         await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/会话清理目录` });
         await Vfs.write({ path: `${sessionWorkplaceRoot}/会话清理目录/内容.md`, content: "c" });
-        const setRule = await Workplace.setDirRule({ rootPath: sessionWorkplaceRoot, dirPath: `${sessionWorkplaceRoot}/会话清理目录`, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "hidden", ruleEnabled: true });
+        const setRule = await Workplace.updateRule({ rootPath: sessionWorkplaceRoot, path: `${sessionWorkplaceRoot}/会话清理目录`, rule: DISTINCT_DIR_RULE });
         assert.equal(setRule.ok, true);
 
         const result = await Vfs.remove({ path: `${sessionWorkplaceRoot}/会话清理目录` });
         assert.equal(result.ok, true);
 
-        const listed = await rt.vfs().list(sessionWorkplaceRoot);
+        const listed = await rt.vfs().ls(sessionWorkplaceRoot);
         if (!listed.ok) throw listed.error;
         assert.ok(!listed.value.some((e) => e.path === `${sessionWorkplaceRoot}/会话清理目录`));
-        const rule = await Workplace.getDirRule({ rootPath: sessionWorkplaceRoot, dirPath: `${sessionWorkplaceRoot}/会话清理目录` });
-        assert.equal(rule.ok && rule.data == null, true);
-    });
-
-    it("会话分支：规则清理失败时返回错误", async () => {
-        await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/会话注入目录` });
-        const setRule = await Workplace.setDirRule({ rootPath: sessionWorkplaceRoot, dirPath: `${sessionWorkplaceRoot}/会话注入目录`, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "hidden", ruleEnabled: true });
-        assert.equal(setRule.ok, true);
-
-        const restore = injectWorkplaceFailure("deleteRules", "注入会话域 deleteRules 失败");
-        try {
-            const result = await Vfs.remove({ path: `${sessionWorkplaceRoot}/会话注入目录` });
-            assert.equal(result.ok, false, "会话分支规则清理失败应以错误返回");
-            if (result.ok) return;
-            assert.equal(result.error.code, "INFRA_UNEXPECTED_ERROR");
-        } finally {
-            restore();
+        const rule = await Workplace.getRule({ path: `${sessionWorkplaceRoot}/会话清理目录` });
+        assert.equal(rule.ok, false);
+        if (!rule.ok) {
+            assert.equal(rule.error.code, "VFS_NOT_FOUND");
         }
-
-        // 删除（userVfsTurn 通道）已先于清理执行：条目消失、注入未真删故规则行仍在
-        const listed = await rt.vfs().list(sessionWorkplaceRoot);
-        if (!listed.ok) throw listed.error;
-        assert.ok(!listed.value.some((e) => e.path === `${sessionWorkplaceRoot}/会话注入目录`));
-        const rule = await Workplace.getDirRule({ rootPath: sessionWorkplaceRoot, dirPath: `${sessionWorkplaceRoot}/会话注入目录` });
-        assert.ok(rule.ok && rule.data != null);
-    });
-
-    it("目录改名：renameRules 失败以错误返回，VFS 改名已生效", async () => {
-        await Vfs.mkdir({ path: `${projectRoot}/改名注入目录` });
-        const setRule = await Workplace.setDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/改名注入目录`, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "hidden", ruleEnabled: true });
-        assert.equal(setRule.ok, true);
-
-        const restore = injectWorkplaceFailure("renameRules", "注入 renameRules 失败");
-        try {
-            const result = await Vfs.rename({ oldPath: `${projectRoot}/改名注入目录`, newPath: `${projectRoot}/改名注入后目录` });
-            assert.equal(result.ok, false, "目录改名规则迁移失败应以错误返回");
-            if (result.ok) return;
-            assert.equal(result.error.code, "INFRA_UNEXPECTED_ERROR");
-        } finally {
-            restore();
-        }
-
-        // 规则迁移不并入 VFS 改名事务：move 已生效
-        const listed = await rt.vfs().list(projectRoot);
-        if (!listed.ok) throw listed.error;
-        assert.ok(listed.value.some((e) => e.path === `${projectRoot}/改名注入后目录`));
-        const rule = await Workplace.getDirRule({ rootPath: projectRoot, dirPath: `${projectRoot}/改名注入目录` });
-        assert.ok(rule.ok && rule.data != null);
-    });
-
-    it("文件改名不触发 renameRules：注入失败也不影响文件改名", async () => {
-        await Vfs.write({ path: `${projectRoot}/改名注入文件.md`, content: "c" });
-
-        const restore = injectWorkplaceFailure("renameRules", "注入文件改名 renameRules 失败");
-        try {
-            const result = await Vfs.rename({ oldPath: `${projectRoot}/改名注入文件.md`, newPath: `${projectRoot}/改名注入文件后.md` });
-            assert.equal(result.ok, true, "文件改名不走规则迁移，注入不应生效");
-        } finally {
-            restore();
-        }
-
-        const listed = await rt.vfs().list(projectRoot);
-        if (!listed.ok) throw listed.error;
-        assert.ok(listed.value.some((e) => e.path === `${projectRoot}/改名注入文件后.md`));
     });
 });
-
