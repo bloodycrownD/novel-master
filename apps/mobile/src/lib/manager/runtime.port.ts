@@ -3,9 +3,9 @@
  *
  * 契约只留装配真正需要的字段（service-rules §4.2，裁决②）：存储与登记表
  * （kkv/sessionKkv/abortRegistry/agentAbortRegistry/streamRegistry/searchConfig
- * store/tokenCounters/compaction 面与 mcp 切片）不再交应用持有，
- * 装配期作为条目装入核心包登记表（CoreServices.install）；`mcpConfig` 交
- * MCP 接缝（McpRuntimeSeams：configService/connectionManager/oauth）。
+ * store/tokenCounters/compaction 面）不再交应用持有，装配期作为条目装入核心包
+ * 登记表（CoreServices.install）。MCP 由手机端 `mcpService` 行提供（核心包
+ * `CoreServices.get('mcpService')` 负责装配期 prime 与退出清场）。
  *
  * @module lib/manager/runtime.port
  */
@@ -17,7 +17,6 @@ import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
-import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
 import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService} from '@novel-master/core/service/chat';
 import type {ProjectService} from '@novel-master/core/service/project';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
@@ -59,13 +58,6 @@ export interface MobileNovelMasterRuntime {
     readonly agentRegistry: AgentRegistryService;
     /** 搜索引擎配置服务（search 工具 run 内现读引擎与 key；搜索配置页（列表+详情）消费）。 */
     readonly searchConfig: SearchConfigService;
-    /**
-   * MCP 组合工厂接缝（service-rules §4.2 / R13）：配置服务（镜像同步读口 + CRUD +
-   * 授权面）、连接管理器（快照出口已按 per-server 工具禁用清单过滤，run 装配期
-   * 经 core AgentTurnRuntimePort.mcp 消费）与 OAuth 回调接缝。镜像首读已在装配
-   * 完成（prime）；`reload` 手动重读走 configService 成员。
-   */
-    readonly mcpConfig: McpRuntimeSeams;
     /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
     /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */

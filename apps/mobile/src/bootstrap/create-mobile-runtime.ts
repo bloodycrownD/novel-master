@@ -90,10 +90,9 @@ export const MobileRuntimeFactory = {
         // 时重复 mount 幂等——mount 是字段级覆盖）。
         TokenizerRnRegister.register(TokenizerRegistry, {promptUsage: CoreServices.get('promptUsageService')});
 
-        // MCP 接缝行（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
-        // 在核心行表内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。
-        const mcpConfig = CoreServices.get('mcpRuntime');
-        await mcpConfig.configService.prime();
+        // MCP 服务行：核心行 mcpService 在核心行表内部一次装配，镜像首读 prime
+        // （读失败空镜像降级继续，红线 R2）。
+        await CoreServices.get('mcpService').prime();
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
         // 「不许工厂函数造对象」退役，kkv / secretManager / 探针改行内取值属性自取）；平台
@@ -126,7 +125,6 @@ export const MobileRuntimeFactory = {
             eventBus,
             agentRegistry: CoreServices.get('agentRegistryManager'),
             searchConfig: CoreServices.get('searchConfigService'),
-            mcpConfig,
             projects,
             sessions,
             messages,

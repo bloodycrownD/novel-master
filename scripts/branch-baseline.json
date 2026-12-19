@@ -1,7 +1,7 @@
 {
   "note": "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-19T17:47:38.456Z",
+  "generatedAt": "2026-12-19T20:03:57.255Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#typeof document === \"undefined\"": {
@@ -258,7 +258,7 @@
     },
     "apps/desktop/renderer/features/settings/McpServerDetailView.tsx#next.delete(tool.toolName)": {
       "form": "guard",
-      "line": 303
+      "line": 300
     },
     "apps/desktop/renderer/features/settings/ModelSamplingView.tsx#!savedModelId": {
       "form": "guard",
@@ -816,13 +816,9 @@
       "form": "ternary",
       "line": 23
     },
-    "apps/desktop/src/main/ipc/handlers/mcp.ts#!built.ok": {
-      "form": "guard",
-      "line": 235
-    },
     "apps/desktop/src/main/ipc/handlers/mcp.ts#!started.ok": {
       "form": "guard",
-      "line": 213
+      "line": 225
     },
     "apps/desktop/src/main/ipc/handlers/messages.ts#messagesRead.kind === \"failed\"": {
       "form": "guard",
@@ -1006,15 +1002,15 @@
     },
     "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#process.env.NOVEL_MASTER_DB": {
       "form": "guard",
-      "line": 126
+      "line": 124
     },
     "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#connectionSlot.current": {
       "form": "guard",
-      "line": 208
+      "line": 206
     },
     "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#runtimeSlot.current": {
       "form": "guard",
-      "line": 250
+      "line": 248
     },
     "apps/desktop/src/main/runtime/resolve-tokenizer-assets-root.ts#process.env.NOVEL_MASTER_TOKENIZER_ASSETS": {
       "form": "guard",
@@ -1864,10 +1860,6 @@
       "form": "ternary",
       "line": 64
     },
-    "apps/mobile/src/lib/service/mcp/impl/mcp.service.ts#url != null": {
-      "form": "ternary",
-      "line": 122
-    },
     "apps/mobile/src/lib/service/storage/impl/storage.service.ts#outcome.kind === 'failed'": {
       "form": "guard",
       "line": 61
@@ -1978,19 +1970,19 @@
     },
     "apps/mobile/src/screens/mcp/McpServerDetailScreen.tsx#serverId == null": {
       "form": "guard",
-      "line": 333
+      "line": 510
     },
     "apps/mobile/src/screens/mcp/McpServerDetailScreen.tsx#!built.ok": {
       "form": "guard",
-      "line": 338
+      "line": 370
     },
     "apps/mobile/src/screens/mcp/McpServerDetailScreen.tsx#serverId == null || keyDraft.length === 0": {
       "form": "guard",
-      "line": 365
+      "line": 406
     },
     "apps/mobile/src/screens/mcp/McpServersScreen.tsx#!read.ok": {
       "form": "guard",
-      "line": 103
+      "line": 107
     },
     "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#!savedModelId": {
       "form": "guard",
@@ -3022,15 +3014,15 @@
     },
     "packages/core/src/internal/bootstrap/novel-master-bootstrap.ts#BASELINE_MIGRATION_IDS.some((id) => applied.has(id))": {
       "form": "guard",
-      "line": 197
+      "line": 199
     },
     "packages/core/src/internal/bootstrap/novel-master-bootstrap.ts#worktreeRuleRows.length > 0": {
       "form": "guard",
-      "line": 213
+      "line": 215
     },
     "packages/core/src/internal/bootstrap/novel-master-bootstrap.ts#vfsRevisionRows.length > 0 && vfsRevisionRows[0]?.sql != null && !/WITHOUT\\s+ROWID/i.test(String(vfsRevisionRows[0]?.sql ?? \"\"))": {
       "form": "guard",
-      "line": 239
+      "line": 241
     },
     "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.ts#spans.length === 0": {
       "form": "guard",
@@ -3263,18 +3255,6 @@
     "packages/core/src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts#actions.length === 0": {
       "form": "guard",
       "line": 90
-    },
-    "packages/core/src/internal/domain/component/mcp/mcp-server-config-parser.ts#!Array.isArray(raw)": {
-      "form": "guard",
-      "line": 45
-    },
-    "packages/core/src/internal/domain/component/mcp/mcp-server-config-parser.ts#!Guards.isRecord(entry)": {
-      "form": "guard",
-      "line": 48
-    },
-    "packages/core/src/internal/domain/component/mcp/mcp-server-config-parser.ts#id === \"\"": {
-      "form": "guard",
-      "line": 50
     },
     "packages/core/src/internal/domain/component/mcp/mcp-tool-name-formatter.ts#full.length <= TOOL_NAME_MAX_LENGTH": {
       "form": "guard",
@@ -3724,25 +3704,17 @@
       "form": "ternary",
       "line": 156
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#config.transport.type !== \"http\"": {
-      "form": "guard",
-      "line": 136
-    },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#isStale(config.id, generation)": {
       "form": "guard",
-      "line": 165
+      "line": 166
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!handshake.ok": {
       "form": "guard",
-      "line": 183
+      "line": 184
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!listed.ok": {
       "form": "guard",
-      "line": 191
-    },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!config.enabled || !McpServerConfigOps.isTransportSupported(config)": {
-      "form": "guard",
-      "line": 324
+      "line": 192
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#signal.aborted": {
       "form": "ternary",
@@ -3759,14 +3731,6 @@
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!reconnected.ok": {
       "form": "guard",
       "line": 426
-    },
-    "packages/core/src/internal/domain/manager/mcp/save-mcp-server.manager.ts#!McpServerConfigOps.isValidId(id)": {
-      "form": "guard",
-      "line": 70
-    },
-    "packages/core/src/internal/domain/manager/mcp/save-mcp-server.manager.ts#input.transportType !== \"stdio\" && !/^https?:\\/\\//i.test(url)": {
-      "form": "guard",
-      "line": 74
     },
     "packages/core/src/internal/domain/manager/mcp/to-nm-tool.manager.ts#payload.isError === true": {
       "form": "guard",
@@ -4223,10 +4187,6 @@
     "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 25
-    },
-    "packages/core/src/internal/domain/repository/mcp/impl/mcp-config-store.repository.ts#ternary#const next = current.value.some((existing) => existing.id === config.id) ? current.value.map((existing) => (existing.id === config.id ? config : existing)) : [...current.value, config];": {
-      "form": "long-ternary",
-      "line": 64
     },
     "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#messageIds.length === 0": {
       "form": "guard",

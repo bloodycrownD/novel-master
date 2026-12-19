@@ -78,7 +78,6 @@ const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
     'lib/manager/agent-finished-notification.manager.ts': ['AppState', 'Platform'],
     'lib/infra/db/connection.ts': ['AppState'],
     'lib/service/chat/impl/session-stream-unit-manager.service.ts': ['AppState'],
-    'lib/service/mcp/impl/mcp.service.ts': ['Linking'],
     'lib/manager/db-backup.manager.ts': ['Platform'],
 };
 

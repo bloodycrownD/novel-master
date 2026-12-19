@@ -80,9 +80,9 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         // 界面壳不持有，§4.2 步骤 0-1）。
         runtimeSlot.current?.sessionStreamUnitManager.dispose();
         // MCP 常驻连接随旧 runtime 一起收：显式关闭并向服务器发会话结束请求
-        // （经核心 McpConfigService.closeAll——有状态连接管理器不交应用）。
-        // 移动端没有「应用退出」钩子，进程被系统回收时连接随进程结束。
-        await runtimeSlot.current?.mcpConfig.configService.closeAll();
+        // （经核心 mcpService 行 closeAll）。移动端没有「应用退出」钩子，进程被
+        // 系统回收时连接随进程结束。
+        await CoreServices.get('mcpService').closeAll();
         await MobileDb.closeMobileConnection();
     }
     const rtResult = await MobileRuntimeFactory.create();

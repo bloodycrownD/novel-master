@@ -141,7 +141,7 @@ fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRenam
 fakeServices('messages', mockRuntime.messages);
 fakeServices('compactionRepository', {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction});
 fakeServices('manualCompactionManager', new MobileManualCompactionManager());
-fakeServices('mcpConfigRepository', {connectionManager: {connectUnconnected: async () => undefined}});
+fakeServices('mcpService', {connectUnconnected: async () => undefined});
 fakeServices('sessionStreamUnitManager', {});
 fakeServices('chatMessages', new MessagesService());
 

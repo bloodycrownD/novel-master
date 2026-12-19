@@ -128,7 +128,7 @@ function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: Messag
         cancelManualCompaction: (sessionId: string) => coreManual.cancelManualCompaction(sessionId),
     });
     fakeServices('manualCompactionManager', new MobileManualCompactionManager());
-    fakeServices('mcpConfigRepository', {});
+    fakeServices('mcpService', {});
     fakeServices('sessionStreamUnitManager', {});
     const chatMessages = new MessagesServiceImpl();
     return {abortRegistry: coreManual.registry, chatMessages};

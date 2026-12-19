@@ -1,11 +1,11 @@
 /**
  * MCP 服务器列表页（spec mcp-support Step 14）：全部已配置服务器按
- * `mcp.servers()` 动态渲染 + 行内启用开关；点击行进详情页，长按行进入多选
+ * `mcpService.listServersSync()` 动态渲染 + 行内启用开关；点击行进详情页，长按行进入多选
  * （顶栏「已选 N 项」+ 全选，删除在底部胶囊）；顶栏右侧「新建」与「?」帮助。
  * 单个服务器的删除入口在详情页顶栏。
  *
- * 状态标签读连接管理器的 `serverStatuses()`（spec §五：server 级状态唯一读取
- * 面），有已连接 / 连接中 / 已断开 / 未连接四态；server 带失败时副标题直显
+ * 状态标签读 `mcpService.serverStatuses()`（spec §五：server 级状态唯一读取面），
+ * 有已连接 / 连接中 / 已断开 / 未连接四态；server 带失败时副标题直显
  * `failure.detail` 原文（不自写文案）。进列表页对 pending / disconnected 的
  * 服务器经 `connectUnconnected()` 自动补一轮连接（每次进入只一轮，发起后不等、
  * 立即与结束后各重读一次状态；已连接 / 连接中 / 已失败不动），下拉刷新按重新
@@ -15,7 +15,7 @@ import React, {useCallback, useRef, useState} from 'react';
 import {RefreshControl, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
+import type {McpServer, McpServerStatus} from '@novel-master/core/model/mcp';
 import {HelpSection} from '@/ui/help-section/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -45,9 +45,9 @@ import {mcpServersStyles as styles} from '@/styles/screens/mcp/McpServersScreen.
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-/** 列表行：配置 × 连接状态（status 缺失时按 pending 兜底）。 */
+/** 列表行：服务器行 × 连接状态（status 缺失时按 pending 兜底）。 */
 interface McpServerRow {
-    readonly config: McpServerConfig;
+    readonly server: McpServer;
     readonly status: McpServerStatus;
 }
 
@@ -58,7 +58,11 @@ const log = AppLog.create('mcp.servers');
 async function removeMcpServersConfirmed(ids: readonly string[], batch: {exit: () => void}, ui: {setPendingDeleteIds: (ids: readonly string[]) => void; setDeleting: (deleting: boolean) => void}, reload: (options?: {silent?: boolean}) => Promise<unknown>, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
         for (const id of ids) {
-            await Container.get('mcp').mcp.remove(id);
+            const removed = await Container.get('mcpService').deleteById(id);
+            if (!removed.ok) {
+                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), removed.error), {kind: 'error'});
+                return;
+            }
         }
         showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
         batch.exit();
@@ -74,7 +78,7 @@ async function removeMcpServersConfirmed(ids: readonly string[], batch: {exit: (
 export function McpServersScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const mcp = Container.get('mcp').mcp;
+    const mcpService = Container.get('mcpService');
     const navigation = useNavigation<Nav>();
     /** 行开关写库进行中的 server id（互斥连点；在途时禁用全部行开关，与 deleting 同口径）。 */
     const [toggling, setToggling] = useState<string | undefined>();
@@ -98,12 +102,12 @@ export function McpServersScreen() {
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
         fetcher: useCallback(async () => {
-            const read = await mcp.reload();
+            const read = await mcpService.reload();
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!read.ok) throw read.error;
-            const statuses = new Map(mcp.connectionManager.serverStatuses().map(status => [status.serverId, status]));
-            return mcp.servers().map(config => ({config, status: statuses.get(config.id) ?? {serverId: config.id, state: 'pending' as const}}));
-        }, [mcp]),
+            const statuses = new Map(mcpService.serverStatuses().map(status => [status.serverId, status]));
+            return mcpService.listServersSync().map(server => ({server, status: statuses.get(server.id) ?? {serverId: server.id, state: 'pending' as const}}));
+        }, [mcpService]),
         fallbackValue: EMPTY_ROWS,
     });
 
@@ -117,12 +121,12 @@ export function McpServersScreen() {
             return;
         }
         roundFired.current = true;
-        const round = mcp.connectionManager.connectUnconnected();
+        const round = mcpService.connectUnconnected();
         void reload({silent: true});
         void round.finally(() => {
             void reload({silent: true});
         });
-    }, [mcp, reload]);
+    }, [mcpService, reload]);
 
     // 进列表页（含从详情页返回）按重新进入处理：重置标志并发起一轮；pending / disconnected 的圈定由连接管理器做（已连接 / 连接中 / 已失败不动）。
     const onScreenFocus = useCallback(() => {
@@ -141,11 +145,11 @@ export function McpServersScreen() {
     /** 连接某一行（开关打开的显式动作）并在结束后回读状态，不阻塞界面。 */
     const connectRow = (serverId: string) => {
         const syncRow = () => {
-            const status = mcp.connectionManager.serverStatuses().find(candidate => candidate.serverId === serverId);
-            if (status != null) setRows(current => current.map(row => (row.config.id === serverId ? {config: row.config, status} : row)));
+            const status = mcpService.serverStatuses().find(candidate => candidate.serverId === serverId);
+            if (status != null) setRows(current => current.map(row => (row.server.id === serverId ? {server: row.server, status} : row)));
         };
         // 业务失败不走 reject（由状态标签与副标题直显）；这里只会接到「服务器不在配置里」这类编程错误，留一条日志，不静默吞掉。
-        const done = mcp.connect(serverId).catch((error: unknown) => {
+        const done = mcpService.connect(serverId).catch((error: unknown) => {
             log.warn(`MCP 行开关连接意外中止: ${serverId} ${String(error)}`);
         });
         syncRow();
@@ -161,7 +165,7 @@ export function McpServersScreen() {
                 onMenu: () => setHelpVisible(true),
                 action: <IconButton line="plus-square" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />,
             }}
-            allIds={rows.map(row => row.config.id)}
+            allIds={rows.map(row => row.server.id)}
             actions={[{key: 'delete', label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), line: 'trash', danger: true, onPress: () => setPendingDeleteIds(Array.from(batch.selectedIds))}]}
             testIDPrefix="mcp-servers-batch"
             top="stack-header"
@@ -183,50 +187,55 @@ export function McpServersScreen() {
             <View style={styles.list} testID="mcp-servers-group">
                 {rows.map(item => {
                     // 开关本身已表达启停态，副标题给描述（选填，可为空）；有失败时直显 failure.detail 原文（core 事实提示，不自写文案）。
-                    const description = item.config.description.trim();
+                    const description = item.server.description.trim();
                     const failureText = item.status.failure?.detail ?? null;
                     const subtitle = [description.length > 0 ? description : null, failureText].filter(part => part != null).join(' · ');
                     const statusLabel = settingsTranslator({key: McpStatusLabel.key(item.status)});
                     return (
                         <ListCard
-                            key={item.config.id}
-                            testID={`mcp-server-row-${item.config.id}`}
-                            accessibilityLabel={item.config.id}
-                            selected={batch.active && batch.isSelected(item.config.id)}
-                            onPress={() => (batch.active ? batch.toggle(item.config.id) : navigation.navigate('McpServerDetail', {serverId: item.config.id}))}
-                            onLongPress={() => batch.longPress(item.config.id)}
+                            key={item.server.id}
+                            testID={`mcp-server-row-${item.server.id}`}
+                            accessibilityLabel={item.server.id}
+                            selected={batch.active && batch.isSelected(item.server.id)}
+                            onPress={() => (batch.active ? batch.toggle(item.server.id) : navigation.navigate('McpServerDetail', {serverId: item.server.id}))}
+                            onLongPress={() => batch.longPress(item.server.id)}
                             line="plug"
-                            tintByName={item.config.id}
-                            title={item.config.id}
+                            tintByName={item.server.id}
+                            title={item.server.id}
                             subtitle={subtitle}
                             badges={
                                 // 已连接用主题色档，其余中性档（徽标没有成功色档）；失败原文进副标题与详情页。
-                                <Badge tone={item.status.state === 'ready' ? 'primary' : 'neutral'} variant="soft" testID={`mcp-server-status-${item.config.id}`}>
+                                <Badge tone={item.status.state === 'ready' ? 'primary' : 'neutral'} variant="soft" testID={`mcp-server-status-${item.server.id}`}>
                                     {statusLabel}
                                 </Badge>
                             }
                             badgesOnSubtitle
                             trailing={
                                 batch.active ? (
-                                    <BatchCheckbox checked={batch.isSelected(item.config.id)} onToggle={() => batch.toggle(item.config.id)} accessibilityLabel={item.config.id} testID={`mcp-server-check-${item.config.id}`} />
+                                    <BatchCheckbox checked={batch.isSelected(item.server.id)} onToggle={() => batch.toggle(item.server.id)} accessibilityLabel={item.server.id} testID={`mcp-server-check-${item.server.id}`} />
                                 ) : (
                                     <PreferenceSwitch
-                                        testID={`mcp-server-switch-${item.config.id}`}
-                                        accessibilityLabel={item.config.id}
-                                        value={item.config.enabled}
+                                        testID={`mcp-server-switch-${item.server.id}`}
+                                        accessibilityLabel={item.server.id}
+                                        value={item.server.enabled}
                                         disabled={deleting || toggling != null || item.status.state === 'connecting'}
                                         onChange={async next => {
                                             // 行开关：乐观翻转 + 失败回滚同一行；toggling 互斥保证同刻只有一行写库在途，在途时全部行开关禁用（呈 disabled 而非静默吞点击）。
                                             if (toggling != null) {
                                                 return;
                                             }
-                                            setToggling(item.config.id);
-                                            setRows(current => current.map(row => (row.config.id === item.config.id ? {config: {...row.config, enabled: next}, status: row.status} : row)));
+                                            setToggling(item.server.id);
+                                            setRows(current => current.map(row => (row.server.id === item.server.id ? {server: {...row.server, enabled: next}, status: row.status} : row)));
                                             try {
-                                                await mcp.setEnabled(item.config.id, next);
-                                                if (next) connectRow(item.config.id);
+                                                const updated = await mcpService.updateByParams({id: item.server.id, enabled: next, updatedAtMs: Date.now()});
+                                                if (!updated.ok) {
+                                                    setRows(current => current.map(row => (row.server.id === item.server.id ? {server: {...row.server, enabled: !next}, status: row.status} : row)));
+                                                    showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), updated.error), {kind: 'error'});
+                                                    return;
+                                                }
+                                                if (next) connectRow(item.server.id);
                                             } catch (cause) {
-                                                setRows(current => current.map(row => (row.config.id === item.config.id ? {config: {...row.config, enabled: !next}, status: row.status} : row)));
+                                                setRows(current => current.map(row => (row.server.id === item.server.id ? {server: {...row.server, enabled: !next}, status: row.status} : row)));
                                                 showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), cause), {kind: 'error'});
                                             } finally {
                                                 setToggling(undefined);

@@ -41,11 +41,11 @@ jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({
 jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
-jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
-    // 工厂改类（service-rules §五）：registry 行 `new McpServiceImpl(...)`，替身按类给，
-    // oauth.listen 行为不读（deep link 平台段），返回退订函数即可。
-    McpServiceImpl: class {
-        oauth = {listen: jest.fn(() => () => undefined)};
+jest.mock('@/api/mcp/mcp.service', () => ({
+    // registry 行 `new McpService()`，替身按类给；listenOAuthCallback 行为不读
+    // （deep link 平台段），返回退订函数即可。
+    McpService: class {
+        listenOAuthCallback = jest.fn(() => () => undefined);
     },
 }));
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
@@ -90,6 +90,8 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
             settle: async () => coreCommon.Result.ok(undefined),
             listByStatuses: async () => coreCommon.Result.ok([]),
         });
+        // app-entry 重建清场经核心行 mcpService.closeAll：本测试不读其行为，给最小 stub。
+        CoreServices.register('mcpService', {prime: async () => undefined, closeAll: async () => undefined} as never);
         return {ok: true as const, value: mockRuntime};
     })},
 }));
@@ -142,17 +144,14 @@ const mockRuntime = {
     eventBus: new SimpleEventBus(),
     state,
     // chatMessages 行（桥注入 effect 经 Container.get('chatMessages').streamUnits()）构造期
-    // pick 的 runtime 条目（R14/R21 后行 deps 清单）：compactionRepository→compactionRun、
-    // mcpConfigRepository→mcpConfig——本测试不读其行为，全给最小 stub。
+    // pick 的 runtime 条目（R14/R21 后行 deps 清单）：compactionRepository→compactionRun
+    // ——本测试不读其行为，全给最小 stub。
     messages: {},
     compactionRun: {},
     // chatConfig 行（桥注入的 isNotificationEnabled）pick preferences / compactionConditionsRepository
     // （→ compactionConditions 条目）：行为不读，最小 stub。
     preferences: {},
     compactionConditions: {},
-    // R13 装配缝（registry mcpConfigRepository 行读 configService；app-entry 清理链读
-    // configService.closeAll）：最小 stub，行为不读。
-    mcpConfig: {configService: {closeAll: jest.fn(async () => undefined)}, connectionManager: {closeAll: jest.fn(async () => undefined)}},
     projects: {
         list: jest.fn(async () => Result.ok([{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}])),
     },
@@ -162,7 +161,6 @@ const mockRuntime = {
             value: sessionRows.filter(row => row.projectId === projectId),
         })),
     },
-    mcp: {connectionManager: {closeAll: jest.fn(async () => undefined)}},
     // vfs 统一路径重构后 ServiceFactory 构造期解引用 runtime.vfs / runtime.vfsIo()（skills 服务装配），
     // 缺成员会在 bootstrap 里抛 TypeError → status 永远到不了 ready；本测试不读其行为，给最小 stub。
     vfs: () => ({}),

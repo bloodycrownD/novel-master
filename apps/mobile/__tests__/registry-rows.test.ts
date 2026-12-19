@@ -48,12 +48,10 @@ jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => {
  *  undefined（构造期没有任何行读 deps 成员，读了即装配违规）。曾为自返回函数（vfs/vfsIo
  *  工厂条目会被行体当场调一层，skills 行 get('vfsIo')()），该调用形态随 vfsIoRepository 行化退役，
  *  现行表已无 get('x')() 点；改对象形让 (a) 档「普通对象」断言对转发行取件链同样成立。
- *  service / configService 自引用：成员面转发行（cloudSyncRepository 行 get('cloudSyncSeams').service、
- *  mcpConfigRepository 行 get('mcpConfig').configService）取件链再走一层成员后终值仍是哨兵——
- *  行表新增成员面转发时本处随补，(a) 档 typeof 红即提示。 */
-const lazySentinel: Record<string, unknown> = {lazySentinel: true, service: undefined, configService: undefined};
+ *  service 自引用：成员面转发行（cloudSyncRepository 行 get('cloudSyncSeams').service）取件链再走一层成员后
+ *  终值仍是哨兵——行表新增成员面转发时本处随补，(a) 档 typeof 红即提示。 */
+const lazySentinel: Record<string, unknown> = {lazySentinel: true, service: undefined};
 lazySentinel.service = lazySentinel;
-lazySentinel.configService = lazySentinel;
 
 /** pick 的懒 getter 组装：与真取件器同款 defineProperty（enumerable，读时才求值），spread 也能取到。 */
 function lazyPick(names: readonly string[], read: (name: string) => unknown): Record<string, unknown> {
@@ -104,8 +102,6 @@ const STUB_ENTRY_NAMES = [
     'agentAbortRegistry',
     'streamRegistry',
     'searchConfig',
-    'coreMcp',
-    'mcpConfig',
     'tokenCounters',
     'sessionStreamUnitManager',
     'cloudSyncSeams',

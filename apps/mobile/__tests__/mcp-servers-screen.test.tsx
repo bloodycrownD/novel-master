@@ -15,7 +15,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
+import {McpServer, type McpServerStatus} from '@novel-master/core/model/mcp';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
@@ -43,31 +43,32 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-let mockServers: McpServerConfig[] = [];
+let mockServers: McpServer[] = [];
 let mockStatuses: McpServerStatus[] = [];
 const mockReload = jest.fn<() => Promise<unknown>>();
 const mockConnectUnconnected = jest.fn(async () => undefined);
 const mockConnect = jest.fn<(serverId: string) => Promise<unknown>>();
-const mockSetEnabled = jest.fn<(serverId: string, enabled: boolean) => Promise<unknown>>();
-const mockRemove = jest.fn<(serverId: string) => Promise<unknown>>();
-const mockMcp = {
+const mockUpdateByParams = jest.fn<(changes: unknown) => Promise<unknown>>();
+const mockDeleteById = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockMcpService = {
     reload: () => mockReload(),
-    servers: () => mockServers,
-    connectionManager: {connectUnconnected: mockConnectUnconnected, serverStatuses: () => mockStatuses},
+    listServersSync: () => mockServers,
+    connectUnconnected: mockConnectUnconnected,
+    serverStatuses: () => mockStatuses,
     connect: (serverId: string) => mockConnect(serverId),
-    setEnabled: (serverId: string, enabled: boolean) => mockSetEnabled(serverId, enabled),
-    remove: (serverId: string) => mockRemove(serverId),
+    updateByParams: (changes: unknown) => mockUpdateByParams(changes),
+    deleteById: (serverId: string) => mockDeleteById(serverId),
 };
 
-// 屏幕已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，mcp 槽承接树内取用。
+// 屏幕已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，mcpService 槽承接树内取用。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 import {fakeServices} from '../test-utils/fake-services';
-fakeServices('mcp', {mcp: mockMcp});
+fakeServices('mcpService', mockMcpService);
 
 import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 
-function serverConfig(id: string, patch: Partial<McpServerConfig> = {}): McpServerConfig {
-    return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'none'}, ...patch};
+function serverConfig(id: string, patch: {description?: string; enabled?: boolean} = {}): McpServer {
+    return new McpServer(id, patch.description ?? '', patch.enabled ?? true, 'http', `https://${id}.example.com/mcp`, 'none', null, {timeoutMs: 120000});
 }
 
 /** 最外层带该 testID 且挂了 onPress 的节点。 */
@@ -111,8 +112,8 @@ beforeEach(() => {
     mockStatuses = [];
     mockReload.mockImplementation(async () => Result.ok(mockServers));
     mockConnect.mockImplementation(async (serverId: string) => ({serverId, state: 'ready' as const}));
-    mockSetEnabled.mockResolvedValue(undefined);
-    mockRemove.mockResolvedValue(undefined);
+    mockUpdateByParams.mockResolvedValue(Result.ok(1));
+    mockDeleteById.mockResolvedValue(Result.ok(undefined));
 });
 
 describe('McpServersScreen 列表屏', () => {
@@ -182,7 +183,7 @@ describe('McpServersScreen 列表屏', () => {
         });
 
         await toggle('a');
-        expect(mockSetEnabled).toHaveBeenCalledWith('a', true);
+        expect(mockUpdateByParams).toHaveBeenCalledWith(expect.objectContaining({id: 'a', enabled: true}));
         // 连接是在写库落定后的后续微任务里发起的，再排空一轮。
         await act(async () => {
             for (let i = 0; i < 10; i++) {
@@ -192,14 +193,14 @@ describe('McpServersScreen 列表屏', () => {
         expect(mockConnect).toHaveBeenCalledWith('a');
 
         await toggle('b');
-        expect(mockSetEnabled).toHaveBeenCalledWith('b', false);
+        expect(mockUpdateByParams).toHaveBeenCalledWith(expect.objectContaining({id: 'b', enabled: false}));
         expect(mockConnect).toHaveBeenCalledTimes(1);
     });
 
     it('开关写入失败：回滚并 toast 带原因', async () => {
         mockServers = [serverConfig('a')];
         mockStatuses = [{serverId: 'a', state: 'ready'}];
-        mockSetEnabled.mockRejectedValueOnce(new Error('盘炸了'));
+        mockUpdateByParams.mockResolvedValueOnce(Result.err(new Error('盘炸了')));
         const renderer = await render();
         const sw = () => renderer.root.find(n => n.props.testID === 'mcp-server-switch-a' && n.props.accessibilityState != null);
         expect(sw().props.accessibilityState.checked).toBe(true);
@@ -249,9 +250,9 @@ describe('McpServersScreen 列表屏', () => {
         });
         expect(treeText(renderer.root)).toContain(t('settings.mcp.delete_title'));
         expect(has(renderer.root, 'mcp-servers-delete-confirm')).toBe(true);
-        expect(mockRemove).not.toHaveBeenCalled();
+        expect(mockDeleteById).not.toHaveBeenCalled();
         await press(renderer.root, 'mcp-servers-delete-confirm');
-        expect(mockRemove.mock.calls.map(call => call[0]).sort()).toEqual(['a', 'b']);
+        expect(mockDeleteById.mock.calls.map(call => call[0]).sort()).toEqual(['a', 'b']);
         expect(has(renderer.root, 'mcp-server-check-b')).toBe(false);
         expect(has(renderer.root, 'mcp-server-switch-a')).toBe(true);
     });

@@ -7,14 +7,14 @@
  * - 再次进入（focus）与下拉刷新都按重新进入处理，会再发起一轮
  *
  * mock 面：useFocusEffect 按槽位登记回调、由测试手动触发（无 navigation
- * container）；登记表槽 'mcp' 经 fake-services 填替身（只给屏幕消费的 mcp 切片
+ * container）；登记表槽 'mcpService' 经 fake-services 填替身（只给屏幕消费的端口
  * 窄面，spec §10.1）；RN 组件走 jest preset。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
+import {McpServer, type McpServerStatus} from '@novel-master/core/model/mcp';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 /** 每个 useFocusEffect 调用点占一槽（React hooks 调用序稳定），存最新回调，由测试手动触发。 */
@@ -69,21 +69,17 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }));
 
-const mockServers: McpServerConfig[] = [];
+const mockServers: McpServer[] = [];
 const mockStatuses: McpServerStatus[] = [];
 const mockConnectUnconnected = jest.fn(async () => undefined);
-const mockMcp = {
+const mockMcpService = {
     reload: jest.fn(async () => Result.ok(mockServers)),
-    servers: jest.fn(() => mockServers),
-    connectionManager: {
-        connectUnconnected: mockConnectUnconnected,
-        connect: jest.fn(async (serverId: string) => ({serverId, state: 'ready' as const})),
-        serverStatuses: jest.fn(() => mockStatuses),
-    },
-    setEnabled: jest.fn(async () => undefined),
-    remove: jest.fn(async () => undefined),
-    setToolDisabled: jest.fn(async () => undefined),
-    disabledTools: jest.fn(() => []),
+    listServersSync: jest.fn(() => mockServers),
+    connectUnconnected: mockConnectUnconnected,
+    connect: jest.fn(async (serverId: string) => ({serverId, state: 'ready' as const})),
+    serverStatuses: jest.fn(() => mockStatuses),
+    updateByParams: jest.fn(async () => Result.ok(1)),
+    deleteById: jest.fn(async () => Result.ok(undefined)),
 };
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
@@ -91,8 +87,8 @@ jest.mock('@/lib/container', () => ({
 
 import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 
-function serverConfig(id: string): McpServerConfig {
-    return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'none'}};
+function serverConfig(id: string): McpServer {
+    return new McpServer(id, '', true, 'http', `https://${id}.example.com/mcp`, 'none', null, {timeoutMs: 120000});
 }
 
 function renderScreen(): TestRenderer.ReactTestRenderer {
@@ -128,7 +124,7 @@ describe('McpServersScreen 进页连接轮（T-MO6）', () => {
         mockServers.length = 0;
         mockStatuses.length = 0;
         resetFakeServices();
-        fakeServices('mcp', {mcp: mockMcp});
+        fakeServices('mcpService', mockMcpService);
     });
 
     it('进入一次只发起一轮 connectUnconnected；重读后（已断开服务器仍已断开）不再次发起', async () => {
@@ -141,7 +137,7 @@ describe('McpServersScreen 进页连接轮（T-MO6）', () => {
 
         expect(mockConnectUnconnected).toHaveBeenCalledTimes(1);
         // 重读链落地：立即重读 + 结束后再重读（fetcher 共三次——focus 重载 + 两轮静默重读）。
-        expect(mockMcp.reload).toHaveBeenCalledTimes(3);
+        expect(mockMcpService.reload).toHaveBeenCalledTimes(3);
         // 再排空一轮微任务（模拟任何后续状态更新），仍只有一轮。
         await flushMicrotasks();
         expect(mockConnectUnconnected).toHaveBeenCalledTimes(1);

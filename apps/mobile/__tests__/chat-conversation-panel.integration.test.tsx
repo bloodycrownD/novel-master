@@ -214,13 +214,13 @@ function installFakeServices(): void {
     fakeServices('models', {} as never);
     fakeServices('messages', {} as never);
     fakeServices('compactionRepository', {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined} as never);
-    fakeServices('mcpConfigRepository', {connectUnconnected: async () => undefined} as never);
+    fakeServices('mcpService', {connectUnconnected: async () => undefined} as never);
     fakeServices('sessionStreamUnitManager', mockStreamUnitManager as never);
     fakeServices('preferences', {getLlmStreamEnabled: async () => ({ok: true as const, value: true})} as never);
     fakeServices('compactionConditionsRepository', {} as never);
     fakeServices('uiPrefRepository', {} as never);
     fakeServices('chatSessionsApi', new SessionsApi());
-    // R21/R13 后 chatMessages 行 deps = messages/compactionRepository/manualCompaction/mcpConfigRepository/
+    // chatMessages 行 deps = messages/compactionRepository/manualCompaction/mcpService/
     // sessionStreamUnitManager（abortRegistry 随登记表收核心撤除）。
     fakeServices('chatMessages', new MessagesService());
     fakeServices('chatConfig', new ChatConfigService());

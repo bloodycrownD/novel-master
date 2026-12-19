@@ -31,7 +31,7 @@ import {CompactionConditionsRepository} from '@/lib/repository/compaction-condit
 import {CompactionRepository} from '@/lib/repository/compaction/impl/compaction.repository';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
-import {McpConfigRepository} from '@/lib/repository/mcp-config/impl/mcp-config.repository';
+import {McpService} from '@/api/mcp/mcp.service';
 import {ProjectService} from '@/api/project/project.service';
 import {ProviderService} from '@/api/provider/provider.service';
 import {ModelService} from '@/api/provider/model.service';
@@ -59,7 +59,6 @@ import {CloudSyncFlowManager} from '../service/cloud-sync/impl/cloud-sync-coordi
 import {CloudSyncService} from '../service/cloud-sync/impl/cloud-sync.service';
 import {FilesService} from '../service/files/impl/files.service';
 import {VfsMarkdownPreviewEngine} from '../service/files/impl/vfs-markdown-preview-engine.service';
-import {McpServiceImpl} from '../service/mcp/impl/mcp.service';
 import {ProjectComposerStatusService} from '../service/projects/impl/project-composer-status.service';
 import {ScopeService} from '../service/scope/impl/scope.service';
 import {SearchService} from '../service/search/impl/search.service';
@@ -81,11 +80,11 @@ import {WorkplaceBlockManager} from '../service/vfs/impl/workplace-block.service
 /** 行体内取件器（引擎形态 RegistryAccessor<ServiceSet> 的本端别名）：get('name') 直调现取条目（组装侧专用，构造期绑定；允许范围逐行登记进 spec §3.2 构造期绑定清单）；get.pick(...) 返回 getter 对象，impl 方法体读 deps.X 的那一刻才查表拿当前那套（懒解析主通道）。 */
 export type ServiceAccessor = RegistryAccessor<ServiceSet>;
 
-/** 5 个与服务行撞名的核心条目：install 时显式改名——服务行沿用现 ServiceSet 成员名（usageStats/skills/mcp/providers/smartSortRule），UI 调用点零改动（§3.2）。 */
-const RENAMED = {skills: 'coreSkills', mcp: 'coreMcp', providers: 'coreProviders', usageStats: 'coreUsageStats', smartSortRule: 'coreSmartSortRule'} as const;
+/** 4 个与服务行撞名的核心条目：install 时显式改名——服务行沿用现 ServiceSet 成员名（usageStats/skills/providers/smartSortRule），UI 调用点零改动（§3.2）。 */
+const RENAMED = {skills: 'coreSkills', providers: 'coreProviders', usageStats: 'coreUsageStats', smartSortRule: 'coreSmartSortRule'} as const;
 
 export const Container = {
-/** 组装根启动与重建时调用：条目整体替换（撞名 5 个经 RENAMED 改名）+ 清行缓存（spec §4.1）。 */
+/** 组装根启动与重建时调用：条目整体替换（撞名 4 个经 RENAMED 改名）+ 清行缓存（spec §4.1）。 */
 // nm-style: keep-public — 登记表唯一写入口（spec §3.3 的 Container 四方法契约；写侧单点是设计目标，同 services.ts provide 先例）
     install(runtime: MobileRuntimeCore): void {
         const renamed: Record<string, unknown> = {};
@@ -133,8 +132,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     smartSortRule: () => new SmartSortRuleService(),
     // 类内取值属性自取 searchConfig / searchParts 核心行（服务三片改造），行体只剩 new
     search: () => new SearchService(),
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
-    mcp: () => new McpServiceImpl(),
+    // MCP 服务：核心包 MCP 端口的手机端实现（api/mcp），薄转发 + OAuth 浏览器跳转与 deep link 监听
+    mcpService: () => new McpService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；原 ◆ 构造期绑定与撞名键映射（skills←coreSkills）随取值属性退役
     skills: () => new SkillsService(),
     notifications: () => new AgentFinishedNotification(),
@@ -257,8 +256,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     agentActivityRepository: () => new AgentActivityRepository(),
     // 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调，R12 下沉通道；同层依赖整改【仓储名不副实】：原条目投影直通补真仓储类，行名不变）
     cloudSyncRepository: () => new CloudSyncRepository(),
-    // MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调，spec §3.2 #9）
-    mcpConfigRepository: () => new McpConfigRepository(),
     // run 仓储（core agentTurn 行的 R14 成员面逐成员转调：受理/写通/水合/收尾 + isRunActive/abortRun + run 本体，spec §3.2 #18；同层依赖整改【仓储名不副实】：原经手机端 agentTurn 行转手补真仓储类，行名不变）
     runRepository: () => new RunRepository(),
     // compaction 仓储（core compactionRun 行逐成员转调：runCompaction/runManualCompaction/cancelManualCompaction，R15 后分词器家族收核心；同层依赖整改【仓储名不副实】：原 runtime compactionRun 条目直通补真仓储类，行名不变）

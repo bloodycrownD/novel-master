@@ -10,7 +10,7 @@ import type {ManualCompactionHooks} from '../port/manual-compaction.port';
 
 // nm-style: keep-public — 界面与 hooks 的唯一运行侧出口（跨层唯一入口薄门面，§4.1）
 export class MessagesService implements MessagesServicePort {
-    // 依赖全部取值属性：messages/sessionStreamUnitManager 走条目，compactionRepository/mcpConfigRepository 走登记行，手动压缩编排走管理器行 manualCompactionManager（同层依赖整改②：hooks→Outcome 映射逻辑住 ManualCompactionManager），调用时才查登记表。
+    // 依赖全部取值属性：messages/sessionStreamUnitManager 走条目，compactionRepository/mcpService 走登记行，手动压缩编排走管理器行 manualCompactionManager（同层依赖整改②：hooks→Outcome 映射逻辑住 ManualCompactionManager），调用时才查登记表。
     private get messages() {
         return Container.get('messages');
     }
@@ -20,8 +20,8 @@ export class MessagesService implements MessagesServicePort {
     private get manualCompactionManager() {
         return Container.get('manualCompactionManager');
     }
-    private get mcpConfigRepository() {
-        return Container.get('mcpConfigRepository');
+    private get mcpService() {
+        return Container.get('mcpService');
     }
     private get sessionStreamUnitManager() {
         return Container.get('sessionStreamUnitManager');
@@ -34,6 +34,6 @@ export class MessagesService implements MessagesServicePort {
     readonly abortCompaction: MessagesServicePort['abortCompaction'] = sessionId => this.compactionRepository.cancelManualCompaction(sessionId);
     readonly runManualCompaction: MessagesServicePort['runManualCompaction'] = (scope, hooks: ManualCompactionHooks = {}) => this.manualCompactionManager.run(scope, hooks);
     readonly streamUnits: MessagesServicePort['streamUnits'] = () => this.sessionStreamUnitManager;
-    /** MCP 后台补连：改经 mcpConfigRepository 仓储行走核心 connectUnconnected（有状态连接管理器不交应用，升级裁决 2026-12-11）。 */
-    readonly backgroundConnectMcp: MessagesServicePort['backgroundConnectMcp'] = () => this.mcpConfigRepository.connectUnconnected();
+    /** MCP 后台补连：经 mcpService 行转调核心 connectUnconnected（有状态连接管理器不交应用）。 */
+    readonly backgroundConnectMcp: MessagesServicePort['backgroundConnectMcp'] = () => this.mcpService.connectUnconnected();
 }

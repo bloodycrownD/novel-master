@@ -27,7 +27,6 @@ import type {CloudSyncRepositoryPort} from '@/lib/repository/cloud-sync/port/clo
 import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/maintenance.port';
-import type {McpConfigRepositoryPort} from '@/lib/repository/mcp-config/port/mcp-config.port';
 import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.port';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
@@ -48,7 +47,7 @@ import type {SessionService} from '@/api/session/session.service';
 import type {ChatConfigService} from './chat-config/port/chat-config.port';
 import type {CloudSyncService} from './cloud-sync/port/cloud-sync.port';
 import type {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinator';
-import type {McpService} from './mcp/port/mcp.port';
+import type {McpService} from '@/api/mcp/mcp.service';
 import type {ProjectComposerStatusService} from './projects/port/project-composer-status.port';
 import type {ProjectService} from '@/api/project/project.service';
 import type {ProviderService} from '@/api/provider/provider.service';
@@ -74,8 +73,7 @@ import type {VfsMarkdownPreviewEngineService} from './files/port/vfs-markdown-pr
  * 条目行名单（真源；spec 守卫节「服务实现取条目行按 MobileEntryRows 类型判」，服务层
  * 静态守卫从本类型解析名字集合，不许回退守卫内字面量名单——增删条目先改这里，
  * RuntimeEntries 键集合随本名单派生，漏改即编译红）：名字 = runtime.port 成员名
- * （撞名者改 core 前缀，install 显式改名；mcp 条目随 R13 退役，MCP 接入走
- * mcpConfig seams），sessionStreamUnitManager 由组装根 register 补登；
+ * （撞名者改 core 前缀，install 显式改名），sessionStreamUnitManager 由组装根 register 补登；
  * tokenEstimatorFactory / streamUnitTuning 是构造参数整改（负责人 2026-12-13 口径）
  * 收进来的两个非服务装配行（估算器工厂 / 调优旋钮配置），行工厂补登，进本名单后
  * 服务实现可按条目行取件（服务层静态守卫随本名单放行）；promptUpgrade 同款收编
@@ -99,7 +97,6 @@ export type MobileEntryRows =
     | 'modelRequests'
     | 'agentRegistry'
     | 'searchConfig'
-    | 'mcpConfig'
     | 'cloudSyncSeams'
     | 'compactionRun'
     | 'compactionConditions'
@@ -144,7 +141,8 @@ export interface ServiceRows {
     readonly smartSortRule: SmartSortRuleDomainService;
     /** 搜索配置域：core store 的手机端窄口（search.service 同名薄委托）。 */
     readonly search: SearchService;
-    readonly mcp: McpService;
+    /** MCP 服务：核心包 MCP 端口的手机端实现（api/mcp），薄转发 + OAuth 浏览器跳转与 deep link 监听。 */
+    readonly mcpService: McpService;
     readonly skills: SkillsService;
     /** 通知与前台保活管理器（类 AgentFinishedNotification 的实例；模块级状态住 manager 模块 holder，跨换代保留）。 */
     readonly notifications: AgentFinishedNotification;
@@ -255,8 +253,6 @@ export interface ServiceRows {
     readonly agentActivityRepository: AgentActivityRepositoryPort;
     /** 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调；cloudSync 行的 R12 下沉通道，同层依赖整改【仓储名不副实】补真仓储类）。 */
     readonly cloudSyncRepository: CloudSyncRepositoryPort;
-    /** MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调；mcp 行的核心触点通道）。 */
-    readonly mcpConfigRepository: McpConfigRepositoryPort;
     /** core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；session-stream-unit-manager/messages 的核心 run 通道）。 */
     readonly runRepository: AgentTurnService;
     /** core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；chatMessages/manualCompaction 行通道，实例经 runtime.compactionRun 条目）。 */
@@ -274,6 +270,5 @@ export type {UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiS
 export type {DbBackupService};
 // workplaceBlock 行的 deps.projectComposerStatus 经这里取 projects 域端口类型（§2.1）。
 export type {ProjectComposerStatusService};
-export type {McpRuntimeSlice} from './mcp/port/mcp-runtime.port';
 export type {CloudSyncConfigInput} from '@novel-master/core/model/cloud-sync';
 export type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';

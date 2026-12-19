@@ -7,8 +7,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {McpServerConfig, McpToolSnapshot} from '@novel-master/core/model/mcp';
-import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
+import {Result} from '@novel-master/core/common';
+import {McpServer, type McpToolSnapshot} from '@novel-master/core/model/mcp';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {UiHost} from './helpers/ui-test-utils';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
@@ -36,37 +36,45 @@ jest.mock('@react-navigation/native', () => {
 const mockHeaderOverrides: {action?: React.ReactNode}[] = [];
 jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override ?? {})}));
 
-const HTTP_CONFIG: McpServerConfig = {id: 'demo', description: '演示服务器', enabled: true, transport: {type: 'http', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}};
+function makeServer(patch: {description?: string; enabled?: boolean; transportType?: 'http' | 'sse'; url?: string; authType?: 'none' | 'bearer' | 'oauth'; secretRef?: string | null; timeoutMs?: number; tools?: Readonly<Record<string, {readonly status: 'enabled' | 'disabled'}>>} = {}): McpServer {
+    return new McpServer('demo', patch.description ?? '演示服务器', patch.enabled ?? true, patch.transportType ?? 'http', patch.url ?? 'https://example.com/mcp', patch.authType ?? 'none', patch.secretRef ?? (patch.authType === 'bearer' ? 'mcp/demo/bearer' : null), {timeoutMs: patch.timeoutMs ?? 120_000}, patch.tools ?? {});
+}
+
+const HTTP_SERVER = makeServer();
 const TOOLS: readonly McpToolSnapshot[] = [{serverId: 'demo', toolName: 'a', toolDescription: '工具 A'}, {serverId: 'demo', toolName: 'b', toolDescription: ''}] as unknown as readonly McpToolSnapshot[];
 
-let mockConfig: McpServerConfig | undefined = HTTP_CONFIG;
-const mockCreate = jest.fn<(config: McpServerConfig) => Promise<unknown>>();
-const mockSave = jest.fn<(config: McpServerConfig) => Promise<unknown>>();
-const mockRename = jest.fn<(serverId: string, config: McpServerConfig, afterRename?: () => Promise<void>) => Promise<unknown>>();
+let mockServer: McpServer | undefined = HTTP_SERVER;
+const mockInsert = jest.fn<(server: McpServer) => Promise<unknown>>();
+const mockUpdateByParams = jest.fn<(changes: unknown) => Promise<unknown>>();
+const mockRename = jest.fn<(oldId: string, server: McpServer) => Promise<unknown>>();
 const mockConnect = jest.fn<(serverId: string) => Promise<unknown>>();
-const mockSetToolDisabled = jest.fn<(serverId: string, toolName: string, disabled: boolean) => Promise<unknown>>();
-const mockDisabledTools = jest.fn<() => readonly string[]>();
+const mockUpdateToolStatus = jest.fn<(serverId: string, toolName: string, status: string) => Promise<unknown>>();
 const mockHasBearerKey = jest.fn<(serverId: string) => Promise<unknown>>();
 const mockSetBearerKey = jest.fn<(serverId: string, key: string) => Promise<unknown>>();
 const mockClearBearerKey = jest.fn<(serverId: string) => Promise<unknown>>();
 const mockOauthAuthorized = jest.fn<(serverId: string) => Promise<unknown>>();
 const mockOauthStart = jest.fn<(serverId: string) => Promise<unknown>>();
-const mockRemove = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockDeleteById = jest.fn<(serverId: string) => Promise<unknown>>();
 
-// 页面把 Container.get('mcp').mcp 当稳定依赖（生产里服务对象只建一次）；槽值必须回同一个对象，否则每次渲染都重新加载。
-const mockMcp = {
-    servers: () => (mockConfig == null ? [] : [mockConfig]),
-    connectionManager: {serverTools: () => TOOLS, serverStatuses: () => []},
-    disabledTools: () => mockDisabledTools(),
-    setToolDisabled: (serverId: string, toolName: string, disabled: boolean) => mockSetToolDisabled(serverId, toolName, disabled),
-    create: (config: McpServerConfig) => mockCreate(config),
-    save: (config: McpServerConfig) => mockSave(config),
-    rename: (serverId: string, config: McpServerConfig, afterRename?: () => Promise<void>) => mockRename(serverId, config, afterRename),
+// 页面把 Container.get('mcpService') 当稳定依赖（生产里服务对象只建一次）；槽值必须回同一个对象，否则每次渲染都重新加载。
+const mockMcpService = {
+    listServersSync: () => (mockServer == null ? [] : [mockServer]),
+    serverTools: () => TOOLS,
+    serverStatuses: () => [],
+    updateToolStatus: (serverId: string, toolName: string, status: string) => mockUpdateToolStatus(serverId, toolName, status),
+    insert: (server: McpServer) => mockInsert(server),
+    updateByParams: (changes: unknown) => mockUpdateByParams(changes),
+    renameById: (oldId: string, server: McpServer) => mockRename(oldId, server),
     connect: (serverId: string) => mockConnect(serverId),
-    remove: (serverId: string) => mockRemove(serverId),
+    deleteById: (serverId: string) => mockDeleteById(serverId),
+    hasBearerKey: (serverId: string) => mockHasBearerKey(serverId),
+    setBearerKey: (serverId: string, key: string) => mockSetBearerKey(serverId, key),
+    clearBearerKey: (serverId: string) => mockClearBearerKey(serverId),
+    authorized: (serverId: string) => mockOauthAuthorized(serverId),
+    startOAuthInBrowser: (serverId: string) => mockOauthStart(serverId),
 };
 
-// 屏幕已切 registry 取件（Container.get('mcp')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+// 屏幕已切 registry 取件（Container.get('mcpService')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
@@ -115,6 +123,9 @@ async function flush() {
 async function press(root: TestRenderer.ReactTestInstance, testID: string) {
     await act(async () => {
         tappable(root, testID).props.onPress();
+        for (let i = 0; i < 6; i++) {
+            await Promise.resolve();
+        }
     });
     await flush();
 }
@@ -123,32 +134,29 @@ beforeEach(() => {
     jest.clearAllMocks();
     // 屏幕读槽发生在渲染期：清场后按槽重填（spec §10.1，用例之间不串槽）。
     resetFakeServices();
-    fakeServices('mcp', {
-        mcp: mockMcp,
-        // 配置操作窄口用 core 真服务实例（归一/校验与生产同源，timeoutMs 断言才有意义；三成员是不碰存储的纯函数；生产 impl 经 mcpConfigRepository 逐字转调）。
-        config: new DefaultMcpConfigService(),
-        hasBearerKey: (serverId: string) => mockHasBearerKey(serverId),
-        setBearerKey: (serverId: string, key: string) => mockSetBearerKey(serverId, key),
-        clearBearerKey: (serverId: string) => mockClearBearerKey(serverId),
-        oauth: {authorized: (serverId: string) => mockOauthAuthorized(serverId), start: (serverId: string) => mockOauthStart(serverId)},
-    });
+    fakeServices('mcpService', mockMcpService);
     mockHeaderOverrides.length = 0;
     mockServerId = 'demo';
-    mockConfig = HTTP_CONFIG;
-    // 镜像语义：save 即更新 mockConfig（提交后的静默回读 load 从这里取已存值）。
-    mockSave.mockImplementation(async (config: McpServerConfig) => {
-        mockConfig = config;
+    mockServer = HTTP_SERVER;
+    // 镜像语义：updateByParams 即更新 mockServer（提交后的静默回读 load 从这里取已存值）。
+    mockUpdateByParams.mockImplementation(async (changes: unknown) => {
+        const c = changes as {id: string; description?: string; enabled?: boolean; transportType?: 'http' | 'sse'; url?: string; authType?: 'none' | 'bearer' | 'oauth'; secretRef?: string | null; settings?: {timeoutMs: number}};
+        const base = mockServer;
+        if (base != null) {
+            mockServer = new McpServer(c.id, c.description ?? base.description, c.enabled ?? base.enabled, c.transportType ?? base.transportType, c.url ?? base.url, c.authType ?? base.authType, c.secretRef !== undefined ? c.secretRef : base.secretRef, c.settings ?? base.settings, base.tools, base.createdAtMs, Date.now());
+        }
+        return Result.ok(1);
     });
-    mockCreate.mockResolvedValue(undefined);
-    mockRename.mockResolvedValue(undefined);
-    mockConnect.mockResolvedValue(undefined);
-    mockSetToolDisabled.mockResolvedValue(undefined);
-    mockDisabledTools.mockReturnValue([]);
-    mockHasBearerKey.mockResolvedValue(false);
-    mockSetBearerKey.mockResolvedValue(undefined);
-    mockClearBearerKey.mockResolvedValue(undefined);
-    mockOauthAuthorized.mockResolvedValue(false);
-    mockOauthStart.mockResolvedValue({ok: true, value: undefined});
+    mockInsert.mockResolvedValue(Result.ok(undefined));
+    mockRename.mockResolvedValue(Result.ok({oauthMigrated: true}));
+    mockConnect.mockResolvedValue({serverId: 'demo', state: 'ready'});
+    mockUpdateToolStatus.mockResolvedValue(Result.ok(undefined));
+    mockHasBearerKey.mockResolvedValue(Result.ok(false));
+    mockSetBearerKey.mockResolvedValue(Result.ok(undefined));
+    mockClearBearerKey.mockResolvedValue(Result.ok(undefined));
+    mockOauthAuthorized.mockResolvedValue(Result.ok(false));
+    mockOauthStart.mockResolvedValue(Result.ok(undefined));
+    mockDeleteById.mockResolvedValue(Result.ok(undefined));
 });
 
 describe('McpServerDetailScreen · 分组卡片头（与服务商配置表单同款）', () => {
@@ -181,16 +189,17 @@ describe('McpServerDetailScreen · 连接组', () => {
         const renderer = await render();
         // 分段行 commit 模式：选 sse 即整份落库（transport sse、超时未动 120s）并重连一次。
         await press(renderer.root, 'mcp-server-transport-segment-sse');
-        expect(mockSave).toHaveBeenCalledTimes(1);
-        expect(mockSave.mock.calls[0][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}});
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
+        expect(mockUpdateByParams.mock.calls[0][0]).toMatchObject({id: 'demo', transportType: 'sse', url: 'https://example.com/mcp', settings: {timeoutMs: 120_000}, authType: 'none', secretRef: null});
         expect(mockConnect).toHaveBeenCalledWith('demo');
         // 步进器 commit 模式：每档落库一次（连点经 usePreferenceCommit 排队，最后一次为准）。
         await act(async () => {
             tappable(renderer.root, 'mcp-server-timeout-stepper-inc').props.onPressIn();
             tappable(renderer.root, 'mcp-server-timeout-stepper-inc').props.onPressOut();
         });
-        expect(mockSave).toHaveBeenCalledTimes(2);
-        expect(mockSave.mock.calls[1][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 125_000});
+        await flush();
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(2);
+        expect(mockUpdateByParams.mock.calls[1][0]).toMatchObject({id: 'demo', transportType: 'sse', url: 'https://example.com/mcp', settings: {timeoutMs: 125_000}});
         expect(mockConnect).toHaveBeenCalledTimes(2);
         // 分段/步进行不弹 toast（弹窗行才发「已保存」）。
         expect(mockShowToast).not.toHaveBeenCalledWith(t('settings.mcp.toast.saved'), {kind: 'success'});
@@ -202,27 +211,28 @@ describe('McpServerDetailScreen · 连接组', () => {
             tappable(renderer.root, 'mcp-server-timeout-stepper-dec').props.onPressIn();
             tappable(renderer.root, 'mcp-server-timeout-stepper-dec').props.onPressOut();
         });
-        expect(mockSave.mock.calls[0][0].timeoutMs).toBe(115_000);
+        await flush();
+        expect(mockUpdateByParams.mock.calls[0][0]).toMatchObject({settings: {timeoutMs: 115_000}});
     });
 });
 
 describe('McpServerDetailScreen · 新建模式', () => {
     it('ID 为空直接保存：toast 必填、不落库；页面没有工具组，底部按钮是「新建」', async () => {
         mockServerId = undefined;
-        mockConfig = undefined;
+        mockServer = undefined;
         const renderer = await render();
         expect(has(renderer.root, 'mcp-server-tools')).toBe(false);
         expect(renderer.root.findAll(n => (n.type as string) === 'Text' && n.children[0] === t('settings.mcp.detail.create_action')).length).toBeGreaterThan(0);
         await press(renderer.root, 'mcp-server-detail-save-primary');
-        expect(mockCreate).not.toHaveBeenCalled();
+        expect(mockInsert).not.toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.validation.id_required'), {kind: 'error'});
     });
 });
 
 describe('McpServerDetailScreen · 认证组', () => {
     it('bearer 且已存密钥：密钥行打码，清除密钥行走密钥库删除并提示', async () => {
-        mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
-        mockHasBearerKey.mockResolvedValue(true);
+        mockServer = makeServer({authType: 'bearer', secretRef: 'mcp/demo/bearer'});
+        mockHasBearerKey.mockResolvedValue(Result.ok(true));
         const renderer = await render();
         const keyRow = rowOf(renderer.root, 'mcp-server-api-key');
         expect(keyRow.props.secure).toBe(true);
@@ -242,7 +252,7 @@ describe('McpServerDetailScreen · 认证组', () => {
     });
 
     it('oauth：状态行显示未授权，重新授权行调 oauth.start', async () => {
-        mockConfig = {...HTTP_CONFIG, auth: {type: 'oauth'}};
+        mockServer = makeServer({authType: 'oauth'});
         const renderer = await render();
         expect(rowOf(renderer.root, 'mcp-server-oauth-status').props.value).toBe(t('settings.mcp.detail.not_authorized'));
         await press(renderer.root, 'mcp-server-reauthorize');
@@ -253,8 +263,8 @@ describe('McpServerDetailScreen · 认证组', () => {
 
 describe('McpServerDetailScreen · 单线图标', () => {
     it('清除密钥 / 重新授权 / 测试连接 / 工具行用的是单线图标名，不再是 paper 图标名', async () => {
-        mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
-        mockHasBearerKey.mockResolvedValue(true);
+        mockServer = makeServer({authType: 'bearer', secretRef: 'mcp/demo/bearer'});
+        mockHasBearerKey.mockResolvedValue(Result.ok(true));
         const renderer = await render();
         expect(rowOf(renderer.root, 'mcp-server-clear-key').props.icon).toBe('key-off');
         expect(rowOf(renderer.root, 'mcp-server-test-connection').props.icon).toBe('plug');
@@ -263,23 +273,23 @@ describe('McpServerDetailScreen · 单线图标', () => {
     });
 
     it('重新授权行用 refresh 单线图标', async () => {
-        mockConfig = {...HTTP_CONFIG, auth: {type: 'oauth'}};
+        mockServer = makeServer({authType: 'oauth'});
         const renderer = await render();
         expect(rowOf(renderer.root, 'mcp-server-reauthorize').props.icon).toBe('refresh');
     });
 });
 
 describe('McpServerDetailScreen · 工具组', () => {
-    it('每个工具一行开关：启用的工具 checked=true；关掉它调 setToolDisabled(id, 工具, true)', async () => {
+    it('每个工具一行开关：启用的工具 checked=true；关掉它调 updateToolStatus(id, 工具, disabled)', async () => {
         const renderer = await render();
         const sw = renderer.root.find(n => n.props.testID === 'mcp-server-tool-a-switch' && n.props.accessibilityState != null);
         expect(sw.props.accessibilityState.checked).toBe(true);
         await press(renderer.root, 'mcp-server-tool-a');
-        expect(mockSetToolDisabled).toHaveBeenCalledWith('demo', 'a', true);
+        expect(mockUpdateToolStatus).toHaveBeenCalledWith('demo', 'a', 'disabled');
     });
 
     it('工具开关写入失败：回滚到原状态并提示', async () => {
-        mockSetToolDisabled.mockRejectedValueOnce(new Error('盘炸了'));
+        mockUpdateToolStatus.mockResolvedValueOnce(Result.err(new Error('盘炸了')));
         const renderer = await render();
         await press(renderer.root, 'mcp-server-tool-a');
         const sw = () => renderer.root.find(n => n.props.testID === 'mcp-server-tool-a-switch' && n.props.accessibilityState != null);
@@ -290,7 +300,7 @@ describe('McpServerDetailScreen · 工具组', () => {
     it('测试连接：直接连接一次（编辑态表单已逐字段落库，无需先保存）', async () => {
         const renderer = await render();
         await press(renderer.root, 'mcp-server-test-connection');
-        expect(mockSave).not.toHaveBeenCalled();
+        expect(mockUpdateByParams).not.toHaveBeenCalled();
         expect(mockConnect).toHaveBeenCalledWith('demo');
     });
 });
@@ -304,21 +314,21 @@ describe('McpServerDetailScreen · 顶栏删除', () => {
     }
 
     it('编辑模式顶栏有「删除」：点它进确认弹窗，确认后删除服务器并回列表', async () => {
-        mockRemove.mockResolvedValue(undefined);
+        mockDeleteById.mockResolvedValue(Result.ok(undefined));
         const renderer = await render();
         await act(async () => {
             headerDeleteButton().props.onPress();
         });
         expect(has(renderer.root, 'mcp-server-detail-delete-confirm-confirm')).toBe(true);
-        expect(mockRemove).not.toHaveBeenCalled();
+        expect(mockDeleteById).not.toHaveBeenCalled();
         await press(renderer.root, 'mcp-server-detail-delete-confirm-confirm');
-        expect(mockRemove).toHaveBeenCalledWith('demo');
+        expect(mockDeleteById).toHaveBeenCalledWith('demo');
         expect(mockGoBack).toHaveBeenCalledTimes(1);
         expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.deleted'), {kind: 'success'});
     });
 
     it('删除失败：留在本页并提示失败，不回列表', async () => {
-        mockRemove.mockRejectedValue(new Error('boom'));
+        mockDeleteById.mockResolvedValue(Result.err(new Error('boom')));
         const renderer = await render();
         await act(async () => {
             headerDeleteButton().props.onPress();
@@ -331,7 +341,7 @@ describe('McpServerDetailScreen · 顶栏删除', () => {
 
     it('新建模式顶栏没有「删除」', async () => {
         mockServerId = undefined;
-        mockConfig = undefined;
+        mockServer = undefined;
         await render();
         expect(mockHeaderOverrides.at(-1)?.action).toBeUndefined();
     });

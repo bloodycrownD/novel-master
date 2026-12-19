@@ -782,7 +782,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // 2026-12 服务组装收口：17 个域出口（index.ts）全部落地，域根整目录锁统一成
         // ['impl','index.ts','port']（§9.2 T-U0：域根锁逐域随出口批次改，W6 摸底全部同形后
         // 一次落全；registry.ts / service-set.port.ts 住 lib/service 根，不属域根）。
-        const SERVICE_DOMAINS = ['agents', 'appearance', 'chat', 'chat-config', 'cloud-sync', 'files', 'mcp', 'projects', 'scope', 'search', 'skills', 'smart-sort-rule', 'storage', 'updates', 'usage-stats', 'vfs'];
+        const SERVICE_DOMAINS = ['agents', 'appearance', 'chat', 'chat-config', 'cloud-sync', 'files', 'projects', 'scope', 'search', 'skills', 'smart-sort-rule', 'storage', 'updates', 'usage-stats', 'vfs'];
         for (const domain of SERVICE_DOMAINS) {
             expect(readdirSync(join(SRC, 'lib/service', domain)).sort()).toEqual(['impl', 'index.ts', 'port']);
         }
@@ -954,7 +954,7 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
     it('lib/repository/<功能>/port 十目录只有类型导出，且不产生任何值 import', () => {
         // service-rules（本次）：§3.2 新增 chat（chat 行/仓储行配套）与 maintenance（R10/R11 维护通道）
         // 两个功能目录，按 T-U0 清单纪律增入扫描面。
-        const REPO_PORTS = ['agents', 'annotate-draft', 'appearance-pref', 'chat', 'cloud-sync', 'compaction', 'compaction-conditions', 'document-io', 'file-io', 'maintenance', 'mcp-config', 'prompt', 'prompt-usage', 'run', 'ui-pref'];
+        const REPO_PORTS = ['agents', 'annotate-draft', 'appearance-pref', 'chat', 'cloud-sync', 'compaction', 'compaction-conditions', 'document-io', 'file-io', 'maintenance', 'prompt', 'prompt-usage', 'run', 'ui-pref'];
         for (const feature of REPO_PORTS) {
             const portFiles = collectFiles(join(SRC, 'lib/repository', feature, 'port'));
             // 守卫有牙：每个功能目录的 port 扫描面非空（目录被改名/清空时这里报警，不静默缩水）。
@@ -1800,7 +1800,7 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * （引 lib/logic/chat/message-blocks 已删 re-export 名）清零后再删；PromptService 暂留：
  * PromptToolGroupCard.tsx:52 尚在值引（chat 行 formatToolUsePreviewJson 成员未接线）。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'WorkplaceEval', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'ModelSettings', 'ModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'WorkplaceEval', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServer', 'McpServerRules', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'ModelSettings', 'ModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary']);
 // 删条先例（§七「符号不再被界面值引后删条按先例注释记录」）：composerAtPath / composerChips
 // 两条目随 §一表 6/7 改道完成删除（2026-12-11，FileReferencePicker / AttachmentDraftChips
 // 改经 chat 服务行后 core/common 值引归零，A2 复核 0 命中），符号不可再回白名单。

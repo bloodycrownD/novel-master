@@ -536,11 +536,11 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         // chatMessages 槽重填（依赖本用例的 harness manager）：真类零参构造，五个
         // 依赖槽逐名给字面量假件，streamUnits() 投影 harness manager（spec §10.2；
         // 对象装配拍板②后 MessagesService 依赖全部经类内取值属性现取，构造期
-        // 不再收 deps——messages/mcpConfigRepository 槽已在 buildHarnessManager 填过）。
+        // 不再收 deps——messages/mcpService 槽已在 buildHarnessManager 填过）。
         fakeServices('sessionStreamUnitManager', mockHarnessManager);
         fakeServices('compactionRepository', {cancelManualCompaction: () => undefined});
         fakeServices('manualCompactionManager', {run: async () => ({kind: 'completed' as const, value: {ok: true}})});
-        fakeServices('mcpConfigRepository', {connectUnconnected: async () => undefined});
+        fakeServices('mcpService', {connectUnconnected: async () => undefined});
         fakeServices('chatMessages', new MessagesService());
     });
 
