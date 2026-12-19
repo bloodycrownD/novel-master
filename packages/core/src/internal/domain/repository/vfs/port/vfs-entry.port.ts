@@ -20,12 +20,6 @@ export type VfsHeadUpdate = {
     readonly mtimeMs: number;
 };
 
-/** 按前缀查条目的条件：pathPrefix 缺省为全树；entryKind 缺省不过滤种类。 */
-export type VfsEntryPrefixQuery = {
-    readonly pathPrefix?: string;
-    readonly entryKind?: VfsEntryKind;
-};
-
 /** 单条插入的列值：kind 必给，其余省略时取默认值（contentHash null / headVersion 0 / mtimeMs 当前 / ruleJson null）。 */
 export type VfsEntryInsertInput = {
     readonly path: string;
@@ -52,6 +46,12 @@ export type VfsEntryUpdate = {
     readonly insertIfMissing?: boolean;
 };
 
+/** 按条件删条目行：paths 按精确路径列表删，pathPrefix 按前缀子树删（含前缀根自身）。 */
+export type VfsEntryDeleteQuery = {
+    readonly paths?: readonly string[];
+    readonly pathPrefix?: string;
+};
+
 /**
  * Persistence contract for vfs_entry rows. Implemented by SQLite adapter only.
  */
@@ -66,13 +66,13 @@ export interface VfsEntryPort {
     queryByParent(parentPath: string): Promise<Result<ReadonlyArray<VfsEntry>, AppError>>;
 
     /** 某前缀下（含前缀自身那一行）条目，按路径有序；可按 entryKind 过滤；无命中返回空集合。 */
-    queryByPrefix(query?: VfsEntryPrefixQuery): Promise<Result<ReadonlyArray<VfsEntry>, AppError>>;
+    queryByPrefix(pathPrefix: string, entryKind?: VfsEntryKind): Promise<Result<ReadonlyArray<VfsEntry>, AppError>>;
 
     /** 选择性插入单条条目；目录给 kind 即可，其余列取默认值。 */
     insert(input: VfsEntryInsertInput): Promise<Result<void, AppError>>;
 
     /** 批量插入条目，每行自带 kind 与列值。 */
-    insertBatch(inputs: ReadonlyArray<VfsEntryInsertInput>): Promise<Result<void, AppError>>;
+    insert(inputs: ReadonlyArray<VfsEntryInsertInput>): Promise<Result<void, AppError>>;
 
     /**
      * 按路径选择性更新：只改传了值的列（规则原文传 `ruleJson`）。
@@ -87,14 +87,9 @@ export interface VfsEntryPort {
     updateByPaths(inputs: ReadonlyArray<VfsHeadUpdate>): Promise<Result<void, AppError>>;
 
     /**
-     * 删除 entry 行；递归模式下连子树一起删（含目录行自身）。
-     *
-     * @returns 实际删除的行数（changes）；命中 0 行时返回 `Result.err(VFS_NOT_FOUND)`。
+     * 按条件删 entry 行：paths 按精确路径删，pathPrefix 按前缀子树删；返回实际删除的行数。
      */
-    deleteByPath(path: string, options: { readonly recursive: boolean }): Promise<Result<number, AppError>>;
-
-    /** 删除前缀子树下所有 entry；前缀下无任何 entry 时返回 0。 */
-    deleteByPrefix(prefix: string): Promise<Result<number, AppError>>;
+    deleteByParams(query: VfsEntryDeleteQuery): Promise<Result<number, AppError>>;
 
     /** 计算全树 vfs_entry 行的有序聚合签名（不过滤 entry_kind，路径 / head_version / mtime_ms 逐行拼接）。 */
     computeEntrySignature(): Promise<Result<string, AppError>>;

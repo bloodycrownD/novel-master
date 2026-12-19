@@ -2,7 +2,7 @@
  * SQLite implementation of {@link VfsRevisionPort}.
  *
  * 统一路径与全局发号形态：版本按全局 `version`（WITHOUT ROWID 主键）寻址、版本行直接记 `path`；
- * 查询走 `list` 动态语句，删除走 `deleteBy` 可选条件语句。
+ * 查询走 `queryByParams` 动态语句，删除走 `deleteByParams` 可选条件语句。
  *
  * @module domain/repo/vfs/sqlite-vfs-revision.repository
  */
@@ -10,15 +10,12 @@
 import {BaseRepository} from "../../common/base.repository.js";
 import {Coerce} from "@/api/common/util/coerce.js";
 import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
-import type {VfsRevisionAppendInput, VfsRevisionDeleteQuery, VfsRevisionListQuery, VfsRevisionMaxVersionQuery, VfsRevisionPort} from "../port/vfs-revision.port.js";
+import type {VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionMaxVersionQuery, VfsRevisionPort, VfsRevisionQuery} from "../port/vfs-revision.port.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
 import {Path} from "@/api/common/util/path.js";
 import {assert} from "@/api/common/util/assert.js";
 import {VfsRevisionSql} from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
-
-/** deleteByVersions / list(pairs) 的 IN / OR 分块大小（避免单条语句过长）。 */
-const REVISION_BATCH_CHUNK_SIZE = 100;
 
 type RevisionRow = {
     readonly version: number | string;
@@ -38,94 +35,68 @@ function rowToRevision(row: RevisionRow): VfsRevision {
 
 /** TDBC-backed vfs_revision repository（append-only）。 */
 export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRevisionPort {
-    async maxVersion(query?: VfsRevisionMaxVersionQuery): Promise<Result<number, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ max_version: number | null }>(VfsRevisionSql.maxVersion, {rootPath: query?.rootPath, rangeEnd: query?.rangeEnd});
+    async queryMaxVersion(query?: VfsRevisionMaxVersionQuery): Promise<Result<number, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ max_version: number | null }>(VfsRevisionSql.queryMaxVersion, {rootPath: query?.rootPath, rangeEnd: query?.rangeEnd});
         return Result.ok(Number(rows[0]?.max_version ?? 0));
     }
 
-    async append(input: VfsRevisionAppendInput): Promise<Result<void, AppError>> {
-        const resolved = Path.normalize(input.path);
-        assert(resolved.ok, `[invariant] revision append path invalid: ${input.path}`);
-        const contentHash = input.status === "active" && input.contentHash != null && input.contentHash.length > 0 ? input.contentHash : null;
-        await this.tdbcTemplate.execute(VfsRevisionSql.append, {version: input.version, path: resolved.value, contentHash, status: input.status, mtimeMs: input.mtimeMs, source: input.source});
-        return Result.ok(undefined);
-    }
-
-    async appendMany(inputs: ReadonlyArray<VfsRevisionAppendInput>): Promise<Result<void, AppError>> {
+    async insert(input: VfsRevisionInsertInput): Promise<Result<void, AppError>>;
+    async insert(inputs: ReadonlyArray<VfsRevisionInsertInput>): Promise<Result<void, AppError>>;
+    async insert(inputOrInputs: VfsRevisionInsertInput | ReadonlyArray<VfsRevisionInsertInput>): Promise<Result<void, AppError>> {
+        const inputs: ReadonlyArray<VfsRevisionInsertInput> = Array.isArray(inputOrInputs) ? inputOrInputs : [inputOrInputs as VfsRevisionInsertInput];
         if (inputs.length > 0) {
             const rows: unknown[][] = [];
             for (const input of inputs) {
                 const resolved = Path.normalize(input.path);
-                assert(resolved.ok, `[invariant] revision append path invalid: ${input.path}`);
+                assert(resolved.ok, `[invariant] revision insert path invalid: ${input.path}`);
                 const contentHash = input.status === "active" && input.contentHash != null && input.contentHash.length > 0 ? input.contentHash : null;
                 rows.push([input.version, resolved.value, contentHash, input.status, input.mtimeMs, input.source]);
             }
-            await this.tdbcTemplate.insertMultiValues(VfsRevisionSql.appendMany, rows);
+            await this.tdbcTemplate.insertMultiValues(VfsRevisionSql.insert, rows);
         }
         return Result.ok(undefined);
     }
 
-    async list(query: VfsRevisionListQuery = {}): Promise<Result<ReadonlyArray<VfsRevision>, AppError>> {
+    async queryByParams(query: VfsRevisionQuery): Promise<Result<ReadonlyArray<VfsRevision>, AppError>> {
         let path: string | undefined;
         if (query.path !== undefined) {
             const resolved = Path.normalize(query.path);
             if (!resolved.ok) return Result.err(resolved.error);
             path = resolved.value;
         }
-        const baseParams = {path, version: query.version};
-        if (query.pairs !== undefined) {
-            if (query.pairs.length !== 0) {
-                const revisions: VfsRevision[] = [];
-                for (let offset = 0; offset < query.pairs.length; offset += REVISION_BATCH_CHUNK_SIZE) {
-                    const chunk = query.pairs.slice(offset, offset + REVISION_BATCH_CHUNK_SIZE);
-                    const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.list, {...baseParams, pairs: chunk});
-                    revisions.push(...rows.map(rowToRevision));
-                }
-                return Result.ok(revisions);
-            }
-            return Result.ok([]);
+        if (query.pairs === undefined || query.pairs.length !== 0) {
+            const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.queryByParams, {path, version: query.version, pairs: query.pairs});
+            return Result.ok(rows.map(rowToRevision));
         }
-        const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.list, baseParams);
-        return Result.ok(rows.map(rowToRevision));
+        return Result.ok([]);
     }
 
-    async findLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>> {
+    async queryLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>> {
         const result = new Map<string, VfsRevisionHistoryEntry>();
         if (paths.length > 0) {
             const normalizedPaths = Result.collect(paths.map((path) => Path.normalize(path)));
             if (!normalizedPaths.ok) return Result.err(normalizedPaths.error);
             const normalized = [...new Set(normalizedPaths.value)];
-            const chunkSize = 200;
-            for (let offset = 0; offset < normalized.length; offset += chunkSize) {
-                const chunk = normalized.slice(offset, offset + chunkSize);
-                const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.findLatestByPaths, {paths: chunk});
-                for (const row of rows) {
-                    const revision = rowToRevision(row);
-                    result.set(revision.path, {version: revision.version, status: revision.status, contentHash: revision.contentHash, mtimeMs: revision.mtimeMs, source: revision.source});
-                }
+            const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.queryLatestByPaths, {paths: normalized});
+            for (const row of rows) {
+                const revision = rowToRevision(row);
+                result.set(revision.path, {version: revision.version, status: revision.status, contentHash: revision.contentHash, mtimeMs: revision.mtimeMs, source: revision.source});
             }
         }
         return Result.ok(result);
     }
 
-    async deleteByVersions(versions: ReadonlyArray<number>): Promise<Result<number, AppError>> {
-        let deleted = 0;
-        for (let offset = 0; offset < versions.length; offset += REVISION_BATCH_CHUNK_SIZE) {
-            const chunk = versions.slice(offset, offset + REVISION_BATCH_CHUNK_SIZE);
-            const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteByVersions, {versions: chunk});
-            deleted += Number(result.changes);
-        }
-        return Result.ok(deleted);
-    }
-
-    async deleteBy(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>> {
+    async deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>> {
         let path: string | undefined;
         if (query.path !== undefined) {
             const resolved = Path.normalize(query.path);
             if (!resolved.ok) return Result.err(resolved.error);
             path = resolved.value;
         }
-        const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteBy, { path, afterVersion: query.afterVersion, rootPath: query.rootPath, rangeEnd: query.rangeEnd });
-        return Result.ok(Number(result.changes));
+        if (query.versions === undefined || query.versions.length !== 0) {
+            const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteByParams, {path, afterVersion: query.afterVersion, rootPath: query.rootPath, rangeEnd: query.rangeEnd, versions: query.versions});
+            return Result.ok(Number(result.changes));
+        }
+        return Result.ok(0);
     }
 }

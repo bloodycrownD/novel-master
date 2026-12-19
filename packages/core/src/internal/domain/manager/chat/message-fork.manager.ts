@@ -72,7 +72,7 @@ export class MessageForkOps extends BaseManager {
         }
         // 标题编号走不过滤语句（含已删、含子会话）：已标记未 purge 的行在下面内存里
         // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
-        const projectSessions = await sessions.queryBy({ projectIds: [source.projectId] });
+        const projectSessions = await sessions.queryByParams({ projectIds: [source.projectId] });
         if (!projectSessions.ok) {
             return new Failed(projectSessions.error);
         }

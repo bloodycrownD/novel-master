@@ -14,9 +14,11 @@ import { WorkplaceEval } from "@/api/common/workplace/workplace-eval.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workplace/workplace-views.js";
 import { WorkplaceFileTreeFormatter } from "@/internal/domain/component/workplace/workplace-file-tree.formatter.js";
+import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { WorkplaceMaterializeEngine } from "@/internal/domain/manager/workplace/workplace-materialize-engine.manager.js";
 import { type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
+import type { VfsEntryMeta, VfsEntryRule } from "@/api/model/vfs/vfs-entry-meta.js";
 
 export class WorkplaceManager extends BaseManager {
     protected readonly row = "workplaceManager";
@@ -82,11 +84,19 @@ export class WorkplaceManager extends BaseManager {
         if (!vfsSignature.ok) {
             return Result.err(vfsSignature.error);
         }
-        const ruleSigResult = await this.entries.queryByPrefix({ pathPrefix: cacheKey });
+        const ruleSigResult = await this.entries.queryByPrefix(cacheKey);
         if (!ruleSigResult.ok) {
             return Result.err(ruleSigResult.error);
         }
-        const rulesSignature = JSON.stringify(ruleSigResult.value.map((entry) => [entry.path, entry.rule]));
+        const ruleSig: Array<[string, VfsEntryRule]> = [];
+        for (const entry of ruleSigResult.value) {
+            const rule = VfsRuleCodec.parse(entry.entryKind, entry.ruleJson);
+            if (!rule.ok) {
+                return Result.err(rule.error);
+            }
+            ruleSig.push([entry.path, rule.value]);
+        }
+        const rulesSignature = JSON.stringify(ruleSig);
         const smartRuleRows = await this.smartSortRules.listRules();
         if (!smartRuleRows.ok) {
             return Result.err(smartRuleRows.error);
@@ -121,11 +131,18 @@ export class WorkplaceManager extends BaseManager {
     // nm-style: keep-local — 本方法承载 in-flight 并发去重不变量：返回的 Promise 身份被捕获进 entry.inFlight 做同代合并，内联回调用点必须包成立即调用的 async 箭头（立即函数门拦），单引用是形态代价不是待内联信号。
     private async computeFreshView(rootPath: string): Promise<Result<WorkplaceViewCacheValue, AppError>> {
         // 一次取回根子树全部条目元信息（含规则），同时喂文件集、目录集、mtime 与两个规则映射。
-        const metaResult = await this.entries.queryByPrefix({ pathPrefix: rootPath });
+        const metaResult = await this.entries.queryByPrefix(rootPath);
         if (!metaResult.ok) {
             return Result.err(metaResult.error);
         }
-        const entries = metaResult.value.map((entry) => ({ path: entry.path, kind: entry.entryKind, mtimeMs: entry.mtimeMs, version: entry.version, rule: entry.rule }));
+        const entries: VfsEntryMeta[] = [];
+        for (const entry of metaResult.value) {
+            const rule = VfsRuleCodec.parse(entry.entryKind, entry.ruleJson);
+            if (!rule.ok) {
+                return Result.err(rule.error);
+            }
+            entries.push({ path: entry.path, kind: entry.entryKind, mtimeMs: entry.mtimeMs, version: entry.version, rule: rule.value });
+        }
         // 懒加载：仅当存在 sortField='smart' 的目录规则时才查表编译。
         const hasSmartDirRule = entries.some((meta) => meta.kind === "directory" && meta.rule.kind === "directory" && meta.rule.sortField === "smart");
         const smartRules = hasSmartDirRule ? await this.smartSortRules.listCompiledRules() : undefined;

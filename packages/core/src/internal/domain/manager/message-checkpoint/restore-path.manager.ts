@@ -23,7 +23,7 @@ export class RestorePathOps extends BaseManager {
     // nm-style: keep-public — 回滚链路唯一单路径恢复入口，rollback-flow 经内部行调用。
     async restoreToRevision(params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { logicalPath, version } = params;
-        const target = await this.container.get("vfsRevisionRepository").list({ path: logicalPath, version });
+        const target = await this.container.get("vfsRevisionRepository").queryByParams({ path: logicalPath, version });
         if (!target.ok) {
             return Result.err(target.error);
         }

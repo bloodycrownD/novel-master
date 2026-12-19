@@ -41,7 +41,7 @@ export type SessionUpdateFilter = Pick<SessionQuery, "deleted">;
 /** `chat_session` 表的读写。 */
 export interface SessionPort {
     /** 按条件列会话行，按 created_at_ms 升序；条件都可省略。 */
-    queryBy(query: SessionQuery): Promise<Result<Session[], AppError>>;
+    queryByParams(query: SessionQuery): Promise<Result<Session[], AppError>>;
 
     /** 按 id 取一行；不存在或条件不匹配返回 null。 */
     queryById(id: string, filter?: SessionFilter): Promise<Result<Session | null, AppError>>;

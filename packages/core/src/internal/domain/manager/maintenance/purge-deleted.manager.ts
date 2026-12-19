@@ -58,7 +58,7 @@ export class SessionDataPurge extends BaseManager {
             return Result.err(checkpointsDeleted.error);
         }
         const root = VfsRoots.sessionRoot(projectId, sessionId);
-        const revisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteBy({ rootPath: root, rangeEnd: Path.subtreeRangeEnd(root) });
+        const revisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteByParams({ rootPath: root, rangeEnd: Path.subtreeRangeEnd(root) });
         if (!revisionsDeleted.ok) {
             return Result.err(revisionsDeleted.error);
         }
@@ -67,7 +67,7 @@ export class SessionDataPurge extends BaseManager {
             return Result.err(kkvCleared.error);
         }
         // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉；规则随条目行一并删除）。
-        const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteByPrefix(root);
+        const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteByParams({ pathPrefix: root });
         if (!entriesDeleted.ok) {
             return Result.err(entriesDeleted.error);
         }
@@ -95,7 +95,7 @@ export class PurgeDeletedSoft extends BaseManager {
         // 先清项目队列：项目 purge 连带清该项目全部会话的数据（含未标记删除的）。
         const handled = new Set<string>();
         while (true) {
-            const listedProjects = await this.repos.get(SqliteProjectRepository).queryBy({ deleted: true });
+            const listedProjects = await this.repos.get(SqliteProjectRepository).queryByParams({ deleted: true });
             if (!listedProjects.ok) {
                 return Result.err(listedProjects.error);
             }
@@ -117,7 +117,7 @@ export class PurgeDeletedSoft extends BaseManager {
         // 再清会话队列：未被项目 purge 连带删行的会话逐个整树清理。
         const handledSessions = new Set<string>();
         while (true) {
-            const listedSessions = await this.repos.get(SessionRepository).queryBy({ deleted: true });
+            const listedSessions = await this.repos.get(SessionRepository).queryByParams({ deleted: true });
             if (!listedSessions.ok) {
                 return Result.err(listedSessions.error);
             }
@@ -157,7 +157,7 @@ export class PurgeDeletedSoft extends BaseManager {
     // nm-style: keep-local — 单项目清理的独立 IO 管线（逐会话小事务可续跑 + 末事务收尾事务序），内联会把事务边界状态机拆进清理主循环。
     private async purgeProject(projectId: string): Promise<Result<number, AppError>> {
         const purgedSessions = new Set<string>();
-        const listedSessions = await this.repos.get(SessionRepository).queryBy({ projectIds: [projectId] });
+        const listedSessions = await this.repos.get(SessionRepository).queryByParams({ projectIds: [projectId] });
         if (!listedSessions.ok) {
             return Result.err(listedSessions.error);
         }
@@ -177,7 +177,7 @@ export class PurgeDeletedSoft extends BaseManager {
                 purgedSessions.add(session.id);
             }
             // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
-            const nextPending = await this.repos.get(SessionRepository).queryBy({ projectIds: [projectId] });
+            const nextPending = await this.repos.get(SessionRepository).queryByParams({ projectIds: [projectId] });
             if (!nextPending.ok) {
                 return Result.err(nextPending.error);
             }
@@ -212,18 +212,18 @@ export class PurgeDeletedSoft extends BaseManager {
                 // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head
                 // 指向已删 revision 行形成永久孤儿（entry 无任何 GC 机制）。
                 const workplaceRoot = VfsRoots.projectWorkplace(projectId);
-                const workplaceRevisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteBy({ rootPath: workplaceRoot, rangeEnd: Path.subtreeRangeEnd(workplaceRoot) });
+                const workplaceRevisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteByParams({ rootPath: workplaceRoot, rangeEnd: Path.subtreeRangeEnd(workplaceRoot) });
                 if (!workplaceRevisionsDeleted.ok) {
                     return Result.err(workplaceRevisionsDeleted.error);
                 }
                 const metaRoot = VfsRoots.projectMeta(projectId);
-                const metaRevisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteBy({ rootPath: metaRoot, rangeEnd: Path.subtreeRangeEnd(metaRoot) });
+                const metaRevisionsDeleted = await tx.get(SqliteVfsRevisionRepository).deleteByParams({ rootPath: metaRoot, rangeEnd: Path.subtreeRangeEnd(metaRoot) });
                 if (!metaRevisionsDeleted.ok) {
                     return Result.err(metaRevisionsDeleted.error);
                 }
                 // entry 按项目前缀整体删（含 `/projects/{pid}` 根自身与 sessions 层级目录行）——
                 // 只删 workplace/meta 两个子前缀会留下孤儿目录行（entry 无任何 GC 机制，永久残留）。
-                const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteByPrefix(VfsRoots.projectRoot(projectId));
+                const entriesDeleted = await tx.get(SqliteVfsEntryRepository).deleteByParams({ pathPrefix: VfsRoots.projectRoot(projectId) });
                 if (!entriesDeleted.ok) {
                     return Result.err(entriesDeleted.error);
                 }

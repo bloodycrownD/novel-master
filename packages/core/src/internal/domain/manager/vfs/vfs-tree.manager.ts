@@ -1,7 +1,7 @@
 /**
  * VFS 文件树管理器：整树拷贝。
  *
- * 拷贝统一成「先算出目标路径清单，再批量插入」：一次取回源子树条目（含规则），
+ * 拷贝统一成「先算出目标路径清单，再批量插入」：一次取回源子树条目（含规则原文），
  * 映射目标路径，查已存在目标，只给不存在的目标建行；不再取号也不插版本行。
  *
  * 事务范围行（CORE_SCOPE_KEYS）：事务内实例经 scope.get("vfsTreeManager") 取，
@@ -13,7 +13,6 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
-import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /** 树拷贝参数（路径为全树绝对路径；`mapPath` 收相对路径映射到目标相对路径）。 */
@@ -29,7 +28,7 @@ export class VfsTreeManager extends BaseManager {
     /**
      * 把 `from` 子树拷贝到 `to` 子树。
      *
-     * 一次取源子树全部条目（含规则）→ 映射目标路径 → 只给不存在的目标建行；
+     * 一次取源子树全部条目（含规则原文）→ 映射目标路径 → 只给不存在的目标建行；
      * 文件共享源 content_hash，拷完给新文件各记一版。
      */
     async copy(p: VfsTreeCopyParams): Promise<Result<void, AppError>> {
@@ -45,7 +44,7 @@ export class VfsTreeManager extends BaseManager {
         const to = resolvedTo.value;
         const entryRepo = this.container.get("vfsEntryRepository");
 
-        const entries = await entryRepo.queryByPrefix({ pathPrefix: from });
+        const entries = await entryRepo.queryByPrefix(from);
         if (!entries.ok) {
             return Result.err(entries.error);
         }
@@ -74,9 +73,9 @@ export class VfsTreeManager extends BaseManager {
                 targetPath = targetJoin.value;
             }
             if (meta.entryKind === "directory") {
-                directoryTargets.push({ path: targetPath, ruleJson: VfsRuleCodec.serialize(meta.rule) });
+                directoryTargets.push({ path: targetPath, ruleJson: meta.ruleJson });
             } else {
-                fileTargets.push({ targetPath, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: VfsRuleCodec.serialize(meta.rule) });
+                fileTargets.push({ targetPath, sourcePath: meta.path, mtimeMs: meta.mtimeMs, ruleJson: meta.ruleJson });
             }
         }
 
@@ -102,7 +101,7 @@ export class VfsTreeManager extends BaseManager {
 
         const newDirectories = directoryTargets.filter((dir) => !existing.value.has(dir.path));
         if (newDirectories.length > 0) {
-            const insertedDirs = await entryRepo.insertBatch(newDirectories.map((dir) => ({ path: dir.path, entryKind: "directory" as const, ruleJson: dir.ruleJson })));
+            const insertedDirs = await entryRepo.insert(newDirectories.map((dir) => ({ path: dir.path, entryKind: "directory" as const, ruleJson: dir.ruleJson })));
             if (!insertedDirs.ok) {
                 return Result.err(insertedDirs.error);
             }
@@ -110,7 +109,7 @@ export class VfsTreeManager extends BaseManager {
 
         const newFiles = mappedFiles.filter((file) => !existing.value.has(file.path));
         if (newFiles.length > 0) {
-            const insertedFiles = await entryRepo.insertBatch(newFiles.map((file) => ({ path: file.path, entryKind: "file" as const, contentHash: file.contentHash, headVersion: 0, mtimeMs: file.mtimeMs, ruleJson: file.ruleJson })));
+            const insertedFiles = await entryRepo.insert(newFiles.map((file) => ({ path: file.path, entryKind: "file" as const, contentHash: file.contentHash, headVersion: 0, mtimeMs: file.mtimeMs, ruleJson: file.ruleJson })));
             if (!insertedFiles.ok) {
                 return Result.err(insertedFiles.error);
             }

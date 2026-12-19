@@ -9,17 +9,18 @@
   - 读查询统一走 `list` 动态 SQL：点查（path）、批量点查（paths）、parent 等值列目录
     （parentPath）、范围子树（rootPath + rangeEnd，下界含前缀根自身的等值分支）共用同一
     投影与 ORDER BY path；entryKind 可选过滤种类，limit 可选限制返回行数。
-  - 写入统一走 `insert`（单条选择性插入）/ `insertBatch`（批量，每行自带种类与列值）/
-    `update`（选择性更新与改路径）/ `updateByPaths`（批量按行写回 head）/ `deleteBy`
-    （按 path 或前缀范围删）。
+  - 写入统一走 `insert`（批量，每行自带种类与列值）/ `update`（选择性更新与改路径）/
+    `updateByPaths`（批量按行写回 head）/ `deleteByParams`（按 path 列表或前缀范围删）。
   - **rangeEnd 由调用方按 §3.1 后继公式算好传入**：rangeEnd = succ(rootPath || '/')，
     即对「rootPath + '/'」整体取末字节 +1（如 rootPath='/ch' → '/ch0'，而非 '/ci'）；
     用 '/ci' 当上界会把 '/chapter' 兄弟子树误扫进区间。
   - **parent_path 不作调用方参数**：insert / update 语句内按 dirname 表达式派生；
     dirname 口径：根行 '/' → ''；第一层行（path 去掉首个 '/' 后无 '/'）→ '/'；
     其余 = 去掉最后一个 '/' 及其后内容。
-  - 动态 IN 清单走 <foreach>（集合吃 params，空集合不渲染），调用处按 200 分片。
-  - INSERT 的 ? 占位符写死（batch 口按位置绑参）：batch 语句的 parent_path 派生表达式
+  - 动态 IN 清单走 `<foreach in="json">`：整个数组序列化成一个 JSON 参数喂 `json_each(?)`，
+    不按元素展开占位符。
+  - 动态 IN 清单走 <foreach>（集合吃 params，空集合不渲染）。
+  - INSERT 的 ? 占位符写死（批量口按位置绑参）：batch 语句的 parent_path 派生表达式
     会重复绑定 path——参数数组按注释标注的顺序重复传一份 path。
 -->
 <mapper namespace="vfs_entry">
@@ -31,7 +32,7 @@
        FROM vfs_entry
     <where>
       <if test="path != null"> AND path = #{path}</if>
-      <if test="paths != null"> AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)</if>
+      <if test="paths != null and paths.length != 0"> AND path IN <foreach collection="paths" item="p" in="json"> </foreach></if>
       <if test="parentPath != null"> AND parent_path = #{parentPath}</if>
       <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
       <if test="entryKind != null"> AND entry_kind = #{entryKind}</if>
@@ -40,19 +41,9 @@
     <if test="limit != null">LIMIT #{limit}</if>
   </select>
 
-  <!-- 单条选择性插入：列值由调用方给，缺省值由仓储补；parent_path 由语句内表达式派生。 -->
-  <insert id="insert">
-    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
-       VALUES (#{path},
-               CASE WHEN #{path} = '/' THEN ''
-                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
-                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
-               #{entryKind}, #{contentHash}, #{headVersion}, #{mtimeMs}, #{ruleJson})
-  </insert>
-
   <!-- 批量插入：每行自带种类与列值。10 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path
        派生表达式四处）、entryKind、contentHash、headVersion、mtimeMs、ruleJson；不用 ?N 编号占位符。 -->
-  <insert id="insertBatch">
+  <insert id="insert">
     INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
@@ -85,21 +76,21 @@
     </where>
   </update>
 
-  <!-- 批量按路径写回文件行 head：一条 UPDATE 按 path 分派三列新值，调用处按 128 条分片
-       （每条 7 个绑定变量，压在 900 上限内）。 -->
+  <!-- 批量按路径写回文件行 head：一条 UPDATE 从 json_each 一次性按 path 写回三列。 -->
   <update id="updateByPaths">
     UPDATE vfs_entry
-       SET head_version = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.version} </foreach>ELSE head_version END,
-           content_hash = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.contentHash} </foreach>ELSE content_hash END,
-           mtime_ms = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.mtimeMs} </foreach>ELSE mtime_ms END
-     WHERE path IN (<foreach collection="rows" item="r" separator=", ">#{r.path}</foreach>)
+       SET head_version = json_extract(j.value, '$.version'),
+           content_hash = json_extract(j.value, '$.contentHash'),
+           mtime_ms = json_extract(j.value, '$.mtimeMs')
+      FROM json_each(#{rowsJson}) AS j
+     WHERE vfs_entry.path = json_extract(j.value, '$.path')
   </update>
 
-  <!-- 按可选条件删：path 删单行；rootPath + rangeEnd 删子树（含根自身等值分支）。 -->
-  <delete id="deleteBy">
+  <!-- 按可选条件删：paths 按精确路径列表删；rootPath + rangeEnd 删子树（含根自身等值分支）。 -->
+  <delete id="deleteByParams">
     DELETE FROM vfs_entry
     <where>
-      <if test="path != null"> AND path = #{path}</if>
+      <if test="paths != null and paths.length != 0"> AND path IN <foreach collection="paths" item="p" in="json"> </foreach></if>
       <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
     </where>
   </delete>

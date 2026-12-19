@@ -10,7 +10,7 @@ export const VfsEntrySql = {
        FROM vfs_entry
     <where>
       <if test="path != null"> AND path = #{path}</if>
-      <if test="paths != null"> AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)</if>
+      <if test="paths != null and paths.length != 0"> AND path IN <foreach collection="paths" item="p" in="json"> </foreach></if>
       <if test="parentPath != null"> AND parent_path = #{parentPath}</if>
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
       <if test="entryKind != null"> AND entry_kind = #{entryKind}</if>
@@ -19,13 +19,6 @@ export const VfsEntrySql = {
     <if test="limit != null">LIMIT #{limit}</if>
 `,
     insert: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
-       VALUES (#{path},
-               CASE WHEN #{path} = '/' THEN ''
-                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
-                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
-               #{entryKind}, #{contentHash}, #{headVersion}, #{mtimeMs}, #{ruleJson})
-`,
-    insertBatch: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
                     ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
             ?, ?, ?, ?, ?)
@@ -52,14 +45,15 @@ export const VfsEntrySql = {
     </where>
 `,
     updateByPaths: `UPDATE vfs_entry
-       SET head_version = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.version} </foreach>ELSE head_version END,
-           content_hash = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.contentHash} </foreach>ELSE content_hash END,
-           mtime_ms = CASE path <foreach collection="rows" item="r">WHEN #{r.path} THEN #{r.mtimeMs} </foreach>ELSE mtime_ms END
-     WHERE path IN (<foreach collection="rows" item="r" separator=", ">#{r.path}</foreach>)
+       SET head_version = json_extract(j.value, '$.version'),
+           content_hash = json_extract(j.value, '$.contentHash'),
+           mtime_ms = json_extract(j.value, '$.mtimeMs')
+      FROM json_each(#{rowsJson}) AS j
+     WHERE vfs_entry.path = json_extract(j.value, '$.path')
 `,
-    deleteBy: `DELETE FROM vfs_entry
+    deleteByParams: `DELETE FROM vfs_entry
     <where>
-      <if test="path != null"> AND path = #{path}</if>
+      <if test="paths != null and paths.length != 0"> AND path IN <foreach collection="paths" item="p" in="json"> </foreach></if>
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
     </where>
 `,
@@ -67,10 +61,9 @@ export const VfsEntrySql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsEntrySqlParams = {
-    list: ["path", "p", "parentPath", "rootPath", "rangeEnd", "entryKind", "limit"],
-    insert: ["path", "entryKind", "contentHash", "headVersion", "mtimeMs", "ruleJson"],
-    insertBatch: [],
+    list: ["path", "parentPath", "rootPath", "rangeEnd", "entryKind", "limit"],
+    insert: [],
     update: ["newPath", "newPrefix", "oldPrefix", "ruleJson", "headVersion", "mtimeMs", "contentHash", "path", "rangeEnd"],
-    updateByPaths: [],
-    deleteBy: ["path", "rootPath", "rangeEnd"],
+    updateByPaths: ["rowsJson"],
+    deleteByParams: ["rootPath", "rangeEnd"],
 } as const;

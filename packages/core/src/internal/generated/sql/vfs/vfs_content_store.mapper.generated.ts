@@ -6,26 +6,13 @@
  */
 
 export const VfsContentStoreSql = {
-    listHashes: `SELECT content_hash
+    queryByHashes: `SELECT content_hash, encoding, bytes
     FROM vfs_content_blob
-    <where>
-      <if test="contentHash != null"> AND content_hash = #{contentHash}</if>
-      <if test="hashes != null"> AND content_hash IN (<foreach collection="hashes" item="h" separator=",">#{h}</foreach>)</if>
-    </where>
+    WHERE content_hash IN <foreach collection="hashes" item="h" in="json"> </foreach>
 `,
-    listBlobs: `SELECT content_hash, encoding, bytes
-    FROM vfs_content_blob
-    <where>
-      <if test="contentHash != null"> AND content_hash = #{contentHash}</if>
-      <if test="hashes != null"> AND content_hash IN (<foreach collection="hashes" item="h" separator=",">#{h}</foreach>)</if>
-    </where>
+    insert: `INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
 `,
-    putInsert: `INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
-         VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
-`,
-    putMany: `INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
-`,
-    gcBlobs: `DELETE FROM vfs_content_blob WHERE content_hash NOT IN (
+    deleteUnreferenced: `DELETE FROM vfs_content_blob WHERE content_hash NOT IN (
         SELECT content_hash FROM vfs_entry WHERE content_hash IS NOT NULL
         UNION
         SELECT content_hash FROM vfs_revision WHERE content_hash IS NOT NULL
@@ -35,9 +22,7 @@ export const VfsContentStoreSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsContentStoreSqlParams = {
-    listHashes: ["contentHash", "h"],
-    listBlobs: ["contentHash", "h"],
-    putInsert: ["contentHash", "encoding", "bytes", "byteLen"],
-    putMany: [],
-    gcBlobs: [],
+    queryByHashes: [],
+    insert: [],
+    deleteUnreferenced: [],
 } as const;

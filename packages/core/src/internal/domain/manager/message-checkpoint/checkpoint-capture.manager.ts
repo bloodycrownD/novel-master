@@ -19,7 +19,7 @@ export class CheckpointCapture extends BaseManager {
         const checkpointRepository = this.container.get("messageCheckpointRepository");
         const entryRepository = this.container.get("vfsEntryRepository");
         const { sessionId, projectId, messageId } = params;
-        const heads = await entryRepository.queryByPrefix({ pathPrefix: SessionFiles.workplaceRoot(projectId, sessionId), entryKind: "file" });
+        const heads = await entryRepository.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file");
         if (!heads.ok) {
             return Result.err(heads.error);
         }

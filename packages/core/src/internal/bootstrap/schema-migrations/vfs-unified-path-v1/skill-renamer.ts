@@ -72,9 +72,10 @@ export const SkillRenamer = {
                 // 取 SKILL.md 明文：blob 优先，pack 兜底（head 内容可能在 pack 内）。
                 let doc: string | null = null;
                 if (dir.skillMdHash != null) {
-                    const inBlob = await contentStore.get(dir.skillMdHash);
-                    if (inBlob.ok) {
-                        doc = inBlob.value;
+                    const inBlob = await contentStore.queryByHashes([dir.skillMdHash]);
+                    const inBlobDoc = inBlob.ok ? inBlob.value.get(dir.skillMdHash) : undefined;
+                    if (inBlobDoc != null) {
+                        doc = inBlobDoc;
                     } else {
                         const row = (await tdbcTemplate.query<{ format: SqlValue; bytes: SqlValue; offset: SqlValue; length: SqlValue }>(VfsUnifiedPathMigrationSql.findPackMemberByHash, { contentHash: dir.skillMdHash }))[0];
                         if (row != null) {

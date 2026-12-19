@@ -6,77 +6,69 @@
   结构约定：
   - 语句 id 与生成物键一致；生成物在
     src/internal/generated/sql/vfs/vfs_revision.mapper.generated.ts，仓储内只留引用。
-  - version 是全局递增主键：写入时先 maxVersion 取 MAX(version)+1，再 append / appendMany 落行。
+  - version 是全局递增主键：写入时先 queryMaxVersion 取 MAX(version)+1，再 insert 落行。
   - 版本行直接记 path（与 vfs_entry 同一坐标系）；按 path 查询走 idx_vfs_revision_path。
-  - 范围语句（maxVersion / deleteBy）的上界 rangeEnd 由调用方按后继公式算好传入：
+  - 范围语句（queryMaxVersion / deleteByParams）的上界 rangeEnd 由调用方按后继公式算好传入：
     rangeEnd = succ(rootPath || '/')；下界含前缀根自身。
-  - 读查询统一走 `list` 动态 SQL（version / path / pairs 可选条件，ORDER BY path, version）；
-    MAX 聚合统一走 `maxVersion`（可带范围条件）；删行走 `deleteBy`（path + afterVersion / 前缀范围可选条件）。
-  - 动态 IN 清单走 <foreach>（集合吃 params，空集合不渲染），调用处按 chunk 分片。
+  - 读查询统一走 `queryByParams` 动态 SQL（version / path / pairs 可选条件，ORDER BY path, version）；
+    MAX 聚合统一走 `queryMaxVersion`（可带范围条件）；删行走 `deleteByParams`（versions / path + afterVersion / 前缀范围可选条件）。
+  - 动态 IN 清单走 `<foreach in="json">`：整个数组序列化成一个 JSON 参数喂 `json_each(?)`；
+    二维条件（pairs）用 `fields="path, version"` 取 `json_extract(value, '$.path')` 等字段。
   - XML 保留字符转义：< → &lt;（必须）。
 -->
 <mapper namespace="vfs_revision">
 
   <!-- 全局发号 / 子范围观测共用：可选范围条件（rootPath + rangeEnd 含前缀根自身），
        不带条件时取全表 MAX(version)。 -->
-  <select id="maxVersion">
+  <select id="queryMaxVersion">
     SELECT MAX(version) AS max_version FROM vfs_revision
     <where>
       <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
     </where>
   </select>
 
-  <insert id="append">
-    INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
-       VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
-  </insert>
-
-  <!-- 批量追加版本行：占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
-  <insert id="appendMany">
+  <!-- 批量插入版本行：占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
+  <insert id="insert">
 INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
   </insert>
 
   <!-- 统一版本行读查询：version / path / pairs（(path, version) 批量）可选条件，
        共用同一投影与 ORDER BY path, version（同 path 下即 version 升序 = 时间序）。 -->
-  <select id="list">
+  <select id="queryByParams">
     SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
     <where>
       <if test="version != null"> AND version = #{version}</if>
       <if test="path != null"> AND path = #{path}</if>
-      <if test="pairs != null"> AND (<foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>)</if>
+      <if test="pairs != null and pairs.length != 0"> AND (path, version) IN <foreach collection="pairs" item="p" in="json" fields="path, version"> </foreach></if>
     </where>
     ORDER BY path, version
   </select>
 
   <!-- 批量取每条路径最新一行（version 最大）；调用处按 200 分片。 -->
-  <select id="findLatestByPaths">
+  <select id="queryLatestByPaths">
     SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
        FROM vfs_revision r
        JOIN (SELECT path, MAX(version) AS max_version
                FROM vfs_revision
-              WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+              WHERE path IN <foreach collection="paths" item="p" in="json"> </foreach>
               GROUP BY path) m
          ON m.path = r.path AND m.max_version = r.version
   </select>
 
-  <!-- 按版本集合删行，语句内再验「非当前版本 ∧ 不被存活锚点引用」后删除。 -->
-  <delete id="deleteByVersions">
+  <!-- 按可选条件删版本行：versions 按版本集合删（语句内再验「非当前版本 ∧ 不被存活锚点引用」）；
+       path + afterVersion 删某路径某版之后；rootPath + rangeEnd 按前缀范围删。 -->
+  <delete id="deleteByParams">
     DELETE FROM vfs_revision
-       WHERE version IN (<foreach collection="versions" item="v" separator=", ">#{v}</foreach>)
+    <where>
+      <if test="versions != null and versions.length != 0"> AND version IN <foreach collection="versions" item="v" in="json"> </foreach>
          AND version NOT IN (SELECT head_version FROM vfs_entry WHERE head_version &gt; 0)
          AND NOT EXISTS (
            SELECT 1 FROM checkpoint_record cr
            WHERE cr.record_hash IN (SELECT DISTINCT record_hash FROM message_checkpoint)
              AND (instr(cr.payload, char(30) || vfs_revision.version || char(31)) &gt; 0
                   OR substr(cr.payload, 1, length(vfs_revision.version) + 1) = (vfs_revision.version || char(31)))
-         )
-  </delete>
-
-  <!-- 按可选条件删版本行：path + afterVersion 删某路径某版之后；rootPath + rangeEnd 按前缀范围删。 -->
-  <delete id="deleteBy">
-    DELETE FROM vfs_revision
-    <where>
+         )</if>
       <if test="path != null"> AND path = #{path}</if>
       <if test="afterVersion != null"> AND version &gt; #{afterVersion}</if>
       <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>

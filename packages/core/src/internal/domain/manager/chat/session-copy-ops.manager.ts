@@ -100,7 +100,7 @@ export class SessionCopyOps extends BaseManager {
         let firstError: AppError | undefined;
         const repos = this.container.get("repositoryManager");
         const sessions = repos.get(SessionRepository);
-        const tasks = await sessions.queryBy({ copyStatus: "copying" });
+        const tasks = await sessions.queryByParams({ copyStatus: "copying" });
         if (!tasks.ok) {
             return Result.err(tasks.error);
         }

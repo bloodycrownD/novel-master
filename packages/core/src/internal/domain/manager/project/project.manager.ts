@@ -85,7 +85,7 @@ export class ProjectManager extends BaseManager {
                             return Result.err(statesRemoved.error);
                         }
                         // 一次查出这几个项目下全部会话（含子会话、含已软删行）。
-                        const sessions = await sessionRepository.queryBy({ projectIds: unique });
+                        const sessions = await sessionRepository.queryByParams({ projectIds: unique });
                         if (!sessions.ok) {
                             return Result.err(sessions.error);
                         }
@@ -116,7 +116,7 @@ export class ProjectManager extends BaseManager {
                 // 副本行带上源项目的 agent config，建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
                 const copied = await this.transactional(async (self) => {
                     const scopedProjectRepository = self.container.get("projectRepository");
-                    const existing = await scopedProjectRepository.queryBy({ deleted: false });
+                    const existing = await scopedProjectRepository.queryByParams({ deleted: false });
                     if (!existing.ok) {
                         return Result.err(existing.error);
                     }
@@ -164,7 +164,7 @@ export class ProjectManager extends BaseManager {
 
     /** §5.3 编排收口：项目清单读口（api/service/project/impl/project.service.ts 的 list 逐字搬入）：单次读，不开事务。 */
     async list(): Promise<Result<Project[], AppError>> {
-        return this.container.get("projectRepository").queryBy({ deleted: false });
+        return this.container.get("projectRepository").queryByParams({ deleted: false });
     }
 
     /** 项目单读 + 已删过滤：一次条件读，不开事务。 */

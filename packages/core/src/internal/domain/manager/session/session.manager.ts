@@ -30,7 +30,7 @@ export class SessionManager extends BaseManager {
 
 
     async listByProject(projectId: string): Promise<Result<Session[], AppError>> {
-        return this.container.get("sessionRepository").queryBy({ projectId, parentSessionId: null, deleted: false });
+        return this.container.get("sessionRepository").queryByParams({ projectId, parentSessionId: null, deleted: false });
     }
 
     // nm-style: keep-public — 会话树读口：服务层单点调用、测试 10 处消费，按父会话列子会话的公开入口。
@@ -40,7 +40,7 @@ export class SessionManager extends BaseManager {
         if (!parent.ok) {
             return Result.err(parent.error);
         }
-        return parent.value == null ? Result.err(sessionNotFound(parentSessionId)) : await sessionRepository.queryBy({ parentSessionId, deleted: false });
+        return parent.value == null ? Result.err(sessionNotFound(parentSessionId)) : await sessionRepository.queryByParams({ parentSessionId, deleted: false });
     }
 
     async get(id: string): Promise<Result<Session, AppError>> {
@@ -83,7 +83,7 @@ export class SessionManager extends BaseManager {
                     const sessionRepository = self.container.get("sessionRepository");
                     // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
                     // 去重编号（NumberedTitle 按项目内现有命名取首个未占用号）；未传时按显式 title 原样落库。
-                    const listedSessions = await sessionRepository.queryBy({ projectId, parentSessionId: null, deleted: false });
+                    const listedSessions = await sessionRepository.queryByParams({ projectId, parentSessionId: null, deleted: false });
                     if (!listedSessions.ok) {
                         return Result.err(listedSessions.error);
                     }
@@ -166,7 +166,7 @@ export class SessionManager extends BaseManager {
                     const queue = [...unique];
                     for (let id = queue.shift(); id != null; id = queue.shift()) {
                         treeIds.push(id);
-                        const children = await sessionRepository.queryBy({ parentSessionId: id });
+                        const children = await sessionRepository.queryByParams({ parentSessionId: id });
                         if (!children.ok) {
                             return Result.err(children.error);
                         }
@@ -291,7 +291,7 @@ export class SessionManager extends BaseManager {
             return Result.err(nextSeq.error);
         }
         const boundarySeq = nextSeq.value - 1;
-        const listedSessions = await sessionRepository.queryBy({ projectId: src.projectId, parentSessionId: null, deleted: false });
+        const listedSessions = await sessionRepository.queryByParams({ projectId: src.projectId, parentSessionId: null, deleted: false });
         if (!listedSessions.ok) {
             return Result.err(listedSessions.error);
         }

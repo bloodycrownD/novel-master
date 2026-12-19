@@ -2,7 +2,7 @@
 <!--
   chat_session 表的 SQL mapper（schema 见 internal/generated/schema）。
 
-  读查询统一走动态 `list`（投影列固定取全）；写语句收敛为选择性 `insert` /
+  读查询统一走动态 `queryByParams`（投影列固定取全）；写语句收敛为选择性 `insert` /
   动态 SET 的 `updateById`；计数走带同样条件的 `count`。
 -->
 <mapper namespace="chat_session">
@@ -10,14 +10,14 @@
   <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json</sql>
 
   <!-- 条件都可省略：parentSessionId 传 null 只取顶层会话、传字符串取子会话；deleted 传 false 只取未删除行、true 只取已删除行；按 created_at_ms 排序。 -->
-  <select id="list">
+  <select id="queryByParams">
     SELECT <include ref="selectColumns"/>
     FROM chat_session
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="projectId != null"> AND project_id = #{projectId}</if>
-      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectIds != null and projectIds.length != 0"> AND project_id IN <foreach collection="projectIds" item="v" in="json"> </foreach></if>
       <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
       <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
@@ -31,9 +31,9 @@
     FROM chat_session
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="projectId != null"> AND project_id = #{projectId}</if>
-      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectIds != null and projectIds.length != 0"> AND project_id IN <foreach collection="projectIds" item="v" in="json"> </foreach></if>
       <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
       <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
@@ -60,7 +60,7 @@
     </trim>
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>

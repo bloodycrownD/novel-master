@@ -5,7 +5,8 @@
  * 选中的是目录时用条目仓储一条子树查询取子树内条目行（路径、种类、内容指纹），
  * 再按指纹经正文仓储批量取正文；选中的是文件时直接按条目头上的指纹批量取正文。
  * 不存在的选中路径返回 VFS_NOT_FOUND，
- * 不静默跳过；同一条目被多次选中只出一次。打 zip 与相对路径换算在服务层做。
+ * 不静默跳过；同一条目被多次选中只出一次。本次导出范围内读不出正文的文件路径全部收集到
+ * 错误的 `lostPaths` 里统一返回（整体失败、不产出缺文件的压缩包）。打 zip 与相对路径换算在服务层做。
  *
  * @module domain/manager/vfs/vfs-export
  */
@@ -32,6 +33,7 @@ export class VfsExportManager extends BaseManager {
         const directoryPaths: string[] = [];
         const seenFiles = new Set<string>();
         const seenDirectories = new Set<string>();
+        const lostPaths = new Set<string>();
 
         const selectedPaths: string[] = [];
         for (const rawPath of paths) {
@@ -54,7 +56,7 @@ export class VfsExportManager extends BaseManager {
         }
         let selectedContents = new Map<string, string>();
         if (selectedContentHashes.length > 0) {
-            const loaded = await this.vfsContentRepository.getMany(selectedContentHashes);
+            const loaded = await this.vfsContentRepository.queryByHashes(selectedContentHashes);
             if (!loaded.ok) {
                 return Result.err(loaded.error);
             }
@@ -72,29 +74,35 @@ export class VfsExportManager extends BaseManager {
             }
             let rows: Array<{ path: string; content: string }>;
             if (header.entryKind === "file") {
-                const emptyHash = header.contentHash == null || header.contentHash.length === 0;
-                if (emptyHash) {
-                    return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: "vfs 正文损坏：active 文件 content 与 content_hash 均为 NULL" }));
+                if (header.contentHash == null || header.contentHash.length === 0) {
+                    lostPaths.add(selectedPath);
+                    continue;
                 }
                 const content = selectedContents.get(header.contentHash);
                 if (content === undefined) {
-                    return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失: ${header.contentHash}`, contentHash: header.contentHash }));
+                    lostPaths.add(selectedPath);
+                    continue;
                 }
                 rows = [{ path: selectedPath, content }];
             } else {
-                const listed = await this.entryRepository.queryByPrefix({ pathPrefix: selectedPath });
+                const listed = await this.entryRepository.queryByPrefix(selectedPath);
                 if (!listed.ok) {
                     return Result.err(listed.error);
                 }
                 const listedFiles: Array<{ readonly path: string; readonly contentHash: string }> = [];
                 for (const entry of listed.value) {
-                    if (entry.entryKind === "file" && entry.contentHash != null && entry.contentHash.length > 0) {
-                        listedFiles.push({ path: entry.path, contentHash: entry.contentHash });
+                    if (entry.entryKind !== "file") {
+                        continue;
                     }
+                    if (entry.contentHash == null || entry.contentHash.length === 0) {
+                        lostPaths.add(entry.path);
+                        continue;
+                    }
+                    listedFiles.push({ path: entry.path, contentHash: entry.contentHash });
                 }
                 let directoryContents = new Map<string, string>();
                 if (listedFiles.length > 0) {
-                    const loaded = await this.vfsContentRepository.getMany(listedFiles.map((entry) => entry.contentHash));
+                    const loaded = await this.vfsContentRepository.queryByHashes(listedFiles.map((entry) => entry.contentHash));
                     if (!loaded.ok) {
                         return Result.err(loaded.error);
                     }
@@ -103,9 +111,11 @@ export class VfsExportManager extends BaseManager {
                 rows = [];
                 for (const entry of listedFiles) {
                     const content = directoryContents.get(entry.contentHash);
-                    if (content !== undefined) {
-                        rows.push({ path: entry.path, content });
+                    if (content === undefined) {
+                        lostPaths.add(entry.path);
+                        continue;
                     }
+                    rows.push({ path: entry.path, content });
                 }
             }
             for (const row of rows) {
@@ -120,7 +130,7 @@ export class VfsExportManager extends BaseManager {
                 files.push({ path: row.path, relativePath: relative.value, content: row.content });
             }
             if (header.entryKind === "directory") {
-                const listedDirectories = await this.entryRepository.queryByPrefix({ pathPrefix: selectedPath });
+                const listedDirectories = await this.entryRepository.queryByPrefix(selectedPath);
                 if (!listedDirectories.ok) {
                     return Result.err(listedDirectories.error);
                 }
@@ -131,6 +141,9 @@ export class VfsExportManager extends BaseManager {
                     }
                 }
             }
+        }
+        if (lostPaths.size > 0) {
+            return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `有 ${lostPaths.size} 个文件的内容无法读取，导出已取消`, lostPaths: [...lostPaths] }));
         }
         return Result.ok({ files, directoryPaths });
     }

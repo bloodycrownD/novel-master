@@ -13,11 +13,11 @@ import type { Result } from "@/api/common/errors/result.js";
 import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../../../model/vfs/vfs-revision.js";
 
 /**
- * Input for appending a new revision row (insert-only)。
+ * Input for inserting a new revision row (insert-only)。
  *
  * active 行带正文指纹 `contentHash`；deleted 墓碑为 null。
  */
-export type VfsRevisionAppendInput = {
+export type VfsRevisionInsertInput = {
     readonly version: number;
     readonly path: string;
     readonly status: VfsRevisionStatus;
@@ -27,7 +27,7 @@ export type VfsRevisionAppendInput = {
 };
 
 /** 版本行查询条件：path / version / pairs 都是可选字段，按需组合。 */
-export type VfsRevisionListQuery = {
+export type VfsRevisionQuery = {
     readonly path?: string;
     readonly version?: number;
     readonly pairs?: ReadonlyArray<VfsRevisionPathVersionPair>;
@@ -47,13 +47,15 @@ export type VfsRevisionPathVersionPair = {
 
 /**
  * 按可选条件删版本行：`path + afterVersion` 删某路径某版之后的全部版本；
- * `rootPath + rangeEnd` 按前缀范围删。条件按需组合。
+ * `rootPath + rangeEnd` 按前缀范围删；`versions` 按版本集合删（语句内再验当前版本与存活锚点引用）。
+ * 条件按需组合。
  */
 export type VfsRevisionDeleteQuery = {
     readonly path?: string;
     readonly afterVersion?: number;
     readonly rootPath?: string;
     readonly rangeEnd?: string;
+    readonly versions?: ReadonlyArray<number>;
 };
 
 /**
@@ -61,26 +63,23 @@ export type VfsRevisionDeleteQuery = {
  */
 export interface VfsRevisionPort {
     /** 全局发号或子树观测：`MAX(version)`（空表 / 空子树为 0）；带范围条件时范围含前缀根自身。 */
-    maxVersion(query?: VfsRevisionMaxVersionQuery): Promise<Result<number, AppError>>;
+    queryMaxVersion(query?: VfsRevisionMaxVersionQuery): Promise<Result<number, AppError>>;
 
-    /** 追加一条版本行（不更新既有行）。 */
-    append(input: VfsRevisionAppendInput): Promise<Result<void, AppError>>;
+    /** 插入一条版本行（不更新既有行）。 */
+    insert(input: VfsRevisionInsertInput): Promise<Result<void, AppError>>;
 
-    /** 批量追加版本行，多值 INSERT 分块写入。 */
-    appendMany(inputs: ReadonlyArray<VfsRevisionAppendInput>): Promise<Result<void, AppError>>;
+    /** 批量插入版本行，多值 INSERT 分块写入。 */
+    insert(inputs: ReadonlyArray<VfsRevisionInsertInput>): Promise<Result<void, AppError>>;
 
     /**
      * 按条件查版本行（不分正文）：version / path / (path, version) 批量 pairs 可选组合；
-     * 结果按 path, version 有序。不带条件返回全表；无命中返回空集合。
+     * 结果按 path, version 有序。无命中返回空集合。
      */
-    list(query?: VfsRevisionListQuery): Promise<Result<ReadonlyArray<VfsRevision>, AppError>>;
+    queryByParams(query: VfsRevisionQuery): Promise<Result<ReadonlyArray<VfsRevision>, AppError>>;
 
     /** 批量取每条路径最新一行（version 最大）；不存在的路径不在结果中。 */
-    findLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>>;
-
-    /** 按应用层算出的无引用版本集合删行（语句内再验当前版本与存活锚点引用）；返回删除行数。 */
-    deleteByVersions(versions: ReadonlyArray<number>): Promise<Result<number, AppError>>;
+    queryLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>>;
 
     /** 按可选条件删版本行；返回删除行数。 */
-    deleteBy(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>>;
+    deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>>;
 }

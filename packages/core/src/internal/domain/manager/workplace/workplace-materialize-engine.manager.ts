@@ -39,11 +39,19 @@ export const WorkplaceMaterializeEngine = {
                     return Result.err(entry.error);
                 }
                 if (entry.value != null && entry.value.entryKind === "file") {
-                    const loaded = await contentStore.getActiveFile(entry.value.contentHash);
+                    const contentHash = entry.value.contentHash;
+                    if (contentHash == null || contentHash.length === 0) {
+                        return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { path: row.path, detail: "文件没有正文" }));
+                    }
+                    const loaded = await contentStore.queryByHashes([contentHash]);
                     if (!loaded.ok) {
                         return Result.err(loaded.error);
                     }
-                    content = loaded.value;
+                    const text = loaded.value.get(contentHash);
+                    if (text == null) {
+                        return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { path: row.path, contentHash, detail: `文件正文不存在: ${contentHash}` }));
+                    }
+                    content = text;
                 }
             }
             const block = WorkplaceDisplay.renderFileBlock({

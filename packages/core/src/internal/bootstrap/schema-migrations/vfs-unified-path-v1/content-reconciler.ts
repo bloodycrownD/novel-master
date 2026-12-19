@@ -89,7 +89,7 @@ export const ContentReconciler = {
                 // 内容寻址校验：解出的明文 sha256 必须 == member hash（不等 = 正文损坏，不可解释，停旧状态）。
                 // 迁移 fail-fast 契约：不可解释的库形态抛错回滚、停在旧状态（spec §6.1 步骤 12）。
                 assert(Hash.sha256Hex(plain) === hash, `[vfs-unified-path-v1] pack 成员明文与 content_hash 不符: ${hash}`);
-                const stored = await contentStore.put(plain);
+                const stored = await contentStore.insert(plain);
                 if (!stored.ok) {
                     return Result.err(stored.error);
                 }

@@ -167,6 +167,8 @@ export const SqlTemplateParse = {
                     open: attrs.get("open")?.value,
                     close: attrs.get("close")?.value,
                     separator: attrs.get("separator")?.value,
+                    in: attrs.get("in")?.value,
+                    fields: attrs.get("fields")?.value,
                 };
                 const children = SqlTemplateParse.parseChildren(template, pos, tagName);
                 if (!children.ok) return Result.err(children.error);

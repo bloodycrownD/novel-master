@@ -41,7 +41,7 @@ export class SkillRegisterGc extends BaseManager {
         }
         const entryRepo = this.repos.get(SqliteVfsEntryRepository);
         // 在用项目全集（list 只出未删行）：project 范围的行按「项目仍在」决定探测与否。
-        const projects = await this.repos.get(SqliteProjectRepository).queryBy({ deleted: false });
+        const projects = await this.repos.get(SqliteProjectRepository).queryByParams({ deleted: false });
         if (!projects.ok) {
             return Result.err(projects.error);
         }
@@ -61,7 +61,7 @@ export class SkillRegisterGc extends BaseManager {
                 }
             }
             if (prefix != null) {
-                const entries = await entryRepo.queryByPrefix({ pathPrefix: prefix });
+                const entries = await entryRepo.queryByPrefix(prefix);
                 if (!entries.ok) {
                     return Result.err(entries.error);
                 }

@@ -86,7 +86,7 @@ export interface ErrorParamsMap {
         readonly actualType?: string;
     };
     VFS_CONTENT_UNSUPPORTED_FORMAT: { readonly format?: string; readonly encoding?: string; readonly label?: string };
-    VFS_CONTENT_BLOB_MISSING: { readonly contentHash?: string };
+    VFS_CONTENT_BLOB_MISSING: { readonly contentHash?: string; readonly path?: string; readonly lostPaths?: readonly string[] };
     VFS_RESTORE_FAILED: { readonly causes?: readonly unknown[] };
     VFS_ZIP_INVALID_UTF8: { readonly byteLength?: number };
     VFS_SINGLE_FILE_TOO_LARGE: { readonly sizeBytes: number; readonly maxBytes: number };

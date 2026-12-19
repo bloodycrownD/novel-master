@@ -6,11 +6,11 @@
  */
 
 export const ChatProjectSql = {
-    list: `SELECT id, name, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json
+    queryByParams: `SELECT id, name, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json
     FROM chat_project
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
@@ -20,7 +20,7 @@ export const ChatProjectSql = {
     FROM chat_project
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
@@ -37,7 +37,7 @@ export const ChatProjectSql = {
     </trim>
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
@@ -54,9 +54,9 @@ export const ChatProjectSqlFragments = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ChatProjectSqlParams = {
-    list: ["id", "v"],
-    count: ["id", "v"],
+    queryByParams: ["id"],
+    count: ["id"],
     insert: ["id", "name", "createdAtMs", "updatedAtMs", "deletedAtMs", "agentConfigJson"],
-    updateById: ["name", "agentConfigJson", "updatedAtMs", "deletedAtMs", "id", "v"],
+    updateById: ["name", "agentConfigJson", "updatedAtMs", "deletedAtMs", "id"],
     deleteById: ["id"],
 } as const;

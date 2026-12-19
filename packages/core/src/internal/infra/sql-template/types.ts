@@ -22,6 +22,14 @@ export interface ForeachAttrs {
     open?: string;
     close?: string;
     separator?: string;
+    /**
+     * 生成形态：`in="json"` 时把整个数组序列化成 JSON 绑到单个 `?`，
+     * 渲染成 `(SELECT value FROM json_each(?))`（不再按元素展开占位符）。
+     * 配合 `fields="path, version"` 时按字段取 `json_extract(value, '$.path'), ...`，
+     * 用于 `(a, b) IN (SELECT ... FROM json_each(?))` 形态。
+     */
+    in?: string;
+    fields?: string;
 }
 
 /** Attributes on a `<trim>` tag. */

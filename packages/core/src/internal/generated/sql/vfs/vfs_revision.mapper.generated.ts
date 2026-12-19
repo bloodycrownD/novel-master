@@ -6,45 +6,40 @@
  */
 
 export const VfsRevisionSql = {
-    maxVersion: `SELECT MAX(version) AS max_version FROM vfs_revision
+    queryMaxVersion: `SELECT MAX(version) AS max_version FROM vfs_revision
     <where>
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
     </where>
 `,
-    append: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
-       VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
+    insert: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
 `,
-    appendMany: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
-`,
-    list: `SELECT version, path, content_hash, status, mtime_ms, source
+    queryByParams: `SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
     <where>
       <if test="version != null"> AND version = #{version}</if>
       <if test="path != null"> AND path = #{path}</if>
-      <if test="pairs != null"> AND (<foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>)</if>
+      <if test="pairs != null and pairs.length != 0"> AND (path, version) IN <foreach collection="pairs" item="p" in="json" fields="path, version"> </foreach></if>
     </where>
     ORDER BY path, version
 `,
-    findLatestByPaths: `SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
+    queryLatestByPaths: `SELECT r.path AS path, r.version AS version, r.status AS status, r.content_hash AS content_hash, r.mtime_ms AS mtime_ms, r.source AS source
        FROM vfs_revision r
        JOIN (SELECT path, MAX(version) AS max_version
                FROM vfs_revision
-              WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+              WHERE path IN <foreach collection="paths" item="p" in="json"> </foreach>
               GROUP BY path) m
          ON m.path = r.path AND m.max_version = r.version
 `,
-    deleteByVersions: `DELETE FROM vfs_revision
-       WHERE version IN (<foreach collection="versions" item="v" separator=", ">#{v}</foreach>)
+    deleteByParams: `DELETE FROM vfs_revision
+    <where>
+      <if test="versions != null and versions.length != 0"> AND version IN <foreach collection="versions" item="v" in="json"> </foreach>
          AND version NOT IN (SELECT head_version FROM vfs_entry WHERE head_version > 0)
          AND NOT EXISTS (
            SELECT 1 FROM checkpoint_record cr
            WHERE cr.record_hash IN (SELECT DISTINCT record_hash FROM message_checkpoint)
              AND (instr(cr.payload, char(30) || vfs_revision.version || char(31)) > 0
                   OR substr(cr.payload, 1, length(vfs_revision.version) + 1) = (vfs_revision.version || char(31)))
-         )
-`,
-    deleteBy: `DELETE FROM vfs_revision
-    <where>
+         )</if>
       <if test="path != null"> AND path = #{path}</if>
       <if test="afterVersion != null"> AND version > #{afterVersion}</if>
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
@@ -54,11 +49,9 @@ export const VfsRevisionSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsRevisionSqlParams = {
-    maxVersion: ["rootPath", "rangeEnd"],
-    append: ["version", "path", "contentHash", "status", "mtimeMs", "source"],
-    appendMany: [],
-    list: ["version", "path"],
-    findLatestByPaths: ["p"],
-    deleteByVersions: ["v"],
-    deleteBy: ["path", "afterVersion", "rootPath", "rangeEnd"],
+    queryMaxVersion: ["rootPath", "rangeEnd"],
+    insert: [],
+    queryByParams: ["version", "path"],
+    queryLatestByPaths: [],
+    deleteByParams: ["path", "afterVersion", "rootPath", "rangeEnd"],
 } as const;

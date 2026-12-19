@@ -6,13 +6,13 @@
  */
 
 export const ChatSessionSql = {
-    list: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json
+    queryByParams: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json
     FROM chat_session
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="projectId != null"> AND project_id = #{projectId}</if>
-      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectIds != null and projectIds.length != 0"> AND project_id IN <foreach collection="projectIds" item="v" in="json"> </foreach></if>
       <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
       <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
@@ -24,9 +24,9 @@ export const ChatSessionSql = {
     FROM chat_session
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="projectId != null"> AND project_id = #{projectId}</if>
-      <if test="projectIds != null"> AND project_id IN (<foreach collection="projectIds" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="projectIds != null and projectIds.length != 0"> AND project_id IN <foreach collection="projectIds" item="v" in="json"> </foreach></if>
       <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
       <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
@@ -47,7 +47,7 @@ export const ChatSessionSql = {
     </trim>
     <where>
       <if test="id != null"> AND id = #{id}</if>
-      <if test="ids != null"> AND id IN (<foreach collection="ids" item="v" separator=", ">#{v}</foreach>)</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
@@ -66,10 +66,10 @@ export const ChatSessionSqlFragments = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ChatSessionSqlParams = {
-    list: ["id", "v", "projectId", "parentSessionId", "copyStatus"],
-    count: ["id", "v", "projectId", "parentSessionId", "copyStatus"],
+    queryByParams: ["id", "projectId", "parentSessionId", "copyStatus"],
+    count: ["id", "projectId", "parentSessionId", "copyStatus"],
     insert: ["id", "projectId", "title", "parentSessionId", "createdAtMs", "updatedAtMs", "deletedAtMs", "copyStatus", "copySourceSessionId", "copySourceSeq", "agentConfigJson", "composerDraftJson"],
-    updateById: ["title", "agentConfigJson", "composerDraftJson", "copyStatus", "deletedAtMs", "updatedAtMs", "id", "v"],
+    updateById: ["title", "agentConfigJson", "composerDraftJson", "copyStatus", "deletedAtMs", "updatedAtMs", "id"],
     deleteById: ["id"],
     deleteByProject: ["projectId"],
 } as const;

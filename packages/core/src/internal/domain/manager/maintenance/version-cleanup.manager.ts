@@ -18,7 +18,7 @@
  *
  * 风险 4 双保险：候选现算与逐批删除之间其他写事务可插队（候选在批间让步时被
  * 回滚强制回退、或被新锚点引用），因此每批的删除语句
- * （deleteByVersions）在 SQL 层按同一 version 单键口径再验一次「非当前版本 ∧
+ * （deleteByParams）在 SQL 层按同一 version 单键口径再验一次「非当前版本 ∧
  * 不被存活锚点引用」——本任务的集合计算只是第一道闸，误删无第二道兜底的事
  * 不会发生。
  *
@@ -65,9 +65,9 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
             // 当前版本集合 = 全部 file entry 的 head_version（0 = 尚无版本，不入集合）。
             // 读失败按任务失败收场（runAllAtStartup / schedule 的吞错通道兜住），
             // 决不能按「无当前版本」续跑——那会把全部 live head 当成可清理候选。
-            entryRepo.queryByPrefix({ entryKind: "file" }),
+            entryRepo.queryByPrefix("/", "file"),
             checkpointRepo.listVersionsReferencedByAliveAnchors(),
-            revisionRepo.list(),
+            revisionRepo.queryByParams({}),
         ]);
         if (!filesResult.ok) {
             return Result.err(filesResult.error);
@@ -91,7 +91,7 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
             const out = await this.transactional(async (self) => {
-                const deleted = await self.container.get("repositoryManager").get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
+                const deleted = await self.container.get("repositoryManager").get(SqliteVfsRevisionRepository).deleteByParams({ versions: chunk });
                 if (!deleted.ok) {
                     return Result.err(deleted.error);
                 }

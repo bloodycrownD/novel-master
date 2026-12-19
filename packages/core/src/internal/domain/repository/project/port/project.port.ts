@@ -34,7 +34,7 @@ export type ProjectUpdateFilter = Pick<ProjectQuery, "deleted">;
 /** `chat_project` 表的读写。 */
 export interface ProjectPort {
     /** 按条件列项目行，按 created_at_ms 升序；条件都可省略。 */
-    queryBy(query: ProjectQuery): Promise<Result<Project[], AppError>>;
+    queryByParams(query: ProjectQuery): Promise<Result<Project[], AppError>>;
 
     /** 按 id 取一行；不存在或条件不匹配返回 null。 */
     queryById(id: string, filter?: ProjectFilter): Promise<Result<Project | null, AppError>>;

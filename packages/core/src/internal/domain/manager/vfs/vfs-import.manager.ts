@@ -15,7 +15,6 @@ import { Path } from "@/api/common/util/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { VfsWriteFilesOutcome } from "@/api/model/vfs/vfs-io.js";
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
-import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { VfsImportTarget } from "@/api/model/vfs/vfs-io.js";
 
@@ -73,7 +72,7 @@ export class VfsImportManager extends BaseManager {
         if (existing.value?.entryKind === "file") {
             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: scoped.value, detail: `Not a directory: ${scoped.value}` }));
         }
-        const files = await this.entryRepository.queryByPrefix({ pathPrefix: scoped.value });
+        const files = await this.entryRepository.queryByPrefix(scoped.value);
         if (!files.ok) {
             return Result.err(files.error);
         }
@@ -114,17 +113,17 @@ export class VfsImportManager extends BaseManager {
                 }
                 directoryPaths.add(resolved.value);
             }
-            const existingMetas = await self.entryRepository.queryByPrefix({ pathPrefix: Path.stripTrailingSlash(targetPath) });
+            const existingMetas = await self.entryRepository.queryByPrefix(Path.stripTrailingSlash(targetPath));
             if (!existingMetas.ok) {
                 return Result.err(existingMetas.error);
             }
             const ruleJsonByPath = new Map<string, string | null>();
             for (const meta of existingMetas.value) {
-                if (meta.entryKind === "directory" && !VfsRuleCodec.isDefault(meta.rule)) {
-                    ruleJsonByPath.set(meta.path, VfsRuleCodec.serialize(meta.rule));
+                if (meta.entryKind === "directory") {
+                    ruleJsonByPath.set(meta.path, meta.ruleJson);
                 }
             }
-            const removed = await self.entryRepository.deleteByPrefix(Path.stripTrailingSlash(targetPath));
+            const removed = await self.entryRepository.deleteByParams({ pathPrefix: Path.stripTrailingSlash(targetPath) });
             if (!removed.ok) {
                 return Result.err(removed.error);
             }
@@ -166,18 +165,18 @@ export class VfsImportManager extends BaseManager {
                     return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                 }
             }
-            const insertedDirs = await self.entryRepository.insertBatch(newDirs.map((path) => ({ path, entryKind: "directory" as const, ruleJson: ruleJsonByPath.get(path) ?? null })));
+            const insertedDirs = await self.entryRepository.insert(newDirs.map((path) => ({ path, entryKind: "directory" as const, ruleJson: ruleJsonByPath.get(path) ?? null })));
             if (!insertedDirs.ok) {
                 return Result.err(insertedDirs.error);
             }
             if (files.length > 0) {
-                const hashes = await self.vfsContentRepository.putMany(files.map((file) => file.content));
+                const hashes = await self.vfsContentRepository.insert(files.map((file) => file.content));
                 if (!hashes.ok) {
                     return Result.err(hashes.error);
                 }
                 const mtimeMs = Date.now();
                 const entries = files.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
-                const insertedFiles = await self.entryRepository.insertBatch(entries);
+                const insertedFiles = await self.entryRepository.insert(entries);
                 if (!insertedFiles.ok) {
                     return Result.err(insertedFiles.error);
                 }
@@ -289,7 +288,7 @@ export class VfsImportManager extends BaseManager {
                             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: dir, detail: `Not a directory: ${dir}` }));
                         }
                     }
-                    const insertedDirs = await self.entryRepository.insertBatch(newDirs.map((path) => ({ path, entryKind: "directory" as const })));
+                    const insertedDirs = await self.entryRepository.insert(newDirs.map((path) => ({ path, entryKind: "directory" as const })));
                     if (!insertedDirs.ok) {
                         return Result.err(insertedDirs.error);
                     }
@@ -309,13 +308,13 @@ export class VfsImportManager extends BaseManager {
                         }
                     }
                     if (newFiles.length > 0) {
-                        const hashes = await self.vfsContentRepository.putMany(newFiles.map((file) => file.content));
+                        const hashes = await self.vfsContentRepository.insert(newFiles.map((file) => file.content));
                         if (!hashes.ok) {
                             return Result.err(hashes.error);
                         }
                         const mtimeMs = Date.now();
                         const entries = newFiles.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
-                        const inserted = await self.entryRepository.insertBatch(entries);
+                        const inserted = await self.entryRepository.insert(entries);
                         if (!inserted.ok) {
                             return Result.err(inserted.error);
                         }

@@ -67,6 +67,20 @@ export const SqlTemplateEvaluate = {
                     else items = [];
                     if (items.length === 0) break;
 
+                    if (node.attrs.in === "json") {
+                        let fields: string[] = [];
+                        if (node.attrs.fields !== undefined) {
+                            fields = node.attrs.fields.split(",").map((field) => field.trim()).filter((field) => field.length > 0);
+                        }
+                        if (node.attrs.fields !== undefined && fields.some((field) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(field))) {
+                            return Result.err(new SqlTemplateError("MALFORMED_TAG", `Invalid fields on json foreach: ${node.attrs.fields}`));
+                        }
+                        const projection = fields.length === 0 ? "value" : fields.map((field) => `json_extract(value, '$.${field}')`).join(", ");
+                        state.parts.push(`(SELECT ${projection} FROM json_each(?))`);
+                        state.parameters.push(JSON.stringify(items));
+                        break;
+                    }
+
                     const open = node.attrs.open ?? "";
                     const close = node.attrs.close ?? "";
                     const separator = node.attrs.separator ?? "";

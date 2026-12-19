@@ -437,7 +437,7 @@ export class SkillsManager extends BaseManager {
         const removed = await this.transactional(async (self) => {
             // 整目录删 entry（内部行 vfsTreeManager 的事务内形态，仓储在体内经取件口取）；
             // 旧版本行是技能文件的文件历史，回收统一交手动数据清理。
-            const treeRemoved = await self.container.get("vfsEntryRepository").deleteByPrefix(Path.stripTrailingSlash(prefix));
+            const treeRemoved = await self.container.get("vfsEntryRepository").deleteByParams({ pathPrefix: Path.stripTrailingSlash(prefix) });
             if (!treeRemoved.ok) {
                 return Result.err(treeRemoved.error);
             }
@@ -739,7 +739,7 @@ export class SkillsManager extends BaseManager {
 
     /** 技能目录存在性判定（目录行或其下任一 entry 存在即视为存在）。 */
     private async skillDirExists(prefix: string): Promise<Result<boolean, AppError>> {
-        const entries = await this.repos.get(SqliteVfsEntryRepository).queryByPrefix({ pathPrefix: prefix });
+        const entries = await this.repos.get(SqliteVfsEntryRepository).queryByPrefix(prefix);
         if (!entries.ok) {
             return Result.err(entries.error);
         }

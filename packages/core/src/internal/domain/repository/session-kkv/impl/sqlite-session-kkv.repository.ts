@@ -177,7 +177,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
                 // 写序必须先内容后引用：中途崩溃最坏产生孤儿 blob（GC 可回收），
                 // 绝不悬空引用（get 失败返回 null 走既有 miss 自愈链路）。
                 // INSERT OR IGNORE 幂等：同 hash 已存在则复用原行，不改 encoding/bytes
-                //（对齐 SqliteVfsContentRepository.put 的复用分支）。
+                //（对齐 SqliteVfsContentRepository.insert 的复用分支）。
                 const existing = await this.tdbcTemplate.query<{ hit: number }>(FileCacheSql.blobExists, { contentHash: hashed.contentHash });
                 if (existing.length === 0) {
                     const blob = FileCacheBlobCodec.compressBodyForBlob(hashed.body);

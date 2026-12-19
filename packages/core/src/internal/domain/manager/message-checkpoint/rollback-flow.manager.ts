@@ -265,7 +265,7 @@ export class RollbackFlow extends BaseManager {
         // 文件面乐观锁快照——锚点会话 workplace 子树内 MAX(version)。
         // 单行查询（idx_vfs_revision_path），plan 段不再做 live 全树扫描。
         const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
-        const maxVersion = await revisionRepo.maxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
+        const maxVersion = await revisionRepo.queryMaxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
         if (!maxVersion.ok) {
             return Result.err(maxVersion.error);
         }
@@ -295,7 +295,7 @@ export class RollbackFlow extends BaseManager {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
         const entryRepository = this.container.get("vfsEntryRepository");
         const workplaceRoot = SessionFiles.workplaceRoot(projectId, sessionId);
-        const liveEntries = TdbcTransaction.unwrapOrRollback(await entryRepository.queryByPrefix({ pathPrefix: workplaceRoot }));
+        const liveEntries = TdbcTransaction.unwrapOrRollback(await entryRepository.queryByPrefix(workplaceRoot));
         const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
         const entriesToRestore: Array<{ readonly path: string; readonly version: number }> = [];
         const removedPaths = new Set<string>();
@@ -424,7 +424,7 @@ export class RollbackFlow extends BaseManager {
                 // **之前**：reconcile 自己会发墓碑 / 回补版本行，先写再比会自误报。
                 const revisionRepository = self.container.get("vfsRevisionRepository");
                 const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
-                const currentMaxResult = await revisionRepository.maxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
+                const currentMaxResult = await revisionRepository.queryMaxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
                 if (!currentMaxResult.ok) {
                     return Result.err(currentMaxResult.error);
                 }

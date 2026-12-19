@@ -38,16 +38,16 @@ export class SqliteProjectRepository extends BaseRepository implements ProjectPo
         super(tdbcTemplate);
     }
 
-    async queryBy(query: ProjectQuery): Promise<Result<Project[], AppError>> {
+    async queryByParams(query: ProjectQuery): Promise<Result<Project[], AppError>> {
         if (query.ids?.length !== 0) {
-            const rows = await this.tdbcTemplate.query(ChatProjectSql.list, queryParams(query));
+            const rows = await this.tdbcTemplate.query(ChatProjectSql.queryByParams, queryParams(query));
             return Result.ok(rows.map(rowToProject));
         }
         return Result.ok([]);
     }
 
     async queryById(id: string, filter?: ProjectFilter): Promise<Result<Project | null, AppError>> {
-        const rows = await this.tdbcTemplate.query(ChatProjectSql.list, queryParams({ ...filter, id }));
+        const rows = await this.tdbcTemplate.query(ChatProjectSql.queryByParams, queryParams({ ...filter, id }));
         return Result.ok(rows.length === 0 ? null : rowToProject(rows[0]!));
     }
 

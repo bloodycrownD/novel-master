@@ -51,7 +51,7 @@ export class MissingRevisions {
             return Result.ok([]);
         }
 
-        const metas = await revisionRepo.list({ pairs });
+        const metas = await revisionRepo.queryByParams({ pairs });
         if (!metas.ok) {
             return Result.err(metas.error);
         }

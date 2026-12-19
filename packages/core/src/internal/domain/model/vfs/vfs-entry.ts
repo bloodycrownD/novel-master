@@ -5,12 +5,12 @@
  * `entryId` 是内部行号，仅仓储层内部使用，不再被检查点 / 历史引用。
  * 无 `scopeKey` 维度与 `storageKind` / `externalUri` 字段。
  * `version` 字段语义上就是 head 版本（对应 DB 的 `head_version` 列）。
+ * 条目规则只保存列原文 `ruleJson`（对应 `rule_json` 列），不在这里解析；含义与校验归规则管理器。
  *
  * @module domain/model/vfs/vfs-entry
  */
 
 /** Persisted vfs_entry row kind. */
-import type { VfsEntryRule } from "@/api/model/vfs/vfs-entry-meta.js";
 
 export type VfsEntryKind = "file" | "directory";
 
@@ -28,6 +28,6 @@ export interface VfsEntry {
     readonly version: number;
     readonly mtimeMs: number;
     readonly entryKind: VfsEntryKind;
-    /** 条目上的规则（没设过的是默认值）。 */
-    readonly rule: VfsEntryRule;
+    /** 条目规则原文（对应 `rule_json` 列）；null 表示没设过规则，解释成默认规则归规则管理器。 */
+    readonly ruleJson: string | null;
 }

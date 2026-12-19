@@ -21,7 +21,7 @@ export class BlobGcTask implements MaintenanceTask {
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
     async run(): Promise<Result<{ done: boolean }, AppError>> {
-        const collected = await this.repos.get(SqliteVfsContentRepository).gc();
+        const collected = await this.repos.get(SqliteVfsContentRepository).deleteUnreferenced();
         if (!collected.ok) {
             return Result.err(collected.error);
         }

@@ -5,44 +5,25 @@
   namespace 取逻辑表名 vfs_content_store（与 SqliteVfsContentRepository 对应）。
   - 语句 id 与仓储使用的语句一致；生成物在
     src/internal/generated/sql/vfs/vfs_content_store.mapper.generated.ts，仓储内只留引用。
-  - 批量 IN 清单走 <foreach>；调用处按 500 分片（老版 SQLite 的 999 变量上限）。
+  - IN 清单走 `<foreach in="json">`：整个数组序列化成一个 JSON 参数喂 `json_each(?)`。
 -->
 <mapper namespace="vfs_content_store">
 
-  <!-- 按条件查已有的 content_hash 行：contentHash 单查 / hashes 批量查共用。 -->
-  <select id="listHashes">
-    SELECT content_hash
-    FROM vfs_content_blob
-    <where>
-      <if test="contentHash != null"> AND content_hash = #{contentHash}</if>
-      <if test="hashes != null"> AND content_hash IN (<foreach collection="hashes" item="h" separator=",">#{h}</foreach>)</if>
-    </where>
-  </select>
-
-  <!-- 按条件读 blob 行：contentHash 单查 / hashes 批量查共用。 -->
-  <select id="listBlobs">
+  <!-- 批量按哈希读 blob 行。 -->
+  <select id="queryByHashes">
     SELECT content_hash, encoding, bytes
     FROM vfs_content_blob
-    <where>
-      <if test="contentHash != null"> AND content_hash = #{contentHash}</if>
-      <if test="hashes != null"> AND content_hash IN (<foreach collection="hashes" item="h" separator=",">#{h}</foreach>)</if>
-    </where>
+    WHERE content_hash IN <foreach collection="hashes" item="h" in="json"> </foreach>
   </select>
 
-  <!-- 全新内容沿 DEFAULT 0：vfs_revision 无 content_hash 索引，COUNT 子查询不得挂进 put 热路径。 -->
-  <insert id="putInsert">
-    INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
-         VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
-  </insert>
-
-  <!-- 批量写正文（putMany）：INSERT OR IGNORE 跳过已有指纹、不重写存量行；
+  <!-- 批量写正文：INSERT OR IGNORE 跳过已有指纹、不重写存量行；
        占位符组写死一份，insertMultiValues 按行参数展开分块。 -->
-  <insert id="putMany">
+  <insert id="insert">
 INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
   </insert>
 
   <!-- 全库回收：引用集口径统一为 entry ∪ revision（NOT IN 子查询显式过滤 NULL content_hash）。 -->
-  <delete id="gcBlobs">
+  <delete id="deleteUnreferenced">
     DELETE FROM vfs_content_blob WHERE content_hash NOT IN (
         SELECT content_hash FROM vfs_entry WHERE content_hash IS NOT NULL
         UNION

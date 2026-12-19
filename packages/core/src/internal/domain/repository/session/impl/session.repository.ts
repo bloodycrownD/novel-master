@@ -70,16 +70,16 @@ export class SessionRepository extends BaseRepository implements SessionPort {
         super(tdbcTemplate);
     }
 
-    async queryBy(query: SessionQuery): Promise<Result<Session[], AppError>> {
+    async queryByParams(query: SessionQuery): Promise<Result<Session[], AppError>> {
         if (query.ids?.length !== 0 && query.projectIds?.length !== 0) {
-            const rows = await this.tdbcTemplate.query(ChatSessionSql.list, queryParams(query));
+            const rows = await this.tdbcTemplate.query(ChatSessionSql.queryByParams, queryParams(query));
             return Result.ok(rows.map(rowToSession));
         }
         return Result.ok([]);
     }
 
     async queryById(id: string, filter?: SessionFilter): Promise<Result<Session | null, AppError>> {
-        const rows = await this.tdbcTemplate.query(ChatSessionSql.list, queryParams({ ...filter, id }));
+        const rows = await this.tdbcTemplate.query(ChatSessionSql.queryByParams, queryParams({ ...filter, id }));
         return Result.ok(rows.length === 0 ? null : rowToSession(rows[0]!));
     }
 
