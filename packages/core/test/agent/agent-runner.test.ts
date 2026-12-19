@@ -10,7 +10,7 @@ import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { AppError } from "@novel-master/core/common";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";

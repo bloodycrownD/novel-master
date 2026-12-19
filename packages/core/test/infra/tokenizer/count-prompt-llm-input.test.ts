@@ -23,7 +23,7 @@ import type { Model } from "@/api/model/provider/model.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：serializePromptLlmInput（= PromptBuilder.cliText）

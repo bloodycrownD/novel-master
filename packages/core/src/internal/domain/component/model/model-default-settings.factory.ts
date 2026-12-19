@@ -4,7 +4,7 @@
  * 上下文窗口只在建新模型、把设置恢复默认时查一次并落库；运行时的进度条和压缩读的是库里存的设置，
  * 这张表不是运行时的兜底。
  *
- * @module domain/component/provider/model-default-settings.factory
+ * @module domain/component/model/model-default-settings.factory
  */
 
 import type { ModelSettings } from "@/api/model/provider/model-settings.js";

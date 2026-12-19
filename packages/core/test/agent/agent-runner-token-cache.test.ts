@@ -12,7 +12,7 @@ import type { SkillService } from "../../src/api/service/skills/port/skill.port.
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "../../src/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  Result  } from "../../src/api/common/errors/result.js";

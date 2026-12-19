@@ -1,5 +1,5 @@
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { ModelPort } from "../../src/internal/domain/repository/provider/port/model.port.js";
+import type { ModelPort } from "../../src/internal/domain/repository/model/port/model.port.js";
 import type { Model } from "@/api/model/provider/model.js";
 import { DefaultModelSettings } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";
 

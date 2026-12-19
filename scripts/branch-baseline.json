@@ -1,7 +1,7 @@
 {
   "note": "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-19T15:56:02.392Z",
+  "generatedAt": "2026-12-19T16:04:53.198Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#typeof document === \"undefined\"": {
@@ -4308,12 +4308,12 @@
       "form": "guard",
       "line": 99
     },
-    "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts#!raw.ok && !AppErrorOps.is(raw.error, \"KKV_NOT_FOUND\")": {
-      "form": "ternary",
+    "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts#tableColumns.has(column)": {
+      "form": "guard",
       "line": 103
     },
-    "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts#tableColumns.has(column)": {
-      "form": "guard",
+    "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts#!raw.ok && !AppErrorOps.is(raw.error, \"KKV_NOT_FOUND\")": {
+      "form": "ternary",
       "line": 103
     },
     "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts#rows.length === 0": {

@@ -21,7 +21,7 @@ import type { SqliteProviderRepository } from "@/internal/domain/repository/prov
 import type { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
 import type { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
 import type { SecretCipher } from "@/api/driver/secret-cipher.js";
-import type { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import type { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";

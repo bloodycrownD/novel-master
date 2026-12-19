@@ -1,7 +1,7 @@
 /**
  * `llm_saved_model` 表的读写。
  *
- * @module domain/repository/provider/port/model.port
+ * @module domain/repository/model/port/model.port
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";

@@ -7,7 +7,7 @@
 import { Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
-import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
+import { ModelIdCodec } from "@/internal/domain/component/model/model-id.codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class ModelFetchManager extends BaseManager {

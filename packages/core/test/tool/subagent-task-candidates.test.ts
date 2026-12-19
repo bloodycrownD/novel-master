@@ -41,7 +41,7 @@ import type { AgentRegistryService } from "../../src/api/service/agent/port/agen
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
-import { SqliteModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import type { Model } from "../../src/api/model/provider/model.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";

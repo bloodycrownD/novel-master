@@ -18,7 +18,7 @@
 import { AssertionError } from "@/api/common/util/assert.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
-import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";

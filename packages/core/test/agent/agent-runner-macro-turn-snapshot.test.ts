@@ -27,7 +27,7 @@ import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manag
 // 的静态 import 会在 mock 注册前把真模块装进缓存——一律挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js");
+const { SqliteModelRepository } = await import("../../src/internal/domain/repository/model/impl/sqlite-model.repository.js");
 const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
 const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/agent-in-memory-session.js");

@@ -18,7 +18,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  Result  } from "../../src/api/common/errors/result.js";

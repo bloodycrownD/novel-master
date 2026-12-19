@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SqliteModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { DefaultModelSettings } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";
 import type { Model } from "../../src/api/model/provider/model.js";

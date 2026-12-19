@@ -71,7 +71,7 @@ mock.module("../../src/internal/domain/manager/compaction-conditions/run-compact
 // 真模块装进 ESM 缓存，mock 拦不住已加载模块——必须统统挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js");
+const { SqliteModelRepository } = await import("../../src/internal/domain/repository/model/impl/sqlite-model.repository.js");
 const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";

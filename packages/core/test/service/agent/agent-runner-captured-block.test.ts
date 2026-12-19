@@ -6,7 +6,7 @@ import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-resu
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
-import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";

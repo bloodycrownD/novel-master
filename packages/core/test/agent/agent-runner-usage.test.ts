@@ -29,7 +29,7 @@ import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
 // savedModels 的 stub repo 改真仓储落库（run 前奏必读），补共享内存库夹具。

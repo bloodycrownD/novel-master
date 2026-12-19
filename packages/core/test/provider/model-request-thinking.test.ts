@@ -5,12 +5,12 @@ import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/
 import {  CoreServices  } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import {  ModelUuid  } from "../../src/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { LlmChatRequest, LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
-import type { ModelPort } from "../../src/internal/domain/repository/provider/port/model.port.js";
+import type { ModelPort } from "../../src/internal/domain/repository/model/port/model.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  DefaultModelRetryPolicyService  } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultModelSettings  } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";

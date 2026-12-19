@@ -46,7 +46,7 @@ import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { Json } from "@/api/common/util/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
-import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 
 // 清单条目类型经 agentRegistry 行宿主转出（服务层不碰存储守卫：api/service 不直取 repo 面；声明处仍是 repo port，语义源不变）。

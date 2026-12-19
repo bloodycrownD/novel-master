@@ -64,7 +64,7 @@ import { FileAgentDefinitionRepository } from "@/internal/domain/repository/agen
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
 import { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
-import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";

@@ -12,7 +12,7 @@ import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/a
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import type { LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
-import type { ModelPort } from "../../src/internal/domain/repository/provider/port/model.port.js";
+import type { ModelPort } from "../../src/internal/domain/repository/model/port/model.port.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultModelSettings  } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";

@@ -1092,10 +1092,10 @@
       "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:101",
       "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:20",
       "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:66",
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:40",
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:51",
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:83",
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:88",
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:40",
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:51",
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:83",
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:88",
       "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:222",
       "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:46",
       "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:67",
@@ -2295,7 +2295,7 @@
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:16",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:16",
       "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:25",
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:19",
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:19",
       "packages/core/src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.ts:16",
       "packages/core/src/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts:15",
       "packages/core/src/internal/domain/repository/workplace/impl/sqlite-workplace.repository.ts:23",
@@ -2350,8 +2350,8 @@
       "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:88"
     ],
     "(: Model)": [
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:57",
-      "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts:72"
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:57",
+      "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts:72"
     ],
     "(: string, : string, : readonly string[])": [
       "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:159",

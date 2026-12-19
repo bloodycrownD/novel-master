@@ -1,7 +1,7 @@
 /**
  * Application model id: `{providerId}/{vendorModelId}` (first `/` only).
  *
- * @module domain/component/provider/model-id.codec
+ * @module domain/component/model/model-id.codec
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";

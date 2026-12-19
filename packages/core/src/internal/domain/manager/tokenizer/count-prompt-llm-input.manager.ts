@@ -21,7 +21,7 @@ import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/promp
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
-import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import type { PromptTokenCountResult } from "@/internal/domain/repository/tokenizer/port/count-prompt-llm-input.port.js";
 // 计数契约类型经管理器转出（服务层不碰存储守卫：api/service 不直取 repo 面类型，
 // 管理器是编排归属，服务经这里取同一类型，单一语义源不变）。
