@@ -1,18 +1,12 @@
 /**
- * Builtin workspace file tools backed by VfsManager.
- *
- * 工具名契约（FILE_TOOL_NAMES 族 + 突变谓词）在 `domain/model/tool/file-tool-names`；
- * write 落盘后的 file_cache upsert 在 `domain/manager/tool/core/overflow-sink.manager`。
- *
- * 所属包 `tool/vfs`：虚拟文件系统内置文件工具——read / write / edit / fs / glob / grep。
- *
- * @module domain/manager/tool/vfs/vfs-tools
+ * 内置工作区文件工具（read / write / edit / fs / glob / grep）：每个工具先经
+ * VfsPathScopePolicy 校验路径范围，再转给 VfsManager 读写文件树；write 成功后把
+ * 写入内容同步进 file_cache。
  */
-
 import { z } from "zod";
 
 import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
-import type { VfsGrepMatch, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
+import type { VfsGrepMatch } from "@/api/model/vfs/vfs-reading.js";
 import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
 import { FsCommandParser, type FsCommandResult } from "../../../component/command/fs-command.parser.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -52,15 +46,13 @@ type GlobToolOutput = {
 
 export const FileTools = {
     /**
-   * Creates the builtin workspace file tools (V2: 6 tools).
-   *
-   * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
-   *
-   * @remarks
-   * 访问范围由 `ctx.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径（越界报 VFS_FORBIDDEN），
-   * 列表 / 搜索结果按范围过滤；`ctx.allowedPaths` 未给时不限制。Mutations append revisions via the revision-aware wrapper.
-   * 已知失败走返回值通道（四期门⑦）：工具闭包内 `Result` 失败 `return r` 接力，tool-runner 框架级统一收口。
-   */
+     * 构造内置工作区文件工具。
+     *
+     * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
+     *
+     * 访问范围由 `ctx.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径
+     * （越界报 VFS_FORBIDDEN），列表 / 搜索结果按范围过滤；`ctx.allowedPaths` 未给时不限制。
+     */
     create(): readonly Tool<any, any, BuiltinToolContext>[] {
         const read: Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, BuiltinToolContext> = {
             name: "read",
@@ -104,60 +96,41 @@ export const FileTools = {
                 }
                 const lines = raw.value.content.split("\n");
                 const totalLines = lines.length;
-
-                if (offset > 1 && totalLines === 0) {
-                    return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "read", detail: `offset ${offset} exceeds file length (0 lines)` }));
-                }
-                if (totalLines > 0 && offset > totalLines) {
-                    return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "read", detail: `offset ${offset} exceeds file length (${totalLines} lines)` }));
-                }
-
-                const { slice, nextOffset: lineNextOffset } = ToolOutputLimits.sliceLinesFromOffset(lines, offset, limit);
-                // 50KB 单一预算（不再按 2000 字符截行）：预算内尽量填满，单行超长
-                // 时末行截到预算点（不切半个字符）。行号分页保留（sliceLinesFromOffset）。
-                const byteCapped = ToolOutputLimits.capUtf8BytesFill(slice);
-                const content = byteCapped.lines.join("\n");
-                const returnedLines = byteCapped.lines.length;
-                // 字节预算截断（末行部分保留/整行丢弃）或行数帽（limit 截断且文件
-                // 还有剩余行）任一命中即 truncated。
-                const truncated = byteCapped.truncated || lineNextOffset != null;
-
-                let nextOffset: number | undefined;
-                if (truncated) {
-                    if (byteCapped.truncated) {
-                        // 末行被截到预算点：该行不完整，重读同一行会因预算不变再次
-                        // 截断（死循环）——nextOffset 跳过该行从下一行续读，被截行
-                        // 尾部不可续读（lastLineTruncated 提示注明）。若该行因剩余
-                        // 预算为 0 被整行丢弃，则 nextOffset 恰指向该行，下一轮预算
-                        // 重置后整行重读。被截行是文件末行时跳过后无剩余内容，不给
-                        // nextOffset（避免续读 offset 超界报错），truncated 已说明。
-                        const candidate = offset + returnedLines;
-                        if (candidate <= totalLines) {
-                            nextOffset = candidate;
+                if (offset <= totalLines) {
+                    const { slice, nextOffset: lineNextOffset } = ToolOutputLimits.sliceLinesFromOffset(lines, offset, limit);
+                    const byteCapped = ToolOutputLimits.capUtf8BytesFill(slice);
+                    const content = byteCapped.lines.join("\n");
+                    const returnedLines = byteCapped.lines.length;
+                    const truncated = byteCapped.truncated || lineNextOffset != null;
+                    let nextOffset: number | undefined;
+                    if (truncated) {
+                        if (byteCapped.truncated) {
+                            // 末行被截到预算点时跳过该行，避免续读同一行再次截断死循环；
+                            // 该行是文件末行时没有可续内容，不给 nextOffset。
+                            const candidate = offset + returnedLines;
+                            if (candidate <= totalLines) {
+                                nextOffset = candidate;
+                            }
+                        } else {
+                            nextOffset = lineNextOffset;
                         }
-                    } else {
-                        nextOffset = lineNextOffset;
                     }
+
+                    return Result.ok({
+                        path: raw.value.path,
+                        content,
+                        version: raw.value.version,
+                        mtimeMs: raw.value.mtimeMs,
+                        offset,
+                        limit,
+                        totalLines,
+                        returnedLines,
+                        truncated,
+                        ...(byteCapped.lastLinePartial ? { lastLineTruncated: true } : {}),
+                        ...(nextOffset != null ? { nextOffset } : {}),
+                    });
                 }
-
-                // v1.5.30 unref 回迁：read 不再对 revision.ref_count 做同步 +1，
-                // 输出也不携带 entryId / contentHash / totalBytes 三件套——
-                // tool_result 恒走全文形态，prompt 侧拿到的是带行号的 wire 全文。
-                // （保活链的两类持有者 checkpoint 指针 + live head 不受本版影响。）
-
-                return Result.ok({
-                    path: raw.value.path,
-                    content,
-                    version: raw.value.version,
-                    mtimeMs: raw.value.mtimeMs,
-                    offset,
-                    limit,
-                    totalLines,
-                    returnedLines,
-                    truncated,
-                    ...(byteCapped.lastLinePartial ? { lastLineTruncated: true } : {}),
-                    ...(nextOffset != null ? { nextOffset } : {}),
-                });
+                return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "read", detail: `offset ${offset} exceeds file length (${totalLines} lines)` }));
             },
         };
 
@@ -179,11 +152,7 @@ export const FileTools = {
             }),
             outputSchema: z.object({}),
             async run(input, ctx) {
-                // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新
-                // 版本（read 后再 write 校验版本对 LLM 无意义，纯增加往返）。各端
-                // 编辑器保存链路同样不做版本比对，保存即覆盖。
-                // 入口只收完整绝对路径（统一路径模型删除「相对路径补 /」宽容入口，
-                // §3.6）：相对路径报 VFS_INVALID_PATH。
+                // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新版本。
                 const resolved = Path.normalize(input.path.trim());
                 if (!resolved.ok) {
                     return Result.err(resolved.error);
@@ -197,22 +166,17 @@ export const FileTools = {
                 if (!result.ok) {
                     return Result.err(result.error);
                 }
-                // 整文件 write 成功 → upsert file_cache full:{path}（edit 等不碰缓存）
                 await OverflowSink.upsertFileCacheAfterWrite(ctx, logicalPath, input.content);
                 return Result.ok({});
             },
         };
 
-        const edit: Tool<
-            {
-                path: string;
-                oldString: string;
-                newString?: string;
-                options?: { replaceAll?: boolean };
-            },
-            { replacements: number },
-            BuiltinToolContext
-        > = {
+        const edit: Tool<{
+            path: string;
+            oldString: string;
+            newString?: string;
+            options?: { replaceAll?: boolean };
+        }, { replacements: number }, BuiltinToolContext> = {
             name: "edit",
             description: () => `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
 
@@ -245,18 +209,14 @@ export const FileTools = {
             },
         };
 
-        const fs: Tool<
-            {
-                action: "ls" | "rm" | "rmdir" | "mv" | "cp" | "mkdir";
-                path?: string;
-                from?: string;
-                paths?: string[];
-                to?: string;
-                recursive?: boolean;
-            },
-            FsCommandResult,
-            BuiltinToolContext
-        > = {
+        const fs: Tool<{
+            action: "ls" | "rm" | "rmdir" | "mv" | "cp" | "mkdir";
+            path?: string;
+            from?: string;
+            paths?: string[];
+            to?: string;
+            recursive?: boolean;
+        }, FsCommandResult, BuiltinToolContext> = {
             name: "fs",
             description: () => `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
 
@@ -298,11 +258,7 @@ export const FileTools = {
                 if (!parsed.ok) {
                     return Result.err(parsed.error);
                 }
-                const result = await CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.allowedPaths);
-                if (!result.ok) {
-                    return Result.err(result.error);
-                }
-                return result;
+                return CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.allowedPaths);
             },
         };
 
@@ -326,12 +282,12 @@ export const FileTools = {
             }),
             async run(input, ctx) {
                 let options = input.options;
-                if (input.options?.cwd != null) {
-                    const scopedCwd = VfsPathScopePolicy.check(input.options.cwd, "read", ctx.allowedPaths);
+                if (options?.cwd != null) {
+                    const scopedCwd = VfsPathScopePolicy.check(options.cwd, "read", ctx.allowedPaths);
                     if (!scopedCwd.ok) {
                         return Result.err(scopedCwd.error);
                     }
-                    options = { ...input.options, cwd: scopedCwd.value };
+                    options = { ...options, cwd: scopedCwd.value };
                 }
                 const allPaths = await ctx.vfs.glob(input.pattern, options);
                 if (!allPaths.ok) {
@@ -339,30 +295,22 @@ export const FileTools = {
                 }
                 const visiblePaths = allPaths.value.filter((path) => VfsPathScopePolicy.allows(path, "read", ctx.allowedPaths));
                 const capped = ToolOutputLimits.capMatchList(visiblePaths, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
-                return Result.ok({
-                    paths: capped.items,
-                    total: capped.total,
-                    truncated: capped.truncated,
-                });
+                return Result.ok({ paths: capped.items, total: capped.total, truncated: capped.truncated });
             },
         };
 
-        const grep: Tool<
-            {
-                pattern: string;
-                options?: {
-                    pathPrefix?: string;
-                    pathGlob?: string;
-                    matchMode?: "auto" | "literal" | "regex";
-                    caseInsensitive?: boolean;
-                    invert?: boolean;
-                    contextLines?: number;
-                    oneMatchPerFile?: boolean;
-                };
-            },
-            GrepToolOutput,
-            BuiltinToolContext
-        > = {
+        const grep: Tool<{
+            pattern: string;
+            options?: {
+                pathPrefix?: string;
+                pathGlob?: string;
+                matchMode?: "auto" | "literal" | "regex";
+                caseInsensitive?: boolean;
+                invert?: boolean;
+                contextLines?: number;
+                oneMatchPerFile?: boolean;
+            };
+        }, GrepToolOutput, BuiltinToolContext> = {
             name: "grep",
             description: () => `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
 
@@ -386,12 +334,12 @@ export const FileTools = {
             }),
             async run(input, ctx) {
                 let options = input.options;
-                if (input.options?.pathPrefix != null) {
-                    const scopedPrefix = VfsPathScopePolicy.check(input.options.pathPrefix, "read", ctx.allowedPaths);
+                if (options?.pathPrefix != null) {
+                    const scopedPrefix = VfsPathScopePolicy.check(options.pathPrefix, "read", ctx.allowedPaths);
                     if (!scopedPrefix.ok) {
                         return Result.err(scopedPrefix.error);
                     }
-                    options = { ...input.options, pathPrefix: scopedPrefix.value };
+                    options = { ...options, pathPrefix: scopedPrefix.value };
                 }
                 const rawMatches = await ctx.vfs.grep(input.pattern, options);
                 if (!rawMatches.ok) {
@@ -403,19 +351,10 @@ export const FileTools = {
                     excerpt: ToolOutputLimits.truncateLine(m.excerpt).line,
                 }));
                 const capped = ToolOutputLimits.capMatchList(withTruncatedExcerpts, TOOL_OUTPUT_MAX_MATCHES, (m) => JSON.stringify(m));
-                return Result.ok({
-                    matches: capped.items,
-                    total: capped.total,
-                    truncated: capped.truncated,
-                });
+                return Result.ok({ matches: capped.items, total: capped.total, truncated: capped.truncated });
             },
         };
 
         return [read, write, edit, fs, glob, grep];
     },
 } as const;
-
-export type { VfsReadResult };
-export type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
-/** @deprecated Use {@link BuiltinToolContext}. */
-export type { VfsToolContext } from "../core/builtin-tool-context.manager.js";

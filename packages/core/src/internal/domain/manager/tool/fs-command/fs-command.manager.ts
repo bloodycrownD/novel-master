@@ -1,19 +1,11 @@
 /**
- * fs 工具的编排段：跨工具突变分类（write / edit / fs / skill dispatch）、
- * skill 工具分类与 fs 命令执行（VfsManager 经容器取值属性取；路径范围由 VfsPathScopePolicy 在每条命令入口校验）。
- *
- * 参数解析与 fs 纯分类在 `domain/component/command/fs-command.parser`（本模块委托它）；
- * dispatch 引 model/tool 的 SKILL_TOOL_NAME 与 component/skills 的 skill-paths.resolver。
- *
- * 所属包 `tool/fs-command`：fs 命令工具——跨工具突变分类、skill 工具分类与 fs 命令执行。
- *
- * @module domain/manager/tool/fs-command/fs-command
+ * `fs` 命令工具的管理器：把一次工具调用分类成是否突变 / 涉及哪些路径（write、edit、fs、skill），
+ * 以及在 VfsManager 上执行解析后的 rm / rmdir / mv / mvBatch / cp / mkdir / ls 命令。
  */
-
 import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
 import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 import { FsCommandParser, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command.parser.js";
-import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js"
+import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
@@ -25,35 +17,27 @@ import { Result } from "@/api/common/errors/result.js";
 export class FsCommandManager extends BaseManager {
     protected readonly row = "fsCommandManager";
 
+    // nm-style: keep-local — 依赖写成私有取值属性，方法体只经属性取（nm-tmp-rule 3.11）。
     private get vfsManager(): VfsManager { return this.container.get("vfsManager"); }
 
     /**
-   * 分类单次 tool 调用是否突变及涉及路径（write / edit / fs / skill）。
-   *
-   * @remarks
-   * - write / edit：有非空 `path` 时返回 `[path]`，否则 `paths=null`。
-   * - fs：委托 {@link FsCommandParser.classify}；无 action 时 `paths=null`（不串行化）。
-   * - skill：load/read/list 只读；write/edit 突变，按域 + 技能文件逻辑路径合成键串行化。
-   * - 其他 tool：`mutating=false`、`paths=null`。
-   */
+     * 分类单次 tool 调用是否突变及涉及路径（write / edit / fs / skill）。
+     *
+     * - write / edit：有非空 `path` 时返回 `[path]`，否则 `paths=null`。
+     * - fs：委托 `FsCommandParser.classify`；无 action 时 `paths=null`（不串行化）。
+     * - skill：load/read/list 只读；write/edit 突变，按域 + 技能文件逻辑路径合成键串行化。
+     * - 其他 tool：`mutating=false`、`paths=null`。
+     */
+    // nm-style: keep-public — 唯一生产引用在 tool/core 的 ToolRunner，另有 14 个测试直接调用；不跨包内联。
     static classifyMutatingToolCall(name: string, input: unknown): FsCommandClassification {
         if (name === "write" || name === "edit") {
-            const path = typeof (input as { path?: unknown }).path === "string" ? (input as { path: string }).path : "";
-            if (path.length === 0) {
-                return { mutating: true, paths: null };
-            }
-            return { mutating: true, paths: [path] };
+            const path = (input as { path?: unknown }).path;
+            return { mutating: true, paths: typeof path === "string" && path.length > 0 ? [path] : null };
         }
         if (name === "fs") {
             return FsCommandParser.classify(input);
         }
         if (name === SKILL_TOOL_NAME) {
-            // skill 工具分类（原 classifySkillToolCall 内联）：合成键带 `skill:{domain}:`
-            // 前缀有两重目的——与 write/edit/fs 的普通路径键天然隔离（技能存 meta 域，
-            // 物理上不会与工作区文件同路径）；global 与 project 同名技能是不同 scope 的
-            // 两个文件，互不排队（排在一起只会白损失并行度）。write 的 domain 缺省
-            // project 与 skill-tool 的 write 分支同口径；域/名字缺失或路径非法时保守
-            // 不排队——这类调用会被 schema 或服务层拒绝。
             const record = input as { action?: unknown; name?: unknown; domain?: unknown; path?: unknown } | null | undefined;
             const action = record?.action;
             if (action !== "write" && action !== "edit") {
@@ -70,45 +54,30 @@ export class FsCommandManager extends BaseManager {
             if (!resolved.ok) {
                 return { mutating: true, paths: null };
             }
-            return {
-                mutating: true,
-                paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.rel}`],
-            };
+            return { mutating: true, paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.rel}`] };
         }
         return { mutating: false, paths: null };
     }
 
-    /** Executes a parsed fs command against the VFS row instance.
-   * 已知失败走返回值通道（四期门⑦）：VFS `Result` 失败原样接力，由调用方工具闭包 → tool-runner 框架级统一收口。
-   */
+    /** 在 VFS 上执行解析后的 fs 命令；VFS 返回的失败原样交还。 */
     async execute(parsed: ParsedFsCommand, prefixes: VfsPathPrefixes): Promise<Result<FsCommandResult, AppError>> {
         const vfs = this.vfsManager;
         switch (parsed.kind) {
             case "rm": {
-                // 范围检查：先探测（读口径）再删除（写口径）。
                 const scoped = VfsPathScopePolicy.check(parsed.path, "read", prefixes);
                 if (!scoped.ok) {
                     return Result.err(scoped.error);
                 }
-                // `rm` 未带 `-r` 时，若目标是目录则自动递归删除（兼容 Agent 常见用法）。
+                // rm 未带 -r 且目标是目录时自动递归删除，兼容模型常用写法。
                 let recursive = parsed.recursive;
                 if (!recursive) {
                     const read = await vfs.read(scoped.value);
-                    if (read.ok) {
-                        recursive = false;
-                    }
-                    else if (read.error.key === "VFS_IS_DIRECTORY") {
+                    if (!read.ok && read.error.key === "VFS_IS_DIRECTORY") {
                         recursive = true;
-                    }
-                    else if (read.error.key !== "VFS_NOT_FOUND") {
+                    } else if (!read.ok && read.error.key !== "VFS_NOT_FOUND") {
                         return Result.err(read.error);
-                    }
-                    else {
-                        const scopedTree = VfsPathScopePolicy.check(parsed.path, "read", prefixes);
-                        if (!scopedTree.ok) {
-                            return Result.err(scopedTree.error);
-                        }
-                        const entries = await vfs.tree(scopedTree.value);
+                    } else if (!read.ok) {
+                        const entries = await vfs.tree(scoped.value);
                         if (!entries.ok && entries.error.key !== "VFS_NOT_FOUND") {
                             return Result.err(entries.error);
                         }
@@ -128,7 +97,6 @@ export class FsCommandManager extends BaseManager {
                 return Result.ok({ ok: true as const });
             }
             case "rmdir": {
-                // WHY: rmdir maps to non-recursive delete — VFS rejects non-empty directories.
                 const writable = VfsPathScopePolicy.check(parsed.path, "write", prefixes);
                 if (!writable.ok) {
                     return Result.err(writable.error);
@@ -230,11 +198,8 @@ export class FsCommandManager extends BaseManager {
                 const formattedEntries = capped.lines.map((line): { path: string; kind: VfsEntryKind } => {
                     const tab = line.indexOf("\t");
                     const path = tab >= 0 ? line.slice(0, tab) : line;
-                    const kind = tab >= 0 ? line.slice(tab + 1) : "file";
-                    return {
-                        path,
-                        kind: kind === "directory" ? "directory" : "file",
-                    };
+                    const kind = tab >= 0 && line.slice(tab + 1) === "directory" ? "directory" : "file";
+                    return { path, kind };
                 });
                 const omitted = capped.truncated ? entries.length - formattedEntries.length : undefined;
                 return Result.ok({

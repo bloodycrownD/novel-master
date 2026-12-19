@@ -25,12 +25,13 @@ import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
-import type { ModelRequestService } from "../../src/api/service/model/port/model-request.port.js";
+import type { ModelRequestParams, ModelRequestService } from "../../src/api/service/model/port/model-request.port.js";
 import type { AgentTurnService } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
+import { Completed } from "../../src/api/common/errors/outcome.js";
 import { projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
@@ -38,7 +39,6 @@ import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/i
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
 import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -111,12 +111,12 @@ function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelR
     let calls = 0;
     return {
         toolsByCall,
-        request: async (_savedModelId: string, _userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> => {
-            toolsByCall.push(options?.tools);
+        request: (params: ModelRequestParams) => {
+            toolsByCall.push(params.tools);
             const r = responses[calls];
             calls += 1;
             if (r == null) throw new Error(`scriptedToolsModel: 第 ${calls - 1} 次调用无预设响应（responses.length=${responses.length}）`);
-            return Result.ok(r);
+            return { result: Promise.resolve(new Completed(r)), abort: () => {} };
         },
     } as unknown as ScriptedModelRequestService;
 }
@@ -143,7 +143,7 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): 
         { ...base, id: PROJECT_MODEL_ID, enabled: true },
     ];
     for (const row of rows) {
-        if (unwrap(await savedModels.findById(row.id)) != null) {
+        if (unwrap(await savedModels.queryById({ id: row.id })) != null) {
             continue;
         }
         unwrap(await savedModels.insert(row));
