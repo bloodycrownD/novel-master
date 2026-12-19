@@ -19,13 +19,11 @@ export class LlmProtocolManager extends BaseManager {
     private get modelRepository() { return this.container.get("modelRepository"); }
 
     chat(kind: LlmProtocolKind, req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const repository = this.protocolRepository(kind);
-        return repository.chat(req);
+        return this.protocolRepository(kind).chat(req);
     }
 
     listModels(kind: LlmProtocolKind, endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
-        const repository = this.protocolRepository(kind);
-        return repository.listModels(endpoint);
+        return this.protocolRepository(kind).listModels(endpoint);
     }
 
     private protocolRepository(kind: LlmProtocolKind): LlmProtocolPort {

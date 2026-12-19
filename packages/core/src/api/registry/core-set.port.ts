@@ -16,6 +16,7 @@ import type { SqliteProjectRepository } from "@/internal/domain/repository/proje
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import type { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import type { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
@@ -262,6 +263,7 @@ export interface CoreContainerRows {
     readonly sessionRepository: SessionRepository;
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
+    readonly smartSortRuleRepository: SqliteSmartSortRuleRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
     readonly modelRepository: SqliteModelRepository;

@@ -235,6 +235,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             sessionWorkspacePush: true,
             skillRegisterGc: true,
             skillRegisterRepository: true,
+            smartSortRuleRepository: true,
             skillsManager: true,
             skillsService: true,
             smartSortPartsService: true,

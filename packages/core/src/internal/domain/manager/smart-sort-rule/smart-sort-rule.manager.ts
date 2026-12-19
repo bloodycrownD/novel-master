@@ -23,7 +23,6 @@ import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort
 import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
-import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 
 /** {@link SmartSortRuleManager.importYaml} 的成功载荷：本次替换式导入的规则条数。 */
 export interface SmartSortImportOutcome {
@@ -37,10 +36,7 @@ export class SmartSortRuleManager extends BaseManager {
      * 规则表仓储。经 `repositoryManager` 按类取：事务外拿到的是绑当代连接的仓储，
      * 事务内经回调给的 `self` 取到的是绑事务连接的仓储。
      */
-    private get smartSortRuleRepository() {
-        return this.container.get("repositoryManager").get(SqliteSmartSortRuleRepository);
-    }
-
+    private get smartSortRuleRepository() { return this.container.get("smartSortRuleRepository"); }
     async listRules(): Promise<Result<SmartSortRule[], AppError>> {
         return this.smartSortRuleRepository.listOrdered();
     }

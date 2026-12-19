@@ -161,6 +161,7 @@ import { SqliteProjectRepository } from "@/internal/domain/repository/project/im
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
@@ -184,6 +185,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionRepository",
     "sessionRunStateRepository",
     "skillRegisterRepository",
+    "smartSortRuleRepository",
     "vfsManager",
     "vfsVersionManager",
     "vfsTreeManager",
@@ -353,6 +355,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionRepository: repositoryRow(SessionRepository),
     sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
     skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
+    smartSortRuleRepository: repositoryRow(SqliteSmartSortRuleRepository),
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
     modelRepository: repositoryRow(SqliteModelRepository),
