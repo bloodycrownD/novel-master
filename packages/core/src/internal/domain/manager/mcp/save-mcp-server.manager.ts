@@ -1,12 +1,11 @@
 /**
- * MCP 服务器保存编排（service-rules §二 R13②，负责人裁决 B）：桌面 saveServer
- * 的校验 + create / 原地保存 / 换 ID 三分支 + bearer 写入时机 + 连接作废
- * 全住本管理器，服务类只逐方法转调。密钥经密钥管理器读写（配置存在键值存储里，
- * 两条链路不同事务，顺序按失败后留下的状态最不坏来定）：
- * - 新建 / 原地保存：先写密钥再保存配置；配置保存失败时把这次刚写的密钥按旧值写回
- *   （写之前先读一次旧值，旧值不存在就删掉新值）；
+ * MCP 服务器保存编排：校验 + 归一 → 新建 / 原地保存 / 换 ID 三分支 → bearer
+ * 写入时机 → 连接作废。密钥经密钥管理器读写，配置存在键值存储里，两条链路不同
+ * 事务，顺序按失败后留下的状态最不坏来定：
+ * - 新建 / 原地保存：先写密钥再保存配置；配置保存失败时把这次刚写的密钥按旧值
+ *   写回（写之前先读一次旧值，旧值不存在就删掉新值）；
  * - 换 ID：密钥复制 / 配置改名 / 收尾 / 清旧 ref 由 {@link McpServerRename.withAfterStep}
- *   编排，行内 afterRename 写用户新填的 bearer；
+ *   编排，afterRename 写用户新填的 bearer；
  * - 删除：在 mcp-config 管理器的 remove 里先删配置再清三个密钥。
  *
  * @module domain/manager/mcp/save-mcp-server
@@ -23,15 +22,17 @@ import { McpSecretRefs } from "../../repository/mcp/port/mcp-config-store.port.j
 import { McpServerRename } from "./rename-mcp-server.manager.js";
 
 export const McpServerWriter = {
-    /** 密钥管理器（secretManager 行）、kkvService 行与 mcp 运行时宿主行，供保存编排现取。 */
+    /** 密钥管理器（secretManager 行）：读写 bearer / headers / oauth 密钥。 */
     get secretManager() { return CoreContainer.get("secretManager"); },
 
+    /** 密钥库 KKV 行：配置存储按它现造。 */
     get kkvService() { return CoreContainer.get("kkvService"); },
 
+    /** mcp 运行时宿主行：保存成功后作废连接缓存。 */
     get runtime() { return CoreContainer.get("mcpRuntime"); },
 
     /** 表单值 → 归一 {@link McpServerConfig}（transport 联合 / auth 联合 / timeout 钳制）。 */
-    normalize: (input: McpServerConfigInput): McpServerConfig => {
+    normalize(input: McpServerConfigInput): McpServerConfig {
         let transport: McpTransportConfig;
         if (input.transportType === "stdio") {
             transport = { type: "stdio" };
@@ -59,9 +60,8 @@ export const McpServerWriter = {
     },
 
     /**
-     * saveServer 全编排：ID / URL 校验（错误码 `INFRA_VALIDATION_FAILED` 与
-     * detail 文案双端原样）→ 归一 → 三分支落库（bearer 时机见文件头）→
-     * 作废连接缓存。配置存储与密钥管理器的失败沿 `Result.err` 交还。
+     * saveServer 全编排：ID / URL 校验（错误码 `INFRA_VALIDATION_FAILED` 与 detail
+     * 双端原样）→ 归一 → 三分支落库 → 作废连接缓存。
      */
     async upsert(input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> {
         const secretManager = this.secretManager;
@@ -92,10 +92,7 @@ export const McpServerWriter = {
         if (previousId != null && previousId !== "" && previousId !== id) {
             // 换 ID：复制密钥 → 配置改名 → afterRename 写用户新填的 bearer → 清旧 ref；
             // 收尾失败在 McpServerRename.withAfterStep 里回滚配置并清新 ref。
-            const writeRenewedBearer = async (): Promise<Result<void, AppError>> => {
-                return bearerValue == null ? Result.ok(undefined) : putBearer(bearerValue);
-            };
-            const renamed = await McpServerRename.withAfterStep(previousId, config, writeRenewedBearer);
+            const renamed = await McpServerRename.withAfterStep(previousId, config, async () => (bearerValue == null ? Result.ok(undefined) : putBearer(bearerValue)));
             if (!renamed.ok) {
                 return Result.err(renamed.error);
             }
@@ -125,8 +122,7 @@ export const McpServerWriter = {
                 return Result.err(stored.error);
             }
         }
-        // 配置变了，旧连接与缓存作废；作废是保存的一致性动作。连接是另一个原子操作
-        // （connectionManager.connect），存完要不要连由界面按场景决定——这里不连。
+        // 配置变了，旧连接与缓存作废；连接是另一个原子操作，存完要不要连由界面按场景决定。
         this.runtime.connectionManager.invalidate(id);
         return Result.ok({ serverId: id, ...(oauthMigrated === undefined ? {} : { oauthMigrated }) });
     },
