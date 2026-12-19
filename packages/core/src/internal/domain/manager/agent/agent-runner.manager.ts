@@ -22,7 +22,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -665,15 +665,16 @@ export class DefaultAgentRunner {
                 try {
                     // 模型请求返回 Outcome：失败交统一失败收尾；流式时结果从结束事件上取，
                     // 被取消也带着已输出的内容，存下来之后再退出。
-                    const requestOptions: ModelRequestOptions = {
-                        history: llmMessages,
+                    const requestParams: ModelRequestParams = {
+                        savedModelId: options.savedModelId,
+                        messages: llmMessages,
                         toolUseLookupMessages,
                         system: llmInput.system,
                         tools: tools.length > 0 ? tools : undefined,
                         stream: options.stream,
                         onStream,
                     };
-                    const request = this.modelRequests.request(options.savedModelId, "", requestOptions);
+                    const request = this.modelRequests.request(requestParams);
                     // 运行被终止时连带掐断这一轮模型请求；请求自己结束，或被掐断，都从它身上等结果。
                     const detach = scope.onCancel(() => request.abort());
                     let requested: Outcome<LlmChatResult>;

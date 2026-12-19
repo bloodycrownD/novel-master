@@ -1,7 +1,7 @@
 {
   "note": "nm-style tmp-rule 基线：.agents/skills/nm-tmp-rule/SKILL.md 里落了脚本的几条。站点键 = 规则 + 文件 + 符号（注释那条用行号）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在声明上方加 nm-style: keep-tmp-rule 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style tmp-rule --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-19T15:13:50.494Z",
+  "generatedAt": "2026-12-19T15:22:19.134Z",
   "includeTests": false,
   "sites": {
     "comment-history|apps/desktop/renderer/features/settings/TokenUsageStatsView.tsx#pieSlices#// label 斜杠格式（{服务商}/{模型}）与聊天侧模型选择下拉一致（2026-09-28 统一）。": {
@@ -310,7 +310,7 @@
     "comment-history|packages/core/src/api/service/prompt/impl/prompt.service.ts#<top>#/** * prompt 域服务实现（layer-exports-plan §3.2 prompt 行 H1 §4-70~75）：方法体为 * PromptPreviewTurns 零件消费成员的逐字转调（参数原样、Result 通道与渲染顺序 * 不变）——端口协议边界。applyThinkingContext / ": {
       "line": 1
     },
-    "comment-history|packages/core/src/api/service/provider/port/model.port.ts#<top>#/** * Provider model 域对外服务端口契约（原 service/provider/port.ts 拆分落位： * 现存 provider / model 两组；model-request / model-retry-policy / * model-request-options 已降级进 inter": {
+    "comment-history|packages/core/src/api/service/provider/port/model.port.ts#<top>#/** * Provider model 域对外服务端口契约（原 service/provider/port.ts 拆分落位： * 现存 provider / model 两组；model-request / * model-request-options 已降级进 internal/domain/manager/pr": {
       "line": 1
     },
     "comment-history|packages/core/src/api/service/provider/port/provider.port.ts#<top>#/** * Provider 域对外服务端口契约（原 service/provider/port.ts 拆分落位）。 * * @module api/service/provider/port/provider.port */": {
@@ -815,7 +815,7 @@
       "line": 384
     },
     "manager-publish|packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#scheduleStreamPublish": {
-      "line": 1082
+      "line": 1083
     },
     "service-arrow-prop|apps/mobile/src/lib/service/agents/impl/agents.service.ts#assessStoredConfig": {
       "line": 53

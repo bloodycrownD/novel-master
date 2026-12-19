@@ -19,4 +19,4 @@ export type {
 export type { ModelService } from "./port/model.port.js";
 export type { ModelPickerRow } from "./port/model.port.js";
 export type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-export type { ModelRequestOptions, ModelRequestService } from "./port/model-request.port.js";
+export type { ModelRequestParams, ModelRequestService } from "./port/model-request.port.js";

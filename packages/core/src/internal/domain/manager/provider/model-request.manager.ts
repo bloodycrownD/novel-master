@@ -16,21 +16,23 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import type { LlmChatRequest } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
 
-export interface ModelRequestOptions {
-    readonly history?: readonly ChatMessageData[];
-    /** Full session messages (including hidden) for Gemini tool_use id → name resolution. */
-    readonly toolUseLookupMessages?: readonly ChatMessageData[];
+/** 一轮请求要发的内容。采样参数、思考强度不在这里：它们是模型自己的设置，从已保存的模型上取。 */
+export interface ModelRequestParams {
+    readonly savedModelId: string;
+    /** 要发出去的消息，已经去掉不该给模型看的部分。 */
+    readonly messages: readonly ChatMessageData[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;
     readonly onStream?: (event: LlmStreamEvent) => void;
-    readonly sampling?: ModelSamplingParams;
-    /** 覆盖已保存模型的思考参数。 */
-    readonly thinking?: ModelThinkingParams;
+    /**
+     * 只给 Gemini 用：它回工具结果时要写函数名，而函数名要从发起调用的那条消息上查。
+     * 发出去的 messages 可能被压缩过、查不到，所以另给一份完整的会话消息当查找源。
+     */
+    readonly toolUseLookupMessages?: readonly ChatMessageData[];
 }
 
 /** 重试：最多再来几次、起步隔多久、最长隔多久、间隔上下浮动多少。 */
@@ -108,7 +110,7 @@ export class DefaultModelRequestService {
      * 结果从返回值上等，终止也从返回值上发；调用方不接触取消信号。
      * 终止会掐断正在进行的这一次尝试，并且不再重试。
      */
-    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): InFlightRequest<LlmChatResult> {
+    request(params: ModelRequestParams): InFlightRequest<LlmChatResult> {
         const scope = AbortScopeFactory.create();
         let abortCurrent: () => void = () => {};
         const handed: InFlightRequest<LlmChatResult> = {
@@ -116,12 +118,13 @@ export class DefaultModelRequestService {
                 scope.abort("user-stop");
                 abortCurrent();
             },
-            result: this.send(savedModelId, userContent, options, scope, (abort) => { abortCurrent = abort; }),
+            result: this.send(params, scope, (abort) => { abortCurrent = abort; }),
         };
         return handed;
     }
 
-    private async send(savedModelId: string, userContent: string, options: ModelRequestOptions | undefined, scope: AbortScope, onAttempt: (abort: () => void) => void): Promise<Outcome<LlmChatResult>> {
+    private async send(params: ModelRequestParams, scope: AbortScope, onAttempt: (abort: () => void) => void): Promise<Outcome<LlmChatResult>> {
+        const { savedModelId, messages } = params;
         const asserted = await this.modelManager.queryById(savedModelId);
         if (!asserted.ok || asserted.value == null) {
             return new Failed(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
@@ -141,20 +144,12 @@ export class DefaultModelRequestService {
             return new Failed(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId: row.id }));
         }
         const apiKey = apiKeyResult.value;
-        let sampling = options?.sampling;
-        if (sampling === undefined) {
-            const savedSampling = saved.settings.generation.sampling;
-            if (savedSampling.enabled && savedSampling.params != null) {
-                sampling = savedSampling.params;
-            }
-        }
-
-        let thinking = options?.thinking;
-        if (thinking === undefined) {
-            const thinkingLevel = saved.settings.generation.thinkingLevel;
-            if (thinkingLevel !== "off") {
-                thinking = ThinkingLevelPresets.toModelThinkingParams(thinkingLevel, row.protocol, vendorModelId, saved.settings.generation.sampling);
-            }
+        const savedSampling = saved.settings.generation.sampling;
+        const sampling = savedSampling.enabled && savedSampling.params != null ? savedSampling.params : undefined;
+        const thinkingLevel = saved.settings.generation.thinkingLevel;
+        let thinking: ModelThinkingParams | undefined;
+        if (thinkingLevel !== "off") {
+            thinking = ThinkingLevelPresets.toModelThinkingParams(thinkingLevel, row.protocol, vendorModelId, savedSampling);
         }
 
         try {
@@ -169,26 +164,26 @@ export class DefaultModelRequestService {
                 attempt += 1;
                 attemptEmitted = false;
                 let onStream: ((event: LlmStreamEvent) => void) | undefined;
-                if (options?.onStream != null) {
+                if (params.onStream != null) {
                     onStream = (ev) => {
                         if (PRODUCED_EVENT_TYPES.has(ev.type)) {
                             attemptEmitted = true;
                         }
-                        options.onStream!(ev);
+                        params.onStream!(ev);
                     };
                 }
                 const chatArgs: LlmChatRequest = {
                     baseUrl: row.baseUrl,
                     apiKey,
                     vendorModelId,
-                    userContent,
+                    userContent: "",
+                    history: messages,
                     extraHeaders: row.headers,
                     extraBody: row.bodyParams,
-                    history: options?.history,
-                    toolUseLookupMessages: options?.toolUseLookupMessages,
-                    system: options?.system,
-                    tools: options?.tools,
-                    stream: options?.stream,
+                    toolUseLookupMessages: params.toolUseLookupMessages,
+                    system: params.system,
+                    tools: params.tools,
+                    stream: params.stream,
                     onStream,
                     sampling,
                     thinking,
