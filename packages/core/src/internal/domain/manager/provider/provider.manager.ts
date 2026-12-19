@@ -54,7 +54,7 @@ export class ProviderManager extends BaseManager {
             const secretRef = input.apiKey ? ProviderModel.apiKeyRef(id) : null;
             const provider = new LlmProvider(id, null, input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, secretRef, input.headers ?? {}, input.bodyParams ?? {}, false, Date.now(), Date.now());
             if (input.apiKey) {
-                const written = await self.credentialManager.insertByProvider(provider, input.apiKey);
+                const written = await self.credentialManager.insertByProviderId(id, input.apiKey);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
@@ -89,12 +89,12 @@ export class ProviderManager extends BaseManager {
             }
             const updated = new LlmProvider(id, provider.builtinKey, patch.protocol ?? provider.protocol, patch.baseUrl ? HttpUtil.normalizeBaseUrl(patch.baseUrl) : provider.baseUrl, displayName.value, secretRef, patch.headers ?? provider.headers, patch.bodyParams ?? provider.bodyParams, provider.isBuiltin, provider.createdAtMs, Date.now());
             if (patch.apiKey === "") {
-                const cleared = await self.credentialManager.deleteByProvider(updated);
+                const cleared = await self.credentialManager.deleteByProviderId(id);
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }
             } else if (patch.apiKey != null) {
-                const written = await self.credentialManager.insertByProvider(updated, patch.apiKey);
+                const written = await self.credentialManager.insertByProviderId(id, patch.apiKey);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
@@ -113,7 +113,7 @@ export class ProviderManager extends BaseManager {
         if (!provider.ok) {
             return Result.err(provider.error);
         }
-        return this.credentialManager.queryByProvider(provider.value);
+        return this.credentialManager.queryByProviderId(id);
     }
 
     async deleteById(id: string): Promise<Result<void, AppError>> {
@@ -133,7 +133,7 @@ export class ProviderManager extends BaseManager {
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
-            const deletedKey = await self.credentialManager.deleteByProvider(got.value);
+            const deletedKey = await self.credentialManager.deleteByProviderId(id);
             if (!deletedKey.ok) {
                 return Result.err(deletedKey.error);
             }

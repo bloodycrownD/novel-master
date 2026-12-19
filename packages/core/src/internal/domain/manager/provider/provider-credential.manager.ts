@@ -31,17 +31,17 @@ export class ProviderCredentialManager extends BaseManager {
     }
 
     /** 读一个服务商已保存的密钥明文；没保存返回 null。 */
-    async queryByProvider(provider: CredentialProvider): Promise<Result<string | null, AppError>> {
-        return this.secretManager.queryByRef(ProviderModel.resolveApiKeySecretRef(provider));
+    async queryByProviderId(providerId: string): Promise<Result<string | null, AppError>> {
+        return this.secretManager.queryByRef(ProviderModel.apiKeyRef(providerId));
     }
 
-    async insertByProvider(provider: CredentialProvider, apiKey: string): Promise<Result<void, AppError>> {
-        return this.secretManager.insertByRef(ProviderModel.resolveApiKeySecretRef(provider), apiKey);
+    async insertByProviderId(providerId: string, apiKey: string): Promise<Result<void, AppError>> {
+        return this.secretManager.insertByRef(ProviderModel.apiKeyRef(providerId), apiKey);
     }
 
     /** 删一个服务商的密钥；没存的也当成功。 */
-    async deleteByProvider(provider: CredentialProvider): Promise<Result<void, AppError>> {
-        const deleted = await this.secretManager.deleteByRefs([ProviderModel.resolveApiKeySecretRef(provider)]);
+    async deleteByProviderId(providerId: string): Promise<Result<void, AppError>> {
+        const deleted = await this.secretManager.deleteByRefs([ProviderModel.apiKeyRef(providerId)]);
         if (!deleted.ok) {
             return Result.err(deleted.error);
         }
