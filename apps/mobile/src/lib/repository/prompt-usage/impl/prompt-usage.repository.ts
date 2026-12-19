@@ -13,57 +13,57 @@ import type {PromptUsageRepositoryPort} from '../port/prompt-usage.port';
 /** promptUsageRepository 行的仓储类：依赖经取值属性现取（核心行 promptUsage）。 */
 export class PromptUsageRepository implements PromptUsageRepository {
     /** core token 用量读口服务（核心行 promptUsage）。 */
-    private get PromptUsageCoreService(): CoreRows['promptUsageService'] {
+    private get promptUsageCoreService(): CoreRows['promptUsageService'] {
         return CoreServices.get('promptUsageService');
     }
 
     /** 用量读口（Outcome 通道与 shouldBail 弃权点不动）。（契约类型不进公开出口，签名经索引透传。） */
     resolve(...args: Parameters<PromptUsageService['resolve']>): ReturnType<PromptUsageService['resolve']> {
-        return this.PromptUsageCoreService.resolve(...args);
+        return this.promptUsageCoreService.resolve(...args);
     }
 
     /** 精确计数编排（取消哨兵原样上抛）。（契约类型经索引透传。） */
     countPromptLlmInput(...args: Parameters<PromptUsageService['countPromptLlmInput']>): ReturnType<PromptUsageService['countPromptLlmInput']> {
-        return this.PromptUsageCoreService.countPromptLlmInput(...args);
+        return this.promptUsageCoreService.countPromptLlmInput(...args);
     }
 
     /** 近似计数编排。（契约类型经索引透传。） */
     countApproximate(...args: Parameters<PromptUsageService['countApproximate']>): ReturnType<PromptUsageService['countApproximate']> {
-        return this.PromptUsageCoreService.countApproximate(...args);
+        return this.promptUsageCoreService.countApproximate(...args);
     }
 
     /** 整段文本真分词计数（失败 1:1 兜底语义不变）。（契约类型经索引透传。） */
     countText(...args: Parameters<PromptUsageService['countText']>): ReturnType<PromptUsageService['countText']> {
-        return this.PromptUsageCoreService.countText(...args);
+        return this.promptUsageCoreService.countText(...args);
     }
 
     /** 串行 prompt 包装成 system 消息。（契约类型经索引透传。） */
     wrapSerializedPromptAsSystemMessage(...args: Parameters<PromptUsageService['wrapSerializedPromptAsSystemMessage']>): ReturnType<PromptUsageService['wrapSerializedPromptAsSystemMessage']> {
-        return this.PromptUsageCoreService.wrapSerializedPromptAsSystemMessage(...args);
+        return this.promptUsageCoreService.wrapSerializedPromptAsSystemMessage(...args);
     }
 
     /** 整串序列化（token 计数 parity 契约不变）。（契约类型经索引透传。） */
     serializeInput(...args: Parameters<PromptUsageService['serializeInput']>): ReturnType<PromptUsageService['serializeInput']> {
-        return this.PromptUsageCoreService.serializeInput(...args);
+        return this.promptUsageCoreService.serializeInput(...args);
     }
 
     /** 会话 token 读口（R15；弃权沿 null——裁决 A）。（契约类型经索引透传。） */
     estimateSession(...args: Parameters<PromptUsageService['estimateSession']>): ReturnType<PromptUsageService['estimateSession']> {
-        return this.PromptUsageCoreService.estimateSession(...args);
+        return this.promptUsageCoreService.estimateSession(...args);
     }
 
     /** 会话兜底读口（消息级近似序列化 + heuristic + 模型探测；弃权沿 null）。（契约类型经索引透传。） */
     estimateSessionFallback(...args: Parameters<PromptUsageService['estimateSessionFallback']>): ReturnType<PromptUsageService['estimateSessionFallback']> {
-        return this.PromptUsageCoreService.estimateSessionFallback(...args);
+        return this.promptUsageCoreService.estimateSessionFallback(...args);
     }
 
     /** 整段文本兜底计数。（契约类型经索引透传。） */
     estimateText(...args: Parameters<PromptUsageService['estimateText']>): ReturnType<PromptUsageService['estimateText']> {
-        return this.PromptUsageCoreService.estimateText(...args);
+        return this.promptUsageCoreService.estimateText(...args);
     }
 
     /** 取消某会话在途的精确计数（注册中心能力槽下发，desktop 缺省 no-op）。（契约类型经索引透传。） */
     cancelSessionCounts(...args: Parameters<PromptUsageService['cancelSessionCounts']>): ReturnType<PromptUsageService['cancelSessionCounts']> {
-        return this.PromptUsageCoreService.cancelSessionCounts(...args);
+        return this.promptUsageCoreService.cancelSessionCounts(...args);
     }
 }

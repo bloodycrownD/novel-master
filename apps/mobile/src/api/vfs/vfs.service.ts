@@ -11,65 +11,65 @@ import type {VfsBatchMoveOutcome, VfsEntryMeta, VfsEntryNameValidation, VfsSaveR
 import type {VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsService as CoreVfsPort} from '@novel-master/core/service/vfs';
 
 export class VfsService implements CoreVfsPort {
-    private get VfsCoreService(): CoreRows['vfsService'] {
+    private get vfsCoreService(): CoreRows['vfsService'] {
         return CoreServices.get('vfsService');
     }
 
     ls(path: string): Promise<Result<VfsEntryMeta[], AppError>> {
-        return this.VfsCoreService.ls(path);
+        return this.vfsCoreService.ls(path);
     }
 
     tree(path: string): Promise<Result<VfsEntryMeta[], AppError>> {
-        return this.VfsCoreService.tree(path);
+        return this.vfsCoreService.tree(path);
     }
 
     read(path: string): Promise<Result<VfsReadResult, AppError>> {
-        return this.VfsCoreService.read(path);
+        return this.vfsCoreService.read(path);
     }
 
     write(path: string, content: string): Promise<Result<void, AppError>> {
-        return this.VfsCoreService.write(path, content);
+        return this.vfsCoreService.write(path, content);
     }
 
     save(path: string, content: string): Promise<Result<VfsSaveResult, AppError>> {
-        return this.VfsCoreService.save(path, content);
+        return this.vfsCoreService.save(path, content);
     }
 
     edit(path: string, oldString: string, newString: string, options?: {replaceAll?: boolean}): Promise<Result<{replacements: number}, AppError>> {
-        return this.VfsCoreService.edit(path, oldString, newString, options);
+        return this.vfsCoreService.edit(path, oldString, newString, options);
     }
 
     mkdir(path: string): Promise<Result<void, AppError>> {
-        return this.VfsCoreService.mkdir(path);
+        return this.vfsCoreService.mkdir(path);
     }
 
     ensureDir(path: string): Promise<Result<void, AppError>> {
-        return this.VfsCoreService.ensureDir(path);
+        return this.vfsCoreService.ensureDir(path);
     }
 
     rm(path: string, options?: {recursive?: boolean}): Promise<Result<void, AppError>> {
-        return this.VfsCoreService.rm(path, options);
+        return this.vfsCoreService.rm(path, options);
     }
 
     mv(from: string, to: string): Promise<Result<void, AppError>>;
     mv(paths: readonly string[], targetDir: string): Promise<Result<VfsBatchMoveOutcome, AppError>>;
     mv(from: string | readonly string[], to: string): Promise<Result<void | VfsBatchMoveOutcome, AppError>> {
-        return typeof from === 'string' ? this.VfsCoreService.mv(from, to) : this.VfsCoreService.mv(from, to);
+        return typeof from === 'string' ? this.vfsCoreService.mv(from, to) : this.vfsCoreService.mv(from, to);
     }
 
     cp(from: string, to: string): Promise<Result<void, AppError>> {
-        return this.VfsCoreService.cp(from, to);
+        return this.vfsCoreService.cp(from, to);
     }
 
     glob(pattern: string, options?: {cwd?: string}): Promise<Result<string[], AppError>> {
-        return this.VfsCoreService.glob(pattern, options);
+        return this.vfsCoreService.glob(pattern, options);
     }
 
     grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>> {
-        return this.VfsCoreService.grep(pattern, options);
+        return this.vfsCoreService.grep(pattern, options);
     }
 
     validateEntryName(name: string): VfsEntryNameValidation {
-        return this.VfsCoreService.validateEntryName(name);
+        return this.vfsCoreService.validateEntryName(name);
     }
 }

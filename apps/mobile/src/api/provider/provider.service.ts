@@ -11,32 +11,32 @@ import {CoreServices} from '@novel-master/core/registry';
 import type {ProviderService as CoreProviderPort} from '@novel-master/core/service/provider';
 
 export class ProviderService implements CoreProviderPort {
-    private get ProviderCoreService(): CoreProviderPort {
+    private get providerCoreService(): CoreProviderPort {
         return CoreServices.get('providerService');
     }
 
     list(): Promise<Result<ProviderListItem[], AppError>> {
-        return this.ProviderCoreService.list();
+        return this.providerCoreService.list();
     }
 
     get(id: string): Promise<Result<LlmProvider, AppError>> {
-        return this.ProviderCoreService.get(id);
+        return this.providerCoreService.get(id);
     }
 
     create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
-        return this.ProviderCoreService.create(input);
+        return this.providerCoreService.create(input);
     }
 
     edit(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>> {
-        return this.ProviderCoreService.edit(id, patch);
+        return this.providerCoreService.edit(id, patch);
     }
 
     delete(id: string): Promise<Result<void, AppError>> {
-        return this.ProviderCoreService.delete(id);
+        return this.providerCoreService.delete(id);
     }
 
     /** 读这个服务商已保存的密钥明文；没保存返回 null。 */
     queryApiKeyByProviderId(id: string): Promise<Result<string | null, AppError>> {
-        return this.ProviderCoreService.queryApiKeyByProviderId(id);
+        return this.providerCoreService.queryApiKeyByProviderId(id);
     }
 }

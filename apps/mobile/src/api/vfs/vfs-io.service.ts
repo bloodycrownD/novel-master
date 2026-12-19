@@ -16,27 +16,27 @@ import type {
 } from '@novel-master/core/service/vfs';
 
 export class VfsIoService implements CoreVfsIoService {
-    private get VfsIoCoreService(): CoreRows['vfsIoService'] {
+    private get vfsIoCoreService(): CoreRows['vfsIoService'] {
         return CoreServices.get('vfsIoService');
     }
 
     importZip(p: {bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean}): Promise<Result<VfsImportOutcome, AppError>> {
-        return this.VfsIoCoreService.importZip(p);
+        return this.vfsIoCoreService.importZip(p);
     }
 
     importCharacterCard(p: {bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean}): Promise<Result<VfsImportOutcome, AppError>> {
-        return this.VfsIoCoreService.importCharacterCard(p);
+        return this.vfsIoCoreService.importCharacterCard(p);
     }
 
     importFiles(p: {targetDir: string; entries: readonly VfsImportFileEntry[]; overwriteConfirmed: boolean}): Promise<Result<VfsImportFilesOutcome, AppError>> {
-        return this.VfsIoCoreService.importFiles(p);
+        return this.vfsIoCoreService.importFiles(p);
     }
 
     exportZip(p: {baseDirectory: string; paths: readonly string[]}): Promise<Result<Uint8Array, AppError>> {
-        return this.VfsIoCoreService.exportZip(p);
+        return this.vfsIoCoreService.exportZip(p);
     }
 
     exportFiles(p: {paths: readonly string[]}): Promise<Result<VfsExportedFiles, AppError>> {
-        return this.VfsIoCoreService.exportFiles(p);
+        return this.vfsIoCoreService.exportFiles(p);
     }
 }

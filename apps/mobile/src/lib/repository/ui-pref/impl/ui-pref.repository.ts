@@ -18,7 +18,7 @@ const defaults = APP_UI_DEFAULTS as Record<string, string>;
 
 export class UiPrefRepository implements UiPrefStore {
     /** core KKV 服务（核心行 kkv，conn 为本代连接）：调用时现取，每代行缓存换代后拿到新 store。 */
-    private get KkvCoreService(): KkvService {
+    private get kkvCoreService(): KkvService {
         return CoreServices.get('kkvService');
     }
 
@@ -30,7 +30,7 @@ export class UiPrefRepository implements UiPrefStore {
      * 失败回退默认值；写路径调用方保留可见失败。
      */
     async get(key: string): Promise<Result<string | undefined, AppError>> {
-        const raw = await this.KkvCoreService.get(APP_UI_KKV_MODULE, key);
+        const raw = await this.kkvCoreService.get(APP_UI_KKV_MODULE, key);
         if (raw.ok) {
             return Result.ok(raw.value);
         }
@@ -41,11 +41,11 @@ export class UiPrefRepository implements UiPrefStore {
     }
 
     set(key: string, value: string): Promise<Result<void, AppError>> {
-        return this.KkvCoreService.set(APP_UI_KKV_MODULE, key, value);
+        return this.kkvCoreService.set(APP_UI_KKV_MODULE, key, value);
     }
 
     listKeys(): Promise<Result<string[], AppError>> {
-        return this.KkvCoreService.listKeys(APP_UI_KKV_MODULE);
+        return this.kkvCoreService.listKeys(APP_UI_KKV_MODULE);
     }
 
     /** Reads an enum pref; missing/invalid values and KKV errors fall back. */

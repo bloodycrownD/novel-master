@@ -13,27 +13,27 @@ import type {CompactionConditionsRepositoryPort} from '../port/compaction-condit
 /** compactionConditionsRepository 行的仓储类：依赖经取值属性现取（核心行 compactionConditions）。 */
 export class CompactionConditionsRepository implements CompactionConditionsRepository {
     /** core 压缩条件服务（核心行 compactionConditions）。 */
-    private get CompactionConditionsCoreService(): CoreRows['compactionConditionsService'] {
+    private get compactionConditionsCoreService(): CoreRows['compactionConditionsService'] {
         return CoreServices.get('compactionConditionsService');
     }
 
     /** 读条件（读失败与 schema 违约走 Result.err，KKV_NOT_FOUND 归一为 null）。（契约类型经索引透传。） */
     getConditions(...args: Parameters<CompactionConditionsService['getConditions']>): ReturnType<CompactionConditionsService['getConditions']> {
-        return this.CompactionConditionsCoreService.getConditions(...args);
+        return this.compactionConditionsCoreService.getConditions(...args);
     }
 
     /** 写条件（schema 违约在写入口仍 throw）。（契约类型经索引透传。） */
     setConditions(...args: Parameters<CompactionConditionsService['setConditions']>): ReturnType<CompactionConditionsService['setConditions']> {
-        return this.CompactionConditionsCoreService.setConditions(...args);
+        return this.compactionConditionsCoreService.setConditions(...args);
     }
 
     /** 评估持久化的压缩条件（OR 触发器），命中时由调用方直调 runCompaction。（契约类型经索引透传。） */
     shouldRequestCompaction(...args: Parameters<CompactionConditionsService['shouldRequestCompaction']>): ReturnType<CompactionConditionsService['shouldRequestCompaction']> {
-        return this.CompactionConditionsCoreService.shouldRequestCompaction(...args);
+        return this.compactionConditionsCoreService.shouldRequestCompaction(...args);
     }
 
     /** 当前持久化配置的 hide-message 起始深度（未配置回落 DEFAULT_HIDE_START_DEPTH）。（契约类型经索引透传。） */
     getHideStartDepth(...args: Parameters<CompactionConditionsService['getHideStartDepth']>): ReturnType<CompactionConditionsService['getHideStartDepth']> {
-        return this.CompactionConditionsCoreService.getHideStartDepth(...args);
+        return this.compactionConditionsCoreService.getHideStartDepth(...args);
     }
 }

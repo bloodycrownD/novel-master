@@ -208,7 +208,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         return Container.get('notifications');
     }
     /** 进程级 Agent 运行标记（引用计数；核心行 agentActivity，跨 install 换代保留）。 */
-    private get AgentActivityCoreService(): AgentActivityService {
+    private get agentActivityCoreService(): AgentActivityService {
         return CoreServices.get('agentActivityService');
     }
     private readonly units = new Map<string, SessionStreamUnit>();
@@ -755,7 +755,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         const unit = this.units.get(sessionId);
         if (unit != null) {
             if (!StreamUnitStatus.isSettled(unit.getStatus()) && !this.consumptiveSessions.has(sessionId)) {
-                this.AgentActivityCoreService.decrement();
+                this.agentActivityCoreService.decrement();
             }
             this.removeUnit(sessionId, unit);
         } else {
@@ -1189,7 +1189,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         this.runRepository.acceptRun({sessionId, projectId});
         this.notifyChanged();
         timingLog('notifyChanged done (metrics bar scheduled)');
-        this.AgentActivityCoreService.increment();
+        this.agentActivityCoreService.increment();
         // 受理后按需刷新保活通知：消息通知总开关开启才操作（开关关时受理不
         // 产生任何通知刷新）。两段式时序（Step 8 忙期优先）——第一段无标签调
         // this.notifications.startKeepAliveService(sessionId) 登记受理意图（常驻模式下该调用
@@ -1305,7 +1305,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 // destroy 的单元安全，这里无条件调。
                 unit.invokeOnSettled('failed');
                 this.notifyChanged();
-                this.AgentActivityCoreService.decrement();
+                this.agentActivityCoreService.decrement();
                 this.stopKeepAliveQuietly(sessionId);
             });
 
@@ -1475,7 +1475,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         }
         this.evictSettledOverflow();
         this.notifyChanged();
-        this.AgentActivityCoreService.decrement();
+        this.agentActivityCoreService.decrement();
         this.stopKeepAliveQuietly(sessionId);
 
         if (status === 'failed') {
@@ -1778,7 +1778,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             // 但只清活跃 run 的计数（settled 单元在 finishRun 时已 decrement；
             // 消费型单元从未 increment）。
             if (!StreamUnitStatus.isSettled(unit.getStatus()) && !this.consumptiveSessions.has(unit.sessionId)) {
-                this.AgentActivityCoreService.decrement();
+                this.agentActivityCoreService.decrement();
             }
             this.removeUnit(unit.sessionId, unit);
         }
@@ -1817,19 +1817,19 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
 
 /** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析，未就绪按 cl100k 兜底。 */
 export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory {
-    private get SessionRuntimeCoreService(): CoreRows['sessionRuntimeService'] {
+    private get sessionRuntimeCoreService(): CoreRows['sessionRuntimeService'] {
         return CoreServices.get('sessionRuntimeService');
     }
 
-    private get AgentRegistryCoreService(): CoreRows['agentRegistryManager'] {
+    private get agentRegistryCoreService(): CoreRows['agentRegistryManager'] {
         return CoreServices.get('agentRegistryManager');
     }
 
-    private get ProviderModelCoreService(): CoreRows['providerModelService'] {
+    private get providerModelCoreService(): CoreRows['providerModelService'] {
         return CoreServices.get('providerModelService');
     }
 
     createForSession(sessionId: string): IncrementalTokenCounter | null {
-        return StreamTokenEstimator.createForSession({sessions: this.SessionRuntimeCoreService, agentRegistry: this.AgentRegistryCoreService, providerModels: this.ProviderModelCoreService}, sessionId);
+        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentRegistry: this.agentRegistryCoreService, providerModels: this.providerModelCoreService}, sessionId);
     }
 }

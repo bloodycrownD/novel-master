@@ -9,11 +9,11 @@ import type {VfsEntryRule} from '@novel-master/core/model/vfs';
 import type {VfsMetaService as CoreVfsMetaPort} from '@novel-master/core/service/vfs';
 
 export class VfsMetaService implements CoreVfsMetaPort {
-    private get VfsMetaCoreService(): CoreRows['vfsMetaService'] {
+    private get vfsMetaCoreService(): CoreRows['vfsMetaService'] {
         return CoreServices.get('vfsMetaService');
     }
 
     update(path: string, rule: VfsEntryRule): Promise<Result<void, AppError>> {
-        return this.VfsMetaCoreService.update(path, rule);
+        return this.vfsMetaCoreService.update(path, rule);
     }
 }

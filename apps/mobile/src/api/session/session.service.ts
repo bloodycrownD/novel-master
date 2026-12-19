@@ -26,7 +26,7 @@ export type SessionsActivity = {
 };
 
 export class SessionService implements CoreSessionPort {
-    private get SessionCoreService(): CoreSessionPort {
+    private get sessionCoreService(): CoreSessionPort {
         return CoreServices.get('sessionRuntimeService');
     }
     private get sessionStreamUnitManager() {
@@ -40,29 +40,29 @@ export class SessionService implements CoreSessionPort {
     private readonly changes = new ChangeNotifier(Container.get('eventBus'), [EVENT_SESSION_CREATE, EVENT_SESSION_COPY, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME]);
 
     listByProject(projectId: string): Promise<Result<Session[], AppError>> {
-        return this.SessionCoreService.listByProject(projectId);
+        return this.sessionCoreService.listByProject(projectId);
     }
 
     listByParentSession(parentSessionId: string): Promise<Result<Session[], AppError>> {
-        return this.SessionCoreService.listByParentSession(parentSessionId);
+        return this.sessionCoreService.listByParentSession(parentSessionId);
     }
 
     get(id: string): Promise<Result<Session, AppError>> {
-        return this.SessionCoreService.get(id);
+        return this.sessionCoreService.get(id);
     }
 
     /** 新建；调用方没给标题时用当前语言的「新会话」作前缀，编号去重由核心包按项目内现有命名决定。 */
     create(projectId: string, options?: SessionCreateOptions): Promise<Result<Session, AppError>> {
-        return this.SessionCoreService.create(projectId, options ?? {autoTitlePrefix: coreT('label.chat.new_session')});
+        return this.sessionCoreService.create(projectId, options ?? {autoTitlePrefix: coreT('label.chat.new_session')});
     }
 
     rename(id: string, title: string): Promise<Result<Session, AppError>> {
-        return this.SessionCoreService.rename(id, title);
+        return this.sessionCoreService.rename(id, title);
     }
 
     /** 只做标记，不清理数据；会话正在生成会返回 SESSION_BUSY。级联删除留给手动的数据清理。 */
     delete(ids: readonly string[]): Promise<Result<void, AppError>> {
-        return this.SessionCoreService.delete(ids);
+        return this.sessionCoreService.delete(ids);
     }
 
     /** 只落占位即返回；占位落库后由后台分批搬运，搬运失败只记日志。 */
@@ -72,9 +72,9 @@ export class SessionService implements CoreSessionPort {
         }
         this.copyingIds.add(id);
         try {
-            const copied = await this.SessionCoreService.copy(id);
+            const copied = await this.sessionCoreService.copy(id);
             if (copied.ok) {
-                this.SessionCoreService.resumeCopies().then(
+                this.sessionCoreService.resumeCopies().then(
                     resumed => {
                         if (!resumed.ok) {
                             log.warn('resume copies failed', {error: resumed.error});
@@ -91,31 +91,31 @@ export class SessionService implements CoreSessionPort {
 
     /** 续做或清理上次没做完的复制占位；只处理复制中的，不自动重试失败的。 */
     resumeCopies(): Promise<Result<void, AppError>> {
-        return this.SessionCoreService.resumeCopies();
+        return this.sessionCoreService.resumeCopies();
     }
 
     pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return this.SessionCoreService.pullSessionTemplate(sessionId);
+        return this.sessionCoreService.pullSessionTemplate(sessionId);
     }
 
     pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return this.SessionCoreService.pushSessionTemplate(sessionId);
+        return this.sessionCoreService.pushSessionTemplate(sessionId);
     }
 
     getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
-        return this.SessionCoreService.getComposerDraftJson(id);
+        return this.sessionCoreService.getComposerDraftJson(id);
     }
 
     setComposerDraftJson(id: string, draftJson: string | null): Promise<Result<boolean, AppError>> {
-        return this.SessionCoreService.setComposerDraftJson(id, draftJson);
+        return this.sessionCoreService.setComposerDraftJson(id, draftJson);
     }
 
     getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> {
-        return this.SessionCoreService.getSessionAgentConfig(id);
+        return this.sessionCoreService.getSessionAgentConfig(id);
     }
 
     setSessionAgentConfig(id: string, config: SessionAgentConfig): Promise<Result<SessionAgentConfig, AppError>> {
-        return this.SessionCoreService.setSessionAgentConfig(id, config);
+        return this.sessionCoreService.setSessionAgentConfig(id, config);
     }
 
     stop(sessionId: string): Result<void, AppError> {

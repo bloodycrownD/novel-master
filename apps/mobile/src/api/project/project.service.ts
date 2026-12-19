@@ -12,7 +12,7 @@ import type {ProjectService as CoreProjectPort} from '@novel-master/core/service
 import {Container} from '@/lib/container';
 
 export class ProjectService implements CoreProjectPort {
-    private get ProjectCoreService(): CoreProjectPort {
+    private get projectCoreService(): CoreProjectPort {
         return CoreServices.get('projectService');
     }
 
@@ -20,28 +20,28 @@ export class ProjectService implements CoreProjectPort {
     private readonly changes = new ChangeNotifier(Container.get('eventBus'), [EVENT_PROJECT_CREATE, EVENT_PROJECT_COPY, EVENT_PROJECT_DELETE]);
 
     list(): Promise<Result<Project[], AppError>> {
-        return this.ProjectCoreService.list();
+        return this.projectCoreService.list();
     }
 
     getById(id: string): Promise<Result<Project, AppError>> {
-        return this.ProjectCoreService.getById(id);
+        return this.projectCoreService.getById(id);
     }
 
     create(name: string): Promise<Result<Project, AppError>> {
-        return this.ProjectCoreService.create(name);
+        return this.projectCoreService.create(name);
     }
 
     rename(id: string, name: string): Promise<Result<Project, AppError>> {
-        return this.ProjectCoreService.rename(id, name);
+        return this.projectCoreService.rename(id, name);
     }
 
     /** 只做标记，不清理数据；项目不存在或已删除返回 CHAT_NOT_FOUND，项目下有会话正在生成返回 PROJECT_BUSY。 */
     deleteByIds(ids: readonly string[]): Promise<Result<void, AppError>> {
-        return this.ProjectCoreService.deleteByIds(ids);
+        return this.projectCoreService.deleteByIds(ids);
     }
 
     copy(id: string): Promise<Result<Project, AppError>> {
-        return this.ProjectCoreService.copy(id);
+        return this.projectCoreService.copy(id);
     }
 
     /** 项目清单可能变了（新建、复制、删除）时通知，返回退订函数。 */

@@ -15,7 +15,7 @@ type CustomEngineSaveResult = Result<void, SearchConfigSaveError | AppError>;
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；registry 行是唯一调用方，内联会把域装配搬进行体
 export class SearchService implements SearchPort {
     private get searchConfig() { return Container.get('searchConfig'); }
-    private get SearchPartsCoreService() { return CoreServices.get('searchPartsService'); }
+    private get searchPartsCoreService() { return CoreServices.get('searchPartsService'); }
 
     readConfig(): Promise<Result<SearchConfigPublic, AppError>> {
         return this.searchConfig.readConfig();
@@ -23,7 +23,7 @@ export class SearchService implements SearchPort {
 
     /** 引擎模板域校验（成员名逐字保留，§3.3）：核心零件行现取转调，错误码与文案不变。 */
     validateTemplate(raw: unknown): Result<SearchEngineTemplate, SearchTemplateValidationError> {
-        return this.SearchPartsCoreService.validateTemplate(raw);
+        return this.searchPartsCoreService.validateTemplate(raw);
     }
 
     setEnabled(engineId: string, on: boolean): Promise<Result<void, AppError>> {

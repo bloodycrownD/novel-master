@@ -25,7 +25,7 @@ const READ_HEAD_BYTES = 16;
 /** core 维护服务的手机端端口适配器：依赖经取值属性现取，方法只收业务参数。 */
 export class MaintenanceRepository implements MaintenanceRepository {
     /** core 维护服务（核心行 maintenance）：备份导出/导入、存储统计、数据清理、备份取消。 */
-    private get MaintenanceCoreService(): CoreRows['maintenanceService'] {
+    private get maintenanceCoreService(): CoreRows['maintenanceService'] {
         return CoreServices.get('maintenanceService');
     }
 
@@ -38,13 +38,13 @@ export class MaintenanceRepository implements MaintenanceRepository {
         const fs = this.fileIoRepository.blobFs();
         // 平台 deps 注入活动连接（调用方持有的当代 conn，与 import 链 getLiveConnection 同口径）：
         // 核心管理器不取 conn 条目（拍板⑨「管理器不碰连接」）。
-        return this.MaintenanceCoreService.exportBackup(destPath, {getConnection: async () => conn, checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
+        return this.maintenanceCoreService.exportBackup(destPath, {getConnection: async () => conn, checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
     }
 
     async importBackupToPath(params: {srcPath: string; validate?: ImportSourceValidation} & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
         const {srcPath, validate, ...runParams} = params;
         const fs = this.fileIoRepository.blobFs();
-        return this.MaintenanceCoreService.importBackupToPath({srcPath, validate, ...runParams, deps: {
+        return this.maintenanceCoreService.importBackupToPath({srcPath, validate, ...runParams, deps: {
             resolveDbPath: MobileDatabaseFilePath.resolve,
             getLiveConnection: () => MobileDb.getMobileConnection(),
             exists: (path: string) => fs.exists(path),
@@ -88,14 +88,14 @@ export class MaintenanceRepository implements MaintenanceRepository {
     }
 
     storageStats(conn: TdbcConnection): Promise<Result<StorageStats, AppError>> {
-        return this.MaintenanceCoreService.storageStats();
+        return this.maintenanceCoreService.storageStats();
     }
 
     runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
-        return this.MaintenanceCoreService.runMaintenance(opts);
+        return this.maintenanceCoreService.runMaintenance(opts);
     }
 
     cancelBackup(runId: string): void {
-        this.MaintenanceCoreService.cancelBackup(runId);
+        this.maintenanceCoreService.cancelBackup(runId);
     }
 }

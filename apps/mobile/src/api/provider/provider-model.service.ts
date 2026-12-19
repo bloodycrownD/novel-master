@@ -15,75 +15,75 @@ import {Container} from '@/lib/container';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 
 export class ProviderModelService implements CoreProviderModelPort {
-    private get ProviderModelCoreService(): CoreProviderModelPort {
+    private get providerModelCoreService(): CoreProviderModelPort {
         return CoreServices.get('providerModelService');
     }
 
     /** 向服务商拉取模型名单，不落库；同一服务商正在拉取时返回同一个在途请求。 */
     fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        return this.ProviderModelCoreService.fetch(providerId);
+        return this.providerModelCoreService.fetch(providerId);
     }
 
     /** 拉取模型名单并等它结束；被取消时返回已取消。 */
     async fetchModels(providerId: string): Promise<Outcome<FetchedModel[]>> {
-        const request = await this.ProviderModelCoreService.fetch(providerId);
+        const request = await this.providerModelCoreService.fetch(providerId);
         return request.result;
     }
 
     save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        return this.ProviderModelCoreService.save(providerId, vendorModelId, modelName);
+        return this.providerModelCoreService.save(providerId, vendorModelId, modelName);
     }
 
     /** 管理列表：全量，含已关闭的模型。 */
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        return this.ProviderModelCoreService.savedList(providerId);
+        return this.providerModelCoreService.savedList(providerId);
     }
 
     /** 可选列表：只有启用的模型。 */
     selectableList(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        return this.ProviderModelCoreService.selectableList(providerId);
+        return this.providerModelCoreService.selectableList(providerId);
     }
 
     editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        return this.ProviderModelCoreService.editSaved(savedModelId, modelName);
+        return this.providerModelCoreService.editSaved(savedModelId, modelName);
     }
 
     deleteSaved(savedModelId: string): Promise<Result<void, AppError>> {
-        return this.ProviderModelCoreService.deleteSaved(savedModelId);
+        return this.providerModelCoreService.deleteSaved(savedModelId);
     }
 
     setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
-        return this.ProviderModelCoreService.setEnabled(savedModelId, enabled);
+        return this.providerModelCoreService.setEnabled(savedModelId, enabled);
     }
 
     updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
-        return this.ProviderModelCoreService.updateSettings(savedModelId, patch);
+        return this.providerModelCoreService.updateSettings(savedModelId, patch);
     }
 
     resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return this.ProviderModelCoreService.resetContextWindowToDefault(savedModelId);
+        return this.providerModelCoreService.resetContextWindowToDefault(savedModelId);
     }
 
     getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
-        return this.ProviderModelCoreService.getSavedById(savedModelId);
+        return this.providerModelCoreService.getSavedById(savedModelId);
     }
 
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>> {
-        return this.ProviderModelCoreService.getContextWindow(savedModelId);
+        return this.providerModelCoreService.getContextWindow(savedModelId);
     }
 
     getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        return this.ProviderModelCoreService.getTokenCounterMode(savedModelId);
+        return this.providerModelCoreService.getTokenCounterMode(savedModelId);
     }
 
     /** 模型选择器要的行：全服务商的可选模型，可带当前选中和一个已关闭的选中项。 */
     modelPickerRows(params: {currentId?: string; selectedId?: string}): Promise<Result<ModelPickerRows, AppError>> {
-        return this.ProviderModelCoreService.modelPickerRows(params);
+        return this.providerModelCoreService.modelPickerRows(params);
     }
 
     /** 设为默认模型：已关闭的模型不允许。 */
     setDefaultModel(params: {savedModelId: string}): Promise<Result<void, AppError>> {
-        return this.ProviderModelCoreService.setDefaultModel(params);
+        return this.providerModelCoreService.setDefaultModel(params);
     }
 
     /** 一行模型的展示文本；已关闭、已删除、读取失败一律显示「模型不存在」。 */

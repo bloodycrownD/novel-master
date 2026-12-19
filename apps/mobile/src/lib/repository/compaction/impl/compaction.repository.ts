@@ -13,22 +13,22 @@ import type {CompactionRepositoryPort} from '../port/compaction.port';
 /** compactionRepository 行的仓储类：依赖经取值属性现取（核心行 compactionRun）。 */
 export class CompactionRepository implements CompactionRepository {
     /** core 压缩执行服务（核心行 compactionRun）。 */
-    private get CompactionRunCoreService(): CoreRows['manualCompactionRunService'] {
+    private get compactionRunCoreService(): CoreRows['manualCompactionRunService'] {
         return CoreServices.get('manualCompactionRunService');
     }
 
     /** 压缩执行（runCompaction 单参 options）。（契约类型不进公开出口，签名经索引透传。） */
     runCompaction(...args: Parameters<CompactionRunService['runCompaction']>): ReturnType<CompactionRunService['runCompaction']> {
-        return this.CompactionRunCoreService.runCompaction(...args);
+        return this.compactionRunCoreService.runCompaction(...args);
     }
 
     /** 手动压缩编排（R21：ABORT_KEY.compaction 登记、两道检查点、读深度、trigger:'manual'，Outcome 四态收口）。（契约类型经索引透传。） */
     runManualCompaction(...args: Parameters<CompactionRunService['runManualCompaction']>): ReturnType<CompactionRunService['runManualCompaction']> {
-        return this.CompactionRunCoreService.runManualCompaction(...args);
+        return this.compactionRunCoreService.runManualCompaction(...args);
     }
 
     /** 取消在途手动压缩（对未登记 sessionId 静默 no-op）。（契约类型经索引透传。） */
     cancelManualCompaction(...args: Parameters<CompactionRunService['cancelManualCompaction']>): ReturnType<CompactionRunService['cancelManualCompaction']> {
-        return this.CompactionRunCoreService.cancelManualCompaction(...args);
+        return this.compactionRunCoreService.cancelManualCompaction(...args);
     }
 }

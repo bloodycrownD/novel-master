@@ -16,7 +16,7 @@ const EXPORT_FILE_NAME = 'smart-sort-rules.yaml';
 // nm-style: keep-public — 域服务是页面的唯一出口，registry 行是唯一调用方，内联会把域装配搬进行体
 export class SmartSortRuleService implements SmartSortRulePort {
     private get coreSmartSortRule() { return Container.get('coreSmartSortRule'); }
-    private get SmartSortPartsCoreService() { return CoreServices.get('smartSortPartsService'); }
+    private get smartSortPartsCoreService() { return CoreServices.get('smartSortPartsService'); }
     private get yamlDocumentManager() { return Container.get('yamlDocumentManager'); }
 
     /** 窄句柄闭包只捕获本类取值属性，core 实例调用时现取，不绑定某一代。 */
@@ -33,7 +33,7 @@ export class SmartSortRuleService implements SmartSortRulePort {
 
     /** 草稿校验（成员名逐字保留，§3.3）：核心零件行现取转调，错误码与文案不变。 */
     validateDraft(fields: SmartSortDraftFields, options?: {ruleId?: string}): Result<void, AppError> {
-        return this.SmartSortPartsCoreService.validateDraft(fields, options);
+        return this.smartSortPartsCoreService.validateDraft(fields, options);
     }
 
     /** 测试预览匹配（§一表 23：零件收核心后经本行转调）。 */

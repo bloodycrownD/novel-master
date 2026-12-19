@@ -36,7 +36,7 @@ export class AgentsServiceImpl implements AgentsService {
         return Container.get('yamlDocumentManager');
     }
     /** core agentRules 行（当前智能体 id 解析缝 `AgentRunShared.resolveCurrentId`：core 单例不进 impl import 面，经行取）。 */
-    private get AgentRulesCoreService() {
+    private get agentRulesCoreService() {
         return CoreServices.get('agentRulesService');
     }
 
@@ -107,7 +107,7 @@ export class AgentsServiceImpl implements AgentsService {
      */
     async currentDisplayLabel(): Promise<string> {
         // 当前智能体 id 解析经核心行 agentRules 的 resolveCurrentId 缝（对象装配：core 单例改行）；本体依赖已收类内取值属性（拍板②），签名只剩数据参数。
-        const resolved = await this.AgentRulesCoreService.resolveCurrentId();
+        const resolved = await this.agentRulesCoreService.resolveCurrentId();
         if (!resolved.ok) {
             return '—';
         }

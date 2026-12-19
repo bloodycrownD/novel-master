@@ -21,94 +21,94 @@ type CoreMessageDescriptor = ReturnType<ChatPartsService['notFoundMessage']>;
 /** 核心 chat 发送链/零件服务的手机端端口适配器：依赖经取值属性现取，方法只收业务参数。 */
 export class ChatRepository implements ChatRepository {
     /** 发送链扫描与门闩（核心常驻行 chatAttachmentScan）。 */
-    private get ChatAttachmentScanCoreService(): CoreRows['chatAttachmentScanService'] {
+    private get chatAttachmentScanCoreService(): CoreRows['chatAttachmentScanService'] {
         return CoreServices.get('chatAttachmentScanService');
     }
 
     /** chat 零件（核心常驻行 chatParts）：composer 检测 / 消息值判定 / 回滚 descriptor / 链接与技能卡。 */
-    private get ChatPartsCoreService(): CoreRows['chatPartsService'] {
+    private get chatPartsCoreService(): CoreRows['chatPartsService'] {
         return CoreServices.get('chatPartsService');
     }
 
     /** chat 展示零件（核心常驻行 chatPresentation）：tool_result 成败判定。 */
-    private get ChatPresentationCoreService(): CoreRows['chatPresentationService'] {
+    private get chatPresentationCoreService(): CoreRows['chatPresentationService'] {
         return CoreServices.get('chatPresentationService');
     }
 
     /** agent 注册编排（核心行 agentRegistry）：R16 会话 agent meta 解析。 */
-    private get AgentRegistryCoreService(): CoreRows['agentRegistryManager'] {
+    private get agentRegistryCoreService(): CoreRows['agentRegistryManager'] {
         return CoreServices.get('agentRegistryManager');
     }
 
     scanAttachments(text: string): MessageAttachment[] {
-        return this.ChatAttachmentScanCoreService.scanAttachments(text);
+        return this.chatAttachmentScanCoreService.scanAttachments(text);
     }
 
     evaluateSendIntent(input: ComposerSendIntentInput): ComposerSendIntent {
-        return this.ChatAttachmentScanCoreService.evaluateSendIntent(input);
+        return this.chatAttachmentScanCoreService.evaluateSendIntent(input);
     }
 
     async scanForSend(params: {sessionId: string; text: string; confirmedRanges: readonly ComposerDraftTokenRange[]}): Promise<Result<ComposerSendScanOutcome, AppError>> {
-        return this.ChatAttachmentScanCoreService.scanForSend(params);
+        return this.chatAttachmentScanCoreService.scanForSend(params);
     }
 
     detectQuery(text: string, cursor: number, trigger?: '@' | '$'): {readonly start: number; readonly query: string} | null {
-        return this.ChatPartsCoreService.detectQuery(text, cursor, trigger);
+        return this.chatPartsCoreService.detectQuery(text, cursor, trigger);
     }
 
     isPlainUserText(message: ChatMessageLike): boolean {
-        return this.ChatPartsCoreService.isPlainUserText(message);
+        return this.chatPartsCoreService.isPlainUserText(message);
     }
 
     isUndoSendEligible(message: ChatMessageLike): boolean {
-        return this.ChatPartsCoreService.isUndoSendEligible(message);
+        return this.chatPartsCoreService.isUndoSendEligible(message);
     }
 
     async resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>> {
-        return this.AgentRegistryCoreService.resolveSessionAgentMeta(params);
+        return this.agentRegistryCoreService.resolveSessionAgentMeta(params);
     }
 
     editableText(message: ChatMessageLike): string | null {
-        return this.ChatPartsCoreService.editableText(message);
+        return this.chatPartsCoreService.editableText(message);
     }
 
     applyTextEdit(message: ChatMessageLike, editedText: string): Result<ChatMessageData, AppError> {
-        return this.ChatPartsCoreService.applyTextEdit(message, editedText);
+        return this.chatPartsCoreService.applyTextEdit(message, editedText);
     }
 
     descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor {
-        return this.ChatPartsCoreService.descriptor(mode, kind, ctx);
+        return this.chatPartsCoreService.descriptor(mode, kind, ctx);
     }
 
     notFoundMessage(path: string): CoreMessageDescriptor {
-        return this.ChatPartsCoreService.notFoundMessage(path);
+        return this.chatPartsCoreService.notFoundMessage(path);
     }
 
     resolve(href: string): string | null {
-        return this.ChatPartsCoreService.resolve(href);
+        return this.chatPartsCoreService.resolve(href);
     }
 
     isHttpLink(url: string): boolean {
-        return this.ChatPartsCoreService.isHttpLink(url);
+        return this.chatPartsCoreService.isHttpLink(url);
     }
 
     resolveOk(block: ToolResultBlock): boolean {
-        return this.ChatPresentationCoreService.resolveOk(block);
+        return this.chatPresentationCoreService.resolveOk(block);
     }
 
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined {
-        return this.ChatPartsCoreService.fromInput(toolName, input, projectId);
+        return this.chatPartsCoreService.fromInput(toolName, input, projectId);
     }
 
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined {
-        return this.ChatPartsCoreService.toolCardPath(toolName, input);
+        return this.chatPartsCoreService.toolCardPath(toolName, input);
     }
 
     partition<T extends {readonly source: string; readonly action?: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]} {
-        return this.ChatPartsCoreService.partition(attachments);
+        return this.chatPartsCoreService.partition(attachments);
     }
 
     tokensFromPickerSelection(selectedDirs: Iterable<string>, selectedFiles: Iterable<string>): Result<string[], AppError> {
-        return this.ChatPartsCoreService.tokensFromPickerSelection(selectedDirs, selectedFiles);
+        return this.chatPartsCoreService.tokensFromPickerSelection(selectedDirs, selectedFiles);
     }
 }
