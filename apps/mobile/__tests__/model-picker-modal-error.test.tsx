@@ -61,20 +61,17 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 const mockGetCurrentModelId = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockModelPickerRows = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSetDefaultModel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-
-const mockRuntime = {
-    state: {
-        getCurrentModelId: mockGetCurrentModelId,
-    },
-    models: {modelPickerRows: mockModelPickerRows, setDefaultModel: mockSetDefaultModel},
-};
+const mockQueryValidModels = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateDefaultById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockQueryModelById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockQueryProviderById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 弹层已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 // 槽值固定引用（模块级一次），避免 reload 的 useCallback 重建导致 effect 无限重跑。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('providers', mockRuntime);
+fakeServices('state', {getCurrentModelId: mockGetCurrentModelId});
+fakeServices('modelService', {queryValidModels: mockQueryValidModels, updateDefaultById: mockUpdateDefaultById, queryById: mockQueryModelById});
+fakeServices('providerService', {queryById: mockQueryProviderById});
 
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {fakeServices} from '../test-utils/fake-services';
@@ -173,26 +170,29 @@ const ROWS = [{savedModelId: 'm1', label: 'OpenAI / gpt-4o'}];
 describe('ModelPickerModal 错误处理', () => {
     beforeEach(() => {
         mockGetCurrentModelId.mockReset().mockResolvedValue(Result.ok('m1'));
-        mockModelPickerRows.mockReset().mockResolvedValue(Result.ok({rows: ROWS, selectedId: 'm1'}));
-        mockSetDefaultModel.mockReset().mockResolvedValue(Result.ok(undefined));
+        mockQueryValidModels.mockReset().mockResolvedValue(Result.ok(ROWS));
+        mockUpdateDefaultById.mockReset().mockResolvedValue(Result.ok(undefined));
+        mockQueryModelById.mockReset().mockResolvedValue(Result.ok(null));
+        mockQueryProviderById.mockReset().mockResolvedValue(Result.ok({id: 'p1', displayName: 'OpenAI'}));
         mockShowToast.mockReset();
     });
 
     it('B-1: 加载失败渲染错误文案与重试，空态文案不出现', async () => {
-        mockModelPickerRows.mockRejectedValueOnce(new Error('服务商读取失败'));
+        mockQueryValidModels.mockRejectedValueOnce(new Error('服务商读取失败'));
         const {renderer} = await renderPicker();
         const text = json(renderer);
         expect(text).toContain('服务商读取失败');
         expect(text).toContain('重试');
         expect(text).not.toContain('暂无已保存模型');
-        // mobile 只传 selectedId（读 workspace 当前模型），拼装参数面收敛在核心。
-        expect(mockModelPickerRows).toHaveBeenCalledWith({selectedId: 'm1'});
+        // workspace 当前指针单独读取，可选模型列表由 queryValidModels 无参读取。
+        expect(mockGetCurrentModelId).toHaveBeenCalled();
+        expect(mockQueryValidModels).toHaveBeenCalledWith();
     });
 
     it('B-1: 点重试成功后恢复列表', async () => {
-        mockModelPickerRows
+        mockQueryValidModels
             .mockRejectedValueOnce(new Error('服务商读取失败'))
-            .mockResolvedValueOnce(Result.ok({rows: ROWS, selectedId: 'm1'}));
+            .mockResolvedValueOnce(Result.ok(ROWS));
         const {renderer} = await renderPicker();
         expect(json(renderer)).toContain('服务商读取失败');
 
@@ -210,7 +210,7 @@ describe('ModelPickerModal 错误处理', () => {
     });
 
     it('B-2: 选中写入失败 toast「设置失败」且不回调不关闭', async () => {
-        mockSetDefaultModel.mockResolvedValueOnce(Result.err(new Error('写入炸了')));
+        mockUpdateDefaultById.mockResolvedValueOnce(Result.err(new Error('写入炸了')));
         const {renderer, onClose, onSelected} = await renderPicker();
 
         await act(async () => {
@@ -222,7 +222,7 @@ describe('ModelPickerModal 错误处理', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('B-2: 写入成功才 onSelected + onClose（workspace 设默认经核心 setDefaultModel）', async () => {
+    it('B-2: 写入成功才 onSelected + onClose（workspace 设默认经核心 updateDefaultById）', async () => {
         const {renderer, onClose, onSelected} = await renderPicker();
 
         await act(async () => {
@@ -230,21 +230,21 @@ describe('ModelPickerModal 错误处理', () => {
         });
 
         expect(mockShowToast).not.toHaveBeenCalled();
-        expect(mockSetDefaultModel).toHaveBeenCalledWith({savedModelId: 'm1'});
+        expect(mockUpdateDefaultById).toHaveBeenCalledWith('m1');
         expect(onSelected).toHaveBeenCalledWith('m1');
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it('裁决⑦：已关闭的模型不允许设为默认——核心 PROVIDER_MODEL_UNAVAILABLE 上行 toast，不回调不关闭', async () => {
         // enabled 校验在核心单点（两端统一）；弹层职责是把错误如实上行到界面。
-        mockSetDefaultModel.mockResolvedValueOnce(Result.err(new AppError('PROVIDER_MODEL_UNAVAILABLE', {modelId: 'm1', model_label: 'gpt-4o'})));
+        mockUpdateDefaultById.mockResolvedValueOnce(Result.err(new AppError('PROVIDER_MODEL_UNAVAILABLE', {modelId: 'm1', model_label: 'gpt-4o'})));
         const {renderer, onClose, onSelected} = await renderPicker();
 
         await act(async () => {
             findClickableByText(renderer.root, 'OpenAI / gpt-4o')!.props.onPress();
         });
 
-        expect(mockSetDefaultModel).toHaveBeenCalledWith({savedModelId: 'm1'});
+        expect(mockUpdateDefaultById).toHaveBeenCalledWith('m1');
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         expect(mockShowToast.mock.calls[0]![1]).toEqual({kind: 'error'});
         expect(onSelected).not.toHaveBeenCalled();
@@ -252,29 +252,31 @@ describe('ModelPickerModal 错误处理', () => {
     });
 
     it('关闭态选中显示（裁定 I）：核心返回的插回行渲染且带选中态，selectedId 透传', async () => {
-        // 可选列表只有 m1；当前选中 m2（已被关闭，插回行为核心 modelPickerRows 产出）。
+        // 可选列表只有 m1；当前选中 m2（已被关闭，订单列表之外由界面插回）。
         mockGetCurrentModelId.mockResolvedValue(Result.ok('m2'));
-        mockModelPickerRows.mockResolvedValue(Result.ok({rows: [{savedModelId: 'm2', label: 'OpenAI / gpt-3', subtitle: '已关闭'}], selectedId: 'm2'}));
+        mockQueryValidModels.mockResolvedValue(Result.ok([{savedModelId: 'm2', label: 'OpenAI / gpt-3', subtitle: '已关闭'}]));
         const {renderer} = await renderPicker();
 
         const text = json(renderer);
         expect(text).toContain('OpenAI / gpt-3');
         expect(text).toContain('已关闭');
-        expect(mockModelPickerRows).toHaveBeenCalledWith({selectedId: 'm2'});
+        expect(mockQueryValidModels).toHaveBeenCalledWith();
         // 插回的行带「当前」选中标记。
         const inserted = findClickableByText(renderer.root, 'OpenAI / gpt-3');
         expect(inserted).toBeDefined();
         expect(collectText(inserted!)).toContain('当前');
     });
 
-    it('关闭态选中显示：核心未返回该行（不存在）→ 不渲染，维持不高亮口径', async () => {
+    it('选中模型已删除：插回行显示「模型不存在」，不回退裸 UUID；可选模型照常渲染', async () => {
         mockGetCurrentModelId.mockResolvedValue(Result.ok('m2'));
-        mockModelPickerRows.mockResolvedValue(Result.ok({rows: ROWS, selectedId: 'm2'}));
+        mockQueryValidModels.mockResolvedValue(Result.ok(ROWS));
+        mockQueryModelById.mockResolvedValue(Result.ok(null));
         const {renderer} = await renderPicker();
 
         const text = json(renderer);
         expect(text).not.toContain('OpenAI / gpt-3');
-        expect(text).not.toContain('已关闭');
+        expect(text).toContain('模型不存在');
+        expect(text).not.toContain('m2');
         // 可选模型照常渲染。
         expect(text).toContain('OpenAI / gpt-4o');
     });

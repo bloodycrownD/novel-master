@@ -67,13 +67,29 @@ function makeDeps() {
     // 手机端壳经 cloudSyncRepository 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
     // 留作核心条目里的拒网存储（「不触网」口径不变）。
     CoreServices.register('kkvService', kkv as never);
-    CoreServices.register('compositeSecretStore', secretStore as never);
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('secretManager', {
+        queryByRef: async (ref: string) => Result.ok(await secretStore.get(ref)),
+        insertByRef: async (ref: string, plain: string) => {
+            await secretStore.set(ref, plain);
+            return Result.ok(undefined);
+        },
+        deleteByRefs: async (refs: readonly string[]) => {
+            let deleted = 0;
+            for (const ref of refs) {
+                if (await secretStore.has(ref)) {
+                    await secretStore.delete(ref);
+                    deleted += 1;
+                }
+            }
+            return Result.ok(deleted);
+        },
+    });
     ObjectStorageRegistry.register({name: 's3', createStorage: () => rejectingStorage as never, probeStorage: async () => Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'))});
     const coreService = CoreServices.get('cloudSyncService') as CloudSyncCoreService;
     // 平台 IO 走真实现（SK 经 secretStore 闭包解析）：pull 入口在触网前就被
     // 「SK 缺失 → CLOUD_SYNC_NOT_CONFIGURED」拦下。
     Container.register('cloudSyncRepository', coreService as never);
-    Container.register('cloudSyncSeams', {createStorage: CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore: secretStore as never}).createStorage} as never);
+    Container.register('cloudSyncSeams', {createStorage: CloudSyncPlatformIo.createCloudSyncStorageIo().createStorage} as never);
     Container.register('dbBackupManager', {exportToPath: jest.fn(), importFromBytes: jest.fn(), importFromPath: jest.fn()} as never);
     Container.register('agentActivityRepository' as never, {isActive: () => false} as never);
     const service = Container.get('cloudSync');

@@ -2,14 +2,14 @@
  * 模型启用开关 IPC 测试（模型开关 spec §5.7 桌面段；此前对 modelListPicker /
  * modelSetCurrent / resolveModelLabel / agentMeta 零既有直测，本文件全部为新增）：
  *
- * - `Providers.modelListPicker`：R19 一行转调核心 `modelPickerRows`（拼行编排 /
- *   启用过滤 / 悬空指针三态住核心 manager）；壳层锁转调形状（state 当前指针透传
- *   params.currentId）与 DTO 投影（rows / currentId / currentModel 原样上行）。
- * - `Providers.modelSetCurrent`：R19 一行转调核心 `setDefaultModel`（裁决⑦
+ * - `Providers.modelListPicker`：R19 一行转调核心 `queryValidModels`（拼行编排 /
+ *   启用过滤住核心 manager）；壳层锁 state 当前指针、currentModel 解析与 DTO 投影
+ *   （rows / currentId / currentModel 原样上行）。
+ * - `Providers.modelSetCurrent`：R19 一行转调核心 `updateDefaultById`（裁决⑦
  *   enabled 校验进核心，错误键 `PROVIDER_MODEL_UNAVAILABLE` 不变）；壳层锁错误
  *   键透传、成功放行与 savedModelId 入参透传，handler 自身不写指针。
- * - `models.list`：`enabledOnly` 路由 selectableList / list；
- *   DTO 行带 `enabled`；`setEnabled` 透传。
+ * - `Models.list`：`enabledOnly` 路由 `queryByParams` 条件；
+ *   DTO 行带 `enabled`；`setEnabled` 透传 `updateByParams`。
  * Prompt.agentMeta 的三态用例已随 R16 单源迁真 runtime 端到端（test/prompt-agent-meta.test.ts）。
  *
  * runtime 走 module hook（与 run-abort-handlers.test.ts 同范式）：先把
@@ -20,7 +20,6 @@ import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
 
 import { AppError, Result } from "@novel-master/core/common";
-import type { Model } from "@novel-master/core/model/provider";
 register(new URL("./model-toggle-runtime-hook.mjs", import.meta.url));
 const { Providers } = await import("../src/main/ipc/handlers/providers.js");
 const { Models } = await import("../src/main/ipc/handlers/models.js");
@@ -43,13 +42,15 @@ function fakeModel(id: string, enabled: boolean) {
     };
 }
 
-/** 替身 rt 的最小形状标注：models 替身按真实形态转调 rt.savedModelRepo（overrides 可整体换掉它）。 */
-type RuntimeStub = { savedModelRepo: { findById: (id: string) => Promise<Result<Model | null, AppError>> } } & Record<string, unknown>;
-
 /** 主进程 handler 直调的最小 runtime 替身（只实现在本测试会被触到的方法）。 */
 function installRuntime(overrides: Record<string, unknown> = {}) {
-    const calls = { setCurrentModelId: [] as string[], setEnabled: [] as Array<{ savedModelId: string; enabled: boolean }>, selectableList: 0, list: 0 };
-    const rt: RuntimeStub = {
+    const calls = {
+        setCurrentModelId: [] as string[],
+        queries: [] as Array<{ providerId?: string; enabled?: boolean }>,
+        updateByParams: [] as Array<{ savedModelId: string; enabled?: boolean }>,
+        updateDefaultById: [] as string[],
+    };
+    const rt: Record<string, unknown> = {
         state: {
             getCurrentModelId: async () => Result.ok<string | null>(null),
             setCurrentModelId: async (id: string) => {
@@ -58,31 +59,29 @@ function installRuntime(overrides: Record<string, unknown> = {}) {
             },
         },
         providers: {
-            list: async () => Result.ok([{ id: PROVIDER_ID, displayName: "服务商A" }]),
-            get: async () => Result.ok({ id: PROVIDER_ID, displayName: "服务商A" }),
+            queryAll: async () => Result.ok([{ id: PROVIDER_ID, displayName: "服务商A" }]),
+            queryById: async () => Result.ok({ id: PROVIDER_ID, displayName: "服务商A" }),
         },
         models: {
-            list: async () => {
-                calls.list += 1;
-                return Result.ok([fakeModel(ENABLED_ID, true), fakeModel(DISABLED_ID, false)]);
+            queryByParams: async (params: { providerId?: string; enabled?: boolean }) => {
+                calls.queries.push(params);
+                return Result.ok(params.enabled ? [fakeModel(ENABLED_ID, true)] : [fakeModel(ENABLED_ID, true), fakeModel(DISABLED_ID, false)]);
             },
-            selectableList: async () => {
-                calls.selectableList += 1;
-                return Result.ok([fakeModel(ENABLED_ID, true)]);
+            queryById: async () => Result.ok(null),
+            queryValidModels: async () => Result.ok([]),
+            updateByParams: async (input: { savedModelId: string; enabled?: boolean }) => {
+                calls.updateByParams.push(input);
+                return Result.ok(fakeModel(input.savedModelId, input.enabled ?? true));
             },
-            getById: async () => Result.ok(null),
-            setEnabled: async (savedModelId: string, enabled: boolean) => {
-                calls.setEnabled.push({ savedModelId, enabled });
-                return Result.ok(fakeModel(savedModelId, enabled));
+            updateDefaultById: async (savedModelId: string) => {
+                calls.updateDefaultById.push(savedModelId);
+                return Result.ok(undefined);
             },
-        },
-        savedModelRepo: {
-            findById: async () => Result.ok(null),
         },
         ...overrides,
     };
     (globalThis as unknown as { __modelToggleTestRuntime?: unknown }).__modelToggleTestRuntime = rt;
-    return { rt: rt as Record<string, any>, calls };
+    return { rt, calls };
 }
 
 afterEach(() => {
@@ -90,22 +89,25 @@ afterEach(() => {
 });
 
 describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () => {
-    it("转调 modelPickerRows 并透传 state 当前指针；rows 原样上行", async () => {
-        const calls = { modelPickerRows: [] as Array<{ currentId?: string }> };
+    it("转调 queryValidModels；rows 原样上行，currentId 取 state 当前指针", async () => {
+        let queryValidModelsCalls = 0;
         installRuntime({
             models: {
-                modelPickerRows: async (params: { currentId?: string }) => {
-                    calls.modelPickerRows.push(params);
-                    return Result.ok({ rows: [{ savedModelId: ENABLED_ID, label: "服务商A/模型-0001" }], currentId: params.currentId });
+                queryValidModels: async () => {
+                    queryValidModelsCalls += 1;
+                    return Result.ok([{ savedModelId: ENABLED_ID, label: "服务商A/模型-0001" }]);
                 },
+                queryById: async () => Result.ok(null),
             },
         });
         const res = await Providers.modelListPicker();
         assert.equal(res.ok, true);
         if (!res.ok) return;
-        // 缺省指针（getCurrentModelId → null）→ params.currentId = undefined。
-        assert.deepEqual(calls.modelPickerRows, [{ currentId: undefined }]);
+        assert.equal(queryValidModelsCalls, 1);
+        // 缺省指针（getCurrentModelId → null）→ currentId = undefined。
+        assert.equal(res.data.currentId, undefined);
         assert.deepEqual(res.data.rows.map((r) => r.savedModelId), [ENABLED_ID]);
+        assert.equal(res.data.currentModel, undefined);
     });
 
     it("currentModel 无论开关与否都原样带回（enabled=false）", async () => {
@@ -115,7 +117,8 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
                 setCurrentModelId: async () => Result.ok(undefined),
             },
             models: {
-                modelPickerRows: async () => Result.ok({ rows: [], currentId: DISABLED_ID, currentModel: { savedModelId: DISABLED_ID, label: "服务商A/模型-0002", enabled: false } }),
+                queryValidModels: async () => Result.ok([]),
+                queryById: async (id: string) => (id === DISABLED_ID ? Result.ok(fakeModel(DISABLED_ID, false)) : Result.ok(null)),
             },
         });
         const res = await Providers.modelListPicker();
@@ -131,7 +134,8 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
                 setCurrentModelId: async () => Result.ok(undefined),
             },
             models: {
-                modelPickerRows: async () => Result.ok({ rows: [{ savedModelId: ENABLED_ID, label: "服务商A/模型-0001" }], currentId: MISSING_ID }),
+                queryValidModels: async () => Result.ok([{ savedModelId: ENABLED_ID, label: "服务商A/模型-0001" }]),
+                queryById: async () => Result.ok(null),
             },
         });
         const res = await Providers.modelListPicker();
@@ -142,11 +146,11 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
     });
 });
 
-describe("Providers.modelSetCurrent（R19 壳层转调；enabled 兜底在核心 setDefaultModel）", () => {
+describe("Providers.modelSetCurrent（R19 壳层转调；enabled 兜底在核心 updateDefaultById）", () => {
     it("核心拒绝（已关闭模型 → PROVIDER_MODEL_UNAVAILABLE）错误键原样上行，且 handler 不写指针", async () => {
         const { calls } = installRuntime({
             models: {
-                setDefaultModel: async () => Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: DISABLED_ID, model_label: "模型-0002" })),
+                updateDefaultById: async () => Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: DISABLED_ID, model_label: "模型-0002" })),
             },
         });
         const res = await Providers.modelSetCurrent({ savedModelId: DISABLED_ID });
@@ -157,48 +161,38 @@ describe("Providers.modelSetCurrent（R19 壳层转调；enabled 兜底在核心
     });
 
     it("核心放行 → ok；savedModelId 入参透传", async () => {
-        const calls = { setDefaultModel: [] as Array<{ savedModelId: string }> };
-        installRuntime({
-            models: {
-                setDefaultModel: async (params: { savedModelId: string }) => {
-                    calls.setDefaultModel.push(params);
-                    return Result.ok(undefined);
-                },
-            },
-        });
+        const { calls } = installRuntime();
         const res = await Providers.modelSetCurrent({ savedModelId: ENABLED_ID });
         assert.equal(res.ok, true);
-        assert.deepEqual(calls.setDefaultModel, [{ savedModelId: ENABLED_ID }]);
+        assert.deepEqual(calls.updateDefaultById, [ENABLED_ID]);
     });
 });
 
 describe("Models.list / setEnabled（模型开关）", () => {
-    it("enabledOnly=true 转调 selectableList；DTO 行带 enabled", async () => {
+    it("enabledOnly=true 转调 queryByParams({providerId, enabled:true})；DTO 行带 enabled", async () => {
         const { calls } = installRuntime();
         const res = await Models.list({ providerId: PROVIDER_ID, enabledOnly: true });
         assert.equal(res.ok, true);
         if (!res.ok) return;
-        assert.equal(calls.selectableList, 1);
-        assert.equal(calls.list, 0);
+        assert.deepEqual(calls.queries, [{ providerId: PROVIDER_ID, enabled: true }]);
         assert.equal(res.data.length, 1);
         assert.equal(res.data[0]!.enabled, true);
     });
 
-    it("缺省 enabledOnly 走 list 全量（含关闭模型）", async () => {
+    it("缺省 enabledOnly 走 queryByParams({providerId}) 全量（含关闭模型）", async () => {
         const { calls } = installRuntime();
         const res = await Models.list({ providerId: PROVIDER_ID });
         assert.equal(res.ok, true);
         if (!res.ok) return;
-        assert.equal(calls.list, 1);
-        assert.equal(calls.selectableList, 0);
+        assert.deepEqual(calls.queries, [{ providerId: PROVIDER_ID }]);
         assert.deepEqual(res.data.map((m) => m.enabled), [true, false]);
     });
 
-    it("setEnabled 透传 savedModelId + enabled", async () => {
+    it("setEnabled 透传 savedModelId + enabled 到 updateByParams", async () => {
         const { calls } = installRuntime();
         const res = await Models.setEnabled({ savedModelId: DISABLED_ID, enabled: true });
         assert.equal(res.ok, true);
-        assert.deepEqual(calls.setEnabled, [{ savedModelId: DISABLED_ID, enabled: true }]);
+        assert.deepEqual(calls.updateByParams, [{ savedModelId: DISABLED_ID, enabled: true }]);
     });
 });
 

@@ -782,7 +782,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // 2026-12 服务组装收口：17 个域出口（index.ts）全部落地，域根整目录锁统一成
         // ['impl','index.ts','port']（§9.2 T-U0：域根锁逐域随出口批次改，W6 摸底全部同形后
         // 一次落全；registry.ts / service-set.port.ts 住 lib/service 根，不属域根）。
-        const SERVICE_DOMAINS = ['agents', 'appearance', 'chat', 'chat-config', 'cloud-sync', 'files', 'mcp', 'projects', 'providers', 'scope', 'search', 'skills', 'smart-sort-rule', 'storage', 'updates', 'usage-stats', 'vfs'];
+        const SERVICE_DOMAINS = ['agents', 'appearance', 'chat', 'chat-config', 'cloud-sync', 'files', 'mcp', 'projects', 'scope', 'search', 'skills', 'smart-sort-rule', 'storage', 'updates', 'usage-stats', 'vfs'];
         for (const domain of SERVICE_DOMAINS) {
             expect(readdirSync(join(SRC, 'lib/service', domain)).sort()).toEqual(['impl', 'index.ts', 'port']);
         }
@@ -1127,6 +1127,8 @@ const GET_WHITELIST_MEMBERS = new Set(['setMessageFloorAtMessage']);
 const GET_WHITELIST_SESSION_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
 const GET_WHITELIST_SESSION_NAME = 'sessionFs';
 const GET_WHITELIST_SESSION_MEMBERS = new Set(['rollbackWithDraft']);
+/** 规则十一③放行的核心条目行：state 是当前模型/服务商指针的只读事实源，界面直接经 Container 取（非服务行）。 */
+const GET_ALLOWED_ENTRY_NAMES = new Set(['state']);
 /** 规则十二④/规则十三成员访问：语句级抽取（剥行/块注释）。 */
 function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -1170,7 +1172,7 @@ function namedGetViolations(files: UiSourceFile[]): string[] {
                 if (rel !== GET_WHITELIST_SESSION_FILE) violations.push(`${rel} :: 白名单条目 ${name} 只许 ${GET_WHITELIST_SESSION_FILE} 取用`);
                 continue;
             }
-            if (!SERVICE_ROW_NAMES.has(name)) violations.push(`${rel} :: ${name} 清单外取用需登记`);
+            if (!SERVICE_ROW_NAMES.has(name) && !GET_ALLOWED_ENTRY_NAMES.has(name)) violations.push(`${rel} :: ${name} 清单外取用需登记`);
         }
     }
     return violations;
@@ -1451,6 +1453,7 @@ const GB_COMMON_BARREL_FROM = /from\s*['"]@novel-master\/core\/common['"]/;
 // Outcome 数据类导出落地，桶面按现状重钉（排序后逐行一致）。
 const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { EventSubscription } from \"../model/events/event-bus.js\";",
+    "export type { InFlightRequest } from \"./cancel/in-flight-request.js\";",
     "export type { KkvService } from \"../model/kkv/kkv.js\";",
     "export type { Logger, LogFileEntry, LogLevel, LogRecord } from \"./log/index.js\";",
     "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
@@ -1684,6 +1687,8 @@ describe('G-C: 服务/仓储 impl 的核心包说明符两级封口（service-ru
 // 原来查的事「装配面不漏进消费层」原样保留，只是放行面随取件口拍板扩到三层 lib。
 /** T-R9 放行面：手机端三层类与登记表本体（取件口拍板的 CoreServices 消费层；其余 lib 与界面层仍禁）。 */
 const TR9_REGISTRY_ALLOWED_PREFIXES = ['src/lib/container/', 'src/lib/service/', 'src/lib/manager/', 'src/lib/repository/'];
+/** T-R9 显式豁免：平台密钥加密零件装配口（核心里取 SecretCipherStartup，手机端只有这一处平台装配）。 */
+const TR9_REGISTRY_EXEMPT_FILES = new Set(['src/lib/utils/mobile-secret-cipher.ts']);
 /** T-R9：一条 import 语句是否引自 @novel-master/core/registry（锚定引号）。 */
 const TR9_REGISTRY_FROM = /from\s*['"]@novel-master\/core\/registry(?:\/[^'"]*)?['"]/;
 
@@ -1691,6 +1696,7 @@ const TR9_REGISTRY_FROM = /from\s*['"]@novel-master\/core\/registry(?:\/[^'"]*)?
 function registryOutsideAssemblyViolations(files: UiSourceFile[]): string[] {
     return files
         .filter(({rel}) => !TR9_REGISTRY_ALLOWED_PREFIXES.some(prefix => rel.startsWith(prefix)))
+        .filter(({rel}) => !TR9_REGISTRY_EXEMPT_FILES.has(rel))
         .filter(({content}) => {
             const statements = content.match(/(^|\n)import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
             return statements.some(statement => TR9_REGISTRY_FROM.test(statement) && !isTypeOnlyImport(statement));
@@ -1992,7 +1998,7 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
 
     it('规则八：src/lib/common 解散不复辟，搬家件新址在位（utils 六件 / logic 五件 / hooks common 登记）', () => {
         expect(commonDirViolations(srcRel => existsSync(join(SRC, srcRel)))).toEqual([]);
-        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'i18n', 'icons', 'llm-native-fetch-shim.ts', 'mobile-sksp.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
+        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'i18n', 'icons', 'llm-native-fetch-shim.ts', 'mobile-secret-cipher.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
         // logic 五件：html 与 atomic-range-delete 同进 composer-input，model-key 进
         // providers，reboot-waiter 进 app，vfs-row-mapper 进 vfs（vfs 目录另有存量
         // 纯函数，用 toContain 防丢失）。

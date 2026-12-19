@@ -69,14 +69,14 @@ function makeFakeRuntime() {
     };
     const callOrder: string[] = [];
     const runtime = {
-        providers: {
-            list: jest.fn(async () =>
+        providerService: {
+            queryAll: jest.fn(async () =>
                 Result.ok([
                     {id: 'P1', displayName: '网关甲', protocol: 'openai', apiKeyStatus: 'set'},
                 ]),
             ),
-            delete: jest.fn(async (providerId: string) => {
-                callOrder.push('providers.delete');
+            deleteById: jest.fn(async (providerId: string) => {
+                callOrder.push('providerService.deleteById');
                 for (const [id, m] of [...savedModels]) {
                     if (m.providerId === providerId) {
                         savedModels.delete(id);
@@ -85,10 +85,10 @@ function makeFakeRuntime() {
                 return {ok: true as const, value: undefined};
             }),
         },
-        models: {
-            list: jest.fn(async () => Result.ok([])),
-            getById: jest.fn(async (id: string) => {
-                callOrder.push('getById');
+        modelService: {
+            queryByParams: jest.fn(async () => Result.ok([])),
+            queryById: jest.fn(async (id: string) => {
+                callOrder.push('queryById');
                 return {ok: true as const, value: savedModels.get(id) ?? null};
             }),
         },
@@ -114,6 +114,12 @@ function makeFakeRuntime() {
         },
     };
     return {runtime, state, callOrder};
+}
+
+function installFakeServices(runtime: ReturnType<typeof makeFakeRuntime>['runtime']): void {
+    fakeServices('providerService', runtime.providerService);
+    fakeServices('modelService', runtime.modelService);
+    fakeServices('state', runtime.state);
 }
 
 let mockFake = makeFakeRuntime();
@@ -152,7 +158,7 @@ async function openDeleteConfirm() {
 describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () => {
     beforeEach(() => {
         mockFake = makeFakeRuntime();
-        fakeServices('providers', mockFake.runtime);
+        installFakeServices(mockFake.runtime);
         mockAppConfirm.mockReset().mockResolvedValue('confirm');
     });
 
@@ -170,18 +176,18 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
             await flushAsync();
         });
 
-        expect(mockFake.runtime.providers.delete).toHaveBeenCalledWith('P1');
+        expect(mockFake.runtime.providerService.deleteById).toHaveBeenCalledWith('P1');
         // currentModelId 指向已删模型 = 悬空指针，必须在删除成功后被清掉
         expect(mockFake.state.currentModelId).toBeUndefined();
         expect(mockFake.state.currentProviderId).toBeUndefined();
 
-        // 顺序牙齿：归属判定必须发生在 delete 之前，否则 getById 恒 null。
-        expect(mockFake.callOrder.indexOf('getById')).toBeGreaterThanOrEqual(0);
-        expect(mockFake.callOrder.indexOf('getById')).toBeLessThan(
-            mockFake.callOrder.indexOf('providers.delete'),
+        // 顺序牙齿：归属判定必须发生在 delete 之前，否则 queryById 恒 null。
+        expect(mockFake.callOrder.indexOf('queryById')).toBeGreaterThanOrEqual(0);
+        expect(mockFake.callOrder.indexOf('queryById')).toBeLessThan(
+            mockFake.callOrder.indexOf('providerService.deleteById'),
         );
         expect(mockFake.callOrder.indexOf('resetCurrentModelId')).toBeGreaterThan(
-            mockFake.callOrder.indexOf('providers.delete'),
+            mockFake.callOrder.indexOf('providerService.deleteById'),
         );
     });
 
@@ -189,9 +195,9 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
         // 反向对照：归属判定跑到了，但归属不匹配 ⇒ 不许误清别人的当前模型
         mockFake = makeFakeRuntime();
         // 换了新假件实例要重新指槽：屏幕经 fakeGet 读的是槽里那一份，不指槽就还落在 beforeEach 的旧实例上。
-        fakeServices('providers', mockFake.runtime);
+        installFakeServices(mockFake.runtime);
         mockFake.state.currentModelId = 'M1';
-        mockFake.runtime.models.getById = jest.fn(async () => ({
+        mockFake.runtime.modelService.queryById = jest.fn(async () => ({
             ok: true as const,
             value: {id: 'M1', providerId: 'P-OTHER'},
         })) as never;

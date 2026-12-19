@@ -218,7 +218,7 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
             },
             models: {
                 // 五期门⑦：getById 走 Result 线上结构。
-                getById: async () => ({
+                queryById: async () => ({
                     ok: true as const,
                     value: {vendorModelId: 'gpt-5'},
                 }),
@@ -250,7 +250,7 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
             },
             models: {
                 // 五期门⑦：getById 已知失败走 Result 线上结构（同上不被消费）。
-                getById: async () => ({ok: false as const, error: new Error('saved model read failed')}),
+                queryById: async () => ({ok: false as const, error: new Error('saved model read failed')}),
             },
         };
         const counter = StreamTokenEstimator.createForSession(
@@ -293,7 +293,7 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             sessions: {getSessionAgentConfig},
             agentRegistry: {get: async () => ({ok: true as const, value: {model: 'saved-1'}})},
             models: {
-                getById: async () => ({ok: true as const, value: {vendorModelId}}),
+                queryById: async () => ({ok: true as const, value: {vendorModelId}}),
             },
         };
         return {

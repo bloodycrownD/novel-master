@@ -37,12 +37,12 @@ const provider = {
     isBuiltin: false,
 };
 const mockGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockEdit = jest.fn<(id: string, patch: Record<string, unknown>) => Promise<unknown>>();
+const mockEdit = jest.fn<(patch: Record<string, unknown>) => Promise<unknown>>();
 /** 当前服务商记录：edit 按整表替换语义合并，get 返回最新（与 core 行为一致）。 */
 let current = provider;
 // 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('providers', {providers: {get: mockGet, edit: mockEdit}});
+fakeServices('providerService', {queryById: mockGet, update: mockEdit});
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -145,9 +145,10 @@ describe('KeyValueListScreen 请求头页', () => {
         mockShowToast.mockClear();
         current = provider;
         mockGet.mockReset().mockImplementation(async () => Result.ok(current));
-        mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => {
-            current = {...current, ...patch};
-            return Result.ok(current);
+        mockEdit.mockReset().mockImplementation(async (patch: Record<string, unknown>) => {
+            const {id: _id, ...rest} = patch;
+            current = {...current, ...rest};
+            return Result.ok(1);
         });
     });
 
@@ -166,7 +167,7 @@ describe('KeyValueListScreen 请求头页', () => {
         expect(renderer.root.findAllByType(DialogInput)[0].props.value).toBe('nm');
         await typeAndConfirm(renderer, 'nm2');
         expect(mockEdit).toHaveBeenCalledTimes(1);
-        expect(mockEdit).toHaveBeenCalledWith('p1', {headers: {Referer: 'https://novel-master.local', 'X-Title': 'nm2'}});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', headers: {Referer: 'https://novel-master.local', 'X-Title': 'nm2'}});
     });
 
     it('改值未变：确定只关弹窗，不调 edit', async () => {
@@ -181,7 +182,7 @@ describe('KeyValueListScreen 请求头页', () => {
         await press(renderer, 'provider-headers-row-X-Title-name');
         expect(renderer.root.findAllByType(DialogInput)[0].props.value).toBe('X-Title');
         await typeAndConfirm(renderer, 'X-Titled');
-        expect(mockEdit).toHaveBeenCalledWith('p1', {headers: {Referer: 'https://novel-master.local', 'X-Titled': 'nm'}});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', headers: {Referer: 'https://novel-master.local', 'X-Titled': 'nm'}});
     });
 
     it('改名撞同名：确定置灰、拒绝提交', async () => {
@@ -206,7 +207,7 @@ describe('KeyValueListScreen 请求头页', () => {
         await press(renderer, 'provider-headers-row-draft-name');
         await typeAndConfirm(renderer, 'Authorization');
         expect(mockEdit).toHaveBeenCalledTimes(1);
-        expect(mockEdit).toHaveBeenCalledWith('p1', {headers: {Referer: 'https://novel-master.local', 'X-Title': 'nm', Authorization: ''}});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', headers: {Referer: 'https://novel-master.local', 'X-Title': 'nm', Authorization: ''}});
         expect(host(renderer, 'provider-headers-row-draft')).toBeUndefined();
         expect(treeText(host(renderer, 'provider-headers-row-Authorization-value'))).toContain('未设置');
     });
@@ -218,9 +219,10 @@ describe('KeyValueListScreen 自定义参数页', () => {
         mockShowToast.mockClear();
         current = provider;
         mockGet.mockReset().mockImplementation(async () => Result.ok(current));
-        mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => {
-            current = {...current, ...patch};
-            return Result.ok(current);
+        mockEdit.mockReset().mockImplementation(async (patch: Record<string, unknown>) => {
+            const {id: _id, ...rest} = patch;
+            current = {...current, ...rest};
+            return Result.ok(1);
         });
     });
 
@@ -236,14 +238,14 @@ describe('KeyValueListScreen 自定义参数页', () => {
         const renderer = await render(BODY_PROPS);
         await press(renderer, 'provider-body-params-row-temperature-value');
         await typeAndConfirm(renderer, '4096');
-        expect(mockEdit).toHaveBeenCalledWith('p1', {bodyParams: {temperature: 4096, thinking: {type: 'enabled'}, broken: '{oops'}});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', bodyParams: {temperature: 4096, thinking: {type: 'enabled'}, broken: '{oops'}});
     });
 
     it('JSON 写错的值按原字符串存', async () => {
         const renderer = await render(BODY_PROPS);
         await press(renderer, 'provider-body-params-row-broken-value');
         await typeAndConfirm(renderer, '{"a":');
-        expect(mockEdit).toHaveBeenCalledWith('p1', {bodyParams: {temperature: 0.7, thinking: {type: 'enabled'}, broken: '{"a":'}});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', bodyParams: {temperature: 0.7, thinking: {type: 'enabled'}, broken: '{"a":'}});
     });
 });
 
@@ -253,9 +255,10 @@ describe('KeyValueListScreen 多选态（无勾选框，选中 = 描边）', () 
         mockShowToast.mockClear();
         current = provider;
         mockGet.mockReset().mockImplementation(async () => Result.ok(current));
-        mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => {
-            current = {...current, ...patch};
-            return Result.ok(current);
+        mockEdit.mockReset().mockImplementation(async (patch: Record<string, unknown>) => {
+            const {id: _id, ...rest} = patch;
+            current = {...current, ...rest};
+            return Result.ok(1);
         });
     });
 
@@ -310,8 +313,8 @@ describe('KeyValueListScreen 多选态（无勾选框，选中 = 描边）', () 
             // 逐条删除 = 两次整表写回（core 的 headers patch 是整表替换）。
             expect(mockAppConfirm).toHaveBeenCalledTimes(1);
             expect(mockEdit).toHaveBeenCalledTimes(2);
-            expect(mockEdit).toHaveBeenNthCalledWith(1, 'p1', {headers: {'X-Title': 'nm'}});
-            expect(mockEdit).toHaveBeenNthCalledWith(2, 'p1', {headers: {}});
+            expect(mockEdit).toHaveBeenNthCalledWith(1, {id: 'p1', headers: {'X-Title': 'nm'}});
+            expect(mockEdit).toHaveBeenNthCalledWith(2, {id: 'p1', headers: {}});
             // 完成后退出多选：顶栏回普通态标题。
             const exited = mockSetStackOverride.mock.calls.at(-1)![0] as {title?: string};
             expect(exited.title).toBe('请求头');

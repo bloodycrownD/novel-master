@@ -87,7 +87,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 const mockGetCurrentModelId = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockModelLabel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockModelQueryById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockProviderQueryById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockCurrentDisplayLabel = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockRichTextRead = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockRichTextWrite = jest.fn<(...args: unknown[]) => Promise<unknown>>();
@@ -102,7 +103,9 @@ const mockRequestPermissionManually = jest.fn<(...args: unknown[]) => Promise<un
 
 // 页面已切 registry 取件（Container.get('chatConfig')/get('notifications')/…）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
+fakeServices('state', {getCurrentModelId: mockGetCurrentModelId});
+fakeServices('modelService', {queryById: mockModelQueryById});
+fakeServices('providerService', {queryById: mockProviderQueryById});
 fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
 fakeServices('chatConfig', {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}});
 fakeServices('notifications', {setResidentEnabled: mockSetResidentEnabled, ensurePermission: mockEnsurePermission, getPermissionStatus: mockGetPermissionStatus, requestPermissionManually: mockRequestPermissionManually});
@@ -181,7 +184,8 @@ beforeEach(() => {
     mockFollowSystem = false;
     Object.defineProperty(Platform, 'OS', {value: 'ios', configurable: true});
     mockGetCurrentModelId.mockResolvedValue({ok: true, value: 'm1'});
-    mockModelLabel.mockResolvedValue('GPT-5');
+    mockModelQueryById.mockResolvedValue({ok: true, value: {providerId: 'p1', modelName: 'GPT-5', enabled: true}});
+    mockProviderQueryById.mockResolvedValue({ok: true, value: {id: 'p1', displayName: 'OpenAI'}});
     mockCurrentDisplayLabel.mockResolvedValue('写手');
     mockRichTextRead.mockResolvedValue(false);
     mockRichTextWrite.mockResolvedValue({ok: true, value: undefined});
@@ -227,7 +231,7 @@ describe('ProfileTabScreen 分卡与行', () => {
         expect(mockModelPicker).toHaveBeenLastCalledWith(expect.objectContaining({visible: true}));
         expect(mockAgentPicker).toHaveBeenLastCalledWith(expect.objectContaining({visible: true}));
 
-        mockModelLabel.mockResolvedValue('Claude');
+        mockModelQueryById.mockResolvedValue({ok: true, value: {providerId: 'p1', modelName: 'Claude', enabled: true}});
         const callsBefore = mockGetCurrentModelId.mock.calls.length;
         await act(async () => {
             mockModelPicker.mock.calls.at(-1)![0].onSelected();

@@ -36,14 +36,16 @@ const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModel
 const mockGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockEdit = jest.fn<(id: string, patch: Record<string, unknown>) => Promise<unknown>>();
+const mockEdit = jest.fn<(patch: Record<string, unknown>) => Promise<unknown>>();
 const mockSave = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSetEnabled = jest.fn<(savedModelId: string, enabled: boolean) => Promise<unknown>>();
-const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, models: {list: mockSavedList, delete: jest.fn(), save: mockSave, setEnabled: mockSetEnabled}};
+const mockSetEnabled = jest.fn<(input: Record<string, unknown>) => Promise<unknown>>();
+const mockDeleteSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockApiKey = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services holder mock 随 C4 删除。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('providers', mockRuntime);
+fakeServices('providerService', {queryById: mockGet, queryAll: mockList, update: mockEdit, queryApiKeyByProviderId: mockApiKey});
+fakeServices('modelService', {queryByParams: mockSavedList, insert: mockSave, updateByParams: mockSetEnabled, deleteById: mockDeleteSaved});
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();
 
@@ -96,9 +98,16 @@ describe('ProviderDetailScreen', () => {
         mockGet.mockReset().mockResolvedValue(Result.ok(provider));
         mockList.mockReset().mockResolvedValue(Result.ok([{...provider, apiKeyStatus: 'set'}]));
         mockSavedList.mockReset().mockResolvedValue(Result.ok([savedModel]));
-        mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => Result.ok({...provider, ...patch}));
+        mockEdit.mockReset().mockImplementation(async (patch: Record<string, unknown>) => {
+            const updated = {...provider, ...patch};
+            mockGet.mockResolvedValue(Result.ok(updated));
+            mockList.mockResolvedValue(Result.ok([{...updated, apiKeyStatus: 'set'}]));
+            return Result.ok(1);
+        });
         mockSave.mockReset().mockResolvedValue(Result.ok(savedModel));
-        mockSetEnabled.mockReset().mockImplementation(async (_id: string, enabled: boolean) => Result.ok({...savedModel, enabled}));
+        mockDeleteSaved.mockReset().mockResolvedValue(Result.ok(undefined));
+        mockApiKey.mockReset().mockResolvedValue(Result.ok(null));
+        mockSetEnabled.mockReset().mockImplementation(async (input: Record<string, unknown>) => Result.ok({...savedModel, enabled: input.enabled as boolean}));
     });
 
     it('⓪ 页签是一张悬浮卡片：钉在滚动区顶部的悬浮层里、不在随内容滚动的分组容器里（内容从它底下穿过）', async () => {
@@ -128,7 +137,7 @@ describe('ProviderDetailScreen', () => {
         const renderer = await renderScreen();
         await editRow(renderer, 'provider-form-name', '新名称');
         expect(mockEdit).toHaveBeenCalledTimes(1);
-        expect(mockEdit).toHaveBeenCalledWith('p1', {displayName: '新名称'});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', displayName: '新名称'});
         // BatchMode 的普通态覆盖只带标题：与页面同底色（blendWithPage）、配置页签没有动作位、未进多选（无 onBack 键）
         expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', action: undefined, blendWithPage: true});
     });
@@ -163,7 +172,7 @@ describe('ProviderDetailScreen', () => {
         const renderer = await renderScreen();
         expect(tab(renderer, 'provider-form-protocol-segment-anthropic').props.disabled).toBe(false);
         await press(renderer, 'provider-form-protocol-segment-anthropic');
-        expect(mockEdit).toHaveBeenCalledWith('p1', {protocol: 'anthropic'});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'p1', protocol: 'anthropic'});
     });
 
     it('⑤ 模型页签：没有「管理」按钮，顶栏只有一个「新建」；点开是浮窗菜单——远程拉取跳独立页面、自定义打开 FormInputDialog', async () => {
@@ -205,7 +214,7 @@ describe('ProviderDetailScreen', () => {
             submit().props.onPress();
         });
         expect(mockSave).toHaveBeenCalledTimes(1);
-        expect(mockSave).toHaveBeenCalledWith('p1', 'glm-new', '新名字');
+        expect(mockSave).toHaveBeenCalledWith({providerId: 'p1', vendorModelId: 'glm-new', modelName: '新名字'});
         // 保存成功后弹窗关闭、toast 报成功
         expect(renderer.root.findAllByProps({testID: 'provider-add-model-submit'})).toHaveLength(0);
         expect(mockShowToast).toHaveBeenCalled();
@@ -238,7 +247,7 @@ describe('ProviderDetailScreen', () => {
         await act(async () => {
             submit.props.onPress();
         });
-        expect(mockSave).toHaveBeenCalledWith('p1', 'glm-x', undefined);
+        expect(mockSave).toHaveBeenCalledWith({providerId: 'p1', vendorModelId: 'glm-x', modelName: undefined});
     });
 
     it('⑥ 模型页签长按一行进入多选：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除', async () => {
@@ -285,7 +294,7 @@ describe('ProviderDetailScreen', () => {
         await act(async () => {
             pressable.props.onPress();
         });
-        expect(mockSetEnabled).toHaveBeenCalledWith('m1', false);
+        expect(mockSetEnabled).toHaveBeenCalledWith({savedModelId: 'm1', enabled: false});
         // 写库后只翻本行状态，不重载列表（不出现加载指示）。
         expect(sw.props.value).toBe(false);
         expect(mockSavedList).toHaveBeenCalledTimes(1);
@@ -302,7 +311,7 @@ describe('ProviderDetailScreen', () => {
         await act(async () => {
             pressable.props.onPress();
         });
-        expect(mockSetEnabled).toHaveBeenCalledWith('m1', true);
+        expect(mockSetEnabled).toHaveBeenCalledWith({savedModelId: 'm1', enabled: true});
         expect(sw.props.value).toBe(true);
     });
 

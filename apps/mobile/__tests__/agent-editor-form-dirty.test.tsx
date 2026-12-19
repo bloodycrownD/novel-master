@@ -44,10 +44,10 @@ const mockRuntime = {
     },
     providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))},
     models: {
-        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
-        // 替身直接给拼好的行（rows=空即无可选模型）。
-        modelPickerRows: jest.fn<(params: {currentId?: string; selectedId?: string}) => Promise<Result<ModelPickerRows, AppError>>>().mockResolvedValue(Result.ok({rows: []})),
-        getById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null)),
+        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 queryValidModels：
+        // 替身直接给拼好的行（空数组即无可选模型）。
+        queryValidModels: jest.fn<() => Promise<Result<unknown[], AppError>>>().mockResolvedValue(Result.ok([])),
+        queryById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null)),
     },
     state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))},
 };
@@ -174,7 +174,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         resetFakeServices();
         fakeServices('agents', mockAgents);
         // 表单模型行经 Container.get('providers').models 装载（loadAllModels）。
-        fakeServices('providers', {models: mockRuntime.models});
+        fakeServices('modelService', mockRuntime.models);
         mockEditorProps.length = 0;
         mockRouteParams.agentId = 'agent-a';
         mockRouteParams.title = undefined;
@@ -285,7 +285,7 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         resetFakeServices();
         fakeServices('agents', mockAgents);
         // 表单模型行经 Container.get('providers').models 装载（loadAllModels）。
-        fakeServices('providers', {models: mockRuntime.models});
+        fakeServices('modelService', mockRuntime.models);
         mockRouteParams.agentId = 'general';
         // 清空模块级回调残留（回调不走路由参数，改由 openPromptEditor 写入）。
         promptEditorOnSavedSlot.take();

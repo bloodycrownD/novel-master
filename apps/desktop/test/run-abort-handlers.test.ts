@@ -5,9 +5,8 @@
  *   且不触发取消分派；合法 `{kind,id}` 分派到对应域取消成员（service-rules §二
  *   取消定案：泛化 abortRegistry 撤出 runtime，各域取消成员直达核心编排内部的
  *   同一登记表，键空间不变）；`nm:agent/abort` 转发别名改调 `agentTurn.abortRun`。
- * - `models`（R19 壳层）：fetch 传核心 cancel 参数现值
- *   `{timeoutMs: 60_000, exclusive: true}`（登记/独占 claim 随编排下沉核心
- *   fetch）；并发冲突错误键原样上行；核心检查点抛 AbortError → `IPC_ABORTED`。
+ * - `models`（R19 壳层）：fetch 调核心 `fetchByProviderId(providerId)`，等它在途
+ *   请求的 Outcome；失败错误键原样上行；取消分支 → `IPC_ABORTED`。
  * - `usageStats` 异步段同样在 100ms 内 settle 并释放登记（登记面住核心
  *   queryStats，替身按同契约镜写：runId 登记 → checkpoint 判停 → settle 释放）。
  *
@@ -22,7 +21,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { type AbortScope } from "@novel-master/core/model/abort";
 import { AbortScopeFactory } from "@novel-master/core/common";
-import { AbortError, AppError, Result } from "@novel-master/core/common";
+import { AppError, Result } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：原出口单例 MaintenanceService 已删（方案「行名」表），行名 maintenance（常驻行），经登记表取——与生产 handler 模块级取的是同一实例，方法级替身仍生效。
@@ -32,7 +31,7 @@ import { IPC_CHANNELS, type IpcChannel } from "../shared/ipc-types.js";
 register(new URL("./run-abort-runtime-hook.mjs", import.meta.url));
 const { RunAbort } = await import("../src/main/ipc/handlers/run-abort.js");
 const { UsageStats } = await import("../src/main/ipc/handlers/usage-stats.js");
-const { Models } = await import("../src/main/ipc/handlers/models.js");
+const { Models, ModelFetchRequests } = await import("../src/main/ipc/handlers/models.js");
 const { RunScope } = await import("../src/main/ipc/run-scope.js");
 
 /** 各域取消成员的分派记录（替身；backup/dbmaint 走 MaintenanceService 方法替身，见 dispatchSpies）。 */
@@ -68,7 +67,7 @@ function installRuntime(overrides: Partial<StubRuntime> = {}): { rt: StubRuntime
     const calls: DispatchCalls = { stats: [], models: [], sync: [], compaction: [], agent: [] };
     const rt: StubRuntime = {
         usageStats: { cancelStats: (id: string) => { calls.stats.push(id); } },
-        models: { cancelPull: (id: string) => { calls.models.push(id); } },
+        models: {},
         cloudSyncSeams: { service: { cancelSync: (id: string) => { calls.sync.push(id); } } },
         compactionRun: { cancelManualCompaction: (sessionId: string) => { calls.compaction.push(sessionId); } },
         agentTurn: { abortRun: async (sessionId: string) => { calls.agent.push(sessionId); return Result.ok(undefined); } },
@@ -163,6 +162,16 @@ describe("nm:run/abort（T-S21）", () => {
     it("六个 kind 的取消成员分派一致（backup/dbmaint/stats/models/sync/compaction）", async () => {
         const installed = installRuntime();
         const spies = spyMaintenanceCancel();
+        // models 取消成员住 models.ts 的 ModelFetchRequests 在途表：挂一条在途请求，
+        // 经统一取消入口触发它的 abort 回调。
+        ModelFetchRequests.hold("x4", {
+            result: new Promise((resolve) => {
+                void resolve;
+            }),
+            abort: () => {
+                installed.calls.models.push("x4");
+            },
+        });
         try {
             const cases = [
                 ["backup", "x1"],
@@ -179,10 +188,11 @@ describe("nm:run/abort（T-S21）", () => {
             assert.deepEqual(spies.backup, ["x1"], "backup 应分派 cancelBackup");
             assert.deepEqual(spies.dbmaint, ["x2"], "dbmaint 应分派 cancelDbMaintenance");
             assert.deepEqual(installed.calls.stats, ["x3"], "stats 应分派 usageStats.cancelStats");
-            assert.deepEqual(installed.calls.models, ["x4"], "models 应分派 Models.cancelPull");
+            assert.deepEqual(installed.calls.models, ["x4"], "models 应分派 ModelFetchRequests.abort");
             assert.deepEqual(installed.calls.sync, ["local"], "sync 应分派 cloudSyncSeams.service.cancelSync");
             assert.deepEqual(installed.calls.compaction, ["x5"], "compaction 应分派 compactionRun.cancelManualCompaction");
         } finally {
+            ModelFetchRequests.byProvider.delete("x4");
             spies.restore();
         }
     });
@@ -219,13 +229,16 @@ describe("runAbortable 边界三分派（T-S15 骨架）", () => {
 });
 
 describe("Models 取消与并发（T-S15 / T-S21，R19 壳层）", () => {
-    it("fetch 传 cancel 参数现值（60s deadline / 独占 claim）；并发冲突错误键原样上行", async () => {
-        const seen: Array<unknown[]> = [];
+    it("fetch 调 fetchByProviderId(providerId) 并透传 failed Outcome 的错误键", async () => {
+        const seen: string[] = [];
         installRuntime({
             models: {
-                fetch: (...args: unknown[]) => {
-                    seen.push(args);
-                    return Result.err(new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: "p1" }));
+                fetchByProviderId: async (providerId: string) => {
+                    seen.push(providerId);
+                    return {
+                        result: Promise.resolve({ kind: "failed", error: new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: "p1" }) }),
+                        abort: () => {},
+                    };
                 },
             },
         });
@@ -233,12 +246,18 @@ describe("Models 取消与并发（T-S15 / T-S21，R19 壳层）", () => {
         const conflict = await Models.fetch({ providerId: "p1" });
         assert.equal(conflict.ok, false);
         assert.equal(errorCodeOf(conflict), "PROVIDER_MODELS_IN_FLIGHT");
-        // cancel 参数现值（service-rules §二取消定案）第三个入参逐字锁定。
-        assert.deepEqual(seen.map((args) => args[2]), [{ timeoutMs: 60_000, exclusive: true }]);
+        assert.deepEqual(seen, ["p1"]);
     });
 
-    it("取消沿异常通道上行（核心检查点 / deadline 抛 AbortError）→ IPC_ABORTED", async () => {
-        installRuntime({ models: { fetch: () => Promise.reject(AbortError.create()) } });
+    it("在途请求被取消（Outcome cancelled）→ IPC_ABORTED", async () => {
+        installRuntime({
+            models: {
+                fetchByProviderId: async () => ({
+                    result: Promise.resolve({ kind: "cancelled", reason: "user-stop" }),
+                    abort: () => {},
+                }),
+            },
+        });
         const res = await Models.fetch({ providerId: "p1" });
         assert.equal(res.ok, false);
         assert.equal(errorCodeOf(res), "IPC_ABORTED");

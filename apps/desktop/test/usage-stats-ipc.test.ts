@@ -22,6 +22,7 @@ import { describe, it } from "node:test";
 
 import type { UsageStatsFilterDto } from "../shared/ipc-types.js";
 import { AppError } from "@novel-master/core/common";
+import { coreT } from "../shared/logic/core-i18n.js";
 import { UsageStatsAggregator } from "../../../packages/core/dist/internal/domain/manager/chat/usage-stats.manager.js";
 
 register(new URL("./usage-stats-runtime-hook.mjs", import.meta.url));
@@ -568,6 +569,7 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             });
             assert.equal(res.ok, false, `区间 ${JSON.stringify(range)} 应被拒绝`);
             if (!res.ok) {
+                assert.equal(res.error.code, "INFRA_UNEXPECTED_ERROR");
                 assert.ok(res.error.message.includes(hint));
             }
         }
@@ -629,9 +631,9 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.equal(res.error.code, "CHAT_INVALID_ARGUMENT");
     });
 
-    it("core 编排 failed Outcome 时返回 IpcResult error 形态（key/message 透传）", async () => {
+    it("core 编排 failed Outcome 时返回 IpcResult error 形态（key 透传 + 码表文案）", async () => {
         // 构造带 domain key 的 AppError（formatIpcError 直接透出 AppError.key）；
-        // 旧（key, message）签名已退役，文案走 params.detail。
+        // 文案统一走 messageKey 码表（每个错误码都必须带文案）。
         const chatError = new AppError("CHAT_INVALID_ARGUMENT", {
             detail: "自然日区间不合法",
         });
@@ -644,7 +646,7 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             ok: false,
             error: {
                 code: "CHAT_INVALID_ARGUMENT",
-                message: "自然日区间不合法",
+                message: coreT({ key: "error.chat.invalid_argument" }),
             },
         });
         assert.equal(calls.length, 1);

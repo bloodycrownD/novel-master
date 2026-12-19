@@ -81,6 +81,7 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { SimpleEventBus } from \"./events/simple-event-bus.js\";",
     "export { ChangeNotifier } from \"./util/change-notifier.js\";",
     "export type { EventSubscription } from \"../model/events/event-bus.js\";",
+    "export type { InFlightRequest } from \"./cancel/in-flight-request.js\";",
     "export { SerializationParseText } from \"./serialization/serialization-parse-text.js\";",
     "export { SerializationStringifyText } from \"./serialization/serialization-stringify-text.js\";",
     "export { AsyncMutex } from \"./util/concurrency.js\";",

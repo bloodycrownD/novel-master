@@ -36,8 +36,10 @@ jest.mock('@novel-master/tdbc-driver-op-sqlite/native', () => ({
     OpSqliteNativeRegister: {register: jest.fn()},
 }));
 
-jest.mock('@novel-master/sksp-android', () => ({
-    SkspAndroidRegister: {register: jest.fn()},
+jest.mock('@/lib/utils/mobile-secret-cipher', () => ({
+    MobileSecretCipher: {
+        get: () => ({ok: true, value: {algo: 'test-secret-cipher'}}),
+    },
 }));
 
 jest.mock('@novel-master/tokenizer-driver-rn/native', () => ({

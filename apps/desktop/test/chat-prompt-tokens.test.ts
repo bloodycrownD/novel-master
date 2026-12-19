@@ -135,10 +135,10 @@ describe("chat-prompt-tokens.service", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const saved = await rt.models.save(
-            provider.data.providerId,
-            "gpt-4o",
-        );
+        const saved = await rt.models.insert({
+            providerId: provider.data.providerId,
+            vendorModelId: "gpt-4o",
+        });
         // 四期签名：save 沿 Result 回传，解包取实体。
         if (!saved.ok) throw saved.error;
         await rt.state.setCurrentModelId(saved.value.id);

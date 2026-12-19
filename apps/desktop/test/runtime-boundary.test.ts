@@ -11,7 +11,7 @@
  *   - 白名单只有两件：入口 desktop-runtime-singleton 与平台件 resolve-app-icon
  *     （窗口/拖出图标路径解析，与启动装配无关，**只减不增**——待归位迁出 runtime/ 后
  *     从白名单删除，不许加第三件）。
- *   - 装配文件（create-desktop-runtime / register-platform-drivers / setup-llm-fetch /
+ *   - 装配文件（create-desktop-runtime / desktop-secret-cipher / setup-llm-fetch /
  *     resolve-tokenizer-assets-root）以及任何今后住进 runtime/ 的文件，被外部引用一律红。
  *   - test/ 不在扫描面：测试不算消费者（nm-code-style 口径；core 的 test 直引
  *     @/internal 同款）。
@@ -30,7 +30,7 @@ const RUNTIME_DIR = `${DESKTOP_ROOT}src/main/runtime`;
 /** 装配目录内文件的外部 import 白名单：入口 + 平台件（只减不增）。 */
 const ALLOWED_RUNTIME_IMPORTS = new Set(["desktop-runtime-singleton.js", "resolve-app-icon.js"]);
 /** 必须在位的装配文件（少一件 = 装配目录被动过，扫描面失真）。 */
-const ASSEMBLY_FILES = ["create-desktop-runtime.ts", "register-platform-drivers.ts", "setup-llm-fetch.ts", "resolve-tokenizer-assets-root.ts"];
+const ASSEMBLY_FILES = ["create-desktop-runtime.ts", "desktop-secret-cipher.ts", "setup-llm-fetch.ts", "resolve-tokenizer-assets-root.ts"];
 /** 生产源码扫描根（test/ 豁免：测试不算消费者）。 */
 const SCAN_ROOTS = ["src", "shared", "renderer"].map((dir) => `${DESKTOP_ROOT}${dir}`);
 
@@ -115,7 +115,7 @@ describe("runtime 装配边界守卫", () => {
     });
 
     it("守卫有牙：装配文件被外部引用即红（反例，static 形态）", () => {
-        for (const module of ["create-desktop-runtime.js", "register-platform-drivers.js", "resolve-tokenizer-assets-root.js"]) {
+        for (const module of ["create-desktop-runtime.js", "desktop-secret-cipher.js", "resolve-tokenizer-assets-root.js"]) {
             const violations = runtimeBoundaryViolations("src/main/ipc/handlers/fake.ts", `import { X } from "../../runtime/${module}";`);
             assert.deepEqual(violations, [{ module, file: "src/main/ipc/handlers/fake.ts" }], `反例 ${module} 必须红`);
         }

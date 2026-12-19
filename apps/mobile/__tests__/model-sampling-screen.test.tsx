@@ -33,17 +33,16 @@ const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModel
 /** 自定义采样已打开并保存过显式参数的记录（生成参数组「已自定义」、恢复默认行出现的形态）。 */
 const customSamplingModel = {...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: {enabled: true, params: {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}}}}}};
 type UpdateSettingsPatch = {sampling: {enabled: boolean; params: {protocol: string; openai: {temperature: number; top_p: number; max_tokens: number}}}};
+type UpdateByParamsInput = {savedModelId: string; settings?: {contextWindowTokens?: number; sampling?: UpdateSettingsPatch['sampling']}; resetContextWindow?: boolean; modelName?: string};
 const mockGetSavedById = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockProviderGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockEditSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockUpdateSettings = jest.fn<(savedModelId: string, patch: UpdateSettingsPatch) => Promise<unknown>>();
-const mockReset = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateByParams = jest.fn<(input: UpdateByParamsInput) => Promise<unknown>>();
 const mockDeleteSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuntime = {providers: {get: mockProviderGet}, models: {getById: mockGetSavedById, editName: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, delete: mockDeleteSaved}};
 
 // 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('providers', mockRuntime);
+fakeServices('modelService', {queryById: mockGetSavedById, updateByParams: mockUpdateByParams, deleteById: mockDeleteSaved});
+fakeServices('providerService', {queryById: mockProviderGet});
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();
 
@@ -86,9 +85,7 @@ describe('ModelSamplingScreen', () => {
         mockDeleteSaved.mockReset().mockResolvedValue(Result.ok(undefined));
         mockGetSavedById.mockReset().mockResolvedValue(Result.ok(savedModel));
         mockProviderGet.mockReset().mockResolvedValue(Result.ok({id: 'p1', displayName: '网关', protocol: 'openai'}));
-        mockEditSaved.mockReset().mockResolvedValue(Result.ok(savedModel));
-        mockUpdateSettings.mockReset().mockResolvedValue(Result.ok(savedModel));
-        mockReset.mockReset().mockResolvedValue(Result.ok(savedModel));
+        mockUpdateByParams.mockReset().mockResolvedValue(Result.ok(savedModel));
     });
 
     it('① 改上下文只调一次 updateSettings，且 patch 只含 contextWindowTokens', async () => {
@@ -100,8 +97,8 @@ describe('ModelSamplingScreen', () => {
         await act(async () => {
             renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();
         });
-        expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
-        expect(mockUpdateSettings).toHaveBeenCalledWith('m1', {contextWindowTokens: 90000});
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
+        expect(mockUpdateByParams).toHaveBeenCalledWith({savedModelId: 'm1', settings: {contextWindowTokens: 90000}});
         expect(mockGoBack).not.toHaveBeenCalled();
     });
 
@@ -112,7 +109,7 @@ describe('ModelSamplingScreen', () => {
             renderer.root.findAllByType(DialogInput)[0].props.onChangeText('0');
         });
         expect(renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.disabled).toBe(true);
-        expect(mockUpdateSettings).not.toHaveBeenCalled();
+        expect(mockUpdateByParams).not.toHaveBeenCalled();
     });
 
     it('② 名称留空被拒：留空时「确定」不可点、不调 editName', async () => {
@@ -122,7 +119,7 @@ describe('ModelSamplingScreen', () => {
             renderer.root.findAllByType(DialogInput)[0].props.onChangeText('   ');
         });
         expect(renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.disabled).toBe(true);
-        expect(mockEditSaved).not.toHaveBeenCalled();
+        expect(mockUpdateByParams).not.toHaveBeenCalled();
     });
 
     it('②b 名称改成新值后 editName 收到 trim 后的名字，不 goBack', async () => {
@@ -134,13 +131,13 @@ describe('ModelSamplingScreen', () => {
         await act(async () => {
             renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();
         });
-        expect(mockEditSaved).toHaveBeenCalledWith('m1', '快速模型');
+        expect(mockUpdateByParams).toHaveBeenCalledWith({savedModelId: 'm1', modelName: '快速模型'});
         expect(mockGoBack).not.toHaveBeenCalled();
     });
 
     /** 让 updateSettings 把采样 patch 并进返回的记录：步进器以服务端返回值为准，否则打开开关后界面仍是关闭态。 */
     function echoSampling() {
-        mockUpdateSettings.mockImplementation(async (_id: string, patch: {sampling?: {enabled: boolean; params?: unknown}}) => Result.ok({...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: patch.sampling ?? savedModel.settings.generation.sampling}}}));
+        mockUpdateByParams.mockImplementation(async (input: UpdateByParamsInput) => Result.ok({...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: input.settings?.sampling ?? savedModel.settings.generation.sampling}}}));
     }
 
     it('③ 采样关闭时步进器禁用、点不出提交；打开开关把协议默认值整体写成显式值', async () => {
@@ -148,15 +145,15 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         // 步进器按钮仍在（置灰不收触摸）：禁用态下直接调按下也提交不出去。
         await tapStepper(renderer, 'model-sampling-max-output-stepper-inc');
-        expect(mockUpdateSettings).not.toHaveBeenCalled();
+        expect(mockUpdateByParams).not.toHaveBeenCalled();
         await press(renderer, 'model-sampling-custom-enabled');
-        expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
-        const {params} = mockUpdateSettings.mock.calls[0][1].sampling;
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
+        const {params} = mockUpdateByParams.mock.calls[0][0].settings!.sampling!;
         expect(params.protocol).toBe('openai');
         expect(params.openai.max_tokens).toBe(64000);
         // 打开后步进器可用：加号在默认值上 +1024，且带上开关写入的其余默认字段。
         await tapStepper(renderer, 'model-sampling-max-output-stepper-inc');
-        expect(mockUpdateSettings).toHaveBeenLastCalledWith('m1', {sampling: {enabled: true, params: {...params, openai: {...params.openai, max_tokens: 65024}}}});
+        expect(mockUpdateByParams).toHaveBeenLastCalledWith({savedModelId: 'm1', settings: {sampling: {enabled: true, params: {...params, openai: {...params.openai, max_tokens: 65024}}}}});
     });
 
     it('③b 温度加号按 0.1 一位小数提交（默认 1 → 1.1）', async () => {
@@ -164,8 +161,8 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-custom-enabled');
         await tapStepper(renderer, 'model-sampling-temperature-stepper-inc');
-        const {params} = mockUpdateSettings.mock.calls[0][1].sampling;
-        expect(mockUpdateSettings).toHaveBeenLastCalledWith('m1', {sampling: {enabled: true, params: {...params, openai: {...params.openai, temperature: 1.1}}}});
+        const {params} = mockUpdateByParams.mock.calls[0][0].settings!.sampling!;
+        expect(mockUpdateByParams).toHaveBeenLastCalledWith({savedModelId: 'm1', settings: {sampling: {enabled: true, params: {...params, openai: {...params.openai, temperature: 1.1}}}}});
     });
 
     it('③c 关掉开关写 enabled:false；关掉采样不必经过恢复默认（上下文窗口不动）', async () => {
@@ -173,15 +170,15 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-custom-enabled');
         await press(renderer, 'model-sampling-custom-enabled');
-        expect(mockUpdateSettings).toHaveBeenLastCalledWith('m1', {sampling: {enabled: false}});
-        expect(mockReset).not.toHaveBeenCalled();
+        expect(mockUpdateByParams).toHaveBeenLastCalledWith({savedModelId: 'm1', settings: {sampling: {enabled: false}}});
+        expect(mockUpdateByParams.mock.calls.some(call => call[0].resetContextWindow === true)).toBe(false);
     });
 
     it('③d 温度写入未返回时再拨最大输出：后一次提交以目标值为底合并，两次写入排队不并发', async () => {
         echoSampling();
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-custom-enabled');
-        mockUpdateSettings.mockClear();
+        mockUpdateByParams.mockClear();
         let release!: () => void;
         const first = new Promise<void>(resolve => {
             release = resolve;
@@ -190,7 +187,7 @@ describe('ModelSamplingScreen', () => {
         let calls = 0;
         let inFlight = 0;
         let maxInFlight = 0;
-        mockUpdateSettings.mockImplementation(async (_id: string, patch: {sampling?: {enabled: boolean; params?: unknown}}) => {
+        mockUpdateByParams.mockImplementation(async (input: UpdateByParamsInput) => {
             calls += 1;
             inFlight += 1;
             maxInFlight = Math.max(maxInFlight, inFlight);
@@ -198,14 +195,14 @@ describe('ModelSamplingScreen', () => {
                 await first;
             }
             inFlight -= 1;
-            return Result.ok({...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: patch.sampling ?? savedModel.settings.generation.sampling}}});
+            return Result.ok({...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: input.settings?.sampling ?? savedModel.settings.generation.sampling}}});
         });
         // 第一行（温度）的写入被挂起时拨第二行（最大输出）：第二行的界面值立即更新（不阻塞），
         // 但落盘排在第一行后面，此刻服务层只收到第一笔。
         await tapStepper(renderer, 'model-sampling-temperature-stepper-inc');
         await tapStepper(renderer, 'model-sampling-max-output-stepper-inc');
         expect(findText(renderer.root, 'model-sampling-max-output')).toContain('65024');
-        expect(mockUpdateSettings.mock.calls.length).toBe(1);
+        expect(mockUpdateByParams.mock.calls.length).toBe(1);
         expect(maxInFlight).toBe(1);
         await act(async () => {
             release();
@@ -213,9 +210,9 @@ describe('ModelSamplingScreen', () => {
                 await Promise.resolve();
             }
         });
-        expect(mockUpdateSettings.mock.calls.length).toBe(2);
+        expect(mockUpdateByParams.mock.calls.length).toBe(2);
         expect(maxInFlight).toBe(1);
-        const patches = mockUpdateSettings.mock.calls.map(call => call[1].sampling?.params);
+        const patches = mockUpdateByParams.mock.calls.map(call => call[0].settings?.sampling?.params);
         expect(patches[0]).toEqual({...defaults, openai: {...defaults.openai, temperature: 1.1}});
         expect(patches[1]).toEqual({...defaults, openai: {...defaults.openai, temperature: 1.1, max_tokens: 65024}});
     });
@@ -227,8 +224,8 @@ describe('ModelSamplingScreen', () => {
         mockGetSavedById.mockReset().mockResolvedValue(Result.ok(customSamplingModel));
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-reset');
-        expect(mockReset).toHaveBeenCalledWith('m1');
-        expect(mockUpdateSettings).toHaveBeenCalledWith('m1', {sampling: {enabled: false}});
+        expect(mockUpdateByParams).toHaveBeenNthCalledWith(1, {savedModelId: 'm1', resetContextWindow: true});
+        expect(mockUpdateByParams).toHaveBeenNthCalledWith(2, {savedModelId: 'm1', settings: {sampling: {enabled: false}}});
     });
 
     it('⑥ 生成参数组状态小字：默认「协议默认」，保存过自定义采样参数后「已自定义」', async () => {

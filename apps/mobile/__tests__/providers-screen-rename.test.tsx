@@ -33,8 +33,8 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: () =>
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
-const mockEdit = jest.fn<(id: string, patch: object) => Promise<unknown>>();
-const mockList = jest.fn(async () => Result.ok([{id: 'P1', displayName: '网关甲', protocol: 'openai', apiKeyStatus: 'set'}]));
+const mockEdit = jest.fn<(patch: {id: string; displayName?: string}) => Promise<unknown>>();
+const mockQueryAll = jest.fn(async () => Result.ok([{id: 'P1', displayName: '网关甲', protocol: 'openai', apiKeyStatus: 'set'}]));
 const mockSavedList = jest.fn(async () => Result.ok([]));
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
 // 树内已无旧 services holder 读者，旧 mock 不再并存。
@@ -45,7 +45,8 @@ import {fakeServices} from '../test-utils/fake-services';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText, UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
-fakeServices('providers', {providers: {list: mockList, edit: mockEdit}, models: {list: mockSavedList}});
+fakeServices('providerService', {queryAll: mockQueryAll, update: mockEdit});
+fakeServices('modelService', {queryByParams: mockSavedList});
 
 /** 冲干净 reload / edit 的 await 链。 */
 async function flushAsync() {
@@ -70,9 +71,9 @@ async function pressDialogConfirm(renderer: TestRenderer.ReactTestRenderer) {
 describe('ProvidersScreen 行菜单「重命名」', () => {
     beforeEach(() => {
         mockShowToast.mockClear();
-        mockList.mockClear();
+        mockQueryAll.mockClear();
         mockSavedList.mockClear();
-        mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => Result.ok({id: 'P1', displayName: (patch as {displayName: string}).displayName, protocol: 'openai', apiKeyStatus: 'set'}));
+        mockEdit.mockReset().mockImplementation(async (patch: {id: string; displayName?: string}) => Result.ok(1));
     });
 
     it('行菜单两项：「重命名」在上（edit 图标）、「删除」在下；点重命名打开弹窗且预填当前名称', async () => {
@@ -100,9 +101,9 @@ describe('ProvidersScreen 行菜单「重命名」', () => {
         });
         await pressDialogConfirm(renderer);
         expect(mockEdit).toHaveBeenCalledTimes(1);
-        expect(mockEdit).toHaveBeenCalledWith('P1', {displayName: '网关乙'});
+        expect(mockEdit).toHaveBeenCalledWith({id: 'P1', displayName: '网关乙'});
         // 保存成功后列表重载（reload 走 providers.list）
-        expect(mockList).toHaveBeenCalledTimes(2);
+        expect(mockQueryAll).toHaveBeenCalledTimes(2);
 
         // 取消：菜单再开一次，点重命名后直接取消，不落任何改动
         const card2 = await openPopoverMenu(renderer.root, 'provider-menu-P1', 'provider-menu-content-P1');

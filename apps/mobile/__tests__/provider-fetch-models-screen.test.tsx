@@ -30,22 +30,20 @@ jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: 
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 const SUGGESTIONS = [
-    {vendorModelId: 'gpt-4o', displayName: 'GPT-4o 对话', stale: false},
-    {vendorModelId: 'claude-3-sonnet', displayName: 'Claude 3 Sonnet', stale: false},
-    {vendorModelId: 'ernie-speed', displayName: null, stale: false},
+    {vendorModelId: 'gpt-4o', displayName: 'GPT-4o 对话'},
+    {vendorModelId: 'claude-3-sonnet', displayName: 'Claude 3 Sonnet'},
+    {vendorModelId: 'ernie-speed', displayName: null},
 ];
 // 模型列表里已有的模型：页面打开就标「已添加」、不可勾、全选跳过。
 const SAVED = [{id: 'm1', providerId: 'p1', vendorModelId: 'gpt-4o', modelName: 'gpt-4o', settings: {}}];
 
 const mockFetch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSuggestList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSave = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuntime = {providers: {models: {fetch: mockFetch, suggestList: mockSuggestList, save: mockSave, list: mockSavedList}}};
 
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('providers', mockRuntime.providers);
+fakeServices('modelService', {fetchByProviderId: mockFetch, queryByParams: mockSavedList, insert: mockSave});
 
 import {ProviderFetchModelsScreen} from '@/screens/providers/ProviderFetchModelsScreen';
 import {fakeServices} from '../test-utils/fake-services';
@@ -83,8 +81,7 @@ describe('ProviderFetchModelsScreen', () => {
     beforeEach(() => {
         mockGoBack.mockClear();
         mockSetStackOverride.mockClear();
-        mockFetch.mockReset().mockResolvedValue(Result.ok(undefined));
-        mockSuggestList.mockReset().mockResolvedValue(Result.ok(SUGGESTIONS));
+        mockFetch.mockReset().mockResolvedValue({abort: jest.fn(), result: Promise.resolve({kind: 'completed', value: SUGGESTIONS})});
         mockSavedList.mockReset().mockResolvedValue(Result.ok(SAVED));
         mockSave.mockReset().mockResolvedValue(Result.ok(undefined));
     });
@@ -156,7 +153,7 @@ describe('ProviderFetchModelsScreen', () => {
             addItem(renderer).props.onPress();
         });
         expect(mockSave).toHaveBeenCalledTimes(1);
-        expect(mockSave).toHaveBeenCalledWith('p1', 'claude-3-sonnet', 'Claude 3 Sonnet');
+        expect(mockSave).toHaveBeenCalledWith({providerId: 'p1', vendorModelId: 'claude-3-sonnet', modelName: 'Claude 3 Sonnet'});
         expect(treeText(renderer.root)).toContain('已添加');
         expectSelectedCount(0);
         expect(mockGoBack).not.toHaveBeenCalled();
@@ -180,7 +177,9 @@ describe('ProviderFetchModelsScreen', () => {
     });
 
     it('拉取失败显示原因 + 重试；重试成功后渲染列表', async () => {
-        mockFetch.mockReset().mockResolvedValueOnce(Result.err(new Error('401'))).mockResolvedValueOnce(Result.ok(undefined));
+        mockFetch.mockReset()
+            .mockResolvedValueOnce({abort: jest.fn(), result: Promise.resolve({kind: 'failed', error: new Error('401')})})
+            .mockResolvedValueOnce({abort: jest.fn(), result: Promise.resolve({kind: 'completed', value: SUGGESTIONS})});
         const renderer = await renderScreen();
         expect(treeText(renderer.root)).toContain('401');
         await act(async () => {
@@ -190,7 +189,7 @@ describe('ProviderFetchModelsScreen', () => {
     });
 
     it('一条都没拉到：显示「未拉取到可用模型」空态', async () => {
-        mockSuggestList.mockReset().mockResolvedValue(Result.ok([]));
+        mockFetch.mockReset().mockResolvedValue({abort: jest.fn(), result: Promise.resolve({kind: 'completed', value: []})});
         const renderer = await renderScreen();
         expect(treeText(renderer.root)).toContain(coreT({key: 'ui.provider.no_models_fetched'}));
     });

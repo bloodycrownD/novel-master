@@ -72,10 +72,10 @@ describe('ProvidersScreen (mobile) — T-T4', () => {
         expect(itemsMatch![1]).not.toMatch(/ui\.common\.edit/);
     });
 
-    it('重命名走 TextInputDialog（预填名称）+ providers.edit 的 displayName 通道', () => {
+    it('重命名走 TextInputDialog（预填名称）+ providerService.update 的 displayName 通道', () => {
         expect(listSource).toMatch(/testID="provider-rename-dialog"/);
         expect(listSource).toMatch(/initialValue=\{renameTarget\?\.name \?\? ''\}/);
-        expect(listSource).toMatch(/edit\(target\.id, \{displayName: name\.trim\(\)\}\)/);
+        expect(listSource).toMatch(/update\(\{id: target\.id, displayName: name\.trim\(\)\}\)/);
     });
 
     it('handler 无 edit 分支、无 navigate ProviderEdit', () => {

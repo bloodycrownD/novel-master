@@ -10,8 +10,8 @@ describe('formatError (T4)', () => {
 
     it('formats AppError message (align VfsZipError)', () => {
         const zipErr = new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: 'bad zip'});
-        // 迁移后 VFS_ZIP_* 统一走 `error.vfs.operation_failed` 兜底，不再是裸 message 透传。
-        expect(FormatError.format(zipErr)).toBe('操作失败：bad zip');
+        // 每个错误码都必须带文案：VFS_ZIP_INVALID_ARCHIVE 走自身 messageKey 的 catalog 模板。
+        expect(FormatError.format(zipErr)).toBe('压缩包无效或已损坏');
         const cardErr = new AppError(
             'VFS_CHARACTER_CARD_UNRECOGNIZED',
             '无法识别为角色卡',
@@ -64,9 +64,9 @@ describe('formatError (T4)', () => {
         expect(FormatError.format(err)).toBe('工具执行失败：read');
     });
 
-    it('formats AppError without messageKey（通配分支回退原 message，不落 VFS 文案表）', () => {
+    it('formats AGENT_DOOM_LOOP via catalog messageKey（全部错误码均带默认文案）', () => {
         const err = new AppError('AGENT_DOOM_LOOP', {detail: 'Doom loop detected'});
-        expect(FormatError.format(err)).toBe('Doom loop detected');
+        expect(FormatError.format(err)).toBe('检测到智能体陷入重复循环，已停止运行');
     });
 
     it('formats TdbcError with cause', () => {

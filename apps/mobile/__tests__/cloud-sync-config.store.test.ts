@@ -87,6 +87,27 @@ class InMemorySecretStore {
     }
 }
 
+function registerSecretManager(secretStore: InMemorySecretStore): void {
+    const secretManager = {
+        queryByRef: async (ref: string) => Result.ok(await secretStore.get(ref)),
+        insertByRef: async (ref: string, plain: string) => {
+            await secretStore.set(ref, plain);
+            return Result.ok(undefined);
+        },
+        deleteByRefs: async (refs: readonly string[]) => {
+            let deleted = 0;
+            for (const ref of refs) {
+                if (await secretStore.has(ref)) {
+                    await secretStore.delete(ref);
+                    deleted += 1;
+                }
+            }
+            return Result.ok(deleted);
+        },
+    };
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('secretManager', secretManager);
+}
+
 function makeRuntime() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
@@ -95,7 +116,7 @@ function makeRuntime() {
     // ObjectStorageRegistry 存储驱动登记（cloudSyncStorage 条目随驱动整改退役），核心
     // cloudSync 行的 config manager 类内取值属性调用时现取。
     CoreServices.register('kkvService', kkv as never);
-    CoreServices.register('compositeSecretStore', secretStore as never);
+    registerSecretManager(secretStore);
     ObjectStorageRegistry.register({
         name: 's3',
         // 本文件不触同步链路：createStorage 不会被调到（探针端口走 probeStorage）。
@@ -261,7 +282,7 @@ describe('云同步配置容错', () => {
         // 对象装配改道：坏 kkv 逐名登记后取 cloudSync 行（register 只盖同名，config manager
         // 类内取值属性调用时现取，读到本用例的坏件）。
         CoreServices.register('kkvService', failing);
-        CoreServices.register('compositeSecretStore', new InMemorySecretStore() as never);
+        registerSecretManager(new InMemorySecretStore());
         ObjectStorageRegistry.register({
             name: 's3',
             createStorage: (() => {

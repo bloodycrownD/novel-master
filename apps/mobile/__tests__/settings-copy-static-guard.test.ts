@@ -43,8 +43,6 @@ const EXEMPTIONS = new Map<string, string[]>([
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
     // 装配期编程诊断，经错误边界展示，不进常规文案。
     ['src/lib/utils/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
-    // 平台不支持加密存储驱动的编程期诊断。
-    ['src/lib/utils/mobile-sksp.ts', ['当前平台（${', '）暂不支持加密存储驱动`']],
     // LLM 传输装配的开发日志（log.info / log.warn），logcat 诊断不进 toast。
     ['src/lib/utils/setup-llm-fetch.ts', ['native SSE transport 注册结果: 成功(registered)', 'native SSE transport 注册结果: 失败(isAvailable=false, methodFace=${', 'LlmSseNative request 底座不可用，非流式请求回落 globalThis.fetch']],
     // runtime 重建的 reject 文案：经错误屏 / 失败 toast 展示的存量文案（目录归位前的

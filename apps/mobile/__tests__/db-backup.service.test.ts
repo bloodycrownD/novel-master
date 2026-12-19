@@ -99,7 +99,7 @@ jest.mock('@react-native-documents/picker', () => ({
 }));
 
 const emptySnapshot = {
-    sksp_secrets: [],
+    secret: [],
     llm_provider: [],
     llm_saved_model: [],
 };

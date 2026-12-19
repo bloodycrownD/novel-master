@@ -56,12 +56,10 @@ test("desktop runtime factory is wired in main process", () => {
     "utf8",
   );
   assert.match(runtimeFactory, /export const DesktopRuntimeFactory =/);
-  // 平台 SKSP 装配（重构后形态）：驱动名解析收口到 core 登记表出口
-  // （@novel-master/core/registry 的 resolvePlatformDriverName，原 SkspFactory 外壳
-  // 已拆），驱动实例仍从 SkspRegistry 取（注册在 desktop-runtime-singleton 的
-  // DesktopDb.get）。
-  assert.match(runtimeFactory, /resolvePlatformDriverName\(/);
-  assert.match(runtimeFactory, /SkspRegistry\.resolve\(/);
+  // 平台密钥加密零件装配（重构后形态）：三个平台零件登记与按系统取件收口在
+  // DesktopSecretCipher，runtime 工厂只经它取当前平台零件并交给核心条目。
+  assert.match(runtimeFactory, /DesktopSecretCipher\.get\(\)/);
+  assert.match(runtimeFactory, /secretCipher:\s*secretCipher\.value/);
 });
 
 test("renderer build output exists after workspace build", () => {

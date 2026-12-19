@@ -43,7 +43,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('providers', {providers: {create: mockCreate}});
+fakeServices('providerService', {insert: mockCreate});
 
 import {ProviderCreateScreen} from '@/screens/providers/ProviderCreateScreen';
 import {treeText, UiHost} from './helpers/ui-test-utils';

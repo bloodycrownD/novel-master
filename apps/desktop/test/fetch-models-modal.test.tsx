@@ -27,30 +27,26 @@ const { FetchModelsModal } = await import(
     "@/features/settings/FetchModelsModal"
 );
 
-/** suggestList 返回的建议行（load 里按 !stale 过滤后映射成 rows）。 */
-interface SuggestRow {
+/** 拉取接口返回的一行：服务商那边的模型（名单直接返回，不再走建议列表）。 */
+interface FetchedRow {
     vendorModelId: string;
-    displayName?: string;
-    stale?: boolean;
+    displayName: string | null;
 }
 
-const SUGGESTIONS: SuggestRow[] = [
+const SUGGESTIONS: FetchedRow[] = [
     { vendorModelId: "gpt-4o", displayName: "GPT-4o" },
     { vendorModelId: "gpt-4o-mini", displayName: "GPT-4o mini" },
     { vendorModelId: "claude-3-5-sonnet", displayName: "Claude 3.5 Sonnet" },
 ];
 
-/** 拦在 ipc client 底层出口：fetch 恒成功，suggestList 回固定建议，save 恒成功。 */
+/** 拦在 ipc client 底层出口：fetch 回固定名单，save 恒成功。 */
 function makeInvoke(
-    suggestions: SuggestRow[],
+    suggestions: FetchedRow[],
     calls: string[] = [],
 ): (channel: string, payload: unknown) => Promise<unknown> {
     return (channel: string) => {
         calls.push(channel);
         if (channel === "nm:Models/fetch") {
-            return Promise.resolve({ ok: true, data: undefined });
-        }
-        if (channel === "nm:Models/suggestList") {
             return Promise.resolve({ ok: true, data: suggestions });
         }
         if (channel === "nm:Models/save") {
@@ -76,7 +72,7 @@ function mockWindow(invoke: (channel: string, payload: unknown) => Promise<unkno
     };
 }
 
-/** 挂载并等待 open effect 的 load 走完（fetch + suggestList 均已落地）。 */
+/** 挂载并等待 open effect 的 load 走完（fetch 名单已落地）。 */
 async function mountModal(savedVendorIds: string[] = []): Promise<ReactTestRenderer> {
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
@@ -436,9 +432,6 @@ describe("FetchModelsModal 取消拉取（Step 14 / T-S22 UI）", () => {
                 resolveFetch({ ok: false, error: { code: "IPC_ABORTED", message: "已取消" } });
                 return Promise.resolve({ ok: true, data: null });
             }
-            if (channel === "nm:Models/suggestList") {
-                return Promise.reject(new Error("取消后不应继续建议列表拉取"));
-            }
             return Promise.reject(new Error(`测试未预期的 IPC channel: ${channel}`));
         };
         const restore = mockWindow(invoke);
@@ -475,11 +468,8 @@ describe("FetchModelsModal 取消拉取（Step 14 / T-S22 UI）", () => {
 
             const abortCall = calls.find((call) => call.channel === "nm:run/abort");
             assert.deepEqual(abortCall?.payload, { kind: "models", id: "p1" });
-            assert.equal(
-                calls.filter((call) => call.channel === "nm:Models/suggestList").length,
-                0,
-                "取消后不应继续拉建议列表",
-            );
+            const fetchCalls = calls.filter((call) => call.channel === "nm:Models/fetch").length;
+            assert.equal(fetchCalls, 1, "取消后不应再发新的拉取请求");
 
             // 取消终态：不渲染错误、错误回调不触发、给出可重试入口。
             assert.equal(

@@ -73,7 +73,7 @@ const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
  */
 const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
     'lib/utils/webview-asset-uri.ts': ['Platform'],
-    'lib/utils/mobile-sksp.ts': ['Platform'],
+    'lib/utils/mobile-secret-cipher.ts': ['Platform'],
     'lib/utils/setup-llm-fetch.ts': ['NativeModules'],
     'lib/manager/agent-finished-notification.manager.ts': ['AppState', 'Platform'],
     'lib/infra/db/connection.ts': ['AppState'],

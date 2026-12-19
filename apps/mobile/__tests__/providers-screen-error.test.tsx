@@ -47,17 +47,12 @@ jest.mock('@/ui/toast/toast-context', () => ({
 const mockList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
-const mockRuntime = {
-    providers: {list: mockList},
-    models: {list: mockSavedList},
-    state: {},
-};
-
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('providers', mockRuntime);
+fakeServices('providerService', {queryAll: mockList});
+fakeServices('modelService', {queryByParams: mockSavedList});
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
 import {fakeServices} from '../test-utils/fake-services';

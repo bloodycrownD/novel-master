@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { CoreServices, createEnvSecretStore, resolvePlatformDriverName } from "@novel-master/core/registry";
-import { SkspRegistry } from "@novel-master/core/driver/sksp";
+import { CoreServices } from "@novel-master/core/registry";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeFactory } from "../src/main/runtime/create-desktop-runtime.js";
-import { DesktopSksp } from "../src/main/runtime/register-platform-drivers.js";
+import { DesktopSecretCipher } from "../src/main/runtime/desktop-secret-cipher.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -21,16 +20,16 @@ describe("createDesktopNovelMasterRuntime", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("registers the platform SKSP driver", () => {
-        const name = DesktopSksp.registerDriver();
-        assert.ok(name.ok, "桌面三平台均受支持，不应失败");
-        if (process.platform === "darwin") {
-            assert.equal(name.value, "macos");
-        } else if (process.platform === "linux") {
-            assert.equal(name.value, "linux");
-        } else {
-            assert.equal(name.value, "windows");
-        }
+    it("selects the platform secret cipher", () => {
+        const cipher = DesktopSecretCipher.get();
+        assert.ok(cipher.ok, "桌面三平台均受支持，不应失败");
+        const expectedAlgo =
+            process.platform === "darwin"
+                ? "macos-keychain-aes-gcm-v2"
+                : process.platform === "linux"
+                  ? "linux-secret-service-aes-gcm-v2"
+                  : "dpapi-v2";
+        assert.equal(cipher.value?.algo, expectedAlgo);
     });
 
     it("bootstraps SQLite and supports project.create smoke", async () => {
@@ -48,26 +47,17 @@ describe("createDesktopNovelMasterRuntime", () => {
         await DesktopRuntimeSingleton.resetForTest();
     });
 
-    it("round-trips secretStore set/get via platform SKSP", async () => {
+    it("round-trips secretManager insert/query through the platform secret cipher", async () => {
         const runtimeR = await DesktopRuntimeFactory.create();
         if (!runtimeR.ok) throw runtimeR.error;
-        const runtime = runtimeR.value;
-        // secretStore 不再进 runtime 契约（裁决②）：直调生产同款装配链——平台驱动
-        // 注册 → skspDb / skspEnv 条目装入登记表 → 取行（复合密钥库不再就地拼装，
-        // create-desktop-runtime 同款；env 段按 NM_SKSP_DISABLE_ENV 开关装）。
-        const registered = DesktopSksp.registerDriver();
-        assert.ok(registered.ok, "桌面三平台均受支持，不应失败");
-        const skspName = resolvePlatformDriverName(process.platform);
-        if (!skspName.ok) throw skspName.error;
-        CoreServices.install({
-            skspDb: SkspRegistry.resolve(skspName.value).createStore(runtime.conn),
-            skspEnv: createEnvSecretStore(process.env.NM_SKSP_DISABLE_ENV === "1"),
-        });
-        const secretStore = CoreServices.get("compositeSecretStore");
+        const secretManager = CoreServices.get("secretManager");
         const ref = "provider/desktop-test/apiKey";
         const value = "sk-desktop-round-trip";
-        await secretStore.set(ref, value);
-        assert.equal(await secretStore.get(ref), value);
+        const inserted = await secretManager.insertByRef(ref, value);
+        if (!inserted.ok) throw inserted.error;
+        const found = await secretManager.queryByRef(ref);
+        if (!found.ok) throw found.error;
+        assert.equal(found.value, value);
         await DesktopRuntimeSingleton.resetForTest();
     });
 });

@@ -57,17 +57,9 @@ const mockRuntime = {
         listRequestUsage: (...args: unknown[]) =>
             wireOk(mockListRequestUsage, ...args),
     },
-    providers: {
-        // 错误通道迁移后 providers.list 也走 Result（screen 侧 !ok 回退空选项）。
-        list: (...args: unknown[]) => wireOk(mockProvidersList, ...args),
-    },
-    modelRepository: {
-        // 错误通道迁移四期：listByProvider 走 Result（screen 侧 !ok 回退空选项）。
-        listByProvider: (...args: unknown[]) => wireOk(mockListByProvider, ...args),
-    },
     state: {
-        getCurrentModelId: jest.fn(async () => null),
-        getCurrentAgentId: jest.fn(async () => null),
+        getCurrentModelId: jest.fn(async () => ({ok: true as const, value: null})),
+        getCurrentAgentId: jest.fn(async () => ({ok: true as const, value: null})),
     },
 };
 
@@ -83,7 +75,9 @@ jest.mock('@/lib/container', () => ({
 }));
 
 fakeServices('usageStats', {service: mockRuntime.usageStats});
-fakeServices('providers', {...mockRuntime, modelLabelText: async () => 'Model'});
+fakeServices('providerService', {queryAll: (...args: unknown[]) => wireOk(mockProvidersList, ...args)});
+fakeServices('modelService', {queryByParams: (params: {providerId: string}) => wireOk(mockListByProvider, params.providerId)});
+fakeServices('state', mockRuntime.state);
 fakeServices('agents', {currentDisplayLabel: async () => 'Agent'});
 fakeServices('chatConfig', {richText: {read: async () => false, write: async () => ({ok: true, value: undefined})}, notifications: {read: async () => false, write: async () => ({ok: true, value: undefined})}, versionRetentionLimit: {read: async () => 20, write: async () => ({ok: true, value: undefined})}});
 fakeServices('notifications', {setResidentEnabled: async () => ({ok: true, value: undefined}), ensurePermission: async () => ({ok: true, value: true}), getPermissionStatus: async () => 'authorized', requestPermissionManually: async () => 'authorized'});
