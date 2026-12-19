@@ -1,5 +1,5 @@
 /**
- * Provider 配置管理器：服务商增删改查，跨服务商表、已保存模型与模型建议的删除编排走事务。
+ * Provider 配置管理器：服务商增删改查与它的密钥读写；删除时连同已保存的模型一起清，走同一个事务。
  *
  * @module domain/manager/provider/provider.manager
  */
@@ -9,6 +9,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { Random } from "@/api/common/util/random.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { LlmProvider, ProviderModel } from "@/api/model/provider/provider.js";
+import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
 import { ProviderInputValidator } from "@/internal/domain/component/provider/provider-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { ProviderChanges } from "@/internal/domain/repository/provider/port/provider.port.js";
@@ -19,18 +20,31 @@ export class ProviderManager extends BaseManager {
 
     private get providerRepository() { return this.container.get("providerRepository"); }
     private get savedModelRepository() { return this.container.get("savedModelRepository"); }
-    private get credentialManager() { return this.container.get("providerCredentialManager"); }
+    private get secretManager() { return this.container.get("secretManager"); }
 
     async queryAll(): Promise<Result<ProviderListItem[], AppError>> {
         const rows = await this.providerRepository.queryAll();
         if (!rows.ok) {
             return Result.err(rows.error);
         }
-        const statuses = await this.credentialManager.queryStatusByProviders(rows.value);
+        const statuses = await this.queryApiKeyStatuses(rows.value);
         if (!statuses.ok) {
             return Result.err(statuses.error);
         }
         return Result.ok(rows.value.map((provider, index) => new ProviderListItem(provider, statuses.value[index]!)));
+    }
+
+    /** 一批服务商各自配没配密钥，顺序同入参：存了密钥，或内置服务商有默认密钥。 */
+    private async queryApiKeyStatuses(providers: readonly LlmProvider[]): Promise<Result<("set" | "not set")[], AppError>> {
+        const refs = providers.map((provider) => ProviderModel.apiKeyRef(provider.id));
+        const found = await this.secretManager.queryByRefs(refs);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        return Result.ok(providers.map((provider, index) => {
+            const builtinConfigured = provider.builtinKey != null && BuiltinProviders.defaultApiKey(provider.builtinKey) != null;
+            return found.value[refs[index]!] != null || builtinConfigured ? ("set" as const) : ("not set" as const);
+        }));
     }
 
     async queryById(id: string): Promise<Result<LlmProvider, AppError>> {
@@ -54,7 +68,7 @@ export class ProviderManager extends BaseManager {
             const secretRef = input.apiKey ? ProviderModel.apiKeyRef(id) : null;
             const provider = new LlmProvider(id, null, input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, secretRef, input.headers ?? {}, input.bodyParams ?? {}, false, Date.now(), Date.now());
             if (input.apiKey) {
-                const written = await self.credentialManager.insertByProviderId(id, input.apiKey);
+                const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(id), input.apiKey);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
@@ -89,12 +103,12 @@ export class ProviderManager extends BaseManager {
             }
             const updated = new LlmProvider(id, provider.builtinKey, patch.protocol ?? provider.protocol, patch.baseUrl ? HttpUtil.normalizeBaseUrl(patch.baseUrl) : provider.baseUrl, displayName.value, secretRef, patch.headers ?? provider.headers, patch.bodyParams ?? provider.bodyParams, provider.isBuiltin, provider.createdAtMs, Date.now());
             if (patch.apiKey === "") {
-                const cleared = await self.credentialManager.deleteByProviderId(id);
+                const cleared = await self.secretManager.deleteByRefs([ProviderModel.apiKeyRef(id)]);
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }
             } else if (patch.apiKey != null) {
-                const written = await self.credentialManager.insertByProviderId(id, patch.apiKey);
+                const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(id), patch.apiKey);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
@@ -113,7 +127,7 @@ export class ProviderManager extends BaseManager {
         if (!provider.ok) {
             return Result.err(provider.error);
         }
-        return this.credentialManager.queryByProviderId(id);
+        return this.secretManager.queryByRef(ProviderModel.apiKeyRef(id));
     }
 
     async deleteById(id: string): Promise<Result<void, AppError>> {
@@ -133,7 +147,7 @@ export class ProviderManager extends BaseManager {
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
-            const deletedKey = await self.credentialManager.deleteByProviderId(id);
+            const deletedKey = await self.secretManager.deleteByRefs([ProviderModel.apiKeyRef(id)]);
             if (!deletedKey.ok) {
                 return Result.err(deletedKey.error);
             }

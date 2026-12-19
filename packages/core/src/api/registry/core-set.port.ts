@@ -149,7 +149,7 @@ import type { CompactionOps } from "@/internal/domain/manager/compaction-conditi
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import type { ProviderCredentialManager } from "@/internal/domain/manager/provider/provider-credential.manager.js";
+
 import type { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
 import type { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
 import type { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
@@ -399,7 +399,7 @@ export interface CoreContainerRows {
     /** Provider 配置管理器（服务商表增删改查与跨表删除编排）。 */
     readonly providerManager: ProviderManager;
     /** Provider 密钥存储读写（secret 表）。 */
-    readonly providerCredentialManager: ProviderCredentialManager;
+
     /** 模型建议缓存管理器。 */
     /** 已保存模型管理器（模型行增删改与开关）。 */
     readonly savedModelManager: SavedModelManager;

@@ -43,7 +43,6 @@ import { DefaultModelRequestService } from "@/internal/domain/manager/provider/m
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import { ProviderCredentialManager } from "@/internal/domain/manager/provider/provider-credential.manager.js";
 import { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
 import { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
 import { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
@@ -231,7 +230,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "skillRegisterGc",
     "versionCleanup",
     "providerManager",
-    "providerCredentialManager",
     "savedModelManager",
     "savedModelSettingsManager",
     "providerModelFetchManager",
@@ -573,7 +571,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // CompactionOps 已随构造参数整改线登记；仍不登记的：
     // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
-    providerCredentialManager: () => new ProviderCredentialManager(),
     savedModelManager: () => new SavedModelManager(),
     savedModelSettingsManager: () => new SavedModelSettingsManager(),
     providerModelFetchManager: () => new ProviderModelFetchManager(),
