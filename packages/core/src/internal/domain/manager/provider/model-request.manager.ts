@@ -5,24 +5,21 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Cancelled, Completed, Failed, Replaced, type Outcome } from "@/api/common/errors/outcome.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import type { LlmChatRequest } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
 
-/**
- * DefaultModelRequestService 请求选项（含 AbortScope 这类 component 类型，落 manager
- * 侧而非 model——拆进 model 会造 model → component 向上违规）。
- */
 export interface ModelRequestOptions {
     readonly history?: readonly ChatMessageData[];
     /** Full session messages (including hidden) for Gemini tool_use id → name resolution. */
@@ -34,18 +31,13 @@ export interface ModelRequestOptions {
     readonly sampling?: ModelSamplingParams;
     /** 覆盖已保存模型的思考参数。 */
     readonly thinking?: ModelThinkingParams;
-    /** 取消作用域（必填）：传输层断流与重试退避都由它驱动。 */
-    readonly scope: AbortScope;
-    /** 显式重试策略覆盖（tests / callers without storage；缺省读 retryPolicy 行，再缺省内置默认）。 */
-    readonly retryPolicy?: ModelRetryPolicy;
 }
 
-const DEFAULT_RETRY_POLICY = {
-    maxRetries: 2,
-    baseDelayMs: 200,
-    maxDelayMs: 2_000,
-    jitterRatio: 0.2,
-} as const;
+/** 重试：最多再来几次、起步隔多久、最长隔多久、间隔上下浮动多少。 */
+const MAX_RETRIES = 2;
+const BASE_DELAY_MS = 200;
+const MAX_DELAY_MS = 2_000;
+const JITTER_RATIO = 0.2;
 
 /**
  * 「本 attempt 已产出可见内容」的可判据事件族。
@@ -111,9 +103,25 @@ export class DefaultModelRequestService {
     private get providerRepository() { return CoreContainer.get("providerRepository"); }
     private get providerManager() { return CoreContainer.get("providerManager"); }
     private get llmProtocolManager() { return CoreContainer.get("llmProtocolManager"); }
-    private get retryPolicies() { return CoreContainer.get("modelRetryPolicyService"); }
 
-    async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>> {
+    /**
+     * 结果从返回值上等，终止也从返回值上发；调用方不接触取消信号。
+     * 终止会掐断正在进行的这一次尝试，并且不再重试。
+     */
+    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): InFlightRequest<LlmChatResult> {
+        const scope = AbortScopeFactory.create();
+        let abortCurrent: () => void = () => {};
+        const handed: InFlightRequest<LlmChatResult> = {
+            abort: () => {
+                scope.abort("user-stop");
+                abortCurrent();
+            },
+            result: this.send(savedModelId, userContent, options, scope, (abort) => { abortCurrent = abort; }),
+        };
+        return handed;
+    }
+
+    private async send(savedModelId: string, userContent: string, options: ModelRequestOptions | undefined, scope: AbortScope, onAttempt: (abort: () => void) => void): Promise<Outcome<LlmChatResult>> {
         const asserted = await this.modelManager.queryById(savedModelId);
         if (!asserted.ok || asserted.value == null) {
             return new Failed(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
@@ -149,77 +157,74 @@ export class DefaultModelRequestService {
             }
         }
 
-        const scope = options?.scope ?? AbortScopeFactory.create();
-        let policy = options?.retryPolicy ?? DEFAULT_RETRY_POLICY;
-        if (options?.retryPolicy == null) {
-            const fetched = await this.retryPolicies.getPolicy();
-            if (!fetched.ok) {
-                return new Failed(fetched.error);
-            }
-            if (fetched.value != null) {
-                policy = fetched.value;
-            }
-        }
-        let attempt = 0;
-        let attemptEmitted = false;
-        while (true) {
-            attempt += 1;
-            attemptEmitted = false;
-            let onStream: ((event: LlmStreamEvent) => void) | undefined;
-            if (options?.onStream != null) {
-                onStream = (ev) => {
-                    if (PRODUCED_EVENT_TYPES.has(ev.type)) {
-                        attemptEmitted = true;
-                    }
-                    options.onStream!(ev);
+        try {
+            let attempt = 0;
+            let attemptEmitted = false;
+            while (true) {
+                // 准备期间就被终止的，不再发网络请求。
+                if (scope.checkpoint() != null) {
+                    const cancelled: Outcome<LlmChatResult> = new Cancelled(scope.reason ?? "user-stop");
+                    return cancelled;
+                }
+                attempt += 1;
+                attemptEmitted = false;
+                let onStream: ((event: LlmStreamEvent) => void) | undefined;
+                if (options?.onStream != null) {
+                    onStream = (ev) => {
+                        if (PRODUCED_EVENT_TYPES.has(ev.type)) {
+                            attemptEmitted = true;
+                        }
+                        options.onStream!(ev);
+                    };
+                }
+                const chatArgs: LlmChatRequest = {
+                    baseUrl: row.baseUrl,
+                    apiKey,
+                    vendorModelId,
+                    userContent,
+                    extraHeaders: row.headers,
+                    extraBody: row.bodyParams,
+                    history: options?.history,
+                    toolUseLookupMessages: options?.toolUseLookupMessages,
+                    system: options?.system,
+                    tools: options?.tools,
+                    stream: options?.stream,
+                    onStream,
+                    sampling,
+                    thinking,
                 };
-            }
-            const chatArgs: LlmChatRequest = {
-                baseUrl: row.baseUrl,
-                apiKey,
-                vendorModelId,
-                userContent,
-                extraHeaders: row.headers,
-                extraBody: row.bodyParams,
-                history: options?.history,
-                toolUseLookupMessages: options?.toolUseLookupMessages,
-                system: options?.system,
-                tools: options?.tools,
-                stream: options?.stream,
-                onStream,
-                sampling,
-                thinking,
-            };
-            const inFlight = this.llmProtocolManager.chat(row.protocol, chatArgs);
-            const detach = scope.onCancel(() => inFlight.abort());
-            let outcome: Outcome<LlmChatResult>;
-            try {
-                outcome = await inFlight.result;
-            } finally {
-                detach();
-            }
-            switch (outcome.kind) {
-                case "completed":
-                    return new Completed(outcome.value);
-                case "cancelled":
-                    return new Cancelled(scope.reason ?? outcome.reason);
-                case "replaced":
-                    return new Replaced();
-                case "failed": {
-                    const canRetry = attempt <= policy.maxRetries && !attemptEmitted && isRetryableError(outcome.error);
-                    if (!canRetry) {
-                        return outcome;
+                const inFlight = this.llmProtocolManager.chat(row.protocol, chatArgs);
+                const detach = scope.onCancel(() => inFlight.abort());
+                onAttempt(() => inFlight.abort());
+                let outcome: Outcome<LlmChatResult>;
+                try {
+                    outcome = await inFlight.result;
+                } finally {
+                    detach();
+                }
+                switch (outcome.kind) {
+                    case "completed":
+                        return new Completed(outcome.value);
+                    case "cancelled":
+                        return new Cancelled(scope.reason ?? outcome.reason);
+                    case "replaced":
+                        return new Replaced();
+                    case "failed": {
+                        const canRetry = attempt <= MAX_RETRIES && !attemptEmitted && isRetryableError(outcome.error);
+                        if (!canRetry) {
+                            return outcome;
+                        }
+                        const baseDelayMs = Math.min(BASE_DELAY_MS * 2 ** Math.max(0, attempt - 1), MAX_DELAY_MS);
+                        const waited = await delayWithSignal(Math.max(0, Math.round(baseDelayMs + (Math.random() * 2 - 1) * baseDelayMs * JITTER_RATIO)), scope);
+                        if (!waited) {
+                            return new Cancelled(scope.reason ?? "user-stop");
+                        }
+                        continue;
                     }
-                    const retryPolicy = policy ?? DEFAULT_RETRY_POLICY;
-                    const baseDelay = Math.min(retryPolicy.baseDelayMs * 2 ** Math.max(0, attempt - 1), retryPolicy.maxDelayMs);
-                    const jitterRange = baseDelay * retryPolicy.jitterRatio;
-                    const waited = await delayWithSignal(Math.max(0, Math.round(baseDelay + (Math.random() * 2 - 1) * jitterRange)), scope);
-                    if (!waited) {
-                        return new Cancelled(scope.reason ?? "user-stop");
-                    }
-                    continue;
                 }
             }
+        } finally {
+            scope.dispose();
         }
     }
 }

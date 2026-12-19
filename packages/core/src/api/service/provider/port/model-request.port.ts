@@ -8,7 +8,7 @@
  * @module api/service/provider/port/model-request.port
  */
 
-import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 
@@ -16,6 +16,6 @@ import type { ModelRequestOptions } from "@/internal/domain/manager/provider/mod
 export type { ModelRequestOptions };
 
 export interface ModelRequestService {
-    /** 按已保存模型 id 发送一轮 chat 请求；失败、成功、取消都沿 `Outcome` 交回。 */
-    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>>;
+    /** 按已保存模型 id 发一轮 chat 请求；结果从返回值上等（成功、被中断、被替换、失败），终止也从返回值上发。 */
+    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): InFlightRequest<LlmChatResult>;
 }

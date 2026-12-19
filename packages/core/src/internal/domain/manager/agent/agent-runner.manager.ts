@@ -672,9 +672,16 @@ export class DefaultAgentRunner {
                         tools: tools.length > 0 ? tools : undefined,
                         stream: options.stream,
                         onStream,
-                        scope,
                     };
-                    const requested = await this.modelRequests.request(options.savedModelId, "", requestOptions);
+                    const request = this.modelRequests.request(options.savedModelId, "", requestOptions);
+                    // 运行被终止时连带掐断这一轮模型请求；请求自己结束，或被掐断，都从它身上等结果。
+                    const detach = scope.onCancel(() => request.abort());
+                    let requested: Outcome<LlmChatResult>;
+                    try {
+                        requested = await request.result;
+                    } finally {
+                        detach();
+                    }
                     if (requested.kind === "failed") { return finishRunFailure(requested.error); }
                     const value = requested.kind === "completed" ? requested.value : undefined;
                     interrupted = requested.kind !== "completed";

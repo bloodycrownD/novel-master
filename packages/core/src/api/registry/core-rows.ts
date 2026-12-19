@@ -41,7 +41,6 @@ import { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import { DefaultAgentRunLifecycleServiceImpl } from "@/api/service/agent/impl/agent-run-lifecycle.service.js";
 import { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { ModelManager } from "@/internal/domain/manager/provider/model.manager.js";
@@ -255,17 +254,16 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // kkv 依赖收进 DefaultSearchConfigService 类内取值属性（对象装配拍板②），行体只剩 new
     searchConfigService: () => new DefaultSearchConfigService(),
 
-    // 方案行表「providerBundle、chatBundle 两行删除；providers / models / modelRequests /
-    // retryPolicy 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
-    // createRetryPolicy，api/factory/provider/，工厂目录退役）删除，四行行体直接 new 对应服务类；
+    // 方案行表「providerBundle、chatBundle 两行删除；providers / models / modelRequests
+    // 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
+    // createRetryPolicy，api/factory/provider/，工厂目录退役）删除，三行行体直接 new 对应服务类；
     // 行内装配（仓储按 conn 现造、管理器组装、kkv / sessionKkv 行间取、取消登记表
-    // 实例内 memo）收进 DefaultProviderService / DefaultModelService / DefaultModelRequestService /
-    // DefaultModelRetryPolicyService 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
+    // 实例内 memo）收进 DefaultProviderService / DefaultModelService / DefaultModelRequestService
+    // 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
     // nm-style: keep-public — 两端组装根 get('providerService') 等短名取值（create-desktop-runtime.ts 等）；按字符串键计数不可见。
     providerService: () => new DefaultProviderService(),
     modelService: () => new DefaultModelService(),
     modelRequestService: () => new DefaultModelRequestService(),
-    modelRetryPolicyService: () => new DefaultModelRetryPolicyService(),
 
     // 来自 createMcpRuntime（api/factory/mcp/create-mcp-runtime.ts）：行体装配（configStore 现造、
     // configService 晚绑定接线、requestFn 按 timeoutMs memo、connectionManager / oauth 装配）收进

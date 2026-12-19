@@ -4,7 +4,7 @@
  * 已归位（token counter 模式解析在
  * TokenCounterMode.resolveForModel，tokenizer 域直调），不再从本出口转出。数据契约走
  * `@novel-master/core/model/provider`；实例走 `@novel-master/core/registry`
- * （providers / models / modelRequests / retryPolicy 四个真行，
+ * （providers / models / modelRequests 三个真行，
  * providerBundle 行已删）。
  *
  * @module api/service/provider
@@ -20,4 +20,3 @@ export type { ModelService } from "./port/model.port.js";
 export type { ModelPickerRow } from "./port/model.port.js";
 export type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 export type { ModelRequestOptions, ModelRequestService } from "./port/model-request.port.js";
-export type { ModelRetryPolicyService } from "./port/model-retry-policy.port.js";

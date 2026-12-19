@@ -104,7 +104,6 @@ import type { MaintenanceService } from "@/api/service/maintenance/port/maintena
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
-import type { ModelRetryPolicyService } from "@/api/service/provider/port/model-retry-policy.port.js";
 import type { ModelService } from "@/api/service/provider/port/model.port.js";
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
 import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
@@ -188,8 +187,6 @@ export interface CoreRows {
     readonly providerService: ProviderService;
     readonly modelService: ModelService;
     readonly modelRequestService: ModelRequestService;
-    /** providerBundle 行删除后的真行（方案行表「由转取行变成真行」；retryPolicy 同批并入）。 */
-    readonly modelRetryPolicyService: ModelRetryPolicyService;
     readonly mcpRuntime: McpRuntimeSeams;
     readonly compactionConditionsService: CompactionConditionsService;
     readonly manualCompactionRunService: CompactionRunService;

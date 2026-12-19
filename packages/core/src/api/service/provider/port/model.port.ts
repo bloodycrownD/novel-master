@@ -1,6 +1,6 @@
 /**
  * Provider model 域对外服务端口契约（原 service/provider/port.ts 拆分落位：
- * 现存 provider / model 两组；model-request / model-retry-policy /
+ * 现存 provider / model 两组；model-request /
  * model-request-options 已降级进 internal/domain/manager/provider）。
  *
  * @module api/service/provider/port/model.port
@@ -14,8 +14,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
 
-/** 数据类型统一自 model 转出（既有导入路径不变）。 */
-export type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 /** 选择器行类型随端口转出。 */
 export type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
 
