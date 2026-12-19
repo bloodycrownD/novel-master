@@ -11,7 +11,7 @@ import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.code
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class ModelFetchManager extends BaseManager {
-    protected readonly row = "ModelFetchManager";
+    protected readonly row = "modelFetchManager";
 
     private get providerManager() { return this.container.get("providerManager"); }
     private get llmProtocolManager() { return this.container.get("llmProtocolManager"); }

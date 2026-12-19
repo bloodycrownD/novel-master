@@ -1,5 +1,5 @@
 /**
- * 智能体域服务端口：registry / state / providers / Models 经手机端窄句柄露出
+ * 智能体域服务端口：registry / state / providers / models 经手机端窄句柄露出
  * （成员 = 界面与 hooks 实际调用过的核心方法并集，界面拿不到核心服务对象）；其余成员
  * 是带手机侧编排的闭包。存储配置有效性五件与内置工具名单探针已收回核心（§一表 2-5），
  * 判定与文案 descriptor 经 assessStoredConfig / storedConfigLabels 服务成员出（两端自译，
@@ -55,7 +55,7 @@ export interface AgentsService {
     readonly registry: AgentRegistryHandle;
     readonly state: AgentStateHandle;
     readonly providers: AgentProvidersHandle;
-    readonly Models: AgentModelsHandle;
+    readonly models: AgentModelsHandle;
     /** 创建空白智能体（身份与默认模板由核心编排给出）；`mode` 传入时作为新定义的默认作用域直接落库，不传则维持既有行为（缺省 all，双侧可见）。 */
     createBlank(mode?: AgentMode): Promise<Result<string, AppError>>;
     readonly picker: {

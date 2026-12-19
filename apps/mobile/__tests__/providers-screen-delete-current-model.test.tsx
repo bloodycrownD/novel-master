@@ -85,7 +85,7 @@ function makeFakeRuntime() {
                 return {ok: true as const, value: undefined};
             }),
         },
-        Models: {
+        models: {
             list: jest.fn(async () => Result.ok([])),
             getById: jest.fn(async (id: string) => {
                 callOrder.push('getById');
@@ -191,7 +191,7 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
         // 换了新假件实例要重新指槽：屏幕经 fakeGet 读的是槽里那一份，不指槽就还落在 beforeEach 的旧实例上。
         fakeServices('providers', mockFake.runtime);
         mockFake.state.currentModelId = 'M1';
-        mockFake.runtime.Models.getById = jest.fn(async () => ({
+        mockFake.runtime.models.getById = jest.fn(async () => ({
             ok: true as const,
             value: {id: 'M1', providerId: 'P-OTHER'},
         })) as never;

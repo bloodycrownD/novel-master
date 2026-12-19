@@ -13,6 +13,6 @@ import type { ModelRequestService } from "@/api/service/provider/port/model-requ
 
 export interface ProviderServiceBundle {
     readonly providers: ProviderService;
-    readonly Models: ModelService;
+    readonly models: ModelService;
     readonly modelRequests: ModelRequestService;
 }

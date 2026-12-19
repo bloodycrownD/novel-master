@@ -16,7 +16,7 @@ export interface StreamTokenEstimatorDeps {
         // 变更点 31 两层化：projectId 缺省（undefined）只解析全局层。
         get(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
     };
-    readonly Models: {
+    readonly models: {
         // 五期门⑦：getById 已知失败走 Result（结构同 ResultWire）。
         getById(id: string): Promise<ResultWire<{vendorModelId: string} | null>>;
     };

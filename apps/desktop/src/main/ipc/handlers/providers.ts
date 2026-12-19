@@ -28,7 +28,7 @@ export const Providers = {
             const providers = listed.value;
             const rows: ProviderListItemDto[] = [];
             for (const provider of providers) {
-                const saved = await rt.Models.list(provider.id);
+                const saved = await rt.models.list(provider.id);
                 if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
                 rows.push({
                     id: provider.id,
@@ -138,7 +138,7 @@ export const Providers = {
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId != null && currentModelId !== "") {
-                const saved = await rt.Models.getById(currentModelId);
+                const saved = await rt.models.getById(currentModelId);
                 if (!saved.ok) {
                     return Result.err(saved.error);
                 }
@@ -182,7 +182,7 @@ export const Providers = {
             const rt = built.value;
             const currentModelId = await rt.state.getCurrentModelId();
             if (!currentModelId.ok) return IpcResults.err(FormatIpcError.format(currentModelId.error));
-            const rows = await rt.Models.modelPickerRows({ currentId: currentModelId.value ?? undefined });
+            const rows = await rt.models.modelPickerRows({ currentId: currentModelId.value ?? undefined });
             if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
             return { ok: true, data: { rows: rows.value.rows, currentId: rows.value.currentId, ...(rows.value.currentModel != null ? { currentModel: rows.value.currentModel } : {}) } };
         } catch (err) {
@@ -201,7 +201,7 @@ export const Providers = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const set = await rt.Models.setDefaultModel({ savedModelId: req.savedModelId });
+            const set = await rt.models.setDefaultModel({ savedModelId: req.savedModelId });
             if (!set.ok) return IpcResults.err(FormatIpcError.format(set.error));
             return { ok: true, data: undefined };
         } catch (err) {

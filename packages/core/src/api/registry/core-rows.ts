@@ -226,7 +226,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "versionCleanup",
     "providerManager",
     "modelManager",
-    "ModelFetchManager",
+    "modelFetchManager",
     "llmProtocolManager",
 ];
 
@@ -255,7 +255,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // kkv 依赖收进 DefaultSearchConfigService 类内取值属性（对象装配拍板②），行体只剩 new
     searchConfigService: () => new DefaultSearchConfigService(),
 
-    // 方案行表「providerBundle、chatBundle 两行删除；providers / Models / modelRequests /
+    // 方案行表「providerBundle、chatBundle 两行删除；providers / models / modelRequests /
     // retryPolicy 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
     // createRetryPolicy，api/factory/provider/，工厂目录退役）删除，四行行体直接 new 对应服务类；
     // 行内装配（仓储按 conn 现造、管理器组装、kkv / sessionKkv 行间取、取消登记表
@@ -263,7 +263,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // DefaultModelRetryPolicyService 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
     // nm-style: keep-public — 两端组装根 get('providerService') 等短名取值（create-desktop-runtime.ts 等）；按字符串键计数不可见。
     providerService: () => new DefaultProviderService(),
-    ModelService: () => new DefaultModelService(),
+    modelService: () => new DefaultModelService(),
     modelRequestService: () => new DefaultModelRequestService(),
     modelRetryPolicyService: () => new DefaultModelRetryPolicyService(),
 
@@ -284,7 +284,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
     // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进
-    // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 Models /
+    // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 models /
     // promptTokenUsage 行间取，分词家族经 TokenizerRegistry 驱动登记表取），行体只剩 new
     compactionConditionsService: () => new DefaultCompactionConditionsService(),
 
@@ -559,7 +559,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
     modelManager: () => new ModelManager(),
-    ModelFetchManager: () => new ModelFetchManager(),
+    modelFetchManager: () => new ModelFetchManager(),
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     manualCompactionManager: () => new ManualCompactionManager(),
@@ -575,7 +575,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 内部行（「取值属性只许取件」核心包服务层片新增）：各域长任务的取消登记表
     //（在途任务登记与取消命中同一份；AbortRegistry 零参类）——服务内部用的
-    // 有状态对象成为内部行。非常驻行：Models 行一代一份 → 原实例内 memo 一代一份，
+    // 有状态对象成为内部行。非常驻行：models 行一代一份 → 原实例内 memo 一代一份，
     // 行缓存同代语义一致。
     abortRegistry: () => new AbortRegistry(),
 

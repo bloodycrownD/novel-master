@@ -19,7 +19,7 @@ export type PageTab = 'summary' | 'detail' | 'requests';
 export const MODEL_OPTION_ALL = '__all__';
 export const MODEL_OPTION_UNLOGGED = '__unlogged__';
 
-/** 服务商「其他模型」选项的组合键后缀（与 `ModelKey.Model` 拼成选项 id）。 */
+/** 服务商「其他模型」选项的组合键后缀（与 `ModelKey.model` 拼成选项 id）。 */
 export const MODEL_OTHER_KEY = '__other__';
 
 /** 汇总卡空态文案：统计自本版本才开始积累，统一显示横杠（简洁，不占版面）。 */

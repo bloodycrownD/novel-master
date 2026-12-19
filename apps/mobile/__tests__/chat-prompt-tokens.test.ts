@@ -85,7 +85,7 @@ function stubDeps(overrides?: {
     Container.register('runRepository', {isRunActive: mockIsRunActive} as never);
     // primeModelHint 薄委托的三件注入（本套件无预热用例，空壳即可）。
     Container.register('sessions', {} as never);
-    Container.register('Models', {} as never);
+    Container.register('models', {} as never);
     Container.register('agentRegistry', {} as never);
 }
 

@@ -82,12 +82,12 @@ export function StatsFilterBar({
     const pickerOptions: readonly ModelPickerOption[] = [
         {id: MODEL_OPTION_ALL, label: coreT({key: "ui.stats.model_all"}), value: undefined},
         ...combos.map(c => ({
-            id: ModelKey.Model(c.providerId, c.model),
+            id: ModelKey.model(c.providerId, c.model),
             label: `${c.providerLabel}/${c.model}`,
             value: {providerId: c.providerId, model: c.model},
         })),
         ...providers.map(p => ({
-            id: ModelKey.Model(p.id, MODEL_OTHER_KEY),
+            id: ModelKey.model(p.id, MODEL_OTHER_KEY),
             label: coreT({key: "ui.stats.provider_other_label", params: {provider: p.label}}),
             value: {providerId: p.id, model: null},
         })),
@@ -114,7 +114,7 @@ export function StatsFilterBar({
                 后面的模型滚不到也点不到。 */}
                         <ScrollView style={styles.pickerList} contentContainerStyle={styles.pickerListContent} keyboardShouldPersistTaps="handled">
                             {pickerOptions.map(option => {
-                                const selected = comboFilter !== undefined && option.id === UsageStats.ModelFilterOptionKey(comboFilter);
+                                const selected = comboFilter !== undefined && option.id === UsageStats.modelFilterOptionKey(comboFilter);
                                 return (
                                     <Pressable
                                         key={option.id}

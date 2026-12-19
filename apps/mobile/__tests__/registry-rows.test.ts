@@ -94,7 +94,7 @@ const STUB_ENTRY_NAMES = [
     'coreSkills',
     'secretStore',
     'coreProviders',
-    'Models',
+    'models',
     'modelRepository',
     'providerRepository',
     'modelRequests',

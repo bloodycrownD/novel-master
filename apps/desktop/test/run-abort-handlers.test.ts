@@ -5,7 +5,7 @@
  *   且不触发取消分派；合法 `{kind,id}` 分派到对应域取消成员（service-rules §二
  *   取消定案：泛化 abortRegistry 撤出 runtime，各域取消成员直达核心编排内部的
  *   同一登记表，键空间不变）；`nm:agent/abort` 转发别名改调 `agentTurn.abortRun`。
- * - `Models`（R19 壳层）：fetch 传核心 cancel 参数现值
+ * - `models`（R19 壳层）：fetch 传核心 cancel 参数现值
  *   `{timeoutMs: 60_000, exclusive: true}`（登记/独占 claim 随编排下沉核心
  *   fetch）；并发冲突错误键原样上行；核心检查点抛 AbortError → `IPC_ABORTED`。
  * - `usageStats` 异步段同样在 100ms 内 settle 并释放登记（登记面住核心
@@ -46,7 +46,7 @@ type DispatchCalls = {
 
 type StubRuntime = {
     usageStats: Record<string, unknown>;
-    Models: Record<string, unknown>;
+    models: Record<string, unknown>;
     cloudSyncSeams: { readonly service: { readonly cancelSync: (id: string) => void } };
     compactionRun: { readonly cancelManualCompaction: (sessionId: string) => void };
     agentTurn: { readonly abortRun: (sessionId: string) => Promise<unknown> };
@@ -68,7 +68,7 @@ function installRuntime(overrides: Partial<StubRuntime> = {}): { rt: StubRuntime
     const calls: DispatchCalls = { stats: [], models: [], sync: [], compaction: [], agent: [] };
     const rt: StubRuntime = {
         usageStats: { cancelStats: (id: string) => { calls.stats.push(id); } },
-        Models: { cancelPull: (id: string) => { calls.models.push(id); } },
+        models: { cancelPull: (id: string) => { calls.models.push(id); } },
         cloudSyncSeams: { service: { cancelSync: (id: string) => { calls.sync.push(id); } } },
         compactionRun: { cancelManualCompaction: (sessionId: string) => { calls.compaction.push(sessionId); } },
         agentTurn: { abortRun: async (sessionId: string) => { calls.agent.push(sessionId); return Result.ok(undefined); } },
@@ -222,7 +222,7 @@ describe("Models 取消与并发（T-S15 / T-S21，R19 壳层）", () => {
     it("fetch 传 cancel 参数现值（60s deadline / 独占 claim）；并发冲突错误键原样上行", async () => {
         const seen: Array<unknown[]> = [];
         installRuntime({
-            Models: {
+            models: {
                 fetch: (...args: unknown[]) => {
                     seen.push(args);
                     return Result.err(new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: "p1" }));
@@ -238,7 +238,7 @@ describe("Models 取消与并发（T-S15 / T-S21，R19 壳层）", () => {
     });
 
     it("取消沿异常通道上行（核心检查点 / deadline 抛 AbortError）→ IPC_ABORTED", async () => {
-        installRuntime({ Models: { fetch: () => Promise.reject(AbortError.create()) } });
+        installRuntime({ models: { fetch: () => Promise.reject(AbortError.create()) } });
         const res = await Models.fetch({ providerId: "p1" });
         assert.equal(res.ok, false);
         assert.equal(errorCodeOf(res), "IPC_ABORTED");

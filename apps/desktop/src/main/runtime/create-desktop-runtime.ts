@@ -124,7 +124,7 @@ export const DesktopRuntimeFactory = {
             agentActivity: CoreServices.get("agentActivityService"),
             skills: () => CoreServices.get("skillsService"),
             providers: CoreServices.get("providerService"),
-            Models: CoreServices.get("ModelService"),
+            models: CoreServices.get("modelService"),
             modelRequests: CoreServices.get("modelRequestService"),
             smartSortRule: CoreServices.get("smartSortRuleService"),
             // 云同步装配缝（R12）与压缩执行服务（R21）：取消分派（run-abort）与

@@ -15,80 +15,80 @@ import {Container} from '@/lib/container';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 
 export class ModelService implements CoreModelPort {
-    private get ModelCoreService(): CoreModelPort {
-        return CoreServices.get('ModelService');
+    private get modelCoreService(): CoreModelPort {
+        return CoreServices.get('modelService');
     }
 
     /** 向服务商拉取模型名单，不落库；同一服务商正在拉取时返回同一个在途请求。 */
     fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        return this.ModelCoreService.fetch(providerId);
+        return this.modelCoreService.fetch(providerId);
     }
 
     /** 拉取模型名单并等它结束；被取消时返回已取消。 */
     async fetchModels(providerId: string): Promise<Outcome<FetchedModel[]>> {
-        const request = await this.ModelCoreService.fetch(providerId);
+        const request = await this.modelCoreService.fetch(providerId);
         return request.result;
     }
 
     save(input: CreateModelInput): Promise<Result<Model, AppError>> {
-        return this.ModelCoreService.save(input);
+        return this.modelCoreService.save(input);
     }
 
     /** 管理列表：全量，含已关闭的模型。 */
     list(providerId: string): Promise<Result<Model[], AppError>> {
-        return this.ModelCoreService.list(providerId);
+        return this.modelCoreService.list(providerId);
     }
 
     /** 可选列表：只有启用的模型。 */
     selectableList(providerId: string): Promise<Result<Model[], AppError>> {
-        return this.ModelCoreService.selectableList(providerId);
+        return this.modelCoreService.selectableList(providerId);
     }
 
     editName(savedModelId: string, modelName?: string): Promise<Result<Model, AppError>> {
-        return this.ModelCoreService.editName(savedModelId, modelName);
+        return this.modelCoreService.editName(savedModelId, modelName);
     }
 
     delete(savedModelId: string): Promise<Result<void, AppError>> {
-        return this.ModelCoreService.delete(savedModelId);
+        return this.modelCoreService.delete(savedModelId);
     }
 
     setEnabled(savedModelId: string, enabled: boolean): Promise<Result<Model, AppError>> {
-        return this.ModelCoreService.setEnabled(savedModelId, enabled);
+        return this.modelCoreService.setEnabled(savedModelId, enabled);
     }
 
     updateSettings(savedModelId: string, patch: ModelSettingsPatch): Promise<Result<Model, AppError>> {
-        return this.ModelCoreService.updateSettings(savedModelId, patch);
+        return this.modelCoreService.updateSettings(savedModelId, patch);
     }
 
     resetContextWindowToDefault(savedModelId: string): Promise<Result<Model, AppError>> {
-        return this.ModelCoreService.resetContextWindowToDefault(savedModelId);
+        return this.modelCoreService.resetContextWindowToDefault(savedModelId);
     }
 
     getById(savedModelId: string): Promise<Result<Model | null, AppError>> {
-        return this.ModelCoreService.getById(savedModelId);
+        return this.modelCoreService.getById(savedModelId);
     }
 
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>> {
-        return this.ModelCoreService.getContextWindow(savedModelId);
+        return this.modelCoreService.getContextWindow(savedModelId);
     }
 
     getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        return this.ModelCoreService.getTokenCounterMode(savedModelId);
+        return this.modelCoreService.getTokenCounterMode(savedModelId);
     }
 
     /** 模型选择器要的行：全服务商的可选模型，可带当前选中和一个已关闭的选中项。 */
     modelPickerRows(params: {currentId?: string; selectedId?: string}): Promise<Result<ModelPickerRows, AppError>> {
-        return this.ModelCoreService.modelPickerRows(params);
+        return this.modelCoreService.modelPickerRows(params);
     }
 
     /** 设为默认模型：已关闭的模型不允许。 */
     setDefaultModel(params: {savedModelId: string}): Promise<Result<void, AppError>> {
-        return this.ModelCoreService.setDefaultModel(params);
+        return this.modelCoreService.setDefaultModel(params);
     }
 
     /** 一行模型的展示文本；已关闭、已删除、读取失败一律显示「模型不存在」。 */
     async modelLabelText(savedModelId: string): Promise<string> {
-        const resolved = await ModelDisplayLabel.resolve({providers: Container.get('providerService'), Models: this}, savedModelId);
+        const resolved = await ModelDisplayLabel.resolve({providers: Container.get('providerService'), models: this}, savedModelId);
         return resolved.label;
     }
 }

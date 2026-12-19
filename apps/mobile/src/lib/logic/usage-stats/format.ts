@@ -77,12 +77,12 @@ export const UsageStats = {
     /**
    * 筛选值（非 undefined 形态）对应的选项 id，与 StatsFilterBar 的选项
    * 生成规则一致：未记录服务商 → unlogged 哨兵；服务商其他模型 →
-   * `{providerId}::__other__`；具体组合 → `ModelKey.Model`。
+   * `{providerId}::__other__`；具体组合 → `ModelKey.model`。
    */
-    ModelFilterOptionKey: (value: Exclude<ModelFilterValue, undefined>): string => {
+    modelFilterOptionKey: (value: Exclude<ModelFilterValue, undefined>): string => {
         if (value.providerId === null) {
             return MODEL_OPTION_UNLOGGED;
         }
-        return ModelKey.Model(value.providerId, value.model ?? MODEL_OTHER_KEY);
+        return ModelKey.model(value.providerId, value.model ?? MODEL_OTHER_KEY);
     },
 } as const;

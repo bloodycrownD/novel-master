@@ -39,7 +39,7 @@ const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockEdit = jest.fn<(id: string, patch: Record<string, unknown>) => Promise<unknown>>();
 const mockSave = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSetEnabled = jest.fn<(savedModelId: string, enabled: boolean) => Promise<unknown>>();
-const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, Models: {list: mockSavedList, delete: jest.fn(), save: mockSave, setEnabled: mockSetEnabled}};
+const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, models: {list: mockSavedList, delete: jest.fn(), save: mockSave, setEnabled: mockSetEnabled}};
 
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services holder mock 随 C4 删除。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));

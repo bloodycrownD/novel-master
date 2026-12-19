@@ -8,7 +8,7 @@
  * - `Providers.modelSetCurrent`：R19 一行转调核心 `setDefaultModel`（裁决⑦
  *   enabled 校验进核心，错误键 `PROVIDER_MODEL_UNAVAILABLE` 不变）；壳层锁错误
  *   键透传、成功放行与 savedModelId 入参透传，handler 自身不写指针。
- * - `Models.list`：`enabledOnly` 路由 selectableList / list；
+ * - `models.list`：`enabledOnly` 路由 selectableList / list；
  *   DTO 行带 `enabled`；`setEnabled` 透传。
  * Prompt.agentMeta 的三态用例已随 R16 单源迁真 runtime 端到端（test/prompt-agent-meta.test.ts）。
  *
@@ -43,7 +43,7 @@ function fakeModel(id: string, enabled: boolean) {
     };
 }
 
-/** 替身 rt 的最小形状标注：Models 替身按真实形态转调 rt.savedModelRepo（overrides 可整体换掉它）。 */
+/** 替身 rt 的最小形状标注：models 替身按真实形态转调 rt.savedModelRepo（overrides 可整体换掉它）。 */
 type RuntimeStub = { savedModelRepo: { findById: (id: string) => Promise<Result<Model | null, AppError>> } } & Record<string, unknown>;
 
 /** 主进程 handler 直调的最小 runtime 替身（只实现在本测试会被触到的方法）。 */
@@ -61,7 +61,7 @@ function installRuntime(overrides: Record<string, unknown> = {}) {
             list: async () => Result.ok([{ id: PROVIDER_ID, displayName: "服务商A" }]),
             get: async () => Result.ok({ id: PROVIDER_ID, displayName: "服务商A" }),
         },
-        Models: {
+        models: {
             list: async () => {
                 calls.list += 1;
                 return Result.ok([fakeModel(ENABLED_ID, true), fakeModel(DISABLED_ID, false)]);
@@ -93,7 +93,7 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
     it("转调 modelPickerRows 并透传 state 当前指针；rows 原样上行", async () => {
         const calls = { modelPickerRows: [] as Array<{ currentId?: string }> };
         installRuntime({
-            Models: {
+            models: {
                 modelPickerRows: async (params: { currentId?: string }) => {
                     calls.modelPickerRows.push(params);
                     return Result.ok({ rows: [{ savedModelId: ENABLED_ID, label: "服务商A/模型-0001" }], currentId: params.currentId });
@@ -114,7 +114,7 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
                 getCurrentModelId: async () => Result.ok<string | null>(DISABLED_ID),
                 setCurrentModelId: async () => Result.ok(undefined),
             },
-            Models: {
+            models: {
                 modelPickerRows: async () => Result.ok({ rows: [], currentId: DISABLED_ID, currentModel: { savedModelId: DISABLED_ID, label: "服务商A/模型-0002", enabled: false } }),
             },
         });
@@ -130,7 +130,7 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
                 getCurrentModelId: async () => Result.ok<string | null>(MISSING_ID),
                 setCurrentModelId: async () => Result.ok(undefined),
             },
-            Models: {
+            models: {
                 modelPickerRows: async () => Result.ok({ rows: [{ savedModelId: ENABLED_ID, label: "服务商A/模型-0001" }], currentId: MISSING_ID }),
             },
         });
@@ -145,7 +145,7 @@ describe("Providers.modelListPicker（模型开关，R19 壳层转调）", () =>
 describe("Providers.modelSetCurrent（R19 壳层转调；enabled 兜底在核心 setDefaultModel）", () => {
     it("核心拒绝（已关闭模型 → PROVIDER_MODEL_UNAVAILABLE）错误键原样上行，且 handler 不写指针", async () => {
         const { calls } = installRuntime({
-            Models: {
+            models: {
                 setDefaultModel: async () => Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: DISABLED_ID, model_label: "模型-0002" })),
             },
         });
@@ -159,7 +159,7 @@ describe("Providers.modelSetCurrent（R19 壳层转调；enabled 兜底在核心
     it("核心放行 → ok；savedModelId 入参透传", async () => {
         const calls = { setDefaultModel: [] as Array<{ savedModelId: string }> };
         installRuntime({
-            Models: {
+            models: {
                 setDefaultModel: async (params: { savedModelId: string }) => {
                     calls.setDefaultModel.push(params);
                     return Result.ok(undefined);

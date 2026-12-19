@@ -184,7 +184,7 @@ export const ChatPromptTokensService = {
         }
         // 模型没变 ⇒ 手里这份就是当下的精确读数，直接装配推送。
         // contextWindow 是轻查询（模型元信息一行），与核心读口里那次同款。
-        const cw = await runtime.Models.getContextWindow(warm.savedModelId);
+        const cw = await runtime.models.getContextWindow(warm.savedModelId);
         if (!cw.ok) {
             // 推送失败只丢「这次升级」（错误通道迁移七期：原沿 throw 进上层 .catch
             // 的非弃权分支，收口同款——开发期留痕，不影响 chip 既有标签）。
@@ -431,7 +431,7 @@ export const ChatPromptTokensService = {
         const contextWindow: number | undefined = savedModelId == null ? undefined : await (async () => {
             // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
             // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。
-            const cw = await runtime.Models.getContextWindow(savedModelId);
+            const cw = await runtime.models.getContextWindow(savedModelId);
             return cw.ok ? cw.value ?? undefined : undefined;
         })();
         return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local", savedModelId: savedModelId || undefined }));

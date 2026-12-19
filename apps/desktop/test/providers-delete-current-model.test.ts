@@ -44,7 +44,7 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
         });
         if (!created.ok) throw created.error;
         // 端口上的 create 兼容别名已删（save 的旧签名）；setup 改走 save，同样沿 Result 回传实体。
-        const savedCreated = await rt.Models.save(created.value.id, "cr-f04-model");
+        const savedCreated = await rt.models.save(created.value.id, "cr-f04-model");
         if (!savedCreated.ok) throw savedCreated.error;
         const saved = savedCreated.value;
 
@@ -82,7 +82,7 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
         // 半套防护：模型行本身确实已被级联抹掉（证明用例不是空跑）。
         // ⚠️ 不能用 list 验：provider 已被删，list 开头 providers.get 会抛 NOT_FOUND。
         // 四期签名：getById 沿 Result 回传（Ok(null) = 行不存在）。
-        const ghost = await rt.Models.getById(saved.id);
+        const ghost = await rt.models.getById(saved.id);
         if (!ghost.ok) throw ghost.error;
         assert.equal(
             ghost.value,

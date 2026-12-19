@@ -88,7 +88,7 @@ export interface DesktopNovelMasterRuntime {
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
-    readonly Models: ModelService;
+    readonly models: ModelService;
     readonly modelRequests: ModelRequestService;
     /** 智能排序规则管理（列表/增删改/启停/调序/导入导出/预览，设置页数据源）。 */
     readonly smartSortRule: SmartSortRuleService;

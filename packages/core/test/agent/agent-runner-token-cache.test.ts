@@ -228,7 +228,7 @@ describe("AgentRunner session API prompt token cache", () => {
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
-        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 Models
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
         const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
         unwrap(await savedModels.deleteById(RUN_MODEL_ID));
@@ -309,7 +309,7 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(resolved.source, "api");
         assert.equal(resolved.tokenCount, 4242);
 
-        // di 测试改道：注入回调随触发器收编进类内取值属性而退役（Models /
+        // di 测试改道：注入回调随触发器收编进类内取值属性而退役（models /
         // promptTokenUsage 行间取）——上下文窗口由 beforeEach 种的 saved model 行
         // （contextWindowTokens=100000）提供，用量读口与 resolve 同链。
         const trigger = new TokenRatioConditionTrigger({ tokenRatio: 0.01 });
@@ -567,7 +567,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
-        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 Models
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
         const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
         unwrap(await savedModels.deleteById(RUN_MODEL_ID));
@@ -710,7 +710,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
-        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 Models
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
         const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
         unwrap(await savedModels.deleteById(RUN_MODEL_ID));

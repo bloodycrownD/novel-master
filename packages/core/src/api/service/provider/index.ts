@@ -4,7 +4,7 @@
  * 已归位（token counter 模式解析在
  * TokenCounterMode.resolveForModel，tokenizer 域直调），不再从本出口转出。数据契约走
  * `@novel-master/core/model/provider`；实例走 `@novel-master/core/registry`
- * （providers / Models / modelRequests / retryPolicy 四个真行，
+ * （providers / models / modelRequests / retryPolicy 四个真行，
  * providerBundle 行已删）。
  *
  * @module api/service/provider

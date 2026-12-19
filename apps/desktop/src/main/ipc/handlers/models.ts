@@ -73,7 +73,7 @@ export const Models = {
             const rt = built.value;
             const providerDisplayName = await resolveProviderDisplayName(rt, req.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));
-            const saved = await (req.enabledOnly ? rt.Models.selectableList(req.providerId) : rt.Models.list(req.providerId));
+            const saved = await (req.enabledOnly ? rt.models.selectableList(req.providerId) : rt.models.list(req.providerId));
             if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
             return {
                 ok: true,
@@ -94,7 +94,7 @@ export const Models = {
     async fetch(req: ModelsFetchRequest): Promise<IpcResult<ModelFetchedDto[]>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-        const request = await built.value.Models.fetch(req.providerId);
+        const request = await built.value.models.fetch(req.providerId);
         ModelFetchRequests.hold(req.providerId, request);
         const outcome = await request.result;
         if (outcome.kind === "completed") {
@@ -112,7 +112,7 @@ export const Models = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const savedModel = await rt.Models.save({ providerId: req.providerId, vendorModelId: req.vendorModelId, modelName: req.modelName });
+            const savedModel = await rt.models.save({ providerId: req.providerId, vendorModelId: req.vendorModelId, modelName: req.modelName });
             if (!savedModel.ok) return IpcResults.err(FormatIpcError.format(savedModel.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -126,7 +126,7 @@ export const Models = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const updated = await rt.Models.setEnabled(req.savedModelId, req.enabled);
+            const updated = await rt.models.setEnabled(req.savedModelId, req.enabled);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -140,7 +140,7 @@ export const Models = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const updated = await rt.Models.editName(req.savedModelId, req.modelName);
+            const updated = await rt.models.editName(req.savedModelId, req.modelName);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             const providerDisplayName = await resolveProviderDisplayName(rt, updated.value.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));
@@ -157,7 +157,7 @@ export const Models = {
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
             if (req.providerId != null) {
-                const saved = await rt.Models.getById(req.savedModelId);
+                const saved = await rt.models.getById(req.savedModelId);
                 if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
                 if (saved.value != null && saved.value.providerId !== req.providerId) {
                     return {
@@ -169,7 +169,7 @@ export const Models = {
                     };
                 }
             }
-            const deleted = await rt.Models.delete(req.savedModelId);
+            const deleted = await rt.models.delete(req.savedModelId);
             if (!deleted.ok) return IpcResults.err(FormatIpcError.format(deleted.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -183,7 +183,7 @@ export const Models = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const saved = await rt.Models.getById(req.savedModelId);
+            const saved = await rt.models.getById(req.savedModelId);
             if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
             if (saved.value == null) {
                 return { ok: true, data: null };
@@ -202,13 +202,13 @@ export const Models = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const patch: Parameters<typeof rt.Models.updateSettings>[1] = {
+            const patch: Parameters<typeof rt.models.updateSettings>[1] = {
                 ...(req.contextWindowTokens != null ? { contextWindowTokens: req.contextWindowTokens } : {}),
                 ...(req.tokenCounterMode != null ? { tokenCounterMode: req.tokenCounterMode as "auto" } : {}),
-                ...(req.sampling != null ? { sampling: req.sampling as Parameters<typeof rt.Models.updateSettings>[1]["sampling"] } : {}),
+                ...(req.sampling != null ? { sampling: req.sampling as Parameters<typeof rt.models.updateSettings>[1]["sampling"] } : {}),
                 ...(req.thinkingLevel != null ? { thinkingLevel: req.thinkingLevel } : {}),
             };
-            const updated = await rt.Models.updateSettings(req.savedModelId, patch);
+            const updated = await rt.models.updateSettings(req.savedModelId, patch);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -222,7 +222,7 @@ export const Models = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const updated = await rt.Models.resetContextWindowToDefault(req.savedModelId);
+            const updated = await rt.models.resetContextWindowToDefault(req.savedModelId);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             const providerDisplayName = await resolveProviderDisplayName(rt, updated.value.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));

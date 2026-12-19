@@ -119,7 +119,7 @@ describe("chat-prompt-tokens.service", () => {
         }
         agentId = agent.data.agentId;
 
-        // 新 core 下 Models.save 会校验 provider 存在，先注册一个 openai 协议网关，
+        // 新 core 下 models.save 会校验 provider 存在，先注册一个 openai 协议网关，
         // 再拿它返回的 providerId 去保存模型并设为 workspace 当前模型。
         const provider = await Providers.create({
             protocol: "openai",
@@ -135,7 +135,7 @@ describe("chat-prompt-tokens.service", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const saved = await rt.Models.save(
+        const saved = await rt.models.save(
             provider.data.providerId,
             "gpt-4o",
         );

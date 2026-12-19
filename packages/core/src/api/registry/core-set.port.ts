@@ -186,7 +186,7 @@ export interface CoreRows {
     readonly smartSortRuleService: SmartSortRuleService;
     readonly searchConfigService: SearchConfigService;
     readonly providerService: ProviderService;
-    readonly ModelService: ModelService;
+    readonly modelService: ModelService;
     readonly modelRequestService: ModelRequestService;
     /** providerBundle 行删除后的真行（方案行表「由转取行变成真行」；retryPolicy 同批并入）。 */
     readonly modelRetryPolicyService: ModelRetryPolicyService;
@@ -401,7 +401,7 @@ export interface CoreContainerRows {
     /** 已保存模型管理器（模型行增删改、开关、每个模型的设置、模型选择器）。 */
     readonly modelManager: ModelManager;
     /** 服务商模型列表拉取管理器。 */
-    readonly ModelFetchManager: ModelFetchManager;
+    readonly modelFetchManager: ModelFetchManager;
     /** 云同步配置读写（kkv / 平台存储探针在类内经取值属性取，无内存状态）。 */
     readonly cloudSyncConfigManager: CloudSyncConfigManager;
     /** 云同步流程管理器（syncBusy 互斥与取消登记随行换代重建，与原服务行内 flowInstance ??= 同代一致）。 */
@@ -447,11 +447,11 @@ export interface CoreContainerRows {
     readonly restorePathOps: RestorePathOps;
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
-    // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 ModelsAbortRegistry 口径）——
+    // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 modelsAbortRegistry 口径）——
     /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
     readonly fileAgentDefinitionRepository: () => AgentDefinitionPort;
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
-    /** 工作区指针状态（Models 行的 setCurrentModelId 指针下层）。 */
+    /** 工作区指针状态（models 行的 setCurrentModelId 指针下层）。 */
     readonly persistentStateRepository: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
     readonly workplaceViewCacheSlot: WorkplaceViewCacheSlot;

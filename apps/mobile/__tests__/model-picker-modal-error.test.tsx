@@ -68,7 +68,7 @@ const mockRuntime = {
     state: {
         getCurrentModelId: mockGetCurrentModelId,
     },
-    Models: {modelPickerRows: mockModelPickerRows, setDefaultModel: mockSetDefaultModel},
+    models: {modelPickerRows: mockModelPickerRows, setDefaultModel: mockSetDefaultModel},
 };
 
 // 弹层已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。

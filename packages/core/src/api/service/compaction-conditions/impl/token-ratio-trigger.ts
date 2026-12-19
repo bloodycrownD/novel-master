@@ -1,7 +1,7 @@
 /**
  * Token-ratio compaction condition (v3; uses persisted context window).
  *
- * 读数来源经行间取（Models / promptTokenUsage；家族注册中心直用驱动出口
+ * 读数来源经行间取（models / promptTokenUsage；家族注册中心直用驱动出口
  * 的 TokenizerRegistry 登记表常量，行 tokenizerFamilyRegistry 退役，
  * 对象装配拍板②：原装配点注入的两个 resolve 回调改成类内取值属性）；安全系数只认
  * 读数的 `estimated` 标记，不做 counterKind 字符串比对。
@@ -45,7 +45,7 @@ export interface TokenRatioTriggerOptions {
  */
 const DEFAULT_HEURISTIC_SAFETY_FACTOR = 0.85;
 
-/** provider 读口窄切片（行 Models 的成员投影；不直引 api/service 的端口类型，RunCompactionMessages 同款）。 */
+/** provider 读口窄切片（行 models 的成员投影；不直引 api/service 的端口类型，RunCompactionMessages 同款）。 */
 interface ModelCompactionReads {
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
     getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
@@ -53,14 +53,14 @@ interface ModelCompactionReads {
 
 /** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
 export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：provider 读口经 Models 行间取（窄切片投影）。 */
-    private get Models(): ModelCompactionReads { return CoreContainer.get("ModelService"); }
+    /** 依赖构造参数改取值属性（对象装配拍板②）：provider 读口经 models 行间取（窄切片投影）。 */
+    private get models(): ModelCompactionReads { return CoreContainer.get("modelService"); }
 
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
     async shouldTrigger(_session: CompactionTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
-        // 上下文窗口读口：原装配点注入回调的接线逐字同源（Models 行的 getContextWindow）。
-        const contextWindow = await this.Models.getContextWindow(evaluation.modelContext.savedModelId);
+        // 上下文窗口读口：原装配点注入回调的接线逐字同源（models 行的 getContextWindow）。
+        const contextWindow = await this.models.getContextWindow(evaluation.modelContext.savedModelId);
         if (!contextWindow.ok) return Result.err(contextWindow.error);
         if (contextWindow.value == null) {
             return Result.ok(false);
@@ -70,7 +70,7 @@ export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
         // 压缩评估路径必传 tools：本地估算含 tools 段后与 API 口径可比；会话 KKV 由读口经内部行
         // sessionKkv 自取（跨重启的 API 值恢复，仓储不当参数传）。
         // preferEstimate：无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run；估算档自动乘保守系数，方向安全。
-        const override = await this.Models.getTokenCounterMode(evaluation.modelContext.savedModelId);
+        const override = await this.models.getTokenCounterMode(evaluation.modelContext.savedModelId);
         const tokenRead: Outcome<ResolvedPromptTokens> = override.ok ? await CoreContainer.get("promptUsageManager").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { preferEstimate: true }) : new Failed(override.error);
         if (tokenRead.kind !== "completed") {
             // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，

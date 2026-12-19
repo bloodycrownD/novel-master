@@ -76,7 +76,7 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", memorySecretStore());
-        const bundle = core.get("ModelService");
+        const bundle = core.get("modelService");
             const providers = core.get("providerService");
         const provider = unwrap(await providers.create({
             protocol: "openai",
@@ -159,7 +159,7 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", secrets);
-        const bundle = core.get("ModelService");
+        const bundle = core.get("modelService");
             const providers = core.get("providerService");
         const created = unwrap(await providers.create({
             protocol: "openai",
@@ -195,7 +195,7 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", secrets);
-        const bundle = core.get("ModelService");
+        const bundle = core.get("modelService");
             const providers = core.get("providerService");
         const created = unwrap(await providers.create({
             protocol: "openai",
@@ -348,7 +348,7 @@ describe("ProviderService", () => {
         const kkv = freshCore(ctx.conn).get("kkvService");
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", secrets);
-        const bundle = core.get("ModelService");
+        const bundle = core.get("modelService");
             const providers = core.get("providerService");
         const created = unwrap(await providers.create({
             protocol: "openai",

@@ -49,7 +49,7 @@ const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 const mockRuntime = {
     providers: {list: mockList},
-    Models: {list: mockSavedList},
+    models: {list: mockSavedList},
     state: {},
 };
 

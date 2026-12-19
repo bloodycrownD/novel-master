@@ -109,11 +109,11 @@ export const TokenCounterMode = {
    * 读口失败沿 `Result.err` 透传（五期门⑦）。
    */
     // nm-style: keep-public — token counter 模式解析规则集合成员：唯一生产消费方 PromptUsageManager 与测试消费。
-    async resolveForModel(Models: TokenCounterModeReader, savedModelId: string | null | undefined): TokenCounterModeResult {
+    async resolveForModel(models: TokenCounterModeReader, savedModelId: string | null | undefined): TokenCounterModeResult {
         if (savedModelId == null || savedModelId === "") {
             return Result.ok("auto");
         }
-        return Models.getTokenCounterMode(savedModelId);
+        return models.getTokenCounterMode(savedModelId);
     },
 } as const;
 
@@ -124,7 +124,7 @@ export const TokenCounterMode = {
 export interface PromptTokenUsageSessionDeps {
     /**
      * 会话提示词输入组装窄切片（R7；build 分段弃权判据透传）——结构化窄切片
-     * 不引 chat 域 manager 类（同 sessions/Models 先例），产物形状类型
+     * 不引 chat 域 manager 类（同 sessions/models 先例），产物形状类型
      * 真源在 api/model/chat。
      */
     readonly sessionPromptInput: {
@@ -137,7 +137,7 @@ export interface PromptTokenUsageSessionDeps {
     /** 会话读口窄切片：读会话级 agent 配置（模型解析链 session.modelId 段）。 */
     readonly sessions: { getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> };
     /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
-    readonly Models: {
+    readonly models: {
         getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
         getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
     };
@@ -620,7 +620,7 @@ export class PromptUsageManager {
 
         // ⑤ token counter override 解析（desktop/mobile 同款 TokenCounterMode 链：
         // saved model settings 的 per-model override，未知模型 "auto"）。
-        const mode = await TokenCounterMode.resolveForModel(deps.Models, savedModelId);
+        const mode = await TokenCounterMode.resolveForModel(deps.models, savedModelId);
         if (!mode.ok) {
             return Result.err(mode.error);
         }
@@ -646,7 +646,7 @@ export class PromptUsageManager {
 
         // ⑦ contextWindow 轻查询（desktop countWithWarm / mobile 同款；失败沿
         // Result 上行，resilient 收口降级）。
-        const cw = await deps.Models.getContextWindow(savedModelId);
+        const cw = await deps.models.getContextWindow(savedModelId);
         if (!cw.ok) {
             return Result.err(cw.error);
         }
@@ -697,7 +697,7 @@ export class PromptUsageManager {
         }
         let contextWindow: number | undefined;
         if (savedModelId) {
-            const cw = await deps.Models.getContextWindow(savedModelId);
+            const cw = await deps.models.getContextWindow(savedModelId);
             // 已知失败与未知异常同收 undefined（错误通道迁移四期：兜底探测不再上抛）。
             contextWindow = cw.ok ? cw.value ?? undefined : undefined;
         }

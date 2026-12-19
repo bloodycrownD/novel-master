@@ -21,7 +21,7 @@ export class PromptOrchestration {
         this.promptTokenUsage.mountSessionDeps({
             sessionPromptInput: { build: (scope, definition, options) => sessionPromptInput.build(scope, definition, options) },
             sessions: { getSessionAgentConfig: (id) => this.sessions.getSessionAgentConfig(id) },
-            Models: {
+            models: {
                 getTokenCounterMode: (savedModelId) => this.modelManager.queryTokenCounterModeById(savedModelId),
                 getContextWindow: (savedModelId) => this.modelManager.queryContextWindowById(savedModelId),
             },

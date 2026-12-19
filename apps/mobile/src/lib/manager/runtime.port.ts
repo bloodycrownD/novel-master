@@ -51,7 +51,7 @@ export interface MobileNovelMasterRuntime {
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
-    readonly Models: ModelService;
+    readonly models: ModelService;
     readonly modelRequests: ModelRequestService;
     /** 智能排序规则：CRUD/调序/批量/导入导出/预览（spec smart-filename-sort）。 */
     readonly smartSortRule: SmartSortRuleService;

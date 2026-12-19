@@ -13,7 +13,7 @@ export const ABORT_KEY = {
     backup: (runId: string) => `backup:${runId}`,
     dbMaintenance: (runId: string) => `dbmaint:${runId}`,
     usageStats: (runId: string) => `stats:${runId}`,
-    Models: (providerId: string) => `models:${providerId}`,
+    models: (providerId: string) => `models:${providerId}`,
     cloudSync: (id: string) => `sync:${id}`,
     compaction: (sessionId: string) => `compaction:${sessionId}`,
 } as const;

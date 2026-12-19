@@ -145,7 +145,7 @@ describe('AgentsSettingsScreen', () => {
         resetFakeServices();
         fakeServices('agents', mockAgents);
         fakeServices('providers', mockProviders);
-        fakeServices('Models', mockModels);
+        fakeServices('models', mockModels);
         headerOverrides.length = 0;
         // 确认弹窗自动按「确认」：被测的是批量删除后的 registry.delete 链。
         mockAppConfirm.mockResolvedValue('confirm');

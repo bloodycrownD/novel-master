@@ -39,7 +39,7 @@ const mockEditSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockUpdateSettings = jest.fn<(savedModelId: string, patch: UpdateSettingsPatch) => Promise<unknown>>();
 const mockReset = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockDeleteSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuntime = {providers: {get: mockProviderGet}, Models: {getById: mockGetSavedById, editName: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, delete: mockDeleteSaved}};
+const mockRuntime = {providers: {get: mockProviderGet}, models: {getById: mockGetSavedById, editName: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, delete: mockDeleteSaved}};
 
 // 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));

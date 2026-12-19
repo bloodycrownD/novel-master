@@ -17,11 +17,11 @@ import type { ModelPickerRows } from "@/internal/domain/model/provider/model-pic
 import type { ModelService } from "../port/model.port.js";
 
 export class DefaultModelService implements ModelService {
-    private get ModelFetchManager() { return CoreContainer.get("ModelFetchManager"); }
+    private get modelFetchManager() { return CoreContainer.get("modelFetchManager"); }
     private get modelManager() { return CoreContainer.get("modelManager"); }
 
     fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        return this.ModelFetchManager.fetchByProviderId(providerId);
+        return this.modelFetchManager.fetchByProviderId(providerId);
     }
 
     save(input: CreateModelInput): Promise<Result<Model, AppError>> {

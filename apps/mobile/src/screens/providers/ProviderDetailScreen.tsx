@@ -48,7 +48,7 @@ const EMPTY_ROWS: ModelRow[] = [];
 
 /** 拨动模型启用开关：写库成功后只翻这一行的本地状态；失败转 throw 交调用点 .catch toast。 */
 async function setModelEnabledRow(savedModelId: string, enabled: boolean, setRows: React.Dispatch<React.SetStateAction<ModelRow[]>>, showToast: ToastContextValue['showToast']): Promise<void> {
-    const updated = await Container.get('ModelService').setEnabled(savedModelId, enabled);
+    const updated = await Container.get('modelService').setEnabled(savedModelId, enabled);
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
     if (!updated.ok) throw updated.error;
     setRows(current => current.map(row => (row.savedModelId === savedModelId ? {...row, enabled} : row)));
@@ -92,7 +92,7 @@ export function ProviderDetailScreen() {
             if (!got.ok) throw got.error;
             const provider = got.value;
             setProviderName(provider.displayName);
-            const saved = await Container.get('ModelService').list(providerId);
+            const saved = await Container.get('modelService').list(providerId);
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
             if (!saved.ok) throw saved.error;
             const nameCounts = new Map<string, number>();
@@ -127,7 +127,7 @@ export function ProviderDetailScreen() {
         if (!providerId) {
             return;
         }
-        const savedModel = await Container.get('ModelService').save({ providerId, vendorModelId, modelName });
+        const savedModel = await Container.get('modelService').save({ providerId, vendorModelId, modelName });
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 .catch（失败静默保持添加弹窗打开；React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
@@ -140,7 +140,7 @@ export function ProviderDetailScreen() {
         // 五期门⑦：delete 已知失败沿返回值到达，直接透传，不再走 try/catch 桥。
         deleteOne: useCallback(
             async (savedModelId: string) => {
-                return Container.get('ModelService').delete(savedModelId);
+                return Container.get('modelService').delete(savedModelId);
             },
             [],
         ),

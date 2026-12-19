@@ -909,7 +909,7 @@
     {
       "rule": "hygiene",
       "file": "apps/mobile/src/lib/logic/usage-stats/format.ts",
-      "symbol": "UsageStats.ModelFilterOptionKey",
+      "symbol": "UsageStats.modelFilterOptionKey",
       "line": 121,
       "category": "relocate-scan-surface",
       "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"

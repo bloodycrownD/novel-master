@@ -79,7 +79,7 @@ async function seedKkvEntry(
 
 /**
  * di 测试改道（对象装配方案「测试」节）：触发器的两个注入回调收编成类内取值属性
- * （Models / promptTokenUsage 行间取）退役——上下文窗口与 counter mode 经
+ * （models / promptTokenUsage 行间取）退役——上下文窗口与 counter mode 经
  * 假 ModelService 行注入（管理器只消费 getContextWindow / getTokenCounterMode
  * 两个读口），用量读口走真 promptTokenUsage 常驻行（读数源都是进程内假件：
  * memory KKV / 热层缓存 / 挂载的家族注册中心，不触 conn）。
@@ -88,7 +88,7 @@ async function seedKkvEntry(
  */
 function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken"; sessionKkv?: SessionKkvService }): TokenRatioConditionTrigger {
     freshCore({} as TdbcConnection);
-    registerInternalRow("ModelService", {
+    registerInternalRow("modelService", {
         getContextWindow: async () => Result.ok(options?.contextWindow ?? 100_000),
         getTokenCounterMode: async () => Result.ok(options?.tokenCounterMode ?? "auto"),
     } as unknown as ModelService);
@@ -257,7 +257,7 @@ describe("TokenRatioConditionTrigger", () => {
         // 随触发器收编退役）；弃权 outcome 沿返回值到达——触发器不透传 shouldBail，
         // 弃权形态只能经行假件注入，非 completed 分支（不触发、不抛错）由本用例锁住。
         freshCore({} as TdbcConnection);
-        registerInternalRow("ModelService", {
+        registerInternalRow("modelService", {
             getContextWindow: async () => Result.ok(100_000),
             getTokenCounterMode: async () => Result.ok("auto"),
         } as unknown as ModelService);

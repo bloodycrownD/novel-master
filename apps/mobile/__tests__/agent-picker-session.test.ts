@@ -22,7 +22,7 @@ function service(sessionAgentConfig: {agentId: string; modelId?: string}) {
     Container.register('state', state as never);
     Container.register('sessions', sessions as never);
     Container.register('coreProviders', {list: jest.fn()} as never);
-    Container.register('Models', {selectableList: jest.fn()} as never);
+    Container.register('models', {selectableList: jest.fn()} as never);
     Container.register('yamlDocumentManager', {exportWithDialog: jest.fn(), importWithDialog: jest.fn()} as never);
     const svc = Container.get('agents');
     return {svc, sessions, state};

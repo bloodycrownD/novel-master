@@ -217,7 +217,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             providerApiKey: true,
             providerManager: true,
             ModelManager: true,
-            ModelService: true,
+            modelService: true,
             providerService: true,
             providerTableBackupManager: true,
             purgeDeletedSoft: true,

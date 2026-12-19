@@ -43,7 +43,7 @@ const mockRuntime = {
         list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([providerListItemFixture])),
         get: jest.fn<(id: string) => Promise<Result<LlmProvider, AppError>>>().mockResolvedValue(Result.ok(providerFixture)),
     },
-    Models: {
+    models: {
         // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
         // 替身直接给拼好的行（rows=空即无可选模型），关闭 / 不存在的模型不在 rows 里。
         modelPickerRows: jest.fn<(params: {currentId?: string; selectedId?: string}) => Promise<Result<ModelPickerRows, AppError>>>().mockResolvedValue(Result.ok({rows: []})),
@@ -60,7 +60,7 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, Models: mockRuntime.Models, exportYaml: jest.fn(), importYaml: jest.fn(),
+const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, models: mockRuntime.models, exportYaml: jest.fn(), importYaml: jest.fn(),
     // wire 健康判定窄口（§一表 2 判定内化核心）：核心 assess 走 internal zod schema（不可直引），
     // 桩按核心口径把 fixture wire 解析成领域形态（persist/dynamic 对象 → 数组；fixture 恒空块集）——
     // 模型悬空不判失效（裁决：与已删除不区分，占位项承载）。失效面板文案 descriptor 原样包
@@ -126,7 +126,7 @@ function modelRow(root: TestRenderer.ReactTestInstance) {
 
 async function renderEditorWithModel(model: string | undefined, saved: {id: string; enabled: boolean} | null) {
     mockGetRawWire.mockResolvedValue(Result.ok(model != null ? {...baseWire, model} : baseWire));
-    mockRuntime.Models.getById.mockImplementation(async (id: string) => {
+    mockRuntime.models.getById.mockImplementation(async (id: string) => {
         if (saved == null || id !== saved.id) {
             return Result.ok(null);
         }
@@ -156,11 +156,11 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
-        // providers 服务行替身：模型下拉的行拼装与原绑定查表都经 Container.get('providers').Models
-        // （R19 单点拼装 + §一表 2 收口），真 mock 函数仍住 mockRuntime.Models 供断言。
-        fakeServices('providers', {Models: mockRuntime.Models});
+        // providers 服务行替身：模型下拉的行拼装与原绑定查表都经 Container.get('providers').models
+        // （R19 单点拼装 + §一表 2 收口），真 mock 函数仍住 mockRuntime.models 供断言。
+        fakeServices('providers', {models: mockRuntime.models});
         mockRouteParams.agentId = 'agent-a';
-        mockRuntime.Models.modelPickerRows.mockResolvedValue(Result.ok({rows: []}));
+        mockRuntime.models.modelPickerRows.mockResolvedValue(Result.ok({rows: []}));
     });
 
     it('pin 已关闭模型：与已删除不区分，占位项显示「模型不存在」，显示值停在占位项', async () => {
@@ -227,7 +227,7 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
     });
 
     it('列表加载失败不清基线：错误上报到 loadError，原绑定仍在表单值里（裁定 C）', async () => {
-        mockRuntime.Models.modelPickerRows.mockResolvedValue(Result.err(new AppError('PROVIDER_INVALID_ARGUMENT', {detail: '服务商读取失败'})));
+        mockRuntime.models.modelPickerRows.mockResolvedValue(Result.err(new AppError('PROVIDER_INVALID_ARGUMENT', {detail: '服务商读取失败'})));
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         // 错误沿返回值上报（页面进报错态）。
         expect(treeText(tree.root)).toContain('服务商读取失败');

@@ -1825,11 +1825,11 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
         return CoreServices.get('agentRegistryManager');
     }
 
-    private get ModelCoreService(): CoreRows['ModelService'] {
-        return CoreServices.get('ModelService');
+    private get modelCoreService(): CoreRows['modelService'] {
+        return CoreServices.get('modelService');
     }
 
     createForSession(sessionId: string): IncrementalTokenCounter | null {
-        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentRegistry: this.agentRegistryCoreService, Models: this.ModelCoreService}, sessionId);
+        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentRegistry: this.agentRegistryCoreService, models: this.modelCoreService}, sessionId);
     }
 }

@@ -318,7 +318,7 @@ class CountingAgentSession extends InMemoryAgentSession {
 
 /**
  * 装真实 VisibleFloorTrigger 的压缩条件服务：只配 visibleFloor ⇒
- * tokenCounters / Models 不会被触碰（triggersFromConditions 只在
+ * tokenCounters / models 不会被触碰（triggersFromConditions 只在
  * tokenRatio != null 时才 new TokenRatioConditionTrigger）。
  */
 async function seedVisibleFloorPolicy(visibleFloor: number): Promise<void> {

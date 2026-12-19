@@ -250,7 +250,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     // 已知失败沿 Result 接力（错误通道迁移四期）：与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const loadAllModels = useCallback(async (): Promise<Result<ModelPickerRow[], AppError>> => {
-        const picker = await Container.get('ModelService').modelPickerRows({});
+        const picker = await Container.get('modelService').modelPickerRows({});
         if (!picker.ok) return Result.err(picker.error);
         // 核心行是 readonly 形状（modelPickerRows 出口），状态与返回值按可变数组拷贝收。
         const rows = [...picker.value.rows];
@@ -277,7 +277,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             if (bound) {
                 baselineModelId = def.model;
                 // 行不带 providerId，提交 wire 需要：单点查实体补齐（正常路径必然命中，与旧行为同值）。
-                const saved = await Container.get('ModelService').getById(def.model);
+                const saved = await Container.get('modelService').getById(def.model);
                 if (saved.ok && saved.value != null) baselineProviderId = saved.value.providerId;
             } else {
                 // 原绑定不在可选列表（已关闭 / 已不存在 / 列表加载失败）：基线与表单都
@@ -380,7 +380,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             } else {
                 // options 行来自核心 pickerRows（仅启用）；providerId 提交 wire 需要，查实体补齐，
                 // 查不到（列表过期等）与旧「列表里找不到」同口径落空串。
-                const saved = await Container.get('ModelService').getById(id);
+                const saved = await Container.get('modelService').getById(id);
                 const providerId = saved.ok && saved.value != null ? saved.value.providerId : '';
                 nextForm = {...previous, modelEnabled: true, savedModelId: id, providerId};
                 // 改绑成功即清 unresolved（对齐桌面：选真实模型 = 主动改绑）。

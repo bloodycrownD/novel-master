@@ -60,7 +60,7 @@ function remountWithProbedMessages(
     CoreServices.register("sessionRuntimeService", rt.sessions);
     CoreServices.register("messageRuntimeService", wrapListBySession(rt.messages));
     CoreServices.register("persistentPreferences", rt.preferences);
-    CoreServices.register("ModelService", rt.Models);
+    CoreServices.register("modelService", rt.models);
     CoreServices.get("promptOrchestration");
 }
 
@@ -153,7 +153,7 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const saved = await rt.Models.save(provider.data.providerId, "gpt-4o");
+        const saved = await rt.models.save(provider.data.providerId, "gpt-4o");
         // 四期签名：save 沿 Result 回传，解包取实体。
         if (!saved.ok) throw saved.error;
         await rt.state.setCurrentModelId(saved.value.id);
