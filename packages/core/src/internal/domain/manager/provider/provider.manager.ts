@@ -11,20 +11,8 @@ import { HttpUtil } from "@/api/common/net/http-util.js";
 import { LlmProvider, ProviderModel } from "@/api/model/provider/provider.js";
 import { ProviderInputValidator } from "@/internal/domain/component/provider/provider-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { ProviderChanges } from "@/internal/domain/repository/provider/port/provider.port.js";
-import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
-
-function providerChanges(provider: LlmProvider): ProviderChanges {
-    return {
-        protocol: provider.protocol,
-        baseUrl: provider.baseUrl,
-        displayName: provider.displayName,
-        secretRef: provider.secretRef,
-        headers: provider.headers,
-        bodyParams: provider.bodyParams,
-        updatedAtMs: provider.updatedAtMs,
-    };
-}
+import { ProviderChanges } from "@/internal/domain/repository/provider/port/provider.port.js";
+import { type CreateProviderInput, type EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 
 export class ProviderManager extends BaseManager {
     protected readonly row = "providerManager";
@@ -39,7 +27,7 @@ export class ProviderManager extends BaseManager {
         if (!rows.ok) {
             return Result.err(rows.error);
         }
-        const items = await Promise.all(rows.value.map(async (provider): Promise<ProviderListItem> => ({ ...provider, apiKeyStatus: await this.credentialManager.queryStatusByProvider(provider) })));
+        const items = await Promise.all(rows.value.map(async (provider) => new ProviderListItem(provider, await this.credentialManager.queryStatusByProvider(provider))));
         return Result.ok(items);
     }
 
@@ -105,7 +93,7 @@ export class ProviderManager extends BaseManager {
             } else if (patch.apiKey != null) {
                 await self.credentialManager.writeByRef(secretRef!, patch.apiKey);
             }
-            const stored = await self.providerRepository.updateById(id, providerChanges(updated));
+            const stored = await self.providerRepository.updateById(id, new ProviderChanges(updated.protocol, updated.baseUrl, updated.displayName, updated.secretRef, updated.headers, updated.bodyParams, updated.updatedAtMs));
             if (!stored.ok) {
                 if (originalValue != null) {
                     await self.credentialManager.writeByRef(originalRef, originalValue);

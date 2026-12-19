@@ -11,6 +11,7 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { SavedModelSettingsValidator } from "@/internal/domain/component/provider/saved-model-settings.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import { SavedModelChanges } from "@/internal/domain/repository/provider/port/saved-model.port.js";
 
 export class SavedModelSettingsManager extends BaseManager {
     protected readonly row = "savedModelSettingsManager";
@@ -39,7 +40,7 @@ export class SavedModelSettingsManager extends BaseManager {
                 return Result.err(merged.error);
             }
             const updated: SavedModel = { ...existing, settings: merged.value, updatedAtMs: Date.now() };
-            const stored = await self.savedModelRepository.updateById(savedModelId, { settings: updated.settings, updatedAtMs: updated.updatedAtMs });
+            const stored = await self.savedModelRepository.updateById(savedModelId, new SavedModelChanges(updated.modelName, updated.settings, updated.enabled, updated.updatedAtMs));
             if (!stored.ok) {
                 return Result.err(stored.error);
             }

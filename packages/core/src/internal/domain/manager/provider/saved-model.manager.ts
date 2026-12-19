@@ -11,6 +11,7 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { ApplicationModelIdCodec } from "@/internal/domain/component/provider/application-model-id.codec.js";
 import { SavedModelInputValidator } from "@/internal/domain/component/provider/saved-model-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import { SavedModelChanges } from "@/internal/domain/repository/provider/port/saved-model.port.js";
 import type { SavedModelQueryParams } from "@/internal/domain/repository/provider/port/saved-model.port.js";
 
 export class SavedModelManager extends BaseManager {
@@ -96,7 +97,7 @@ export class SavedModelManager extends BaseManager {
                 return Result.err(name.error);
             }
             const updated: SavedModel = { ...existing, modelName: name.value, updatedAtMs: Date.now() };
-            const stored = await self.savedModelRepository.updateById(savedModelId, { modelName: updated.modelName, updatedAtMs: updated.updatedAtMs });
+            const stored = await self.savedModelRepository.updateById(savedModelId, new SavedModelChanges(updated.modelName, updated.settings, updated.enabled, updated.updatedAtMs));
             if (!stored.ok) {
                 return Result.err(stored.error);
             }
@@ -146,7 +147,7 @@ export class SavedModelManager extends BaseManager {
                 return Result.err(found.error);
             }
             const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
-            const stored = await self.savedModelRepository.updateById(savedModelId, { enabled, updatedAtMs: updated.updatedAtMs });
+            const stored = await self.savedModelRepository.updateById(savedModelId, new SavedModelChanges(updated.modelName, updated.settings, updated.enabled, updated.updatedAtMs));
             if (!stored.ok) {
                 return Result.err(stored.error);
             }

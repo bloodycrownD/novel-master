@@ -13,12 +13,19 @@ export interface SavedModelQueryParams {
     readonly enabled?: boolean;
 }
 
-/** llm_saved_model 行选择性更新：给了哪个字段就写哪个。 */
-export interface SavedModelChanges {
-    readonly modelName?: string;
-    readonly settings?: SavedModelSettings;
-    readonly enabled?: boolean;
-    readonly updatedAtMs?: number;
+/** llm_saved_model 行的更新内容：调用方读出整行、改完后的全部可改列。 */
+export class SavedModelChanges {
+    readonly modelName: string;
+    readonly settings: SavedModelSettings;
+    readonly enabled: boolean;
+    readonly updatedAtMs: number;
+
+    constructor(modelName: string, settings: SavedModelSettings, enabled: boolean, updatedAtMs: number) {
+        this.modelName = modelName;
+        this.settings = settings;
+        this.enabled = enabled;
+        this.updatedAtMs = updatedAtMs;
+    }
 }
 
 /** `llm_saved_model` 表的读写。 */
@@ -31,7 +38,7 @@ export interface SavedModelPort {
 
     insert(model: SavedModel): Promise<Result<void, AppError>>;
 
-    /** 按 id 选择性更新；返回是否改到行。 */
+    /** 按 id 更新全部可改列；返回是否改到行。 */
     updateById(id: string, changes: SavedModelChanges): Promise<Result<boolean, AppError>>;
 
     /** 按 id 删除一行；返回是否删到行。 */

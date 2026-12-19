@@ -13,7 +13,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { LlmProvider } from "@/api/model/provider/provider.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import type { ProviderChanges, ProviderPort } from "../port/provider.port.js";
+import { type ProviderPort, ProviderChanges } from "../port/provider.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
@@ -66,21 +66,17 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
     }
 
     async updateById(id: string, changes: ProviderChanges): Promise<Result<boolean, AppError>> {
-        const hasChanges = changes.protocol !== undefined || changes.baseUrl !== undefined || changes.displayName !== undefined || changes.secretRef !== undefined || changes.headers !== undefined || changes.bodyParams !== undefined || changes.updatedAtMs !== undefined;
-        if (hasChanges) {
-            const result = await this.tdbcTemplate.execute(LlmProviderSql.updateById, {
-                id,
-                protocol: changes.protocol,
-                baseUrl: changes.baseUrl,
-                displayName: changes.displayName,
-                secretRef: changes.secretRef,
-                headersJson: changes.headers !== undefined ? JSON.stringify(changes.headers) : undefined,
-                bodyParamsJson: changes.bodyParams !== undefined ? JSON.stringify(changes.bodyParams) : undefined,
-                updatedAtMs: changes.updatedAtMs,
-            });
-            return Result.ok(result.changes > 0);
-        }
-        return Result.ok(false);
+        const result = await this.tdbcTemplate.execute(LlmProviderSql.updateById, {
+            id,
+            protocol: changes.protocol,
+            baseUrl: changes.baseUrl,
+            displayName: changes.displayName,
+            secretRef: changes.secretRef,
+            headersJson: JSON.stringify(changes.headers),
+            bodyParamsJson: JSON.stringify(changes.bodyParams),
+            updatedAtMs: changes.updatedAtMs,
+        });
+        return Result.ok(result.changes > 0);
     }
 
     async deleteById(id: string): Promise<Result<boolean, AppError>> {

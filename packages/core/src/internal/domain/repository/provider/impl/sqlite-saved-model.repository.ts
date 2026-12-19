@@ -12,7 +12,7 @@ import { LogFactory } from "@/api/common/log/log-factory.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import type { SavedModelChanges, SavedModelPort, SavedModelQueryParams } from "../port/saved-model.port.js";
+import { type SavedModelPort, type SavedModelQueryParams, SavedModelChanges } from "../port/saved-model.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
@@ -80,18 +80,14 @@ export class SqliteSavedModelRepository extends BaseRepository implements SavedM
     }
 
     async updateById(id: string, changes: SavedModelChanges): Promise<Result<boolean, AppError>> {
-        const hasChanges = changes.modelName !== undefined || changes.settings !== undefined || changes.enabled !== undefined || changes.updatedAtMs !== undefined;
-        if (hasChanges) {
-            const result = await this.tdbcTemplate.execute(LlmSavedModelSql.updateById, {
-                id,
-                modelName: changes.modelName,
-                settingsJson: changes.settings !== undefined ? JSON.stringify(SavedModelSettingsJson.toJson(changes.settings)) : undefined,
-                enabled: changes.enabled === undefined ? undefined : enabledDbValue(changes.enabled),
-                updatedAtMs: changes.updatedAtMs,
-            });
-            return Result.ok(result.changes > 0);
-        }
-        return Result.ok(false);
+        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.updateById, {
+            id,
+            modelName: changes.modelName,
+            settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(changes.settings)),
+            enabled: enabledDbValue(changes.enabled),
+            updatedAtMs: changes.updatedAtMs,
+        });
+        return Result.ok(result.changes > 0);
     }
 
     async deleteById(id: string): Promise<Result<boolean, AppError>> {

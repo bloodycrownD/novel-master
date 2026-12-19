@@ -4,16 +4,26 @@ import type { Row } from "@/api/driver/tdbc.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 
-/** llm_provider 行选择性更新：给了哪个字段就写哪个。 */
-export interface ProviderChanges {
-    readonly protocol?: LlmProtocolKind;
-    readonly baseUrl?: string;
-    readonly displayName?: string;
+/** llm_provider 行的更新内容：调用方读出整行、改完后的全部可改列。 */
+export class ProviderChanges {
+    readonly protocol: LlmProtocolKind;
+    readonly baseUrl: string;
+    readonly displayName: string;
     /** 为 null 时清空列。 */
-    readonly secretRef?: string | null;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly bodyParams?: Readonly<Record<string, unknown>>;
-    readonly updatedAtMs?: number;
+    readonly secretRef: string | null;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly bodyParams: Readonly<Record<string, unknown>>;
+    readonly updatedAtMs: number;
+
+    constructor(protocol: LlmProtocolKind, baseUrl: string, displayName: string, secretRef: string | null, headers: Readonly<Record<string, string>>, bodyParams: Readonly<Record<string, unknown>>, updatedAtMs: number) {
+        this.protocol = protocol;
+        this.baseUrl = baseUrl;
+        this.displayName = displayName;
+        this.secretRef = secretRef;
+        this.headers = headers;
+        this.bodyParams = bodyParams;
+        this.updatedAtMs = updatedAtMs;
+    }
 }
 
 /** `llm_provider` 表的读写。 */
@@ -26,7 +36,7 @@ export interface ProviderPort {
 
     insert(provider: LlmProvider): Promise<Result<void, AppError>>;
 
-    /** 按 id 选择性更新；返回是否改到行。 */
+    /** 按 id 更新全部可改列；返回是否改到行。 */
     updateById(id: string, changes: ProviderChanges): Promise<Result<boolean, AppError>>;
 
     /** 按 id 删除一行；返回是否删到行。 */

@@ -4,7 +4,7 @@
  * @module domain/model/provider/provider-service-types
  */
 
-import type { LlmProvider } from "@/api/model/provider/provider.js";
+import { LlmProvider } from "@/api/model/provider/provider.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 export interface CreateProviderInput {
@@ -29,6 +29,12 @@ export interface EditProviderPatch {
     readonly apiKey?: string;
 }
 
-export interface ProviderListItem extends LlmProvider {
+/** 服务商列表里的一行：服务商加上「密钥配没配好」。 */
+export class ProviderListItem extends LlmProvider {
     readonly apiKeyStatus: "set" | "not set";
+
+    constructor(provider: LlmProvider, apiKeyStatus: "set" | "not set") {
+        super(provider.id, provider.builtinKey, provider.protocol, provider.baseUrl, provider.displayName, provider.secretRef, provider.headers, provider.bodyParams, provider.isBuiltin, provider.createdAtMs, provider.updatedAtMs);
+        this.apiKeyStatus = apiKeyStatus;
+    }
 }
