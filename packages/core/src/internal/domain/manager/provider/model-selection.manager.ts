@@ -43,7 +43,7 @@ export class ModelSelectionManager extends BaseManager {
         const rows = ProviderModelRowBuilder.buildRows(providers, savedResult.value);
         let currentModel: ModelPickerCurrentDto | undefined;
         if (params.currentId != null) {
-            const saved = await this.savedModelRepository.queryById(params.currentId);
+            const saved = await this.savedModelRepository.queryById({ id: params.currentId });
             if (!saved.ok) {
                 return Result.err(saved.error);
             }
@@ -56,7 +56,7 @@ export class ModelSelectionManager extends BaseManager {
             }
         }
         if (params.selectedId != null && !rows.some((row) => row.savedModelId === params.selectedId)) {
-            const saved = await this.savedModelRepository.queryById(params.selectedId);
+            const saved = await this.savedModelRepository.queryById({ id: params.selectedId });
             if (saved.ok && saved.value != null) {
                 const providerDisplayName = ProviderModelRowBuilder.displayNameOf(providers, saved.value.providerId);
                 rows.push(ProviderModelRowBuilder.formatDisabledRow(providerDisplayName, saved.value));

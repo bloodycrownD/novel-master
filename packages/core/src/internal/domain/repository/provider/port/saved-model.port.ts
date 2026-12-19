@@ -1,10 +1,16 @@
+/**
+ * `llm_saved_model` 表的读写。
+ *
+ * @module domain/repository/provider/port/saved-model.port
+ */
+
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Row } from "@/api/driver/tdbc.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 
-/** llm_saved_model 行查询条件：字段都可省略，传了才作为 WHERE 条件。 */
+/** 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
 export interface SavedModelQueryParams {
     readonly id?: string;
     readonly ids?: readonly string[];
@@ -13,39 +19,45 @@ export interface SavedModelQueryParams {
     readonly enabled?: boolean;
 }
 
-/** llm_saved_model 行的更新内容：调用方读出整行、改完后的全部可改列。 */
-export class SavedModelChanges {
-    readonly modelName: string;
-    readonly settings: SavedModelSettings;
-    readonly enabled: boolean;
-    readonly updatedAtMs: number;
+/** 删除条件：至少给一个，全空不发语句。 */
+export interface SavedModelDeleteParams {
+    readonly id?: string;
+    readonly ids?: readonly string[];
+    readonly providerId?: string;
+    readonly providerIds?: readonly string[];
+}
 
-    constructor(modelName: string, settings: SavedModelSettings, enabled: boolean, updatedAtMs: number) {
-        this.modelName = modelName;
-        this.settings = settings;
-        this.enabled = enabled;
-        this.updatedAtMs = updatedAtMs;
+/** 更新内容：id 指明改哪一行，其余列只有传了值才写。 */
+export class SavedModelChanges {
+    readonly id: string;
+    readonly modelName: string | undefined;
+    readonly settings: SavedModelSettings | undefined;
+    readonly enabled: boolean | undefined;
+    readonly updatedAtMs: number | undefined;
+
+    constructor(fields: { id: string; modelName?: string; settings?: SavedModelSettings; enabled?: boolean; updatedAtMs?: number }) {
+        this.id = fields.id;
+        this.modelName = fields.modelName;
+        this.settings = fields.settings;
+        this.enabled = fields.enabled;
+        this.updatedAtMs = fields.updatedAtMs;
     }
 }
 
-/** `llm_saved_model` 表的读写。 */
 export interface SavedModelPort {
     /** 按条件列行，按 vendor_model_id、model_name 排序；条件都可省略。 */
     queryByParams(params: SavedModelQueryParams): Promise<Result<SavedModel[], AppError>>;
 
-    /** 按 id 取一行；不存在返回 null。 */
-    queryById(id: string): Promise<Result<SavedModel | null, AppError>>;
+    /** 条件同 queryByParams，取排在第一的行；没有返回 null。 */
+    queryById(params: SavedModelQueryParams): Promise<Result<SavedModel | null, AppError>>;
 
     insert(model: SavedModel): Promise<Result<void, AppError>>;
 
-    /** 按 id 更新全部可改列；返回是否改到行。 */
-    updateById(id: string, changes: SavedModelChanges): Promise<Result<boolean, AppError>>;
+    /** 只写改动对象里传了值的列；返回改到的行数。 */
+    updateByParams(changes: SavedModelChanges): Promise<Result<number, AppError>>;
 
-    /** 按 id 删除一行；返回是否删到行。 */
-    deleteById(id: string): Promise<Result<boolean, AppError>>;
-
-    /** 删除某服务商下的全部模型行；返回删除行数。 */
-    deleteByProviderId(providerId: string): Promise<Result<number, AppError>>;
+    /** 按条件删除；返回删掉的行数。 */
+    deleteByParams(params: SavedModelDeleteParams): Promise<Result<number, AppError>>;
 
     /** 整表读出全量行（备份导出）。 */
     dumpBackupRows(): Promise<Result<Row[], AppError>>;

@@ -24,7 +24,7 @@
   </insert>
 
   <!-- 选择性更新：只改传了值的列。 -->
-  <update id="updateById">
+  <update id="updateByParams">
     UPDATE llm_saved_model
     <trim prefix="SET " suffixOverrides=",">
       <if test="modelName !== undefined">model_name = #{modelName},</if>

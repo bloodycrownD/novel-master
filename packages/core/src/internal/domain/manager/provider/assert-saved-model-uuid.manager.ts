@@ -22,7 +22,7 @@ export class SavedModelUuid {
         if (!SavedModelIdFormat.isFormat(trimmed)) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${savedModelId}`, modelId: savedModelId }));
         }
-        const saved = await this.savedModelRepository.queryById(trimmed);
+        const saved = await this.savedModelRepository.queryById({ id: trimmed });
         if (!saved.ok) {
             return Result.err(saved.error);
         }

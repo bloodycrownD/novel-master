@@ -73,7 +73,7 @@ export class PreviewThinkingContext {
         const savedModelId = agentModelId ?? sessionModelId;
         let requestThinkingEnabled = true;
         if (savedModelId != null && savedModelId !== "") {
-            const saved = await this.repos.get(SqliteSavedModelRepository).queryById(savedModelId);
+            const saved = await this.repos.get(SqliteSavedModelRepository).queryById({ id: savedModelId });
             if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value != null) {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";

@@ -6,28 +6,21 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import { SavedModel } from "@/api/model/provider/saved-model.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import { type SavedModelPort, type SavedModelQueryParams, SavedModelChanges } from "../port/saved-model.port.js";
+import { type SavedModelDeleteParams, type SavedModelPort, type SavedModelQueryParams, SavedModelChanges } from "../port/saved-model.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
-const ENABLED_TRUE = 1;
-const ENABLED_FALSE = 0;
-
-function enabledDbValue(enabled: boolean): number {
-    return enabled ? ENABLED_TRUE : ENABLED_FALSE;
-}
-
-/** 行 → 实体转码：settings 解码失败经 `Result.err` 原样接力。 */
+/** 行 → 实体：settings 解码失败时原样返回失败。 */
 function rowToSaved(row: Row): Result<SavedModel, AppError> {
     const settings = SavedModelSettingsJson.fromJson(JSON.parse(String(row.settings_json)) as unknown);
     if (!settings.ok) return Result.err(settings.error);
-    return Result.ok({
+    return Result.ok(new SavedModel({
         id: String(row.id),
         providerId: String(row.provider_id),
         vendorModelId: String(row.vendor_model_id),
@@ -36,33 +29,29 @@ function rowToSaved(row: Row): Result<SavedModel, AppError> {
         enabled: Number(row.enabled) !== 0,
         createdAtMs: Number(row.created_at_ms),
         updatedAtMs: Number(row.updated_at_ms),
-    });
-}
-
-function queryParams(params: SavedModelQueryParams): Record<string, unknown> {
-    return {
-        id: params.id,
-        ids: params.ids,
-        providerId: params.providerId,
-        providerIds: params.providerIds,
-        enabled: params.enabled === undefined ? undefined : enabledDbValue(params.enabled),
-    };
+    }));
 }
 
 /** TDBC-backed `llm_saved_model` repository. */
 export class SqliteSavedModelRepository extends BaseRepository implements SavedModelPort {
     async queryByParams(params: SavedModelQueryParams): Promise<Result<SavedModel[], AppError>> {
         if (params.ids?.length !== 0 && params.providerIds?.length !== 0) {
-            const rows = await this.tdbcTemplate.query(LlmSavedModelSql.queryByParams, queryParams(params));
+            const rows = await this.tdbcTemplate.query(LlmSavedModelSql.queryByParams, {
+                id: params.id,
+                ids: params.ids,
+                providerId: params.providerId,
+                providerIds: params.providerIds,
+                enabled: params.enabled === undefined ? undefined : Number(params.enabled),
+            });
             return this.toSavedModels(rows);
         }
         return Result.ok([]);
     }
 
-    async queryById(id: string): Promise<Result<SavedModel | null, AppError>> {
-        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.queryByParams, queryParams({ id }));
-        if (rows.length === 0) return Result.ok(null);
-        return rowToSaved(rows[0]!);
+    async queryById(params: SavedModelQueryParams): Promise<Result<SavedModel | null, AppError>> {
+        const rows = await this.queryByParams(params);
+        if (!rows.ok) { return Result.err(rows.error); }
+        return Result.ok(rows.value[0] ?? null);
     }
 
     async insert(model: SavedModel): Promise<Result<void, AppError>> {
@@ -72,32 +61,36 @@ export class SqliteSavedModelRepository extends BaseRepository implements SavedM
             vendorModelId: model.vendorModelId,
             modelName: model.modelName,
             settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(model.settings)),
-            enabled: model.enabled ? 1 : 0,
+            enabled: Number(model.enabled),
             createdAtMs: model.createdAtMs,
             updatedAtMs: model.updatedAtMs,
         });
         return Result.ok(undefined);
     }
 
-    async updateById(id: string, changes: SavedModelChanges): Promise<Result<boolean, AppError>> {
-        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.updateById, {
-            id,
+    async updateByParams(changes: SavedModelChanges): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.updateByParams, {
+            id: changes.id,
             modelName: changes.modelName,
-            settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(changes.settings)),
-            enabled: enabledDbValue(changes.enabled),
+            settingsJson: changes.settings === undefined ? undefined : JSON.stringify(SavedModelSettingsJson.toJson(changes.settings)),
+            enabled: changes.enabled === undefined ? undefined : Number(changes.enabled),
             updatedAtMs: changes.updatedAtMs,
         });
-        return Result.ok(result.changes > 0);
-    }
-
-    async deleteById(id: string): Promise<Result<boolean, AppError>> {
-        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByParams, { id });
-        return Result.ok(result.changes > 0);
-    }
-
-    async deleteByProviderId(providerId: string): Promise<Result<number, AppError>> {
-        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByParams, { providerId });
         return Result.ok(result.changes);
+    }
+
+    async deleteByParams(params: SavedModelDeleteParams): Promise<Result<number, AppError>> {
+        if (params.id != null || params.ids != null || params.providerId != null || params.providerIds != null) {
+            const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByParams, {
+                id: params.id,
+                ids: params.ids,
+                providerId: params.providerId,
+                providerIds: params.providerIds,
+            });
+            return Result.ok(result.changes);
+        }
+        const failure: Result<number, AppError> = Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: "删除已保存模型需要至少一个条件" }));
+        return failure;
     }
 
     async dumpBackupRows(): Promise<Result<Row[], AppError>> {

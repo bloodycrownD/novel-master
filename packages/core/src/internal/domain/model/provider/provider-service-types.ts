@@ -34,7 +34,7 @@ export class ProviderListItem extends LlmProvider {
     readonly apiKeyStatus: "set" | "not set";
 
     constructor(provider: LlmProvider, apiKeyStatus: "set" | "not set") {
-        super(provider.id, provider.builtinKey, provider.protocol, provider.baseUrl, provider.displayName, provider.headers, provider.bodyParams, provider.isBuiltin, provider.createdAtMs, provider.updatedAtMs);
+        super({ ...provider });
         this.apiKeyStatus = apiKeyStatus;
     }
 }

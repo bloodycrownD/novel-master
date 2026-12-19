@@ -6,8 +6,6 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { LlmProviderSql } from "@/internal/generated/sql/provider/llm_provider.mapper.generated.js";
-import type { LlmProtocolKind } from "@/api/model/llm/index.js";
-import { Coerce } from "@/api/common/util/coerce.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -16,24 +14,6 @@ import { BaseRepository } from "../../common/base.repository.js";
 import { type ProviderPort, ProviderChanges } from "../port/provider.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
-
-/** 列 JSON 根必须是对象；根非法（非对象/解析失败）降级 {}，不抛错。 */
-function parseJsonObject(json: string): Record<string, unknown> {
-    return Coerce.record(json) ?? {};
-}
-
-/** 毒行（display_name 为空等违反写入侧不变量的行）转 `Result.err`，不冒异常。 */
-function rowToProvider(row: Row): Result<LlmProvider, AppError> {
-    const displayRaw = row.display_name;
-    if (displayRaw == null || String(displayRaw).trim() === "") {
-        return Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: `服务商 display_name 不得为空（id=${String(row.id)}）`, providerId: String(row.id) }));
-    }
-    const headers: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parseJsonObject(String(row.headers_json ?? "{}")))) {
-        if (typeof value === "string") headers[key] = value;
-    }
-    return Result.ok(new LlmProvider(String(row.id), row.builtin_key != null ? String(row.builtin_key) : null, String(row.protocol) as LlmProtocolKind, String(row.base_url), String(displayRaw), headers, parseJsonObject(String(row.body_params_json ?? "{}")), Number(row.is_builtin) === 1, Number(row.created_at_ms), Number(row.updated_at_ms)));
-}
 
 /** TDBC-backed `llm_provider` repository. */
 export class SqliteProviderRepository extends BaseRepository implements ProviderPort {
@@ -45,7 +25,7 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
     async queryById(id: string): Promise<Result<LlmProvider | null, AppError>> {
         const rows = await this.tdbcTemplate.query(LlmProviderSql.queryByParams, { id });
         if (rows.length === 0) return Result.ok(null);
-        return rowToProvider(rows[0]!);
+        return LlmProvider.fromRow(rows[0]!);
     }
 
     async insert(provider: LlmProvider): Promise<Result<void, AppError>> {
@@ -109,7 +89,7 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
     private toProviders(rows: readonly Row[]): Result<LlmProvider[], AppError> {
         const providers: LlmProvider[] = [];
         for (const row of rows) {
-            const mapped = rowToProvider(row);
+            const mapped = LlmProvider.fromRow(row);
             if (!mapped.ok) return Result.err(mapped.error);
             providers.push(mapped.value);
         }

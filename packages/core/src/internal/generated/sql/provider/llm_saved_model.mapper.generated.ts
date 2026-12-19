@@ -20,7 +20,7 @@ export const LlmSavedModelSql = {
     insert: `INSERT INTO llm_saved_model (id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms)
     VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
 `,
-    updateById: `UPDATE llm_saved_model
+    updateByParams: `UPDATE llm_saved_model
     <trim prefix="SET " suffixOverrides=",">
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="settingsJson !== undefined">settings_json = #{settingsJson},</if>
@@ -57,7 +57,7 @@ export const LlmSavedModelSqlFragments = {
 export const LlmSavedModelSqlParams = {
     queryByParams: ["id", "providerId", "enabled"],
     insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "enabled", "createdAtMs", "updatedAtMs"],
-    updateById: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
+    updateByParams: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
     deleteByParams: ["id", "providerId"],
     dumpBackupRows: [],
     backupRestoreColumns: [],

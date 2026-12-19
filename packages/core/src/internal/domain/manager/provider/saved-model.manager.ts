@@ -7,7 +7,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Random } from "@/api/common/util/random.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import { SavedModel } from "@/api/model/provider/saved-model.js";
 import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { SavedModelInputValidator } from "@/internal/domain/component/provider/saved-model-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -26,7 +26,7 @@ export class SavedModelManager extends BaseManager {
     }
 
     queryById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
-        return this.savedModelRepository.queryById(savedModelId);
+        return this.savedModelRepository.queryById({ id: savedModelId });
     }
 
     async queryByProviderId(providerId: string, filter?: { enabled?: boolean }): Promise<Result<SavedModel[], AppError>> {
@@ -43,7 +43,7 @@ export class SavedModelManager extends BaseManager {
         if (!format.ok) {
             return Result.err(format.error);
         }
-        const saved = await this.savedModelRepository.queryById(format.value);
+        const saved = await this.savedModelRepository.queryById({ id: format.value });
         if (saved.ok) {
             const required = SavedModelInputValidator.required(savedModelId, saved.value);
             if (!required.ok) {
@@ -65,7 +65,7 @@ export class SavedModelManager extends BaseManager {
             if (trimmedModelName == null || trimmedModelName.length !== 0) {
                 const persistedModelName = trimmedModelName ?? normalizedVendorModelId;
                 const now = Date.now();
-                const model: SavedModel = {
+                const model = new SavedModel({
                     id: Random.uuid(),
                     providerId,
                     vendorModelId: normalizedVendorModelId,
@@ -74,7 +74,7 @@ export class SavedModelManager extends BaseManager {
                     enabled: true,
                     createdAtMs: now,
                     updatedAtMs: now,
-                };
+                });
                 const inserted = await self.savedModelRepository.insert(model);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
@@ -96,8 +96,9 @@ export class SavedModelManager extends BaseManager {
             if (!name.ok) {
                 return Result.err(name.error);
             }
-            const updated: SavedModel = { ...existing, modelName: name.value, updatedAtMs: Date.now() };
-            const stored = await self.savedModelRepository.updateById(savedModelId, new SavedModelChanges(updated.modelName, updated.settings, updated.enabled, updated.updatedAtMs));
+            const updatedAtMs = Date.now();
+            const updated = new SavedModel({ ...existing, modelName: name.value, updatedAtMs });
+            const stored = await self.savedModelRepository.updateByParams(new SavedModelChanges({ id: savedModelId, modelName: name.value, updatedAtMs }));
             if (!stored.ok) {
                 return Result.err(stored.error);
             }
@@ -111,11 +112,11 @@ export class SavedModelManager extends BaseManager {
             if (!found.ok) {
                 return Result.err(found.error);
             }
-            const deleted = await self.savedModelRepository.deleteById(savedModelId);
+            const deleted = await self.savedModelRepository.deleteByParams({ id: savedModelId });
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
-            if (!deleted.value) {
+            if (deleted.value === 0) {
                 return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
             }
             return Result.ok(undefined);
@@ -132,7 +133,7 @@ export class SavedModelManager extends BaseManager {
 
     async deleteByProviderId(providerId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const removed = await self.savedModelRepository.deleteByProviderId(providerId);
+            const removed = await self.savedModelRepository.deleteByParams({ providerId });
             if (!removed.ok) {
                 return Result.err(removed.error);
             }
@@ -146,8 +147,9 @@ export class SavedModelManager extends BaseManager {
             if (!found.ok) {
                 return Result.err(found.error);
             }
-            const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
-            const stored = await self.savedModelRepository.updateById(savedModelId, new SavedModelChanges(updated.modelName, updated.settings, updated.enabled, updated.updatedAtMs));
+            const updatedAtMs = Date.now();
+            const updated = new SavedModel({ ...found.value, enabled, updatedAtMs });
+            const stored = await self.savedModelRepository.updateByParams(new SavedModelChanges({ id: savedModelId, enabled, updatedAtMs }));
             if (!stored.ok) {
                 return Result.err(stored.error);
             }

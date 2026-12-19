@@ -7,7 +7,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { SavedModelSettingsValidator } from "@/internal/domain/component/provider/saved-model-settings.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -39,8 +39,9 @@ export class SavedModelSettingsManager extends BaseManager {
             if (!merged.ok) {
                 return Result.err(merged.error);
             }
-            const updated: SavedModel = { ...existing, settings: merged.value, updatedAtMs: Date.now() };
-            const stored = await self.savedModelRepository.updateById(savedModelId, new SavedModelChanges(updated.modelName, updated.settings, updated.enabled, updated.updatedAtMs));
+            const updatedAtMs = Date.now();
+            const updated = new SavedModel({ ...existing, settings: merged.value, updatedAtMs });
+            const stored = await self.savedModelRepository.updateByParams(new SavedModelChanges({ id: savedModelId, settings: merged.value, updatedAtMs }));
             if (!stored.ok) {
                 return Result.err(stored.error);
             }
@@ -60,7 +61,7 @@ export class SavedModelSettingsManager extends BaseManager {
     }
 
     async queryContextWindowById(savedModelId: string): Promise<Result<number | null, AppError>> {
-        const saved = await this.savedModelRepository.queryById(savedModelId);
+        const saved = await this.savedModelRepository.queryById({ id: savedModelId });
         if (!saved.ok) {
             return Result.err(saved.error);
         }
@@ -68,7 +69,7 @@ export class SavedModelSettingsManager extends BaseManager {
     }
 
     async queryTokenCounterModeById(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        const saved = await this.savedModelRepository.queryById(savedModelId);
+        const saved = await this.savedModelRepository.queryById({ id: savedModelId });
         if (!saved.ok) {
             return Result.err(saved.error);
         }

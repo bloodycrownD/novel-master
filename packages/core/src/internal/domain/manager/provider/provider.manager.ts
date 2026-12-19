@@ -57,7 +57,8 @@ export class ProviderManager extends BaseManager {
                 return Result.err(name.error);
             }
             const id = Random.uuid();
-            const provider = new LlmProvider(id, null, input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, input.headers ?? {}, input.bodyParams ?? {}, false, Date.now(), Date.now());
+            const now = Date.now();
+            const provider = new LlmProvider({ id, builtinKey: null, protocol: input.protocol, baseUrl: HttpUtil.normalizeBaseUrl(input.baseUrl), displayName: name.value, headers: input.headers ?? {}, bodyParams: input.bodyParams ?? {}, isBuiltin: false, createdAtMs: now, updatedAtMs: now });
             if (input.apiKey) {
                 const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(id), input.apiKey);
                 if (!written.ok) {
@@ -121,7 +122,7 @@ export class ProviderManager extends BaseManager {
             if (got.value.isBuiltin) {
                 return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot delete built-in provider: ${id}`, providerId: id }));
             }
-            const deletedModels = await self.savedModelRepository.deleteByProviderId(id);
+            const deletedModels = await self.savedModelRepository.deleteByParams({ providerId: id });
             if (!deletedModels.ok) {
                 return Result.err(deletedModels.error);
             }
