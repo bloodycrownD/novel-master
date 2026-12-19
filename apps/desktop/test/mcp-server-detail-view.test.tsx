@@ -10,7 +10,7 @@ import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import TestRenderer, { type ReactTestRenderer, type TestInstance } from "react-test-renderer";
 import type { ReactElement } from "react";
-import { IPC_CHANNELS, type McpServerConfig, type McpServerStatus } from "@shared/ipc-types";
+import { IPC_CHANNELS, type McpServer, type McpServerStatus } from "@shared/ipc-types";
 import type { SettingsNavHandle, SettingsViewId } from "@/features/settings/settings-nav";
 
 register(new URL("./react-alias-hook.mjs", import.meta.url), import.meta.url);
@@ -19,7 +19,7 @@ const { McpServerDetailView } = await import("@/features/settings/McpServerDetai
 const { settingsTranslator } = await import("@/i18n/settings");
 
 /** OAuth 服务器的配置 fixture（详情页编辑态；authType=oauth 才有「发起授权」区）。 */
-const OAUTH_SERVER: McpServerConfig = { id: "a", description: "", enabled: true, transport: { type: "http", url: "https://a.example.com/mcp" }, timeoutMs: 120_000, auth: { type: "oauth" } };
+const OAUTH_SERVER: McpServer = { id: "a", description: "", enabled: true, transportType: "http", url: "https://a.example.com/mcp", authType: "oauth", secretRef: null, settings: { timeoutMs: 120_000 }, tools: {}, createdAtMs: 100, updatedAtMs: 100 };
 
 /** 授权前「已断开」的状态 fixture。 */
 const DISCONNECTED: McpServerStatus = { serverId: "a", state: "disconnected" };

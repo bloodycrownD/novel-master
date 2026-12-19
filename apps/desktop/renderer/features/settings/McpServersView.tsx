@@ -7,7 +7,7 @@
  * viewId）。详细说明收进页首「?」帮助弹窗，页内不铺长文案（双端同构口径）。
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { IpcResult, McpServerConfig, McpServerStatus } from "@shared/ipc-types";
+import type { IpcResult, McpServer, McpServerStatus } from "@shared/ipc-types";
 import { ipcMcpConnectUnconnected, ipcMcpDeleteServer, ipcMcpListServers, ipcMcpSaveServer, ipcMcpServerStatuses, ipcMcpConnect } from "@/ipc/client";
 import { Button } from "@/components/ui/Button";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
@@ -24,7 +24,7 @@ const MCP_STATUS_TAG_VARIANT: Readonly<Partial<Record<McpServerStatus["state"], 
 import { SettingsListSection, SettingsPanel, SettingsStatus } from "./settings-ui";
 
 export function McpServersView({ nav }: { nav: SettingsNavHandle }) {
-    const [servers, setServers] = useState<readonly McpServerConfig[] | null>(null);
+    const [servers, setServers] = useState<readonly McpServer[] | null>(null);
     const [statuses, setStatuses] = useState<readonly McpServerStatus[]>([]);
     const [menu, setMenu] = useState<{ serverId: string; x: number; y: number } | null>(null);
     /** 开关 / 测试 / 删除在途（行控件整体禁点，避免交错提交）。 */
@@ -32,7 +32,7 @@ export function McpServersView({ nav }: { nav: SettingsNavHandle }) {
     const [error, setError] = useState<string | undefined>();
     const [helpOpen, setHelpOpen] = useState(false);
     /** 待确认删除的 server（null = 无）。 */
-    const [deleteTarget, setDeleteTarget] = useState<McpServerConfig | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<McpServer | null>(null);
 
     /** 只重读列表与状态。写操作之后也走这里——不再顺带发起连接，否则页面上任何一次开关 / 保存 / 测试 / 删除都会替别的已断开服务器再连一轮。 */
     const reload = useCallback(async (): Promise<void> => {
@@ -67,8 +67,8 @@ export function McpServersView({ nav }: { nav: SettingsNavHandle }) {
     }, [reload, connectRound]);
 
     /** 行开关：先存（bearerToken 不传 = 保留已存值），存成功后连一次并回读状态。关掉时连接管理器不联网，直接返回。 */
-    const toggleServer = async (server: McpServerConfig, enabled: boolean): Promise<void> => {
-        const saved = await runWrite(() => ipcMcpSaveServer({ id: server.id, description: server.description, transportType: server.transport.type, url: server.transport.type === "stdio" ? undefined : server.transport.url, timeoutMs: server.timeoutMs, authType: server.auth.type, enabled }));
+    const toggleServer = async (server: McpServer, enabled: boolean): Promise<void> => {
+        const saved = await runWrite(() => ipcMcpSaveServer({ id: server.id, description: server.description, transportType: server.transportType, url: server.url, timeoutMs: server.settings.timeoutMs, authType: server.authType, enabled }));
         if (saved) void ipcMcpConnect({ serverId: server.id }).then(() => void reload());
     };
 

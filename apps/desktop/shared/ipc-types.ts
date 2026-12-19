@@ -9,15 +9,15 @@
 import type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/model/search";
 import type { McpAuthType, McpTransportType } from "@novel-master/core/model/mcp";
 // MCP 响应 DTO 直接引用 core 形状（照 SearchConfigDto 引用 core 模板族的口径）；re-export 供 renderer 侧 import（不直连 core）。
-export type { McpAuthType, McpServerConfig, McpServerStatus, McpTransportType } from "@novel-master/core/model/mcp";
+export type { McpAuthType, McpServer, McpServerStatus, McpTransportType } from "@novel-master/core/model/mcp";
 import type { ErrorKey, MessageLike } from "@novel-master/core/common";
 import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
-// AgentPromptLayout 直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
+// AgentPromptLayout 直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { AgentPromptLayout };
 import type { VfsEntryRule } from "@novel-master/core/model/vfs";
 export type { VfsEntryRule };
 import type { ChatLinkRoute, ComposerDraftTokenRange, MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/chat";
-// composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
+// composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
 
 /** core 文案 descriptor 的 wire 形（`MessageDescriptor` 去 string 分支；值经 coreT 翻译）。 */
@@ -2277,9 +2277,9 @@ export type SearchCurlImportResultDto =
 // —— MCP 服务器配置（mcp-support Step 13/14；core 类型只做 type 引用，运行期纯 JSON 形状）——
 
 /**
- * MCP 配置保存。create=true 走新建（id 撞名拒绝）；编辑带 previousId，previousId
- * 与 id 不同即换 ID（main 侧 core `McpServerRename` 编排：rename 并迁密钥到新 ref）。
- * bearerToken undefined=保留、空串=清除、非空=覆盖，与 search 密钥语义同口径。
+ * MCP 配置保存（表单 DTO，main 处理器转成 `McpServer` 行字段）。create=true 走新建（id 撞名拒绝）；
+ * 编辑带 previousId，previousId 与 id 不同即换 ID（core 管理器 rename 并迁密钥到新 ref）。
+ * bearerToken undefined=保留、空串=清除、非空=覆盖，与 search 密钥语义同口径（只在 bearer 鉴权下动作）。
  */
 export type McpSaveServerRequest = {
     readonly id: string;
@@ -2287,7 +2287,7 @@ export type McpSaveServerRequest = {
     readonly previousId?: string;
     readonly description: string;
     readonly transportType: McpTransportType;
-    readonly url?: string;
+    readonly url: string;
     readonly timeoutMs?: number;
     readonly authType: McpAuthType;
     readonly enabled?: boolean;
@@ -2306,7 +2306,7 @@ export type McpOAuthStartRequest = {
     readonly serverId: string;
 };
 
-/** 详情页「工具」卡的单行：缓存条目 + 禁用位（disabled 只读配置禁用表，缓存出口已滤掉被关工具）。 */
+/** 详情页「工具」卡的单行：缓存条目 + 禁用位（disabled 读服务器行 tools 状态，没记录的按启用）。 */
 export type McpToolRowDto = {
     readonly toolName: string;
     readonly toolDescription?: string;
@@ -2318,14 +2318,14 @@ export type McpToolListRequest = {
     readonly serverId: string;
 };
 
-/** 每工具启停写入（KKV `nm-mcp/disabledTools`；被关的工具下一次装配自然不注册，无需重连）。 */
+/** 每工具启停写入（服务器行 `tools` 状态；被关的工具下一次装配自然不注册，无需重连）。 */
 export type McpSetToolDisabledRequest = {
     readonly serverId: string;
     readonly toolName: string;
     readonly disabled: boolean;
 };
 
-/** OAuth 授权状态（serverId → 是否已持 token）；只含 auth.type==="oauth" 的 server。 */
+/** OAuth 授权状态（serverId → 是否已持 token）；只含 authType==="oauth" 的 server。 */
 export type McpOAuthStatusesDto = Readonly<Record<string, boolean>>;
 
 export type ShellMenuId = "file" | "edit" | "view" | "window" | "help";

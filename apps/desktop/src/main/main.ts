@@ -180,7 +180,7 @@ app.whenReady().then(async () => {
             // 启动后触发一轮 MCP 进页连接（桌面没有「进聊天页」钩子，用启动兜底）：
             // 对从未尝试 / 已断开的服务器后台连接，不等结果、不阻塞窗口就绪。
             // 连接管理器是有状态运行时对象，不交应用（裁决③同款）——经核心服务方法使用。
-            void runtime.mcpConfig.connectUnconnected();
+            void runtime.mcpService.connectUnconnected();
         }
     } catch (error) {
         log.error("bootstrap failed", { error });
@@ -217,6 +217,6 @@ app.on("before-quit", (event) => {
     event.preventDefault();
     mcpQuitState.connectionsClosed = true;
     const closeTimeout = new Promise<undefined>((resolve) => setTimeout(resolve, MCP_QUIT_CLOSE_TIMEOUT_MS));
-    void Promise.race([runtime.mcpConfig.closeAll(), closeTimeout]).finally(() => app.quit());
+    void Promise.race([runtime.mcpService.closeAll(), closeTimeout]).finally(() => app.quit());
 });
 

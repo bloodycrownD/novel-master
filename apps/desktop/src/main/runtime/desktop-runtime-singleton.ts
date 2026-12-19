@@ -30,7 +30,7 @@ import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/cor
 import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
 import type { MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService } from "@novel-master/core/service/chat";
 import type { ProjectService } from "@novel-master/core/service/project";
-import type { McpConfigService, McpOAuth } from "@novel-master/core/service/mcp";
+import type { McpService } from "@novel-master/core/service/mcp";
 import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
@@ -110,10 +110,8 @@ export interface DesktopNovelMasterRuntime {
     readonly searchConfig: SearchConfigService;
     /** 搜索零件（curl 导入解析等纯零件）。 */
     readonly searchParts: CoreRows["searchPartsService"];
-    /** MCP 配置服务（CRUD + 密钥/授权面 + 镜像读口）：desktop 配置页 CRUD 的唯一接缝。 */
-    readonly mcpConfig: McpConfigService;
-    /** MCP OAuth 双端回调接缝（spec §八）：desktop loopback handler 只调 start / handleCallback。 */
-    readonly mcpOAuth: McpOAuth;
+    /** MCP 服务（行 CRUD / 工具状态 / 换编号 / 密钥与 OAuth / 连接面）：desktop 的唯一接缝。 */
+    readonly mcpService: McpService;
 }
 
 /**

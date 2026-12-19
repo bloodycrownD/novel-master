@@ -58,13 +58,12 @@ export const DesktopRuntimeFactory = {
         });
         CoreServices.register("agentTurnExtras", { streamRegistry: CoreServices.get("agentStreamRegistry") });
 
-        // MCP 域装配（service-rules §4.2 R13）：配置服务（同步读镜像 + prime 首读）、
-        // 连接管理器与 OAuth 接缝在核心行表一次装配，两端不再各自拼装；桌面只注入
-        // 平台端口（请求函数、密钥加密零件，经条目），MCP 密钥由核心管理器经
-        // secretManager 行自取。装配期首读两份镜像（首读失败空镜像继续，不阻断
+        // MCP 域装配：服务行（`mcpService`）是两端唯一入口，管理器 / 运行时 / 仓储都在核心行表
+        // 一次装配；桌面只注入平台端口（请求函数、密钥加密零件，经条目），MCP 密钥由核心
+        // 管理器经 secretManager 行自取。装配期首读服务器镜像（首读失败空镜像继续，不阻断
         // 启动——本进程无 MCP 工具，配置页读时再刷新）。
-        const mcpSeams = CoreServices.get("mcpRuntime");
-        await mcpSeams.configService.prime();
+        const mcpService = CoreServices.get("mcpService");
+        await mcpService.prime();
 
         // chatBundle 行已删除（方案名字表）：projects / sessions / messages / usageStats 一行一个真行，短名取值。
         const projects = CoreServices.get("projectService");
@@ -134,8 +133,7 @@ export const DesktopRuntimeFactory = {
             maintenance: CoreServices.get("maintenanceService"),
             searchConfig: CoreServices.get("searchConfigService"),
             searchParts: CoreServices.get("searchPartsService"),
-            mcpConfig: mcpSeams.configService,
-            mcpOAuth: mcpSeams.oauth,
+            mcpService,
         });
     },
 } as const;

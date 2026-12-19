@@ -1,10 +1,9 @@
 /**
  * 设置 · MCP 服务器详情页（两级结构第二级，照搜索引擎详情页同构）：
  * `navState.editingMcpServerId` 定位单 server，编辑 + create 模式（哨兵复用本 viewId）。
- * 表单：ID（`mcp__<ID>__<tool>` 的服务器段，只允许英文字母、数字和下划线，编辑时可改——
- * 换 ID 由 main 侧 rename 并迁移密钥）/ 描述（选填）/ 传输类型（HTTP /
- * SSE——与移动端同选项集；存量 stdio 配置做归一但不可连，不可用原因由 server 状态位置的
- * `failure.detail` 事实提示承担）/ 地址 / 超时时间 / 认证三态（无 / Bearer / OAuth）。
+ * 表单（字段按 `McpServer` 行的形状平铺）：ID（`mcp__<ID>__<tool>` 的服务器段，只允许英文字母、
+ * 数字和下划线，编辑时可改——换 ID 由 main 侧 rename 并迁移密钥）/ 描述（选填）/ 传输类型
+ * （HTTP / SSE——与移动端同选项集）/ 地址 / 超时时间 / 认证三态（无 / Bearer / OAuth）。
  * Bearer 明文只在输入框停留，保存经 IPC 写入密钥管理器（留空保留、清除按钮传空串）；OAuth 区
  * 显示授权状态并在「发起授权」时走 main 侧 loopback 回调（invoke 挂起至浏览器授权完成），
  * 授权成功后界面再连一次并回读状态行（处理器只做原子操作，连接由界面编排）。
@@ -78,8 +77,8 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
         }
         const entry = res.data.find((server) => server.id === serverId);
         if (entry != null) {
-            setForm({ id: entry.id, description: entry.description, transportType: entry.transport.type, url: entry.transport.type === "stdio" ? "" : entry.transport.url, timeoutText: String(entry.timeoutMs), authType: entry.auth.type });
-            if (entry.auth.type === "oauth") void reloadOAuth(entry.id);
+            setForm({ id: entry.id, description: entry.description, transportType: entry.transportType, url: entry.url, timeoutText: String(entry.settings.timeoutMs), authType: entry.authType });
+            if (entry.authType === "oauth") void reloadOAuth(entry.id);
         }
         // 工具行渐次填充（只读连接管理器缓存，不触发连接）；拉取失败不阻断表单，
         // 保持旧列表（连接失败在状态行与「测试连接」区可见）。
@@ -169,7 +168,7 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
                 ...(isCreate ? { create: true } : { previousId: effectiveId }),
                 description: form.description.trim(),
                 transportType: form.transportType,
-                url: form.transportType === "stdio" ? undefined : form.url.trim(),
+                url: form.url.trim(),
                 timeoutMs: form.timeoutText.trim() !== "" && Number.isFinite(timeoutValue) && timeoutValue > 0 ? timeoutValue : undefined,
                 authType: form.authType,
                 ...bearerField,
@@ -220,11 +219,9 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
                         <option value="sse">{settingsTranslator({ key: "settings.mcp.detail.transport_sse" })}</option>
                     </select>
                 </SettingsField>
-                {form.transportType !== "stdio" ? (
-                    <SettingsField label={settingsTranslator({ key: "settings.mcp.detail.url_label" })}>
-                        <input type="text" value={form.url} placeholder={settingsTranslator({ key: "settings.mcp.detail.url_placeholder" })} onChange={(e) => setForm({ ...form, url: e.target.value })} />
-                    </SettingsField>
-                ) : null}
+                <SettingsField label={settingsTranslator({ key: "settings.mcp.detail.url_label" })}>
+                    <input type="text" value={form.url} placeholder={settingsTranslator({ key: "settings.mcp.detail.url_placeholder" })} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+                </SettingsField>
                 <SettingsField label={settingsTranslator({ key: "settings.mcp.detail.timeout_label" })}>
                     <input type="text" inputMode="numeric" value={form.timeoutText} placeholder="120000" onChange={(e) => setForm({ ...form, timeoutText: e.target.value })} />
                     <span className="settings-hint">{settingsTranslator({ key: "settings.mcp.detail.timeout_hint.desktop" })}</span>
