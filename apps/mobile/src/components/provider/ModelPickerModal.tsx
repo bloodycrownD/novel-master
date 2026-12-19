@@ -9,7 +9,7 @@
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import type {ModelPickerRow} from '@novel-master/core/service/provider';
+import type {ModelPickerRow} from '@novel-master/core/service/model';
 import {Result, AppError} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import {ToastMessage} from '@/lib/errors/toast-message';

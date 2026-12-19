@@ -10,9 +10,8 @@ import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { Model } from "@/api/model/provider/model.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-import type { ModelQueryParams } from "@/internal/domain/repository/provider/port/model.port.js";
-import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
+import type { CreateModelInput, ModelQueryParams, UpdateModelInput } from "@/internal/domain/model/model/model-service-types.js";
+import type { ModelPickerRow } from "@/internal/domain/model/model/model-picker.js";
 import type { ModelService } from "../port/model.port.js";
 
 export class DefaultModelService implements ModelService {

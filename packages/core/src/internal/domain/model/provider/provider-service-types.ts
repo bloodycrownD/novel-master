@@ -6,26 +6,6 @@
 
 import { LlmProvider } from "@/api/model/provider/provider.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
-import type { ModelSettingsPatch } from "@/api/model/provider/model-settings.js";
-
-/** 保存一个模型时要给的。 */
-export interface CreateModelInput {
-    readonly providerId: string;
-    readonly vendorModelId: string;
-    /** 省略时用 vendorModelId 当展示名；空白报错。 */
-    readonly modelName?: string;
-}
-
-/** 改一个模型：savedModelId 指明改哪一行，其余只有传了才改。 */
-export interface UpdateModelInput {
-    readonly savedModelId: string;
-    /** 省略保持原名；空白报 PROVIDER_INVALID_MODEL_NAME。 */
-    readonly modelName?: string;
-    readonly enabled?: boolean;
-    readonly settings?: ModelSettingsPatch;
-    /** 把上下文窗口恢复成按模型名查到的默认值；和 settings 同时给时以它为准。 */
-    readonly resetContextWindow?: boolean;
-}
 
 export interface CreateProviderInput {
     readonly protocol: LlmProtocolKind;

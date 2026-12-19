@@ -84,6 +84,8 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // token-ratio 触发器的 _session 参数改文件内本地类型，不登记（零成本无新边）。
     "manager:agent -> manager:message-checkpoint",
     "manager:agent -> manager:provider",
+    // 模型请求管理器从 manager/provider 拆到 manager/model：运行器经 modelRequests 发请求。
+    "manager:agent -> manager:model",
     // 同批（S1 落地 agent-runner.manager.ts 实测显形）：这四对在搬家前是 service→manager
     // 下引（合法），AgentRunner 随裁定二降级进 manager 层后成跨管理器编排边，按 R3
     // 「按需引用，逐处登记」落账——runner 是工具循环/提示词组装/工作区展示的编排者，

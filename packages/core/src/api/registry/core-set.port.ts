@@ -59,7 +59,7 @@ import type { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { LlmProtocolManager } from "@/internal/domain/manager/provider/llm-protocol.manager.js";
+import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import type { AnthropicProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
@@ -103,8 +103,8 @@ import type { FileHistoryService } from "@/api/service/vfs/impl/file-history.ser
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
-import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
-import type { ModelService } from "@/api/service/provider/port/model.port.js";
+import type { ModelRequestService } from "@/api/service/model/port/model-request.port.js";
+import type { ModelService } from "@/api/service/model/port/model.port.js";
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
 import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
@@ -146,8 +146,8 @@ import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workp
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 
-import type { ModelManager } from "@/internal/domain/manager/provider/model.manager.js";
-import type { ModelFetchManager } from "@/internal/domain/manager/provider/model-fetch.manager.js";
+import type { ModelManager } from "@/internal/domain/manager/model/model.manager.js";
+import type { ModelFetchManager } from "@/internal/domain/manager/model/model-fetch.manager.js";
 import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";

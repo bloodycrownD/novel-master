@@ -22,7 +22,8 @@ import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRunt
 import type {ProjectService} from '@novel-master/core/service/project';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
 import type {SimpleEventBus} from '@novel-master/core/common';
-import type {ModelRequestService, ModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ModelRequestService, ModelService} from '@novel-master/core/service/model';
+import type {ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
 import type {VfsIoService} from '@novel-master/core/service/vfs';

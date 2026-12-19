@@ -17,8 +17,8 @@ import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-r
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";

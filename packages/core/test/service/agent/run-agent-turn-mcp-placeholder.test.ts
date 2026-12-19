@@ -23,7 +23,7 @@ import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import type { McpConnectionManager } from "@novel-master/core/service/mcp";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";

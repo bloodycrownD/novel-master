@@ -1,7 +1,7 @@
 /**
  * LLM chat request for saved models。
  *
- * @module domain/manager/provider/model-request.manager
+ * @module domain/manager/model/model-request.manager
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";

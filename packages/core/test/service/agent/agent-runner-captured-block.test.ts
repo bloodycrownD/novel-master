@@ -15,7 +15,7 @@ import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/tool-registry.manager.js";
-import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/model/model-request.manager.js";
 
 // 探针：抓真服务 request 的调用栈
 const origRequest = DefaultModelRequestService.prototype.request;

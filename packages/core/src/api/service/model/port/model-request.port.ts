@@ -5,12 +5,12 @@
  * `ModelRequestParams` 的类型真源在 manager 侧，本端口 type-import 向下引用；
  * `LlmChatResult` 同理（llm 协议模型层类型）。
  *
- * @module api/service/provider/port/model-request.port
+ * @module api/service/model/port/model-request.port
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
-import type { ModelRequestParams } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { ModelRequestParams } from "@/internal/domain/manager/model/model-request.manager.js";
 
 /** 请求参数类型随端口转出（消费方经 `@novel-master/core/service/provider` 取用）。 */
 export type { ModelRequestParams };

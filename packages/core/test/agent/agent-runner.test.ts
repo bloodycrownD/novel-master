@@ -23,7 +23,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-bu
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";

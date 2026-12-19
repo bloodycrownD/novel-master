@@ -34,7 +34,8 @@ import type { McpConfigService, McpOAuth } from "@novel-master/core/service/mcp"
 import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
-import type { ModelRequestService, ModelService, ProviderService } from "@novel-master/core/service/provider";
+import type { ModelRequestService, ModelService } from "@novel-master/core/service/model";
+import type { ProviderService } from "@novel-master/core/service/provider";
 import type { SearchConfigService } from "@novel-master/core/service/search";
 import type { SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SkillService } from "@novel-master/core/service/skills";

@@ -16,7 +16,7 @@ import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
 import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
-import type {ModelPickerRow} from '@novel-master/core/service/provider';
+import type {ModelPickerRow} from '@novel-master/core/service/model';
 import {type AppError, Result} from '@novel-master/core/common';
 
 import type {AgentsService} from '@/lib/service/agents';

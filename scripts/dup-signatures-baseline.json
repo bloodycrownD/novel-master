@@ -74,7 +74,7 @@
       "packages/core/src/api/common/cancel/create-abort-scope.ts:244",
       "packages/core/src/api/common/cancel/create-abort-scope.ts:60",
       "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:350",
-      "packages/core/src/internal/domain/manager/provider/model-request.manager.ts:137",
+      "packages/core/src/internal/domain/manager/model/model-request.manager.ts:137",
       "packages/core/src/internal/infra/mcp/impl/official-mcp-client.ts:171"
     ],
     "write": [
@@ -672,7 +672,7 @@
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:55",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:63",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:71",
-      "packages/core/src/internal/domain/manager/provider/model-request.manager.ts:137",
+      "packages/core/src/internal/domain/manager/model/model-request.manager.ts:137",
       "packages/core/src/internal/domain/manager/provider/model-retry-policy.manager.ts:23",
       "packages/core/src/internal/domain/manager/provider/provider.manager.ts:43",
       "packages/core/src/internal/domain/manager/session-run-state/session-run-unit.manager.ts:206",
@@ -947,16 +947,16 @@
       "packages/core/src/api/service/prompt/impl/prompt.service.ts:57",
       "packages/core/src/api/service/provider/impl/default-provider.service.ts:25",
       "packages/core/src/api/service/provider/impl/default-provider.service.ts:37",
-      "packages/core/src/api/service/provider/impl/model.service.ts:147",
-      "packages/core/src/api/service/provider/impl/model.service.ts:157",
-      "packages/core/src/api/service/provider/impl/model.service.ts:187",
-      "packages/core/src/api/service/provider/impl/model.service.ts:214",
-      "packages/core/src/api/service/provider/impl/model.service.ts:224",
-      "packages/core/src/api/service/provider/impl/model.service.ts:230",
-      "packages/core/src/api/service/provider/impl/model.service.ts:238",
-      "packages/core/src/api/service/provider/impl/model.service.ts:248",
-      "packages/core/src/api/service/provider/impl/model.service.ts:264",
-      "packages/core/src/api/service/provider/impl/model.service.ts:56",
+      "packages/core/src/api/service/model/impl/model.service.ts:147",
+      "packages/core/src/api/service/model/impl/model.service.ts:157",
+      "packages/core/src/api/service/model/impl/model.service.ts:187",
+      "packages/core/src/api/service/model/impl/model.service.ts:214",
+      "packages/core/src/api/service/model/impl/model.service.ts:224",
+      "packages/core/src/api/service/model/impl/model.service.ts:230",
+      "packages/core/src/api/service/model/impl/model.service.ts:238",
+      "packages/core/src/api/service/model/impl/model.service.ts:248",
+      "packages/core/src/api/service/model/impl/model.service.ts:264",
+      "packages/core/src/api/service/model/impl/model.service.ts:56",
       "packages/core/src/api/service/search/impl/search-config.service.ts:38",
       "packages/core/src/api/service/search/impl/search-config.service.ts:62",
       "packages/core/src/api/service/search/impl/search-config.service.ts:70",
@@ -1292,7 +1292,7 @@
       "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:62",
       "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:66",
       "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:70",
-      "packages/core/src/internal/domain/manager/provider/model-request.manager.ts:88",
+      "packages/core/src/internal/domain/manager/model/model-request.manager.ts:88",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:300",
       "packages/core/src/internal/domain/manager/tool/tool-runner.manager.ts:54",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:197",
@@ -1520,7 +1520,7 @@
     "(: string | null | undefined)": [
       "apps/mobile/src/lib/repository/vfs-io/impl/vfs-io.repository.ts:89",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:368",
-      "packages/core/src/api/service/provider/impl/model.service.ts:244",
+      "packages/core/src/api/service/model/impl/model.service.ts:244",
       "packages/core/src/internal/domain/repository/tokenizer/prompt-whole-cache.ts:134",
       "packages/tokenizer-driver-rn/src/android-native-bridge.ts:157"
     ],
@@ -1648,7 +1648,7 @@
     "(: string, : boolean)": [
       "apps/mobile/src/lib/service/search/impl/search.service.ts:27",
       "packages/core/src/api/service/chat/impl/chat-parts.service.ts:63",
-      "packages/core/src/api/service/provider/impl/model.service.ts:197",
+      "packages/core/src/api/service/model/impl/model.service.ts:197",
       "packages/core/src/api/service/search/impl/search-config.service.ts:46",
       "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-rule.service.ts:42",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:198"
@@ -1698,7 +1698,7 @@
     ],
     "(: string, modelName?: string)": [
       "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx:126",
-      "packages/core/src/api/service/provider/impl/model.service.ts:163"
+      "packages/core/src/api/service/model/impl/model.service.ts:163"
     ],
     "(: SkillRow)": [
       "apps/mobile/src/screens/skills/SkillsSettingsScreen.tsx:165",
@@ -2003,9 +2003,9 @@
     ],
     "(: { : string })": [
       "packages/core/src/api/service/chat/impl/user-vfs-turn.service.ts:58",
-      "packages/core/src/api/service/provider/impl/model.service.ts:258",
+      "packages/core/src/api/service/model/impl/model.service.ts:258",
       "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts:205",
-      "packages/core/src/internal/domain/manager/provider/model.manager.ts:118"
+      "packages/core/src/internal/domain/manager/model/model.manager.ts:118"
     ],
     "(: CompactionConditions)": [
       "packages/core/src/api/service/compaction-conditions/impl/compaction-conditions.service.ts:76",
@@ -2055,12 +2055,12 @@
       "packages/core/src/internal/domain/manager/provider/provider.manager.ts:121"
     ],
     "(: string, : ModelSettingsPatch)": [
-      "packages/core/src/api/service/provider/impl/model.service.ts:208",
-      "packages/core/src/internal/domain/manager/provider/model.manager.ts:129"
+      "packages/core/src/api/service/model/impl/model.service.ts:208",
+      "packages/core/src/internal/domain/manager/model/model.manager.ts:129"
     ],
     "(: { currentId?: string; selectedId?: string })": [
-      "packages/core/src/api/service/provider/impl/model.service.ts:252",
-      "packages/core/src/internal/domain/manager/provider/model.manager.ts:66"
+      "packages/core/src/api/service/model/impl/model.service.ts:252",
+      "packages/core/src/internal/domain/manager/model/model.manager.ts:66"
     ],
     "(: string, : string, : string, options?: RollbackOptions)": [
       "packages/core/src/api/service/session-fs/impl/session-fs.service.ts:42",

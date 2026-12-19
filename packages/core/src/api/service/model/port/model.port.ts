@@ -2,20 +2,19 @@
  * Provider model 域对外服务端口契约：方法名与模型管理器、拉取管理器一一对应，
  * 实现只做转手（原 service/provider/port.ts 拆分落位：现存 provider / model 两组）。
  *
- * @module api/service/provider/port/model.port
+ * @module api/service/model/port/model.port
  */
 
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Model } from "@/api/model/provider/model.js";
-import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-import type { ModelQueryParams } from "@/internal/domain/repository/provider/port/model.port.js";
+import type { CreateModelInput, ModelQueryParams, UpdateModelInput } from "@/internal/domain/model/model/model-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
+import type { ModelPickerRow } from "@/internal/domain/model/model/model-picker.js";
 
 /** 选择器行类型随端口转出。 */
-export type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
+export type { ModelPickerRow } from "@/internal/domain/model/model/model-picker.js";
 
 export interface ModelService {
     /**

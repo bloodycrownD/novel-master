@@ -2,7 +2,7 @@ import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";

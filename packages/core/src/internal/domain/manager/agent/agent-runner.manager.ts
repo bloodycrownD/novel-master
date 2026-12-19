@@ -22,7 +22,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import type { DefaultModelRequestService, ModelRequestParams } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "@/internal/domain/manager/model/model-request.manager.js";
 import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";

@@ -37,7 +37,7 @@ type SubagentStreamRuntime = {
     sessions: AgentTurnDeps["sessions"];
 };
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
 import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";

@@ -13,8 +13,8 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 

@@ -9,7 +9,7 @@ import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.j
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
-import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import type { LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
 import type { ModelPort } from "../../src/internal/domain/repository/provider/port/model.port.js";

@@ -24,7 +24,7 @@ import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-ag
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
-import { LlmProtocolManager } from "@/internal/domain/manager/provider/llm-protocol.manager.js";
+import { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import { DefaultLlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import { AnthropicProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
@@ -40,11 +40,11 @@ import { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-who
 import { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import { DefaultAgentRunLifecycleServiceImpl } from "@/api/service/agent/impl/agent-run-lifecycle.service.js";
-import { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import { ModelManager } from "@/internal/domain/manager/provider/model.manager.js";
-import { ModelFetchManager } from "@/internal/domain/manager/provider/model-fetch.manager.js";
+import { ModelManager } from "@/internal/domain/manager/model/model.manager.js";
+import { ModelFetchManager } from "@/internal/domain/manager/model/model-fetch.manager.js";
 import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -123,7 +123,7 @@ import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/
 import { DefaultSmartSortRuleService } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
 import { DefaultSearchConfigService } from "@/api/service/search/impl/search-config.service.js";
 import { DefaultProviderService } from "@/api/service/provider/impl/default-provider.service.js";
-import { DefaultModelService } from "@/api/service/provider/impl/model.service.js";
+import { DefaultModelService } from "@/api/service/model/impl/model.service.js";
 import { DefaultCompactionConditionsService } from "@/api/service/compaction-conditions/impl/compaction-conditions.service.js";
 import { DefaultCompactionRunServiceImpl, ManualCompactionRunService } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";
 import { AgentTurnServiceImpl } from "@/api/service/agent/impl/run-agent-turn.service.js";

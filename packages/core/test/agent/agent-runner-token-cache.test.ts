@@ -29,7 +29,7 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";

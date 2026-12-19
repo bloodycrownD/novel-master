@@ -24,7 +24,7 @@ import type { PersistentStateService } from "../../../src/api/service/persistent
 import {  AgentStreamRegistryImpl  } from "../../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
 import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期

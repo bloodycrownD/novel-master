@@ -25,7 +25,7 @@ import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
-import type { ModelRequestService } from "../../src/api/service/provider/port/model-request.port.js";
+import type { ModelRequestService } from "../../src/api/service/model/port/model-request.port.js";
 import type { AgentTurnService } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -38,7 +38,7 @@ import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/i
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
 import { SqliteModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";

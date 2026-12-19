@@ -34,7 +34,7 @@ import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/m
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";

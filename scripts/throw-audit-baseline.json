@@ -814,7 +814,7 @@
       "disposition": "KEEP",
       "reason": "装配不变量破坏（本成员被调用前装配面必须 mountOrchestration；装配缺失是装配代码写错，静默只会掩盖根因），按总纲走 AssertionError，不占产品码，依赖方 IPC 兜底转码收口"
     },
-    "packages/core/src/api/service/provider/impl/model.service.ts#throw AbortError.create();": {
+    "packages/core/src/api/service/model/impl/model.service.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 115,
       "disposition": "KEEP",
@@ -1078,7 +1078,7 @@
       "disposition": "KEEP",
       "reason": "取消哨兵：hooks 未注入时中断分支不可达，命中即调用链被改动，按事务边界语义转抛。"
     },
-    "packages/core/src/internal/domain/manager/provider/model-request.manager.ts#throw error;": {
+    "packages/core/src/internal/domain/manager/model/model-request.manager.ts#throw error;": {
       "form": "T6",
       "line": 257,
       "disposition": "KEEP",

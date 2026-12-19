@@ -2,7 +2,8 @@
  * Saved model label helpers for workspace currentModelId (UUID).
  */
 import {ModelDisplayName} from '@novel-master/core/model/provider';
-import type {ModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ModelService} from '@novel-master/core/service/model';
+import type {ProviderService} from '@novel-master/core/service/provider';
 import {Container} from '@/lib/container';
 import type {ModelDisplayLabelResult} from '@/lib/model/providers/model-display-label';
 import {coreT} from '@/lib/utils/i18n/core';

@@ -3,7 +3,7 @@
  * 计数方式、采样参数）和模型下拉选项框的行、默认模型指针。
  * 计数方式、采样参数）和模型选择器（选择器行装配、默认模型指针）。
  *
- * @module domain/manager/provider/model.manager
+ * @module domain/manager/model/model.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -14,13 +14,12 @@ import { Model } from "@/api/model/provider/model.js";
 import { ModelDisplayName } from "@/api/model/provider/format-model-display-name.js";
 import { ModelSettings } from "@/api/model/provider/model-settings.js";
 import { ModelDefaultSettingsFactory } from "@/internal/domain/component/provider/model-default-settings.factory.js";
-import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
+import type { CreateModelInput, ModelQueryParams, UpdateModelInput } from "@/internal/domain/model/model/model-service-types.js";
 import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
+import type { ModelPickerRow } from "@/internal/domain/model/model/model-picker.js";
 import { ModelSettingsJson } from "@/internal/domain/model/provider/model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
-import type { ModelQueryParams } from "@/internal/domain/repository/provider/port/model.port.js";
 
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
 

@@ -30,7 +30,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-bu
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  noopModelRepository  } from "../helpers/noop-model-repo.js";

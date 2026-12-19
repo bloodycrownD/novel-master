@@ -8,8 +8,8 @@
  */
 
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
-import type { ModelService } from "@/api/service/provider/port/model.port.js";
-import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
+import type { ModelService } from "@/api/service/model/port/model.port.js";
+import type { ModelRequestService } from "@/api/service/model/port/model-request.port.js";
 
 export interface ProviderServiceBundle {
     readonly providers: ProviderService;

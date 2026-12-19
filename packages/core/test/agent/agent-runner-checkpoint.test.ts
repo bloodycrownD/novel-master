@@ -25,7 +25,7 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { MessageCheckpointManager } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";

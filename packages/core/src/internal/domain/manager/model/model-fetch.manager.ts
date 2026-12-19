@@ -1,7 +1,7 @@
 /**
  * 服务商模型列表拉取管理器：向服务商拉取模型名单并直接返回，不落库。
  *
- * @module domain/manager/provider/model-fetch.manager
+ * @module domain/manager/model/model-fetch.manager
  */
 
 import { Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";

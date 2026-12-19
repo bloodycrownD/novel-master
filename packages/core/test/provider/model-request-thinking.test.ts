@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  CoreServices  } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";

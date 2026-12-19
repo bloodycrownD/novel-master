@@ -6,7 +6,7 @@
 
 import type {AppError, Result} from '@novel-master/core/common';
 import type {Model} from '@novel-master/core/model/provider';
-import type {CreateModelInput, UpdateModelInput, ModelQueryParams, ModelService as CoreModelPort} from '@novel-master/core/service/provider';
+import type {CreateModelInput, UpdateModelInput, ModelQueryParams, ModelService as CoreModelPort} from '@novel-master/core/service/model';
 import {CoreServices} from '@novel-master/core/registry';
 
 export class ModelService implements CoreModelPort {

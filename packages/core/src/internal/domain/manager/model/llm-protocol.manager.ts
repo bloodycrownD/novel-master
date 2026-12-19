@@ -1,7 +1,7 @@
 /**
  * LLM 协议管理器：按协议种类找到对应的协议仓储，并查出一个已保存模型用哪个协议。
  *
- * @module domain/manager/provider/llm-protocol.manager
+ * @module domain/manager/model/llm-protocol.manager
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";

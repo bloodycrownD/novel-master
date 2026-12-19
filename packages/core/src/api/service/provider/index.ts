@@ -1,11 +1,7 @@
 /**
- * provider 域服务出口（`@novel-master/core/service/provider`）：服务商与模型
- * 配置端口面（layer-exports-plan §3.2 provider 行 svc）。TokenCounterMode
- * 已归位（token counter 模式解析在
- * TokenCounterMode.resolveForModel，tokenizer 域直调），不再从本出口转出。数据契约走
- * `@novel-master/core/model/provider`；实例走 `@novel-master/core/registry`
- * （providers / models / modelRequests 三个真行，
- * providerBundle 行已删）。
+ * provider 域服务出口（`@novel-master/core/service/provider`）：服务商配置的端口面。
+ * 模型相关的服务在 `@novel-master/core/service/model`。数据契约走
+ * `@novel-master/core/model/provider`；实例走 `@novel-master/core/registry`。
  *
  * @module api/service/provider
  */
@@ -16,9 +12,3 @@ export type {
     EditProviderPatch,
     CreateProviderInput,
 } from "./port/provider.port.js";
-export type { ModelService } from "./port/model.port.js";
-export type { ModelPickerRow } from "./port/model.port.js";
-export type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-/** 按条件查模型的查询条件，随模型服务一起转出。 */
-export type { ModelQueryParams } from "@/internal/domain/repository/provider/port/model.port.js";
-export type { ModelRequestParams, ModelRequestService } from "./port/model-request.port.js";

@@ -9,16 +9,7 @@ import type { Result } from "@/api/common/errors/result.js";
 import type { Row } from "@/api/driver/tdbc.js";
 import type { Model } from "@/api/model/provider/model.js";
 import type { ModelSettings } from "@/api/model/provider/model-settings.js";
-
-/** 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
-export interface ModelQueryParams {
-    readonly id?: string;
-    readonly ids?: readonly string[];
-    readonly providerId?: string;
-    readonly providerIds?: readonly string[];
-    readonly enabled?: boolean;
-    readonly modelName?: string;
-}
+import type { ModelQueryParams } from "@/internal/domain/model/model/model-service-types.js";
 
 /** 删除条件：至少给一个，全空不发语句。 */
 export interface ModelDeleteParams {

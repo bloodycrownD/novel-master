@@ -16,7 +16,7 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import {  PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { ModelService } from "../../src/api/service/provider/port/model.port.js";
+import type { ModelService } from "../../src/api/service/model/port/model.port.js";
 import {  chunkCountingFakeFactory  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 // 登记行 tokenizerFamilyRegistry 已退役（driver-system 整改）：mount 目标改 TokenizerRegistry 登记表常量，生产消费方（prompt-usage.manager）引的就是它。
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
