@@ -21,6 +21,7 @@ import type { AgentAbortRequest, IpcResult, RunAbortRequest, RunAbortResponse } 
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
+import { ProviderModelFetchRequests } from "./provider-models.js";
 import { IpcResults } from "../ipc-result.js";
 
 const log = LogFactory.create("desktop.ipc.run-abort");
@@ -34,7 +35,7 @@ const CANCEL_BY_KIND: Readonly<Record<RunAbortKind, (rt: DesktopNovelMasterRunti
     backup: (_rt, id) => MaintenanceService.cancelBackup(id),
     dbmaint: (_rt, id) => MaintenanceService.cancelDbMaintenance(id),
     stats: (rt, id) => rt.usageStats.cancelStats(id),
-    models: (rt, id) => rt.providerModels.cancelPull(id),
+    models: (_rt, id) => ProviderModelFetchRequests.abort(id),
     sync: (rt, id) => rt.cloudSyncSeams.service.cancelSync(id),
     compaction: (rt, id) => rt.compactionRun.cancelManualCompaction(id),
 };

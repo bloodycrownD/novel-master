@@ -61,7 +61,6 @@ import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resol
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import type { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
 import type { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
@@ -326,8 +325,6 @@ export interface CoreContainerRows {
     readonly databaseBackupExport: DatabaseBackupExport;
     /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
     readonly providerTableBackupManager: ProviderTableBackupManager;
-    /** provider API key 解析（secret 表里的值 + 内置回落；原 ProviderApiKey 对象字面量补成类）。 */
-    readonly providerApiKey: ProviderApiKey;
     /** 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类）。 */
     readonly llmProtocol: LlmProtocol;
     /** dynamic 区宏实时展开（原 DynamicMacrosExpansion 对象字面量补成类）。 */
@@ -433,7 +430,7 @@ export interface CoreContainerRows {
     readonly smartSortRuleManager: SmartSortRuleManager;
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
     readonly templatePullManager: TemplatePullManager;
-    /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
+    /** 各域长任务的取消登记表（在途任务登记与取消命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly abortRegistry: AbortRegistryPort;
     /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistoryService / prompt 行先例）。 */
     readonly mcpConfigService: DefaultMcpConfigService;

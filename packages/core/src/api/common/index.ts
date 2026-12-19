@@ -105,6 +105,7 @@ export { AbortError } from "./errors/abort-error.js";
 // 消费 create / fromController / bailedInterrupt，不是装配输入；定义体已平移
 // 进本目录 cancel/（spec §1.1）。
 export { AbortScopeFactory } from "./cancel/abort-scope-factory.js";
+export type { InFlightRequest } from "./cancel/in-flight-request.js";
 // 取消形状错误的判定件（layer-exports 漏网归位）：isAbortLikeError / isAborted 是
 // 不带业务含义的取消机制件（11 个驱动包零消费，apps 业务 ipc / service 消费）；
 // 定义体已平移进本目录 cancel/（spec §1.1）。

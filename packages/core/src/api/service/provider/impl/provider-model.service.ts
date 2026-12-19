@@ -5,8 +5,7 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
@@ -14,7 +13,7 @@ import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { ModelPickerRows } from "@/internal/domain/model/provider/model-picker.js";
-import type { ProviderModelFetchCancel, ProviderModelService } from "../port/provider-model.port.js";
+import type { ProviderModelService } from "../port/provider-model.port.js";
 
 export class DefaultProviderModelService implements ProviderModelService {
     private get providerModelFetchManager() { return CoreContainer.get("providerModelFetchManager"); }
@@ -22,8 +21,8 @@ export class DefaultProviderModelService implements ProviderModelService {
     private get savedModelSettingsManager() { return CoreContainer.get("savedModelSettingsManager"); }
     private get modelSelectionManager() { return CoreContainer.get("modelSelectionManager"); }
 
-    fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancel): Promise<Outcome<FetchedModel[]>> {
-        return this.providerModelFetchManager.fetchByProviderId(providerId, scope, cancel);
+    fetch(providerId: string): InFlightRequest<FetchedModel[]> {
+        return this.providerModelFetchManager.fetchByProviderId(providerId);
     }
 
     save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
@@ -76,9 +75,5 @@ export class DefaultProviderModelService implements ProviderModelService {
 
     setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>> {
         return this.modelSelectionManager.updateDefaultById(params.savedModelId);
-    }
-
-    cancelPull(providerId: string): void {
-        this.providerModelFetchManager.cancelByProviderId(providerId);
     }
 }

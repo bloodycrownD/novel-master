@@ -156,7 +156,7 @@ export class DefaultModelRequestService {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
         }
         const row = provider.value;
-        const apiKeyResult = await CoreContainer.get("providerApiKey").resolve(row);
+        const apiKeyResult = await CoreContainer.get("providerManager").resolveApiKey(row);
         if (!apiKeyResult.ok) {
             return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId: row.id }));
         }

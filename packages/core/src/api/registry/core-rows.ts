@@ -26,7 +26,6 @@ import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
-import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
@@ -403,7 +402,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // scrub(conn) / ATTACH 副本清空 / 单事务 restore；export / import-database-backup
     // 两管理器经本行取，连接是调用时才知道的值、各方法首参收）。
     providerTableBackupManager: () => new ProviderTableBackupManager(),
-    providerApiKey: () => new ProviderApiKey(),
     llmProtocol: () => new LlmProtocol(),
     // 内部行（驱动系统方案 A：大模型协议是核心包里的服务，不是驱动——端口 LlmProtocolService 加
     // 每家一个实现类，底下走 transport 驱动；自 repo/llm/registry 的 Registry 迁来登记）。行体
@@ -588,8 +586,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     smartSortRuleManager: () => new SmartSortRuleManager(),
     templatePullManager: () => new TemplatePullManager(),
 
-    // 内部行（「取值属性只许取件」核心包服务层片新增）：providerModels 服务的取消登记表
-    //（在途 fetch 登记 / cancelPull 命中同一份；AbortRegistry 零参类）——服务内部用的
+    // 内部行（「取值属性只许取件」核心包服务层片新增）：各域长任务的取消登记表
+    //（在途任务登记与取消命中同一份；AbortRegistry 零参类）——服务内部用的
     // 有状态对象成为内部行。非常驻行：providerModels 行一代一份 → 原实例内 memo 一代一份，
     // 行缓存同代语义一致。
     abortRegistry: () => new AbortRegistry(),

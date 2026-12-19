@@ -170,8 +170,8 @@ export function FetchModelsModal({
                     type="button"
                     className="fetch-models-modal__cancel"
                     disabled={cancelling}
-                    // providerModels 的取消键形态是 `models:<providerId>`（ABORT_KEY.providerModels），
-                    // id 直接复用弹窗的 providerId；取消请求本身不弹 toast，终态由 load 的 IPC_ABORTED 分支收口。
+                    // 取消走统一取消入口：kind 为 models，id 就是弹窗的 providerId；取消请求本身不弹 toast，
+                    // 终态由 load 的「已取消」分支收口。
                     onClick={() => {
                         if (cancelling) {
                             return;

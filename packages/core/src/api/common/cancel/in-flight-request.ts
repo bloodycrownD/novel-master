@@ -1,0 +1,17 @@
+import type { Outcome } from "@/api/common/errors/outcome.js";
+
+/**
+ * 在途请求：结果从这里等，终止从这里发。
+ *
+ * 发请求的一方在内部持有取消信号，通过它把终止权交出来；调用方只拿业务参数发起，
+ * 不接触信号。同一个操作重复发起时返回同一个在途请求。
+ *
+ * @module api/common/cancel/in-flight-request
+ */
+
+export interface InFlightRequest<T> {
+    /** 请求结束时落定：成功、被中断、被替换、失败四个分支平级。 */
+    readonly result: Promise<Outcome<T>>;
+    /** 终止请求；请求已结束时调用没有任何效果。 */
+    abort(): void;
+}

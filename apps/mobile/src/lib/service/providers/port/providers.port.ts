@@ -4,7 +4,6 @@
  * 核心服务对象，也调不到窄口之外的核心方法。`modelLabelText` 是绑定依赖的模型行展示文本
  * （已关闭 / 已删除统一显示「模型不存在」）。实现住 `impl/providers.service.ts`。
  */
-import type {AbortScope} from '@novel-master/core/model/abort';
 import type {SessionAgentConfig} from '@novel-master/core/model/chat';
 import type {ModelPickerRows} from '@novel-master/core/service/provider';
 import type {FetchedModel} from '@novel-master/core/model/provider';
@@ -26,7 +25,7 @@ export interface ProviderServiceHandle {
 /** 已保存模型服务的手机端窄口：拉取 / 建议 / 保存 / 改名 / 删除 / 启停 / 设置与预算、选择器行拼装与设默认（模型管理、拉取页、采样页、模型选择弹层、智能体编辑调用点镜像）。 */
 export interface ProviderModelServiceHandle {
     /** 拉取模型列表，名单直接返回；被取消返回 cancelled 分支。 */
-    fetch(providerId: string, scope?: AbortScope): Promise<Outcome<FetchedModel[]>>;
+    fetch(providerId: string): Promise<Outcome<FetchedModel[]>>;
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>>;
     selectableList(providerId: string): Promise<Result<SavedModel[], AppError>>;
     save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>>;

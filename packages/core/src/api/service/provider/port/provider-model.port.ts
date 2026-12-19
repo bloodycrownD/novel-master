@@ -6,9 +6,8 @@
  * @module api/service/provider/port/provider-model.port
  */
 
-import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
@@ -21,30 +20,12 @@ export type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-re
 /** 选择器行类型随端口转出。 */
 export type { ModelPickerRow, ModelPickerRows, ModelPickerCurrentDto } from "@/internal/domain/model/provider/model-picker.js";
 
-/**
- * fetch 的取消策略参数（service-rules §二取消策略参数定案）：桌面 handler 现有差异语义
- * （deadline、独占 claim、冲突错误）用数据承载、不经回调；缺省 = 覆盖式登记、无 deadline。
- */
-export interface ProviderModelFetchCancel {
-    /** 任务级 deadline；缺省不设（只提供手动取消）。 */
-    readonly timeoutMs?: number;
-    /** true 走 `tryRegister` 独占 claim（模型拉取并发冲突），缺省 `register` 覆盖语义。 */
-    readonly exclusive?: boolean;
-    /** exclusive claim 失败时返回的业务错误；缺省 `PROVIDER_MODELS_IN_FLIGHT`（detail=登记键）。 */
-    readonly conflictError?: AppError;
-}
-
 export interface ProviderModelService {
     /**
      * 向服务商拉取模型列表，拉到的名单直接返回，不落库。
-     *
-     * `scope` 透传到 `adapter.listModels` → 网络请求的 signal；缺省视为不可取消
-     * （CLI / 旧调用点）。`cancel`（仅在 `scope` 缺省时生效）= 核心自建 scope 并按
-     * `ABORT_KEY.providerModels(providerId)` 登记 / finally 反注册。被取消返回
-     * cancelled 分支（取消是控制流不是业务失败），独占登记冲突返回 failed 分支。
-     * 两者同传时 `scope` 优先。
+     * 同一服务商已有在途拉取时返回同一个在途请求；结果从在途请求上等，终止也从它上面发。
      */
-    fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancel): Promise<Outcome<FetchedModel[]>>;
+    fetch(providerId: string): InFlightRequest<FetchedModel[]>;
     /** 已知失败走返回值（五期门⑦）：模型名非法收 `Result.err`；未知异常仍抛。 */
     save(
         providerId: string,
@@ -83,6 +64,4 @@ export interface ProviderModelService {
      * 裁决⑦统一进核心、两端都生效）+ 当前模型指针写入（含 prompt 占用失效副作用）。
      */
     setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>>;
-    /** 取消在途模型拉取（kind `models`）：该 provider 无在途拉取时静默 no-op（注册表语义）。 */
-    cancelPull(providerId: string): void;
 }

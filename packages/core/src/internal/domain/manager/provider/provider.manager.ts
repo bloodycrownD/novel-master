@@ -136,4 +136,22 @@ export class ProviderManager extends BaseManager {
             return Result.ok(undefined);
         });
     }
+
+    /**
+     * 这个服务商发请求时能用的密钥：先读它自己保存的，没有再按内置编号取内置默认密钥。
+     */
+    async resolveApiKey(provider: Pick<LlmProvider, "id" | "builtinKey">): Promise<Result<string, AppError<"PROVIDER_API_KEY_NOT_SET">>> {
+        const found = await this.secretManager.queryByRef(ProviderModel.apiKeyRef(provider.id));
+        if (found.ok) {
+            const stored = found.value;
+            if (stored != null && stored !== "") {
+                return Result.ok(stored);
+            }
+            const fallback = provider.builtinKey != null ? BuiltinProviders.defaultApiKey(provider.builtinKey) : undefined;
+            if (fallback != null && fallback !== "") {
+                return Result.ok(fallback);
+            }
+        }
+        return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: `API key not set for provider ${provider.id}. Configure it in provider settings.`, providerId: provider.id }));
+    }
 }

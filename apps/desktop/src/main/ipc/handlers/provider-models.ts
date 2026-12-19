@@ -3,7 +3,7 @@
  */
 import { SavedModelDisplayName } from "@novel-master/core/model/provider";
 import type { SavedModel } from "@novel-master/core/model/provider";
-import { AbortError, type AppError, Result } from "@novel-master/core/common";
+import { AbortError, type AppError, Result, type InFlightRequest } from "@novel-master/core/common";
 import type {
     IpcResult,
     ProviderModelSavedDetailDto,
@@ -23,6 +23,26 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
+
+type ProviderModelFetchRequest = InFlightRequest<ProviderModelFetchedDto[]>;
+
+/** 各服务商在途的模型拉取；统一取消入口按服务商编号找到它并终止，结束后移除。 */
+interface ProviderModelFetchRequestsTable {
+    readonly byProvider: Map<string, ProviderModelFetchRequest>;
+    hold(providerId: string, request: ProviderModelFetchRequest): void;
+    abort(providerId: string): void;
+}
+
+export const ProviderModelFetchRequests: ProviderModelFetchRequestsTable = {
+    byProvider: new Map<string, ProviderModelFetchRequest>(),
+    hold(providerId: string, request: ProviderModelFetchRequest): void {
+        this.byProvider.set(providerId, request);
+        void request.result.finally(() => this.byProvider.delete(providerId));
+    },
+    abort(providerId: string): void {
+        this.byProvider.get(providerId)?.abort();
+    },
+};
 
 function toSavedDetailDto(model: SavedModel, providerDisplayName: string): ProviderModelSavedDetailDto {
     return {
@@ -70,21 +90,13 @@ export const ProviderModels = {
         }
     },
 
-    /**
-     * 拉取模型列表。编排（60s deadline、`ABORT_KEY.providerModels(providerId)` 独占登记 /
-     * finally 反注册、请求前后检查点）在核心 `ProviderModelService.fetch` 里；拉到的名单
-     * 直接返回给界面，不落库。被取消转码 IPC_ABORTED，独占冲突是业务错误照常转码。
-     */
+    /** 拉取模型列表：名单直接返回给界面，不落库。 */
     async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<ProviderModelFetchedDto[]>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-        const rt = built.value;
-        let outcome: Awaited<ReturnType<typeof rt.providerModels.fetch>>;
-        try {
-            outcome = await rt.providerModels.fetch(req.providerId, undefined, { timeoutMs: 60_000, exclusive: true });
-        } catch (err) {
-            return IpcResults.err(FormatIpcError.format(err));
-        }
+        const request = built.value.providerModels.fetch(req.providerId);
+        ProviderModelFetchRequests.hold(req.providerId, request);
+        const outcome = await request.result;
         if (outcome.kind === "completed") {
             return { ok: true, data: outcome.value };
         }
