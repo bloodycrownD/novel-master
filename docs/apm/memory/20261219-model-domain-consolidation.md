@@ -100,3 +100,11 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 
 - 认了：第一版设计过度。改成一张表 mcp_server：id、description、enabled、transport_type（只有 http、sse）、url、auth_type、secret_ref（一列，按 auth_type 指向 bearer 或请求头的密钥）、config_json（放超时等，留给以后加配置）、disabled_tools_json、created_at_ms、updated_at_ms。去掉了 sort_order、禁用工具表、成对的密钥引用列和 stdio。
 - 约束只留非空和主键，枚举值和 JSON 合法性不在库里再卡一遍（代码的归一与校验已经管）。
+
+## user
+
+「disabled_tools_json？应该是 tool json，而不是 disable tool，status 是 tool 的状态，你设计的什么玩意」
+
+## assistant
+
+- 改成 tools_json：按工具名 keyed 的对象，值里带 status（现在只有 enabled、disabled，以后可加别的状态）。只存用户动过的工具，没记录的默认启用。不再用「被禁用工具名单」这种只表达一种状态的形态。
