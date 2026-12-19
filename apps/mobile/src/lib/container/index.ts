@@ -33,6 +33,8 @@ import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.reposito
 import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
 import {McpConfigRepository} from '@/lib/repository/mcp-config/impl/mcp-config.repository';
 import {ProjectService} from '@/api/project/project.service';
+import {ProviderService} from '@/api/provider/provider.service';
+import {ProviderModelService} from '@/api/provider/provider-model.service';
 import {PromptRepository} from '@/lib/repository/prompt/impl/prompt.repository';
 import {PromptUsageRepository} from '@/lib/repository/prompt-usage/impl/prompt-usage.repository';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
@@ -59,7 +61,6 @@ import {FilesService} from '../service/files/impl/files.service';
 import {VfsMarkdownPreviewEngine} from '../service/files/impl/vfs-markdown-preview-engine.service';
 import {McpServiceImpl} from '../service/mcp/impl/mcp.service';
 import {ProjectComposerStatusService} from '../service/projects/impl/project-composer-status.service';
-import {ProvidersService} from '../service/providers/impl/providers.service';
 import {ScopeService} from '../service/scope/impl/scope.service';
 import {SearchService} from '../service/search/impl/search.service';
 import type {ServiceRows, ServiceSet} from '../service/service-set.port';
@@ -130,8 +131,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     usageStats: () => new DefaultUsageStatsService(),
     // 类内取值属性自取 coreSmartSortRule / smartSortParts 核心行 / yamlDocumentManager（服务三片改造），行体只剩 new
     smartSortRule: () => new SmartSortRuleService(),
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
-    providers: () => new ProvidersService(),
     // 类内取值属性自取 searchConfig / searchParts 核心行（服务三片改造），行体只剩 new
     search: () => new SearchService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
@@ -192,6 +191,9 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     sessionService: () => new SessionService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     projectService: () => new ProjectService(),
+    // 服务商与已保存模型：核心包两个端口的手机端实现（api/provider 下两个文件），薄转发
+    providerService: () => new ProviderService(),
+    providerModelService: () => new ProviderModelService(),
     // Composer 状态条投影管理器（同层依赖整改②）：投影编排逻辑本体（vfs/scope 域服务消费，projectComposerStatus 服务行改薄壳转调）
     projectComposerStatusManager: () => new ProjectComposerStatusManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；逻辑住 projectComposerStatusManager（同层依赖整改②），本行改薄壳转调

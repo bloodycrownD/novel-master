@@ -40,7 +40,7 @@ async function saveSelectedFetchModels(providerId: string, rows: readonly Sugges
     const targets = rows.filter(item => selected.has(item.vendorModelId) && !addedSet.has(item.vendorModelId));
     const savedNow: string[] = [];
     for (const item of targets) {
-        const savedModel = await Container.get('providers').providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
+        const savedModel = await Container.get('providerModelService').save(providerId, item.vendorModelId, item.displayName ?? undefined);
         if (!savedModel.ok) {
             ui.setSaveError(FormatError.format(savedModel.error));
             break;
@@ -108,7 +108,7 @@ export function ProviderFetchModelsScreen() {
         setLoading(true);
         setError(undefined);
         try {
-            const fetched = await Container.get('providers').providerModels.fetch(providerId);
+            const fetched = await Container.get('providerModelService').fetchModels(providerId);
             if (fetched.kind === 'failed') {
                 throw fetched.error;
             }
@@ -116,7 +116,7 @@ export function ProviderFetchModelsScreen() {
                 setRows(EMPTY_ROWS);
                 return;
             }
-            setRows(fetched.value.map(model => ({vendorModelId: model.vendorModelId, displayName: model.displayName?.trim() || model.vendorModelId})));            const saved = await Container.get('providers').providerModels.savedList(providerId);
+            setRows(fetched.value.map(model => ({vendorModelId: model.vendorModelId, displayName: model.displayName?.trim() || model.vendorModelId})));            const saved = await Container.get('providerModelService').savedList(providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!saved.ok) throw saved.error;
             setAddedIds(new Set(saved.value.map(model => model.vendorModelId)));

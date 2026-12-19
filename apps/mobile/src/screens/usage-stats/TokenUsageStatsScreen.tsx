@@ -238,7 +238,7 @@ export function TokenUsageStatsScreen() {
     // 归并选项由 UI 侧补上（语义见 ProviderModelFilterValue，覆盖存量行）。
     const reloadModels = useCallback(async () => {
         try {
-            const providerListResult = await Container.get('providers').providers.list();
+            const providerListResult = await Container.get('providerService').list();
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 回退空选项（React 回调，调用方改不动）
             if (!providerListResult.ok) throw providerListResult.error;
             const providerList = providerListResult.value;
@@ -248,7 +248,7 @@ export function TokenUsageStatsScreen() {
             for (const p of providerList) {
                 labels[p.id] = p.displayName;
                 providerEntries.push({id: p.id, label: p.displayName});
-                const saved = await Container.get('providers').savedModelRepository.listByProvider(p.id);
+                const saved = await Container.get('providerModelService').savedList(p.id);
                 if (!saved.ok) {
                     // 读取失败回退空选项（错误通道迁移四期：与旧 catch 同款兜底）。
                     setCombos([]);

@@ -66,12 +66,12 @@ export function ProvidersScreen() {
     // rows/loading/reload + 聚焦重载走共用 hook；fetcher 抛错进 error 态（配重试）。
     const {rows, loading, error, reload} = useFocusListReload({
         fetcher: useCallback(async () => {
-            const listed = await Container.get('providers').providers.list();
+            const listed = await Container.get('providerService').list();
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!listed.ok) throw listed.error;
             const enriched: ProviderRow[] = [];
             for (const provider of listed.value) {
-                const saved = await Container.get('providers').providerModels.savedList(provider.id);
+                const saved = await Container.get('providerModelService').savedList(provider.id);
                 // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
                 if (!saved.ok) throw saved.error;
                 enriched.push({...provider, savedCount: saved.value.length});
@@ -90,27 +90,27 @@ export function ProvidersScreen() {
     // cli / desktop / mobile 三调用方必须一致，改任一方须同步复核另外两方。
     const deleteProviderOne = useCallback(
         async (providerId: string): Promise<Result<void, AppError>> => {
-            const currentModel = await Container.get('providers').state.getCurrentModelId();
+            const currentModel = await Container.get('state').getCurrentModelId();
             if (!currentModel.ok) return Result.err(currentModel.error);
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId) {
-                const saved = await Container.get('providers').providerModels.getSavedById(currentModelId);
+                const saved = await Container.get('providerModelService').getSavedById(currentModelId);
                 if (!saved.ok) return Result.err(saved.error);
                 clearCurrentModel = saved.value?.providerId === providerId;
             }
-            const deleted = await Container.get('providers').providers.delete(providerId);
+            const deleted = await Container.get('providerService').delete(providerId);
             if (!deleted.ok) return deleted;
-            const currentProvider = await Container.get('providers').state.getCurrentProviderId();
+            const currentProvider = await Container.get('state').getCurrentProviderId();
             if (!currentProvider.ok) return Result.err(currentProvider.error);
             if (currentProvider.value === providerId) {
-                const resetProvider = await Container.get('providers').state.resetCurrentProviderId();
+                const resetProvider = await Container.get('state').resetCurrentProviderId();
                 if (!resetProvider.ok) {
                     return Result.err(resetProvider.error);
                 }
             }
             if (clearCurrentModel) {
-                const resetModel = await Container.get('providers').state.resetCurrentModelId();
+                const resetModel = await Container.get('state').resetCurrentModelId();
                 if (!resetModel.ok) {
                     return Result.err(resetModel.error);
                 }
@@ -226,7 +226,7 @@ export function ProvidersScreen() {
                     return;
                 }
                 // 保存成功弹「已保存」并重载列表；失败转 toast，弹窗已收起不再阻断。
-                void Container.get('providers').providers.edit(target.id, {displayName: name.trim()}).then(async renamed => {
+                void Container.get('providerService').edit(target.id, {displayName: name.trim()}).then(async renamed => {
                     if (!renamed.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error), {kind: 'error'});
                         return;

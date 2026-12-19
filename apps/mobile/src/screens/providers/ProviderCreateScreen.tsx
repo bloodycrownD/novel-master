@@ -36,7 +36,7 @@ export function ProviderCreateScreen() {
                         setSaving(true);
                         try {
                             // 通道与旧 ProviderForm.toCreateInput 一致：四字段 trim 后 create；headers / bodyParams 缺省（core 落 {}）。
-                            const created = await Container.get('providers').providers.create({protocol: values.protocol, baseUrl: values.baseUrl.trim(), displayName: values.displayName.trim(), apiKey: values.apiKey.trim()});
+                            const created = await Container.get('providerService').create({protocol: values.protocol, baseUrl: values.baseUrl.trim(), displayName: values.displayName.trim(), apiKey: values.apiKey.trim()});
                             if (!created.ok) {
                                 showToast(ToastMessage.toast(coreT({key: 'ui.common.create_failed'}), created.error), {kind: 'error'});
                                 return;

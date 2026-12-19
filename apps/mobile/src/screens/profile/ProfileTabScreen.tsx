@@ -106,7 +106,7 @@ export function ProfileTabScreen() {
     }, []);
 
     const refreshModelLabel = useCallback(async () => {
-        const currentModel = await Container.get('providers').state.getCurrentModelId();
+        const currentModel = await Container.get('state').getCurrentModelId();
         // 读取失败回退占位（错误通道迁移四期：与焦点 .catch 同款收场）。
         if (!currentModel.ok) {
             setModelLabel('—');
@@ -119,7 +119,7 @@ export function ProfileTabScreen() {
         }
         // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、
         // 缺失态用占位，不再回退裸 UUID。
-        setModelLabel(await Container.get('providers').modelLabelText(currentId));
+        setModelLabel(await Container.get('providerModelService').modelLabelText(currentId));
     }, []);
 
     const refreshNotificationPermission = useCallback(async () => {

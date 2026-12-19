@@ -48,7 +48,7 @@ const EMPTY_ROWS: ModelRow[] = [];
 
 /** 拨动模型启用开关：写库成功后只翻这一行的本地状态；失败转 throw 交调用点 .catch toast。 */
 async function setModelEnabledRow(savedModelId: string, enabled: boolean, setRows: React.Dispatch<React.SetStateAction<ModelRow[]>>, showToast: ToastContextValue['showToast']): Promise<void> {
-    const updated = await Container.get('providers').providerModels.setEnabled(savedModelId, enabled);
+    const updated = await Container.get('providerModelService').setEnabled(savedModelId, enabled);
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
     if (!updated.ok) throw updated.error;
     setRows(current => current.map(row => (row.savedModelId === savedModelId ? {...row, enabled} : row)));
@@ -87,12 +87,12 @@ export function ProviderDetailScreen() {
                 // 缺路由参数：空态兜底（fetcher 返回 null 由 hook 落到 fallbackValue）
                 return null;
             }
-            const got = await Container.get('providers').providers.get(providerId);
+            const got = await Container.get('providerService').get(providerId);
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!got.ok) throw got.error;
             const provider = got.value;
             setProviderName(provider.displayName);
-            const saved = await Container.get('providers').providerModels.savedList(providerId);
+            const saved = await Container.get('providerModelService').savedList(providerId);
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
             if (!saved.ok) throw saved.error;
             const nameCounts = new Map<string, number>();
@@ -127,7 +127,7 @@ export function ProviderDetailScreen() {
         if (!providerId) {
             return;
         }
-        const savedModel = await Container.get('providers').providerModels.save(providerId, vendorModelId, modelName);
+        const savedModel = await Container.get('providerModelService').save(providerId, vendorModelId, modelName);
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 .catch（失败静默保持添加弹窗打开；React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
@@ -140,7 +140,7 @@ export function ProviderDetailScreen() {
         // 五期门⑦：deleteSaved 已知失败沿返回值到达，直接透传，不再走 try/catch 桥。
         deleteOne: useCallback(
             async (savedModelId: string) => {
-                return Container.get('providers').providerModels.deleteSaved(savedModelId);
+                return Container.get('providerModelService').deleteSaved(savedModelId);
             },
             [],
         ),
@@ -296,10 +296,10 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const got = await Container.get('providers').providers.get(providerId);
+            const got = await Container.get('providerService').get(providerId);
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 设错误态（两步加载共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
-            const listed = await Container.get('providers').providers.list();
+            const listed = await Container.get('providerService').list();
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!listed.ok) throw listed.error;
             setProvider(got.value);
@@ -316,7 +316,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
     }, [load]);
 
     const revealApiKey = useCallback(
-        () => Container.get('providers').providers.queryApiKeyByProviderId(providerId),
+        () => Container.get('providerService').queryApiKeyByProviderId(providerId),
         [providerId],
     );
 
@@ -329,11 +329,11 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
                 ...(patch.apiKey !== undefined ? {apiKey: patch.apiKey.trim()} : {}),
                 ...(patch.protocol !== undefined ? {protocol: patch.protocol} : {}),
             };
-            const edited = await Container.get('providers').providers.edit(providerId, input);
+            const edited = await Container.get('providerService').edit(providerId, input);
             if (!edited.ok) {
                 return Result.err(edited.error);
             }
-            const saved = await Container.get('providers').providers.get(providerId);
+            const saved = await Container.get('providerService').get(providerId);
             if (!saved.ok) {
                 return Result.err(saved.error);
             }

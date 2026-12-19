@@ -143,7 +143,7 @@ export function AgentList({onCreate}: Props) {
             let wsLabel = '—';
             if (workspaceModelId) {
                 // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、缺失态用占位，不回退裸 UUID。
-                wsLabel = await Container.get('providers').modelLabelText(workspaceModelId);
+                wsLabel = await Container.get('providerModelService').modelLabelText(workspaceModelId);
             }
             const enriched: AgentRow[] = [];
             for (const id of ids.value) {
@@ -163,7 +163,7 @@ export function AgentList({onCreate}: Props) {
                     const def = health.value;
                     let meta: string;
                     if (def.model) {
-                        meta = agentMeta(def, await Container.get('providers').modelLabelText(def.model), false, labels);
+                        meta = agentMeta(def, await Container.get('providerModelService').modelLabelText(def.model), false, labels);
                     } else {
                         meta = agentMeta(def, wsLabel, true, labels);
                     }

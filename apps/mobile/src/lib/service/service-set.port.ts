@@ -51,7 +51,8 @@ import type {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinato
 import type {McpService} from './mcp/port/mcp.port';
 import type {ProjectComposerStatusService} from './projects/port/project-composer-status.port';
 import type {ProjectService} from '@/api/project/project.service';
-import type {ProvidersService} from './providers/port/providers.port';
+import type {ProviderService} from '@/api/provider/provider.service';
+import type {ProviderModelService} from '@/api/provider/provider-model.service';
 import type {ScopeService} from './scope/port/scope.port';
 import type {SearchService} from './search/port/search.port';
 import type {SkillsService} from './skills/port/skills.port';
@@ -141,7 +142,6 @@ export interface ServiceRows {
     readonly cloudSyncFlowManager: CloudSyncFlowManager;
     readonly usageStats: UsageStatsDomainService;
     readonly smartSortRule: SmartSortRuleDomainService;
-    readonly providers: ProvidersService;
     /** 搜索配置域：core store 的手机端窄口（search.service 同名薄委托）。 */
     readonly search: SearchService;
     readonly mcp: McpService;
@@ -187,6 +187,10 @@ export interface ServiceRows {
     readonly sessionService: SessionService;
     /** 项目服务：核心包项目端口的手机端实现，加清单变更通知。 */
     readonly projectService: ProjectService;
+    /** 服务商服务：核心包服务商端口的手机端实现，薄转发。 */
+    readonly providerService: ProviderService;
+    /** 已保存模型服务：核心包模型端口的手机端实现，外加把拉取结果等出来、算展示文本两件事。 */
+    readonly providerModelService: ProviderModelService;
     /** Composer 状态条投影：core 单例薄委托（字面量保留，§2.4）。 */
     /** Composer 状态条投影管理器（类 ProjectComposerStatusManager 的实例；投影编排逻辑本体，projectComposerStatus 行改薄壳转调，vfs/scope 域服务消费，同层依赖整改②）。 */
     readonly projectComposerStatusManager: ProjectComposerStatusManager;
