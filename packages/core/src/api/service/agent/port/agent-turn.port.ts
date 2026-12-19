@@ -34,9 +34,7 @@ import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/m
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
-import type { ModelRequestParams } from "@/internal/domain/manager/provider/model-request.manager.js";
-import type { LlmChatResult } from "@/api/model/llm/index.js";
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -164,15 +162,6 @@ type AgentTurnCheckpointOps = {
 };
 
 /**
- * 模型请求读口（签名照抄 provider 域 ModelRequestService，单成员）：
- * 为的是不跨域直引 provider 域 port（架构守规规则①）；provider 域端口本体保留
- * （model-request.port.ts，`@novel-master/core/service/provider` 转出），应用侧类型标注消费。
- */
-type AgentTurnModelRequests = {
-    request(params: ModelRequestParams): InFlightRequest<LlmChatResult>;
-};
-
-/**
  * Agent turn 服务的依赖切片（原 `AgentTurnRuntimePort` 的工厂化收口形态；
  * service-rules §4.2 重塑后）：对象装配后本类型不再是实现类的构造参数——
  * 登记表 agentTurn 行体直接 `new AgentTurnServiceImpl()`（原
@@ -200,7 +189,8 @@ export interface AgentTurnDeps {    /**
     readonly sessions: AgentTurnSessions;
     readonly messages: AgentTurnMessages;
     readonly messageCheckpointManager: AgentTurnCheckpointOps;
-    readonly modelRequests: AgentTurnModelRequests;
+    /** 模型请求：直接取管理器上那一个方法的类型，不在这里另抄一份签名。 */
+    readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     readonly eventBus: SimpleEventBus;
     /**
      * Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本，
