@@ -1,54 +1,33 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE, BuiltinProviders  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
-import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
-import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 
-/** di 测试改道（对象装配方案「测试」节）：ProviderApiKey / ProviderManager 的依赖改类内取值属性经
- * CoreContainer 取——本用例无库，conn 用空壳占位（本测试路径不消费连接条目）；secretStore 假件
- * 经 register 进条目，provider 仓储假件经假 repos 行拦截 SqliteProviderRepository、其余转投真 repos。 */
-function wireCore(secrets: SecretStore, providers: ProviderPort): void {
+function providerEntity(id: string, builtinKey: string | null): LlmProvider {
+    return new LlmProvider(id, builtinKey, "openai", "https://example.com/v1", id, {}, {}, builtinKey != null, 0, 0);
+}
+
+function wireCore(secrets: Record<string, string>, rows: readonly LlmProvider[]): void {
     freshCore({} as TdbcConnection);
-    registerInternalRow("compositeSecretStore", secrets);
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) => ctor === SqliteProviderRepository ? (providers as unknown as InstanceType<typeof ctor>) : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
-}
-
-function memorySecretStore(): SecretStore {
-    const map = new Map<string, string>();
-    return {
-        async get(ref) {
-            return map.get(ref) ?? null;
+    registerInternalRow("secretManager", {
+        queryByRef: async (ref: string) => Result.ok(secrets[ref] ?? null),
+        queryByRefs: async (refs: readonly string[]) => {
+            const found: Record<string, string> = {};
+            for (const ref of refs) {
+                if (secrets[ref] != null) found[ref] = secrets[ref]!;
+            }
+            return Result.ok(found);
         },
-        async has(ref) {
-            return map.has(ref);
-        },
-        async set(ref, plain) {
-            map.set(ref, plain);
-        },
-        async delete(ref) {
-            return map.delete(ref);
-        },
-    };
-}
-
-async function resolvedKey(provider: Parameters<ProviderApiKey["resolve"]>[0], secrets: SecretStore): Promise<string> {
-    wireCore(secrets, { async list() { return Result.ok([]); } } as unknown as ProviderPort);
-    const resolved = await getInternalRow("providerApiKey").resolve(provider);
-    if (!resolved.ok) {
-        assert.fail(resolved.error.message);
-    }
-    return resolved.value;
+    } as never);
+    registerInternalRow("providerRepository", {
+        queryAll: async () => Result.ok([...rows]),
+        queryById: async (id: string) => Result.ok(rows.find((row) => row.id === id) ?? null),
+    } as never);
 }
 
 describe("builtinDefaultApiKey", () => {
@@ -58,57 +37,68 @@ describe("builtinDefaultApiKey", () => {
     });
 });
 
-describe("resolveProviderApiKey", () => {
-    it("uses SKSP key when set", async () => {
-        const secrets = memorySecretStore();
-        await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "user-key");
-        const key = await resolvedKey({ id: BUILTIN_PROVIDER_UUID_OPENAI, secretRef: null, builtinKey: "openai" }, secrets);
+describe("ProviderManager.queryApiKeyByProvider", () => {
+    it("uses stored secret key when set", async () => {
+        const secrets = { [`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`]: "user-key" };
+        wireCore(secrets, []);
+        const key = unwrap(await new ProviderManager().queryApiKeyByProvider(
+            providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai"),
+        ));
         assert.equal(key, "user-key");
     });
 
     it("falls back to builtin default for opencode（按 builtin_key）", async () => {
-        const secrets = memorySecretStore();
-        const key = await resolvedKey({ id: BUILTIN_PROVIDER_UUID_OPENCODE, secretRef: null, builtinKey: "opencode" }, secrets);
+        wireCore({}, []);
+        const key = unwrap(await new ProviderManager().queryApiKeyByProvider(
+            providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode"),
+        ));
         assert.equal(key, "public");
     });
 
-    it("prefers SKSP over builtin default", async () => {
-        const secrets = memorySecretStore();
-        await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENCODE}/apiKey`, "paid-key");
-        const key = await resolvedKey({ id: BUILTIN_PROVIDER_UUID_OPENCODE, secretRef: null, builtinKey: "opencode" }, secrets);
+    it("prefers stored secret over builtin default", async () => {
+        const secrets = { [`provider/${BUILTIN_PROVIDER_UUID_OPENCODE}/apiKey`]: "paid-key" };
+        wireCore(secrets, []);
+        const key = unwrap(await new ProviderManager().queryApiKeyByProvider(
+            providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode"),
+        ));
         assert.equal(key, "paid-key");
     });
 
-    it("returns PROVIDER_API_KEY_NOT_SET without sksp or builtin default", async () => {
-        const secrets = memorySecretStore();
-        wireCore(secrets, { async list() { return Result.ok([]); } } as unknown as ProviderPort);
-        const resolved = await getInternalRow("providerApiKey").resolve({ id: BUILTIN_PROVIDER_UUID_OPENAI, secretRef: null, builtinKey: "openai" });
+    it("returns PROVIDER_API_KEY_NOT_SET without stored secret or builtin default", async () => {
+        wireCore({}, []);
+        const resolved = await new ProviderManager().queryApiKeyByProvider(
+            providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai"),
+        );
         assert.equal(resolved.ok, false);
         if (!resolved.ok) {
             assert.equal(resolved.error.key, "PROVIDER_API_KEY_NOT_SET");
-            assert.deepEqual(resolved.error.details, { providerId: BUILTIN_PROVIDER_UUID_OPENAI, detail: `API key not set for provider ${BUILTIN_PROVIDER_UUID_OPENAI}. Configure it in provider settings.` });
+            assert.equal(
+                resolved.error.details?.detail,
+                `API key not set for provider ${BUILTIN_PROVIDER_UUID_OPENAI}. Configure it in provider settings.`,
+            );
+            assert.equal(resolved.error.details?.providerId, BUILTIN_PROVIDER_UUID_OPENAI);
         }
     });
 });
 
-describe("providerApiKeyIsConfigured（经 ProviderManager.list 公开入口）", () => {
-    function fakeProviderRow(id: string, builtinKey: string | null): LlmProvider {
-        return { id, builtinKey, protocol: "openai", baseUrl: "https://example.com/v1", displayName: id, secretRef: null, headers: {}, bodyParams: {}, isBuiltin: builtinKey != null, createdAtMs: 0, updatedAtMs: 0 };
-    }
-    function listManager(rows: readonly LlmProvider[], secrets: SecretStore): ProviderManager {
-        wireCore(secrets, { async list() { return Result.ok([...rows]); } } as unknown as ProviderPort);
-        return new ProviderManager();
-    }
-
-    it("is true for opencode without sksp（内置默认 key 回落）", async () => {
-        const secrets = memorySecretStore();
-        const items = unwrap(await listManager([fakeProviderRow(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode")], secrets).list());
+describe("ProviderManager.queryAll apiKeyStatus", () => {
+    it("is set for opencode without stored secret（内置默认 key 回落）", async () => {
+        wireCore({}, [providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode")]);
+        const items = unwrap(await new ProviderManager().queryAll());
         assert.equal(items[0]?.apiKeyStatus, "set");
     });
 
-    it("is false for openai without sksp（builtin_key 无默认 key）", async () => {
-        const secrets = memorySecretStore();
-        const items = unwrap(await listManager([fakeProviderRow(BUILTIN_PROVIDER_UUID_OPENAI, "openai")], secrets).list());
+    it("is not set for openai without stored secret", async () => {
+        wireCore({}, [providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai")]);
+        const items = unwrap(await new ProviderManager().queryAll());
         assert.equal(items[0]?.apiKeyStatus, "not set");
+    });
+
+    it("is set for openai when stored secret exists", async () => {
+        wireCore({ [`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`]: "sk-live" }, [
+            providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai"),
+        ]);
+        const items = unwrap(await new ProviderManager().queryAll());
+        assert.equal(items[0]?.apiKeyStatus, "set");
     });
 });

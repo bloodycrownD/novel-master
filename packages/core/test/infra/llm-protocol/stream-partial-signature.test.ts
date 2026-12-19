@@ -7,8 +7,9 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiSseParser  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-sse-parser.js";
-import {  AnthropicSseParser  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
+import {  GeminiSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-sse-parser.js";
+import {  AnthropicSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 
 type Block = { type: string; thinkingSignature?: string } & Record<
     string,
@@ -44,7 +45,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
         feedWithText(abort1);
         assert.deepEqual(
             signatureShape(abort1.finishPartial().blocks),
-            signatureShape(normal1.finish().blocks),
+            signatureShape(unwrap(normal1.finish()).blocks),
             "有文本档：中断与正常收尾的 (type, thinkingSignature) 序列必须相同",
         );
 
@@ -68,7 +69,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
         // 这条在「只补字段、不放宽 thinking 守卫」的实现下必红——它就是放宽守卫的牙齿。
         assert.deepEqual(
             signatureShape(abort2.finishPartial().blocks),
-            signatureShape(normal2.finish().blocks),
+            signatureShape(unwrap(normal2.finish()).blocks),
             "signature-only 档：中断与正常收尾必须仍然对称",
         );
     });
@@ -103,7 +104,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
             abort.feed(lines(withText));
             assert.deepEqual(
                 signatureShape(abort.finishPartial().blocks),
-                signatureShape(normal.finish().blocks),
+                signatureShape(unwrap(normal.finish()).blocks),
                 `anthropic withText=${withText}：两条路径签名序列必须相同`,
             );
         }
@@ -134,7 +135,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
             ]),
         );
         parser.finishPartial();
-        const toolUseEvents = events.filter((e) => e["type"] === "tool-use");
+        const toolUseEvents = events.filter((e) => e["type"] === "CHAT:TOOL_USE");
         assert.ok(toolUseEvents.length >= 1);
         for (const e of toolUseEvents) {
             assert.equal(

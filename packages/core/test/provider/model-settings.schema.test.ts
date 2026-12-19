@@ -1,15 +1,8 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  ModelSettingsJson  } from "../../src/internal/domain/model/provider/model-settings-from-json.js";
-import {  DefaultModelSettings  } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";
+import {  ModelDefaultSettingsFactory  } from "../../src/internal/domain/component/model/model-default-settings.factory.js";
 import {  ModelSettings  } from "../../src/api/model/provider/model-settings.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-
-// di 测试改道（对象装配方案「测试」节）：DefaultModelSettings 补成类登记内部行
-// defaultModelSettings，静态调用改取行后调实例方法（无依赖，freshCore 只为绑定 CoreContainer）。
-freshCore({} as TdbcConnection);
-const defaultModelSettings: DefaultModelSettings = getInternalRow("defaultModelSettings");
 
 function readSettings(raw: unknown): ModelSettings {
     const parsed = ModelSettingsJson.fromJson(raw);
@@ -46,7 +39,7 @@ describe("savedModelSettings schema", () => {
     });
 
     it("v2 文档 round-trip tokenCounterMode", () => {
-        const defaults = defaultModelSettings.of("gpt-4o");
+        const defaults = ModelDefaultSettingsFactory.of("gpt-4o");
         const settings = { ...defaults, internal: { ...defaults.internal, tokenCounterMode: "gemma" as const } };
         const json = ModelSettingsJson.toJson(settings);
         assert.equal(json.schemaVersion, 2);
@@ -56,7 +49,7 @@ describe("savedModelSettings schema", () => {
     });
 
     it("写盘仅输出 v2，新建默认 thinkingLevel 为高", () => {
-        const json = ModelSettingsJson.toJson(defaultModelSettings.of("gpt-4o"));
+        const json = ModelSettingsJson.toJson(ModelDefaultSettingsFactory.of("gpt-4o"));
         assert.equal(json.schemaVersion, 2);
         assert.ok("internal" in json);
         assert.ok("generation" in json);
@@ -77,7 +70,7 @@ describe("savedModelSettings schema", () => {
     });
 
     it("v2 round-trip thinkingLevel", () => {
-        const defaults = defaultModelSettings.of("gpt-4o");
+        const defaults = ModelDefaultSettingsFactory.of("gpt-4o");
         const settings = { ...defaults, generation: { ...defaults.generation, thinkingLevel: "high" as const } };
         const parsed = readSettings(ModelSettingsJson.toJson(settings));
         assert.equal(ModelSettings.thinkingLevel(parsed), "high");

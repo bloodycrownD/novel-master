@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
-import {  AnthropicSseParser  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
+import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
+import {  AnthropicSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
+import type { InFlightRequest } from "../../../src/api/common/cancel/in-flight-request.js";
+import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 
@@ -24,18 +26,10 @@ describe("anthropic partial stream", () => {
             "",
         ].join("\n");
 
-        const controller = new AbortController();
-        const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
-            const signal = init?.signal;
-            if (signal != null) {
-                signal.addEventListener("abort", () => {
-                    controller.abort();
-                });
-            }
+        const fetchFn = mock.fn(async () => {
             const body = new ReadableStream<Uint8Array>({
                 start(streamController) {
                     streamController.enqueue(new TextEncoder().encode(sse));
-                    controller.abort();
                     streamController.close();
                 },
             });
@@ -46,20 +40,31 @@ describe("anthropic partial stream", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.chat({
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        let endResult: LlmChatResult | undefined;
+        let inFlight: InFlightRequest<LlmChatResult> | undefined;
+        inFlight = adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
             userContent: "hi",
             stream: true,
-            scope: AbortScopeFactory.create({ controller }),
+            onStream: (ev) => {
+                if (ev.type === "CHAT:TEXT_DELTA") {
+                    inFlight!.abort();
+                }
+                if (ev.type === "CHAT:END") {
+                    endResult = ev.result;
+                }
+            },
         });
-
-        assert.equal(result.blocks.length, 1);
-        assert.equal(result.blocks[0]?.type, "text");
-        if (result.blocks[0]?.type === "text") {
-            assert.equal(result.blocks[0].text, "Par");
+        const outcome = await inFlight.result;
+        assert.equal(outcome.kind, "cancelled");
+        assert.ok(endResult);
+        assert.equal(endResult!.blocks.length, 1);
+        assert.equal(endResult!.blocks[0]?.type, "text");
+        if (endResult!.blocks[0]?.type === "text") {
+            assert.equal(endResult!.blocks[0].text, "Par");
         }
     });
 });

@@ -1,15 +1,16 @@
 import {  after, describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../helpers/result-unwrap.js";
+import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
 });
 
-describe("AnthropicProtocolService HTTP", () => {
+describe("AnthropicProtocolRepository HTTP", () => {
     it("listModels uses GET /v1/models with anthropic headers", async () => {
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn(async (url: string, init?: RequestInit) => {
@@ -21,12 +22,11 @@ describe("AnthropicProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.listModels({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.listModels({
             baseUrl: "https://api.anthropic.com",
             apiKey: "sk-ant-test",
-        });
+        }).result);
 
         assert.equal(calls.length, 1);
         assert.equal(calls[0]!.url, "https://api.anthropic.com/v1/models");
@@ -48,14 +48,13 @@ describe("AnthropicProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com/",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
             userContent: "hello",
-        });
+        }).result);
 
         assert.equal(calls[0]!.url, "https://api.anthropic.com/v1/messages");
         assert.equal(calls[0]!.init.method, "POST");
@@ -84,9 +83,8 @@ describe("AnthropicProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.deepseek.com/anthropic",
             apiKey: "key",
             vendorModelId: "deepseek-v4-flash",
@@ -98,7 +96,7 @@ describe("AnthropicProtocolService HTTP", () => {
                     inputSchema: { type: "object", properties: { path: { type: "string" } } },
                 },
             ],
-        });
+        }).result);
 
         const body = JSON.parse(String(calls[0]!.init.body)) as {
             tools: Array<{ name: string }>;
@@ -121,16 +119,15 @@ describe("AnthropicProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
             userContent: "hello",
             sampling: { protocol: "anthropic", anthropic: { temperature: 0.3 } },
             extraBody: { temperature: 0.8, custom_field: { nested: true } },
-        });
+        }).result);
 
         const body = JSON.parse(String(calls[0]!.init.body)) as Record<
             string,
@@ -162,9 +159,8 @@ describe("AnthropicProtocolService HTTP", () => {
 
         const toolUses: Array<{ input: Record<string, unknown> }> = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -172,9 +168,9 @@ describe("AnthropicProtocolService HTTP", () => {
             stream: true,
             tools: [{ name: "read", description: "d", inputSchema: {} }],
             onStream: (ev) => {
-                if (ev.type === "tool-use") toolUses.push(ev);
+                if (ev.type === "CHAT:TOOL_USE") toolUses.push(ev);
             },
-        });
+        }).result);
 
         assert.equal(toolUses.length, 1);
         assert.equal(toolUses[0]!.input.path, "/tmp");
@@ -203,9 +199,8 @@ describe("AnthropicProtocolService HTTP", () => {
             [];
         let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -213,14 +208,14 @@ describe("AnthropicProtocolService HTTP", () => {
             stream: true,
             tools: [{ name: "read", description: "read", inputSchema: {} }],
             onStream: (ev) => {
-                if (ev.type === "tool-use") {
+                if (ev.type === "CHAT:TOOL_USE") {
                     toolUses.push({ id: ev.id, name: ev.name, input: ev.input });
                 }
-                if (ev.type === "done") {
+                if (ev.type === "CHAT:END") {
                     done = true;
                 }
             },
-        });
+        }).result);
 
         assert.equal(toolUses.length, 1);
         assert.equal(toolUses[0]!.id, "call_1");

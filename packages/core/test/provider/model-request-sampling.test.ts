@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
-import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
-import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
+import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 describe("adapter sampling", () => {
     it("T9: OpenAI sampling merged into request body", async () => {
@@ -20,9 +21,8 @@ describe("adapter sampling", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenAiProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
@@ -32,7 +32,7 @@ describe("adapter sampling", () => {
                 protocol: "openai",
                 openai: { temperature: 0.5, top_p: 0.9 },
             },
-        });
+        }).result);
 
         assert.equal(captured.temperature, 0.5);
         assert.equal(captured.top_p, 0.9);
@@ -51,9 +51,8 @@ describe("adapter sampling", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",
             vendorModelId: "claude",
@@ -62,7 +61,7 @@ describe("adapter sampling", () => {
                 protocol: "anthropic",
                 anthropic: { top_k: 40 },
             },
-        });
+        }).result);
 
         assert.equal(captured.top_k, 40);
     });

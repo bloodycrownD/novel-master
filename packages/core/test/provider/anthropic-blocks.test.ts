@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import {  AnthropicMapper  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
+import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import {  AnthropicMapper  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 describe("anthropic content mapper", () => {
     it("drops empty text segments from API response", () => {
@@ -56,7 +57,7 @@ describe("anthropic content mapper", () => {
     });
 });
 
-describe("AnthropicProtocolService blocks", () => {
+describe("AnthropicProtocolRepository blocks", () => {
     it("returns blocks from multi-part response", async () => {
         const fetchFn = mock.fn(async () => {
             return new Response(
@@ -76,14 +77,13 @@ describe("AnthropicProtocolService blocks", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
             userContent: "hello",
-        });
+        }).result);
 
         assert.equal(result.blocks.length, 2);
         assert.equal(result.blocks[0]!.type, "tool_use");

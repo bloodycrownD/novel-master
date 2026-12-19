@@ -3,6 +3,8 @@ import {  describe, it  } from "node:test";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import {  ProviderChanges  } from "../../src/internal/domain/repository/provider/port/provider.port.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
@@ -19,7 +21,7 @@ async function insertProviderRow(
     displayName: string,
 ): Promise<void> {
     await conn.execute(
-        `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, is_builtin,
+        `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, headers_json, body_params_json, is_builtin,
     created_at_ms, updated_at_ms )
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
@@ -28,7 +30,7 @@ async function insertProviderRow(
             "openai",
             "https://example.com/v1",
             displayName,
-            null,
+            "{}",
             "{}",
             0,
             NOW_MS,
@@ -58,38 +60,38 @@ async function updateBodyParamsRaw(
 }
 
 describe("SqliteProviderRepository", () => {
-    it("C-1：空 display_name 行 findById 走 Err（INVALID_ARGUMENT），不得回退 UUID", async () => {
+    it("C-1：空 display_name 行 queryById 走 Err（INVALID_ARGUMENT），不得回退 UUID", async () => {
         const ctx = getNovelMasterTestContext();
         await insertProviderRow(ctx.conn, EMPTY_DISPLAY_PROVIDER_ID, "");
         const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
 
-        const read = await repo.findById(EMPTY_DISPLAY_PROVIDER_ID);
-        assert.ok(!read.ok, "毒行 findById 应走 Err 通道");
+        const read = await repo.queryById(EMPTY_DISPLAY_PROVIDER_ID);
+        assert.ok(!read.ok, "毒行 queryById 应走 Err 通道");
         if (!read.ok) {
             assert.ok(expectEmptyDisplayNameError(read.error, EMPTY_DISPLAY_PROVIDER_ID));
         }
     });
 
-    it("C-1：空白 display_name 行 findById 走 Err（INVALID_ARGUMENT）", async () => {
+    it("C-1：空白 display_name 行 queryById 走 Err（INVALID_ARGUMENT）", async () => {
         const ctx = getNovelMasterTestContext();
         await insertProviderRow(ctx.conn, BLANK_DISPLAY_PROVIDER_ID, "   ");
         const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
 
-        const read = await repo.findById(BLANK_DISPLAY_PROVIDER_ID);
-        assert.ok(!read.ok, "毒行 findById 应走 Err 通道");
+        const read = await repo.queryById(BLANK_DISPLAY_PROVIDER_ID);
+        assert.ok(!read.ok, "毒行 queryById 应走 Err 通道");
         if (!read.ok) {
             assert.ok(expectEmptyDisplayNameError(read.error, BLANK_DISPLAY_PROVIDER_ID));
         }
     });
 
-    it("C-1：空 display_name 行 list 走 Err（INVALID_ARGUMENT），不得回退 UUID", async () => {
+    it("C-1：空 display_name 行 queryAll 走 Err（INVALID_ARGUMENT），不得回退 UUID", async () => {
         const ctx = getNovelMasterTestContext();
         const badId = "cccccccc-bbbb-4ccc-dddd-eeeeeeeeeeee";
         await insertProviderRow(ctx.conn, badId, "");
         const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
 
-        const listed = await repo.list();
-        assert.ok(!listed.ok, "毒行 list 应走 Err 通道");
+        const listed = await repo.queryAll();
+        assert.ok(!listed.ok, "毒行 queryAll 应走 Err 通道");
         if (!listed.ok) {
             assert.ok(AppErrorOps.is(listed.error, "PROVIDER_INVALID_ARGUMENT"));
             const providerId = (listed.error.details as {providerId?: string} | undefined)?.providerId;
@@ -102,35 +104,22 @@ describe("SqliteProviderRepository", () => {
     it("B-1：bodyParams round-trip 保留任意 JSON 值（boolean/number/嵌套对象）", async () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteProviderRepository(new TdbcTemplate(ctx.conn));
-        const now = Date.now();
-        const providerId = "dddddddd-bbbb-4ccc-dddd-eeeeeeeeeeee";
         const bodyParams = {
             tool_stream: true,
             top_k: 5,
             nested: { deep: { list: [1, "a", null] } },
             label: "文本",
         };
+        const provider = new LlmProvider("openai", "https://example.com/v1", "round-trip", {}, bodyParams);
 
-        await repo.insert({
-            id: providerId,
-            builtinKey: null,
-            protocol: "openai",
-            baseUrl: "https://example.com/v1",
-            displayName: "round-trip",
-            secretRef: null,
-            headers: {},
-            bodyParams,
-            isBuiltin: false,
-            createdAtMs: now,
-            updatedAtMs: now,
-        });
-        const read = unwrap(await repo.findById(providerId));
+        unwrap(await repo.insert(provider));
+        const read = unwrap(await repo.queryById(provider.id));
         assert.ok(read != null);
         assert.deepEqual(read.bodyParams, bodyParams);
 
         // update 清空语义：显式空对象写回后读出 {}
-        await repo.update({ ...read, bodyParams: {} });
-        const cleared = unwrap(await repo.findById(providerId));
+        unwrap(await repo.updateByParams(new ProviderChanges({ id: provider.id, bodyParams: {}, updatedAtMs: Date.now() })));
+        const cleared = unwrap(await repo.queryById(provider.id));
         assert.ok(cleared != null);
         assert.deepEqual(cleared.bodyParams, {});
     });
@@ -141,12 +130,12 @@ describe("SqliteProviderRepository", () => {
         const dirtyId = "eeeeeeee-bbbb-4ccc-dddd-eeeeeeeeeeee";
         await insertProviderRow(ctx.conn, dirtyId, "dirty");
         await updateBodyParamsRaw(ctx.conn, dirtyId, "[1,2]");
-        const arrRoot = unwrap(await repo.findById(dirtyId));
+        const arrRoot = unwrap(await repo.queryById(dirtyId));
         assert.ok(arrRoot != null);
         assert.deepEqual(arrRoot.bodyParams, {});
 
         await updateBodyParamsRaw(ctx.conn, dirtyId, "not-json");
-        const badJson = unwrap(await repo.findById(dirtyId));
+        const badJson = unwrap(await repo.queryById(dirtyId));
         assert.ok(badJson != null);
         assert.deepEqual(badJson.bodyParams, {});
     });

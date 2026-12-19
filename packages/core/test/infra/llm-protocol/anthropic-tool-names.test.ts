@@ -1,32 +1,65 @@
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  AnthropicToolNames  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-tool-names.js";
-import {  AnthropicAdapter  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  afterEach, describe, it, mock  } from "node:test";
+import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
+import { TransportRegistry } from "../../../src/api/driver/transport.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
+
+afterEach(() => TransportRegistry.clear());
+
+/** 走仓储公开入口：工具名编码在出站 body 里，回程 name 映射在 blocks 里（私有 helper 不导出）。 */
+async function chatWithTools(toolNames: string[], responseToolName: string) {
+    let body: Record<string, unknown> = {};
+    const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return new Response(
+            JSON.stringify({
+                content: [{ type: "tool_use", id: "t1", name: responseToolName, input: {} }],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+    });
+    TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("not used")) });
+    const repo = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+    const result = unwrap(await repo.chat({
+        baseUrl: "https://api.anthropic.com",
+        apiKey: "k",
+        vendorModelId: "claude",
+        userContent: "hi",
+        tools: toolNames.map((name) => ({ name, description: name, inputSchema: { type: "object" } })),
+    }).result);
+    return { body, result };
+}
 
 describe("anthropic tool name wire encoding", () => {
-    it("leaves wire-safe names unchanged", () => {
-        assert.equal(AnthropicToolNames.toWireToolName("read"), "read");
-        assert.equal(AnthropicToolNames.toWireToolName("vfs_read"), "vfs_read");
+    it("leaves wire-safe names unchanged", async () => {
+        const { body } = await chatWithTools(["read", "vfs_read"], "read");
+        const tools = body.tools as Array<{ name: string }>;
+        assert.equal(tools[0]?.name, "read");
+        assert.equal(tools[1]?.name, "vfs_read");
     });
 
-    it("replaces dots with underscores", () => {
-        assert.equal(AnthropicToolNames.toWireToolName("foo.bar"), "foo_bar");
+    it("replaces dots with underscores", async () => {
+        const { body } = await chatWithTools(["foo.bar"], "foo_bar");
+        const tools = body.tools as Array<{ name: string }>;
+        assert.equal(tools[0]?.name, "foo_bar");
     });
 
-    it("detects when encoding is needed", () => {
-        assert.equal(AnthropicToolNames.toolsNeedWireEncoding(["foo.bar"]), true);
-        assert.equal(AnthropicToolNames.toolsNeedWireEncoding(["read"]), false);
+    it("round-trips canonical names via wire mapping", async () => {
+        const { body, result } = await chatWithTools(["foo.bar", "read"], "foo_bar");
+        const tools = body.tools as Array<{ name: string }>;
+        assert.deepEqual(tools.map((t) => t.name), ["foo_bar", "read"]);
+        const toolUse = result.blocks.find((b) => b.type === "tool_use");
+        assert.ok(toolUse && toolUse.type === "tool_use");
+        assert.equal(toolUse.name, "foo.bar", "wire 名回程还原成规范名");
     });
 
-    it("round-trips canonical names via adapter wire mapping", () => {
-        const req = {
-            tools: [{ name: "foo.bar" }, { name: "read" }],
-            scope: { signal: new AbortController().signal },
-        } as unknown as Parameters<typeof AnthropicAdapter.resolveToolNameWire>[0];
-        const wire = AnthropicAdapter.resolveToolNameWire(req);
-        assert.ok(wire, "dotted tool names must activate wire encoding");
-        assert.equal(wire.toWire("foo.bar"), "foo_bar");
-        assert.equal(wire.fromWire("foo_bar"), "foo.bar");
-        assert.equal(wire.fromWire("read"), "read");
+    it("safe-only tools skip wire mapping", async () => {
+        const { body, result } = await chatWithTools(["read"], "read");
+        const tools = body.tools as Array<{ name: string }>;
+        assert.equal(tools[0]?.name, "read");
+        const toolUse = result.blocks.find((b) => b.type === "tool_use");
+        assert.ok(toolUse && toolUse.type === "tool_use");
+        assert.equal(toolUse.name, "read");
     });
 });

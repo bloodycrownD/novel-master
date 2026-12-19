@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  StreamPartialBlocks  } from "../../../src/api/service/llm-protocol/impl/stream-partial-blocks.js";
+import {  StreamPartialBlocksBuilder  } from "../../../src/internal/domain/component/llm/stream-partial-blocks.builder.js";
 
 describe("buildStreamPartialBlocks", () => {
     it("T1: keeps partial thinking without empty text block", () => {
-        const blocks = StreamPartialBlocks.build({
+        const blocks = StreamPartialBlocksBuilder.build({
             text: "",
             thinking: "half thought",
         });
@@ -16,11 +16,11 @@ describe("buildStreamPartialBlocks", () => {
     });
 
     it("T2: returns empty when nothing streamed", () => {
-        assert.deepEqual(StreamPartialBlocks.build({ text: "", thinking: "" }), []);
+        assert.deepEqual(StreamPartialBlocksBuilder.build({ text: "", thinking: "" }), []);
     });
 
     it("includes text and tool_use when present", () => {
-        const blocks = StreamPartialBlocks.build({
+        const blocks = StreamPartialBlocksBuilder.build({
             text: "hi",
             thinking: "",
             toolUses: [{ id: "1", name: "read", input: { path: "/a" } }],

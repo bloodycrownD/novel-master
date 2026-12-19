@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  after, describe, it, mock  } from "node:test";
-import {  OpenAiProtocolService  } from "../../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  OpenaiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
 import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
 import type { SsePostParams } from "../../../src/api/driver/transport.js";
+import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 
 const sseChunks = [
     'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
@@ -36,27 +38,26 @@ describe("OpenAiProtocolService chatStream", () => {
     it("ADAPTER-01: mock postSse delivers incremental onStream and final done with blocks/usage", async () => {
         const textDeltas: string[] = [];
         let doneEvent:
-            | { readonly type: "done"; readonly result: { assistantText: string } }
+            | { readonly type: "CHAT:END"; readonly result: LlmChatResult }
             | undefined;
 
-        const adapter = new OpenAiProtocolService();
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
 
-        const result = await adapter.chat({
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             onStream: (ev) => {
-                if (ev.type === "text-delta") {
+                if (ev.type === "CHAT:TEXT_DELTA") {
                     textDeltas.push(ev.text);
                 }
-                if (ev.type === "done") {
+                if (ev.type === "CHAT:END") {
                     doneEvent = ev;
                 }
             },
-        });
+        }).result);
 
         assert.equal(postSseMock.mock.calls.length, 1);
         const call = postSseMock.mock.calls[0]!.arguments[0] as { url: string; init: RequestInit; onChunk: unknown };
@@ -85,7 +86,7 @@ describe("OpenAiProtocolService chatStream", () => {
         });
 
         assert.ok(doneEvent);
-        assert.equal(doneEvent!.type, "done");
+        assert.equal(doneEvent!.type, "CHAT:END");
         assert.equal(doneEvent!.result.assistantText, "Hello");
         assert.deepEqual(doneEvent!.result, result);
     });
@@ -103,18 +104,17 @@ describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-1: extraBody 存在时原样合并进 body 顶层（含非标准字段）", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenAiProtocolService();
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
 
-        await adapter.chat({
+        unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             tools: [...sampleTools],
             extraBody: { tool_stream: true, enable_thinking: false, custom_top_k: 5 },
-        });
+        }).result);
 
         assert.equal(postSseMock.mock.calls.length, 1);
         const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
@@ -128,18 +128,17 @@ describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-2: extraBody 与 sampling temperature 冲突时 extraBody 覆盖", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenAiProtocolService();
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
 
-        await adapter.chat({
+        unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             sampling: { protocol: "openai", openai: { temperature: 0.5 } },
             extraBody: { temperature: 0.9 },
-        });
+        }).result);
 
         const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as { temperature?: number };
@@ -149,17 +148,16 @@ describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-3: 不传 extraBody 时 body 无多余字段（tool_stream 硬注入已移除）", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenAiProtocolService();
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
 
-        await adapter.chat({
+        unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             stream: true,
             tools: [...sampleTools],
-        });
+        }).result);
 
         const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;

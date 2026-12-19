@@ -1,32 +1,11 @@
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
-function memorySecretStore(): SecretStore {
-    const map = new Map<string, string>();
-    return {
-        async get(ref) {
-            return map.get(ref) ?? null;
-        },
-        async has(ref) {
-            return map.has(ref);
-        },
-        async set(ref, plain) {
-            map.set(ref, plain);
-        },
-        async delete(ref) {
-            return map.delete(ref);
-        },
-    };
-}
-
 
 novelMasterTestFixture();
 
@@ -52,25 +31,27 @@ describe("ModelRequestService tool_use session round-trip", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: async () => undefined });
 
         const ctx = getNovelMasterTestContext();
-        const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
-        registerInternalRow("compositeSecretStore", secrets);
-        const bundle = { models: core.get("modelService"), modelRequests: core.get("modelRequestService") };
-        await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_ANTHROPIC}/apiKey`, "sk-ant-test");
-        const model = unwrap(await bundle.models.save(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
+        const providers = core.get("providerService");
+        const models = core.get("modelService");
+        const modelRequests = core.get("modelRequestService");
+        unwrap(await providers.update({ id: BUILTIN_PROVIDER_UUID_ANTHROPIC, apiKey: "sk-ant-test" }));
+        const model = unwrap(await models.insert({
+            providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+            vendorModelId: "claude-3-5-sonnet",
+        }));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("find foo")));
 
-        const history = (outcomeValue(await ctx.messages.listBySession(session.id))).filter(
+        const history = (unwrap(await ctx.messages.listBySession(session.id))).filter(
             (m) => !m.hidden,
         );
-        const result = unwrap(await bundle.modelRequests.request(
-            model.id,
-            "find foo",
-            { history, scope: AbortScopeFactory.create() },
-        ));
+        const result = unwrap(await modelRequests.request({
+            savedModelId: model.id,
+            messages: history,
+        }).result);
 
         const saved = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: result.blocks,

@@ -12,20 +12,15 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { CoreServices } from "@novel-master/core/registry";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
+import type { SecretCipher } from "../../src/api/driver/secret-cipher.js";
 
-/** 最小可用密钥库（进程内 Map 存储，T-R6 行表测试同款）：secretStore 行消费 skspDb 条目，测试代也要给真值才能构造。 */
-const memSecretStore = (): SecretStore => {
-    const map = new Map<string, string>();
-    return {
-        get: async (ref) => map.get(ref) ?? null,
-        set: async (ref, plain) => {
-            map.set(ref, plain);
-        },
-        delete: async (ref) => map.delete(ref),
-        has: async (ref) => map.has(ref),
-    };
-};
+/** 测试用加密零件：密文即明文，能往返即可（生产由各平台系统能力实现）。 */
+const testSecretCipher = (): SecretCipher => ({
+    algo: "test",
+    encrypt: async (_ref, plain) => plain,
+    decrypt: async (_ref, ciphertext) => ciphertext,
+    decryptLegacy: async () => null,
+});
 
 /** 测试登记/读取行假件用的引擎形态（键 = keyof CoreSet 全名域）：CoreSet 是三表交叉，泛型 K 上 `CoreContainerRows[K]` 对 `CoreSet[K]` 不可证赋值，按全名域断言（实例是同一个引擎，运行时同名同缓存）。管理器取件行如 vfs 在 CoreRows 名域，测试换装同属「登记假件」一节口径，名域收窄成 CoreContainerRows 会让这类假件登记不进。 */
 const asInternalRowRegistry = (): LazyRegistry<CoreSet> => CoreServices as unknown as LazyRegistry<CoreSet>;
@@ -40,12 +35,8 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
         requestFnFor: (timeoutMs: number) => { throw new Error(`requestFnFor is not wired in core tests (timeoutMs=${timeoutMs})`); },
         yieldFn: undefined,
         sessionFsOptions: undefined,
-        // 最小可用真值：provider 域四行 / searchConfig / compactionConditions / mcp /
-        // agentTurn 等行都经 get('compositeSecretStore') 消费本条目（Step 4「没有行消费」的
-        // 原判不成立，T-R6 生产形态两代也装 memSecretStore()），undefined 视同未装
-        // 会让行构造抛未登记。
-        skspDb: memSecretStore(),
-        skspEnv: undefined,
+        // 最小可用真值：secretManager 行经 secretCipher 条目加解密，测试用恒等零件。
+        secretCipher: testSecretCipher(),
         agentTurnExtras: undefined,
     });
     // bindCoreContainer 的形参要引擎全名域形态（键 = keyof CoreSet，含内部行），CoreServices

@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
-import {  GeminiProtocolService  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
+import {  ThinkingBodyCodec  } from "../../../src/internal/domain/component/llm/thinking-body.codec.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
+import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import { TransportRegistry, type HttpTransport } from "../../../src/api/driver/transport.js";
 
 afterEach(() => TransportRegistry.clear());
 
 describe("Gemini thinking body", () => {
-    it("ThinkingBody.apply('gemini') 写入 thinkingConfig", () => {
+    it("ThinkingBodyCodec.apply('gemini') 写入 thinkingConfig", () => {
         const body: Record<string, unknown> = {};
-        ThinkingBody.apply("gemini", body, {
+        ThinkingBodyCodec.apply("gemini", body, {
             protocol: "gemini",
             gemini: { thinkingConfig: { thinkingBudget: -1 } },
         });
@@ -23,7 +24,7 @@ describe("Gemini thinking body", () => {
         const body: Record<string, unknown> = {
             generationConfig: { temperature: 0.7 },
         };
-        ThinkingBody.apply("gemini", body, {
+        ThinkingBodyCodec.apply("gemini", body, {
             protocol: "gemini",
             gemini: { thinkingConfig: { thinkingLevel: "medium" } },
         });
@@ -35,7 +36,7 @@ describe("Gemini thinking body", () => {
 
     it("未传 thinking 时不写入字段", () => {
         const body: Record<string, unknown> = {};
-        ThinkingBody.apply("gemini", body, undefined);
+        ThinkingBodyCodec.apply("gemini", body, undefined);
         assert.equal(body.generationConfig, undefined);
     });
 
@@ -53,18 +54,17 @@ describe("Gemini thinking body", () => {
 
         const transport: HttpTransport = { name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("streaming not covered by this test")) };
         TransportRegistry.register(transport);
-        const adapter = new GeminiProtocolService();
-        await adapter.chat({
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini-2.5-flash",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "gemini",
                 gemini: { thinkingConfig: { thinkingBudget: -1 } },
             },
-        });
+        }).result);
 
         const generationConfig = captured.generationConfig as {
             thinkingConfig?: { thinkingBudget?: number };

@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
-import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  ThinkingBodyCodec  } from "../../../src/internal/domain/component/llm/thinking-body.codec.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
+import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import { TransportRegistry, type HttpTransport } from "../../../src/api/driver/transport.js";
 
 afterEach(() => TransportRegistry.clear());
 
 describe("Anthropic thinking body", () => {
-    it("ThinkingBody.apply('anthropic') 写入 thinking 字段", () => {
+    it("ThinkingBodyCodec.apply('anthropic') 写入 thinking 字段", () => {
         const body: Record<string, unknown> = { model: "claude" };
-        ThinkingBody.apply("anthropic", body, {
+        ThinkingBodyCodec.apply("anthropic", body, {
             protocol: "anthropic",
             anthropic: { type: "enabled", budget_tokens: 8000 },
         });
@@ -19,13 +20,13 @@ describe("Anthropic thinking body", () => {
 
     it("未传 thinking 时不写入字段", () => {
         const body: Record<string, unknown> = { model: "claude" };
-        ThinkingBody.apply("anthropic", body, undefined);
+        ThinkingBodyCodec.apply("anthropic", body, undefined);
         assert.equal(body.thinking, undefined);
     });
 
     it("协议不匹配时不写入字段", () => {
         const body: Record<string, unknown> = { model: "claude" };
-        ThinkingBody.apply("anthropic", body, {
+        ThinkingBodyCodec.apply("anthropic", body, {
             protocol: "openai",
             openai: { reasoning_effort: "medium" },
         });
@@ -44,18 +45,17 @@ describe("Anthropic thinking body", () => {
 
         const transport: HttpTransport = { name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("streaming not covered by this test")) };
         TransportRegistry.register(transport);
-        const adapter = new AnthropicProtocolService();
-        await adapter.chat({
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",
             vendorModelId: "claude-3-5-sonnet",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "anthropic",
                 anthropic: { type: "enabled", budget_tokens: 4095 },
             },
-        });
+        }).result);
 
         assert.deepEqual(captured.thinking, { type: "enabled", budget_tokens: 4095 });
     });

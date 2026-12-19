@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
-import {  OpenAiMapper  } from "../../../src/api/service/llm-protocol/impl/openai/openai-content-mapper.js";
+import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError，assert.throws 用例语义不变），调用点与断言语义零改动。
-const blocksToOpenAiMessageContent = (blocks: Parameters<typeof OpenAiMapper.blocksToMessageContent>[0]) => {
-    const result = OpenAiMapper.blocksToMessageContent(blocks);
+const blocksToOpenAiMessageContent = (blocks: Parameters<typeof OpenaiMapper.blocksToMessageContent>[0]) => {
+    const result = OpenaiMapper.blocksToMessageContent(blocks);
     if (!result.ok) throw result.error;
     return result.value;
 };
-const chatMessagesToOpenAi = (messages: Parameters<typeof OpenAiMapper.chatMessagesTo>[0]) => {
-    const result = OpenAiMapper.chatMessagesTo(messages);
+const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiMapper.chatMessagesTo>[0]) => {
+    const result = OpenaiMapper.chatMessagesTo(messages);
     if (!result.ok) throw result.error;
     return result.value;
 };
@@ -63,7 +63,7 @@ describe("openai-content-mapper", () => {
     });
 
     it("O2: OpenAI tool_calls response → tool_use blocks", () => {
-        const blocks = OpenAiMapper.choiceToBlocks({
+        const blocks = OpenaiMapper.choiceToBlocks({
             role: "assistant",
             content: null,
             tool_calls: [
@@ -176,7 +176,7 @@ describe("openai-content-mapper", () => {
     });
 
     it("maps reasoning_content inbound to thinking when content is present", () => {
-        const blocks = OpenAiMapper.choiceToBlocks({
+        const blocks = OpenaiMapper.choiceToBlocks({
             content: "answer",
             reasoning_content: "internal chain",
         });
@@ -186,7 +186,7 @@ describe("openai-content-mapper", () => {
     });
 
     it("string content 含内嵌标签时原样进 text，不挖入 thinking", () => {
-        const blocks = OpenAiMapper.choiceToBlocks({
+        const blocks = OpenaiMapper.choiceToBlocks({
             content: "<thought>secret</thought>可见回复",
             reasoning_content: "structured",
         });
@@ -200,7 +200,7 @@ describe("openai-content-mapper", () => {
     });
 
     it("maps reasoning-only inbound to thinking only (no GLM promotion)", () => {
-        const blocks = OpenAiMapper.choiceToBlocks({
+        const blocks = OpenaiMapper.choiceToBlocks({
             content: "",
             reasoning_content: "visible reply",
         });

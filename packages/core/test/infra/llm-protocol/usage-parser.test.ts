@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  UsageParser  } from "../../../src/api/service/llm-protocol/impl/usage-parser.js";
+import {  UsageParser  } from "../../../src/internal/domain/component/llm/usage.parser.js";
 
 describe("usage-parser", () => {
     it("U1: UsageParser.parse(openai) standard JSON", () => {

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  GeminiProtocolService  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
+import type { InFlightRequest } from "../../../src/api/common/cancel/in-flight-request.js";
+import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 
@@ -12,18 +14,10 @@ describe("gemini partial stream", () => {
             "",
         ].join("\n");
 
-        const controller = new AbortController();
-        const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
-            const signal = init?.signal;
-            if (signal != null) {
-                signal.addEventListener("abort", () => {
-                    controller.abort();
-                });
-            }
+        const fetchFn = mock.fn(async () => {
             const body = new ReadableStream<Uint8Array>({
                 start(streamController) {
                     streamController.enqueue(new TextEncoder().encode(sse));
-                    controller.abort();
                     streamController.close();
                 },
             });
@@ -34,18 +28,28 @@ describe("gemini partial stream", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        const result = await adapter.chat({
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        let endResult: LlmChatResult | undefined;
+        let inFlight: InFlightRequest<LlmChatResult> | undefined;
+        inFlight = adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
             userContent: "hi",
             stream: true,
-            scope: AbortScopeFactory.create({ controller }),
+            onStream: (ev) => {
+                if (ev.type === "CHAT:TEXT_DELTA") {
+                    inFlight!.abort();
+                }
+                if (ev.type === "CHAT:END") {
+                    endResult = ev.result;
+                }
+            },
         });
-
+        const outcome = await inFlight.result;
+        assert.equal(outcome.kind, "cancelled");
         assert.ok(
-            result.blocks.some((b) => b.type === "text" && b.text === "Par"),
+            endResult!.blocks.some((b) => b.type === "text" && b.text === "Par"),
         );
     });
 });

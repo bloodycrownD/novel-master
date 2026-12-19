@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
-import {  AnthropicMapper  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
-import {  OpenAiMapper  } from "../../../src/api/service/llm-protocol/impl/openai/openai-content-mapper.js";
-import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
+import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError），调用点与断言语义零改动。
-const chatMessagesToOpenAi = (messages: Parameters<typeof OpenAiMapper.chatMessagesTo>[0]) => {
-    const result = OpenAiMapper.chatMessagesTo(messages);
+const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiMapper.chatMessagesTo>[0]) => {
+    const result = OpenaiMapper.chatMessagesTo(messages);
     if (!result.ok) throw result.error;
     return result.value;
 };

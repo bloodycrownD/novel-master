@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
 
 /**
@@ -130,7 +130,7 @@ describe("gemini-content-mapper", () => {
         }
     });
 
-    it("resolves function name from hidden tool_use via lookup messages", () => {
+    it("resolves function name from tool_use in passed messages", () => {
         const lookupMessages: ChatMessageData[] = [
             msg("assistant", {
                 blocks: [
@@ -155,9 +155,7 @@ describe("gemini-content-mapper", () => {
             }),
         ];
 
-        const contents = chatMessagesToGeminiContents(visible, {
-            toolLookupMessages: lookupMessages,
-        });
+        const contents = chatMessagesToGeminiContents([...lookupMessages, ...visible]);
         const toolResultTurn = contents.find((c) =>
             c.parts.some((p) => p.functionResponse != null),
         );
@@ -168,19 +166,7 @@ describe("gemini-content-mapper", () => {
         assert.equal(fr.id, "call_1");
     });
 
-    it("injects synthetic model functionCall when tool_use turn is hidden", () => {
-        const lookupMessages: ChatMessageData[] = [
-            msg("assistant", {
-                blocks: [
-                    {
-                        type: "tool_use",
-                        id: "call_1",
-                        name: "read",
-                        input: { path: "/a" },
-                    },
-                ],
-            }),
-        ];
+    it("hidden tool_use turn is not resolved: tool_result falls back to plain user text", () => {
         const visible: ChatMessageData[] = [
             msg("user", {
                 blocks: [
@@ -193,14 +179,12 @@ describe("gemini-content-mapper", () => {
             }),
         ];
 
-        const contents = chatMessagesToGeminiContents(visible, {
-            toolLookupMessages: lookupMessages,
-        });
-        assert.equal(contents.length, 2);
-        assert.equal(contents[0]?.role, "model");
-        assert.ok(contents[0]?.parts.some((p) => p.functionCall != null));
-        assert.equal(contents[1]?.role, "user");
-        assert.ok(contents[1]?.parts.some((p) => p.functionResponse != null));
+        const contents = chatMessagesToGeminiContents(visible);
+        assert.equal(contents.length, 1);
+        assert.equal(contents[0]?.role, "user");
+        assert.equal(contents[0]?.parts.some((p) => p.functionCall != null), false);
+        assert.equal(contents[0]?.parts.some((p) => p.functionResponse != null), false);
+        assert.match(contents[0]?.parts[0]?.text as string, /\[tool_result id=call_1\]/);
     });
 
     it("assembly normalize + gemini mapper never emits functionResponse for orphan tool_result", () => {
@@ -338,9 +322,7 @@ describe("gemini-content-mapper", () => {
             }),
         ];
 
-        const contents = chatMessagesToGeminiContents(visible, {
-            toolLookupMessages: lookupMessages,
-        });
+        const contents = chatMessagesToGeminiContents([...lookupMessages, ...visible]);
         assert.equal(contents.length, 2);
         assert.equal(contents[0]?.role, "model");
         assert.ok(contents[0]?.parts.some((p) => p.functionCall != null));
@@ -350,9 +332,8 @@ describe("gemini-content-mapper", () => {
         assert.equal(parts[1]?.text, "换个话题");
     });
 
-    it("W2 收窄等价：可见-only 查找源与全量源对已归一化历史输出逐字段全等", () => {
-        // 可见段：assistant tool_use(call_1) + 配对的 user tool_result；另有 hidden 段一对
-        const visible: ChatMessageData[] = [
+    it("查找表只来自传入消息列表：配对 tool_result 可解析，孤儿 tool_result 退化为文本", () => {
+        const paired: ChatMessageData[] = [
             msg("assistant", {
                 blocks: [
                     { type: "tool_use", id: "call_1", name: "read", input: { path: "/a" } },
@@ -362,63 +343,30 @@ describe("gemini-content-mapper", () => {
                 blocks: [{ type: "tool_result", toolUseId: "call_1", content: "file body" }],
             }),
         ];
-        const hidden: ChatMessageData[] = [
-            msg("assistant", {
-                blocks: [
-                    { type: "tool_use", id: "call_9", name: "grep", input: { pattern: "x" } },
-                ],
-            }),
+        const resolved = chatMessagesToGeminiContents(paired);
+        const fr = resolved
+            .flatMap((c) => c.parts)
+            .find((p) => p.functionResponse != null)?.functionResponse as {
+            name: string;
+            id: string;
+        };
+        assert.equal(fr.name, "read");
+        assert.equal(fr.id, "call_1");
+
+        // tool_use 不在传入列表里：查找表里没有它，tool_result 只能退化为普通文本。
+        const orphanOnly: ChatMessageData[] = [
             msg("user", {
                 blocks: [{ type: "tool_result", toolUseId: "call_9", content: "grep body" }],
             }),
         ];
-        const fullSource = [...visible, ...hidden];
-        // 非恒真前提：全量源确实多带了 hidden 行
-        assert.ok(fullSource.length > visible.length);
-
-        // 生产链路口径：出站历史先过 orphan 归一化（agent-runner 每步都做）
-        const outbound = orphanToolResults().normalizeForLlm(visible);
-        const withVisible = chatMessagesToGeminiContents(outbound, {
-            toolLookupMessages: visible,
-        });
-        const withFull = chatMessagesToGeminiContents(outbound, {
-            toolLookupMessages: fullSource,
-        });
-        assert.deepEqual(withVisible, withFull, "归一化后可见源与全量源逐字段等价");
-        // 解析确实发生（functionResponse 带合法 name），不是两边都拍平成 text
-        const fr = withVisible
-            .flatMap((c) => c.parts)
-            .find((p) => p.functionResponse != null)?.functionResponse as {
-            name: string;
-        };
-        assert.equal(fr.name, "read");
-
-        // 边界反例（牙齿）：tool_result 的 tool_use 只存在于 hidden 段时，两种源
-        // 必然分叉（全量源能解析出 functionResponse + 合成 model turn，可见源
-        // 只能拍平成 text）——这正是「可见-only 够用」所依赖的前提：runner 每步
-        // 都先做 orphan 归一化，这类 tool_result 在到达 mapper 前已拍平。
-        // 若 runner 不再归一化，上面的等价断言失效，本用例转红提示回退全量源。
-        const orphanOnly = [hidden[1]!];
-        const rawWithVisible = chatMessagesToGeminiContents(orphanOnly, {
-            toolLookupMessages: visible,
-        });
-        const rawWithFull = chatMessagesToGeminiContents(orphanOnly, {
-            toolLookupMessages: fullSource,
-        });
-        assert.notDeepEqual(
-            rawWithVisible,
-            rawWithFull,
-            "未归一化历史下两种源必然分叉"
+        const fallback = chatMessagesToGeminiContents(orphanOnly);
+        assert.equal(
+            fallback.flatMap((c) => c.parts).some((p) => p.functionResponse != null),
+            false,
         );
-        // 归一化后（生产口径）两者重新等价：孤儿 tool_result 已被拍平
-        const normalizedOrphan = orphanToolResults().normalizeForLlm(orphanOnly);
-        assert.deepEqual(
-            chatMessagesToGeminiContents(normalizedOrphan, {
-                toolLookupMessages: visible,
-            }),
-            chatMessagesToGeminiContents(normalizedOrphan, {
-                toolLookupMessages: fullSource,
-            })
+        assert.match(
+            fallback[0]?.parts[0]?.text as string,
+            /\[tool_result id=call_9\]/,
         );
     });
 

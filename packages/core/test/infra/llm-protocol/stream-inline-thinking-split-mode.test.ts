@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  OpenAiMapper  } from "../../../src/api/service/llm-protocol/impl/openai/openai-content-mapper.js";
+import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import type { LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 
 function createStreamState() {
@@ -24,11 +24,11 @@ describe("openai stream text passthrough", () => {
     it("T-direct-default: content Hello 发出一条 text-delta", () => {
         const state = createStreamState();
         const events = collectEvents((onStream) => {
-            OpenAiMapper.streamDeltaToEvents({ content: "Hello" }, state, onStream);
+            OpenaiMapper.streamDeltaToEvents({ content: "Hello" }, state, onStream);
         });
         assert.equal(events.length, 1);
-        assert.equal(events[0]!.type, "text-delta");
-        if (events[0]!.type === "text-delta") {
+        assert.equal(events[0]!.type, "CHAT:TEXT_DELTA");
+        if (events[0]!.type === "CHAT:TEXT_DELTA") {
             assert.equal(events[0].text, "Hello");
         }
     });
@@ -39,19 +39,19 @@ describe("openai stream text passthrough", () => {
         const events: LlmStreamEvent[] = [];
 
         for (const chunk of chunks) {
-            OpenAiMapper.streamDeltaToEvents({ content: chunk }, state, (ev) => events.push(ev));
+            OpenaiMapper.streamDeltaToEvents({ content: chunk }, state, (ev) => events.push(ev));
         }
 
-        assert.ok(events.every((ev) => ev.type === "text-delta"));
+        assert.ok(events.every((ev) => ev.type === "CHAT:TEXT_DELTA"));
         assert.equal(
             events
-                .filter((ev) => ev.type === "text-delta")
-                .map((ev) => (ev.type === "text-delta" ? ev.text : ""))
+                .filter((ev) => ev.type === "CHAT:TEXT_DELTA")
+                .map((ev) => (ev.type === "CHAT:TEXT_DELTA" ? ev.text : ""))
                 .join(""),
             "<thought>a</thought>b",
         );
 
-        const { blocks } = OpenAiMapper.streamAccumulatorsToBlocks(state);
+        const { blocks } = OpenaiMapper.streamAccumulatorsToBlocks(state);
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]!.type, "text");
         if (blocks[0]!.type === "text") {
@@ -65,19 +65,19 @@ describe("openai stream text passthrough", () => {
         const events: LlmStreamEvent[] = [];
 
         for (const chunk of chunks) {
-            OpenAiMapper.streamDeltaToEvents({ content: chunk }, state, (ev) => events.push(ev));
+            OpenaiMapper.streamDeltaToEvents({ content: chunk }, state, (ev) => events.push(ev));
         }
 
-        assert.ok(events.every((ev) => ev.type === "text-delta"));
+        assert.ok(events.every((ev) => ev.type === "CHAT:TEXT_DELTA"));
         assert.equal(
             events
-                .filter((ev) => ev.type === "text-delta")
-                .map((ev) => (ev.type === "text-delta" ? ev.text : ""))
+                .filter((ev) => ev.type === "CHAT:TEXT_DELTA")
+                .map((ev) => (ev.type === "CHAT:TEXT_DELTA" ? ev.text : ""))
                 .join(""),
             "&lt;thought&gt;a&lt;/thought&gt;b",
         );
 
-        const { blocks } = OpenAiMapper.streamAccumulatorsToBlocks(state);
+        const { blocks } = OpenaiMapper.streamAccumulatorsToBlocks(state);
         assert.equal(blocks.length, 1);
         if (blocks[0]!.type === "text") {
             assert.equal(blocks[0].text, "&lt;thought&gt;a&lt;/thought&gt;b");
@@ -87,7 +87,7 @@ describe("openai stream text passthrough", () => {
     it("T-dual-field: 同 chunk content 先于 reasoning_content", () => {
         const state = createStreamState();
         const events = collectEvents((onStream) => {
-            OpenAiMapper.streamDeltaToEvents(
+            OpenaiMapper.streamDeltaToEvents(
                 { content: "B", reasoning_content: "R" },
                 state,
                 onStream,
@@ -96,19 +96,19 @@ describe("openai stream text passthrough", () => {
         assert.deepEqual(
             events.map((ev) => ({ type: ev.type, text: "text" in ev ? ev.text : undefined })),
             [
-                { type: "text-delta", text: "B" },
-                { type: "thinking-delta", text: "R" },
+                { type: "CHAT:TEXT_DELTA", text: "B" },
+                { type: "CHAT:THINKING_DELTA", text: "R" },
             ],
         );
     });
 
     it("T-structured-only: reasoning_content 进入 thinking，content 标签不挖空", () => {
         const state = createStreamState();
-        OpenAiMapper.streamDeltaToEvents(
+        OpenaiMapper.streamDeltaToEvents(
             { content: "<thought>leak</thought>可见", reasoning_content: "structured" },
             state,
         );
-        const { blocks } = OpenAiMapper.streamAccumulatorsToBlocks(state);
+        const { blocks } = OpenaiMapper.streamAccumulatorsToBlocks(state);
         assert.equal(blocks.length, 2);
         assert.equal(blocks[0]!.type, "thinking");
         assert.equal(blocks[1]!.type, "text");

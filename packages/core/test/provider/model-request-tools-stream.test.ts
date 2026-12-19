@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 import {  after, describe, it, mock  } from "node:test";
-import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import {  OpenAiProtocolService  } from "../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
-import {  GeminiProtocolService  } from "../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
+import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
+import {  GeminiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 
 import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -29,9 +30,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
@@ -44,7 +44,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
                     inputSchema: { type: "object", properties: { path: { type: "string" } } },
                 },
             ],
-        });
+        }).result);
 
         assert.equal(calls.length, 1);
         const parsed = JSON.parse(calls[0]!.body) as {
@@ -73,20 +73,19 @@ describe("ModelRequest tools + stream (adapters)", () => {
 
         const deltas: string[] = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
             userContent: "hi",
             stream: true,
             onStream: (ev) => {
-                if (ev.type === "text-delta") {
+                if (ev.type === "CHAT:TEXT_DELTA") {
                     deltas.push(ev.text);
                 }
             },
-        });
+        }).result);
 
         assert.deepEqual(deltas, ["Hi"]);
         assert.equal(result.assistantText, "Hi");
@@ -121,9 +120,8 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenAiProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
@@ -136,7 +134,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
                     inputSchema: { type: "object" },
                 },
             ],
-        });
+        }).result);
 
         const parsed = JSON.parse(calls[0]!.body) as { tools?: unknown[]; tool_choice?: string };
         assert.ok(Array.isArray(parsed.tools));
@@ -162,20 +160,19 @@ describe("ModelRequest tools + stream (adapters)", () => {
 
         const deltas: string[] = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenAiProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
             userContent: "hi",
             stream: true,
             onStream: (ev) => {
-                if (ev.type === "text-delta") {
+                if (ev.type === "CHAT:TEXT_DELTA") {
                     deltas.push(ev.text);
                 }
             },
-        });
+        }).result);
 
         assert.deepEqual(deltas, ["Hi"]);
         assert.equal(result.assistantText, "Hi");
@@ -196,20 +193,19 @@ describe("ModelRequest tools + stream (adapters)", () => {
 
         const deltas: string[] = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini-2.0-flash",
             userContent: "hi",
             stream: true,
             onStream: (ev) => {
-                if (ev.type === "text-delta") {
+                if (ev.type === "CHAT:TEXT_DELTA") {
                     deltas.push(ev.text);
                 }
             },
-        });
+        }).result);
 
         assert.deepEqual(deltas, ["Hi"]);
         assert.equal(result.assistantText, "Hi");
@@ -228,15 +224,14 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini",
             userContent: "hi",
             tools: [{ name: "read", description: "read", inputSchema: { type: "object" } }],
-        });
+        }).result);
 
         const parsed = JSON.parse(calls[0]!.body) as {
             tools?: Array<{ functionDeclarations?: unknown[] }>;

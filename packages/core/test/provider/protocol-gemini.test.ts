@@ -1,15 +1,16 @@
 import {  after, describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import {  GeminiProtocolService  } from "../../src/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../helpers/result-unwrap.js";
+import {  GeminiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 
 after(() => {
     TransportRegistry.clear();
 });
 
-describe("GeminiProtocolService HTTP", () => {
+describe("GeminiProtocolRepository HTTP", () => {
     it("listModels uses GET /models with key query param", async () => {
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn(async (url: string, init?: RequestInit) => {
@@ -23,12 +24,11 @@ describe("GeminiProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        const result = await adapter.listModels({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.listModels({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
-        });
+        }).result);
 
         assert.equal(calls.length, 1);
         assert.match(calls[0]!.url, /\/v1beta\/models\?key=gem-key$/);
@@ -49,14 +49,13 @@ describe("GeminiProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
             userContent: "ping",
-        });
+        }).result);
 
         assert.equal(
             calls[0]!.url,
@@ -79,9 +78,8 @@ describe("GeminiProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
@@ -90,7 +88,7 @@ describe("GeminiProtocolService HTTP", () => {
             extraBody: {
                 generationConfig: { temperature: 0.7, customKnob: 2 },
             },
-        });
+        }).result);
 
         const body = JSON.parse(String(calls[0]!.init.body)) as Record<
             string,
@@ -123,9 +121,8 @@ describe("GeminiProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
@@ -137,7 +134,7 @@ describe("GeminiProtocolService HTTP", () => {
                     inputSchema: { type: "object", properties: { path: { type: "string" } } },
                 },
             ],
-        });
+        }).result);
 
         const parsed = JSON.parse(calls[0]!.body) as {
             tools?: Array<{ functionDeclarations?: unknown[] }>;
@@ -162,15 +159,14 @@ describe("GeminiProtocolService HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolService();
-        const result = await adapter.chat({
-            scope: AbortScopeFactory.create(),
+        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
             userContent: "hi",
             stream: true,
-        });
+        }).result);
 
         assert.match(calls[0]!.url, /streamGenerateContent/);
         assert.match(calls[0]!.url, /alt=sse/);

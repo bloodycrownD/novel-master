@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  AnthropicSseParser  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
-import {  UsageParser  } from "../../../src/api/service/llm-protocol/impl/usage-parser.js";
+import {  AnthropicSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
+import {  UsageParser  } from "../../../src/internal/domain/component/llm/usage.parser.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 
 describe("anthropic-sse-parser", () => {
     it("SSE-DATA-NS-01: `data:` 无空格形态不再被整流静默丢弃", () => {
@@ -10,14 +11,14 @@ describe("anthropic-sse-parser", () => {
         // （blocks 长度为 0，且 malformedLineCount 仍为 0 ⇒ 不抛错）。
         const deltas: string[] = [];
         const onStream = (ev: { type: string; text?: string }) => {
-            if (ev.type === "text-delta" && ev.text != null) {
+            if (ev.type === "CHAT:TEXT_DELTA" && ev.text != null) {
                 deltas.push(ev.text);
             }
         };
         const parser = AnthropicSseParser.create({ onStream });
 
         parser.feed('data:{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n');
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
         assert.equal((blocks[0] as { text: string }).text, "Hi");
         assert.deepEqual(deltas, ["Hi"]);
@@ -27,7 +28,7 @@ describe("anthropic-sse-parser", () => {
     it("SSE-DATA-NS-02: 有空格形态不回归", () => {
         const parser = AnthropicSseParser.create();
         parser.feed('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n');
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
         assert.equal((blocks[0] as { text: string }).text, "Hi");
     });
@@ -41,10 +42,10 @@ describe("anthropic-sse-parser", () => {
             name?: string;
             input?: Record<string, unknown>;
         }) => {
-            if (ev.type === "text-delta" && ev.text != null) {
+            if (ev.type === "CHAT:TEXT_DELTA" && ev.text != null) {
                 deltas.push(ev.text);
             }
-            if (ev.type === "tool-use") {
+            if (ev.type === "CHAT:TOOL_USE") {
                 toolUses.push(ev);
             }
         };
@@ -67,7 +68,7 @@ describe("anthropic-sse-parser", () => {
             ].join("\n"),
         );
 
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.deepEqual(deltas, ["Hi"]);
         assert.equal(toolUses.length, 1);
         assert.equal(blocks.filter((b) => b.type === "text").length, 1);
@@ -91,7 +92,7 @@ describe("anthropic-sse-parser", () => {
                 "",
             ].join("\n"),
         );
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]?.type, "thinking");
         if (blocks[0]?.type === "thinking") {
@@ -118,7 +119,7 @@ describe("anthropic-sse-parser", () => {
                 "",
             ].join("\n"),
         );
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 2);
         assert.equal(blocks[0]?.type, "thinking");
         assert.equal(blocks[1]?.type, "tool_use");
@@ -134,7 +135,7 @@ describe("anthropic-sse-parser", () => {
                 "",
             ].join("\n"),
         );
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]?.type, "redacted_thinking");
         if (blocks[0]?.type === "redacted_thinking") {
@@ -144,20 +145,16 @@ describe("anthropic-sse-parser", () => {
     it("SSE-MAL-01: only malformed lines throw on finish", () => {
         const parser = AnthropicSseParser.create();
         parser.feed("data: {bad\n\n");
-        assert.throws(
-            () => parser.finish(),
-            (err: unknown) => {
-                assert.ok(AppErrorOps.is(err, "PROVIDER_MALFORMED_SSE"));
-                return true;
-            },
-        );
+        const finished = parser.finish();
+        assert.ok(!finished.ok);
+        assert.ok(AppErrorOps.is(finished.error, "PROVIDER_MALFORMED_SSE"));
     });
 
     it("SSE-MAL-02: malformed line with valid text", () => {
         const parser = AnthropicSseParser.create();
         parser.feed("data: oops\n\n");
         parser.feed("data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n");
-        const { blocks } = parser.finish();
+        const { blocks } = unwrap(parser.finish());
         assert.equal(parser.state.malformedLineCount, 1);
         assert.equal(blocks.length, 1);
     });
@@ -174,7 +171,7 @@ describe("anthropic-sse-parser", () => {
                 "",
             ].join("\n"),
         );
-        const { blocks, degradedToolCalls } = parser.finish();
+        const { blocks, degradedToolCalls } = unwrap(parser.finish());
         assert.equal(degradedToolCalls.length, 1);
         assert.equal(degradedToolCalls[0]!.id, "t1");
         assert.equal(degradedToolCalls[0]!.reason, "INVALID_TOOL_ARGUMENTS");
@@ -199,38 +196,32 @@ describe("anthropic-sse-parser", () => {
                 "",
             ].join("\n"),
         );
-        const { streamRaw } = parser.finish();
-        const usage = UsageParser.parse("anthropic", streamRaw);
+        const { usage } = unwrap(parser.finish());
         assert.equal(usage?.promptTokens, 100);
         assert.equal(usage?.completionTokens, 42);
         assert.equal(usage?.totalTokens, 142);
         assert.equal(usage?.cacheReadTokens, 60);
         assert.equal(usage?.cacheCreationTokens, 30);
-        const raw = streamRaw as Record<string, unknown>;
-        assert.equal(raw.model, "claude-sonnet-4");
-        assert.deepEqual(raw.delta, { stop_reason: "end_turn", stop_sequence: null });
     });
 
     it("T-S2: 只有 message_start 没有 message_delta（中途断流）时输入侧仍在", () => {
         const parser = AnthropicSseParser.create();
         parser.feed('data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":60}}}\n\n');
-        const { streamRaw } = parser.finishPartial();
-        const usage = UsageParser.parse("anthropic", streamRaw);
+        const { usage } = parser.finishPartial();
         assert.equal(usage?.promptTokens, 100);
         assert.equal(usage?.cacheReadTokens, 60);
     });
 
     it("T-S2: 双槽皆空时降级 {streamed:true,aborted:true} 且不抛错", () => {
         const parser = AnthropicSseParser.create();
-        const { streamRaw } = parser.finishPartial();
-        assert.deepEqual(streamRaw, { streamed: true, aborted: true });
-        assert.equal(UsageParser.parse("anthropic", streamRaw), undefined);
+        const { usage } = parser.finishPartial();
+        assert.equal(usage, undefined);
     });
 
     it("T-M1: message_delta 携带累计 output_tokens 时逐条 emit usage 事件（completionTokens 随 delta 增长）", () => {
         const usageEvents: Array<{ completionTokens?: number }> = [];
         const onStream = (ev: { type: string; usage?: { completionTokens?: number } }) => {
-            if (ev.type === "usage") {
+            if (ev.type === "CHAT:USAGE") {
                 usageEvents.push(ev.usage ?? {});
             }
         };
@@ -266,7 +257,7 @@ describe("anthropic-sse-parser", () => {
     it("T-M1: message_delta 缺 usage 或缺 output_tokens 时不 emit", () => {
         let usageCount = 0;
         const onStream = (ev: { type: string }) => {
-            if (ev.type === "usage") {
+            if (ev.type === "CHAT:USAGE") {
                 usageCount += 1;
             }
         };

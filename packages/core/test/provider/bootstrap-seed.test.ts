@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import {  BUILTIN_PROVIDER_KEYS, BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUIDS, BUILTIN_UUID_TO_KEY  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  BUILTIN_PROVIDER_KEYS, BUILTIN_PROVIDER_ROWS, BUILTIN_PROVIDER_UUIDS, BUILTIN_UUID_TO_KEY  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -35,8 +35,9 @@ describe("bootstrap seed providers", () => {
             builtin_key: string;
             protocol: string;
         }>("SELECT id, builtin_key, protocol FROM llm_provider ORDER BY builtin_key");
+        const protocols = Object.fromEntries(BUILTIN_PROVIDER_ROWS.map((row) => [row.key, row.protocol]));
         for (const row of rows) {
-            assert.equal(row.protocol, BUILTIN_PROVIDER_PROTOCOLS[row.builtin_key]);
+            assert.equal(row.protocol, protocols[row.builtin_key]);
             assert.equal(BUILTIN_UUID_TO_KEY[row.id], row.builtin_key);
         }
     });

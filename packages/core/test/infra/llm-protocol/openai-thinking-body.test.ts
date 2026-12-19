@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  describe, it, mock  } from "node:test";
-import {  ThinkingBody  } from "../../../src/api/service/llm-protocol/impl/apply-thinking-to-body.js";
-import {  OpenAiProtocolService  } from "../../../src/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
+import {  ThinkingBodyCodec  } from "../../../src/internal/domain/component/llm/thinking-body.codec.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
+import {  OpenaiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
 
 /** 把假 fetch 登记成网络传输驱动（实现类构造不再收 fetch 参数，走 TransportRegistry）。 */
@@ -20,9 +21,9 @@ function jsonResponse(): Response {
 }
 
 describe("OpenAI thinking body", () => {
-    it("ThinkingBody.apply('openai') 写入 reasoning_effort", () => {
+    it("ThinkingBodyCodec.apply('openai') 写入 reasoning_effort", () => {
         const body: Record<string, unknown> = { model: "gpt-4o" };
-        ThinkingBody.apply("openai", body, {
+        ThinkingBodyCodec.apply("openai", body, {
             protocol: "openai",
             openai: { reasoning_effort: "high" },
         });
@@ -33,7 +34,7 @@ describe("OpenAI thinking body", () => {
 
     it("未传 thinking 时不写入字段", () => {
         const body: Record<string, unknown> = { model: "gpt-4o" };
-        ThinkingBody.apply("openai", body, undefined);
+        ThinkingBodyCodec.apply("openai", body, undefined);
         assert.equal(body.reasoning_effort, undefined);
         assert.equal(body.thinking, undefined);
     });
@@ -41,7 +42,7 @@ describe("OpenAI thinking body", () => {
     it("GLM 型号与 gpt-* 行为一致：仅写入 reasoning_effort", () => {
         for (const model of ["glm-4.7", "glm-5.2"]) {
             const body: Record<string, unknown> = { model };
-            ThinkingBody.apply("openai", body, {
+            ThinkingBodyCodec.apply("openai", body, {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
             });
@@ -53,7 +54,7 @@ describe("OpenAI thinking body", () => {
 
     it("GLM 型号未传 thinking 时不写入任何思考字段", () => {
         const body: Record<string, unknown> = { model: "glm-4.7" };
-        ThinkingBody.apply("openai", body, undefined);
+        ThinkingBodyCodec.apply("openai", body, undefined);
         assert.equal("reasoning_effort" in body, false);
         assert.equal("thinking" in body, false);
         assert.equal("enable_thinking" in body, false);
@@ -61,7 +62,7 @@ describe("OpenAI thinking body", () => {
 
     it("协议不匹配时不写入字段", () => {
         const body: Record<string, unknown> = { model: "gpt-4o" };
-        ThinkingBody.apply("openai", body, {
+        ThinkingBodyCodec.apply("openai", body, {
             protocol: "anthropic",
             anthropic: { type: "enabled", budget_tokens: 1000 },
         });
@@ -76,18 +77,17 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenAiProtocolService();
-        await adapter.chat({
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4o",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
             },
-        });
+        }).result);
 
         assert.equal(captured.reasoning_effort, "medium");
     });
@@ -100,18 +100,17 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenAiProtocolService();
-        await adapter.chat({
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4o",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "low" },
             },
-        });
+        }).result);
 
         assert.equal(captured.reasoning_effort, "low");
         const messages = captured.messages as unknown[];
@@ -127,18 +126,17 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenAiProtocolService();
-        await adapter.chat({
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",
             vendorModelId: "glm-4.7",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
             },
-        });
+        }).result);
 
         assert.equal(captured.reasoning_effort, "medium");
         assert.equal("thinking" in captured, false);
@@ -153,14 +151,13 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenAiProtocolService();
-        await adapter.chat({
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",
             vendorModelId: "glm-4.7",
             userContent: "hi",
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
-        });
+        }).result);
 
         assert.equal("reasoning_effort" in captured, false);
         assert.equal("thinking" in captured, false);

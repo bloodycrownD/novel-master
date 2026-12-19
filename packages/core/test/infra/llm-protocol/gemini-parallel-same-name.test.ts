@@ -7,8 +7,9 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiSseParser  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-sse-parser.js";
-import {  GeminiMapper  } from "../../../src/api/service/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import {  GeminiSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-sse-parser.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 
 type Block = { type: string } & Record<string, unknown>;
 
@@ -31,7 +32,7 @@ describe("gemini 并行同名 functionCall", () => {
                 { functionCall: { name: "read_file", args: { path: "b.md" } } },
             ]),
         );
-        const uses = toolUseBlocks(parser.finish().blocks);
+        const uses = toolUseBlocks(unwrap(parser.finish()).blocks);
         assert.equal(uses.length, 2, "修复前只有 1 条（塌陷）");
         assert.equal((uses[0]!.input as { path: string }).path, "a.md");
         assert.equal((uses[1]!.input as { path: string }).path, "b.md");
@@ -49,7 +50,7 @@ describe("gemini 并行同名 functionCall", () => {
                 { functionCall: { name: "read_file", args: { path: "a", n: 1, m: 2 } } },
             ]),
         );
-        const uses = toolUseBlocks(parser.finish().blocks);
+        const uses = toolUseBlocks(unwrap(parser.finish()).blocks);
         assert.equal(uses.length, 1, "ordinal 不得把同一调用拆成三条");
         assert.deepEqual(uses[0]!.input, { path: "a", n: 1, m: 2 });
     });
@@ -62,7 +63,7 @@ describe("gemini 并行同名 functionCall", () => {
                 { functionCall: { id: "fc-2", name: "read_file", args: { path: "b" } } },
             ]),
         );
-        const uses = toolUseBlocks(parser.finish().blocks);
+        const uses = toolUseBlocks(unwrap(parser.finish()).blocks);
         assert.equal(uses.length, 2);
         assert.deepEqual(
             uses.map((u) => u.id),
@@ -77,7 +78,7 @@ describe("gemini 并行同名 functionCall", () => {
         ];
         const parser = GeminiSseParser.create();
         parser.feed(chunkOf(parts));
-        const streamed = toolUseBlocks(parser.finish().blocks);
+        const streamed = toolUseBlocks(unwrap(parser.finish()).blocks);
         assert.equal(streamed.length, 2);
         assert.notEqual(streamed[0]!.id, streamed[1]!.id);
 
@@ -100,7 +101,7 @@ describe("gemini 并行同名 functionCall", () => {
         const parser = GeminiSseParser.create();
         parser.feed(chunkOf([{ functionCall: { name: "read_file", args: { path: "a.md" } } }]));
         parser.feed(chunkOf([{ functionCall: { name: "read_file", args: { path: "b.md" } } }]));
-        const uses = toolUseBlocks(parser.finish().blocks);
+        const uses = toolUseBlocks(unwrap(parser.finish()).blocks);
         assert.equal(uses.length, 1, "增量 part 形态下的已知塌缩（R1 未闭合）");
         assert.equal(
             (uses[0]!.input as { path: string }).path,

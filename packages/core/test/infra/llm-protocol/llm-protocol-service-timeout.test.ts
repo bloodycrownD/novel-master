@@ -23,8 +23,8 @@
 import assert from "node:assert/strict";
 import {  describe, it, afterEach  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  AnthropicProtocolService  } from "../../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 
@@ -70,33 +70,28 @@ describe("llm-protocol-service-timeout（driver-system：超时映射跟传输�
         };
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
 
-        const service = new AnthropicProtocolService();
-        const chatPromise = service.chat({
+        const service = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const request = service.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
             userContent: "hi",
             stream: true,
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
         });
         await settleAsync();
 
         // 首帧正常投递后 transport 抛超时错误 → 外壳按已有数据判 idle 分级
         bodyControl.error(nameTimeoutError());
 
-        // isRequestAborted 对超时错误三条件全不命中 → service catch 走 rethrow，
-        // 不会返回 partial blocks 正常完成
-        await assert.rejects(
-            chatPromise,
-            (err: unknown) => {
-                assert.ok(
-                    AppErrorOps.is(err, "PROVIDER_STREAM_TIMEOUT"),
-                    `应 rethrow 超时错误，实际：${String(err)}`,
-                );
-                assert.equal(err.details?.phase, "idle");
-                assert.equal(err.details?.timeoutMs, undefined);
-                return true;
-            },
-        );
+        const outcome = await request.result;
+        assert.equal(outcome.kind, "failed");
+        if (outcome.kind === "failed") {
+            assert.ok(
+                AppErrorOps.is(outcome.error, "PROVIDER_STREAM_TIMEOUT"),
+                `应 rethrow 超时错误，实际：${String(outcome.error)}`,
+            );
+            assert.equal(outcome.error.details?.phase, "idle");
+            assert.equal(outcome.error.details?.timeoutMs, undefined);
+        }
     });
 });

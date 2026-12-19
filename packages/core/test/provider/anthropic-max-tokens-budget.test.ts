@@ -6,11 +6,12 @@
  * 1 token，且 low/medium/high 三档全同。现两处同源 `ANTHROPIC_SAMPLING_DEFAULTS`。
  */
 import assert from "node:assert/strict";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolService  } from "../../src/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import {  ThinkingLevelPresets  } from "../../src/internal/domain/model/provider/thinking-level-presets.js";
 import {  ANTHROPIC_BODY_DEFAULT_MAX_TOKENS  } from "../../src/internal/domain/model/provider/resolve-thinking-wire.js";
 import {  ANTHROPIC_SAMPLING_DEFAULTS  } from "../../src/api/model/provider/protocol-sampling-defaults.js";
@@ -33,16 +34,15 @@ async function captureAnthropicBody(
         );
     });
     TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-    const adapter = new AnthropicProtocolService();
-    await adapter.chat({
-        scope: AbortScopeFactory.create(),
+    const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+    unwrap(await adapter.chat({
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",
         vendorModelId: "claude",
         userContent: "hi",
         ...(req.sampling != null ? { sampling: req.sampling } : {}),
         ...(req.thinking != null ? { thinking: req.thinking } : {}),
-    } as Parameters<typeof adapter.chat>[0]);
+    } as Parameters<typeof adapter.chat>[0]).result);
     return captured;
 }
 

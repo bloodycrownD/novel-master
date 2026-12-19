@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  InlineThinkingParser  } from "../../../src/api/service/llm-protocol/impl/inline-thinking-parser.js";
+import {  InlineThinkingParser  } from "../../../src/internal/domain/component/llm/inline-thinking.parser.js";
 
 describe("inline-thinking-parser", () => {
     it("emitDirectTextDelta 直通写入 textParts 并发出 text-delta", () => {
         const state = { textParts: [] as string[] };
         const events: Array<{ type: string; text: string }> = [];
         InlineThinkingParser.emitDirectTextDelta(state, "Hello", (ev) => {
-            if (ev.type === "text-delta") {
+            if (ev.type === "CHAT:TEXT_DELTA") {
                 events.push(ev);
             }
         });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import {  SseParseErrors  } from "../../../src/api/service/llm-protocol/impl/sse-parse-errors.js";
+import {  SseMalformedLineTracker  } from "../../../src/internal/domain/component/llm/sse-malformed-line.tracker.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 
@@ -24,9 +24,9 @@ describe("sse-parse-errors", () => {
         delete process.env.NM_DEBUG_LLM_FETCH;
         const logs = captureLogs();
         try {
-            assert.equal(SseParseErrors.isDebugEnabled(), false);
+            assert.equal(SseMalformedLineTracker.isDebugEnabled(), false);
             const diag = { malformedLineCount: 0 };
-            SseParseErrors.recordMalformedLine(diag, "{bad");
+            SseMalformedLineTracker.recordMalformedLine(diag, "{bad");
             assert.equal(diag.malformedLineCount, 1);
             assert.equal(logs.records.length, 0);
         } finally {
@@ -38,8 +38,8 @@ describe("sse-parse-errors", () => {
         process.env.NM_DEBUG_LLM_SSE = "1";
         const logs = captureLogs();
         try {
-            assert.equal(SseParseErrors.isDebugEnabled(), true);
-            SseParseErrors.recordMalformedLine({ malformedLineCount: 0 }, "{bad-json");
+            assert.equal(SseMalformedLineTracker.isDebugEnabled(), true);
+            SseMalformedLineTracker.recordMalformedLine({ malformedLineCount: 0 }, "{bad-json");
             assert.equal(logs.records.length, 1);
             assert.equal(logs.records[0]!.level, "warn");
             assert.equal(logs.records[0]!.scope, "llm.sse-parse");
@@ -53,7 +53,7 @@ describe("sse-parse-errors", () => {
 
     it("零 block 且有畸形行时报 MALFORMED_SSE（返回值通道）", () => {
         const diag = { malformedLineCount: 2 };
-        const result = SseParseErrors.assertSucceededOrThrow(diag, [], "openai");
+        const result = SseMalformedLineTracker.checkResult(diag, [], "openai");
         assert.ok(!result.ok);
         assert.ok(AppErrorOps.is(result.error, "PROVIDER_MALFORMED_SSE"));
         assert.match(result.error.message, /malformed SSE line/);
