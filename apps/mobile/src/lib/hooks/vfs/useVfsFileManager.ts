@@ -26,7 +26,7 @@ import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrum
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/model/vfs/vfs-file-manager';
 
 export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerController {
-    const {rootPath, vfs, workplaceRootPath, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
+    const {rootPath, vfs, workplaceRootPath, sessionId, onOpenFile, pullFromParent, pushToParent, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
     const {showToast} = useToast();
     const root = rootPath;
     // 确认请求（五处删除/覆盖类确认共用一张 ConfirmDialog）：子 hook 经 askConfirm 入队，
@@ -55,7 +55,6 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         workplaceRootPath,
         sessionId,
         root,
-        onOpenFileHistory,
         showToast,
         isProtectedPath,
         currentPath: nav.currentPath,
@@ -214,7 +213,6 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         transfer: transfer.task,
         menuPath: entry.menuPath,
         menuRow: entry.menuRow,
-        onOpenFileHistory: onOpenFileHistory ?? null,
         importSheetTarget: transfer.importSheetTarget,
         dirRuleOpen: entry.dirRuleOpen,
         dirRuleInitial: entry.dirRuleInitial,

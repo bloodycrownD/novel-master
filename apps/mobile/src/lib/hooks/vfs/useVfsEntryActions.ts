@@ -27,8 +27,6 @@ export type UseVfsEntryActionsParams = {
     readonly workplaceRootPath?: string;
     readonly sessionId?: string;
     readonly root: string;
-    /** 文件历史屏入口：传入时文件行菜单出现「历史」项（回调收被点文件的绝对路径）。 */
-    readonly onOpenFileHistory?: (path: string) => void;
     readonly showToast: (message: string, options?: ToastOptions) => void;
     readonly isProtectedPath?: (path: string) => string | null;
     readonly currentPath: string;
@@ -72,7 +70,7 @@ export type VfsEntryActions = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 五个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions {
-    const {vfs, workplaceRootPath, sessionId, root, onOpenFileHistory, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, batch, openImportSheet, runExport, askConfirm} = p;
+    const {vfs, workplaceRootPath, sessionId, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, batch, openImportSheet, runExport, askConfirm} = p;
     const [menuPath, setMenuPath] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
     const [dirRuleOpen, setDirRuleOpen] = useState(false);
@@ -339,11 +337,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 });
                 return;
             }
-            if (action === 'file-history') {
-                // 文件历史屏入口（变更点 38）：仅文件行挂菜单项，回调由宿主注入导航。
-                onOpenFileHistory?.(menuPath);
-                return;
-            }
             if (action === 'export') {
                 // dir 行导出 ZIP，file 行导出单文件——同一「导出」按行类型分流
                 // （menuRow 在闭包内有效，见入口守卫时序注释）。
@@ -356,7 +349,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
         }
-    }, [menuPath, menuRow, isProtectedPath, showToast, vfs, workplaceRootPath, currentPath, openPrompt, sessionId, refreshComposerStatus, root, onOpenFileHistory, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm, deleteMenuEntry]);
+    }, [menuPath, menuRow, isProtectedPath, showToast, vfs, workplaceRootPath, currentPath, openPrompt, sessionId, refreshComposerStatus, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm, deleteMenuEntry]);
 
     /** 打开目录规则 sheet：从条目元信息读当前规则换算表单初值。 */
     const openDirRuleSheet = useCallback(async () => {

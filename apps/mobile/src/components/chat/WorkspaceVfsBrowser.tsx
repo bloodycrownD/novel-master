@@ -18,8 +18,6 @@ type Props = {
     vfs: VfsService;
     workplaceRootPath: string;
     onOpenFile: (path: string) => void;
-    /** 文件历史屏入口：文件行菜单「历史」项的回调（宿主导航）。 */
-    onOpenFileHistory: (path: string) => void;
     /** Android 返回键逐级退目录的句柄落点：项目工作区的句柄 ref（宿主 ChatTabScreen 的 projectVfsRef）。 */
     handleRef: React.RefObject<VfsFileManagerHandle | null>;
     /** 目录变化通知（宿主同步系统返回状态）；不可见时宿主自行置空。 */
@@ -28,11 +26,11 @@ type Props = {
     onModelState?: (snapshot: VfsModelStateSnapshot | null) => void;
 };
 
-export function WorkspaceVfsBrowser({projectId, vfs, workplaceRootPath, onOpenFile, onOpenFileHistory, handleRef, onDirectoryChange, onModelState}: Props) {
+export function WorkspaceVfsBrowser({projectId, vfs, workplaceRootPath, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
     const insets = useSafeAreaInsets();
     // 项目工作区根按业务编号经核心层 VfsRoots 取（「编号 ↔ 路径」单源），不自拼目录约定。
     const rootPath = VfsRoots.projectWorkplace(projectId);
-    const fm = useVfsFileManager({vfs, workplaceRootPath, rootPath, onOpenFile, onOpenFileHistory, onDirectoryChange, moveTargetLabel: coreT({key: 'ui.vfs.workspace_root'})});
+    const fm = useVfsFileManager({vfs, workplaceRootPath, rootPath, onOpenFile, onDirectoryChange, moveTargetLabel: coreT({key: 'ui.vfs.workspace_root'})});
 
     // 句柄落到宿主 ref：系统返回键按它逐级退目录；卸载时同步清掉，避免悬句柄。
     const handle = fm.handle;

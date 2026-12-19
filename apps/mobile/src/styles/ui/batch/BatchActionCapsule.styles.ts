@@ -23,6 +23,8 @@ export const batchActionCapsuleStyles = StyleSheet.create(theme => ({
         alignItems: 'stretch',
         borderRadius: 24,
         borderWidth: StyleSheet.hairlineWidth,
+        backgroundColor: theme.tabBarBackground,
+        borderColor: theme.borderLight,
         padding: theme.spaceXs,
         ...Platform.select({
             android: {elevation: 2},

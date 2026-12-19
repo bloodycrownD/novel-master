@@ -108,7 +108,6 @@ function ProbeHost({onSnapshot, handleRef}: {onSnapshot: (snapshot: VfsModelStat
                 vfs={fakeVfs as never}
                 workplaceRootPath="/projects/p1/workplace"
                 onOpenFile={() => undefined}
-                onOpenFileHistory={() => undefined}
                 handleRef={handleRef}
                 onModelState={next => {
                     onSnapshot(next);

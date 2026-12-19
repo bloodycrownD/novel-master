@@ -29,5 +29,6 @@ export const editorScreenShellStyles = StyleSheet.create(theme => ({
     saveText: (disabled: boolean) => ({color: disabled ? theme.textSecondary : theme.primary}),
     // nm-style: keep-local — 同上。
     toggleText: (active: boolean) => ({color: active ? theme.primary : theme.textSecondary}),
+    menuText: {color: theme.textSecondary},
     preview: {flex: 1, minHeight: 0, padding: theme.spaceMd, backgroundColor: theme.surface},
 }));

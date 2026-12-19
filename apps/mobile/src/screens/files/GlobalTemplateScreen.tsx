@@ -38,12 +38,6 @@ export function GlobalTemplateScreen() {
             },
             [navigation],
         ),
-        onOpenFileHistory: useCallback(
-            (path: string) => {
-                navigation.navigate('FileHistory', {path});
-            },
-            [navigation],
-        ),
     });
     const {crumbs, goTo} = fm;
     useImperativeHandle(fileRef, () => fm.handle, [fm.handle]);

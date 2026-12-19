@@ -157,7 +157,6 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
     } else {
         entityMenuItems = [
             ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'toggle' as LineIconName}] : []),
-            ...(fm.onOpenFileHistory != null ? [{label: coreT({key: "ui.vfs.menu_file_history"}), action: 'file-history'}] : []),
             RENAME_MENU_ITEM,
             DELETE_MENU_ITEM,
         ];

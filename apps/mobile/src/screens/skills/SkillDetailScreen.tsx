@@ -49,7 +49,6 @@ type SkillVfsBrowserProps = {
     /** 顶栏动作位的「新建」浮窗菜单（普通态；多选态由 BatchMode 换成全选开关）。 */
     readonly headerAction: ReactNode;
     readonly onOpenFile: (path: string) => void;
-    readonly onOpenFileHistory: (path: string) => void;
     readonly isProtectedPath: (path: string) => string | null;
     readonly pathLabel: (path: string) => string;
 };
@@ -60,7 +59,6 @@ const SkillVfsBrowser = forwardRef<VfsFileManagerHandle, SkillVfsBrowserProps>(f
         vfs: props.vfs,
         rootPath: props.rootPath,
         onOpenFile: props.onOpenFile,
-        onOpenFileHistory: props.onOpenFileHistory,
         isProtectedPath: props.isProtectedPath,
         pathLabel: props.pathLabel,
         // 批量「移动」进目标目录选择页：面包屑根一级 = 技能展示名。
@@ -179,12 +177,6 @@ export function SkillDetailScreen() {
         },
         [navigation],
     );
-    const openFileHistory = useCallback(
-        (fullPath: string) => {
-            navigation.navigate('FileHistory', {path: fullPath});
-        },
-        [navigation],
-    );
 
     if (loading && item == null) {
         return (
@@ -211,7 +203,6 @@ export function SkillDetailScreen() {
                 vfs={vfs}
                 rootPath={skillRoot}
                 onOpenFile={openFile}
-                onOpenFileHistory={openFileHistory}
                 // SKILL.md 入口的树内绝对路径保护判定（join 走核心层，入口文件名取核心层
                 // SKILL_ENTRY_FILE 单源）；路径标签显示技能根下的相对路径（Path.relative，
                 // 根显示 /，越界回退文件名）。

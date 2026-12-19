@@ -93,7 +93,6 @@ function mockBuildFm() {
         transfer: null,
         menuPath: null,
         menuRow: undefined,
-        onOpenFileHistory: null,
         importSheetTarget: null,
         dirRuleOpen: false,
         dirRuleInitial: undefined,

@@ -116,8 +116,6 @@ export type VfsFileManagerParams = {
         sessionId: string;
         onPushed?: () => void;
     };
-    /** 文件历史屏入口：传入时文件行菜单出现「历史」项，回调收被点文件的绝对路径。 */
-    onOpenFileHistory?: (path: string) => void;
     /** 当前目录变化时通知父组件（用于同步系统返回状态）。 */
     onDirectoryChange?: () => void;
     /**
@@ -163,8 +161,6 @@ export type VfsFileManagerController = {
     readonly transfer: VfsTransferTask | null;
     readonly menuPath: string | null;
     readonly menuRow: MappedVfsRow | undefined;
-    /** 文件历史屏入口；缺省 = 宿主未接历史屏，文件行菜单不挂「历史」项。 */
-    readonly onOpenFileHistory: ((path: string) => void) | null;
     /** 导入形式子菜单的目标目录；null = 关闭。行菜单 / more 菜单的导入项都以它判显隐。 */
     readonly importSheetTarget: string | null;
     readonly dirRuleOpen: boolean;

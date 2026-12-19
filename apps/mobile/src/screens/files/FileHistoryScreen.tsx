@@ -4,7 +4,7 @@
  * - 数据源 Container.get('fileHistoryService').listHistory（core FileHistory：version 升序即时间序，
  *   相邻同 content_hash 已合并、墓碑参与序列）；还原走 restoreToVersion
  *   （restore 写入追加一条历史，消息与检查点不受影响）。
- * - 入口：文件浏览器条目菜单「历史」（宿主注入 onOpenFileHistory 后导航至此）。
+ * - 入口：文件编辑屏顶部工具栏「文件历史」（当前打开文件的路径）。
  * - 手动验收口径（prd.md:232-233）：打开历史 → 按时间列出 → 还原一次。
  */
 import React, {useCallback, useEffect, useState} from 'react';

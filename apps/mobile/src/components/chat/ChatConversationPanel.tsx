@@ -95,7 +95,6 @@ type SessionVfsBrowserProps = {
     readonly onDirectoryChange: () => void;
     readonly onPulled: () => void;
     readonly onPushed: () => void;
-    readonly onOpenFileHistory: (path: string) => void;
 };
 
 const SessionVfsBrowser = forwardRef<VfsFileManagerHandle, SessionVfsBrowserProps>(function SessionVfsBrowser(props, ref) {
@@ -113,7 +112,6 @@ const SessionVfsBrowser = forwardRef<VfsFileManagerHandle, SessionVfsBrowserProp
             onPushed: props.onPushed,
         },
         onOpenFile: props.onOpenFile,
-        onOpenFileHistory: props.onOpenFileHistory,
         onDirectoryChange: props.onDirectoryChange,
         // 批量「移动」进目标目录选择页：面包屑根一级 = 工作区。
         moveTargetLabel: coreT({key: 'ui.vfs.workspace_root'}),
@@ -356,7 +354,6 @@ export function ChatConversationPanel({
         onOpenFileEditor,
         onRefreshChatMeta,
         workspaceVfsRef,
-        navigation,
     } = ctx;
 
     // 当前会话 run 是否活跃（单元投影派生：starting|running）。
@@ -477,7 +474,6 @@ export function ChatConversationPanel({
                     rootPath={sessionWorktreeRoot}
                     sessionId={sessionId}
                     onOpenFile={path => onOpenFileEditor(path, 'session')}
-                    onOpenFileHistory={path => navigation.navigate('FileHistory', {path})}
                     onDirectoryChange={emitWorkspaceBackState}
                     onPulled={bumpWorktreeUiToken}
                     onPushed={bumpWorktreeUiToken}

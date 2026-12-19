@@ -62,6 +62,8 @@ type EditorScreenShellProps<T extends string> = {
     };
     /** toolbar 与 SegmentedControl 之间的附加行（如更新时间/字数统计）。 */
     toolbarExtra?: React.ReactNode;
+    /** toolbar 末尾的文字动作（如文件编辑的「文件历史」），形态与保存 / 切换一致。 */
+    menu?: ReadonlyArray<{testID?: string; accessibilityLabel?: string; label: string; onPress: () => void}>;
     /** 预览态渲染档位（markdown/文本），两屏共用同一组选项；纯编辑态可不传。 */
     segmented?: {
         options: readonly SegmentOption<T>[];
@@ -84,13 +86,14 @@ export function EditorScreenShell<T extends string>({
     titlePress,
     toggle,
     toolbarExtra,
+    menu,
     segmented,
     previewMode,
     preview,
     editor,
 }: EditorScreenShellProps<T>) {
     /** 无标题、无动作位 → 整行不渲染：导航栏已有标题时别在页内再叠一个重复标题。 */
-    const hasToolbar = save != null || title != null || titlePress != null || toggle != null;
+    const hasToolbar = save != null || title != null || titlePress != null || toggle != null || (menu != null && menu.length > 0);
 
     /** 无标题不渲染标题位；有按压回调走按钮形态，否则纯文本标题。 */
     let titleNode: React.ReactNode = null;
@@ -131,6 +134,11 @@ export function EditorScreenShell<T extends string>({
                             </Text>
                         </Pressable>
                     ) : null}
+                    {menu?.map(item => (
+                        <Pressable key={item.label} testID={item.testID} accessibilityLabel={item.accessibilityLabel ?? item.label} style={styles.toolbarBtn} onPress={item.onPress}>
+                            <Text style={styles.menuText}>{item.label}</Text>
+                        </Pressable>
+                    ))}
                 </View>
             ) : null}
             {toolbarExtra}

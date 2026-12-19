@@ -3,7 +3,8 @@
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Keyboard, Pressable, Text, View} from 'react-native';
-import {useRoute, type RouteProp} from '@react-navigation/native';
+import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {Path, Number} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
@@ -22,6 +23,7 @@ import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
 import {fileEditorStyles as styles} from '@/styles/screens/files/FileEditorScreen.styles';
 
 type FileEditorRoute = RouteProp<RootStackParamList, 'FileEditor'>;
+type FileEditorNavigation = NativeStackNavigationProp<RootStackParamList>;
 
 /** Last-saved timestamp for the stats row (device local time). */
 function formatFileMtime(ms: number): string {
@@ -65,6 +67,7 @@ async function readFileIntoEditor(vfs: VfsService, path: string, isCancelled: ()
 export function FileEditorScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
+    const navigation = useNavigation<FileEditorNavigation>();
     const route = useRoute<FileEditorRoute>();
     const {path, sessionId: routeSessionId} = route.params;
     // 会话身份：路由显式携带优先，缺省按路径向核心层反解（§3.6：从全部文件页打开
@@ -223,6 +226,7 @@ export function FileEditorScreen() {
             titlePress={editorFocused && !previewMode ? {testID: 'file-editor-dismiss-toolbar', onPress: dismissEditor} : undefined}
             toggle={{previewMode, onPress: togglePreview}}
             toolbarExtra={statsRow}
+            menu={[{testID: 'file-editor-history', label: coreT({key: 'ui.vfs.menu_file_history'}), onPress: () => navigation.navigate('FileHistory', {path})}]}
             segmented={{
                 options: [
                     {value: 'markdown', label: 'Markdown'},

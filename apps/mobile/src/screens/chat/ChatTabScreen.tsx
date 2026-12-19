@@ -408,7 +408,6 @@ function ChatTabScreenContent() {
                         workplaceRootPath={scope.projectWorktreeRoot}
                         vfsRefreshKey={ctx.vfsRefreshKey}
                         onOpenFile={path => ctx.onOpenFileEditor(path, 'project')}
-                        onOpenFileHistory={path => navigation.navigate('FileHistory', {path})}
                         handleRef={projectVfsRef}
                         onDirectoryChange={emitProjectsWorkspaceBackState}
                         onModelState={setProjectVfsState}

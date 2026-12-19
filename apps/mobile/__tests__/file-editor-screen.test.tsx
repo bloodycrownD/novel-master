@@ -11,6 +11,7 @@ import {fakeServices} from '../test-utils/fake-services';
 const mockDismiss = jest.fn();
 const mockShowToast = jest.fn();
 const mockCodeEditorBlur = jest.fn();
+const mockNavigate = jest.fn();
 
 const mockRead = jest.fn<VfsService['read']>();
 
@@ -30,6 +31,7 @@ jest.mock('@react-navigation/native', () => ({
     }),
     useNavigation: () => ({
         addListener: jest.fn(() => jest.fn()),
+        navigate: mockNavigate,
     }),
 }));
 
@@ -270,6 +272,7 @@ describe('FileEditorScreen', () => {
     beforeEach(() => {
         mockDismiss.mockClear();
         mockShowToast.mockClear();
+        mockNavigate.mockClear();
         mockRead.mockClear();
         mockWrite.mockClear();
         mockSaveFile.mockClear();
@@ -298,6 +301,15 @@ describe('FileEditorScreen', () => {
         expect(
             findOptionalByTestId(tree.root, 'file-editor-browse-scroll'),
         ).toBeUndefined();
+    });
+
+    it('顶部菜单末尾的「文件历史」按当前文件路径导航到 FileHistory', async () => {
+        const tree = await renderLoadedScreen();
+        const history = findToolbarPressableByLabel(tree.root, '文件历史');
+        await act(async () => {
+            history.props.onPress();
+        });
+        expect(mockNavigate).toHaveBeenCalledWith('FileHistory', {path: '/notes/readme.md'});
     });
 
     it('T-F2: 编辑态 value 传入 CodeEditorWebView', async () => {
