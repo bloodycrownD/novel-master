@@ -43,7 +43,12 @@ import { DefaultModelRequestService } from "@/internal/domain/manager/provider/m
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
+import { ProviderCredentialManager } from "@/internal/domain/manager/provider/provider-credential.manager.js";
+import { ModelSuggestionManager } from "@/internal/domain/manager/provider/model-suggestion.manager.js";
+import { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
+import { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
+import { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
+import { ModelSelectionManager } from "@/internal/domain/manager/provider/model-selection.manager.js";
 import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -61,6 +66,8 @@ import { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.manag
 import { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
 import { FileAgentDefinitionRepository } from "@/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import { KkvModelSuggestionRepository } from "@/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.js";
+import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
@@ -192,6 +199,9 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsImportManager",
     "vfsExportManager",
     "vfsEntryRepository",
+    "providerRepository",
+    "savedModelRepository",
+    "kkvModelSuggestionRepository",
     "vfsRevisionRepository",
     "vfsContentRepository",
     "messageCheckpointRepository",
@@ -220,6 +230,13 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionDataPurge",
     "skillRegisterGc",
     "versionCleanup",
+    "providerManager",
+    "providerCredentialManager",
+    "modelSuggestionManager",
+    "savedModelManager",
+    "savedModelSettingsManager",
+    "providerModelFetchManager",
+    "modelSelectionManager",
 ];
 
 export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows]: RegistryRow<CoreSet, K> } = {
@@ -348,6 +365,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
     skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
+    providerRepository: repositoryRow(SqliteProviderRepository),
+    savedModelRepository: repositoryRow(SqliteSavedModelRepository),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
     vfsContentRepository: repositoryRow(SqliteVfsContentRepository),
     messageCheckpointRepository: repositoryRow(SqliteMessageCheckpointRepository),
@@ -567,7 +586,12 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // WorkplaceManager(rootPath)（工作区线）、api/driver/driver-kit 的 SkspNodeFactory 与其加密件
     // AesGcm（依赖 node:crypto，进手机端 Metro 依赖闭包）、    // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
-    providerModelManager: () => new ProviderModelManager(),
+    providerCredentialManager: () => new ProviderCredentialManager(),
+    modelSuggestionManager: () => new ModelSuggestionManager(),
+    savedModelManager: () => new SavedModelManager(),
+    savedModelSettingsManager: () => new SavedModelSettingsManager(),
+    providerModelFetchManager: () => new ProviderModelFetchManager(),
+    modelSelectionManager: () => new ModelSelectionManager(),
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     manualCompactionManager: () => new ManualCompactionManager(),
@@ -607,8 +631,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     fileAgentDefinitionRepository: () => () => new FileAgentDefinitionRepository(),
     // kkv 模型建议仓储：providers 行的模型建议读写下层（原 provider.manager 的 suggestions() 现造收进行）。
     kkvModelSuggestionRepository: () => new KkvModelSuggestionRepository(),
-    // 工作区指针状态：providerModels 行 setCurrentModelId 的指针下层（spec §56 点名行名 persistentState，
-    // 原 provider-model.manager 的 state() 现造收进行）。
+    // 工作区指针状态：setCurrentModelId 的指针下层。
     persistentStateRepository: () => new PersistentStateRepository(),
     // KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层，服务逐方法转调）。
     kkvManager: () => new KkvManager(),

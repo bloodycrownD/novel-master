@@ -1,5 +1,5 @@
 /**
- * SQLite `llm_saved_model` repository.
+ * SQLite `llm_saved_model` repository。
  *
  * @module domain/repo/provider/sqlite-saved-model.repository
  */
@@ -12,11 +12,18 @@ import { LogFactory } from "@/api/common/log/log-factory.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import type { SavedModelPort } from "../port/saved-model.port.js";
+import type { SavedModelChanges, SavedModelPort, SavedModelQueryParams } from "../port/saved-model.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
-/** 行 → 实体转码：settings 解码失败经 `Result.err` 原样接力（坏行按仓储边界上报）。 */
+const ENABLED_TRUE = 1;
+const ENABLED_FALSE = 0;
+
+function enabledDbValue(enabled: boolean): number {
+    return enabled ? ENABLED_TRUE : ENABLED_FALSE;
+}
+
+/** 行 → 实体转码：settings 解码失败经 `Result.err` 原样接力。 */
 function rowToSaved(row: Row): Result<SavedModel, AppError> {
     const settings = SavedModelSettingsJson.fromJson(JSON.parse(String(row.settings_json)) as unknown);
     if (!settings.ok) return Result.err(settings.error);
@@ -32,21 +39,28 @@ function rowToSaved(row: Row): Result<SavedModel, AppError> {
     });
 }
 
-/** TDBC-backed saved model repository. */
+function queryParams(params: SavedModelQueryParams): Record<string, unknown> {
+    return {
+        id: params.id,
+        ids: params.ids,
+        providerId: params.providerId,
+        providerIds: params.providerIds,
+        enabled: params.enabled === undefined ? undefined : enabledDbValue(params.enabled),
+    };
+}
+
+/** TDBC-backed `llm_saved_model` repository. */
 export class SqliteSavedModelRepository extends BaseRepository implements SavedModelPort {
-    async listByProvider(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.listByProvider, { providerId });
-        const out: SavedModel[] = [];
-        for (const row of rows) {
-            const saved = rowToSaved(row);
-            if (!saved.ok) return Result.err(saved.error);
-            out.push(saved.value);
+    async queryByParams(params: SavedModelQueryParams): Promise<Result<SavedModel[], AppError>> {
+        if (params.ids?.length !== 0 && params.providerIds?.length !== 0) {
+            const rows = await this.tdbcTemplate.query(LlmSavedModelSql.queryByParams, queryParams(params));
+            return this.toSavedModels(rows);
         }
-        return Result.ok(out);
+        return Result.ok([]);
     }
 
-    async findById(id: string): Promise<Result<SavedModel | null, AppError>> {
-        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.findById, { id });
+    async queryById(id: string): Promise<Result<SavedModel | null, AppError>> {
+        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.queryByParams, queryParams({ id }));
         if (rows.length === 0) return Result.ok(null);
         return rowToSaved(rows[0]!);
     }
@@ -65,48 +79,43 @@ export class SqliteSavedModelRepository extends BaseRepository implements SavedM
         return Result.ok(undefined);
     }
 
-    // nm-style: keep-public — SavedModelPort 端口方法（saved-model.port 声明）：DefaultProviderModelService 的 editSaved / setEnabled / updateSettings 经端口读-改-写回写，仓储单测直锁整行回写语义。
-    /** ⚠️ 整行回写：调用方必须先读过实体再改（读-改-写），否则 enabled 会被打回默认值。 */
-    async updateById(model: SavedModel): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(LlmSavedModelSql.updateById, {
-            id: model.id,
-            modelName: model.modelName,
-            settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(model.settings)),
-            enabled: model.enabled ? 1 : 0,
-            updatedAtMs: model.updatedAtMs,
-        });
-        return Result.ok(undefined);
+    async updateById(id: string, changes: SavedModelChanges): Promise<Result<boolean, AppError>> {
+        const hasChanges = changes.modelName !== undefined || changes.settings !== undefined || changes.enabled !== undefined || changes.updatedAtMs !== undefined;
+        if (hasChanges) {
+            const result = await this.tdbcTemplate.execute(LlmSavedModelSql.updateById, {
+                id,
+                modelName: changes.modelName,
+                settingsJson: changes.settings !== undefined ? JSON.stringify(SavedModelSettingsJson.toJson(changes.settings)) : undefined,
+                enabled: changes.enabled === undefined ? undefined : enabledDbValue(changes.enabled),
+                updatedAtMs: changes.updatedAtMs,
+            });
+            return Result.ok(result.changes > 0);
+        }
+        return Result.ok(false);
     }
 
-    /** nm-style: keep-public — 实现 SavedModelPort 端口，由 service 经接口注入调用。 */
     async deleteById(id: string): Promise<Result<boolean, AppError>> {
-        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteById, { id });
+        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByParams, { id });
         return Result.ok(result.changes > 0);
     }
 
-    async deleteByProvider(providerId: string): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByProvider, { providerId });
-        return Result.ok(undefined);
+    async deleteByProviderId(providerId: string): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(LlmSavedModelSql.deleteByParams, { providerId });
+        return Result.ok(result.changes);
     }
 
-    /** 整表读出全量行（数据库备份导出 dump 半边）。 */
     async dumpBackupRows(): Promise<Result<Row[], AppError>> {
         const rows = await this.tdbcTemplate.query(LlmSavedModelSql.dumpBackupRows, {});
         return Result.ok(rows);
     }
 
-    /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
     async scrubBackupRows(alias?: string): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(LlmSavedModelSql.scrubBackupRows, { alias });
         return Result.ok(undefined);
     }
 
-    /** nm-style: keep-public — SavedModelPort 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
     async restoreBackupRows(rows: readonly Row[]): Promise<Result<void, AppError>> {
         if (rows.length !== 0) {
-            // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
-            // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
-            // 的列打一条日志不静默，落值走目标表 DEFAULT。
             const tableColumns = new Set((await this.tdbcTemplate.query<{ name: string }>(LlmSavedModelSql.backupRestoreColumns, {})).map((r) => r.name));
             const columns = Object.keys(rows[0]!).filter((column) => {
                 if (tableColumns.has(column)) return true;
@@ -117,5 +126,15 @@ export class SqliteSavedModelRepository extends BaseRepository implements SavedM
             await this.tdbcTemplate.batch(LlmSavedModelSql.backupRestoreRows, { columns }, parametersList);
         }
         return Result.ok(undefined);
+    }
+
+    private toSavedModels(rows: readonly Row[]): Result<SavedModel[], AppError> {
+        const out: SavedModel[] = [];
+        for (const row of rows) {
+            const saved = rowToSaved(row);
+            if (!saved.ok) return Result.err(saved.error);
+            out.push(saved.value);
+        }
+        return Result.ok(out);
     }
 }

@@ -114,7 +114,7 @@ export class PromptLlmInputCount {
         if (resolveVendorModelId !== true) {
             return savedModelId;
         }
-        const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId.trim());
+        const saved = await this.repos.get(SqliteSavedModelRepository).queryById(savedModelId.trim());
         if (!saved.ok || saved.value == null) {
             return savedModelId;
         }

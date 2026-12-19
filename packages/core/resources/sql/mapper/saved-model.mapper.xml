@@ -1,26 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  llm_saved_model 表的 SQL mapper（schema 见 resources/sql/schema/provider.sql）。
-
-  结构约定与 chat-message.mapper.xml 一致：
-  - 语句 id 与 repo 方法同名（camelCase），生成器按 id 产出 generated TS 映射
-    （src/infra/sql-template/generated/），repo 内只留引用。
-  - <sql id="selectColumns"> 经 <include ref> 展开，生成物里每条语句都是完整字面量。
-  - INSERT 的 #{} 占位与 selectColumns 顺序一一对应。
--->
+<!-- llm_saved_model 表的 SQL mapper（schema 见 resources/sql/schema/provider.sql）。 -->
 <mapper namespace="llm_saved_model">
 
   <sql id="selectColumns">id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms</sql>
 
-  <select id="listByProvider">
+  <!-- 读查询：可选 id / ids / providerId / providerIds / enabled 条件，投影取全。 -->
+  <select id="queryByParams">
     SELECT <include ref="selectColumns"/>
     FROM llm_saved_model
-    WHERE provider_id = #{providerId}
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="providerId != null"> AND provider_id = #{providerId}</if>
+      <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
+      <if test="enabled != null"> AND enabled = #{enabled}</if>
+    </where>
     ORDER BY vendor_model_id, model_name
-  </select>
-
-  <select id="findById">
-    SELECT <include ref="selectColumns"/> FROM llm_saved_model WHERE id = #{id}
   </select>
 
   <insert id="insert">
@@ -28,26 +23,30 @@
     VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
   </insert>
 
+  <!-- 选择性更新：只改传了值的列。 -->
   <update id="updateById">
     UPDATE llm_saved_model
-    SET model_name = #{modelName}, settings_json = #{settingsJson}, enabled = #{enabled}, updated_at_ms = #{updatedAtMs}
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="modelName !== undefined">model_name = #{modelName},</if>
+      <if test="settingsJson !== undefined">settings_json = #{settingsJson},</if>
+      <if test="enabled !== undefined">enabled = #{enabled},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
     WHERE id = #{id}
   </update>
 
-  <delete id="deleteById">
-    DELETE FROM llm_saved_model WHERE id = #{id}
+  <!-- 按可选条件删：id / ids / providerId / providerIds。 -->
+  <delete id="deleteByParams">
+    DELETE FROM llm_saved_model
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="providerId != null"> AND provider_id = #{providerId}</if>
+      <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
+    </where>
   </delete>
 
-  <delete id="deleteByProvider">
-    DELETE FROM llm_saved_model WHERE provider_id = #{providerId}
-  </delete>
-
-  <!-- —— 数据库备份（服务商三表整表快照）——
-       备份导出的整表读、导入前的清空与快照写回（repo 备份原语 dumpBackupRows / scrubBackupRows /
-       restoreBackupRows）。alias 缺省清主库，给了则清 alias.table（ATTACH 副本路径）；
-       backupRestoreRows 的列清单由调用处按 pragma 实测列与快照行键的交集渲染（backupRestoreColumns），
-       交集即白名单，只有本表真实存在的列名才可能被拼进语句（跨版本备份多出的列丢弃走 DEFAULT）。
-       VALUES 侧占位符按列数渲染 `?`，行参数由调用处 batch 绑定。 -->
+  <!-- 数据库备份：整表读、清空、快照写回（alias 缺省清主库，给了清 alias.table）。 -->
   <select id="dumpBackupRows">
     SELECT * FROM llm_saved_model
   </select>

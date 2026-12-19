@@ -1,26 +1,33 @@
 /**
- * KKV `nm-model-suggestions` repository (replaces SQLite suggestion table).
+ * KKV `nm-model-suggestions` repository。
  *
  * @module domain/repo/provider/kkv-model-suggestion.repository
  */
 
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
-import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import { type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import { CoreContainer, type Pickup } from "@/api/registry/core-container.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 import { ModelSuggestionCache } from "../../../model/provider/model-suggestion-cache.js";
 import { modelSuggestionCacheSchema } from "../../../model/provider/model-suggestion-cache.schema.js";
+import { SqliteKkvRepository } from "../../kkv/impl/sqlite-kkv.repository.js";
 import type { ModelSuggestionPort } from "../port/model-suggestion.port.js";
 
 /** KKV module for per-provider fetch candidate caches. */
 const MODULE = "nm-model-suggestions";
 
-/** KKV-backed model suggestion repository（构造参数整改：构造清空，kkv 经取值属性取登记行）。 */
+/** KKV-backed model suggestion repository；事务内实例经容器取绑事务连接的 KKV 仓储。 */
 export class KkvModelSuggestionRepository implements ModelSuggestionPort {
-    private get kkv() { return CoreContainer.get("kkvService"); }
+    private container: Pickup = CoreContainer;
 
-    async listByProvider(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
+    bindContainer(container: Pickup): void {
+        this.container = container;
+    }
+
+    private get kkv() { return this.container.get("repositoryManager").get(SqliteKkvRepository); }
+
+    async queryByProviderId(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
         const cache = await this.readCache(providerId);
         if (!cache.ok) return Result.err(cache.error);
         return Result.ok(cache.value.models.map((entry) => ({ providerId, vendorModelId: entry.vendorModelId, displayName: entry.displayName, stale: entry.stale, lastSeenAtMs: entry.lastSeenAtMs })));
@@ -40,8 +47,7 @@ export class KkvModelSuggestionRepository implements ModelSuggestionPort {
         return this.writeCache(suggestion.providerId, { schemaVersion: 1, models });
     }
 
-    /** nm-style: keep-public — 实现 ModelSuggestionPort 端口，由 service 经接口注入调用。 */
-    async markStaleExcept(providerId: string, seen: ReadonlySet<string>): Promise<Result<void, AppError>> {
+    async updateStaleByProviderId(providerId: string, seen: ReadonlySet<string>): Promise<Result<void, AppError>> {
         const cache = await this.readCache(providerId);
         if (!cache.ok) return Result.err(cache.error);
         const now = Date.now();
@@ -58,20 +64,17 @@ export class KkvModelSuggestionRepository implements ModelSuggestionPort {
         return this.writeCache(providerId, { schemaVersion: 1, models: [...byId.values()] });
     }
 
-    /** `KKV_NOT_FOUND` 幂等归一为成功；其余 KKV 失败经 `Result.err` 原样接力。 */
-    async deleteByProvider(providerId: string): Promise<Result<void, AppError>> {
+    async deleteByProviderId(providerId: string): Promise<Result<void, AppError>> {
         const deleted = await this.kkv.delete(MODULE, providerId);
-        if (!deleted.ok && !AppErrorOps.is(deleted.error, "KKV_NOT_FOUND")) return deleted;
+        if (!deleted.ok) return Result.err(deleted.error);
         return Result.ok(undefined);
     }
 
-    /** `KKV_NOT_FOUND` 归一为空缓存；其余 KKV 失败与缓存毒行 decode 失败均经 `Result.err` 原样接力。 */
     private async readCache(providerId: string): Promise<Result<ModelSuggestionCache, AppError>> {
         const raw = await this.kkv.get(MODULE, providerId);
-        if (!raw.ok && !AppErrorOps.is(raw.error, "KKV_NOT_FOUND")) return Result.err(raw.error);
-        if (!raw.ok) return Result.ok({ schemaVersion: 1, models: [] });
-        // decode 已 Result 化（错误通道迁移四期）；毒行沿返回值上递给三个公开口。
-        const decoded = SerializationDecode.decode(JSON.parse(raw.value) as unknown, modelSuggestionCacheSchema);
+        if (!raw.ok) return Result.err(raw.error);
+        if (raw.value == null) return Result.ok({ schemaVersion: 1, models: [] });
+        const decoded = SerializationDecode.decode(JSON.parse(raw.value.value) as unknown, modelSuggestionCacheSchema);
         return decoded;
     }
 

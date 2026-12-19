@@ -13,7 +13,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import type { ProviderPort } from "../port/provider.port.js";
+import type { ProviderChanges, ProviderPort } from "../port/provider.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 
@@ -49,19 +49,13 @@ function rowToProvider(row: Row): Result<LlmProvider, AppError> {
 
 /** TDBC-backed `llm_provider` repository. */
 export class SqliteProviderRepository extends BaseRepository implements ProviderPort {
-    async list(): Promise<Result<LlmProvider[], AppError>> {
-        const rows = await this.tdbcTemplate.query(LlmProviderSql.list, {});
-        const providers: LlmProvider[] = [];
-        for (const row of rows) {
-            const mapped = rowToProvider(row);
-            if (!mapped.ok) return Result.err(mapped.error);
-            providers.push(mapped.value);
-        }
-        return Result.ok(providers);
+    async queryAll(): Promise<Result<LlmProvider[], AppError>> {
+        const rows = await this.tdbcTemplate.query(LlmProviderSql.queryByParams, {});
+        return this.toProviders(rows);
     }
 
-    async findById(id: string): Promise<Result<LlmProvider | null, AppError>> {
-        const rows = await this.tdbcTemplate.query(LlmProviderSql.findById, { id });
+    async queryById(id: string): Promise<Result<LlmProvider | null, AppError>> {
+        const rows = await this.tdbcTemplate.query(LlmProviderSql.queryByParams, { id });
         if (rows.length === 0) return Result.ok(null);
         return rowToProvider(rows[0]!);
     }
@@ -83,43 +77,41 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
         return Result.ok(undefined);
     }
 
-    async update(provider: LlmProvider): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(LlmProviderSql.update, {
-            id: provider.id,
-            protocol: provider.protocol,
-            baseUrl: provider.baseUrl,
-            displayName: provider.displayName,
-            secretRef: provider.secretRef,
-            headersJson: JSON.stringify(provider.headers),
-            bodyParamsJson: JSON.stringify(provider.bodyParams),
-            updatedAtMs: provider.updatedAtMs,
-        });
-        return Result.ok(undefined);
+    async updateById(id: string, changes: ProviderChanges): Promise<Result<boolean, AppError>> {
+        const hasChanges = changes.protocol !== undefined || changes.baseUrl !== undefined || changes.displayName !== undefined || changes.secretRef !== undefined || changes.headers !== undefined || changes.bodyParams !== undefined || changes.updatedAtMs !== undefined;
+        if (hasChanges) {
+            const result = await this.tdbcTemplate.execute(LlmProviderSql.updateById, {
+                id,
+                protocol: changes.protocol,
+                baseUrl: changes.baseUrl,
+                displayName: changes.displayName,
+                secretRef: changes.secretRef,
+                headersJson: changes.headers !== undefined ? JSON.stringify(changes.headers) : undefined,
+                bodyParamsJson: changes.bodyParams !== undefined ? JSON.stringify(changes.bodyParams) : undefined,
+                updatedAtMs: changes.updatedAtMs,
+            });
+            return Result.ok(result.changes > 0);
+        }
+        return Result.ok(false);
     }
 
-    async delete(id: string): Promise<Result<boolean, AppError>> {
-        const result = await this.tdbcTemplate.execute(LlmProviderSql.delete, { id });
+    async deleteById(id: string): Promise<Result<boolean, AppError>> {
+        const result = await this.tdbcTemplate.execute(LlmProviderSql.deleteById, { id });
         return Result.ok(result.changes > 0);
     }
 
-    /** 整表读出全量行（数据库备份导出 dump 半边）。 */
     async dumpBackupRows(): Promise<Result<Row[], AppError>> {
         const rows = await this.tdbcTemplate.query(LlmProviderSql.dumpBackupRows, {});
         return Result.ok(rows);
     }
 
-    /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
     async scrubBackupRows(alias?: string): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(LlmProviderSql.scrubBackupRows, { alias });
         return Result.ok(undefined);
     }
 
-    /** nm-style: keep-public — ProviderPort 备份原语：db-backup 备份仓储的快照写回，与另两表同构。 */
     async restoreBackupRows(rows: readonly Row[]): Promise<Result<void, AppError>> {
         if (rows.length !== 0) {
-            // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
-            // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
-            // 的列打一条日志不静默，落值走目标表 DEFAULT。
             const tableColumns = new Set((await this.tdbcTemplate.query<{ name: string }>(LlmProviderSql.backupRestoreColumns, {})).map((r) => r.name));
             const columns = Object.keys(rows[0]!).filter((column) => {
                 if (tableColumns.has(column)) return true;
@@ -130,5 +122,15 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
             await this.tdbcTemplate.batch(LlmProviderSql.backupRestoreRows, { columns }, parametersList);
         }
         return Result.ok(undefined);
+    }
+
+    private toProviders(rows: readonly Row[]): Result<LlmProvider[], AppError> {
+        const providers: LlmProvider[] = [];
+        for (const row of rows) {
+            const mapped = rowToProvider(row);
+            if (!mapped.ok) return Result.err(mapped.error);
+            providers.push(mapped.value);
+        }
+        return Result.ok(providers);
     }
 }

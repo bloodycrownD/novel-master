@@ -13,12 +13,12 @@ import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-s
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ModelPickerRows } from "@/internal/domain/manager/provider/provider-model.manager.js";
+import type { ModelPickerRows } from "@/internal/domain/model/provider/model-picker.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
 export type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
-/** R19 选择器行类型随端口转出（真源在 manager 侧，消费方经 `@novel-master/core/service/provider` 取用）。 */
-export type { ModelPickerRow, ModelPickerRows, ModelPickerCurrentDto } from "@/internal/domain/manager/provider/provider-model.manager.js";
+/** 选择器行类型随端口转出。 */
+export type { ModelPickerRow, ModelPickerRows, ModelPickerCurrentDto } from "@/internal/domain/model/provider/model-picker.js";
 
 /**
  * fetch 的取消策略参数（service-rules §二取消策略参数定案）：桌面 handler 现有差异语义

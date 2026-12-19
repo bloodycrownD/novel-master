@@ -6,23 +6,36 @@
  */
 
 export const LlmSavedModelSql = {
-    listByProvider: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
+    queryByParams: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
     FROM llm_saved_model
-    WHERE provider_id = #{providerId}
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="providerId != null"> AND provider_id = #{providerId}</if>
+      <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
+      <if test="enabled != null"> AND enabled = #{enabled}</if>
+    </where>
     ORDER BY vendor_model_id, model_name
-`,
-    findById: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms FROM llm_saved_model WHERE id = #{id}
 `,
     insert: `INSERT INTO llm_saved_model (id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms)
     VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
 `,
     updateById: `UPDATE llm_saved_model
-    SET model_name = #{modelName}, settings_json = #{settingsJson}, enabled = #{enabled}, updated_at_ms = #{updatedAtMs}
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="modelName !== undefined">model_name = #{modelName},</if>
+      <if test="settingsJson !== undefined">settings_json = #{settingsJson},</if>
+      <if test="enabled !== undefined">enabled = #{enabled},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
     WHERE id = #{id}
 `,
-    deleteById: `DELETE FROM llm_saved_model WHERE id = #{id}
-`,
-    deleteByProvider: `DELETE FROM llm_saved_model WHERE provider_id = #{providerId}
+    deleteByParams: `DELETE FROM llm_saved_model
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="providerId != null"> AND provider_id = #{providerId}</if>
+      <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
+    </where>
 `,
     dumpBackupRows: `SELECT * FROM llm_saved_model
 `,
@@ -42,12 +55,10 @@ export const LlmSavedModelSqlFragments = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const LlmSavedModelSqlParams = {
-    listByProvider: ["providerId"],
-    findById: ["id"],
+    queryByParams: ["id", "providerId", "enabled"],
     insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "enabled", "createdAtMs", "updatedAtMs"],
     updateById: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
-    deleteById: ["id"],
-    deleteByProvider: ["providerId"],
+    deleteByParams: ["id", "providerId"],
     dumpBackupRows: [],
     backupRestoreColumns: [],
     backupRestoreRows: [],

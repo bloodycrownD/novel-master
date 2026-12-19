@@ -153,7 +153,7 @@ export class DefaultModelRequestService {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: savedModelId, model_label: saved.modelName }));
         }
         const { providerId, vendorModelId } = saved;
-        const provider = await this.repos.get(SqliteProviderRepository).findById(providerId);
+        const provider = await this.repos.get(SqliteProviderRepository).queryById(providerId);
         if (!provider.ok || provider.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
         }

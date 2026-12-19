@@ -1,12 +1,5 @@
 /**
- * Provider 域服务门面（service-rules §5.2 裁决⑥：装配链原直接产出
- * {@link ProviderManager} 实例，违反「工厂只返回服务接口」；本类持有管理器
- * 逐成员一行转调 {@link ProviderService} 端口，工厂交付门面实例，管理器
- * 继续供核心内部链直用）。
- *
- * 对象装配（拍板②③）：管理器不再走构造参数——登记表 providers 行体
- * `() => new DefaultProviderService()`，依赖在类内经取值属性取；管理器与
- * 三个仓储均无内存状态，每次现取（与原 providerBundle 行的每代装配一致）。
+ * Provider 配置服务：逐方法转调 ProviderManager。
  *
  * @module service/provider/impl/default-provider.service
  */
@@ -18,27 +11,26 @@ import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { ProviderService } from "../port/provider.port.js";
 
-/** Provider 配置服务门面：逐方法转调 provider manager（内部行 providerManager；管理器已无参，依赖在其类内取值属性自取）。 */
 export class DefaultProviderService implements ProviderService {
-    private get manager() { return CoreContainer.get("providerManager"); }
+    private get providerManager() { return CoreContainer.get("providerManager"); }
 
     list(): Promise<Result<ProviderListItem[], AppError>> {
-        return this.manager.list();
+        return this.providerManager.queryAll();
     }
 
     get(id: string): Promise<Result<LlmProvider, AppError>> {
-        return this.manager.get(id);
+        return this.providerManager.queryById(id);
     }
 
     create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
-        return this.manager.create(input);
+        return this.providerManager.insert(input);
     }
 
     edit(id: string, patch: EditProviderPatch): Promise<Result<LlmProvider, AppError>> {
-        return this.manager.edit(id, patch);
+        return this.providerManager.updateById(id, patch);
     }
 
     delete(id: string): Promise<Result<void, AppError>> {
-        return this.manager.delete(id);
+        return this.providerManager.deleteById(id);
     }
 }

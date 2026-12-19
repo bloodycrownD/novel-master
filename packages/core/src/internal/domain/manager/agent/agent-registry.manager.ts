@@ -92,11 +92,11 @@ export class AgentRegistryManager {
     private modelInfo(): AgentRegistryModelInfo {
         return {
             // 与 ProviderModelService.getSavedById 同款：saved-model 仓储直读。
-            getSavedById: (savedModelId) => this.repos.get(SqliteSavedModelRepository).findById(savedModelId),
+            getSavedById: (savedModelId) => this.repos.get(SqliteSavedModelRepository).queryById(savedModelId),
             // 与 ProviderManager.get 同款：repo 直读 + 悬空 providerId 归一
             // PROVIDER_NOT_FOUND（get 链路不触密钥库，secretStore 无需注入）。
             getProvider: async (id) => {
-                const found = await this.repos.get(SqliteProviderRepository).findById(id);
+                const found = await this.repos.get(SqliteProviderRepository).queryById(id);
                 if (!found.ok) { return Result.err(found.error); }
                 if (found.value == null) {
                     return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));

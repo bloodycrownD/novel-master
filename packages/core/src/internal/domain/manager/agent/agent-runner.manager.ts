@@ -261,7 +261,7 @@ export class DefaultAgentRunner {
         // 开关收紧；前奏发生在任何请求发出之前，「不存在」「已关闭」统一本码，
         // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
         // （STARTED 未发，入口壳补 FAILED('')）。
-        const savedModelFound = await this.repos.get(SqliteSavedModelRepository).findById(options.savedModelId);
+        const savedModelFound = await this.repos.get(SqliteSavedModelRepository).queryById(options.savedModelId);
         if (!savedModelFound.ok) { return Result.err(savedModelFound.error); }
         if (savedModelFound.value == null || !savedModelFound.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: savedModelFound.value?.modelName ?? options.savedModelId }));

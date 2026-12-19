@@ -17,6 +17,8 @@ import type { SessionRepository } from "@/internal/domain/repository/session/imp
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import type { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -147,7 +149,12 @@ import type { CompactionOps } from "@/internal/domain/manager/compaction-conditi
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
+import type { ProviderCredentialManager } from "@/internal/domain/manager/provider/provider-credential.manager.js";
+import type { ModelSuggestionManager } from "@/internal/domain/manager/provider/model-suggestion.manager.js";
+import type { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
+import type { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
+import type { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
+import type { ModelSelectionManager } from "@/internal/domain/manager/provider/model-selection.manager.js";
 import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -267,6 +274,8 @@ export interface CoreContainerRows {
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
+    readonly providerRepository: SqliteProviderRepository;
+    readonly savedModelRepository: SqliteSavedModelRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
     readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
@@ -389,10 +398,20 @@ export interface CoreContainerRows {
     /** 会话工作区推送回 project 模板（push；原 SessionWorkspacePush 对象字面量补成类）。 */
     readonly sessionWorkspacePush: SessionWorkspacePush;
     // —— 以下为 manager 其余域（云同步 / 压缩 / 运维长任务 / 偏好 / 会话运行态 / 技能 / 智能排序 / 模板 / provider）取值属性整改线新增：被别的文件用到的零参管理器类逐个登记为内部行，行名 = 类名小驼峰（Default 前缀剥掉），行体见 core-rows.ts ——
-    /** Provider 配置管理器（providers 行实现宿主；服务薄类与 ProviderModelManager 取同一行实例）。 */
+    /** Provider 配置管理器（服务商表增删改查与跨表删除编排）。 */
     readonly providerManager: ProviderManager;
-    /** 模型选择编排管理器（providerModels 行实现宿主）。 */
-    readonly providerModelManager: ProviderModelManager;
+    /** Provider 密钥存储读写（SKSP 密钥库）。 */
+    readonly providerCredentialManager: ProviderCredentialManager;
+    /** 模型建议缓存管理器。 */
+    readonly modelSuggestionManager: ModelSuggestionManager;
+    /** 已保存模型管理器（模型行增删改与开关）。 */
+    readonly savedModelManager: SavedModelManager;
+    /** 已保存模型设置管理器。 */
+    readonly savedModelSettingsManager: SavedModelSettingsManager;
+    /** 服务商模型列表拉取管理器。 */
+    readonly providerModelFetchManager: ProviderModelFetchManager;
+    /** 模型选择管理器（选择器行与默认模型指针）。 */
+    readonly modelSelectionManager: ModelSelectionManager;
     /** 云同步配置读写（kkv / secretStore / 平台存储探针在类内经取值属性取，无内存状态）。 */
     readonly cloudSyncConfigManager: CloudSyncConfigManager;
     /** 云同步流程管理器（syncBusy 互斥与取消登记随行换代重建，与原服务行内 flowInstance ??= 同代一致）。 */

@@ -1,5 +1,5 @@
 /**
- * UUID saved model id validation (post-migration write paths).
+ * saved model UUID 校验：格式合法且行存在。
  *
  * @module domain/manager/provider/assert-saved-model-uuid
  */
@@ -11,19 +11,10 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { SqliteSavedModelRepository } from "../../repository/provider/impl/sqlite-saved-model.repository.js";
 
-/**
- * saved model UUID 校验（原 SavedModelUuid 对象字面量补成类，登记内部行
- * savedModelUuid）：依赖构造参数改取值属性（对象装配拍板②）——savedModels
- * 仓储经事务入口 repos 行取件，无内存状态，与原
- * 单例语义一致。
- */
 export class SavedModelUuid {
     private get repos() { return CoreContainer.get("repositoryManager"); }
 
-
-    /**
-   * Validates UUID format, rejects legacy `provider/vendor` paths, and ensures DB row exists.
-   */
+    /** 校验 UUID 格式、拒绝旧 `provider/vendor` 路径形态，并确认数据库行存在。 */
     async assert(savedModelId: string): Promise<Result<SavedModel, AppError>> {
         const trimmed = savedModelId.trim();
         if (trimmed.includes("/")) {
@@ -32,7 +23,7 @@ export class SavedModelUuid {
         if (!SavedModelIdFormat.isFormat(trimmed)) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${savedModelId}`, modelId: savedModelId }));
         }
-        const saved = await this.repos.get(SqliteSavedModelRepository).findById(trimmed);
+        const saved = await this.repos.get(SqliteSavedModelRepository).queryById(trimmed);
         if (!saved.ok) {
             return Result.err(saved.error);
         }

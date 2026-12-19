@@ -1,22 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  llm_provider 表的 SQL mapper（schema 见 resources/sql/schema/provider.sql）。
-
-  共用方：domain/provider/repositories/impl/sqlite-provider.repository（5 条 CRUD）
-  与 bootstrap/provider/seed-builtin-providers（1 条幂等 seed）——同一张表同一 namespace。
-  seed 语句 id 取 `seedBuiltin`（对象 BuiltinProviders 的方法名 seed 语义化），
-  与 repo 的 insert 区分：后者是无条件插入，前者按 builtin_key 幂等跳过。
--->
+<!-- llm_provider 表的 SQL mapper（schema 见 resources/sql/schema/provider.sql）。 -->
 <mapper namespace="llm_provider">
 
   <sql id="selectColumns">id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms</sql>
 
-  <select id="list">
-    SELECT <include ref="selectColumns"/> FROM llm_provider ORDER BY id
-  </select>
-
-  <select id="findById">
-    SELECT <include ref="selectColumns"/> FROM llm_provider WHERE id = #{id}
+  <!-- 读查询：可选 id / builtinKey 条件，全表与按主键点查共用一条语句。 -->
+  <select id="queryByParams">
+    SELECT <include ref="selectColumns"/> FROM llm_provider
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="builtinKey != null"> AND builtin_key = #{builtinKey}</if>
+    </where>
+    ORDER BY id
   </select>
 
   <insert id="insert">
@@ -25,18 +20,26 @@
     #{bodyParamsJson}, #{isBuiltin}, #{createdAtMs}, #{updatedAtMs} )
   </insert>
 
-  <update id="update">
+  <!-- 选择性更新：只改传了值的列；secretRef 传 null 写空。 -->
+  <update id="updateById">
     UPDATE llm_provider
-    SET protocol = #{protocol}, base_url = #{baseUrl}, display_name = #{displayName}, secret_ref = #{secretRef},
-    headers_json = #{headersJson}, body_params_json = #{bodyParamsJson}, updated_at_ms = #{updatedAtMs}
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="protocol !== undefined">protocol = #{protocol},</if>
+      <if test="baseUrl !== undefined">base_url = #{baseUrl},</if>
+      <if test="displayName !== undefined">display_name = #{displayName},</if>
+      <if test="secretRef !== undefined">secret_ref = #{secretRef},</if>
+      <if test="headersJson !== undefined">headers_json = #{headersJson},</if>
+      <if test="bodyParamsJson !== undefined">body_params_json = #{bodyParamsJson},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
     WHERE id = #{id}
   </update>
 
-  <delete id="delete">
+  <delete id="deleteById">
     DELETE FROM llm_provider WHERE id = #{id}
   </delete>
 
-  <!-- 幂等 seed：builtin_key 已存在则跳过，不覆盖用户编辑（secret_ref/headers_json/is_builtin 恒为初值）。 -->
+  <!-- 幂等 seed：builtin_key 已存在则跳过，不覆盖用户编辑。 -->
   <insert id="seedBuiltin">
     INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, is_builtin,
     created_at_ms, updated_at_ms ) SELECT #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, NULL, '{}', 1,
@@ -46,12 +49,7 @@
     WHERE builtin_key = #{builtinKey})
   </insert>
 
-  <!-- —— 数据库备份（服务商三表整表快照）——
-       备份导出的整表读、导入前的清空与快照写回（repo 备份原语 dumpBackupRows / scrubBackupRows /
-       restoreBackupRows）。alias 缺省清主库，给了则清 alias.table（ATTACH 副本路径）；
-       backupRestoreRows 的列清单由调用处按 pragma 实测列与快照行键的交集渲染（backupRestoreColumns），
-       交集即白名单，只有本表真实存在的列名才可能被拼进语句。VALUES 侧占位符按列数渲染 `?`，
-       行参数由调用处 batch 绑定。 -->
+  <!-- 数据库备份：整表读、清空、快照写回（alias 缺省清主库，给了清 alias.table）。 -->
   <select id="dumpBackupRows">
     SELECT * FROM llm_provider
   </select>
