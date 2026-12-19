@@ -140,7 +140,7 @@ export class ProviderManager extends BaseManager {
     /**
      * 这个服务商发请求时能用的密钥：先读它自己保存的，没有再按内置编号取内置默认密钥。
      */
-    async resolveApiKey(provider: Pick<LlmProvider, "id" | "builtinKey">): Promise<Result<string, AppError<"PROVIDER_API_KEY_NOT_SET">>> {
+    async queryApiKeyByProvider(provider: Pick<LlmProvider, "id" | "builtinKey">): Promise<Result<string, AppError<"PROVIDER_API_KEY_NOT_SET">>> {
         const found = await this.secretManager.queryByRef(ProviderModel.apiKeyRef(provider.id));
         if (found.ok) {
             const stored = found.value;

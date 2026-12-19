@@ -23,9 +23,9 @@ export type { ModelPickerRow, ModelPickerRows, ModelPickerCurrentDto } from "@/i
 export interface ProviderModelService {
     /**
      * 向服务商拉取模型列表，拉到的名单直接返回，不落库。
-     * 同一服务商已有在途拉取时返回同一个在途请求；结果从在途请求上等，终止也从它上面发。
+     * 同一服务商已有在途拉取时返回同一个 Promise（兑现同一个在途请求）；结果从在途请求上等，终止也从它上面发。
      */
-    fetch(providerId: string): InFlightRequest<FetchedModel[]>;
+    fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>>;
     /** 已知失败走返回值（五期门⑦）：模型名非法收 `Result.err`；未知异常仍抛。 */
     save(
         providerId: string,

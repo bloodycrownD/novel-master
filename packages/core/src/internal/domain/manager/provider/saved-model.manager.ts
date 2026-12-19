@@ -8,7 +8,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Random } from "@/api/common/util/random.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
-import { ApplicationModelIdCodec } from "@/internal/domain/component/provider/application-model-id.codec.js";
+import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { SavedModelInputValidator } from "@/internal/domain/component/provider/saved-model-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SavedModelChanges } from "@/internal/domain/repository/provider/port/saved-model.port.js";
@@ -60,7 +60,7 @@ export class SavedModelManager extends BaseManager {
             if (!provider.ok) {
                 return Result.err(provider.error);
             }
-            const normalizedVendorModelId = ApplicationModelIdCodec.normalizeVendorModelId(providerId, vendorModelId);
+            const normalizedVendorModelId = ModelIdCodec.normalize(providerId, vendorModelId);
             const trimmedModelName = modelName?.trim();
             if (trimmedModelName == null || trimmedModelName.length !== 0) {
                 const persistedModelName = trimmedModelName ?? normalizedVendorModelId;

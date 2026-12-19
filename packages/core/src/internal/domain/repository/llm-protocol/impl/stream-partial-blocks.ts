@@ -1,11 +1,10 @@
-// 来源：internal/domain/repository/llm/stream-partial-blocks.ts 逐字搬迁（driver-system 整改）。
 /**
  * Abort-time partial blocks for streaming LLM adapters.
  *
  * On user cancel we keep thinking without promoting it into visible text.
  * Empty text blocks are omitted (content_json requires non-empty text strings).
  *
- * @module domain/repo/llm/stream-partial-blocks
+ * @module domain/repository/llm-protocol/impl/stream-partial-blocks
  */
 
 import type { ContentBlock } from "@/api/model/chat/content-block.js";

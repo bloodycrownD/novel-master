@@ -94,7 +94,7 @@ export const ProviderModels = {
     async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<ProviderModelFetchedDto[]>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-        const request = built.value.providerModels.fetch(req.providerId);
+        const request = await built.value.providerModels.fetch(req.providerId);
         ProviderModelFetchRequests.hold(req.providerId, request);
         const outcome = await request.result;
         if (outcome.kind === "completed") {

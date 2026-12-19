@@ -1,11 +1,10 @@
-// 来源：internal/domain/repository/llm/inline-thinking-parser.ts 逐字搬迁（driver-system 整改）。
 /**
  * 流式正文 delta 直通辅助。
  *
  * 思考内容仅来自结构化协议字段（OpenAI `reasoning_content`、Gemini `thought: true`），
  * 不对 `content` / 非 thought 正文做内嵌标签挖掘或清洗。
  *
- * @module domain/repo/llm/inline-thinking-parser
+ * @module domain/repository/llm-protocol/impl/inline-thinking-parser
  */
 
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";

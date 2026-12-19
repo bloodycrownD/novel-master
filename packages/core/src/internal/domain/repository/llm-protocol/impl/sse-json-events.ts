@@ -1,10 +1,9 @@
-// 来源：internal/domain/repository/llm/sse-json-events.ts 逐字搬迁（driver-system 整改）。
 /**
  * 三协议 SSE 共用的 `data:` 行 envelope：切行 → 取 payload → 跳过 `[DONE]` → JSON 解析 → 畸形行计数。
  *
  * 逐字节相同的一段只在 `onEvent` 之后分叉（各家状态机不同构）。
  *
- * @module domain/repo/llm/sse-json-events
+ * @module domain/repository/llm-protocol/impl/sse-json-events
  */
 
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";

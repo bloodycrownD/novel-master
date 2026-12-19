@@ -36,6 +36,7 @@ import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -168,7 +169,7 @@ type AgentTurnCheckpointOps = {
  * （model-request.port.ts，`@novel-master/core/service/provider` 转出），应用侧类型标注消费。
  */
 type AgentTurnModelRequests = {
-    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>>;
+    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>>;
 };
 
 /**

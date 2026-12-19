@@ -26,7 +26,11 @@ import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
-import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import { LlmProtocolManager } from "@/internal/domain/manager/provider/llm-protocol.manager.js";
+import { DefaultLlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
+import { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
+import { AnthropicProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import { GeminiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
@@ -154,10 +158,6 @@ import { FileHistoryService } from "@/api/service/vfs/impl/file-history.service.
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
-import { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-protocol.service.js";
-import { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
-import { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { tdbcTemplateRow } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
@@ -233,6 +233,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "savedModelSettingsManager",
     "providerModelFetchManager",
     "modelSelectionManager",
+    "llmProtocolManager",
 ];
 
 export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows]: RegistryRow<CoreSet, K> } = {
@@ -402,15 +403,11 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // scrub(conn) / ATTACH 副本清空 / 单事务 restore；export / import-database-backup
     // 两管理器经本行取，连接是调用时才知道的值、各方法首参收）。
     providerTableBackupManager: () => new ProviderTableBackupManager(),
-    llmProtocol: () => new LlmProtocol(),
-    // 内部行（驱动系统方案 A：大模型协议是核心包里的服务，不是驱动——端口 LlmProtocolService 加
-    // 每家一个实现类，底下走 transport 驱动；自 repo/llm/registry 的 Registry 迁来登记）。行体
-    // 只剩 new；各实现类的网络传输经取值属性从 TransportRegistry 驱动登记表取，没登记时非流式
-    // 请求回落运行环境自带的全局 fetch、流式断言报错（两端在启动装配登记，位置不动）。
-    llmProtocolService: () => new DefaultLlmProtocolService(),
-    openAiProtocolService: () => new OpenAiProtocolService(),
-    anthropicProtocolService: () => new AnthropicProtocolService(),
-    geminiProtocolService: () => new GeminiProtocolService(),
+    llmProtocolManager: () => new LlmProtocolManager(),
+    llmHttpClient: () => new DefaultLlmHttpClient(),
+    openaiProtocolRepository: (get) => new OpenaiProtocolRepository(get("llmHttpClient")),
+    anthropicProtocolRepository: (get) => new AnthropicProtocolRepository(get("llmHttpClient")),
+    geminiProtocolRepository: (get) => new GeminiProtocolRepository(get("llmHttpClient")),
     dynamicMacrosExpansion: () => new DynamicMacrosExpansion(),
     llmExport: () => new LlmExport(),
     orphanToolResults: () => new OrphanToolResults(),

@@ -1,8 +1,7 @@
-// 来源：internal/domain/repository/llm/text-only-content.ts 逐字搬迁（driver-system 整改）。
 /**
  * Text-only extraction for OpenAI/Gemini adapters (non-text blocks error).
  *
- * @module domain/repo/llm/text-only-content
+ * @module domain/repository/llm-protocol/impl/text-only-content
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -28,7 +27,6 @@ export const TextOnlyContent = {
 
     /**
      * True when every block in history is `text` (legacy `nm model request` shortcut).
-     * nm-style: keep-public — openai legacy 单发捷径的守门判据（历史是否纯文本，非纯文本不走捷径）由本方法承载，与 chatMessagesToTextOnly 成对出现在唯一生产调用方 openai.adapter 的 legacy 分支。
      */
     isTextOnlyHistory(messages: readonly ChatMessageData[]): boolean {
         for (const msg of messages) {
@@ -43,7 +41,6 @@ export const TextOnlyContent = {
 
     /**
      * Flatten chat history to a single user string (text blocks only).
-     * nm-style: keep-public — 纯文本历史折叠为单 user 串的捷径翻译（role 前缀 + blocksToTextOnly 逐条短路）由本方法承载，与 isTextOnlyHistory 成对；唯一生产调用方 openai.adapter 的 legacy 分支。
      */
     chatMessagesToTextOnly(messages: readonly ChatMessageData[]): Result<string, AppError> {
         const parts: string[] = [];

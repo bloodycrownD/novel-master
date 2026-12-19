@@ -1,0 +1,93 @@
+/**
+ * Incremental OpenAI Chat Completions SSE parser.
+ *
+ * @module domain/repository/llm-protocol/impl/openai/openai-sse-parser
+ */
+
+import { Guards } from "@/api/common/util/guards.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import { UsageParser } from "../usage-parser.js";
+import { OpenaiMapper } from "./openai-content-mapper.js";
+import { SseJsonEvents } from "../sse-json-events.js";
+import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
+import { SseParseErrors, type SseFinishResult, type SseParseDiagnostics } from "../sse-parse-errors.js";
+
+type ToolCallAccumulator = {
+    id: string;
+    name: string;
+    argumentsJson: string;
+};
+
+/** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
+type OpenAiSseParserState = SseParseDiagnostics & {
+    buffer: string;
+    textParts: string[];
+    thinkingParts: string[];
+    toolCalls: Map<number, ToolCallAccumulator>;
+    emittedToolIndices: Set<number>;
+    usage: LlmTokenUsage | undefined;
+};
+
+export type OpenAiSseParserOptions = {
+    readonly onStream?: (event: LlmStreamEvent) => void;
+};
+
+export class OpenaiSseParser {
+    readonly state: OpenAiSseParserState;
+    private readonly onStream: ((event: LlmStreamEvent) => void) | undefined;
+
+    private constructor(options: OpenAiSseParserOptions) {
+        this.onStream = options.onStream;
+        this.state = {
+            buffer: "",
+            textParts: [],
+            thinkingParts: [],
+            toolCalls: new Map(),
+            emittedToolIndices: new Set(),
+            usage: undefined,
+            malformedLineCount: 0,
+        };
+    }
+
+    /** 创建一个单流 OpenAI SSE parser；`state` 持有本次流的全部累加器。 */
+    static create(options: OpenAiSseParserOptions = {}): OpenaiSseParser {
+        return new OpenaiSseParser(options);
+    }
+
+    feed(chunk: string): void {
+        const state = this.state;
+        SseJsonEvents.feed(state, chunk, (event) => {
+            if (Guards.isRecord(event.usage)) {
+                state.usage = UsageParser.parse("openai", event);
+            }
+            const choices = event.choices;
+            if (!Array.isArray(choices) || choices.length === 0) {
+                return;
+            }
+            const first = choices[0];
+            if (!Guards.isRecord(first)) {
+                return;
+            }
+            OpenaiMapper.streamDeltaToEvents(first.delta, state, this.onStream);
+        });
+    }
+
+    finish(): Result<SseFinishResult, AppError> {
+        SseLineBuffer.drain(this.state, this.feed.bind(this));
+        const { blocks, degradedToolCalls } = OpenaiMapper.streamAccumulatorsToBlocks(this.state, this.onStream);
+        const asserted = SseParseErrors.assertSucceededOrThrow(this.state, blocks, "openai");
+        if (!asserted.ok) {
+            return Result.err(asserted.error);
+        }
+        return Result.ok({ blocks, usage: this.state.usage, degradedToolCalls });
+    }
+
+    /** Abort 快照：宽松解析已累积参数、不 assert；先冲刷尾部残行。 */
+    finishPartial(): SseFinishResult {
+        SseLineBuffer.drain(this.state, this.feed.bind(this));
+        const blocks = OpenaiMapper.streamAccumulatorsToPartialBlocks(this.state, this.onStream);
+        return { blocks, usage: this.state.usage, degradedToolCalls: [] };
+    }
+}

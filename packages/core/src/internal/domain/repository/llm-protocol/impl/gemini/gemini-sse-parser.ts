@@ -1,0 +1,275 @@
+/**
+ * Incremental Gemini streamGenerateContent SSE parser (`?alt=sse`).
+ *
+ * @module domain/repository/llm-protocol/impl/gemini/gemini-sse-parser
+ */
+
+import { Guards } from "@/api/common/util/guards.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import { GeminiMapper } from "./gemini-content-mapper.js";
+import { InlineThinkingParser } from "../inline-thinking-parser.js";
+import { StreamPartialBlocks } from "../stream-partial-blocks.js";
+import { SseJsonEvents } from "../sse-json-events.js";
+import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
+import { SseParseErrors, type SseFinishResult, type SseParseDiagnostics } from "../sse-parse-errors.js";
+import { ToolArguments } from "@/api/common/net/tool-arguments.js";
+import { UsageParser } from "../usage-parser.js";
+
+type FunctionCallAccumulator = {
+    name: string;
+    argsJson: string;
+    id: string;
+    thinkingSignature?: string;
+};
+
+type GeminiToolUse = {
+    id: string;
+    name: string;
+    input: Record<string, unknown>;
+    thinkingSignature?: string;
+};
+
+/** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
+type GeminiSseParserState = SseParseDiagnostics & {
+    buffer: string;
+    textParts: string[];
+    thinkingParts: string[];
+    thinkingSignature?: string;
+    functionCalls: Map<string, FunctionCallAccumulator>;
+    usage: LlmTokenUsage | undefined;
+    /** 最近一个数据块里的内容片段。 */
+    lastParts: unknown[] | undefined;
+    emittedFunctionCallKeys: Set<string>;
+    /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
+    lastEmittedCompletionTokens: number | undefined;
+};
+
+export type GeminiSseParserOptions = {
+    readonly onStream?: (event: LlmStreamEvent) => void;
+};
+
+export class GeminiSseParser {
+    readonly state: GeminiSseParserState;
+    private readonly onStream: ((event: LlmStreamEvent) => void) | undefined;
+
+    private constructor(options: GeminiSseParserOptions) {
+        this.onStream = options.onStream;
+        this.state = {
+            buffer: "",
+            textParts: [],
+            thinkingParts: [],
+            functionCalls: new Map(),
+            usage: undefined,
+            lastParts: undefined,
+            malformedLineCount: 0,
+            emittedFunctionCallKeys: new Set(),
+            lastEmittedCompletionTokens: undefined,
+        };
+    }
+
+    /** 创建一个单流 Gemini SSE parser；`state` 持有本次流的全部累加器。 */
+    static create(options: GeminiSseParserOptions = {}): GeminiSseParser {
+        return new GeminiSseParser(options);
+    }
+
+    functionCallsToToolUses(strict = false): { toolUses: GeminiToolUse[]; degradedToolCalls: DegradedToolCall[] } {
+        const toolUses: GeminiToolUse[] = [];
+        const degradedToolCalls: DegradedToolCall[] = [];
+        for (const acc of this.state.functionCalls.values()) {
+            let input: Record<string, unknown> = {};
+            if (acc.argsJson !== "") {
+                if (strict) {
+                    const parsed = ToolArguments.tryParseJson(acc.argsJson);
+                    if (parsed.ok) {
+                        input = parsed.value;
+                    } else {
+                        degradedToolCalls.push({
+                            id: acc.id,
+                            name: acc.name,
+                            rawArguments: parsed.raw,
+                            reason: "INVALID_TOOL_ARGUMENTS",
+                        });
+                    }
+                } else {
+                    try {
+                        input = JSON.parse(acc.argsJson) as Record<string, unknown>;
+                    } catch {
+                        input = {};
+                    }
+                }
+            }
+            toolUses.push({
+                id: acc.id,
+                name: acc.name,
+                input,
+                ...(acc.thinkingSignature != null ? { thinkingSignature: acc.thinkingSignature } : {}),
+            });
+        }
+        return { toolUses, degradedToolCalls };
+    }
+
+    feed(chunk: string): void {
+        const state = this.state;
+        SseJsonEvents.feed(state, chunk, (event) => {
+            const usage = UsageParser.parse("gemini", event);
+            const completionTokens = usage?.completionTokens;
+            if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
+                state.lastEmittedCompletionTokens = completionTokens;
+                this.onStream?.({ type: "CHAT:USAGE", usage });
+            }
+
+            const candidates = event.candidates;
+            const firstCandidate = Array.isArray(candidates) ? candidates[0] : undefined;
+            const candidateContent = firstCandidate != null && Guards.isRecord(firstCandidate) ? firstCandidate.content : undefined;
+            state.lastParts = [];
+            if (candidateContent != null && Guards.isRecord(candidateContent) && Array.isArray(candidateContent.parts)) {
+                state.lastParts = candidateContent.parts;
+            }
+            if (!Array.isArray(candidates) || candidates.length === 0) {
+                return;
+            }
+            const first = candidates[0];
+            if (!Guards.isRecord(first)) {
+                return;
+            }
+            const content = first.content;
+            if (!Guards.isRecord(content) || !Array.isArray(content.parts)) {
+                return;
+            }
+
+            const perChunkNameSeq = new Map<string, number>();
+            for (const part of content.parts) {
+                if (!Guards.isRecord(part)) {
+                    continue;
+                }
+                const rawSignature = part.thought_signature ?? part.thoughtSignature;
+                const thoughtSignature = typeof rawSignature === "string" && rawSignature !== "" ? rawSignature : undefined;
+                if (typeof part.text === "string" && part.text !== "") {
+                    if (part.thought) {
+                        state.thinkingParts.push(part.text);
+                        this.onStream?.({ type: "CHAT:THINKING_DELTA", text: part.text });
+                        if (thoughtSignature != null) {
+                            state.thinkingSignature = thoughtSignature;
+                        }
+                    } else {
+                        InlineThinkingParser.emitDirectTextDelta(state, part.text, this.onStream);
+                    }
+                } else if (part.thought) {
+                    if (thoughtSignature != null) {
+                        state.thinkingSignature = thoughtSignature;
+                    }
+                }
+                if (part.functionCall != null) {
+                    const fcName = Guards.isRecord(part.functionCall) && typeof part.functionCall.name === "string" ? part.functionCall.name : "";
+                    const ordinal = perChunkNameSeq.get(fcName) ?? 0;
+                    perChunkNameSeq.set(fcName, ordinal + 1);
+
+                    const fc = part.functionCall;
+                    if (Guards.isRecord(fc) && typeof fc.name === "string") {
+                        const key = typeof fc.id === "string" && fc.id !== "" ? fc.id : `${fc.name}#${ordinal}`;
+                        let acc = state.functionCalls.get(key);
+                        if (acc == null) {
+                            acc = { name: fc.name, argsJson: "", id: key };
+                            state.functionCalls.set(key, acc);
+                        }
+                        if (Guards.isRecord(fc.args)) {
+                            const newJson = JSON.stringify(fc.args);
+                            if (newJson !== acc.argsJson) {
+                                acc.argsJson = newJson;
+                            }
+                        }
+                        if (thoughtSignature != null) {
+                            acc.thinkingSignature = thoughtSignature;
+                        }
+                        if (!state.emittedFunctionCallKeys.has(key) && acc.name !== "" && acc.argsJson !== "") {
+                            let input: Record<string, unknown> | null = null;
+                            try {
+                                input = JSON.parse(acc.argsJson) as Record<string, unknown>;
+                            } catch {
+                                input = null;
+                            }
+                            if (input != null) {
+                                state.emittedFunctionCallKeys.add(key);
+                                this.onStream?.({ type: "CHAT:TOOL_USE", id: acc.id, name: acc.name, input });
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    finish(): Result<SseFinishResult, AppError> {
+        SseLineBuffer.drain(this.state, this.feed.bind(this));
+        const state = this.state;
+
+        const text = state.textParts.join("");
+        const thinking = state.thinkingParts.join("");
+
+        const blocks: ContentBlock[] = [];
+        if (thinking !== "" || state.thinkingSignature != null) {
+            blocks.push({
+                type: "thinking",
+                text: thinking,
+                ...(state.thinkingSignature != null ? { thinkingSignature: state.thinkingSignature } : {}),
+            });
+        }
+        if (text !== "") {
+            blocks.push({ type: "text", text });
+        }
+        const { toolUses, degradedToolCalls } = this.functionCallsToToolUses(true);
+        let signatureEmitted = false;
+        for (const tu of toolUses) {
+            const thinkingSignature = !signatureEmitted && tu.thinkingSignature != null ? tu.thinkingSignature : undefined;
+            if (thinkingSignature != null) {
+                signatureEmitted = true;
+            }
+            blocks.push({
+                type: "tool_use",
+                id: tu.id,
+                name: tu.name,
+                input: tu.input,
+                ...(thinkingSignature != null ? { thinkingSignature } : {}),
+            });
+            if (!state.emittedFunctionCallKeys.has(tu.id)) {
+                state.emittedFunctionCallKeys.add(tu.id);
+                this.onStream?.({
+                    type: "CHAT:TOOL_USE",
+                    id: tu.id,
+                    name: tu.name,
+                    input: tu.input,
+                });
+            }
+        }
+
+        const asserted = SseParseErrors.assertSucceededOrThrow(state, blocks, "gemini");
+        if (!asserted.ok) {
+            return Result.err(asserted.error);
+        }
+
+        if (blocks.length === 0 && state.lastParts != null) {
+            return Result.ok({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, degradedToolCalls });
+        }
+
+        return Result.ok({ blocks, usage: state.usage, degradedToolCalls });
+    }
+
+    finishPartial(): SseFinishResult {
+        SseLineBuffer.drain(this.state, this.feed.bind(this));
+
+        const state = this.state;
+        const { toolUses } = this.functionCallsToToolUses();
+        const partialInput = {
+            text: state.textParts.join(""),
+            thinking: state.thinkingParts.join(""),
+            thinkingSignature: state.thinkingSignature,
+            toolUses,
+        };
+        const blocks = StreamPartialBlocks.build(partialInput, this.onStream);
+
+        return { blocks, usage: state.usage, degradedToolCalls: [] };
+    }
+}

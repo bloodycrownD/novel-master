@@ -1,8 +1,7 @@
-// 来源：internal/domain/repository/llm/anthropic-content-mapper.ts 逐字搬迁（driver-system 整改）。
 /**
  * Bidirectional mapping between NM content blocks and Anthropic API content arrays.
  *
- * @module api/service/llm-protocol/impl/anthropic/anthropic-content-mapper
+ * @module domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -67,7 +66,6 @@ export const AnthropicMapper = {
 
     /**
      * Anthropic API `content[]` ??NM blocks (unknown types are skipped).
-     * nm-style: keep-public — Anthropic wire content → 领域 blocks 的翻译表（text / thinking+signature / redacted_thinking / tool_use / tool_result 形态映射与未知类型跳过口径），与同对象 toWire 成对；唯一生产调用方 anthropic.adapter 的响应装配单点消费，测试直钉翻译语义。
      */
     contentToBlocks(content: readonly unknown[], toolNames?: AnthropicToolNameWire): ContentBlock[] {
         const blocks: ContentBlock[] = [];

@@ -4,75 +4,60 @@
  * @module domain/manager/provider/provider-model-fetch.manager
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
-import { Cancelled, Completed, Failed, Replaced, type Outcome } from "@/api/common/errors/outcome.js";
-import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
-import { RequestAbort } from "@/api/common/cancel/request-abort.js";
+import { Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
-import { ApplicationModelIdCodec } from "@/internal/domain/component/provider/application-model-id.codec.js";
+import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
+import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-/** 一次拉取的最长等待。 */
-const FETCH_TIMEOUT_MS = 60_000;
 
 export class ProviderModelFetchManager extends BaseManager {
     protected readonly row = "providerModelFetchManager";
 
     private get providerManager() { return this.container.get("providerManager"); }
-    private get llmProtocolService() { return this.container.get("llmProtocolService"); }
+    private get llmProtocolManager() { return this.container.get("llmProtocolManager"); }
 
-    /** 每个服务商的在途拉取；结束后移除。 */
-    private readonly inFlight = new Map<string, InFlightRequest<FetchedModel[]>>();
+    /** 每个服务商的在途拉取 Promise；请求结果落定后移除。 */
+    private readonly inFlight = new Map<string, Promise<InFlightRequest<FetchedModel[]>>>();
 
     /**
-     * 同一服务商已有在途拉取时返回同一个请求，不重复发网络请求。
-     * 取消信号在这里创建，终止权经在途请求交出去。
+     * 同一服务商已有在途拉取时返回同一个结果，不重复发网络请求。
+     * 拿到返回值时已经拿到真正的在途请求，终止权直接交给调用方。
      */
-    fetchByProviderId(providerId: string): InFlightRequest<FetchedModel[]> {
-        const existing = this.inFlight.get(providerId);
-        if (existing == null) {
-            const scope = AbortScopeFactory.create({ timeoutMs: FETCH_TIMEOUT_MS });
-            const request: InFlightRequest<FetchedModel[]> = {
-                result: (async (): Promise<Outcome<FetchedModel[]>> => {
-                    const got = await this.providerManager.queryById(providerId);
-                    if (!got.ok) {
-                        return new Failed(got.error);
-                    }
-                    const provider = got.value;
-                    const apiKey = await this.providerManager.resolveApiKey(provider);
-                    if (!apiKey.ok) {
-                        return new Failed(apiKey.error);
-                    }
-                    const adapter = this.llmProtocolService.forKind(provider.protocol);
-                    let models: readonly { vendorModelId: string; displayName?: string | null }[];
-                    try {
-                        const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey: apiKey.value, extraHeaders: provider.headers, scope });
-                        models = result.models;
-                    } catch (cause) {
-                        if (!RequestAbort.isAborted(cause)) {
-                            const detail = cause instanceof Error ? cause.message : String(cause);
-                            return new Failed(cause instanceof AppError ? cause : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause }));
-                        }
-                        return new Cancelled(scope.reason ?? "user-stop");
-                    }
-                    const interrupt = scope.checkpoint();
-                    if (interrupt == null) {
-                        return new Completed(models.map((model) => ({
-                            vendorModelId: ApplicationModelIdCodec.normalizeVendorModelId(providerId, model.vendorModelId),
+    fetchByProviderId(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
+        return this.inFlight.get(providerId) ?? this.startFetch(providerId);
+    }
+
+    private startFetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
+        const requestPromise = (async (): Promise<InFlightRequest<FetchedModel[]>> => {
+            const got = await this.providerManager.queryById(providerId);
+            if (!got.ok) {
+                const failure: InFlightRequest<FetchedModel[]> = { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
+                return failure;
+            }
+            const provider = got.value;
+            const apiKey = await this.providerManager.queryApiKeyByProvider(provider);
+            if (!apiKey.ok) {
+                const failure: InFlightRequest<FetchedModel[]> = { result: Promise.resolve(new Failed(apiKey.error)), abort: () => {} };
+                return failure;
+            }
+            const listRequest = this.llmProtocolManager.listModels(provider.protocol, { baseUrl: provider.baseUrl, apiKey: apiKey.value, extraHeaders: provider.headers });
+            return {
+                abort: () => listRequest.abort(),
+                result: listRequest.result.then((outcome): Outcome<FetchedModel[]> => {
+                    if (outcome.kind === "completed") {
+                        return new Completed(outcome.value.models.map((model) => ({
+                            vendorModelId: ModelIdCodec.normalize(providerId, model.vendorModelId),
                             displayName: model.displayName ?? null,
                         })));
                     }
-                    return interrupt.kind === "replaced" ? new Replaced() : new Cancelled(interrupt.reason);
-                })().finally(() => {
-                    this.inFlight.delete(providerId);
-                    scope.dispose();
+                    return outcome;
                 }),
-                abort: () => scope.abort(),
             };
-            this.inFlight.set(providerId, request);
-            return request;
-        }
-        return existing;
+        })();
+        this.inFlight.set(providerId, requestPromise);
+        void requestPromise.then((request) => request.result).finally(() => {
+            this.inFlight.delete(providerId);
+        });
+        return requestPromise;
     }
 }

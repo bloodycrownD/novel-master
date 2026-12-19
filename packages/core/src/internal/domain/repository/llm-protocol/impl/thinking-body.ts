@@ -1,8 +1,7 @@
-// 来源：internal/domain/repository/llm/apply-thinking-to-body.ts 逐字搬迁（driver-system 整改）。
 /**
  * 将 {@link ModelThinkingParams} 写入各协议 HTTP 请求 body。
  *
- * @module domain/repo/llm/apply-thinking-to-body
+ * @module domain/repository/llm-protocol/impl/thinking-body
  */
 
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";

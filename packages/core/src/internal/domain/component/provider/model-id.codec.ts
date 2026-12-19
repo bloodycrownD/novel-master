@@ -1,7 +1,7 @@
 /**
  * Application model id: `{providerId}/{vendorModelId}` (first `/` only).
  *
- * @module domain/component/provider/application-model-id.codec
+ * @module domain/component/provider/model-id.codec
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -9,7 +9,7 @@ import { Result } from "@/api/common/errors/result.js";
 
 type ProviderLogicError = AppError<"PROVIDER_INVALID_ARGUMENT">;
 
-export const ApplicationModelIdCodec = {
+export const ModelIdCodec = {
     /** Splits `providerId/vendorModelId` at the first `/`. */
     parse(modelId: string): Result<{ providerId: string; vendorModelId: string }, ProviderLogicError> {
         const slash = modelId.indexOf("/");
@@ -21,33 +21,28 @@ export const ApplicationModelIdCodec = {
 
     /** Formats provider id and vendor model id into application model id. */
     format(providerId: string, vendorModelId: string): string {
-        return `${providerId}/${ApplicationModelIdCodec.normalizeVendorModelId(providerId, vendorModelId)}`;
+        return `${providerId}/${ModelIdCodec.normalize(providerId, vendorModelId)}`;
     },
 
     /**
    * Normalizes vendor model ids from remote APIs or pasted application ids.
    * Strips `{providerId}/` prefix and OpenAI-style `models/` path segments.
    */
-    normalizeVendorModelId(providerId: string, raw: string): string {
+    normalize(providerId: string, raw: string): string {
         let value = raw.trim();
-        if (!value) {
-            return value;
+        if (value) {
+            const providerPrefix = `${providerId}/`;
+            if (!value.startsWith(providerPrefix)) {
+                const parsed = ModelIdCodec.parse(value);
+                if (parsed.ok && parsed.value.providerId === providerId) {
+                    value = parsed.value.vendorModelId;
+                } else if (value.startsWith("models/")) {
+                    value = value.slice("models/".length);
+                }
+            } else {
+                value = value.slice(providerPrefix.length);
+            }
         }
-
-        const providerPrefix = `${providerId}/`;
-        if (value.startsWith(providerPrefix)) {
-            return value.slice(providerPrefix.length);
-        }
-
-        const parsed = ApplicationModelIdCodec.parse(value);
-        if (parsed.ok && parsed.value.providerId === providerId) {
-            return parsed.value.vendorModelId;
-        }
-
-        if (value.startsWith("models/")) {
-            value = value.slice("models/".length);
-        }
-
         return value;
     },
 } as const;

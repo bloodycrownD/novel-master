@@ -1,17 +1,14 @@
 /**
- * Provider model 请求服务端口（§8.2 实现类引用清零 #7）：agent 一轮对话的
- * 模型请求窄契约——实现类 `DefaultModelRequestService` 本体留在 manager 层
- * （model-request.manager.ts），应用侧只认本端口。
+ * Provider model 请求服务端口：agent 一轮对话的模型请求窄契约——实现类
+ * `DefaultModelRequestService` 本体留在 manager 层（model-request.manager.ts）。
  *
- * `ModelRequestOptions` 的类型真源在 manager 侧（含 AbortScope 这类 component
- * 类型，落 manager 而非 model——拆进 model 会造 model → component 向上违规），
- * 本端口 type-import 向下引用；`LlmChatResult` 同理（llm 协议模型层）。
+ * `ModelRequestOptions` 的类型真源在 manager 侧，本端口 type-import 向下引用；
+ * `LlmChatResult` / `Outcome` 同理（llm 协议模型层与错误控制流类型）。
  *
  * @module api/service/provider/port/model-request.port
  */
 
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/result.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 
@@ -19,6 +16,6 @@ import type { ModelRequestOptions } from "@/internal/domain/manager/provider/mod
 export type { ModelRequestOptions };
 
 export interface ModelRequestService {
-    /** 按已保存模型 id 发送一轮 chat 请求；已知失败沿 `Result.err` 交回。 */
-    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>>;
+    /** 按已保存模型 id 发送一轮 chat 请求；失败、成功、取消都沿 `Outcome` 交回。 */
+    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>>;
 }

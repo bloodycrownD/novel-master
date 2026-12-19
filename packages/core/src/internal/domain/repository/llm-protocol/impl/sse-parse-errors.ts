@@ -1,8 +1,7 @@
-// 来源：internal/domain/repository/llm/sse-parse-errors.ts 逐字搬迁（driver-system 整改）。
 /**
  * 畸形 SSE 行诊断（计数、调试告警、finish 断言）。
  *
- * @module domain/repo/llm/sse-parse-errors
+ * @module domain/repository/llm-protocol/impl/sse-parse-errors
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -31,7 +30,6 @@ export const SseParseErrors = {
    * 是否输出畸形 SSE 行的调试告警。
    * 仅读取环境变量：优先 `NM_DEBUG_LLM_SSE=1`，回退 `NM_DEBUG_LLM_FETCH=1`（与 transport 调试一致）。
    *
-   * nm-style: keep-public — 调试开关判据（双环境变量别名与回退顺序，与 transport 的 NM_DEBUG_LLM_FETCH 同键）由本方法承载；唯一生产调用方同对象 recordMalformedLine 单点消费，测试直钉开关语义。
    */
     isDebugEnabled(): boolean {
         if (process.env.NM_DEBUG_LLM_SSE === "1") {
@@ -45,7 +43,6 @@ export const SseParseErrors = {
 
     /**
      * 记录一条无法 JSON 解析的 SSE data 行。
-     * nm-style: keep-public — 畸形行诊断口径（计数进 finish 断言 + 调试下经 body 键交给脱敏层压成 {chars, hash}、不落原文）由本方法承载；SSE parser 收尾链单点消费。
      */
     recordMalformedLine(diag: SseParseDiagnostics, payload: string): void {
         diag.malformedLineCount += 1;

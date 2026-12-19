@@ -574,7 +574,7 @@ export class DefaultAgentRunner {
                     workplaceDisplay,
                     skillsIndex,
                 });
-                const protocol = await CoreContainer.get("llmProtocol").fromSavedModelId(options.savedModelId);
+                const protocol = await CoreContainer.get("llmProtocolManager").fromSavedModelId(options.savedModelId);
                 const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, protocol, zones);
                 // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
                 // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，
@@ -660,11 +660,11 @@ export class DefaultAgentRunner {
                     };
                 }
 
+                let interrupted = false;
                 let result: LlmChatResult;
                 try {
-                    // 五期门⑦：预检失败（模型未保存 / 服务商缺失 / 密钥未设 / policy 读取）
-                    // 收 `Result.err`，交统一失败收尾 finishRunFailure（FAILED 事件 / 失败
-                    // 消息落库 / AppError 沿 Result.err 分流）；传输层错误仍由 request 直接抛。
+                    // 模型请求返回 Outcome：失败交统一失败收尾；流式时结果从结束事件上取，
+                    // 被取消也带着已输出的内容，存下来之后再退出。
                     const requestOptions: ModelRequestOptions = {
                         history: llmMessages,
                         toolUseLookupMessages,
@@ -675,8 +675,15 @@ export class DefaultAgentRunner {
                         scope,
                     };
                     const requested = await this.modelRequests.request(options.savedModelId, "", requestOptions);
-                    if (!requested.ok) { return finishRunFailure(requested.error); }
-                    result = stepResult ?? requested.value;
+                    if (requested.kind === "failed") { return finishRunFailure(requested.error); }
+                    const value = requested.kind === "completed" ? requested.value : undefined;
+                    interrupted = requested.kind !== "completed";
+                    const streamed = stepResult ?? value;
+                    if (streamed == null) {
+                        await handleAbort("model_request_catch");
+                        break;
+                    }
+                    result = streamed;
                 } catch (e: unknown) {
                     if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) {
                         await handleAbort("model_request_catch");
@@ -727,7 +734,7 @@ export class DefaultAgentRunner {
                 });
 
                 // abort 时仍写入 partial assistant（用户能看到模型刚吐出的内容），然后退出
-                const aborted = signal?.aborted;
+                const aborted = signal?.aborted === true || interrupted;
                 if (aborted) {
                     await handleAbort("post_model");
                 }

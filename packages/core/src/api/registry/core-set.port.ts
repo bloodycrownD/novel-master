@@ -61,7 +61,11 @@ import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resol
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import type { LlmProtocolManager } from "@/internal/domain/manager/provider/llm-protocol.manager.js";
+import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
+import type { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
+import type { AnthropicProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import type { GeminiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
 import type { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import type { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
@@ -118,10 +122,6 @@ import type { MessageCheckpointService } from "@/api/service/message-checkpoint/
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
-import type { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/llm-protocol.service.js";
-import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
-import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
-import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
@@ -325,8 +325,16 @@ export interface CoreContainerRows {
     readonly databaseBackupExport: DatabaseBackupExport;
     /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
     readonly providerTableBackupManager: ProviderTableBackupManager;
-    /** 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类）。 */
-    readonly llmProtocol: LlmProtocol;
+    /** LLM 协议管理器：按协议种类路由到协议仓储，并承担已保存模型的协议推断。 */
+    readonly llmProtocolManager: LlmProtocolManager;
+    /** 协议仓储共用的 HTTP 客户端（取消作用域在这里创建和持有）。 */
+    readonly llmHttpClient: LlmHttpClient;
+    /** OpenAI 协议仓储。 */
+    readonly openaiProtocolRepository: OpenaiProtocolRepository;
+    /** Anthropic 协议仓储。 */
+    readonly anthropicProtocolRepository: AnthropicProtocolRepository;
+    /** Gemini 协议仓储。 */
+    readonly geminiProtocolRepository: GeminiProtocolRepository;
     /** dynamic 区宏实时展开（原 DynamicMacrosExpansion 对象字面量补成类）。 */
     readonly dynamicMacrosExpansion: DynamicMacrosExpansion;
     /** LLM export 区内 merge（原 LlmExport 对象字面量补成类）。 */
@@ -434,17 +442,6 @@ export interface CoreContainerRows {
     readonly abortRegistry: AbortRegistryPort;
     /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistoryService / prompt 行先例）。 */
     readonly mcpConfigService: DefaultMcpConfigService;
-    // —— 以下为驱动系统整改线新增内部行：大模型协议是核心包里的服务（端口 LlmProtocolService 加
-    // 每家一个实现类，底下走 transport 驱动），自 repo/llm/registry 的 Registry 迁来登记；类型写
-    // 实现类（同 mcpConfigServiceFactory 行先例），网络传输经取值属性从 TransportRegistry 取 ——
-    /** 大模型协议服务分派口（forKind 按 LlmProtocolKind 返回三家的实现行之一）。 */
-    readonly llmProtocolService: DefaultLlmProtocolService;
-    /** OpenAI 协议实现（请求体映射与流解析跟自家类走）。 */
-    readonly openAiProtocolService: OpenAiProtocolService;
-    /** Anthropic 协议实现（api-version 与工具名两家专用件跟实现类走）。 */
-    readonly anthropicProtocolService: AnthropicProtocolService;
-    /** Gemini 协议实现。 */
-    readonly geminiProtocolService: GeminiProtocolService;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——

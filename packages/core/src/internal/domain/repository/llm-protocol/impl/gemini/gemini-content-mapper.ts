@@ -1,9 +1,7 @@
 /**
  * Bidirectional mapping between NM content blocks and Gemini generateContent wire format.
  *
- * 驱动系统整改（2026-12-13，spec A.2）：自 internal/domain/repository/llm/gemini-content-mapper.ts 逐字搬入，原名保留。
- *
- * @module domain/repo/llm/gemini-content-mapper
+ * @module domain/repository/llm-protocol/impl/gemini/gemini-content-mapper
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -61,16 +59,15 @@ export const GeminiMapper = {
 
     /** Resolves tool_use id → declared function name; null when assistant tool_use is unavailable (e.g. compaction). */
     resolveFunctionNameOrNull(toolUseId: unknown, ctx: ResolveContext): string | null {
-        if (typeof toolUseId !== "string" || toolUseId.trim() === "") {
-            return null;
-        }
-        const id = toolUseId.trim();
-        const mapped = ctx.lookup.idToName.get(id);
-        if (mapped != null && mapped !== "") {
-            return mapped;
-        }
-        if (ctx.knownToolNames?.includes(id)) {
-            return id;
+        if (typeof toolUseId === "string" && toolUseId.trim() !== "") {
+            const id = toolUseId.trim();
+            const mapped = ctx.lookup.idToName.get(id);
+            if (mapped != null && mapped !== "") {
+                return mapped;
+            }
+            if (ctx.knownToolNames?.includes(id)) {
+                return id;
+            }
         }
         return null;
     },
@@ -193,7 +190,12 @@ export const GeminiMapper = {
                     content = JSON.stringify(response ?? "");
                 }
                 const functionName = functionResponse.name;
-                const toolUseId = typeof functionResponse.id === "string" && functionResponse.id !== "" ? functionResponse.id : options.toolUseIdByFunctionName?.get(functionName) ?? functionName;
+                let toolUseId: string;
+                if (typeof functionResponse.id === "string" && functionResponse.id !== "") {
+                    toolUseId = functionResponse.id;
+                } else {
+                    toolUseId = options.toolUseIdByFunctionName?.get(functionName) ?? functionName;
+                }
                 blocks.push({
                     type: "tool_result",
                     toolUseId,
@@ -206,7 +208,6 @@ export const GeminiMapper = {
 
     /**
      * Session history → Gemini `contents[]`.
-     * nm-style: keep-public — 会话历史 → Gemini contents 的翻译表（toolUseLookup 工具配对、orphaned tool_result 合成 functionCall、functionResponse 首件合并等协议口径）由本方法承载；唯一生产调用方 gemini.adapter 的请求装配单点消费，测试直钉翻译语义。
      */
     chatMessagesToContents(messages: readonly ChatMessageData[], options: ChatMessagesToGeminiContentsOptions = {}): Result<GeminiContent[], AppError> {
         const out: GeminiContent[] = [];
@@ -289,7 +290,6 @@ export const GeminiMapper = {
 
     /**
      * NM tool definitions → Gemini `tools` array entry.
-     * nm-style: keep-public — 领域工具定义 → Gemini functionDeclarations wire 形状的翻译契约；唯一生产调用方 gemini.adapter 的请求装配单点消费。
      */
     toolsToFunctionDeclarations(tools: readonly LlmToolDefinition[]): unknown[] {
         return [

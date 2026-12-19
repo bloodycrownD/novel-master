@@ -26,7 +26,10 @@ export class ProvidersService implements ProvidersServicePort {
 
     readonly providerModels: ProvidersServicePort['providerModels'] = {
         // nm-style: keep-public — 窄口薄委托（spec §3.2：service 是页面唯一出口，UI 不可达窄口外核心面），成员名逐字保留是设计不是包装。
-        fetch: providerId => this.coreProviderModels.fetch(providerId).result,
+        fetch: async providerId => {
+            const request = await this.coreProviderModels.fetch(providerId);
+            return request.result;
+        },
         // nm-style: keep-public — 窄口薄委托（spec §3.2：service 是页面唯一出口，UI 不可达窄口外核心面），成员名逐字保留是设计不是包装。
         savedList: providerId => this.coreProviderModels.savedList(providerId),
         selectableList: providerId => this.coreProviderModels.selectableList(providerId),

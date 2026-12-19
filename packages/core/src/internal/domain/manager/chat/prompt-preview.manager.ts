@@ -79,7 +79,10 @@ export class PreviewThinkingContext {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
             }
         }
-        const protocol = savedModelId != null && savedModelId !== "" ? await CoreContainer.get("llmProtocol").fromSavedModelId(savedModelId) : "anthropic";
+        let protocol: LlmProtocolKind = "anthropic";
+        if (savedModelId != null && savedModelId !== "") {
+            protocol = await CoreContainer.get("llmProtocolManager").fromSavedModelId(savedModelId);
+        }
         return Result.ok({ enabled, requestThinkingEnabled, protocol });
     }
 }

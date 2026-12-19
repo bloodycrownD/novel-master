@@ -1,10 +1,9 @@
-// 搬自 packages/core/src/internal/domain/repository/llm/openai-content-mapper.ts（驱动系统整改 w1-llm-openai，逐字搬）。
 /**
  * Bidirectional mapping between NM content blocks and OpenAI Chat Completions wire format.
  *
- * Pure serialization — no HTTP. Used by {@link OpenAiProtocolService} only.
+ * Pure serialization — no HTTP. Used by {@link OpenaiProtocolRepository} only.
  *
- * @module api/service/llm-protocol/impl/openai/openai-content-mapper
+ * @module domain/repository/llm-protocol/impl/openai/openai-content-mapper
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -37,7 +36,7 @@ type OpenAiStreamAccumulatorState = {
 
 type OpenAiStreamBlocks = { blocks: ContentBlock[]; degradedToolCalls: DegradedToolCall[] };
 
-export const OpenAiMapper = {
+export const OpenaiMapper = {
     /**
    * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
    * thinkingRaw → thinking 块，textRaw → text 块，互不改写（不做内嵌标签清洗）。
@@ -56,41 +55,39 @@ export const OpenAiMapper = {
 
     /**
    * NM blocks → OpenAI message `content` (string or multimodal parts array).
-   * `tool_use` / `tool_result` are handled at the message level by {@link OpenAiMapper.chatMessagesTo}.
+   * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiMapper.chatMessagesTo}.
    *
-   * nm-style: keep-public — 领域 blocks → OpenAI outbound content 的翻译表（text/image_url 形态、thinking 拒绝口径）由本方法承载；唯一生产调用方 openai.adapter 的请求装配单点消费，测试直钉翻译语义。
    */
     blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | OpenAiContentPart[], AppError> {
         const contentBlocks = blocks.filter((b) => b.type !== "tool_use" && b.type !== "tool_result");
-        if (contentBlocks.length === 0) {
-            return Result.ok("");
-        }
-
-        const parts: OpenAiContentPart[] = [];
-        for (const block of contentBlocks) {
-            switch (block.type) {
-                case "text":
-                    if (block.text !== "") {
-                        parts.push({ type: "text", text: block.text });
-                    }
-                    break;
-                case "image":
-                    parts.push({ type: "image_url", image_url: { url: block.source.kind === "url" ? block.source.url : `data:${block.source.mediaType};base64,${block.source.data}` } });
-                    break;
-                case "thinking":
-                    return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
-                default:
-                    break;
+        if (contentBlocks.length !== 0) {
+            const parts: OpenAiContentPart[] = [];
+            for (const block of contentBlocks) {
+                switch (block.type) {
+                    case "text":
+                        if (block.text !== "") {
+                            parts.push({ type: "text", text: block.text });
+                        }
+                        break;
+                    case "image":
+                        parts.push({ type: "image_url", image_url: { url: block.source.kind === "url" ? block.source.url : `data:${block.source.mediaType};base64,${block.source.data}` } });
+                        break;
+                    case "thinking":
+                        return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
+                    default:
+                        break;
+                }
             }
-        }
 
-        if (parts.length === 0) {
-            return Result.ok("");
+            if (parts.length === 0) {
+                return Result.ok("");
+            }
+            if (parts.length === 1 && parts[0]!.type === "text") {
+                return Result.ok((parts[0] as { text: string }).text);
+            }
+            return Result.ok(parts);
         }
-        if (parts.length === 1 && parts[0]!.type === "text") {
-            return Result.ok((parts[0] as { text: string }).text);
-        }
-        return Result.ok(parts);
+        return Result.ok("");
     },
 
     /**
@@ -124,7 +121,7 @@ export const OpenAiMapper = {
                 const message: OpenAiChatMessage = { role };
 
                 if (other.length > 0) {
-                    const content = OpenAiMapper.blocksToMessageContent(other);
+                    const content = OpenaiMapper.blocksToMessageContent(other);
                     if (!content.ok) return Result.err(content.error);
                     if (content.value !== "") {
                         message.content = content.value;
@@ -163,94 +160,92 @@ export const OpenAiMapper = {
    * OpenAI `choices[0].message` (or equivalent) → NM {@link ContentBlock} array.
    */
     choiceToBlocks(message: unknown): ContentBlock[] {
-        if (!Guards.isRecord(message)) {
-            return [];
-        }
+        if (Guards.isRecord(message)) {
+            const textParts: string[] = [];
+            const thinkingParts: string[] = [];
+            const blocks: ContentBlock[] = [];
 
-        const textParts: string[] = [];
-        const thinkingParts: string[] = [];
-        const blocks: ContentBlock[] = [];
+            const reasoning = message.reasoning_content;
+            if (typeof reasoning === "string" && reasoning !== "") {
+                thinkingParts.push(reasoning);
+            }
 
-        const reasoning = message.reasoning_content;
-        if (typeof reasoning === "string" && reasoning !== "") {
-            thinkingParts.push(reasoning);
-        }
-
-        const content = message.content;
-        if (typeof content === "string" && content !== "") {
-            // 字符串 content 直接进 text，不做内嵌 thinking 清洗
-            textParts.push(content);
-        } else if (Array.isArray(content)) {
-            for (const part of content) {
-                if (!Guards.isRecord(part)) {
-                    continue;
-                }
-                if (part.type === "text" && typeof part.text === "string" && part.text !== "") {
-                    textParts.push(part.text);
-                } else if (part.type === "image_url" && Guards.isRecord(part.image_url)) {
-                    const url = part.image_url.url;
-                    if (typeof url === "string" && url !== "") {
-                        if (url.startsWith("data:")) {
-                            const match = /^data:([^;]+);base64,(.+)$/.exec(url);
-                            if (match) {
+            const content = message.content;
+            if (typeof content === "string" && content !== "") {
+                // 字符串 content 直接进 text，不做内嵌 thinking 清洗
+                textParts.push(content);
+            } else if (Array.isArray(content)) {
+                for (const part of content) {
+                    if (!Guards.isRecord(part)) {
+                        continue;
+                    }
+                    if (part.type === "text" && typeof part.text === "string" && part.text !== "") {
+                        textParts.push(part.text);
+                    } else if (part.type === "image_url" && Guards.isRecord(part.image_url)) {
+                        const url = part.image_url.url;
+                        if (typeof url === "string" && url !== "") {
+                            if (url.startsWith("data:")) {
+                                const match = /^data:([^;]+);base64,(.+)$/.exec(url);
+                                if (match) {
+                                    blocks.push({
+                                        type: "image",
+                                        source: {
+                                            kind: "base64",
+                                            mediaType: match[1]!,
+                                            data: match[2]!,
+                                        },
+                                    });
+                                }
+                            } else {
                                 blocks.push({
                                     type: "image",
-                                    source: {
-                                        kind: "base64",
-                                        mediaType: match[1]!,
-                                        data: match[2]!,
-                                    },
+                                    source: { kind: "url", url },
                                 });
                             }
-                        } else {
-                            blocks.push({
-                                type: "image",
-                                source: { kind: "url", url },
-                            });
                         }
                     }
                 }
             }
-        }
 
-        blocks.unshift(...OpenAiMapper.blocksFromReplyStrings(textParts.join(""), thinkingParts.join("")));
+            blocks.unshift(...OpenaiMapper.blocksFromReplyStrings(textParts.join(""), thinkingParts.join("")));
 
-        const toolCalls = message.tool_calls;
-        if (Array.isArray(toolCalls)) {
-            for (const tc of toolCalls) {
-                if (!Guards.isRecord(tc) || tc.type !== "function") {
-                    continue;
-                }
-                const fn = tc.function;
-                if (!Guards.isRecord(fn) || typeof fn.name !== "string") {
-                    continue;
-                }
-                const id = typeof tc.id === "string" ? tc.id : "";
-                let input: Record<string, unknown> = {};
-                if (typeof fn.arguments === "string" && fn.arguments !== "") {
-                    try {
-                        input = JSON.parse(fn.arguments) as Record<string, unknown>;
-                    } catch {
-                        input = {};
+            const toolCalls = message.tool_calls;
+            if (Array.isArray(toolCalls)) {
+                for (const tc of toolCalls) {
+                    if (!Guards.isRecord(tc) || tc.type !== "function") {
+                        continue;
                     }
+                    const fn = tc.function;
+                    if (!Guards.isRecord(fn) || typeof fn.name !== "string") {
+                        continue;
+                    }
+                    const id = typeof tc.id === "string" ? tc.id : "";
+                    let input: Record<string, unknown> = {};
+                    if (typeof fn.arguments === "string" && fn.arguments !== "") {
+                        try {
+                            input = JSON.parse(fn.arguments) as Record<string, unknown>;
+                        } catch {
+                            input = {};
+                        }
+                    }
+                    blocks.push({
+                        type: "tool_use",
+                        id,
+                        name: fn.name,
+                        input,
+                    });
                 }
-                blocks.push({
-                    type: "tool_use",
-                    id,
-                    name: fn.name,
-                    input,
-                });
             }
-        }
 
-        return blocks;
+            return blocks;
+        }
+        return [];
     },
 
     /**
    * Apply one OpenAI stream chunk; returns stream events and mutates accumulators.
    * @internal
    *
-   * nm-style: keep-public — OpenAI 流块 → 累积状态的翻译（content/reasoning_content/tool_calls 三通道、InlineThinkingParser 直发文本增量）由本方法承载；唯一生产调用方 openai-sse-parser 的分片循环单点消费，测试直钉流翻译语义。
    */
     streamDeltaToEvents(delta: unknown, state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): void {
         if (!Guards.isRecord(delta)) {
@@ -320,10 +315,9 @@ export const OpenAiMapper = {
 
     /**
      * Build final blocks from stream accumulators and emit `CHAT:TOOL_USE` events.
-     * nm-style: keep-public — 流累积 → 终态 blocks 的收口翻译（argumentsJson 解析失败降级 DegradedToolCall 的容错口径）由本方法承载；唯一生产调用方 openai-sse-parser 的 finalize 单点消费，测试直钉收口语义。
      */
     streamAccumulatorsToBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenAiStreamBlocks {
-        const blocks = OpenAiMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
+        const blocks = OpenaiMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
         const degradedToolCalls: DegradedToolCall[] = [];
 
         const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
@@ -364,7 +358,6 @@ export const OpenAiMapper = {
 
     /**
      * Partial stream snapshot on user cancel (see {@link StreamPartialBlocks.build}).
-     * nm-style: keep-public — 取消时刻的部分流快照翻译（已收文本/thinking + 可解析的 tool_use 半成品）由本方法承载；唯一生产调用方 openai-sse-parser 的取消分支单点消费，测试直钉快照语义。
      */
     streamAccumulatorsToPartialBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): ContentBlock[] {
         const blocks = StreamPartialBlocks.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);

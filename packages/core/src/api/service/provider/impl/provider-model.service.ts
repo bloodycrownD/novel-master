@@ -21,7 +21,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     private get savedModelSettingsManager() { return CoreContainer.get("savedModelSettingsManager"); }
     private get modelSelectionManager() { return CoreContainer.get("modelSelectionManager"); }
 
-    fetch(providerId: string): InFlightRequest<FetchedModel[]> {
+    fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
         return this.providerModelFetchManager.fetchByProviderId(providerId);
     }
 

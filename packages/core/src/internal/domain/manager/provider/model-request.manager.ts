@@ -6,18 +6,18 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/result.js";
+import { Cancelled, Completed, Failed, Replaced, type Outcome } from "@/api/common/errors/outcome.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
-import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
-import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
-import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
+import type { LlmChatResult, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
+import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
+import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
+import type { LlmChatRequest } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
 
 /**
  * DefaultModelRequestService 请求选项（含 AbortScope 这类 component 类型，落 manager
@@ -38,8 +38,6 @@ export interface ModelRequestOptions {
     readonly scope: AbortScope;
     /** 显式重试策略覆盖（tests / callers without storage；缺省读 retryPolicy 行，再缺省内置默认）。 */
     readonly retryPolicy?: ModelRetryPolicy;
-    /** 协议适配器读口覆盖（tests；缺省 llmProtocolService 行的 forKind）。类型经取件口 CoreContainer 表达（R1②：manager 不引 api/registry 声明面深路径）。 */
-    readonly resolveAdapter?: (kind: LlmProtocolKind) => ReturnType<ReturnType<typeof CoreContainer.get<"llmProtocolService">>["forKind"]>;
 }
 
 const DEFAULT_RETRY_POLICY = {
@@ -54,39 +52,25 @@ const DEFAULT_RETRY_POLICY = {
  *
  * 与 `agent-runner.ts` 记 `firstContentAtMs` 用的 `CHAT:TEXT_DELTA || CHAT:THINKING_DELTA`
  * 同族，另加 `CHAT:TOOL_USE`（工具调用同样已对用户可见）。
- * ⚠️ `usage` / `CHAT:END` **不置闩**：它们不承载可见输出。若把它们也算「已产出」，
- * 「只收到一个 usage 就断流」的黑洞会被误判成已产出而彻底不重试——
- * 那是把重试闩锁修成反向 bug。
+ * `usage` / `CHAT:END` 不置闩：它们不承载可见输出。
  */
 const PRODUCED_EVENT_TYPES = new Set<LlmStreamEvent["type"]>(["CHAT:TEXT_DELTA", "CHAT:THINKING_DELTA", "CHAT:TOOL_USE"]);
 
 /**
  * 重试策略矩阵：abort 形态 / 流超时相位 / 领域错误 / HTTP 状态四段判定。
- *
- * nm-style: keep-local — 分支顺序本身就是不变量（超时相位必须先于「非 PROVIDER_* 默认 true」，
- * abort 文本判定又必须先于「无状态码默认可重试」）；内联进 catch 会把顺序敏感的矩阵拆进重试编排。
+ * 分支顺序本身就是不变量：超时相位先于「非 PROVIDER_* 默认 true」，abort 文本判定又先于
+ * 「无状态码默认可重试」。
  */
 function isRetryableError(error: unknown): boolean {
     if (RequestAbort.isAbortLikeError(error)) {
         return false;
     }
-    // 流式超时分级（spec llm-stream-timeout 回炉版）：0 字节耗尽整调用预算
-    // （黑洞形态）无任何输出、无副作用，与 429/5xx 同列可重试；流中断（idle，
-    // 已有部分输出）不重试，避免重复输出/重复计费。本分支必须置于下方
-    // 「非 PROVIDER_* AppError 默认 true」之前——否则 idle 超时会被当未知瞬时错误
-    // 误判为可重试。
     if (AppErrorOps.is(error, "PROVIDER_STREAM_TIMEOUT")) {
         return error.details?.phase === "first-chunk";
     }
     if (!ErrorGuards.inDomain(error, "PROVIDER")) {
-        // Unknown transport/runtime failures are treated as transient once.
         return true;
     }
-    // abort 形态的 PROVIDER_HTTP_ERROR（XHR onabort 链 reject 的 "Request aborted"）
-    // 绝不可重试：一旦因时序窗口逃离 adapter 的 isRequestAborted 吞错
-    // （signal 晚于错误判定等竞态），若落入下方「无状态码 → 默认可重试」
-    // 分支，用户停止会触发自动重发形成僵尸循环。
-    // 口径与 request-abort.ts 的 isRequestAborted 第三判据对齐。
     if (error.message.toLowerCase().includes("abort")) {
         return false;
     }
@@ -101,64 +85,52 @@ function isRetryableError(error: unknown): boolean {
     return status === 429 || status >= 500;
 }
 
-/**
- * nm-style: keep-local — timer 与 abort listener 必须成对注册/移除（生命周期不变量），
- * 内联进重试分支会把清理句柄拆散，泄漏 timer 或触发已 settle 的 reject。
- */
-async function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
-    if (ms <= 0) {
-        return;
+/** 可取消退避：被取消返回 false，正常等完返回 true。timer 与取消监听必须成对清理。 */
+async function delayWithSignal(ms: number, scope: AbortScope): Promise<boolean> {
+    if (ms > 0) {
+        return await new Promise<boolean>((resolve) => {
+            let detach: (() => void) | undefined;
+            const timer = setTimeout(() => {
+                detach?.();
+                resolve(true);
+            }, ms);
+            detach = scope.onCancel(() => {
+                clearTimeout(timer);
+                resolve(false);
+            });
+        });
     }
-    await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-            signal?.removeEventListener("abort", onAbort);
-            resolve();
-        }, ms);
-        // nm-style: keep-closure — 注册给 AbortSignal 的回调且强时序：timer 到点先 removeEventListener 再 resolve，abort 路径 clearTimeout+reject，已 aborted 时同步直调；timer/reject 的配对生命周期由闭包承载（拆散即泄漏 timer 或已 settle 后 reject）。
-        const onAbort = () => {
-            clearTimeout(timer);
-            reject(AbortError.create());
-        };
-        if (signal == null) {
-            return;
-        }
-        if (signal.aborted) {
-            onAbort();
-            return;
-        }
-        signal.addEventListener("abort", onAbort, { once: true });
-    });
+    return scope.checkpoint() == null;
 }
 
 /**
- * Sends chat requests via protocol adapters（登记表 `modelRequests` 行体）：服务商仓储经具名行取件，
- * secretStore / retryPolicy 行在用的时候才取。
+ * Sends chat requests via protocol repositories（登记表 `modelRequestService` 行体）。
  */
 export class DefaultModelRequestService {
+    private get savedModelUuid() { return CoreContainer.get("savedModelUuid"); }
     private get providerRepository() { return CoreContainer.get("providerRepository"); }
+    private get providerManager() { return CoreContainer.get("providerManager"); }
+    private get llmProtocolManager() { return CoreContainer.get("llmProtocolManager"); }
     private get retryPolicies() { return CoreContainer.get("modelRetryPolicyService"); }
 
-    async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> {
-        const asserted = await CoreContainer.get("savedModelUuid").assert(savedModelId);
+    async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>> {
+        const asserted = await this.savedModelUuid.assert(savedModelId);
         if (!asserted.ok) {
-            return Result.err(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
+            return new Failed(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
         }
         const saved = asserted.value;
-        // 错误码双轨：不存在 = 既有 PROVIDER_MODEL_NOT_SAVED（上方 assert 转装，不改）；
-        // 存在但已关闭 = PROVIDER_MODEL_UNAVAILABLE。无任何回落；这一入口覆盖全部
-        // 执行路径（主/子/孙智能体、工具二次调用都经 agent-runner 汇到这里）。
         if (!saved.enabled) {
-            return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: savedModelId, model_label: saved.modelName }));
+            return new Failed(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: savedModelId, model_label: saved.modelName }));
         }
         const { providerId, vendorModelId } = saved;
         const provider = await this.providerRepository.queryById(providerId);
         if (!provider.ok || provider.value == null) {
-            return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
+            return new Failed(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
         }
         const row = provider.value;
-        const apiKeyResult = await CoreContainer.get("providerManager").resolveApiKey(row);
+        const apiKeyResult = await this.providerManager.queryApiKeyByProvider(row);
         if (!apiKeyResult.ok) {
-            return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId: row.id }));
+            return new Failed(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId: row.id }));
         }
         const apiKey = apiKeyResult.value;
         let sampling = options?.sampling;
@@ -177,84 +149,76 @@ export class DefaultModelRequestService {
             }
         }
 
-        const resolveAdapter = options?.resolveAdapter ?? ((kind: LlmProtocolKind) => CoreContainer.get("llmProtocolService").forKind(kind));
-        const adapter = resolveAdapter(row.protocol);
-        // 无 options 的调用方显式表达「不可取消」：建一个无定时器、无父的 scope。
         const scope = options?.scope ?? AbortScopeFactory.create();
         let policy = options?.retryPolicy ?? DEFAULT_RETRY_POLICY;
         if (options?.retryPolicy == null) {
             const fetched = await this.retryPolicies.getPolicy();
             if (!fetched.ok) {
-                return Result.err(fetched.error);
+                return new Failed(fetched.error);
             }
             if (fetched.value != null) {
                 policy = fetched.value;
             }
         }
         let attempt = 0;
-        // 「本 attempt 是否已产出」闩锁：只看错误形态的重试判定会让「已流式吐了半段
-        // 文本、随后传输层断掉」的请求再发一次 attempt ⇒ 同一段文本在屏幕上出现两遍、
-        // 服务商按两次完整生成计费、run 级 usage 基线被重复累加。
         let attemptEmitted = false;
         while (true) {
             attempt += 1;
-            // ⚠️ **逐 attempt 复位**（不是为了语义，而是为了让闩锁的正确性不依赖
-            // 「重试只发生在未产出时」这条当前恰好成立的不变量——将来若引入任何
-            // 「已产出后续传」类策略，逐 attempt 复位是它能成立的前提）。
             attemptEmitted = false;
-            // 非流式请求直接传 undefined、**不要造闭包**（不该凭空多一层）。
             let onStream: ((event: LlmStreamEvent) => void) | undefined;
             if (options?.onStream != null) {
                 onStream = (ev) => {
-                    // ⚠️ **先置闩、再转发**：顺序反了的话，一旦下游 onStream 自身抛错，
-                    // 闩锁会来不及置位 ⇒ 变成静默可重试。
                     if (PRODUCED_EVENT_TYPES.has(ev.type)) {
                         attemptEmitted = true;
                     }
                     options.onStream!(ev);
                 };
             }
+            const chatArgs: LlmChatRequest = {
+                baseUrl: row.baseUrl,
+                apiKey,
+                vendorModelId,
+                userContent,
+                extraHeaders: row.headers,
+                extraBody: row.bodyParams,
+                history: options?.history,
+                toolUseLookupMessages: options?.toolUseLookupMessages,
+                system: options?.system,
+                tools: options?.tools,
+                stream: options?.stream,
+                onStream,
+                sampling,
+                thinking,
+            };
+            const inFlight = this.llmProtocolManager.chat(row.protocol, chatArgs);
+            const detach = scope.onCancel(() => inFlight.abort());
+            let outcome: Outcome<LlmChatResult>;
             try {
-                // 传输层失败仍沿 throw 通道（retry 按 catch + code 分派，spec-2-core §2.1 D 类），
-                // 只有预检失败（上方三处 + policy 读取）走 `Result.err`。
-                const chatArgs = {
-                    baseUrl: row.baseUrl,
-                    apiKey,
-                    vendorModelId,
-                    userContent,
-                    extraHeaders: row.headers,
-                    extraBody: row.bodyParams,
-                    history: options?.history,
-                    toolUseLookupMessages: options?.toolUseLookupMessages,
-                    system: options?.system,
-                    tools: options?.tools,
-                    stream: options?.stream,
-                    onStream,
-                    sampling,
-                    thinking,
-                    scope,
-                };
-                return Result.ok(await adapter.chat(chatArgs));
-            } catch (error) {
-                // WHY: cancel must short-circuit retries so terminate actions feel immediate.
-                if (RequestAbort.isAbortLikeError(error)) {
-                    // nm-throw: keep — 本项目内部约定：取消是控制流不是失败，AbortError 沿 reject 通道上行、不进 Result。
-                    // 依赖方全在本仓——agent-runner 的 AbortError catch（保留 partial 输出）、desktop format-ipc-error
-                    // 与 backup handler 的 RequestAbort.isAbortLikeError（转 cancelled）；第三方 SDK 不检查这个形态。
-                    throw error;
-                }
-                const canRetry = attempt <= policy.maxRetries && !attemptEmitted && isRetryableError(error);
-                if (!canRetry) {
-                    // 不可重试的传输层失败收进 Err（本方法承诺 Result）：AppError 原样，未知异常包 INFRA。
-                    if (AppErrorOps.is(error)) {
-                        return Result.err(error);
+                outcome = await inFlight.result;
+            } finally {
+                detach();
+            }
+            switch (outcome.kind) {
+                case "completed":
+                    return new Completed(outcome.value);
+                case "cancelled":
+                    return new Cancelled(scope.reason ?? outcome.reason);
+                case "replaced":
+                    return new Replaced();
+                case "failed": {
+                    const canRetry = attempt <= policy.maxRetries && !attemptEmitted && isRetryableError(outcome.error);
+                    if (!canRetry) {
+                        return outcome;
                     }
-                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+                    const retryPolicy = policy ?? DEFAULT_RETRY_POLICY;
+                    const baseDelay = Math.min(retryPolicy.baseDelayMs * 2 ** Math.max(0, attempt - 1), retryPolicy.maxDelayMs);
+                    const jitterRange = baseDelay * retryPolicy.jitterRatio;
+                    const waited = await delayWithSignal(Math.max(0, Math.round(baseDelay + (Math.random() * 2 - 1) * jitterRange)), scope);
+                    if (!waited) {
+                        return new Cancelled(scope.reason ?? "user-stop");
+                    }
+                    continue;
                 }
-                const retryPolicy = policy ?? DEFAULT_RETRY_POLICY;
-                const baseDelay = Math.min(retryPolicy.baseDelayMs * 2 ** Math.max(0, attempt - 1), retryPolicy.maxDelayMs);
-                const jitterRange = baseDelay * retryPolicy.jitterRatio;
-                await delayWithSignal(Math.max(0, Math.round(baseDelay + (Math.random() * 2 - 1) * jitterRange)), scope.signal);
             }
         }
     }

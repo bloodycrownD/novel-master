@@ -1,10 +1,9 @@
-// 来源：internal/domain/repository/llm/usage-parser.ts 逐字搬迁（driver-system 整改）。
 /**
  * LLM response usage field parsers (OpenAI, Anthropic, Gemini shapes).
  *
  * 三家差异全部是数据：根位置、字段名、total 形态、cache 落点、早退判据。
  *
- * @module domain/repo/llm/usage-parser
+ * @module domain/repository/llm-protocol/impl/usage-parser
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -77,43 +76,43 @@ export const UsageParser = {
 
     /** Parses provider response usage by protocol. */
     parse(protocol: LlmProtocolKind, raw: unknown): LlmTokenUsage | undefined {
-        if (!Guards.isRecord(raw)) {
-            return undefined;
+        if (Guards.isRecord(raw)) {
+            const shape = USAGE_SHAPES[protocol];
+            const usage = shape.roots.map((path) => UsageParser.readPath(raw, path)).find((value) => Guards.isRecord(value));
+            if (usage != null) {
+                const promptTokens = UsageParser.num(UsageParser.readPath(usage, shape.prompt));
+                const completionTokens = UsageParser.num(UsageParser.readPath(usage, shape.completion));
+                let totalTokens: number | undefined;
+                switch (shape.total) {
+                    case "sum":
+                        totalTokens = promptTokens != null && completionTokens != null ? promptTokens + completionTokens : undefined;
+                        break;
+                    default:
+                        totalTokens = UsageParser.num(UsageParser.readPath(usage, shape.total));
+                }
+                const present: Record<UsageTokenField, boolean> = { prompt: promptTokens != null, completion: completionTokens != null, total: totalTokens != null };
+                if (shape.requireAny.some((field) => present[field])) {
+                    const cacheReadTokens = shape.cacheRead == null ? undefined : UsageParser.nonNegativeNum(UsageParser.readPath(usage, shape.cacheRead));
+                    const cacheCreation = shape.cacheCreation;
+                    let cacheCreationTokens: number | undefined;
+                    if (cacheCreation != null) {
+                        const nestedParent = cacheCreation.nested[0];
+                        if (nestedParent != null && Guards.isRecord(usage[nestedParent])) {
+                            cacheCreationTokens = UsageParser.nonNegativeNum(UsageParser.readPath(usage, cacheCreation.nested));
+                        } else {
+                            cacheCreationTokens = UsageParser.nonNegativeNum(UsageParser.readPath(usage, cacheCreation.flat));
+                        }
+                    }
+                    return {
+                        promptTokens,
+                        completionTokens,
+                        totalTokens,
+                        ...(cacheReadTokens != null ? { cacheReadTokens } : {}),
+                        ...(cacheCreationTokens != null ? { cacheCreationTokens } : {}),
+                    };
+                }
+            }
         }
-        const shape = USAGE_SHAPES[protocol];
-        const usage = shape.roots.map((path) => UsageParser.readPath(raw, path)).find((value) => Guards.isRecord(value));
-        if (usage == null) {
-            return undefined;
-        }
-        const promptTokens = UsageParser.num(UsageParser.readPath(usage, shape.prompt));
-        const completionTokens = UsageParser.num(UsageParser.readPath(usage, shape.completion));
-        let totalTokens: number | undefined;
-        switch (shape.total) {
-            case "sum":
-                totalTokens = promptTokens != null && completionTokens != null ? promptTokens + completionTokens : undefined;
-                break;
-            default:
-                totalTokens = UsageParser.num(UsageParser.readPath(usage, shape.total));
-        }
-        const present: Record<UsageTokenField, boolean> = { prompt: promptTokens != null, completion: completionTokens != null, total: totalTokens != null };
-        if (!shape.requireAny.some((field) => present[field])) {
-            return undefined;
-        }
-        const cacheReadTokens = shape.cacheRead == null ? undefined : UsageParser.nonNegativeNum(UsageParser.readPath(usage, shape.cacheRead));
-        const cacheCreation = shape.cacheCreation;
-        let cacheCreationTokens: number | undefined;
-        if (cacheCreation != null) {
-            // 嵌套父对象在场时只读嵌套键（即使嵌套键缺失也不回退），否则读扁平键。
-            const nestedParent = cacheCreation.nested[0];
-            cacheCreationTokens = nestedParent != null && Guards.isRecord(usage[nestedParent]) ? UsageParser.nonNegativeNum(UsageParser.readPath(usage, cacheCreation.nested)) : UsageParser.nonNegativeNum(UsageParser.readPath(usage, cacheCreation.flat));
-        }
-        return {
-            promptTokens,
-            completionTokens,
-            totalTokens,
-            // 仅在值存在时展开字段，保持「无 cache 字段 → 返回对象不含该二字段」的契约。
-            ...(cacheReadTokens != null ? { cacheReadTokens } : {}),
-            ...(cacheCreationTokens != null ? { cacheCreationTokens } : {}),
-        };
+        return undefined;
     },
 } as const;
