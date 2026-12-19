@@ -138,9 +138,10 @@ export const ErrorCodes = {
     PROVIDER_INVALID_MODEL_NAME: {code: 105016, desc: "invalid provider model name", messageKey: "error.provider.invalid_model_name"},
     // 105 PROVIDER 017：handler 直构码。
     PROVIDER_MODEL_MISMATCH: {code: 105017, desc: "provider model mismatch", messageKey: "error.provider.model_mismatch"},
-    PROVIDER_MODEL_NAME_DUPLICATE: {code: 105018, desc: "duplicate model name under one provider", messageKey: "error.provider.model_name_duplicate"},
+    PROVIDER_MODEL_NAME_DUPLICATE: {code: 105020, desc: "duplicate model name under one provider", messageKey: "error.provider.model_name_duplicate"},
     // 105 PROVIDER 018：LLM 流式整调用超时（phase/timeoutMs 走 params，message 用 detail 承载动态文案）。
     PROVIDER_STREAM_TIMEOUT: {code: 105018, desc: "provider stream timeout", messageKey: "error.provider.stream_timeout"},
+    // 105 PROVIDER 020：同一服务商下已有同名模型。
     // 105 PROVIDER 019：执行路径引用了不存在或已关闭的模型（运行时检查，无任何回落）。
     PROVIDER_MODEL_UNAVAILABLE: {code: 105019, desc: "referenced model missing or disabled", messageKey: "error.provider.model_unavailable"},
 
