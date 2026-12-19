@@ -32,15 +32,3 @@ export type TxScope = TxRepositories & Pickup;
 
 /** 登记表内部行 repos 的形态：当代连接上的按类取件口。 */
 export type RepositoryManagerPort = TxRepositories;
-
-/**
- * 绑定指定连接的取件口（备份编排等「连接由调用方给」的场景——导出主连接、导入链的
- * live 连接与整库替换后的短命连接，这些都不是登记表的当代条目）。按仓储类每次现取、
- * 不留缓存（短命连接造过的仓储随连接作废，缓存没有意义）。
- */
-export interface ConnectionRepositories {
-    /** 按仓储类取绑定这条连接的实例；其余构造参数跟在类后面传（同 {@link TxRepositories.get}）。 */
-    get<C extends RepositoryConstructor>(ctor: C, ...rest: RepositoryRestArgs<C>): InstanceType<C>;
-    /** 在这条连接上开一个事务（驱动语义：回调抛错整体回滚、正常返回提交）：回调里给绑定事务视图的取件口，回调里只许用回调给的取——外面的绑回原连接，再开一层事务驱动直接拒。 */
-    runInTransaction<T>(fn: (repos: TxRepositories) => Promise<T>): Promise<T>;
-}

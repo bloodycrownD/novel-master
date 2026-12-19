@@ -84,7 +84,10 @@
     api_key_new_label: 新 API Key
     secret_key_label: Secret Access Key
     path_style_label: Path style（MinIO / 部分 OSS）
-    api_key_sksp_hint: API Key 将通过 SKSP 安全存储
+    api_key_stored_hint: API Key 会加密后保存在本机
+    show_api_key_confirm_title: 显示已保存的密钥
+    show_api_key_confirm_msg: 将在输入框中以明文显示当前保存的 API Key，是否继续？
+    no_saved_api_key: 这个服务商还没有保存密钥
     # —— 波 3c-c 补键：3c-b D 线新 MISS（服务商/模型 named 删除确认模板） ——
     delete_confirm_msg_named: "删除服务商「{name}」？"
     delete_model_confirm_msg_named: "删除模型「{name}」？"

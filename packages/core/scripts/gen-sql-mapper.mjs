@@ -65,6 +65,8 @@ const NAMESPACE_TARGETS = {
     workplace_dir_rule: "internal/generated/sql/workplace",
     workplace_file_rule: "internal/generated/sql/workplace",
     sksp: "internal/generated/sql/sksp",
+    secret: "internal/generated/sql/secret",
+    secret_migration: "internal/generated/migration",
     schema_migrations: "internal/generated/migration",
     bootstrap_probe: "internal/generated/migration",
     skill_register_migration: "internal/generated/migration",

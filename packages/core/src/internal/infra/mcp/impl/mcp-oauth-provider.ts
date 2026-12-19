@@ -4,10 +4,10 @@
  * （{@link OfficialMcpClient} 同域先例：SDK 契约适配住 infra/mcp/impl）；编排
  * 接缝（start / handleCallback 的 Result 边界）住
  * `domain/manager/mcp/mcp-oauth.manager` 的 {@link McpOAuthFactory}——infra 层
- * 不引 domain 契约类型（层方向 R4），SKSP 单键 ref 由调用方经
- * `McpSecretRefs.oauth(serverId)` 现算传入。
+ * 不引 domain 契约类型（层方向 R4）；密钥管理器经 CoreContainer 取（私有取值
+ * 属性），单键 ref 由调用方经 `McpSecretRefs.oauth(serverId)` 现算传入。
  *
- * 全部 OAuth 会话状态落 SKSP 单键 `mcp/{serverId}/oauth`（ref 契约
+ * 全部 OAuth 会话状态落密钥管理器单键 `mcp/{serverId}/oauth`（ref 契约
  * {@link McpSecretRefs.oauth}）的 JSON 对象：tokens / clientInformation /
  * codeVerifier / state / redirectUrl / discoveryState 各占一个独立键。PKCE
  * verifier 与 state 必须持久化、不能只放内存——移动端授权期间进程可能被系统
@@ -29,7 +29,7 @@ import { Json } from "@/api/common/util/json.js";
 import { Random } from "@/api/common/util/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 /** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */
 interface McpOAuthPersisted {
@@ -61,7 +61,7 @@ export interface McpOAuthCallback {
 
 /**
  * 单个 MCP server 的 OAuth 客户端（官方 {@link OAuthClientProvider} 契约实现）。
- * 无内存缓存：每个契约方法现读现写 SKSP，跨实例（进程重启）语义天然正确；
+ * 无内存缓存：每个契约方法现读现写密钥管理器，跨实例（进程重启）语义天然正确；
  * 同一流程内 SDK 顺序调用这些方法，读改写之间没有并发写者，不需要加锁。
  */
 export class McpOAuthProvider implements OAuthClientProvider {
@@ -69,21 +69,29 @@ export class McpOAuthProvider implements OAuthClientProvider {
     /** 最近一次授权跳转 URL（redirectToAuthorization 记录，start 返回给调用方开浏览器）。 */
     authorizeUrl: string | null = null;
 
-    private constructor(private readonly ref: string, private readonly secretStore: SecretStore) {}
+    private constructor(private readonly ref: string) {}
+
+    /** 密钥管理器（secretManager 行）：provider 的持久化状态读写经它。 */
+    private get secretManager() { return CoreContainer.get("secretManager"); }
 
     /**
-     * 恢复（或新建）provider：从 SKSP 读回持久化状态；传入 `redirectUrl` 时绑定
+     * 恢复（或新建）provider：从密钥管理器读回持久化状态；传入 `redirectUrl` 时绑定
      * 该值并持久化（start 的授权腿），不传则沿用已存的值（handleCallback 的回调
      * 腿——SDK 在 code 换 token 时要求 provider.redirectUrl 与发起时一致）。
-     * `ref` 是 SKSP 单键（调用方经 `McpSecretRefs.oauth(serverId)` 现算）——infra
+     * `ref` 是单键 ref（调用方经 `McpSecretRefs.oauth(serverId)` 现算）——infra
      * 不引 domain 契约类型（层方向 R4），键名装配留在 manager 编排侧。
      */
-    static async restore(ref: string, secretStore: SecretStore, redirectUrl?: string): Promise<McpOAuthProvider> {
-        const provider = new McpOAuthProvider(ref, secretStore);
-        const persisted = await provider.load();
-        provider.redirect = redirectUrl ?? persisted.redirectUrl;
-        if (redirectUrl != null && redirectUrl !== persisted.redirectUrl) await provider.patch({ redirectUrl });
-        return provider;
+    static async restore(ref: string, redirectUrl?: string): Promise<McpOAuthProvider> {
+        const provider = new McpOAuthProvider(ref);
+        const loaded = await provider.load();
+        if (loaded.ok) {
+            provider.redirect = redirectUrl ?? loaded.value.redirectUrl;
+            if (redirectUrl != null && redirectUrl !== loaded.value.redirectUrl) {
+                await provider.patch({ redirectUrl });
+            }
+            return provider;
+        }
+        return Promise.reject(loaded.error);
     }
 
     // nm-style: keep-public — OAuthClientProvider 契约 getter；官方 SDK 按接口名调用，按名计数看不见运行时消费。
@@ -110,7 +118,8 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
     // nm-style: keep-public — OAuthClientProvider 契约方法（DCR 结果读回 + 回调腿换 token），官方 SDK 运行时按接口名调用。
     async clientInformation(): Promise<StoredOAuthClientInformation | undefined> {
-        return (await this.load()).client;
+        const loaded = await this.load();
+        return loaded.ok ? loaded.value.client : Promise.reject(loaded.error);
     }
 
     // nm-style: keep-public — OAuthClientProvider 契约方法（DCR 结果落库），官方 SDK 运行时按接口名调用。
@@ -120,7 +129,8 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
     // nm-style: keep-public — OAuthClientProvider 契约方法（transport 每请求读 bearer token），官方 SDK 运行时按接口名调用。
     async tokens(): Promise<StoredOAuthTokens | undefined> {
-        return (await this.load()).tokens;
+        const loaded = await this.load();
+        return loaded.ok ? loaded.value.tokens : Promise.reject(loaded.error);
     }
 
     // nm-style: keep-public — OAuthClientProvider 契约方法（交换 / 刷新成功后落库），官方 SDK 运行时按接口名调用。
@@ -140,10 +150,14 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
     /** 读回发起授权时保存的 PKCE verifier；缺失说明授权发起记录丢了（换 token 无法继续）。 */
     async codeVerifier(): Promise<string> {
-        const verifier = (await this.load()).codeVerifier;
-        // nm-throw: keep — OAuthClientProvider 契约边界：codeVerifier(): Promise<string> 无 Result 通道，缺失只能以异常上行、由官方 auth() 收口。
-        if (verifier == null) throw new Error(`缺少 PKCE codeVerifier：${this.ref}（授权发起记录丢失，请重新发起授权）`);
-        return verifier;
+        const loaded = await this.load();
+        if (loaded.ok) {
+            const verifier = loaded.value.codeVerifier;
+            // nm-throw: keep — OAuthClientProvider 契约边界：codeVerifier(): Promise<string> 无 Result 通道，缺失只能以异常上行、由官方 auth() 收口。
+            if (verifier == null) throw new Error(`缺少 PKCE codeVerifier：${this.ref}（授权发起记录丢失，请重新发起授权）`);
+            return verifier;
+        }
+        return Promise.reject(loaded.error);
     }
 
     // nm-style: keep-public — OAuthClientProvider 契约方法（官方 auth() 在 invalid_client / invalid_grant 时按接口名调用重试）。
@@ -154,8 +168,8 @@ export class McpOAuthProvider implements OAuthClientProvider {
      */
     async invalidateCredentials(scope: McpInvalidateScope): Promise<void> {
         if (scope === "all") {
-            await this.secretStore.delete(this.ref);
-            return;
+            const deleted = await this.secretManager.deleteByRefs([this.ref]);
+            return deleted.ok ? undefined : Promise.reject(deleted.error);
         }
         await this.patch(CLEAR_FIELDS[scope]);
     }
@@ -168,7 +182,8 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
     // nm-style: keep-public — OAuthClientProvider 契约方法（与 saveDiscoveryState 成对的读端），官方 SDK 运行时按接口名调用。
     async discoveryState(): Promise<OAuthDiscoveryState | undefined> {
-        return (await this.load()).discovery;
+        const loaded = await this.load();
+        return loaded.ok ? loaded.value.discovery : Promise.reject(loaded.error);
     }
 
     // nm-style: keep-public — provider 会话状态的领域操作（读自身持久化 state 做 CSRF 校验）；McpOAuthFactory 闭包没有 persisted 形状的访问通道，不能 own 这段逻辑。
@@ -179,7 +194,9 @@ export class McpOAuthProvider implements OAuthClientProvider {
      */
     async verifyCallback(callback: McpOAuthCallback): Promise<Result<string, AppError>> {
         if (callback.error != null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `授权服务器返回错误: ${callback.error}` }));
-        const pending = (await this.load()).state;
+        const loaded = await this.load();
+        if (!loaded.ok) return Result.err(loaded.error);
+        const pending = loaded.value.state;
         if (pending == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `没有进行中的 OAuth 授权: ${this.ref}` }));
         if (callback.state !== pending) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "OAuth state 与发起时不一致，可能为 CSRF 或过期回调" }));
         if (callback.code == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "回调缺少授权 code" }));
@@ -187,24 +204,34 @@ export class McpOAuthProvider implements OAuthClientProvider {
     }
 
     /**
-     * 读 `mcp/{serverId}/oauth` 并容错归一：键缺失回空对象，损坏 JSON / 字段形状
+     * 读密钥管理器里的 `mcp/{serverId}/oauth` 并容错归一：键缺失回空对象，损坏 JSON / 字段形状
      * 不认识按未知丢弃（与配置迁移同口径）。tokens / client / discovery 顶层形状
      * 由 isRecord 保证，内部字段交 SDK 消费侧处理——坏值会在刷新 / 交换时失败并
-     * 回退到重新授权，不会静默错误授权。
+     * 回退到重新授权，不会静默错误授权。读失败沿 Result.err 交给调用方按 SDK 边界处理。
      */
-    private async load(): Promise<McpOAuthPersisted> {
-        const raw = await this.secretStore.get(this.ref);
-        if (raw == null) return {};
+    private async load(): Promise<Result<McpOAuthPersisted, AppError>> {
+        const found = await this.secretManager.queryByRef(this.ref);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        const raw = found.value;
+        if (raw == null) return Result.ok({});
         const parsed = Json.parseText(raw);
-        if (!parsed.ok || !Guards.isRecord(parsed.value)) return {};
+        if (!parsed.ok || !Guards.isRecord(parsed.value)) return Result.ok({});
         const objectOf = <T>(value: unknown): T | undefined => (Guards.isRecord(value) ? (value as T) : undefined);
         const textOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-        return { client: objectOf(parsed.value.client), tokens: objectOf(parsed.value.tokens), discovery: objectOf(parsed.value.discovery), codeVerifier: textOf(parsed.value.codeVerifier), state: textOf(parsed.value.state), redirectUrl: textOf(parsed.value.redirectUrl) };
+        return Result.ok({ client: objectOf(parsed.value.client), tokens: objectOf(parsed.value.tokens), discovery: objectOf(parsed.value.discovery), codeVerifier: textOf(parsed.value.codeVerifier), state: textOf(parsed.value.state), redirectUrl: textOf(parsed.value.redirectUrl) });
     }
 
-    // nm-style: keep-local — 全部 setter 的共享 SKSP IO 管线：读改写单键 JSON 的原子性收在这一处。
+    // nm-style: keep-local — 全部 setter 的共享密钥 IO 管线：读改写单键 JSON 的原子性收在这一处。
     private async patch(fields: Partial<McpOAuthPersisted>): Promise<void> {
-        await this.secretStore.set(this.ref, JSON.stringify({...await this.load(), ...fields}));
+        const loaded = await this.load();
+        if (!loaded.ok) {
+            return Promise.reject(loaded.error);
+        }
+        const saved = await this.secretManager.insertByRef(this.ref, JSON.stringify({...loaded.value, ...fields}));
+        if (!saved.ok) {
+            return Promise.reject(saved.error);
+        }
     }
 }
-

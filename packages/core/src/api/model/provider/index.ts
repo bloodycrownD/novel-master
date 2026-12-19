@@ -18,3 +18,4 @@ export { SavedModelSettings } from "./saved-model-settings.js";
 export { SavedModelDisplayName } from "./format-saved-model-display-name.js";
 export { THINKING_LEVEL_SELECT_OPTIONS } from "./thinking-level-options.js";
 export { TOKEN_COUNTER_MODE_SELECT_OPTIONS } from "./token-counter-mode-options.js";
+export type { FetchedModel } from "./fetched-model.js";

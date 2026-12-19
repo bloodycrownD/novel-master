@@ -1,6 +1,6 @@
 /**
  * MCP 配置操作端口（`@novel-master/core/service/mcp`）：配置归一、ID 校验、
- * SKSP ref 构造、CRUD 七成员（写成功刷同步读镜像）、saveServer 三分支编排、
+ * secret 表里的名字 构造、CRUD 七成员（写成功刷同步读镜像）、saveServer 三分支编排、
  * 密钥 / 授权面与镜像读口的应用消费面（service-rules §二 R13）。
  * 归一 / 校验 / ref 构造逐字转调 model / 零件本体，编排逐字转调管理器——
  * 超时常量同源（MCP_MIN/DEFAULT_TIMEOUT_MS），密文格式
@@ -15,7 +15,7 @@ import type { McpServerConfig, McpServerConfigInput } from "@/api/model/mcp/mcp-
 import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-server-upsert.js";
 import type { McpDisabledTools, McpRenameOutcome } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
-// SKSP ref 种类与 OAuth 授权态两类型落 api/model/mcp/mcp-config.ts（配置服务实现随
+// secret 表里的名字 种类与 OAuth 授权态两类型落 api/model/mcp/mcp-config.ts（配置服务实现随
 // mcp 行归位管理器后，管理器按「类型落 model」取用）；端口自用 + 再导出，应用消费面不变。
 import type { McpOAuthState, McpSecretRefKind } from "@/api/model/mcp/mcp-config.js";
 export type { McpSecretRefKind, McpOAuthState } from "@/api/model/mcp/mcp-config.js";
@@ -26,7 +26,7 @@ export type McpConfigService = {
     normalizeServerConfig(input: McpServerConfigInput): McpServerConfig;
     /** ID 规则（`mcp__<ID>__<tool>` 的服务器段；表单判定先剥边缘空白由调用方完成）。 */
     isValidId(id: string): boolean;
-    /** SKSP ref 构造（密文格式不变）。 */
+    /** secret 表里的名字 构造（密文格式不变）。 */
     buildSecretRef(kind: McpSecretRefKind, serverId: string): string;
 
     /** 读取全部归一配置（含 disabled；读路径容错，损坏值回空列表缺省）。 */
@@ -37,7 +37,7 @@ export type McpConfigService = {
     create(config: McpServerConfig): Promise<Result<void, AppError>>;
     /** 换 ID 保存：新 id 与其它 server 撞名时拒绝；写成功刷镜像。 */
     rename(oldId: string, config: McpServerConfig): Promise<Result<McpRenameOutcome, AppError>>;
-    /** 删除 server（连带清 SKSP refs 与工具禁用清单）；写成功刷镜像 + 作废连接。 */
+    /** 删除 server（连带清 secret 表里的名字s 与工具禁用清单）；写成功刷镜像 + 作废连接。 */
     remove(serverId: string): Promise<Result<void, AppError>>;
     /** 读每工具启停表：`{ [serverId]: 被关掉的工具名[] }`（读路径容错，损坏值回空表）。 */
     listDisabledTools(): Promise<Result<McpDisabledTools, AppError>>;
@@ -49,13 +49,13 @@ export type McpConfigService = {
     /** 换 ID 编排：rename → afterRename，收尾失败按旧配置改回旧 ID（存储在服务内部，签名不再穿参）。 */
     renameServer(oldId: string, config: McpServerConfig, afterRename?: () => Promise<void>): Promise<Result<McpRenameOutcome, AppError>>;
 
-    /** 写 bearer 明文（SKSP；无 Result 通道，infra 失败 throw 冒边界）。 */
+    /** 写 bearer 明文（secret 表；无 Result 通道，infra 失败 throw 冒边界）。 */
     setBearerKey(serverId: string, key: string): Promise<void>;
-    /** 删 bearer 明文（SKSP）。 */
+    /** 删 bearer 明文（secret 表）。 */
     clearBearerKey(serverId: string): Promise<void>;
-    /** 单 server 是否已存 bearer 明文（SKSP bearer ref 有值即真；详情页密钥区展示用）。 */
+    /** 单 server 是否已存 bearer 明文（secret 表 bearer ref 有值即真；详情页密钥区展示用）。 */
     hasBearerKey(serverId: string): Promise<boolean>;
-    /** 全部 oauth 鉴权 server 的授权态（SKSP 单键 JSON 的 `tokens` 键判定）。 */
+    /** 全部 oauth 鉴权 server 的授权态（secret 表里的单键 JSON 的 `tokens` 键判定）。 */
     oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>>;
     /** 单 server 授权态判定（缺失 / 损坏 JSON 按未授权）。 */
     authorized(serverId: string): Promise<boolean>;

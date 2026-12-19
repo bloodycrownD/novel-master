@@ -1,7 +1,7 @@
 /**
  * 事务入口（不进容器托管）：全应用只有这一个对象，连接在用的时候才从 conn 行取——换代、
  * 重建之后下一次调用拿到的就是新连接，所以它自己不需要是一个行。开事务用 execute，绑定
- * 调用方给的连接取件与开事务用 scoped。
+ * 调用方给的连接按行名取件用 scoped。
  *
  * 事务回调收到事务范围容器（`TxScope`）——回调里只许用它取件：用外面的取件口会拿到绑外
  * 连接的仓储，而外连接的互斥锁正被本事务握着，那是死锁不是报错。范围容器按仓储类取给绑
@@ -17,7 +17,7 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { ConnectionRepositories, RepositoryConstructor, TxRepositories, TxScope } from "./ports/repository-manager.port.js";
+import type { RepositoryConstructor, TxRepositories, TxScope } from "./ports/repository-manager.port.js";
 import { Repositories } from "./logic/repository-manager.js";
 import { TdbcTemplate } from "./logic/tdbc-template.js";
 import { Failed } from "@/api/common/errors/outcome.js";
@@ -36,7 +36,7 @@ type RowValue = ReturnType<Pickup["get"]>;
 /** 事务里按行名取 repos 拿到的旧取件口：按类取仓储照常（绑事务连接）；再开事务直接收成 failed——事务里取件一律用回调给的范围容器。 */
 interface InTxRepositories extends TxRepositories {
     execute(): Promise<{ kind: "failed"; error: AppError }>;
-    scoped(conn: TdbcConnection): ConnectionRepositories;
+    scoped(conn: TdbcConnection): Pickup;
 }
 
 /** 事务范围容器（execute 回调收到它）：按仓储类取走事务视图；按行名取，repos 给事务内取件口，范围名单内的行给事务内实例（按需现造、回调内缓存），其余行给事务外实例。 */
@@ -75,6 +75,22 @@ class TxScopeImpl {
     }
 }
 
+/** 绑定调用方给的连接的范围容器（按行名取）：范围名单内的行用这条连接造/绑（按需现造、容器内缓存），其余行取总容器。 */
+function connectionScope(conn: TdbcConnection): Pickup {
+    const scopedRows = new Map<string, unknown>();
+    const container: Pickup = {
+        get: ((name: RowName) => {
+            let row = scopedRows.get(name);
+            if (row === undefined) {
+                row = CoreContainer.openScoped(name, container, conn) ?? CoreContainer.get(name);
+                scopedRows.set(name, row);
+            }
+            return row as RowValue;
+        }) as Pickup["get"],
+    };
+    return container;
+}
+
 export const Transactional = {
     /** 唯一的事务入口：回调不许 throw，成败中断都写成返回 Outcome（四分支平级）；回调返回 completed 才提交；failed / cancelled / replaced 整体回滚且分支原样交还；回调里冒出的异常由本入口的 catch 收口。 */
     execute<T>(fn: (scope: TxScope) => Promise<Outcome<T>>): Promise<Outcome<T>> {
@@ -102,11 +118,8 @@ export const Transactional = {
         });
     },
 
-    /** 绑定调用方给的连接的取件口（备份编排：导出主连接 / 导入链 live 与整库替换后的短命连接——都不是当代条目，取件与开事务按这条连接走）。短命连接不留缓存，按仓储类每次现取；事务用驱动级回调（抛错回滚、正常返回提交），区别于当代连接上 Outcome 收口的 execute。 */
-    scoped(conn: TdbcConnection): ConnectionRepositories {
-        return {
-            get: (ctor, ...rest) => Repositories.on(new TdbcTemplate(conn)).get(ctor, ...rest),
-            runInTransaction: fn => conn.transaction(tx => fn(Repositories.on(new TdbcTemplate(tx)))),
-        };
+    /** 绑定调用方给的连接的范围容器（备份编排：导出主连接 / 导入链 live 与整库替换后的短命连接——都不是当代条目）：按行名取，范围名单内的行用这条连接造/绑（每次调用现造一份、容器内缓存），其余行取总容器。 */
+    scoped(conn: TdbcConnection): Pickup {
+        return connectionScope(conn);
     },
 };

@@ -84,7 +84,10 @@
     api_key_new_label: New API Key
     secret_key_label: Secret Access Key
     path_style_label: "Path style (MinIO / some OSS)"
-    api_key_sksp_hint: API Key will be stored securely via SKSP
+    api_key_stored_hint: API Key is encrypted and stored on this device
+    show_api_key_confirm_title: Show saved API key
+    show_api_key_confirm_msg: The saved API key will be displayed in plain text in the input field. Continue?
+    no_saved_api_key: This provider has no saved API key
     # p27 wave 3c-c: 3c-b D-line new MISS (provider/model named delete confirm templates)
     delete_confirm_msg_named: 'Delete provider "{name}"?'
     delete_model_confirm_msg_named: 'Delete model "{name}"?'

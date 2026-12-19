@@ -19,7 +19,7 @@ export interface SearchEngineTemplate {
   readonly paramHint: string;
 }
 
-/** 自定义引擎实例：模板本体只存占位符，明文 key / baseUrl 另存 SKSP / engineBaseUrls。 */
+/** 自定义引擎实例：模板本体只存占位符，明文 key / baseUrl 另存 secret 表 / engineBaseUrls。 */
 export interface CustomEngineDef {
   /** `custom:{nanoid8}`。 */
   readonly id: string;

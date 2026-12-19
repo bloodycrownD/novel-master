@@ -182,7 +182,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.db_backup.secret_row_ref_missing",
     "error.db_backup.secret_row_ciphertext_missing",
     "error.db_backup.secret_row_algo_empty",
-    "error.db_backup.secret_row_version_not_number",
     "error.db_backup.replace_incomplete",
     "error.db_backup.import_failed",
     "error.db_backup.export_busy",
@@ -1063,7 +1062,10 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.api_key_new_label",
     "ui.provider.secret_key_label",
     "ui.provider.path_style_label",
-    "ui.provider.api_key_sksp_hint",
+    "ui.provider.api_key_stored_hint",
+    "ui.provider.show_api_key_confirm_title",
+    "ui.provider.show_api_key_confirm_msg",
+    "ui.provider.no_saved_api_key",
 
     // provider：波 3c-c 补键（3c-b D 线新 MISS：服务商/模型 named 删除确认模板）
     "ui.provider.delete_confirm_msg_named",

@@ -8,15 +8,13 @@
  */
 
 import type { KkvService } from "@/api/service/kkv/port/kkv.port.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpConfigService } from "@/api/service/mcp/port/mcp-config.port.js";
 import type { McpConnectionManager, McpOAuth } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 
-/** 组合工厂的装配依赖（两端 runtime 注入平台端口：KKV、密钥库与请求函数适配）。 */
+/** 组合工厂的装配依赖（两端 runtime 注入平台端口：KKV 与请求函数适配）。 */
 export interface McpRuntimeDeps {
     readonly kkv: KkvService;
-    readonly secretStore: SecretStore;
     /**
    * 单请求预算（毫秒）→ 请求函数的适配构造（桌面传常函数、移动按预算选建原生
    * request）；工厂按各 server 配置的 timeoutMs 选建（同预算 memo 复用），超时

@@ -2,10 +2,13 @@
  * 云同步配置数据契约（desktop / mobile 共用单一类型；service-rules 裁决 M 落公开类型层）。
  *
  * 键面真源在 `internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts`
- * （KKV module `nm-cloud-sync` + SKSP `cloud-sync/s3-secret-key`，红线 R1 逐字迁移）。
+ * （KKV module `nm-cloud-sync` + secret 表 `cloud-sync/s3-secret-key`，红线 R1 逐字迁移）。
  *
  * @module api/model/cloud-sync/cloud-sync-config
  */
+
+/** 云同步访问密钥在 secret 表里的名字。 */
+export const CLOUD_SYNC_SECRET_REF = "cloud-sync/s3-secret-key";
 
 /** 保存云同步配置的输入（含明文 SK，仅写入时短暂存在内存）。 */
 export interface CloudSyncConfigInput {
@@ -35,7 +38,7 @@ export type CloudSyncConfig = {
     forcePathStyle: boolean;
     deviceId: string;
     deviceLabel: string;
-    /** SKSP 是否已存 Secret Access Key（不含明文）。 */
+    /** secret 表 是否已存 Secret Access Key（不含明文）。 */
     hasSecretKey: boolean;
     enabled: boolean;
     lastSyncedRev: number;

@@ -143,6 +143,8 @@ export interface ErrorParamsMap {
     SMART_SORT_RULE_NOT_FOUND: { readonly ruleId?: string };
     SMART_SORT_RULE_CONFLICT: { readonly ruleId?: string };
     SMART_SORT_RULE_BUILTIN_PROTECTED: { readonly ruleId?: string };
+    SECRET_INVALID_REF: { readonly ref: string };
+    SECRET_WRITE_FAILED: { readonly ref: string; readonly cause?: unknown };
     KKV_NOT_FOUND: { readonly module: string; readonly key: string };
     PREFERENCES_INVALID_VALUE: { readonly key: string; readonly expectedType: string; readonly actualValue: string };
     // 125 DB_BACKUP：provider 三表快照校验（row_index 定位脏数据行，table 保留旧错误对象的表名）。
@@ -159,7 +161,6 @@ export interface ErrorParamsMap {
     DB_BACKUP_SECRET_ROW_REF_MISSING: { readonly row_index: number; readonly table?: string };
     DB_BACKUP_SECRET_ROW_CIPHERTEXT_MISSING: { readonly row_index: number; readonly ref: string; readonly table?: string };
     DB_BACKUP_SECRET_ROW_ALGO_EMPTY: { readonly row_index: number; readonly ref: string; readonly table?: string };
-    DB_BACKUP_SECRET_ROW_VERSION_NOT_NUMBER: { readonly row_index: number; readonly ref: string; readonly table?: string };
 }
 
 /** 构造参数形态：已登记 key 用表内字段，未登记 key 不收参数；`detail`/`descriptor` 全局可选。 */

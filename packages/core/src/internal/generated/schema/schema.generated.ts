@@ -153,6 +153,17 @@ export const PROVIDER_SCHEMA_STATEMENTS: readonly string[] = [
 `,
 ] as const;
 
+/** secret.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
+export const SECRET_SCHEMA_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS secret (
+  ref TEXT NOT NULL PRIMARY KEY,
+  ciphertext TEXT NOT NULL,
+  algo TEXT NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+)
+`,
+] as const;
+
 /** session-kkv.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const SESSION_KKV_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS session_kkv_entry (
@@ -198,25 +209,6 @@ export const SKILLS_SCHEMA_STATEMENTS: readonly string[] = [
     enabled INTEGER NOT NULL,
     PRIMARY KEY (scope_key, skill_name)
   )
-`,
-] as const;
-
-/** sksp.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const SKSP_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS sksp_secrets (
-  ref TEXT NOT NULL PRIMARY KEY,
-  ciphertext BLOB NOT NULL,
-  iv BLOB,
-  algo TEXT NOT NULL CHECK (algo IN (
-    'linux-secret-service-aes-gcm-v1',
-    'macos-keychain-aes-gcm-v1',
-    'android-keystore-aes-gcm-v1',
-    'dpapi-v1'
-  )),
-  version INTEGER NOT NULL DEFAULT 1,
-  updated_at_ms INTEGER NOT NULL,
-  CHECK ((algo = 'dpapi-v1') OR (iv IS NOT NULL))
-)
 `,
 ] as const;
 

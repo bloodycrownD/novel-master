@@ -33,4 +33,8 @@ export class DefaultProviderService implements ProviderService {
     delete(id: string): Promise<Result<void, AppError>> {
         return this.providerManager.deleteById(id);
     }
+
+    queryApiKey(id: string): Promise<Result<string | null, AppError>> {
+        return this.providerManager.queryApiKey(id);
+    }
 }

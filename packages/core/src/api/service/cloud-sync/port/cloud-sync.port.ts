@@ -35,7 +35,7 @@ export interface CloudSyncService {
     readonly remotePaths: typeof CloudSyncPaths;
     /** 配置全量读写面（KKV 非密钥字段 + 密钥在位标记 + 本机同步记账 + enabled 现值）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>>;
-    /** 保存配置：四项校验 + UUIDv4 设备号生成 + 路径前缀归一 + SKSP 写 SK。 */
+    /** 保存配置：四项校验 + UUIDv4 设备号生成 + 路径前缀归一 + secret 表 写 SK。 */
     saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>>;
     /** 连接测试：S3 探测经注入端口（HeadBucket 直探 / ListObjectsV2 兜底）。 */
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>>;

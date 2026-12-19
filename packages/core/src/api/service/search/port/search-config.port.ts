@@ -24,7 +24,7 @@ export interface SearchConfigService {
     /** 解析串行引擎链（语义同 core 管理器 `SearchConfig.resolveEngineChain`）。 */
     resolveEngineChain(inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>>;
 
-    /** 保存引擎 API key（预置与自定义统一通道；未知 engineId / 空串拒绝，防 dangling SKSP ref）。 */
+    /** 保存引擎 API key（预置与自定义统一通道；未知 engineId / 空串拒绝，防 dangling secret 表里的名字）。 */
     saveEngineKey(engineId: string, apiKey: string): Promise<Result<void, AppError>>;
 
     /** 清除引擎 API key（未知 engineId 拒绝）。 */
@@ -45,7 +45,7 @@ export interface SearchConfigService {
     /** 更新自定义引擎：模板重校验；apiKey/baseUrl 缺省保留、空串清除、非空覆盖。 */
     updateCustomEngine(engineId: string, input: UpdateCustomEngineInput): Promise<Result<void, SearchConfigSaveError | AppError>>;
 
-    /** 删除自定义引擎：从 customEngines / engineOrderV2 / enabledEngines / engineBaseUrls prune 并清 SKSP ref。 */
+    /** 删除自定义引擎：从 customEngines / engineOrderV2 / enabledEngines / engineBaseUrls prune 并清 secret 表里的名字。 */
     deleteCustomEngine(engineId: string): Promise<Result<void, AppError>>;
 
     /** 写入预置模板覆盖（浅合并、嵌套对象整体替换；保存前校验 + 明文检测）。 */

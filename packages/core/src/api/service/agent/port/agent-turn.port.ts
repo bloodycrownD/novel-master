@@ -8,7 +8,7 @@
  * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
  * searchConfig / agentAbortRegistry / agentRegistry / workplace 七项从应用装配
  * 参数撤除，实现类内部经取值属性自取仓储、行与管理器；应用只装平台端口条目
- * （连接、secretStore、mcp seams、事件总线）。R14 扩员：run 生命周期
+ * （连接、mcp seams、事件总线）。R14 扩员：run 生命周期
  * 与 run 态持久化（受理门禁/状态机/写通/水合）经本服务成员出（编排住
  * internal/domain/manager/session-run-state/ 的 run 单元管理器），两端留投影/
  * 缓冲/通知/保活。
@@ -37,7 +37,6 @@ import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
@@ -184,17 +183,9 @@ type AgentTurnModelRequests = {
  * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类按
  * `conn` 现取组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
  * workplace 管理器）；searchConfig 只在装了 agentTurnExtras 条目的代经
- * `get("searchConfigService")` 行间取（见下方成员注释）；secretStore 为平台端口
- * 条目经 agentTurnExtras 传入，应用不再持有。
+ * `get("searchConfigService")` 行间取（见下方成员注释）。
  */
-export interface AgentTurnDeps {
-    /**
-     * 平台密钥库端口（search 配置内部自建读 API key 用）：经 agentTurnExtras
-     * 条目传入实现类（对象装配拍板②），不再以契约字段形态存放。
-     * 可选照 preferences 先例——未注入时（CLI 无密钥库）search 工具 run 返回可读错误，恒不可用。
-     */
-    readonly secretStore?: SecretStore;
-    /**
+export interface AgentTurnDeps {    /**
      * 搜索配置存储（search 工具的引擎/密钥读口）：实现类在装了 agentTurnExtras
      * 条目的代（桌面）经 `CoreContainer.get("searchConfigService")` 行间取，手机代不装
      * extras 则为 undefined（search 工具不可用，与现状一致）。

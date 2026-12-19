@@ -9,5 +9,6 @@
 export type { CloudSyncLock, CloudSyncStatus } from "./cloud-sync-status.js";
 export { EMPTY_CLOUD_SYNC_STATUS } from "./cloud-sync-status.js";
 export type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "./cloud-sync-config.js";
+export { CLOUD_SYNC_SECRET_REF } from "./cloud-sync-config.js";
 export type { CloudSyncRecordOutcome } from "./cloud-sync-record.js";
 export { CloudSyncRecordedResult } from "./cloud-sync-record.js";

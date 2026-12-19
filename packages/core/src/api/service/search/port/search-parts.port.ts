@@ -22,6 +22,6 @@ export interface SearchPartsService {
     /** 保存前模板统一校验（Result 失败直接展示原因，错误码不变）。 */
     validateTemplate(raw: unknown): Result<SearchEngineTemplate, SearchTemplateValidationError>;
 
-    /** 解析一条 curl 命令为表单草稿（service-rules §一表 19 扩员；纯解析，不写 KKV / SKSP）。 */
+    /** 解析一条 curl 命令为表单草稿（service-rules §一表 19 扩员；纯解析，不写 KKV / secret 表）。 */
     parseCurlImport(text: string): Result<CurlCommandDraft, CurlParseError>;
 }

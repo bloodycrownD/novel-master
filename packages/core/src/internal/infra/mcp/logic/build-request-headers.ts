@@ -15,7 +15,7 @@ export interface McpRequestHeaderParams {
     readonly sessionId?: string | null;
     /** initialize 协商出的协议版本；空值不带 MCP-Protocol-Version（initialize 请求本身在 body 里协商）。 */
     readonly protocolVersion?: string | null;
-    /** 用户自定义头（SKSP `mcp/{serverId}/headers`），最后合并。 */
+    /** 用户自定义头（secret 表 `mcp/{serverId}/headers`），最后合并。 */
     readonly extraHeaders?: Readonly<Record<string, string>>;
 }
 

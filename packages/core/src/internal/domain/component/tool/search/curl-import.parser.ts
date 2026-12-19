@@ -5,7 +5,7 @@
  *
  * - `parseCommand` 是纯解析：支持 `-X` / `-H` / `-d` / `--data-raw` / `-G`
  *   基本形态，识别出的疑似密钥值替换为 `{{apiKey}}` 占位符并随草稿单独携带，
- *   密钥真正落 SKSP 发生在保存时（PRD 验收时序随 spec 修订）。
+ *   密钥真正落 secret 表 发生在保存时（PRD 验收时序随 spec 修订）。
  * - `findPlaintextSecrets` 是密钥检测的**全仓唯一实现**：解析侧的
  *   密钥识别与保存路径的模板校验（`search-config`）调用同一函数，正反例随常量
  *   落定（正例：`sk-` 前缀 token、`Bearer` 后 ≥20 字符、`X-API-KEY` /
@@ -29,7 +29,7 @@ export interface CurlCommandDraft {
     readonly headers: Readonly<Record<string, string>>;
     /** 请求体原文（`-d` / `--data-raw`；疑似密钥值已替换为 `{{apiKey}}`；预填模板 defaultBody）。 */
     readonly defaultBody?: string;
-    /** 识别出的明文密钥值（保存时落 SKSP；模板里只有 `{{apiKey}}` 占位符）。 */
+    /** 识别出的明文密钥值（保存时落 secret 表；模板里只有 `{{apiKey}}` 占位符）。 */
     readonly apiKey?: string;
 }
 
@@ -84,7 +84,7 @@ export const CurlImportParser = {
   },
 
   /**
-   * 解析一条 curl 命令为表单草稿（纯解析，不写 KKV / SKSP）。
+   * 解析一条 curl 命令为表单草稿（纯解析，不写 KKV / secret 表）。
    *
    * 支持选项：`-X` / `--request`、`-H` / `--header`、`-d` / `--data` /
    * `--data-raw` / `--data-binary`、`-G` / `--get`、`--url`；其余选项整体拒绝

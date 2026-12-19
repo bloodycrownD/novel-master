@@ -28,7 +28,7 @@ import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { SchemaMigration } from "../schema-migration.types.js";
+import type { SchemaMigration } from "../schema-migration.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { AgentMaterializer } from "./agent-materializer.js";
 import { ContentReconciler } from "./content-reconciler.js";
@@ -39,7 +39,7 @@ import { DROP_REV_MAP_TABLE_SQL, DROP_SKILL_DISABLED_SCOPE_INDEX_SQL } from "./m
 import { MigrationStats } from "./migration-stats.js";
 import { SkillRenamer } from "./skill-renamer.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import type {SchemaMigrationHooks} from "../schema-migration.types.js";
+import type {SchemaMigrationHooks} from "../schema-migration.js";
 
 const log = LogFactory.create("bootstrap.migration.vfs-unified-path-v1");
 

@@ -15,7 +15,7 @@ type BuiltinProviderSeedRow = {
     readonly protocol: LlmProtocolKind;
     readonly baseUrl: string;
     readonly displayName: string;
-    /** SKSP 未配置时使用的内置默认 apiKey（仅部分内置服务商）。 */
+    /** secret 表 未配置时使用的内置默认 apiKey（仅部分内置服务商）。 */
     readonly defaultApiKey?: string;
 };
 
@@ -73,7 +73,7 @@ export const BUILTIN_PROVIDER_ROWS: readonly BuiltinProviderSeedRow[] = [
 const BUILTIN_DEFAULT_API_KEY_BY_KEY: Readonly<Record<string, string>> = Object.fromEntries(BUILTIN_PROVIDER_ROWS.flatMap((row) => (row.defaultApiKey != null ? [[row.key, row.defaultApiKey]] : [])));
 
 export const BuiltinProviders = {
-    /** 内置 provider 在无 SKSP 密钥时的默认 apiKey；按 builtin_key 查；无则 undefined。 */
+    /** 内置 provider 在secret 表里没有密钥时的默认 apiKey；按 builtin_key 查；无则 undefined。 */
     defaultApiKey(builtinKey: string): string | undefined {
         return BUILTIN_DEFAULT_API_KEY_BY_KEY[builtinKey];
     },

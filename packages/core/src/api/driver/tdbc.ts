@@ -52,7 +52,7 @@ export interface OpenOptions {
 }
 
 // —— 错误类（定义体自 api/common/errors/tdbc-error.ts 逐字搬入本文件：service-rules
-// 一轮平移至此原址，出口归属整改按 A.1 归位驱动出口，与 sksp/nmtp 错误类同居驱动面）——
+// 一轮平移至此原址，出口归属整改按 A.1 归位驱动出口，与 nmtp 错误类同居驱动面）——
 
 /** Discriminant codes for {@link TdbcError}. */
 export type TdbcErrorCode = "UNKNOWN_DRIVER" | "INVALID_URL" | "CONNECTION_CLOSED" | "SQLITE_ERROR" | "BATCH_FAILED" | "NESTED_TRANSACTION";

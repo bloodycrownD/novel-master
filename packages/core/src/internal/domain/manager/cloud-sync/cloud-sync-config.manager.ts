@@ -1,5 +1,5 @@
 /**
- * 云同步配置管理器：KKV module `nm-cloud-sync` + SKSP `cloud-sync/s3-secret-key`
+ * 云同步配置管理器：KKV module `nm-cloud-sync` + 密钥管理器 `cloud-sync/s3-secret-key`
  * 的非密钥与密钥读写、四项校验、UUIDv4 设备号、路径前缀归一、「已配置」判定与
  * 连接测试编排（service-rules R12：两端各写的 desktop cloud-sync-config.store 与
  * mobile cloud-sync-config.service 合并，键与 ref 字面量逐字迁移，红线 R1）。
@@ -17,12 +17,11 @@ import { Coerce, Kkv, Path } from "@/api/common/index.js";
 import { Random } from "@/api/common/util/random.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
+import { CLOUD_SYNC_SECRET_REF } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 
 /** KKV 模块名（红线 R1：逐字迁移） */
 export const CLOUD_SYNC_KKV_MODULE = "nm-cloud-sync";
-/** SKSP 引用：S3 Secret Access Key（红线 R1：逐字迁移） */
-export const CLOUD_SYNC_SECRET_REF = "cloud-sync/s3-secret-key";
 /** 默认云同步路径前缀（红线 R1：逐字迁移） */
 export const DEFAULT_CLOUD_SYNC_PATH_PREFIX = "novel-master/sync/";
 
@@ -63,10 +62,10 @@ type CloudSyncRawConfig = {
  * 云同步配置管理器（业务编排住管理器，rules §二）。
  */
 export class CloudSyncConfigManager {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretStore 行间取，探针端口经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）。 */
+    /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretManager 行间取，探针端口经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）。 */
     private get kkv() { return CoreContainer.get("kkvService"); }
 
-    private get secretStore() { return CoreContainer.get("compositeSecretStore"); }
+    private get secretManager() { return CoreContainer.get("secretManager"); }
 
     /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；probeStorage / createStorage 形状与调用不变）。 */
     private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }
@@ -105,7 +104,11 @@ export class CloudSyncConfigManager {
         if (!raw.ok) {
             return Result.err(raw.error);
         }
-        const hasSecretKey = await this.secretStore.has(CLOUD_SYNC_SECRET_REF);
+        const foundSecret = await this.secretManager.queryByRef(CLOUD_SYNC_SECRET_REF);
+        if (!foundSecret.ok) {
+            return Result.err(foundSecret.error);
+        }
+        const hasSecretKey = foundSecret.value != null;
         // lastSyncedRev 解析（desktop/mobile 同款：空串/缺省=0，非负整数外回落 0）。
         const revParsed = raw.value.lastSyncedRev == null || raw.value.lastSyncedRev.trim() === "" ? 0 : Number.parseInt(raw.value.lastSyncedRev, 10);
         return Result.ok({
@@ -135,7 +138,7 @@ export class CloudSyncConfigManager {
         return cfg.ok;
     }
 
-    /** 保存配置：四项校验（endpoint/bucket/accessKeyId 非空 + SK 已存或新填二选一）、UUIDv4 设备号生成（若缺）、路径前缀归一、9 键并行写 + SKSP 写。 */
+    /** 保存配置：四项校验（endpoint/bucket/accessKeyId 非空 + SK 已存或新填二选一）、UUIDv4 设备号生成（若缺）、路径前缀归一、9 键并行写 + 密钥写入。 */
     async saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>> {
         const invalidField = CloudSyncConfigManager.nonEmptyError("Endpoint", input.endpoint) ?? CloudSyncConfigManager.nonEmptyError("Bucket", input.bucket) ?? CloudSyncConfigManager.nonEmptyError("Access Key", input.accessKeyId);
         if (invalidField != null) {
@@ -146,7 +149,11 @@ export class CloudSyncConfigManager {
         if (!existing.ok) {
             return Result.err(existing.error);
         }
-        const hasSecret = await this.secretStore.has(CLOUD_SYNC_SECRET_REF);
+        const foundSecret = await this.secretManager.queryByRef(CLOUD_SYNC_SECRET_REF);
+        if (!foundSecret.ok) {
+            return Result.err(foundSecret.error);
+        }
+        const hasSecret = foundSecret.value != null;
         const secret = input.secretAccessKey?.trim() ?? "";
         if (!hasSecret && secret.length === 0) {
             return Result.err(new AppError("CLI_INVALID_ARGUMENT", { detail: "Secret Key 不能为空" }));
@@ -172,7 +179,10 @@ export class CloudSyncConfigManager {
             }
         }
         if (secret.length > 0) {
-            await this.secretStore.set(CLOUD_SYNC_SECRET_REF, secret);
+            const saved = await this.secretManager.insertByRef(CLOUD_SYNC_SECRET_REF, secret);
+            if (!saved.ok) {
+                return Result.err(saved.error);
+            }
         }
         return this.getConfig();
     }
@@ -215,7 +225,15 @@ export class CloudSyncConfigManager {
         if (!cfg.ok) {
             return Result.err(cfg.error);
         }
-        const secretKey = overrides?.secretAccessKey?.trim() || (await this.secretStore.get(CLOUD_SYNC_SECRET_REF));
+        const overrideSecretKey = overrides?.secretAccessKey?.trim() ?? "";
+        let secretKey = overrideSecretKey;
+        if (secretKey.length === 0) {
+            const foundSecret = await this.secretManager.queryByRef(CLOUD_SYNC_SECRET_REF);
+            if (!foundSecret.ok) {
+                return Result.err(foundSecret.error);
+            }
+            secretKey = foundSecret.value ?? "";
+        }
         if (!cfg.value.endpoint.trim() || !cfg.value.bucket.trim() || !cfg.value.accessKeyId.trim() || !secretKey) {
             return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
         }

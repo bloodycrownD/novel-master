@@ -7,8 +7,9 @@
 import { assert } from "@/api/common/util/assert.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
+import type { SchemaMigration, SchemaMigrationHooks, SchemaMigrationSecrets } from "./schema-migration.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";
+import { SecretV1 } from "./secret-v1.js";
 import { SkillRegisterV1 } from "./skill-register-v1.js";
 import { VfsUnifiedPathV1 } from "./vfs-unified-path-v1/index.js";
 
@@ -40,7 +41,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, SkillRegisterV1];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, SkillRegisterV1, SecretV1];
 
 /**
  * schema migration runner 操作族。
@@ -51,7 +52,7 @@ export const SchemaMigrations = {
    *
    * 须在 bootstrap 事务内、DDL 之后、SchemaColumnAlign.align 之前调用。
    */
-    async runPending(tx: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
+    async runPending(tx: TdbcConnection, hooks?: SchemaMigrationHooks, secrets?: SchemaMigrationSecrets): Promise<void> {
         await SchemaMigrationsTable.ensure(tx);
         const applied = await SchemaMigrationsTable.listAppliedIds(tx);
 
@@ -65,7 +66,7 @@ export const SchemaMigrations = {
             }
 
             log.error(`migration run: ${migration.id}`);
-            await migration.up(tx, hooks);
+            await migration.up(tx, hooks, secrets);
             await SchemaMigrationsTable.markApplied(tx, migration.id, Date.now());
             applied.add(migration.id);
             log.error(`migration applied: ${migration.id}`);
@@ -73,5 +74,5 @@ export const SchemaMigrations = {
     },
 } as const;
 
-export type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
+export type { SchemaMigration, SchemaMigrationHooks, SchemaMigrationSecrets } from "./schema-migration.js";
 export { SchemaMigrationsTable } from "./schema-migrations-table.js";

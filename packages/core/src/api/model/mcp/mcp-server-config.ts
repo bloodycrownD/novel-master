@@ -4,7 +4,7 @@
  * `transport` 是联合而非可选字段——stdio / sse 只归一保留（首版不实现传输，
  * 连接管理器按 {@link McpServerConfigOps.isTransportSupported} 判不可用），
  * 归一时 stdio 的 command / args / env / cwd 细节一律丢弃（spec Step 11）。
- * bearer 鉴权只携带 SKSP ref，明文永不进 KKV。
+ * bearer 鉴权只携带 secret 表里的名字，明文永不进 KKV。
  *
  * @module domain/model/mcp/mcp-server-config
  */
@@ -15,7 +15,7 @@ export type McpTransportType = "stdio" | "http" | "sse";
 /** 鉴权类型。 */
 export type McpAuthType = "none" | "bearer" | "oauth";
 
-/** 鉴权配置：bearer 只带 SKSP ref（`mcp/{serverId}/bearer`），明文只活在 SKSP。 */
+/** 鉴权配置：bearer 只带 secret 表里的名字（`mcp/{serverId}/bearer`），明文只活在 secret 表。 */
 export type McpAuthConfig =
     | { readonly type: "none" }
     | { readonly type: "bearer"; readonly secretRef: string }

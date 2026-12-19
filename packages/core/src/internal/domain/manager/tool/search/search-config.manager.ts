@@ -1,6 +1,6 @@
 /**
- * 搜索引擎配置存储（core 纯逻辑，入参 SecretStore，kkv 经取值属性取登记行）：key 明文经
- * SKSP 存储于 `search/{engineId}/apiKey` ref，其余配置（启用开关 / 排序 / 自定义
+ * 搜索引擎配置存储（core 纯逻辑，kkv 与密钥管理器经容器取登记行）：key 明文经
+ * 密钥管理器存储于 `search/{engineId}/apiKey` ref，其余配置（启用开关 / 排序 / 自定义
  * 实例 / 预置覆盖 / 实例地址）存 KKV 模块 `nm-search`——形态照云同步先例。
  *
  * 存储布局（SPEC web-search-curl §5，全部新键；旧 `engineOrder` /
@@ -27,7 +27,6 @@ import { Json } from "@/api/common/util/json.js";
 import { Kkv } from "@/api/model/kkv/kkv.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { CurlImportParser } from "@/internal/domain/component/tool/search/curl-import.parser.js";
 import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";
@@ -76,20 +75,15 @@ const DEFAULT_ENGINE_ORDER: readonly string[] = [...PRESET_ENGINE_IDS, DUCKDUCKG
 /** 出厂缺省启用集：仅 DDG（开箱即用，PRD R1.2）。 */
 const DEFAULT_ENABLED_ENGINES: readonly string[] = [DUCKDUCKGO_ENGINE_ID];
 
-/** 自定义实例 id 形态：`custom:{nanoid8}`（进 SKSP ref，禁斜杠）。 */
+/** 自定义实例 id 形态：`custom:{nanoid8}`（进密钥 ref，禁斜杠）。 */
 const CUSTOM_ENGINE_ID_PATTERN = /^custom:[A-Za-z0-9_-]{1,64}$/;
 
 /** 自定义实例 id 前缀。 */
 const CUSTOM_ENGINE_PREFIX = "custom:";
 
-/** 配置读写依赖（secretStore 注入实例便于单测 mock；kkv 经取值属性取登记行）。 */
-export interface SearchConfigDeps {
-    readonly secretStore: SecretStore;
-}
-
 /**
  * 搜索配置存储（desktop / mobile runtime 用 core 导出的本工厂包
- * `kkv + secretStore` 装配；CLI 无 kkv 不装配）。写方法域校验失败经
+ * `kkv + 密钥管理器` 装配；CLI 无 kkv 不装配）。写方法域校验失败经
  * `Result.err` 返回（v3 拍板：测试搜索按钮退役，`testEngine` 整链随撤，
  * 配置正确性由「保存即校验」+ 用户改 URL 后 canRun / 链解析同源判定兜底）；
  * 调用方（apps runtime / IPC 边界）负责把 err 转码为各自的失败形态。
@@ -102,7 +96,7 @@ export interface SearchConfigStore {
     readConfig(): Promise<Result<SearchConfigPublic, AppError>>;
     /** 解析串行引擎链（语义同 {@link SearchConfig.resolveEngineChain}）。 */
     resolveEngineChain(inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>>;
-    /** 保存引擎 API key（预置与自定义统一通道；未知 engineId / 空串拒绝，防 dangling SKSP ref）。 */
+    /** 保存引擎 API key（预置与自定义统一通道；未知 engineId / 空串拒绝，防 dangling 密钥 ref）。 */
     saveEngineKey(engineId: string, apiKey: string): Promise<Result<void, AppError>>;
     /** 清除引擎 API key（未知 engineId 拒绝）。 */
     clearEngineKey(engineId: string): Promise<Result<void, AppError>>;
@@ -116,7 +110,7 @@ export interface SearchConfigStore {
     createCustomEngine(input: CreateCustomEngineInput): Promise<Result<void, SearchConfigSaveError | AppError>>;
     /** 更新自定义引擎：模板重校验；apiKey/baseUrl 缺省保留、空串清除、非空覆盖。 */
     updateCustomEngine(engineId: string, input: UpdateCustomEngineInput): Promise<Result<void, SearchConfigSaveError | AppError>>;
-    /** 删除自定义引擎：从 customEngines / engineOrderV2 / enabledEngines / engineBaseUrls prune 并清 SKSP ref。 */
+    /** 删除自定义引擎：从 customEngines / engineOrderV2 / enabledEngines / engineBaseUrls prune 并清密钥 ref。 */
     deleteCustomEngine(engineId: string): Promise<Result<void, AppError>>;
     /** 写入预置模板覆盖（浅合并、嵌套对象整体替换；保存前校验 + 明文检测）。 */
     updatePresetOverride(engineId: string, patch: Partial<SearchEngineTemplate>): Promise<Result<void, SearchConfigSaveError | AppError>>;
@@ -134,7 +128,7 @@ interface SearchEngineState {
 }
 
 /** 单引擎解析（key / baseUrl 就绪判据；未配置返回 null 不入链）。view 即 state.value，参数只收 state。 */
-const resolveOneEngine = async (state: SearchEngineState, deps: SearchConfigDeps, engineId: string): Promise<ResolvedEngineConfig | null> => {
+const resolveOneEngine = async (state: SearchEngineState, apiKeys: Readonly<Record<string, string>>, engineId: string): Promise<ResolvedEngineConfig | null> => {
     if (engineId === DUCKDUCKGO_ENGINE_ID) {
         return { engine: engineId };
     }
@@ -149,7 +143,7 @@ const resolveOneEngine = async (state: SearchEngineState, deps: SearchConfigDeps
     }
     let apiKey: string | undefined;
     if (SearchConfig.templateReferences(template, "apiKey")) {
-        const stored = await deps.secretStore.get(SearchConfig.apiKeyRef(engineId));
+        const stored = apiKeys[SearchConfig.apiKeyRef(engineId)];
         if (stored == null || stored.length === 0) {
             return null;
         }
@@ -185,7 +179,7 @@ const writeEngineBaseUrls = async (baseUrls: Readonly<Record<string, string>>): 
 };
 
 export const SearchConfig = {
-    /** SKSP ref：引擎 API key（预置与自定义统一通道；自定义实例 ref 含 `custom:` 前缀）。 */
+    /** 密钥 ref：引擎 API key（预置与自定义统一通道；自定义实例 ref 含 `custom:` 前缀）。 */
     apiKeyRef(engineId: string): string {
         return `search/${engineId}/apiKey`;
     },
@@ -360,24 +354,27 @@ export const SearchConfig = {
     },
 
     /**
-   * 读取对外配置：5 次 KKV 并行读 + 需 key 引擎的 secretStore.has。
+   * 读取对外配置：5 次 KKV 并行读 + 需 key 引擎的密钥批量读。
    * `engines` 按归一后顺序含 DDG / 预置 / 自定义实例；`canRun` 与串行链同源
    * （enabled ∩ 配置完整），UI 列表与描述快照共用该读模型。
    *
    * nm-style: keep-public — spec §5 新读模型 + §7 装配期快照的唯一读取入口（index 再导出）。
    */
-    async read(deps: SearchConfigDeps): Promise<Result<SearchConfigPublic, AppError>> {
+    async read(): Promise<Result<SearchConfigPublic, AppError>> {
         const state = await SearchConfig.readEngineState();
         if (!state.ok) {
             return Result.err(state.error);
         }
-        // 需 apiKey 的引擎：占位符判据与下面的 needsKey 同源（key 存在性一次并行探完）。
+        // 需 apiKey 的引擎：占位符判据与下面的 needsKey 同源（key 存在性一次批量读完）。
         const keyEngineIds = state.value.order.filter((engineId) => {
             const template = SearchConfig.effectiveTemplate(state.value, engineId);
             return template != null && SearchConfig.templateReferences(template, "apiKey");
         });
-        const hasKeyResults = await Promise.all(keyEngineIds.map(async (engineId) => ({ engineId, hasKey: await deps.secretStore.has(SearchConfig.apiKeyRef(engineId)) })));
-        const hasKeys = new Set(hasKeyResults.filter((entry) => entry.hasKey).map((entry) => entry.engineId));
+        const foundKeys = await CoreContainer.get("secretManager").queryByRefs(keyEngineIds.map((engineId) => SearchConfig.apiKeyRef(engineId)));
+        if (!foundKeys.ok) {
+            return Result.err(foundKeys.error);
+        }
+        const hasKeys = new Set(keyEngineIds.filter((engineId) => foundKeys.value[SearchConfig.apiKeyRef(engineId)] != null));
         const engines = state.value.order.map((engineId) => {
             const template = SearchConfig.effectiveTemplate(state.value, engineId);
             const needsKey = template != null && SearchConfig.templateReferences(template, "apiKey");
@@ -436,18 +433,27 @@ export const SearchConfig = {
    * 显式 `inputEngine`：① 已知且通过过滤 → 钉为该引擎单发（失败不降级）；
    * ② 已知但未通过（关闭 / 未配置）→ 沿 order 从该 id 起截尾，取截尾后第一个
    * 通过过滤的引擎（保留顺位回落语义，链空则返回空数组；pinned 已试探过的引擎
-   * 记 `pinnedTried` 跳过，不重复读 SKSP）；③ 不在动态全集 →
+   * 记 `pinnedTried` 跳过，不重复读密钥）；③ 不在动态全集 →
    * `Result.err`（`error.tool.search_engine_not_found`，search-tool 边界解包后
    * 照常映射为工具失败）。DDG 只有 enabled 才入链，不再恒在链尾。
    *
    * nm-style: keep-public — spec §5 链解析单一入口（store 方法 + §7 快照同源 + 测试直连）。
    */
-    async resolveEngineChain(deps: SearchConfigDeps, inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>> {
+    async resolveEngineChain(inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>> {
         const state = await SearchConfig.readEngineState();
         if (!state.ok) {
             return Result.err(state.error);
         }
         const view = state.value;
+        const keyEngineIds = view.order.filter((engineId) => {
+            const template = SearchConfig.effectiveTemplate(view, engineId);
+            return template != null && SearchConfig.templateReferences(template, "apiKey");
+        });
+        const foundKeys = await CoreContainer.get("secretManager").queryByRefs(keyEngineIds.map((engineId) => SearchConfig.apiKeyRef(engineId)));
+        if (!foundKeys.ok) {
+            return Result.err(foundKeys.error);
+        }
+        const apiKeys = foundKeys.value;
 
         if (inputEngine != null) {
             if (!view.order.includes(inputEngine)) {
@@ -455,7 +461,7 @@ export const SearchConfig = {
             }
             const pinnedTried = view.enabled.includes(inputEngine);
             if (pinnedTried) {
-                const pinned = await resolveOneEngine(view, deps, inputEngine);
+                const pinned = await resolveOneEngine(view, apiKeys, inputEngine);
                 if (pinned != null) {
                     return Result.ok([pinned]);
                 }
@@ -468,7 +474,7 @@ export const SearchConfig = {
                 if (engineId === inputEngine && pinnedTried) {
                     continue;
                 }
-                const resolved = await resolveOneEngine(view, deps, engineId);
+                const resolved = await resolveOneEngine(view, apiKeys, engineId);
                 if (resolved != null) {
                     return Result.ok([resolved]);
                 }
@@ -481,7 +487,7 @@ export const SearchConfig = {
             if (!view.enabled.includes(engineId)) {
                 continue;
             }
-            const resolved = await resolveOneEngine(view, deps, engineId);
+            const resolved = await resolveOneEngine(view, apiKeys, engineId);
             if (resolved != null) {
                 chain.push(resolved);
             }
@@ -522,15 +528,14 @@ export const SearchConfig = {
         return new AppError("TOOL_SEARCH_INVALID_ARGUMENT", { descriptor: {key: "error.tool.search_engine_not_found", params: {engine: engineId}} });
     },
 
-    /** 构造搜索配置存储：绑定 secretStore（kkv 经取值属性取登记行），读归一与链解析复用模块纯函数。 */
-    createStore(deps: SearchConfigDeps): SearchConfigStore {
-        const { secretStore } = deps;
+    /** 构造搜索配置存储（kkv 与密钥管理器经容器取登记行），读归一与链解析复用模块纯函数。 */
+    createStore(): SearchConfigStore {
         return {
             readConfig() {
-                return SearchConfig.read(deps);
+                return SearchConfig.read();
             },
             resolveEngineChain(inputEngine) {
-                return SearchConfig.resolveEngineChain(deps, inputEngine);
+                return SearchConfig.resolveEngineChain(inputEngine);
             },
             async saveEngineKey(engineId, apiKey) {
                 const state = await SearchConfig.readEngineState();
@@ -544,7 +549,10 @@ export const SearchConfig = {
                 if (trimmed.length === 0) {
                     return Result.err(new AppError("TOOL_SEARCH_INVALID_ARGUMENT", { descriptor: {key: "error.tool.search_api_key_required"} }));
                 }
-                await secretStore.set(SearchConfig.apiKeyRef(engineId), trimmed);
+                const saved = await CoreContainer.get("secretManager").insertByRef(SearchConfig.apiKeyRef(engineId), trimmed);
+                if (!saved.ok) {
+                    return Result.err(saved.error);
+                }
                 return Result.ok(undefined);
             },
             async clearEngineKey(engineId) {
@@ -555,7 +563,10 @@ export const SearchConfig = {
                 if (!state.value.order.includes(engineId)) {
                     return Result.err(SearchConfig.engineNotFound(engineId));
                 }
-                await secretStore.delete(SearchConfig.apiKeyRef(engineId));
+                const deleted = await CoreContainer.get("secretManager").deleteByRefs([SearchConfig.apiKeyRef(engineId)]);
+                if (!deleted.ok) {
+                    return Result.err(deleted.error);
+                }
                 return Result.ok(undefined);
             },
             /**
@@ -655,7 +666,10 @@ export const SearchConfig = {
                     return Result.err(orderSaved.error);
                 }
                 if (apiKey != null && apiKey.length > 0) {
-                    await secretStore.set(SearchConfig.apiKeyRef(def.id), apiKey);
+                    const saved = await CoreContainer.get("secretManager").insertByRef(SearchConfig.apiKeyRef(def.id), apiKey);
+                    if (!saved.ok) {
+                        return Result.err(saved.error);
+                    }
                 }
                 if (baseUrl.value != null) {
                     const written = await writeEngineBaseUrls({ ...state.value.baseUrls, [def.id]: baseUrl.value });
@@ -703,11 +717,18 @@ export const SearchConfig = {
                     return Result.err(enginesSaved.error);
                 }
                 if (apiKey != null) {
+                    const secretManager = CoreContainer.get("secretManager");
                     if (apiKey.length === 0) {
-                        await secretStore.delete(SearchConfig.apiKeyRef(engineId));
+                        const deleted = await secretManager.deleteByRefs([SearchConfig.apiKeyRef(engineId)]);
+                        if (!deleted.ok) {
+                            return Result.err(deleted.error);
+                        }
                     }
                     else {
-                        await secretStore.set(SearchConfig.apiKeyRef(engineId), apiKey);
+                        const saved = await secretManager.insertByRef(SearchConfig.apiKeyRef(engineId), apiKey);
+                        if (!saved.ok) {
+                            return Result.err(saved.error);
+                        }
                     }
                 }
                 if (baseUrl != null) {
@@ -754,7 +775,10 @@ export const SearchConfig = {
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
-                await secretStore.delete(SearchConfig.apiKeyRef(engineId));
+                const deleted = await CoreContainer.get("secretManager").deleteByRefs([SearchConfig.apiKeyRef(engineId)]);
+                if (!deleted.ok) {
+                    return Result.err(deleted.error);
+                }
                 return Result.ok(undefined);
             },
             async updatePresetOverride(engineId, patch) {

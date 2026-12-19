@@ -82,10 +82,9 @@ zh-CN:
     saved_model_row_vendor_model_id_empty: llm_saved_model 第 {row_index} 行 vendor_model_id 为空（provider_id={provider_id}）
     saved_model_row_settings_json_missing: llm_saved_model 第 {row_index} 行 settings_json 缺失（provider_id={provider_id}）
     dangling_saved_model: llm_saved_model 第 {row_index} 行 provider_id={provider_id} 在快照内找不到对应 llm_provider
-    secret_row_ref_missing: sksp_secrets 第 {row_index} 行缺少非空 ref
-    secret_row_ciphertext_missing: sksp_secrets 第 {row_index} 行 ciphertext 缺失（ref={ref}）
-    secret_row_algo_empty: sksp_secrets 第 {row_index} 行 algo 为空（ref={ref}）
-    secret_row_version_not_number: sksp_secrets 第 {row_index} 行 version 不是数字（ref={ref}）
+    secret_row_ref_missing: secret 表第 {row_index} 行缺少非空 ref
+    secret_row_ciphertext_missing: secret 表第 {row_index} 行 ciphertext 缺失（ref={ref}）
+    secret_row_algo_empty: secret 表第 {row_index} 行 algo 为空（ref={ref}）
     # —— db_sync：库已换代但收尾失败（DB_SYNC_REPLACE_INCOMPLETE，不回滚、须重建 runtime）——
     replace_incomplete: 数据库已导入，但本机服务商配置恢复失败：{reason}{recovery_hint}
     # —— DB_BACKUP_IMPORT_FAILED：关连接之后的导入失败（库已回滚，runtime 连接已作废，须重建）——
@@ -362,10 +361,9 @@ en-US:
     saved_model_row_vendor_model_id_empty: llm_saved_model row {row_index} is missing a non-empty vendor_model_id (provider_id={provider_id})
     saved_model_row_settings_json_missing: llm_saved_model row {row_index} is missing settings_json (provider_id={provider_id})
     dangling_saved_model: llm_saved_model row {row_index} references provider_id={provider_id}, which is not present in the snapshot llm_provider table
-    secret_row_ref_missing: sksp_secrets row {row_index} is missing a non-empty ref
-    secret_row_ciphertext_missing: sksp_secrets row {row_index} is missing ciphertext (ref={ref})
-    secret_row_algo_empty: sksp_secrets row {row_index} has an empty algo (ref={ref})
-    secret_row_version_not_number: sksp_secrets row {row_index} has a non-numeric version (ref={ref})
+    secret_row_ref_missing: secret table row {row_index} is missing a non-empty ref
+    secret_row_ciphertext_missing: secret table row {row_index} is missing ciphertext (ref={ref})
+    secret_row_algo_empty: secret table row {row_index} has an empty algo (ref={ref})
     # -- db_sync: database replaced but tail-end restore failed (DB_SYNC_REPLACE_INCOMPLETE; no rollback, runtime rebuild required) --
     replace_incomplete: "Database imported, but restoring local provider config failed: {reason}{recovery_hint}"
     # -- DB_BACKUP_IMPORT_FAILED: import failed after closing the live connection (database rolled back; runtime connection invalidated, rebuild required) --

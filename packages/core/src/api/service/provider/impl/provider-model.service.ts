@@ -1,12 +1,13 @@
 /**
- * Provider model 服务：逐方法转调模型建议、拉取、已保存模型、设置与选择管理器。
+ * Provider model 服务：逐方法转调拉取、已保存模型、设置与选择管理器。
  *
  * @module service/provider/impl/provider-model.service
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
@@ -16,17 +17,12 @@ import type { ModelPickerRows } from "@/internal/domain/model/provider/model-pic
 import type { ProviderModelFetchCancel, ProviderModelService } from "../port/provider-model.port.js";
 
 export class DefaultProviderModelService implements ProviderModelService {
-    private get modelSuggestionManager() { return CoreContainer.get("modelSuggestionManager"); }
     private get providerModelFetchManager() { return CoreContainer.get("providerModelFetchManager"); }
     private get savedModelManager() { return CoreContainer.get("savedModelManager"); }
     private get savedModelSettingsManager() { return CoreContainer.get("savedModelSettingsManager"); }
     private get modelSelectionManager() { return CoreContainer.get("modelSelectionManager"); }
 
-    suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
-        return this.modelSuggestionManager.queryByProviderId(providerId);
-    }
-
-    fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancel): Promise<Result<void, AppError>> {
+    fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancel): Promise<Outcome<FetchedModel[]>> {
         return this.providerModelFetchManager.fetchByProviderId(providerId, scope, cancel);
     }
 

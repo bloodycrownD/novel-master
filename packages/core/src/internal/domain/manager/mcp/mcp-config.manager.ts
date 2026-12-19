@@ -29,14 +29,12 @@ import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { McpSecretRefs } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
 import type { McpOAuthState, McpSecretRefKind } from "@/api/model/mcp/mcp-config.js";
 
 const log = LogFactory.create("mcp.config");
 
-/** SKSP oauth 单键 JSON 的授权判定：缺失 / 非对象 / 损坏 JSON 按未授权（`tokens` 键即已授权，跨实例读回行为 T-M22 锁定）。 */
-const readAuthorized = async (secretStore: SecretStore, serverId: string): Promise<boolean> => {
-    const raw = await secretStore.get(McpSecretRefs.oauth(serverId));
+/** 密钥管理器里 oauth 单键 JSON 的授权判定：缺失 / 非对象 / 损坏 JSON 按未授权（`tokens` 键即已授权，跨实例读回行为 T-M22 锁定）。 */
+const isOAuthAuthorized = (raw: string | null): boolean => {
     if (raw == null) {
         return false;
     }
@@ -54,23 +52,23 @@ const readAuthorized = async (secretStore: SecretStore, serverId: string): Promi
 export class DefaultMcpConfigService {
     // 构造参数整改（登记内部行 mcpConfigServiceFactory，行体拍平成
     // () => new DefaultMcpConfigService()，构造函数清空）：原构造 deps 四件全部改
-    // 类内自取——secretStore 经取值属性取 secretStore 行；configStore 按原行体装配式
-    // （McpConfigStoreFactory 按 kkv / secretStore 行现造）收进私有方法（取值属性只许
+    // 类内自取——secretManager 经取值属性取 secretManager 行；configStore 按原行体装配式
+    // （McpConfigStoreFactory 按 kkvService 行现造）收进私有方法（取值属性只许
     // 取件守卫：非取件的装配不留 getter）；连接作废回调与连接通道经取值属性取 mcp 行
     // （McpRuntime 宿主，当代连接管理器）——与原「晚绑定闭包引用宿主 connectionManager」
     // 同语义，只把「构造期闭包绑定」换成「调用时行间取当代」。
     private readonly servers: { current: readonly McpServerConfig[] } = { current: [] };
     private readonly disabledTools: { current: McpDisabledTools } = { current: {} };
 
-    /** 密钥库（secretStore 行）。 */
-    private get secretStore(): SecretStore { return CoreContainer.get("compositeSecretStore"); }
+    /** 密钥管理器（secretManager 行）：MCP 令牌 / 请求头 / OAuth 状态的唯一读写口。 */
+    private get secretManager() { return CoreContainer.get("secretManager"); }
 
     /** mcp 行宿主（McpRuntime）：连接作废与连接面五成员经它取当代连接管理器。 */
     private get runtime(): McpRuntimeSeams { return CoreContainer.get("mcpRuntime"); }
 
-    /** 配置存储（原构造 deps.configStore 的装配：McpConfigStoreFactory 按 kkv / secretStore 行现造；存储无内存状态，逐调用现造与原一代一份同语义）。 */
+    /** 配置存储（原构造 deps.configStore 的装配：McpConfigStoreFactory 按 kkvService 行现造，只碰配置与禁用表；存储无内存状态，逐调用现造与原一代一份同语义）。 */
     private configStore(): McpConfigStore {
-        return McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkvService"), secretStore: this.secretStore });
+        return McpConfigStoreFactory.create({ kkv: CoreContainer.get("kkvService") });
     }
 
     // nm-style: keep-local — 镜像刷新通道：prime/reload 与全部写路径复用，共享本类的两份镜像状态（同名计数看不到 this 引用）。
@@ -134,11 +132,22 @@ export class DefaultMcpConfigService {
     }
 
     rename(oldId: string, config: McpServerConfig): Promise<Result<McpRenameOutcome, AppError>> {
-        return this.flushAfterWrite(() => this.configStore().rename(oldId, config), [oldId, config.id]);
+        return this.flushAfterWrite(() => McpServerRename.withAfterStep(oldId, config), [oldId, config.id]);
     }
 
     remove(serverId: string): Promise<Result<void, AppError>> {
-        return this.flushAfterWrite(() => this.configStore().remove(serverId), [serverId]);
+        return this.flushAfterWrite(async () => {
+            const removed = await this.configStore().remove(serverId);
+            if (!removed.ok) {
+                return Result.err(removed.error);
+            }
+            // 先删配置再清三个密钥：密钥清理失败时配置已删，可能留下没人引用的密钥（配置与密钥不同事务）。
+            const cleared = await this.secretManager.deleteByRefs([McpSecretRefs.bearer(serverId), McpSecretRefs.headers(serverId), McpSecretRefs.oauth(serverId)]);
+            if (!cleared.ok) {
+                return Result.err(cleared.error);
+            }
+            return Result.ok(undefined);
+        }, [serverId]);
     }
 
     listDisabledTools(): Promise<Result<McpDisabledTools, AppError>> {
@@ -159,16 +168,23 @@ export class DefaultMcpConfigService {
         return this.flushAfterWrite(() => McpServerRename.withAfterStep(oldId, config, afterRename), [oldId, config.id]);
     }
 
-    setBearerKey(serverId: string, key: string): Promise<void> {
-        return this.secretStore.set(McpSecretRefs.bearer(serverId), key);
+    async setBearerKey(serverId: string, key: string): Promise<void> {
+        const written = await this.secretManager.insertByRef(McpSecretRefs.bearer(serverId), key);
+        if (!written.ok) {
+            return Promise.reject(written.error);
+        }
     }
 
-    clearBearerKey(serverId: string): Promise<void> {
-        return this.secretStore.delete(McpSecretRefs.bearer(serverId)).then(() => undefined);
+    async clearBearerKey(serverId: string): Promise<void> {
+        const deleted = await this.secretManager.deleteByRefs([McpSecretRefs.bearer(serverId)]);
+        if (!deleted.ok) {
+            return Promise.reject(deleted.error);
+        }
     }
 
     async hasBearerKey(serverId: string): Promise<boolean> {
-        return (await this.secretStore.get(McpSecretRefs.bearer(serverId))) != null;
+        const found = await this.secretManager.queryByRef(McpSecretRefs.bearer(serverId));
+        return found.ok ? found.value != null : Promise.reject(found.error);
     }
 
     // —— 连接面五成员（逐字转调内部连接管理器；签名与 McpConnectionManager 同名成员一致）——
@@ -194,19 +210,24 @@ export class DefaultMcpConfigService {
         return this.runtime.connectionManager.closeAll();
     }
 
-    // nm-style: keep-public — 唯一生产调用方在 desktop IPC（handlers/mcp.ts 经服务消费），SKSP 容错解析与镜像读口都在 core 服务内，物理上无法内联。
+    // nm-style: keep-public — 唯一生产调用方在 desktop IPC（handlers/mcp.ts 经服务消费），密钥 OAuth 状态的容错解析与镜像读口都在 core 服务内，物理上无法内联。
     async oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>> {
         const configs = await this.configStore().list();
         if (!configs.ok) {
             return Result.err(configs.error);
         }
-        // SKSP oauth 键的容错解析（缺失 / 损坏 JSON 按未授权）只对 oauth 鉴权的 server 展开。
-        const states = await Promise.all(configs.value.filter((config) => config.auth.type === "oauth").map(async (config) => ({ serverId: config.id, authorized: await readAuthorized(this.secretStore, config.id) })));
-        return Result.ok(states);
+        // 密钥管理器里 oauth 键的容错解析（缺失 / 损坏 JSON 按未授权）只对 oauth 鉴权的 server 展开；一批 ref 一次取回。
+        const oauthServerIds = configs.value.filter((config) => config.auth.type === "oauth").map((config) => config.id);
+        const found = await this.secretManager.queryByRefs(oauthServerIds.map((serverId) => McpSecretRefs.oauth(serverId)));
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        return Result.ok(oauthServerIds.map((serverId) => ({ serverId, authorized: isOAuthAuthorized(found.value[McpSecretRefs.oauth(serverId)] ?? null) })));
     }
 
-    authorized(serverId: string): Promise<boolean> {
-        return readAuthorized(this.secretStore, serverId);
+    async authorized(serverId: string): Promise<boolean> {
+        const found = await this.secretManager.queryByRef(McpSecretRefs.oauth(serverId));
+        return found.ok ? isOAuthAuthorized(found.value) : Promise.reject(found.error);
     }
 
     async prime(): Promise<void> {

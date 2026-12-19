@@ -29,6 +29,7 @@
  */
 
 import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { assert } from "@/api/common/util/assert.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { McpFailureClassifier } from "@/internal/domain/component/mcp/mcp-failure-classifier.js";
@@ -56,18 +57,17 @@ interface McpConnectionEntry {
 }
 
 /**
- * 连接管理器装配依赖。`listServers` / `bearerToken` 是最窄读接缝：装配层（双端
- * runtime）从 config store 与 SKSP 接线，本模块不依赖 config store 实现（同波次
- * 并行开发）；`now` / `connectBudgetMs` 是测试注入点（生产用 Date.now / 8000，
- * 预算只约束「连接」这一步）。
+ * 连接管理器装配依赖。`listServers` 是最窄读接缝：装配层（双端 runtime）从
+ * config store 接线，本模块不依赖 config store 实现（同波次并行开发）；bearer
+ * 令牌由连接管理器自己经密钥管理器行读（`secretManager` 经 CoreContainer 取）。
+ * `now` / `connectBudgetMs` 是测试注入点（生产用 Date.now / 8000，预算只约束
+ * 「连接」这一步）。
  */
 export interface McpConnectionManagerDeps {
     /** 归一配置列表（每次调用现读，配置变更无需通知）。 */
     readonly listServers: () => readonly McpServerConfig[];
     /** 双端共享请求函数（桌面 fetch / 移动原生 request 适配）。 */
     readonly requestFn: McpRequestFn;
-    /** SKSP 读 bearer 明文（`mcp/{serverId}/bearer` 的 secretRef → token；读失败按无 token 处理）。 */
-    readonly bearerToken: (secretRef: string) => Promise<string | null>;
     /** 某 server 被用户关掉的工具名清单（配置页每工具开关）；读取口的工具过滤与撞名检测共用。 */
     readonly disabledTools: (serverId: string) => readonly string[];
     /** 时钟（lastConnectedAt）；缺省 Date.now。 */
@@ -106,6 +106,9 @@ type ConnectEntrance = { readonly kind: "unconnected"; readonly fromPending: boo
 
 // nm-style: keep-public — spec 总体方案 C 指定的装配形态（McpConnectionManagerFactory.create(deps)）；生产消费在后续波次的装配（run-agent-turn）与双端 runtime 接线，本波次仅测试可达。
 export const McpConnectionManagerFactory = {
+    /** 密钥管理器（secretManager 行）：bearer token 在连接时读明文，读失败按无 token 处理。 */
+    get secretManager() { return CoreContainer.get("secretManager"); },
+
     /** 创建持有连接条目 Map 的闭包对象（状态在闭包，不写顶层 Map）。 */
     create: (deps: McpConnectionManagerDeps): McpConnectionManager => {
         const now = deps.now ?? (() => Date.now());
@@ -174,11 +177,12 @@ export const McpConnectionManagerFactory = {
                     connections.set(config.id, {client: null, snapshots: keepCache ? current?.snapshots ?? [] : [], status: {serverId: config.id, state: keepCache ? "disconnected" : "failed", failure, ...(keepCache && current?.status.lastConnectedAt !== undefined ? {lastConnectedAt: current.status.lastConnectedAt} : {})}, inflight: null});
                     return Result.err(reason);
                 };
-                // bearer 密钥读失败按无 token 处理（SKSP 故障不断连，服务器 401 会归 auth）。
+                // bearer 密钥读失败（queryByRef 返回 !ok 或底层异常）按无 token 处理（密钥故障不断连，服务器 401 会归 auth）。
                 let authToken: string | null = null;
                 if (config.auth.type === "bearer") {
                     try {
-                        authToken = await deps.bearerToken(config.auth.secretRef);
+                        const found = await McpConnectionManagerFactory.secretManager.queryByRef(config.auth.secretRef);
+                        authToken = found.ok ? found.value : null;
                     } catch {
                         authToken = null;
                     }

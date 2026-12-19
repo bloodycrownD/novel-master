@@ -31,7 +31,7 @@ import {
     SESSION_KKV_SCHEMA_STATEMENTS,
     SESSION_RUN_STATE_SCHEMA_STATEMENTS,
     SKILLS_SCHEMA_STATEMENTS,
-    SKSP_SCHEMA_STATEMENTS,
+    SECRET_SCHEMA_STATEMENTS,
     SMART_SORT_RULE_SCHEMA_STATEMENTS,
     USAGE_RECORD_SCHEMA_STATEMENTS,
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
@@ -46,7 +46,7 @@ import { BuiltinGeneralAgent } from "./agent/seed-general-agent.js";
 // bootstrap 是核心层的组装根：启动时只跑补检查点缺口的自愈任务（下方启动段），不用 import 副作用。
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
-import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";
+import type { SchemaMigrationHooks, SchemaMigrationSecrets } from "./schema-migrations/schema-migration.js";
 import { decodedContentCache } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 
 const log = LogFactory.create("bootstrap");
@@ -72,7 +72,7 @@ const log = LogFactory.create("bootstrap");
  * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如规则表 sort_field 扩枚举）。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 26;
+export const SCHEMA_BOOT_VERSION = 27;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -89,7 +89,7 @@ export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...WORKPLACE_SCHEMA_STATEMENTS,
     ...SMART_SORT_RULE_SCHEMA_STATEMENTS,
     ...SKILLS_SCHEMA_STATEMENTS,
-    ...SKSP_SCHEMA_STATEMENTS,
+    ...SECRET_SCHEMA_STATEMENTS,
     ...PROVIDER_SCHEMA_STATEMENTS,
     // 正则系统已移除：幂等 DROP 清理老库残留两表（idx_regex_rule_group_sort 随表消亡）；
     // 先子表后父表，避免未来开启 FK 约束时 DROP 顺序问题。
@@ -272,9 +272,10 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
    *
      * @param conn - 已打开的 TDBC 连接
      * @param hooks - 只供测试注入的迁移期回调（步骤通知），生产不传
+     * @param secrets - 迁移体要用的、应用在启动装配时才拿得到的东西：密钥加密零件由应用按平台取出来传入
    */
 export const NovelMasterBootstrap = {
-    async init(conn: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
+    async init(conn: TdbcConnection, hooks?: SchemaMigrationHooks, secrets?: SchemaMigrationSecrets): Promise<void> {
         decodedContentCache.clear();
         // 必须在事务外、快路径提前返回之前：事务内切 WAL 会报错；busy_timeout 是
         // 连接级属性不持久，每次打开都要设（WAL 是库文件的持久属性，开过一次即保持）。
@@ -286,7 +287,7 @@ export const NovelMasterBootstrap = {
             if (Number(bootRows[0]?.user_version ?? 0) >= SCHEMA_BOOT_VERSION) {
                 // 快路径：表结构已与当前 DDL/列对齐合同一致，跳过数十次 CREATE/PRAGMA。
                 TdbcTransaction.unwrapOrRollback(await assertMinimumBaseline(tx));
-                await SchemaMigrations.runPending(tx, hooks);
+                await SchemaMigrations.runPending(tx, hooks, secrets);
                 await seedRootEntry(tx);
                 await BuiltinProviders.seed(tx);
                 await BuiltinSmartSortRules.seed(tx);
@@ -301,7 +302,7 @@ export const NovelMasterBootstrap = {
             for (const sql of NOVEL_MASTER_SCHEMA_STATEMENTS) {
                 await tx.execute(sql);
             }
-            await SchemaMigrations.runPending(tx, hooks);
+            await SchemaMigrations.runPending(tx, hooks, secrets);
             await SchemaColumnAlign.align(tx);
             // parent_session_id 索引不能放在 DDL 里——老库升级路径下 DDL 阶段该列还没被
             // ALIGN 加上，CREATE INDEX 会炸。这里在 ALIGN 之后幂等建一次，保证新老库都有。

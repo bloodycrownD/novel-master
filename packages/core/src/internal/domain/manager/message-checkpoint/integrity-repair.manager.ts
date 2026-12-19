@@ -7,7 +7,7 @@
  *   2. **backfill** —— chat-message 的 `new BackfillBaselineOps(...).backfill`，给空窗消息
  *      补一条 baseline checkpoint；
  *   3. **rename** —— provider migration 的双身份键重写（id → uuid 时同步搬运
- *      sksp 密钥 ref、kkv 建议 key、current provider 指针）。
+ *      secret 表里的密钥 ref、kkv 建议 key、current provider 指针）。
  *
  * 它们抽象层面都是同一件事：**检测一致性 → 必要时修复**。这里把这套流程收拢成一个
  * 统一接口，让上层（bootstrap、importer、migration）能用同一种方式注册和触发，

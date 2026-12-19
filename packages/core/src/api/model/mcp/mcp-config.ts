@@ -1,5 +1,5 @@
 /**
- * MCP 配置域的契约类型（api/model 归位）：SKSP ref 种类与 OAuth 授权态行。
+ * MCP 配置域的契约类型（api/model 归位）：secret 表里的名字 种类与 OAuth 授权态行。
  *
  * 原声明住 api/service/mcp/port/mcp-config.port.ts；配置服务实现随
  * mcp 行归位管理器（internal/domain/manager/mcp/mcp-config.manager.ts，
@@ -9,10 +9,10 @@
  * @module api/model/mcp/mcp-config
  */
 
-/** SKSP ref 段（`mcp/{serverId}/<kind>`）。 */
+/** secret 表里的名字 段（`mcp/{serverId}/<kind>`）。 */
 export type McpSecretRefKind = "bearer" | "headers" | "oauth";
 
-/** OAuth 授权态单条（`oauthStates` 的行：按 server 粒度读 SKSP 单键 JSON 解析）。 */
+/** OAuth 授权态单条（`oauthStates` 的行：按 server 粒度读 secret 表里的单键 JSON 解析）。 */
 export type McpOAuthState = {
     readonly serverId: string;
     readonly authorized: boolean;

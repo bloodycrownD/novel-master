@@ -7,7 +7,8 @@
  */
 
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
+import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
@@ -34,18 +35,16 @@ export interface ProviderModelFetchCancel {
 }
 
 export interface ProviderModelService {
-    /** 已知失败走返回值（五期门⑦）：域校验 / NOT_FOUND / 解包失败收 `Result.err`；未知异常仍抛。 */
-    suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>>;
     /**
-     * 拉取模型列表并落库建议。
+     * 向服务商拉取模型列表，拉到的名单直接返回，不落库。
      *
      * `scope` 透传到 `adapter.listModels` → 网络请求的 signal；缺省视为不可取消
      * （CLI / 旧调用点）。`cancel`（仅在 `scope` 缺省时生效）= 核心自建 scope 并按
-     * `ABORT_KEY.providerModels(providerId)` 登记 / finally 反注册（service-rules §二
-     * 取消定案：登记表收进核心，两端 runtime 不再持有）；请求前后检查点命中抛
-     * `AbortError`——取消是控制流不是业务失败，不进 Result。两者同传时 `scope` 优先。
+     * `ABORT_KEY.providerModels(providerId)` 登记 / finally 反注册。被取消返回
+     * cancelled 分支（取消是控制流不是业务失败），独占登记冲突返回 failed 分支。
+     * 两者同传时 `scope` 优先。
      */
-    fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancel): Promise<Result<void, AppError>>;
+    fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancel): Promise<Outcome<FetchedModel[]>>;
     /** 已知失败走返回值（五期门⑦）：模型名非法收 `Result.err`；未知异常仍抛。 */
     save(
         providerId: string,

@@ -1,14 +1,15 @@
 /**
- * 服务商模型列表拉取管理器：适配器调用、模型建议落库与取消登记。
+ * 服务商模型列表拉取管理器：适配器调用与取消登记，拉到的名单直接返回。
  *
  * @module domain/manager/provider/provider-model-fetch.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/result.js";
+import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
+import { Cancelled, Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
+import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { ApplicationModelIdCodec } from "@/internal/domain/component/provider/application-model-id.codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -29,10 +30,9 @@ export class ProviderModelFetchManager extends BaseManager {
     private get providerManager() { return this.container.get("providerManager"); }
     private get providerApiKey() { return this.container.get("providerApiKey"); }
     private get llmProtocolService() { return this.container.get("llmProtocolService"); }
-    private get modelSuggestionManager() { return this.container.get("modelSuggestionManager"); }
     private get abortRegistry() { return this.container.get("abortRegistry"); }
 
-    async fetchByProviderId(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancelParams): Promise<Result<void, AppError>> {
+    async fetchByProviderId(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancelParams): Promise<Outcome<FetchedModel[]>> {
         let managed: AbortScope | null = null;
         if (scope == null && cancel != null) {
             managed = AbortScopeFactory.create(cancel.timeoutMs !== undefined ? { timeoutMs: cancel.timeoutMs } : {});
@@ -40,7 +40,7 @@ export class ProviderModelFetchManager extends BaseManager {
             if (cancel.exclusive === true) {
                 if (!this.abortRegistry.tryRegister(key, managed)) {
                     managed.dispose();
-                    return Result.err(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: key }));
+                    return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: key }));
                 }
             } else {
                 this.abortRegistry.register(key, managed);
@@ -48,40 +48,38 @@ export class ProviderModelFetchManager extends BaseManager {
         }
         const effective = scope ?? managed ?? AbortScopeFactory.create();
         try {
-            if (managed?.checkpoint() == null) {
+            const before = managed?.checkpoint() ?? null;
+            if (before == null) {
                 const got = await this.providerManager.queryById(providerId);
                 if (!got.ok) {
-                    return Result.err(got.error);
+                    return new Failed(got.error);
                 }
                 const provider = got.value;
                 const apiKeyResult = await this.providerApiKey.resolve(provider);
-                if (apiKeyResult.ok) {
-                    const adapter = this.llmProtocolService.forKind(provider.protocol);
-                    const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey: apiKeyResult.value, extraHeaders: provider.headers, scope: effective });
-                    const seen = new Set<string>();
-                    for (const model of result.models) {
-                        const vendorModelId = ApplicationModelIdCodec.normalizeVendorModelId(providerId, model.vendorModelId);
-                        seen.add(vendorModelId);
-                        await this.modelSuggestionManager.upsert({
-                            providerId,
-                            vendorModelId,
-                            displayName: model.displayName ?? null,
-                            stale: false,
-                            lastSeenAtMs: Date.now(),
-                        });
-                    }
-                    await this.modelSuggestionManager.updateStaleByProviderId(providerId, seen);
-                    if (managed?.checkpoint() == null) {
-                        return Result.ok(undefined);
-                    }
-                    // nm-throw: keep — 取消沿 reject 通道上行、不进 Result。
-                    throw AbortError.create();
+                if (!apiKeyResult.ok) {
+                    return new Failed(apiKeyResult.error);
                 }
-                return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId }));
+                const adapter = this.llmProtocolService.forKind(provider.protocol);
+                let models: readonly { vendorModelId: string; displayName?: string | null }[];
+                try {
+                    const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey: apiKeyResult.value, extraHeaders: provider.headers, scope: effective });
+                    models = result.models;
+                } catch (cause) {
+                    if (RequestAbort.isAborted(cause)) {
+                        return new Cancelled("user-stop");
+                    }
+                    throw cause;
+                }
+                const after = managed?.checkpoint() ?? null;
+                if (after == null) {
+                    return new Completed(models.map((model) => ({
+                        vendorModelId: ApplicationModelIdCodec.normalizeVendorModelId(providerId, model.vendorModelId),
+                        displayName: model.displayName ?? null,
+                    })));
+                }
+                return after;
             }
-            // 请求前检查点：已取消直接中止。
-            // nm-throw: keep — 取消沿 reject 通道上行、不进 Result。
-            throw AbortError.create();
+            return before;
         } finally {
             if (managed != null) {
                 this.abortRegistry.unregister(ABORT_KEY.providerModels(providerId), managed);

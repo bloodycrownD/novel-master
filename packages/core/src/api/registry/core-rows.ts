@@ -5,7 +5,7 @@
  * 「行体改写清单」五条改写：① 条目形参改 get('条目')；② 工厂互调改行间取；
  * ③ promptOrchestration 宿主切片六项改行间取；④ agentTurn 按 AgentTurnDeps
  * 逐键组装；⑤ compaction 两行 tokenCounters 直引核心内部单例。其余逐字。
- * 可选条目（yieldFn / skspEnv / sessionFsOptions / agentTurnExtras）在引擎里
+ * 可选条目（yieldFn / sessionFsOptions / agentTurnExtras）在引擎里
  * 「值为 undefined 视同未装」，经 optionalEntry 容缺读取——未登记的
  * AssertionError 即「没装」，按 undefined 选用（桌面/手机两代形态两端都不变）。
  * 行体纪律（沿用手机端既有裁决）：纯装配、零外部副作用、不抛、不订阅、不定时；
@@ -44,7 +44,6 @@ import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provid
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { ProviderCredentialManager } from "@/internal/domain/manager/provider/provider-credential.manager.js";
-import { ModelSuggestionManager } from "@/internal/domain/manager/provider/model-suggestion.manager.js";
 import { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
 import { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
 import { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
@@ -65,8 +64,9 @@ import { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.man
 import { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.manager.js";
 import { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
 import { FileAgentDefinitionRepository } from "@/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
-import { KkvModelSuggestionRepository } from "@/internal/domain/repository/provider/impl/kkv-model-suggestion.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
+import { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
@@ -111,7 +111,6 @@ import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/d
 import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
 import { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
-import { CompositeSecretStore, EnvSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -177,7 +176,7 @@ import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-s
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
 /** 可选条目名：这些条目类型里标 ?，没装是正常状态（引擎按此名单读作 undefined，其余名字没装才抛）。 */
-export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "agentTurnExtras"] as const;
+export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions", "agentTurnExtras"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
@@ -201,7 +200,8 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsEntryRepository",
     "providerRepository",
     "savedModelRepository",
-    "kkvModelSuggestionRepository",
+    "secretRepository",
+    "secretManager",
     "vfsRevisionRepository",
     "vfsContentRepository",
     "messageCheckpointRepository",
@@ -232,7 +232,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "versionCleanup",
     "providerManager",
     "providerCredentialManager",
-    "modelSuggestionManager",
     "savedModelManager",
     "savedModelSettingsManager",
     "providerModelFetchManager",
@@ -261,13 +260,13 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     smartSortRuleService: () => new DefaultSmartSortRuleService(),
 
     // 来自 SearchConfigFactory.createStore（api/factory/search/search-config-factory.ts）；
-    // kkv / secretStore 依赖收进 DefaultSearchConfigService 类内取值属性（对象装配拍板②），行体只剩 new
+    // kkv 依赖收进 DefaultSearchConfigService 类内取值属性（对象装配拍板②），行体只剩 new
     searchConfigService: () => new DefaultSearchConfigService(),
 
     // 方案行表「providerBundle、chatBundle 两行删除；providers / providerModels / modelRequests /
     // retryPolicy 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
     // createRetryPolicy，api/factory/provider/，工厂目录退役）删除，四行行体直接 new 对应服务类；
-    // 行内装配（仓储按 conn 现造、管理器组装、kkv / secretStore / sessionKkv 行间取、取消登记表
+    // 行内装配（仓储按 conn 现造、管理器组装、kkv / sessionKkv 行间取、取消登记表
     // 实例内 memo）收进 DefaultProviderService / DefaultProviderModelService / DefaultModelRequestService /
     // DefaultModelRetryPolicyService 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
     // nm-style: keep-public — 两端组装根 get('providerService') 等短名取值（create-desktop-runtime.ts 等）；按字符串键计数不可见。
@@ -279,14 +278,14 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 来自 createMcpRuntime（api/factory/mcp/create-mcp-runtime.ts）：行体装配（configStore 现造、
     // configService 晚绑定接线、requestFn 按 timeoutMs memo、connectionManager / oauth 装配）收进
     // McpRuntime 类（方案行表「mcp 行补成类 McpRuntime：接缝形状 McpRuntimeSeams 不变，晚绑定与
-    // 请求函数缓存收进这个类」；kkv / secretStore / requestFnFor 改类内取值属性，对象装配拍板②），
+    // 请求函数缓存收进这个类」；kkv / requestFnFor 改类内取值属性，对象装配拍板②），
     // 行体只剩 new
     mcpRuntime: () => new McpRuntime(),
 
     // 内部行（manager/mcp 域）：mcp 行类 McpRuntime 装配 configService 用。DefaultMcpConfigService
     // 随 mcp 行归位 manager/mcp 树（服务层边界守卫②清偿：登记表对 api/service/mcp 声明面的装配边
     // 随归位消失）。构造参数整改（负责人定稿「不做按参数现造的行」）：行体拍平成
-    // () => new DefaultMcpConfigService()，构造函数清空——configStore / secretStore /
+    // () => new DefaultMcpConfigService()，构造函数清空——configStore /
     // invalidate / connection 四件依赖在服务类内经取值属性取（连接作废与连接通道经服务的
     // mcp 行取值属性回取宿主 connectionManager，调用时求值，与原晚绑定闭包同语义）。
     mcpConfigService: () => new DefaultMcpConfigService(),
@@ -322,7 +321,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 装配工厂随「不许工厂函数造对象」红线退役）：行体只剩 new；依赖构造参数（AgentTurnDeps）
     // 改 AgentTurnServiceImpl 类内取值属性——条目与行在用的时候才经 CoreContainer 取
     // （compactionConditionEvaluator ← compactionConditions 行、mcp ← mcp 行、skills 懒提供者
-    // ← skills 行）；secretStore / streamRegistry / searchConfig 三个可选成员只在装了
+    // ← skills 行）；streamRegistry / searchConfig 三个可选成员只在装了
     // agentTurnExtras 条目的代生效（桌面装、手机不装，两端各自不变，同原行注入口径）。
     agentTurnService: () => new AgentTurnServiceImpl(),
 
@@ -367,6 +366,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
     savedModelRepository: repositoryRow(SqliteSavedModelRepository),
+    secretRepository: repositoryRow(SecretRepository),
+    secretManager: () => new SecretManager(),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
     vfsContentRepository: repositoryRow(SqliteVfsContentRepository),
     messageCheckpointRepository: repositoryRow(SqliteMessageCheckpointRepository),
@@ -533,7 +534,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     maintenanceService: () => new DefaultMaintenanceService(),
 
     // 方案行表外新增（负责人拍板）：云同步服务行——原两端装配段经 CloudSyncServiceFactory 造
-    // （工厂随「不许工厂函数造对象」退役）；kkv / secretStore 条目改类内取值属性，平台对象存储
+    // （工厂随「不许工厂函数造对象」退役）；kkv 条目改类内取值属性，平台对象存储
     // 改经 ObjectStorageRegistry 驱动登记表取（cloudSyncStorage 条目随驱动整改退役）。
     // 非常驻行（flow 的取消登记表随行换代重建，方案常驻名单不含本行）。
     cloudSyncService: () => new DefaultCloudSyncService(),
@@ -546,24 +547,11 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // nm-style: keep-public — 桌面组装根唯一取行位 get('promptOrchestration')（create-desktop-runtime.ts；spec §两端组装根点名「这一行不填契约也没有行体消费它」，漏取要到运行期才红）；行体零消费 + 按名计数不可见。
     promptOrchestration: () => new PromptOrchestration(),
 
-    // 来自 SkspFactory.createCompositeSecretStore / createEnvSecretStore（internal/domain/manager/sksp/sksp-factory.manager.ts）：
-    // 闭包对象补成类 CompositeSecretStore（拍板⑥）；db / env 在类内经取值属性取（对象装配拍板②：
-    // skspDb 条目、skspEnv 可选条目——桌面按 NM_SKSP_DISABLE_ENV 开关装、安卓恒不装，未装经引擎
-    // 容缺读作 undefined，类内分支与原「按有无 env 选用」的行体等价），行体只剩 new
-    compositeSecretStore: () => new CompositeSecretStore(),
-
-    // 内部行（构造参数整改线「管理器全部托管」新增）：env 只读密钥库——桌面装 skspEnv
-    // 条目的实例经 sksp-startup.createEnvSecretStore 从本行取（该启动函数在 CoreServices.install
-    // 之前调，行缓存先于 install 造出的实例随条目存活，EnvSecretStore 无内存状态、读取期才碰 env，行为等价）。
-    envSecretStore: () => new EnvSecretStore(),
 
     // 内部行（manager/{maintenance,template} 域：原对象字面量 / create(conn) 工厂补成类，
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；conn 在各类内经取值
     // 属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（repos 内部行落地前的
     // 过渡口径，事务入口迁移六片统一改 this.repos）。
-    // 注：api/driver/driver-kit 的 SkspNodeFactory 与其加密件 AesGcm（sksp-crypto.ts，2026-12-14
-    // 收口自 internal/domain/manager/sksp/aes-gcm.manager.ts 归位）、    // FileCacheGcTask 不登记行——前两者依赖 node:crypto（进 core-rows 会把 Node 内建拖进手机端
-    // Metro 依赖闭包），后者由 bootstrap 装配点现造登记。
     dbMaintenance: () => new DbMaintenance(),
     importDatabaseBackup: () => new ImportDatabaseBackup(),
     skillRegisterGc: () => new SkillRegisterGc(),
@@ -583,11 +571,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 逐个登记，行名 = 类名小驼峰（Default 前缀剥掉），同上方各域先例）。行体只剩 new；依赖在
     // 各类内经取值属性取（对象装配拍板②）。原「带数据参数现造不在本批」的几个 options 类与
     // CompactionOps 已随构造参数整改线登记；仍不登记的：
-    // WorkplaceManager(rootPath)（工作区线）、api/driver/driver-kit 的 SkspNodeFactory 与其加密件
-    // AesGcm（依赖 node:crypto，进手机端 Metro 依赖闭包）、    // FileCacheGcTask（bootstrap 装配点现造）。
+    // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
     providerCredentialManager: () => new ProviderCredentialManager(),
-    modelSuggestionManager: () => new ModelSuggestionManager(),
     savedModelManager: () => new SavedModelManager(),
     savedModelSettingsManager: () => new SavedModelSettingsManager(),
     providerModelFetchManager: () => new ProviderModelFetchManager(),
@@ -630,7 +616,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // VFS 依赖在类内经取值属性取 vfs 行（ vfs 行实例缺省 user source，与原嵌装配一致）。
     fileAgentDefinitionRepository: () => () => new FileAgentDefinitionRepository(),
     // kkv 模型建议仓储：providers 行的模型建议读写下层（原 provider.manager 的 suggestions() 现造收进行）。
-    kkvModelSuggestionRepository: () => new KkvModelSuggestionRepository(),
     // 工作区指针状态：setCurrentModelId 的指针下层。
     persistentStateRepository: () => new PersistentStateRepository(),
     // KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层，服务逐方法转调）。

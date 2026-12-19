@@ -18,6 +18,9 @@ import type { SqliteSessionRunStateRepository } from "@/internal/domain/reposito
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import type { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
+import type { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
+import type { SecretCipher } from "@/api/driver/secret-cipher.js";
 import type { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
@@ -120,15 +123,12 @@ import type { DefaultLlmProtocolService } from "@/api/service/llm-protocol/impl/
 import type { OpenAiProtocolService } from "@/api/service/llm-protocol/impl/openai/openai-protocol.service.js";
 import type { AnthropicProtocolService } from "@/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
 import type { GeminiProtocolService } from "@/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
-import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { AgentDefinitionPort } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
-import type { ModelSuggestionPort } from "@/internal/domain/repository/provider/port/model-suggestion.port.js";
 import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
 import type { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -150,7 +150,6 @@ import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workp
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { ProviderCredentialManager } from "@/internal/domain/manager/provider/provider-credential.manager.js";
-import type { ModelSuggestionManager } from "@/internal/domain/manager/provider/model-suggestion.manager.js";
 import type { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
 import type { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
 import type { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
@@ -176,14 +175,12 @@ export interface CoreEntries {
     readonly requestFnFor: (timeoutMs: number) => McpRequestFn;
     /** 消息列表行解析的片间让步；缺省 = repository 直通同步 map（与现状逐字节等价）。 */
     readonly yieldFn?: () => Promise<void>;
-    /** 密钥库底层的平台库（SKSP driver createStore 产物）。 */
-    readonly skspDb: SecretStore;
-    /** 环境密钥库来源（可选）：桌面按 NM_SKSP_DISABLE_ENV 开关装，安卓恒不装。 */
-    readonly skspEnv?: EnvSecretStoreLike;
+    /** 本平台的密钥加密零件：启动装配时由应用按平台取出来装入，数据迁移也要用它。 */
+    readonly secretCipher: SecretCipher;
     /** session-fs 回滚链装配项（两端原样传：桌面不装；手机生产装 {yieldFn}，开发版再加 probe）。 */
     readonly sessionFsOptions?: SessionFsServiceOptions;
-    /** agentTurn 的两个可选依赖（可选）：桌面装 {secretStore, streamRegistry}，手机不装。 */
-    readonly agentTurnExtras?: { readonly secretStore: SecretStore; readonly streamRegistry: AgentStreamRegistryImpl };
+    /** agentTurn 的两个可选依赖（可选）：桌面装 {streamRegistry}，手机不装。 */
+    readonly agentTurnExtras?: { readonly streamRegistry: AgentStreamRegistryImpl };
 }
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
@@ -245,7 +242,7 @@ export interface CoreRows {
     readonly agentActivityService: AgentActivityService;
     /** 行体构造即挂载（挂 prompt 行与内部行 promptTokenUsage），缓存保证一代只挂一次。 */
     readonly promptOrchestration: PromptOrchestration;
-    readonly compositeSecretStore: SecretStore;
+    readonly secretManager: SecretManager;
 }
 
 /**
@@ -276,6 +273,7 @@ export interface CoreContainerRows {
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
     readonly savedModelRepository: SqliteSavedModelRepository;
+    readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
     readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
@@ -328,7 +326,7 @@ export interface CoreContainerRows {
     readonly databaseBackupExport: DatabaseBackupExport;
     /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
     readonly providerTableBackupManager: ProviderTableBackupManager;
-    /** provider API key 解析（SKSP 覆盖 + 内置回落；原 ProviderApiKey 对象字面量补成类）。 */
+    /** provider API key 解析（secret 表里的值 + 内置回落；原 ProviderApiKey 对象字面量补成类）。 */
     readonly providerApiKey: ProviderApiKey;
     /** 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类）。 */
     readonly llmProtocol: LlmProtocol;
@@ -400,10 +398,9 @@ export interface CoreContainerRows {
     // —— 以下为 manager 其余域（云同步 / 压缩 / 运维长任务 / 偏好 / 会话运行态 / 技能 / 智能排序 / 模板 / provider）取值属性整改线新增：被别的文件用到的零参管理器类逐个登记为内部行，行名 = 类名小驼峰（Default 前缀剥掉），行体见 core-rows.ts ——
     /** Provider 配置管理器（服务商表增删改查与跨表删除编排）。 */
     readonly providerManager: ProviderManager;
-    /** Provider 密钥存储读写（SKSP 密钥库）。 */
+    /** Provider 密钥存储读写（secret 表）。 */
     readonly providerCredentialManager: ProviderCredentialManager;
     /** 模型建议缓存管理器。 */
-    readonly modelSuggestionManager: ModelSuggestionManager;
     /** 已保存模型管理器（模型行增删改与开关）。 */
     readonly savedModelManager: SavedModelManager;
     /** 已保存模型设置管理器。 */
@@ -412,7 +409,7 @@ export interface CoreContainerRows {
     readonly providerModelFetchManager: ProviderModelFetchManager;
     /** 模型选择管理器（选择器行与默认模型指针）。 */
     readonly modelSelectionManager: ModelSelectionManager;
-    /** 云同步配置读写（kkv / secretStore / 平台存储探针在类内经取值属性取，无内存状态）。 */
+    /** 云同步配置读写（kkv / 平台存储探针在类内经取值属性取，无内存状态）。 */
     readonly cloudSyncConfigManager: CloudSyncConfigManager;
     /** 云同步流程管理器（syncBusy 互斥与取消登记随行换代重建，与原服务行内 flowInstance ??= 同代一致）。 */
     readonly cloudSyncFlowManager: CloudSyncFlowManager;
@@ -466,15 +463,12 @@ export interface CoreContainerRows {
     readonly attachmentHydrator: AttachmentHydrator;
     /** 回滚单路径恢复操作对象（message-checkpoint/restore-path.manager；事务通道由 rollback-flow 在事务回调内按 tx 取件组装、逐方法上传）。 */
     readonly restorePathOps: RestorePathOps;
-    /** env 只读密钥库（manager/sksp/sksp-factory.manager 的 EnvSecretStore；「管理器全部托管」——桌面装 skspEnv 条目的实例经 sksp-startup.createEnvSecretStore 从本行取，生产代码不 new 管理器类）。 */
-    readonly envSecretStore: EnvSecretStore;
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 providerModelsAbortRegistry 口径）——
     /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
     readonly fileAgentDefinitionRepository: () => AgentDefinitionPort;
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
-    readonly kkvModelSuggestionRepository: ModelSuggestionPort;
     /** 工作区指针状态（providerModels 行的 setCurrentModelId 指针下层）。 */
     readonly persistentStateRepository: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */

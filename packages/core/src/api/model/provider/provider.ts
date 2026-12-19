@@ -38,12 +38,12 @@ export class LlmProvider {
 }
 
 export const ProviderModel = {
-    /** 标准 provider API Key 的 SKSP ref。 */
+    /** 标准 provider API Key 的 secret 表里的名字。 */
     apiKeyRef(providerId: string): string {
         return `provider/${providerId}/apiKey`;
     },
 
-    /** 解析 provider API 密钥 SKSP ref（list 状态、请求、delete、edit 共用）。 */
+    /** 解析 provider API 密钥 secret 表里的名字（list 状态、请求、delete、edit 共用）。 */
     resolveApiKeySecretRef(provider: Pick<LlmProvider, "id" | "secretRef">): string {
         return provider.secretRef ?? ProviderModel.apiKeyRef(provider.id);
     },

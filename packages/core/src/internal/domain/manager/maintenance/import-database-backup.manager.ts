@@ -228,14 +228,14 @@ export class ImportDatabaseBackup {
      * validate 是 db-backup 还原前对 provider 三表快照的 service 级校验。设计意图：
      * db-backup import / cloud-sync pull 这两条入口之前直接走 raw INSERT，完全绕过
      * service upsert。schema 层 CHECK 只能拦 protocol enum，对 display_name 空字符串、
-     * saved_model FK 悬空、sksp_secrets 字段类型等都失防。这里把 service upsert
+     * saved_model FK 悬空、secret 字段类型等都失防。这里把 service upsert
      * 路径里的运行时约束（requireNonEmptyDisplayName / protocol enum /
      * saved_model.provider_id 必须命中 provider 主键）抽出来作为统一校验入口。
      *
      * llm_provider 行与 SqliteProviderRepository.rowToProvider +
      * ProviderManager.requireNonEmptyDisplayName 对齐；llm_saved_model
      * 只校验两种 schema 都有的不变式（provider_id 命中、vendor_model_id /
-     * settings_json 非空）；sksp_secrets 的 iv 允许 NULL，其余字段必填。
+     * settings_json 非空）；secret 的 ref、ciphertext、algo 必填。
      */
     // nm-style: keep-local — 校验序列「首错即止」的错误优先级是既定行为（T-SC12 系列逐键钉住），内联进 importToPath 会把整段校验埋进替换/回滚状态机里拆散顺序不变量。
     private validateSnapshot(snapshot: ProviderTableSnapshot): Result<void, AppError> {
@@ -279,8 +279,8 @@ export class ImportDatabaseBackup {
                 return Result.err(new AppError("DB_BACKUP_SAVED_MODEL_ROW_SETTINGS_JSON_MISSING", { row_index: rowIndex, provider_id: providerId, table }));
             }
         }
-        for (const [rowIndex, row] of snapshot.sksp_secrets.entries()) {
-            const table: ProviderBackupTableName = "sksp_secrets";
+        for (const [rowIndex, row] of snapshot.secret.entries()) {
+            const table: ProviderBackupTableName = "secret";
             const ref = Coerce.nonEmptyText(row.ref);
             if (ref == null) {
                 return Result.err(new AppError("DB_BACKUP_SECRET_ROW_REF_MISSING", { row_index: rowIndex, table }));
@@ -290,9 +290,6 @@ export class ImportDatabaseBackup {
             }
             if (Coerce.nonEmptyText(row.algo) == null) {
                 return Result.err(new AppError("DB_BACKUP_SECRET_ROW_ALGO_EMPTY", { row_index: rowIndex, ref, table }));
-            }
-            if (Coerce.strictNumber(row.version) == null) {
-                return Result.err(new AppError("DB_BACKUP_SECRET_ROW_VERSION_NOT_NUMBER", { row_index: rowIndex, ref, table }));
             }
         }
         return Result.ok(undefined);

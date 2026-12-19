@@ -6,7 +6,7 @@
  * 来自 core-rows.ts 的 mcp 行体（原 api/factory/mcp/create-mcp-runtime.ts，
  * 工厂随「不许工厂函数造对象」退役）：行体只剩 new，装配逐字搬入本类——
  * configService 取内部行 mcpConfigServiceFactory（构造参数整改：行体拍平成
- * () => new DefaultMcpConfigService()，服务的 configStore / secretStore /
+ * () => new DefaultMcpConfigService()，服务的 configStore / secretManager /
  * invalidate / connection 四件依赖在服务类内自取——连接作废与连接通道经服务的
  * mcp 行取值属性回取本类的 connectionManager，调用时才求值，与原晚绑定闭包
  * 同语义）；请求函数按各 server 配置的 timeoutMs 选建并 memo 复用（超时归一后
@@ -37,8 +37,6 @@ export { McpSecretRefs };
 export type { McpConnectionManager, McpOAuth, McpConfigStore, McpDisabledTools, McpRenameOutcome };
 
 export class McpRuntime implements McpRuntimeSeams {
-    private get secretStore() { return CoreContainer.get("compositeSecretStore"); }
-
     // nm-style: keep-local — 按各 server 的 timeoutMs 选建请求函数并 memo 复用（超时归一后缓存键有限）；mobile 切片管线原样并入。
     private readonly requestFnCache = new Map<number, McpRequestFn>();
 
@@ -53,7 +51,6 @@ export class McpRuntime implements McpRuntimeSeams {
     readonly oauth: McpOAuth;
 
     constructor() {
-        const secretStore = this.secretStore;
         // configService 先装配：取内部行 mcpConfigServiceFactory（构造参数整改：行体
         // 拍平、服务构造零参）；服务的连接作废回调与连接通道在服务内经 mcp 行取值属性
         // 回取本类 connectionManager——调用时才求值，与原晚绑定闭包同语义。
@@ -69,11 +66,9 @@ export class McpRuntime implements McpRuntimeSeams {
         this.connectionManager = McpConnectionManagerFactory.create({
             listServers: () => this.configService.listServersSync(),
             requestFn,
-            // SKSP get 的失败（infra 异常）由连接管理器按「无 token」兜底（服务器 401 会归 auth）。
-            bearerToken: secretStore.get.bind(secretStore),
             disabledTools: this.configService.disabledToolsSync.bind(this.configService),
         });
-        // oauth 最后装配（SKSP 单键存取由 oauth 工厂经密钥库出口自取，不再经 deps 传入）。
+        // oauth 最后装配（密钥管理器由 oauth provider 自己经 CoreContainer 取，不再经 deps 传入）。
         this.oauth = McpOAuthFactory.create({ listServers: () => this.configService.listServersSync() });
     }
 }
