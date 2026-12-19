@@ -28,11 +28,6 @@ export interface ModelRequestParams {
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;
     readonly onStream?: (event: LlmStreamEvent) => void;
-    /**
-     * 只给 Gemini 用：它回工具结果时要写函数名，而函数名要从发起调用的那条消息上查。
-     * 发出去的 messages 可能被压缩过、查不到，所以另给一份完整的会话消息当查找源。
-     */
-    readonly toolUseLookupMessages?: readonly ChatMessageData[];
 }
 
 /** 重试：最多再来几次、起步隔多久、最长隔多久、间隔上下浮动多少。 */
@@ -180,7 +175,6 @@ export class DefaultModelRequestService {
                     history: messages,
                     extraHeaders: row.headers,
                     extraBody: row.bodyParams,
-                    toolUseLookupMessages: params.toolUseLookupMessages,
                     system: params.system,
                     tools: params.tools,
                     stream: params.stream,

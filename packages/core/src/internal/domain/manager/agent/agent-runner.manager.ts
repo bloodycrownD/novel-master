@@ -419,12 +419,6 @@ export class DefaultAgentRunner {
                 // 就是每 step 的第二次全会话读。条数在此处定死并透传，触发器零读取。
                 // 必须在下方 prepare 覆盖 visible 之前取：那份数组已不是 message 列表。
                 const visibleMessageCount = visible.length;
-                // RT-01：另存 prepare 之前的可见集引用，供下方 gemini tool_use 查找源复用。
-                // 必须另存而不能复用同名 `visible`——下方 prepareUserMessagesForPrompt
-                // 会把 `visible` 覆写成处理后的数组。
-                // 只有落库路径会消费它（ephemeral 路径的查找源恒走 listVisibleSessionMessages，
-                // 因为这份引用含 overlay 而旧读法不含——见下方查找源处的分路径说明）。
-                const visibleBeforePrepare = visible;
                 if (signal?.aborted) {
                     await handleAbort("after_session_list");
                     break;
@@ -587,50 +581,6 @@ export class DefaultAgentRunner {
                 });
                 const llmMessages = CoreContainer.get("orphanToolResults").normalizeForLlm(strippedMessages);
 
-                // tool_use 查找源：解析出站 tool_result 的函数名（Gemini
-                // functionResponse 必须有合法 name）。两个收窄正交叠加：
-                // ① 仅 gemini 协议才读——openai / anthropic 适配器不消费它（仅
-                // gemini.adapter 透传），别为它们每 step 白读一遍会话正文；
-                // ② 可见-only——上面的 normalizeOrphanToolResultsForLlm 按可见历史
-                // 配对，出站残留 tool_result 的 tool_use 必在可见集内（hidden 行零
-                // 解析力，等价断言钉在 gemini-content-mapper 测试），gemini lookup
-                // 用可见集即完备。
-                // 懒求值：放在这里而不是 step 开头，是为了纳入本 step 的压缩产物。
-                //
-                // RT-01 的复用分支**只在落库路径成立**，ephemeral 路径必须走旧读法，
-                // 两个路径的依据不同，分开表述（CR-F17）：
-                //
-                // ① 落库路径（persistMessages===true，session === deps.session）：本 step
-                //    未触发压缩 ⇒ 复用上方 session.list() 已拿到的可见集（零额外读）。
-                //    等价性依据：两次读是同一张表 / 同 sessionId / 同 filter / 同 ORDER BY
-                //    seq 的全量可见集，而会把新产物（隐藏行）带进可见集的动作只有
-                //    runCompaction，已被 stepCompactionEmitted 这个布尔量完全覆盖——
-                //    不需要 memo、不需要「后缀扩展」启发式。
-                //
-                // ② ephemeral 路径（persistMessages===false，session ===
-                //    EphemeralOverlayAgentSession）：上面那次 session.list() 读的是
-                //    「底库可见集 ++ 本 run 在 RAM overlay 的追加」，而
-                //    listVisibleSessionMessages 是纯 DB 读、**恒不含 overlay**——两者不是
-                //    同一集合，①的等价性论证在此路径为假。且压缩块被
-                //    `if (persistMessages && compactionConditions != null)` 门禁挡在门外，
-                //    stepCompactionEmitted 恒为 false，光靠它分不出这条路径。故此路径固定
-                //    走旧读法：查找源保持「纯 DB 集」，本 run 追加的 tool_use id 依旧解析不
-                //    到名字，出站 wire 与 RT-01 改动前一致（不引入 spec 未承认的 wire 变化）。
-                //    代价是 ephemeral run 每 step 一次全列读——已知取舍，甲案保守。
-                let toolUseLookupMessages: readonly ChatMessageData[] | undefined;
-                if (protocol === "gemini") {
-                    if (stepCompactionEmitted || !persistMessages) {
-                        // 每步 tool_use 查找源（可见-only；messages 行 + 本 run toolCtx.sessionId 推导，原 assembler 同款）。
-                        const read = await CoreContainer.get("messageRuntimeService").listBySession(toolCtx.sessionId, { includeHidden: false });
-                        // nm-throw: keep — Outcome→throw 转码：同 chat-agent-session 口径，交 runner 收口。
-                        if (read.kind === "failed") { throw read.error; }
-                        assert(read.kind === "completed", "listBySession 不应产生中断");
-                        toolUseLookupMessages = read.value;
-                    } else {
-                        toolUseLookupMessages = visibleBeforePrepare;
-                    }
-                }
-
                 // 计时采集（spec 指标口径）：requestStartedAtMs 为请求发起时刻；
                 // 首个内容事件（CHAT:TEXT_DELTA / CHAT:THINKING_DELTA）到达时记 firstContentAtMs。
                 // 非流式（无 onStream）时 firstContentAtMs 保持 null，TTFT 取完成时刻。
@@ -668,7 +618,6 @@ export class DefaultAgentRunner {
                     const requestParams: ModelRequestParams = {
                         savedModelId: options.savedModelId,
                         messages: llmMessages,
-                        toolUseLookupMessages,
                         system: llmInput.system,
                         tools: tools.length > 0 ? tools : undefined,
                         stream: options.stream,

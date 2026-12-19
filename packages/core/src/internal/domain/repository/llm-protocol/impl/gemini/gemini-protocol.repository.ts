@@ -100,7 +100,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     private buildRequestBody(req: LlmChatRequest): Result<Record<string, unknown>, AppError> {
         let contents: unknown[];
         if (req.history != null && req.history.length > 0) {
-            const mapped = GeminiMapper.chatMessagesToContents(req.history, { toolLookupMessages: req.toolUseLookupMessages, knownToolNames: req.tools?.map((t) => t.name) });
+            const mapped = GeminiMapper.chatMessagesToContents(req.history, { knownToolNames: req.tools?.map((t) => t.name) });
             if (!mapped.ok) {
                 return Result.err(mapped.error);
             }

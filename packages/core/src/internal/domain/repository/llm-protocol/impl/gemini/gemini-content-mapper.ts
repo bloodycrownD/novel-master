@@ -21,8 +21,6 @@ type GeminiPartsToBlocksOptions = {
 };
 
 type ChatMessagesToGeminiContentsOptions = {
-    /** Full session history (including hidden) for resolving tool_use id → function name. */
-    readonly toolLookupMessages?: readonly ChatMessageData[];
     /** Declared tool names on the outbound request (fallback when id equals function name). */
     readonly knownToolNames?: readonly string[];
 };
@@ -211,9 +209,8 @@ export const GeminiMapper = {
      */
     chatMessagesToContents(messages: readonly ChatMessageData[], options: ChatMessagesToGeminiContentsOptions = {}): Result<GeminiContent[], AppError> {
         const out: GeminiContent[] = [];
-        const lookupSource = options.toolLookupMessages != null && options.toolLookupMessages.length > 0 ? options.toolLookupMessages : messages;
         const ctx: ResolveContext = {
-            lookup: GeminiMapper.buildToolUseLookup(lookupSource),
+            lookup: GeminiMapper.buildToolUseLookup(messages),
             knownToolNames: options.knownToolNames,
         };
 

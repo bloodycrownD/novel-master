@@ -23,8 +23,6 @@ export interface LlmChatRequest extends LlmEndpoint {
     readonly userContent: string;
     /** When set, used instead of a single user message built from `userContent`. */
     readonly history?: readonly ChatMessageData[];
-    /** Full session messages (including hidden) for Gemini tool_use id → name resolution. */
-    readonly toolUseLookupMessages?: readonly ChatMessageData[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;
