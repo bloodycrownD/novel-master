@@ -104,7 +104,7 @@ export function ModelSamplingScreen() {
                 if (!savedModelId) {
                     return Result.err(new Error(coreT({key: "ui.sampling.saved_model_id_missing"})));
                 }
-                const stored = await Container.get('modelService').updateSettings(savedModelId, patch);
+                const stored = await Container.get('modelService').updateByParams({savedModelId, settings: patch});
                 if (!stored.ok) {
                     samplingRef.current = savedRef.current ? ModelSettings.sampling(savedRef.current.settings) : {enabled: false};
                     return Result.err(stored.error);
@@ -138,10 +138,10 @@ export function ModelSamplingScreen() {
         }
         setResetting(true);
         try {
-            const updated = await Container.get('modelService').resetContextWindowToDefault(savedModelId);
+            const updated = await Container.get('modelService').updateByParams({savedModelId, resetContextWindow: true});
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!updated.ok) throw updated.error;
-            const cleared = await Container.get('modelService').updateSettings(savedModelId, {sampling: {enabled: false}});
+            const cleared = await Container.get('modelService').updateByParams({savedModelId, settings: {sampling: {enabled: false}}});
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!cleared.ok) throw cleared.error;
             savedRef.current = cleared.value;
@@ -161,7 +161,7 @@ export function ModelSamplingScreen() {
             if (!savedModelId) {
                 return Result.err(new Error(coreT({key: "ui.sampling.saved_model_id_missing"})));
             }
-            const updated = await Container.get('modelService').editName(savedModelId, next.trim());
+            const updated = await Container.get('modelService').updateByParams({savedModelId, modelName: next.trim()});
             if (!updated.ok) {
                 return Result.err(updated.error);
             }

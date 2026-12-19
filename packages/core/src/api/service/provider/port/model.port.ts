@@ -9,8 +9,7 @@
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Model } from "@/api/model/provider/model.js";
-import type { CreateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-import type { ModelSettingsPatch } from "@/api/model/provider/model-settings.js";
+import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -33,18 +32,9 @@ export interface ModelService {
     list(providerId: string): Promise<Result<Model[], AppError>>;
     /** 可选列表：仅启用模型（`list` 过滤 `enabled`），模型选择/默认模型/智能体编辑下拉消费。 */
     selectableList(providerId: string): Promise<Result<Model[], AppError>>;
-    /** When `modelName` is omitted, existing model name is kept. */
-    editName(savedModelId: string, modelName?: string): Promise<Result<Model, AppError>>;
+    /** 改一个模型：改名、开关、改设置、恢复默认上下文窗口；没给的字段不动，返回改完的模型。 */
+    updateByParams(input: UpdateModelInput): Promise<Result<Model, AppError>>;
     delete(savedModelId: string): Promise<Result<void, AppError>>;
-    /** 启用/关闭开关（管理路径）：关闭的模型也能重新打开——本方法不做 enabled 前置校验。 */
-    setEnabled(savedModelId: string, enabled: boolean): Promise<Result<Model, AppError>>;
-
-    updateSettings(
-        savedModelId: string,
-        patch: ModelSettingsPatch
-    ): Promise<Result<Model, AppError>>;
-
-    resetContextWindowToDefault(savedModelId: string): Promise<Result<Model, AppError>>;
 
     getById(savedModelId: string): Promise<Result<Model | null, AppError>>;
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;

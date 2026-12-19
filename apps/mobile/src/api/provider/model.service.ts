@@ -6,8 +6,7 @@
  */
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {FetchedModel, Model} from '@novel-master/core/model/provider';
-import type {ModelSettingsPatch} from '@novel-master/core/model/provider';
-import type {CreateModelInput, ModelPickerRows, ModelService as CoreModelPort} from '@novel-master/core/service/provider';
+import type {CreateModelInput, ModelPickerRows, UpdateModelInput, ModelService as CoreModelPort} from '@novel-master/core/service/provider';
 import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import type {InFlightRequest} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
@@ -44,25 +43,14 @@ export class ModelService implements CoreModelPort {
         return this.modelCoreService.selectableList(providerId);
     }
 
-    editName(savedModelId: string, modelName?: string): Promise<Result<Model, AppError>> {
-        return this.modelCoreService.editName(savedModelId, modelName);
+    updateByParams(input: UpdateModelInput): Promise<Result<Model, AppError>> {
+        return this.modelCoreService.updateByParams(input);
     }
 
     delete(savedModelId: string): Promise<Result<void, AppError>> {
         return this.modelCoreService.delete(savedModelId);
     }
 
-    setEnabled(savedModelId: string, enabled: boolean): Promise<Result<Model, AppError>> {
-        return this.modelCoreService.setEnabled(savedModelId, enabled);
-    }
-
-    updateSettings(savedModelId: string, patch: ModelSettingsPatch): Promise<Result<Model, AppError>> {
-        return this.modelCoreService.updateSettings(savedModelId, patch);
-    }
-
-    resetContextWindowToDefault(savedModelId: string): Promise<Result<Model, AppError>> {
-        return this.modelCoreService.resetContextWindowToDefault(savedModelId);
-    }
 
     getById(savedModelId: string): Promise<Result<Model | null, AppError>> {
         return this.modelCoreService.getById(savedModelId);

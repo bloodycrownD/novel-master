@@ -28,20 +28,12 @@ export interface ModelDeleteParams {
 }
 
 /** 更新内容：id 指明改哪一行，其余列只有传了值才写。 */
-export class ModelChanges {
+export interface ModelChanges {
     readonly id: string;
-    readonly modelName: string | undefined;
-    readonly settings: ModelSettings | undefined;
-    readonly enabled: boolean | undefined;
-    readonly updatedAtMs: number | undefined;
-
-    constructor(fields: { id: string; modelName?: string; settings?: ModelSettings; enabled?: boolean; updatedAtMs?: number }) {
-        this.id = fields.id;
-        this.modelName = fields.modelName;
-        this.settings = fields.settings;
-        this.enabled = fields.enabled;
-        this.updatedAtMs = fields.updatedAtMs;
-    }
+    readonly modelName?: string;
+    readonly settings?: ModelSettings;
+    readonly enabled?: boolean;
+    readonly updatedAtMs?: number;
 }
 
 export interface ModelPort {

@@ -12,7 +12,7 @@ import { LogFactory } from "@/api/common/log/log-factory.js";
 import { ModelSettingsJson } from "../../../model/provider/model-settings-from-json.js";
 import { Model } from "@/api/model/provider/model.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import { type ModelDeleteParams, type ModelPort, type ModelQueryParams, ModelChanges } from "../port/model.port.js";
+import { type ModelChanges, type ModelDeleteParams, type ModelPort, type ModelQueryParams } from "../port/model.port.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 

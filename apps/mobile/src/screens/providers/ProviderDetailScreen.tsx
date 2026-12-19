@@ -48,7 +48,7 @@ const EMPTY_ROWS: ModelRow[] = [];
 
 /** 拨动模型启用开关：写库成功后只翻这一行的本地状态；失败转 throw 交调用点 .catch toast。 */
 async function setModelEnabledRow(savedModelId: string, enabled: boolean, setRows: React.Dispatch<React.SetStateAction<ModelRow[]>>, showToast: ToastContextValue['showToast']): Promise<void> {
-    const updated = await Container.get('modelService').setEnabled(savedModelId, enabled);
+    const updated = await Container.get('modelService').updateByParams({savedModelId, enabled});
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
     if (!updated.ok) throw updated.error;
     setRows(current => current.map(row => (row.savedModelId === savedModelId ? {...row, enabled} : row)));
