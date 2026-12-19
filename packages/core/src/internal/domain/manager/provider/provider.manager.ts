@@ -1,5 +1,5 @@
 /**
- * Provider 配置管理器：服务商增删改查与它的密钥读写；删除时连同已保存的模型一起清，走同一个事务。
+ * Provider 配置管理器：服务商增删改查与它的密钥读写；列表带「密钥配没配」，删除时连同已保存的模型一起清。
  *
  * @module domain/manager/provider/provider.manager
  */
@@ -27,24 +27,16 @@ export class ProviderManager extends BaseManager {
         if (!rows.ok) {
             return Result.err(rows.error);
         }
-        const statuses = await this.queryApiKeyStatuses(rows.value);
-        if (!statuses.ok) {
-            return Result.err(statuses.error);
-        }
-        return Result.ok(rows.value.map((provider, index) => new ProviderListItem(provider, statuses.value[index]!)));
-    }
-
-    /** 一批服务商各自配没配密钥，顺序同入参：存了密钥，或内置服务商有默认密钥。 */
-    private async queryApiKeyStatuses(providers: readonly LlmProvider[]): Promise<Result<("set" | "not set")[], AppError>> {
-        const refs = providers.map((provider) => ProviderModel.apiKeyRef(provider.id));
+        const refs = rows.value.map((provider) => ProviderModel.apiKeyRef(provider.id));
         const found = await this.secretManager.queryByRefs(refs);
         if (!found.ok) {
             return Result.err(found.error);
         }
-        return Result.ok(providers.map((provider, index) => {
+        const items = rows.value.map((provider, index) => {
             const builtinConfigured = provider.builtinKey != null && BuiltinProviders.defaultApiKey(provider.builtinKey) != null;
-            return found.value[refs[index]!] != null || builtinConfigured ? ("set" as const) : ("not set" as const);
-        }));
+            return new ProviderListItem(provider, found.value[refs[index]!] != null || builtinConfigured ? "set" : "not set");
+        });
+        return Result.ok(items);
     }
 
     async queryById(id: string): Promise<Result<LlmProvider, AppError>> {
