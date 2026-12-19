@@ -31,20 +31,19 @@ export class SavedModelManager extends BaseManager {
     private get providerManager() { return this.container.get("providerManager"); }
     private get persistentState() { return this.container.get("persistentStateRepository"); }
 
-    queryByParams(params: SavedModelQueryParams): Promise<Result<SavedModel[], AppError>> {
+    /** 按条件查模型；条件里带了服务商编号时，先确认这个服务商存在。 */
+    async queryByParams(params: SavedModelQueryParams): Promise<Result<SavedModel[], AppError>> {
+        if (params.providerId != null) {
+            const provider = await this.providerManager.queryById(params.providerId);
+            if (!provider.ok) {
+                return Result.err(provider.error);
+            }
+        }
         return this.savedModelRepository.queryByParams(params);
     }
 
     queryById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
         return this.savedModelRepository.queryById({ id: savedModelId });
-    }
-
-    async queryByProviderId(providerId: string, filter?: { enabled?: boolean }): Promise<Result<SavedModel[], AppError>> {
-        const provider = await this.providerManager.queryById(providerId);
-        if (!provider.ok) {
-            return Result.err(provider.error);
-        }
-        return this.queryByParams({ providerId, enabled: filter?.enabled });
     }
 
     /** UUID 格式校验 + 行必须存在；失败统一包装成 PROVIDER_INVALID_SAVED_MODEL_ID。 */

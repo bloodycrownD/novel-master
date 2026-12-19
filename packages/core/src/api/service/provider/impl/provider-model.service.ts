@@ -28,11 +28,11 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        return this.savedModelManager.queryByProviderId(providerId);
+        return this.savedModelManager.queryByParams({ providerId });
     }
 
     selectableList(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        return this.savedModelManager.queryByProviderId(providerId, { enabled: true });
+        return this.savedModelManager.queryByParams({ providerId, enabled: true });
     }
 
     editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
