@@ -17,8 +17,8 @@ import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/t
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -131,31 +131,32 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             },
         };
 
-        const captured: ModelRequestOptions[] = [];
+        const captured: ModelRequestParams[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
-            async request(_id, _prompt, options) {
-                assert.ok(options);
-                captured.push(options);
+            request(params: ModelRequestParams) {
+                captured.push(params);
                 const step = captured.length - 1;
-                if (step === 0) {
+                return modelRequest(() => {
+                    if (step === 0) {
+                        return Result.ok({
+                            assistantText: "",
+                            blocks: [
+                                {
+                                    type: "tool_use",
+                                    id: "t1",
+                                    name: "read",
+                                    input: { path: "/x" },
+                                },
+                            ],
+                            raw: {},
+                        } satisfies LlmChatResult);
+                    }
                     return Result.ok({
-                        assistantText: "",
-                        blocks: [
-                            {
-                                type: "tool_use",
-                                id: "t1",
-                                name: "read",
-                                input: { path: "/x" },
-                            },
-                        ],
+                        assistantText: "done",
+                        blocks: [{ type: "text", text: "done" }],
                         raw: {},
                     } satisfies LlmChatResult);
-                }
-                return Result.ok({
-                    assistantText: "done",
-                    blocks: [{ type: "text", text: "done" }],
-                    raw: {},
-                } satisfies LlmChatResult);
+                });
             },
         };
 
@@ -178,9 +179,9 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         }));
 
         assert.equal(captured.length, 2);
-        const step0Kick = captured[0]!.history!.find((m) => m.id === "prompt:kick");
+        const step0Kick = captured[0]!.messages.find((m) => m.id === "prompt:kick");
         assert.ok(step0Kick);
-        const step1Kick = captured[1]!.history!.find((m) => m.id === "prompt:kick");
+        const step1Kick = captured[1]!.messages.find((m) => m.id === "prompt:kick");
         assert.equal(step1Kick, undefined);
     });
 
@@ -196,30 +197,32 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             },
         };
 
-        const captured: ModelRequestOptions[] = [];
+        const captured: ModelRequestParams[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
-            async request(_id, _prompt, options) {
-                assert.ok(options);
-                captured.push(options);
-                if (captured.length % 2 === 1) {
+            request(params: ModelRequestParams) {
+                captured.push(params);
+                const step = captured.length;
+                return modelRequest(() => {
+                    if (step % 2 === 1) {
+                        return Result.ok({
+                            assistantText: "",
+                            blocks: [
+                                {
+                                    type: "tool_use",
+                                    id: "t1",
+                                    name: "read",
+                                    input: { path: "/x" },
+                                },
+                            ],
+                            raw: {},
+                        } satisfies LlmChatResult);
+                    }
                     return Result.ok({
-                        assistantText: "",
-                        blocks: [
-                            {
-                                type: "tool_use",
-                                id: "t1",
-                                name: "read",
-                                input: { path: "/x" },
-                            },
-                        ],
+                        assistantText: "ok",
+                        blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     } satisfies LlmChatResult);
-                }
-                return Result.ok({
-                    assistantText: "ok",
-                    blocks: [{ type: "text", text: "ok" }],
-                    raw: {},
-                } satisfies LlmChatResult);
+                });
             },
         };
 
@@ -244,9 +247,9 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             workspaceModelId: RUN_MODEL_ID,
             maxSteps: 3,
         });
-        assert.ok(captured[0]!.history!.some((m) => m.id === "prompt:ctx"));
+        assert.ok(captured[0]!.messages.some((m) => m.id === "prompt:ctx"));
         assert.ok(
-            !captured[1]!.history!.some((m) => m.id === "prompt:ctx"),
+            !captured[1]!.messages.some((m) => m.id === "prompt:ctx"),
             "step1 不应重复注入 dynamic 块"
         );
 
@@ -261,11 +264,11 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             maxSteps: 3,
         });
         assert.ok(
-            captured[2]!.history!.some((m) => m.id === "prompt:ctx"),
+            captured[2]!.messages.some((m) => m.id === "prompt:ctx"),
             "新 run 的 step0 应重新注入 dynamic 块"
         );
         assert.ok(
-            !captured[3]!.history!.some((m) => m.id === "prompt:ctx"),
+            !captured[3]!.messages.some((m) => m.id === "prompt:ctx"),
             "新 run 的 step1 仍不应注入"
         );
     });
@@ -285,14 +288,13 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
         let systemArg: string | undefined;
         const model: Pick<DefaultModelRequestService, "request"> = {
-            async request(_id, _prompt, options) {
-                assert.ok(options);
-                systemArg = options.system;
-                return Result.ok({
+            request(params: ModelRequestParams) {
+                systemArg = params.system;
+                return modelRequest(() => Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                } satisfies LlmChatResult);
+                } satisfies LlmChatResult));
             },
         };
 

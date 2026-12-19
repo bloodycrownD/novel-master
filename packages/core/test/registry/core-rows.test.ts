@@ -27,8 +27,7 @@ import { ObjectStorageRegistry } from "../../src/api/driver/cloud-sync.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
 import { AgentStreamRegistryImpl } from "../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import type { EnvSecretStoreLike } from "../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
+import type { SecretCipher } from "../../src/api/driver/secret-cipher.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 /** 共享内存库：文件级一份，bootstrap 建全表（行的构造纯装配、不读写行）。 */
@@ -45,21 +44,13 @@ after(async () => {
     await conn.close();
 });
 
-/** 最小可用密钥库（条目按两端装配现状给最小可用值）：进程内 Map 存储。 */
-const memSecretStore = (): SecretStore => {
-    const map = new Map<string, string>();
-    return {
-        get: async (ref) => map.get(ref) ?? null,
-        set: async (ref, plain) => {
-            map.set(ref, plain);
-        },
-        delete: async (ref) => map.delete(ref),
-        has: async (ref) => map.has(ref),
-    };
-};
-
-/** 环境密钥库假件（桌面生产形态：NM_SKSP_DISABLE_ENV 未开时装）。 */
-const envStoreStub: EnvSecretStoreLike = { get: async () => null, has: async () => false };
+/** 最小可用加密零件（条目按两端装配现状给最小可用值）：密文即明文，能往返即可。 */
+const testSecretCipher = (): SecretCipher => ({
+    algo: "test",
+    encrypt: async (_ref, plain) => plain,
+    decrypt: async (_ref, ciphertext) => ciphertext,
+    decryptLegacy: async () => null,
+});
 
 /** 不做事的假件：行体构造只捕获不调用，误取即抛，不静默走空。 */
 const fakeRequestFnFor = (timeoutMs: number): never => {
@@ -83,29 +74,27 @@ ObjectStorageRegistry.register({ name: "s3", createStorage: fakeCloudSyncStorage
 /** agentTurnExtras 的流注册表（桌面生产形态）：工厂 createAgentStreamRegistry 已随对象装配改造退役，直构同类实例。 */
 const streamRegistry = (): AgentStreamRegistryImpl => new AgentStreamRegistryImpl();
 
-/** 桌面代：生产形态装齐九个条目键——agentTurnExtras 实装、sessionFsOptions 桌面不装（undefined）、skspEnv 默认未关 → 实装假件。 */
+/** 桌面代：生产形态装齐条目键——agentTurnExtras 实装、sessionFsOptions 桌面不装（undefined）、secretCipher 用测试零件。 */
 const installDesktop = (registry: LazyRegistry<CoreSet>): void => {
     registry.install({
         conn,
         eventBus: new SimpleEventBus(),
         requestFnFor: fakeRequestFnFor,
         yieldFn: fakeYieldFn,
-        skspDb: memSecretStore(),
-        skspEnv: envStoreStub,
+        secretCipher: testSecretCipher(),
         sessionFsOptions: undefined,
-        agentTurnExtras: { secretStore: memSecretStore(), streamRegistry: streamRegistry() },
+        agentTurnExtras: { streamRegistry: streamRegistry() },
     } satisfies Partial<CoreEntries>);
 };
 
-/** 手机代：生产形态装齐九个条目键——sessionFsOptions 实装（生产装 {yieldFn}）、agentTurnExtras 手机不装、skspEnv 恒不装。 */
+/** 手机代：生产形态装齐条目键——sessionFsOptions 实装（生产装 {yieldFn}）、agentTurnExtras 手机不装。 */
 const installMobile = (registry: LazyRegistry<CoreSet>): void => {
     registry.install({
         conn,
         eventBus: new SimpleEventBus(),
         requestFnFor: fakeRequestFnFor,
         yieldFn: fakeYieldFn,
-        skspDb: memSecretStore(),
-        skspEnv: undefined,
+        secretCipher: testSecretCipher(),
         sessionFsOptions: {},
         agentTurnExtras: undefined,
     } satisfies Partial<CoreEntries>);
@@ -136,7 +125,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             agentTools: true,
             agentTurnService: true,
             annotateDraftService: true,
-            anthropicProtocolService: true,
+            anthropicProtocolRepository: true,
             attachmentHydrator: true,
             blobGcTask: true,
             chatAnnotateDraftStore: true,
@@ -155,26 +144,22 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             compactionOps: true,
             compactionRunService: true,
             composerSendScan: true,
-            compositeSecretStore: true,
             coordinatedWrite: true,
             databaseBackupExport: true,
             dbMaintenance: true,
-            defaultModelSettings: true,
             directoryChain: true,
             dynamicMacrosExpansion: true,
-            envSecretStore: true,
             fileAgentDefinitionRepository: true,
             fileHistoryService: true,
             forkCopySeeder: true,
             fsCommandManager: true,
-            geminiProtocolService: true,
+            geminiProtocolRepository: true,
             importDatabaseBackup: true,
             kkvManager: true,
-            kkvModelSuggestionRepository: true,
             kkvService: true,
             llmExport: true,
-            llmProtocol: true,
-            llmProtocolService: true,
+            llmHttpClient: true,
+            llmProtocolManager: true,
             maintenanceLongTasks: true,
             maintenanceService: true,
             manualCompactionManager: true,
@@ -192,9 +177,12 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             messageTranscriptEffectsManager: true,
             messageTranscriptEffectsService: true,
             missingRevisions: true,
+            modelFetchManager: true,
+            modelManager: true,
+            modelRepository: true,
             modelRequestService: true,
-            modelRetryPolicyService: true,
-            openAiProtocolService: true,
+            modelService: true,
+            openaiProtocolRepository: true,
             orphanToolResults: true,
             persistentPreferences: true,
             persistentPreferencesManager: true,
@@ -214,10 +202,8 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             promptUsageManager: true,
             promptUsageService: true,
             promptWholeCache: true,
-            providerApiKey: true,
             providerManager: true,
-            ModelManager: true,
-            modelService: true,
+            providerRepository: true,
             providerService: true,
             providerTableBackupManager: true,
             purgeDeletedSoft: true,
@@ -226,9 +212,10 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             rollbackFlow: true,
             rollbackTargetTree: true,
             rollbackWithDraftManager: true,
-            savedModelUuid: true,
             searchConfigService: true,
             searchPartsService: true,
+            secretManager: true,
+            secretRepository: true,
             sessionApiPromptTokenCache: true,
             sessionCacheService: true,
             sessionCopyOps: true,
@@ -301,7 +288,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
         assertAllRowsConstruct(registry, "桌面代");
     });
 
-    it("T-R6：逐行构造不抛——手机代（sessionFsOptions 实装、agentTurnExtras / skspEnv 不装）", () => {
+    it("T-R6：逐行构造不抛——手机代（sessionFsOptions 实装、agentTurnExtras 不装）", () => {
         const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
         installMobile(registry);
         assertAllRowsConstruct(registry, "手机代");
@@ -309,7 +296,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
 
     it("T-R6：缺键即「未登记」红（必需条目漏装 → AssertionError）", () => {
         const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
-        registry.install({ eventBus: new SimpleEventBus(), requestFnFor: fakeRequestFnFor, skspDb: memSecretStore() } satisfies Partial<CoreEntries>);
+        registry.install({ eventBus: new SimpleEventBus(), requestFnFor: fakeRequestFnFor, secretCipher: testSecretCipher() } satisfies Partial<CoreEntries>);
         // 行体零参、连接改类内取值属性（对象装配拍板②）后，「漏装」的红从行构造挪到
         // 条目读取口：必需条目 conn 没装，读它即「未登记」AssertionError——行内第一次
         // 用连接时经取值属性命中的就是这同一道红。

@@ -16,6 +16,7 @@ import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences
 import type { AgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "../../agent/model-request-stub.js";
 
 // 探针：抓真服务 request 的调用栈
 const origRequest = DefaultModelRequestService.prototype.request;
@@ -139,13 +140,13 @@ function createMockModel(
     let calls = 0;
     return {
         callCount: () => calls,
-        request: mock.fn(async () => {
+        request: mock.fn(() => {
             const r = responses[calls];
             calls += 1;
             if (r == null) {
                 throw new Error("Unexpected extra model request");
             }
-            return Result.ok(r);
+            return modelRequest(() => Result.ok(r));
         }),
     };
 }

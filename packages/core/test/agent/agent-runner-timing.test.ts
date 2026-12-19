@@ -30,7 +30,8 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
@@ -166,21 +167,23 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             await session.append("user", TextBlocks.of("go"));
 
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_id, _prompt, req?: ModelRequestOptions) => {
+                request: (params) => {
                     // 此刻 runner 已记录 requestStartedAtMs；推进时钟模拟各事件时点。
                     const started = Date.now();
-                    clock.now = started + 300;
-                    req?.onStream?.({ type: "thinking-delta", text: "hmm" });
-                    clock.now = started + 500;
-                    req?.onStream?.({ type: "text-delta", text: "he" });
-                    clock.now = started + 2300;
-                    const result: LlmChatResult = {
-                        assistantText: "hi",
-                        blocks: [{ type: "text", text: "hi" }],
-                        raw: {},
-                        usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
-                    };
-                    return Result.ok(result);
+                    return modelRequest(() => {
+                        clock.now = started + 300;
+                        params.onStream?.({ type: "CHAT:THINKING_DELTA", text: "hmm" });
+                        clock.now = started + 500;
+                        params.onStream?.({ type: "CHAT:TEXT_DELTA", text: "he" });
+                        clock.now = started + 2300;
+                        const result: LlmChatResult = {
+                            assistantText: "hi",
+                            blocks: [{ type: "text", text: "hi" }],
+                            raw: {},
+                            usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+                        };
+                        return Result.ok(result);
+                    });
                 },
             };
 
@@ -215,15 +218,15 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             await session.append("user", TextBlocks.of("go"));
 
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_id, _prompt, _req?: ModelRequestOptions) => {
+                request: () => {
                     const started = Date.now();
                     clock.now = started + 1800;
-                    return Result.ok({
+                    return modelRequest(() => Result.ok({
                         assistantText: "hi",
                         blocks: [{ type: "text", text: "hi" }],
                         raw: {},
                         usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
-                    } satisfies LlmChatResult);
+                    } satisfies LlmChatResult));
                 },
             };
 
@@ -257,17 +260,17 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
 
             const controller = new AbortController();
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_id, _prompt, _req?: ModelRequestOptions) => {
+                request: () => {
                     const started = Date.now();
                     // 请求进行中 abort，但 request 正常返回（post-model abort 路径）
                     controller.abort();
                     clock.now = started + 900;
-                    return Result.ok({
+                    return modelRequest(() => Result.ok({
                         assistantText: "partial",
                         blocks: [{ type: "text", text: "partial" }],
                         raw: {},
                         // 无 usage：断言 usage 仅含两个耗时字段
-                    } satisfies LlmChatResult);
+                    } satisfies LlmChatResult));
                 },
             };
 

@@ -11,7 +11,7 @@ import type { ThinkingLevel } from "../../src/api/model/provider/model-settings.
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { LlmProtocol } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 
@@ -19,14 +19,14 @@ import {  SqliteModelRepository  } from "../../src/internal/domain/repository/mo
 freshCore({} as TdbcConnection);
 const previewThinkingContext: PreviewThinkingContext = getInternalRow("previewThinkingContext");
 
-/** di 测试改道：协议推断收进 llmProtocol 行（原 providers 注入端口随输入类型退役）——按用例 provider 的协议登记假行，并记录请求的模型 id（锁「协议按 pin 模型推断、不落会话覆盖」）。 */
+/** di 测试改道：协议推断收进 llmProtocolManager 行——按用例 provider 的协议登记假行，并记录请求的模型 id（锁「协议按 pin 模型推断、不落会话覆盖」）。 */
 function registerLlmProtocol(protocol: LlmProvider["protocol"], seenIds: string[]): void {
-    registerInternalRow("llmProtocol", {
+    registerInternalRow("llmProtocolManager", {
         fromModelId: async (id: string) => {
             seenIds.push(id);
             return protocol;
         },
-    } as unknown as LlmProtocol);
+    } as unknown as LlmProtocolManager);
 }
 
 function makeSaved(id: string, thinkingLevel: ThinkingLevel): Model {
@@ -67,19 +67,19 @@ function makePreferences(thinkingContext: boolean): PersistentPreferences {
 }
 
 /** 依赖换装：偏好经行 persistentPreferences 取，savedModel 仓储经行 repositoryManager.get 按类拦（其余转投真行）。 */
-function registerResolveDeps(preferences: PersistentPreferences, findById: (id: string) => Promise<Result<Model | null, AppError>>): void {
+function registerResolveDeps(preferences: PersistentPreferences, queryById: (id: string) => Promise<Result<Model | null, AppError>>): void {
     registerInternalRow("persistentPreferences", preferences);
     const realRepositoryManager = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
             ctor === SqliteModelRepository
-                ? ({ findById } as unknown as SqliteModelRepository)
+                ? ({ queryById: async (params: { id?: string }) => queryById(params.id ?? "") } as unknown as SqliteModelRepository)
                 : realRepositoryManager.get(ctor, ...rest),
     } as typeof realRepositoryManager);
 }
 
 describe("resolvePreviewThinkingContext", () => {
-    it("取不到模型时兜底：requestThinkingEnabled true + protocol anthropic", async () => {
+    it("取不到模型时兜底：requestThinkingEnabled true + protocol openai", async () => {
         registerResolveDeps(makePreferences(true), async () => Result.ok(null));
         const result = unwrap(await previewThinkingContext.resolve({
             agentModelId: undefined,
@@ -88,7 +88,7 @@ describe("resolvePreviewThinkingContext", () => {
         assert.deepEqual(result, {
             enabled: true,
             requestThinkingEnabled: true,
-            protocol: "anthropic",
+            protocol: "openai",
         });
     });
 

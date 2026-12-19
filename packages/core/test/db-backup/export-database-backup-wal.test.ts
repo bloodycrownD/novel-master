@@ -67,8 +67,11 @@ describe("WAL 文件库上的备份导出", () => {
         const destPath = `${dbPath}.export.db`;
         try {
             await conn.execute("INSERT INTO chat_project (id, name, agent_config_json, created_at_ms, updated_at_ms) VALUES (?, ?, NULL, ?, ?)", ["p1", "wal-project", 1, 1]);
-            await conn.execute("INSERT INTO llm_provider (id, protocol, base_url, display_name, secret_ref, headers_json, is_builtin, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-                "custom-openai", "openai", "https://api.example.com/v1", "Custom OpenAI", "sksp:custom-openai-key", "{}", 0, 1, 1,
+            await conn.execute("INSERT INTO llm_provider (id, protocol, base_url, display_name, headers_json, is_builtin, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+                "custom-openai", "openai", "https://api.example.com/v1", "Custom OpenAI", "{}", 0, 1, 1,
+            ]);
+            await conn.execute("INSERT INTO secret (ref, ciphertext, algo, updated_at_ms) VALUES (?, ?, ?, ?)", [
+                "provider/custom-openai/apiKey", "ciphertext-test", "dpapi-v1", 1,
             ]);
 
             // 对象装配拍板②：DatabaseBackupExport 对象字面量补成类登记内部行
@@ -86,7 +89,7 @@ describe("WAL 文件库上的备份导出", () => {
             try {
                 const projects = await copy.query<{ name: string }>("SELECT name FROM chat_project");
                 assert.deepEqual(projects.map((row) => row.name), ["wal-project"], "checkpoint 后拷贝的副本必须包含主库里的数据");
-                for (const table of ["llm_provider", "llm_saved_model", "sksp_secrets"]) {
+                for (const table of ["llm_provider", "llm_saved_model", "secret"]) {
                     assert.deepEqual(await copy.query(`SELECT * FROM ${table}`), [], `${table} 应已被 scrub 清空`);
                 }
             } finally {

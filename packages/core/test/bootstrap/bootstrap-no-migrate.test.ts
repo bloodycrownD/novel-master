@@ -25,7 +25,7 @@ async function collectTsFiles(dir: string): Promise<string[]> {
 /** schema-migrations 目录内基础设施文件（不注册 migration）。 */
 const SCHEMA_MIGRATION_INFRA = new Set([
     "index.ts",
-    "schema-migration.types.ts",
+    "schema-migration.ts",
     "schema-migrations-table.ts",
 ]);
 

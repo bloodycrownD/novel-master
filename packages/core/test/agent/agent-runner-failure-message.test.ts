@@ -38,6 +38,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -156,9 +157,9 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => modelRequest(() => {
                 throw new Error("网络连接失败");
-            },
+            }),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -219,11 +220,13 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => {
                 controller.abort();
-                const err = new Error("aborted");
-                err.name = "AbortError";
-                throw err;
+                return modelRequest(() => {
+                    const err = new Error("aborted");
+                    err.name = "AbortError";
+                    throw err;
+                });
             },
         };
         const registry = mountToolRegistry();
@@ -254,9 +257,9 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => modelRequest(() => {
                 throw new Error("网络连接失败");
-            },
+            }),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -290,10 +293,12 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
         let calls = 0;
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => {
                 calls += 1;
-                // 模拟传输层 watchdog 空闲超时收敛上抛（流中断，已有部分输出）
-                throw new AppError("PROVIDER_STREAM_TIMEOUT", {phase: "idle", timeoutMs: 90_000, detail: "LLM stream idle for 90000ms after the last chunk"});
+                return modelRequest(() => {
+                    // 模拟传输层 watchdog 空闲超时收敛上抛（流中断，已有部分输出）
+                    throw new AppError("PROVIDER_STREAM_TIMEOUT", {phase: "idle", timeoutMs: 90_000, detail: "LLM stream idle for 90000ms after the last chunk"});
+                });
             },
         };
         const registry = mountToolRegistry();
@@ -357,7 +362,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         ];
         let calls = 0;
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => modelRequest(() => {
                 const r = responses[calls];
                 calls += 1;
                 if (r == null) {
@@ -365,7 +370,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
                 }
 
                 return Result.ok(r);
-            },
+            }),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -402,7 +407,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => (Result.ok({ assistantText: "", blocks: [], raw: {} })),
+            request: () => modelRequest(() => Result.ok({ assistantText: "", blocks: [], raw: {} })),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -450,7 +455,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => (Result.ok({
+            request: () => modelRequest(() => Result.ok({
                 assistantText: "  \n\t",
                 blocks: [{ type: "text", text: "  \n\t" }],
                 raw: {},
@@ -493,11 +498,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         ];
         let calls = 0;
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => modelRequest(() => {
                 const r = responses[calls];
                 calls += 1;
                 return Result.ok(r ?? { assistantText: "", blocks: [], raw: {} });
-            },
+            }),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -529,7 +534,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => (Result.ok({ assistantText: "", blocks: [], raw: {} })),
+            request: () => modelRequest(() => Result.ok({ assistantText: "", blocks: [], raw: {} })),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -559,7 +564,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => (Result.ok({
+            request: () => modelRequest(() => Result.ok({
                 assistantText: "hello",
                 blocks: [{ type: "text", text: "hello" }],
                 raw: {},
@@ -596,10 +601,10 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async () => {
+            request: () => {
                 // 请求正常返回空 blocks，但 signal 已置 abort（provider 未透传中断）
                 controller.abort();
-                return Result.ok({ assistantText: "", blocks: [], raw: {} });
+                return modelRequest(() => Result.ok({ assistantText: "", blocks: [], raw: {} }));
             },
         };
         const registry = mountToolRegistry();

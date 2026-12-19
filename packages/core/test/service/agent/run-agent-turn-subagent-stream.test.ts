@@ -37,7 +37,8 @@ type SubagentStreamRuntime = {
     sessions: AgentTurnDeps["sessions"];
 };
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "../../agent/model-request-stub.js";
 import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -109,21 +110,19 @@ function scriptedModel(
     let calls = 0;
     return {
         streams,
-        request: async (
-            _savedModelId: string,
-            _userContent: string,
-            options?: ModelRequestOptions,
-        ): Promise<Result<LlmChatResult, AppError>> => {
+        request: (params: ModelRequestParams) => {
             const idx = calls;
             calls += 1;
-            streams.push(options?.stream ?? false);
+            streams.push(params.stream ?? false);
             const r = responses[idx];
-            if (r == null) {
-                throw new Error(
-                    `scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`,
-                );
-            }
-            return Result.ok(r);
+            return modelRequest(() => {
+                if (r == null) {
+                    throw new Error(
+                        `scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`,
+                    );
+                }
+                return Result.ok(r);
+            });
         },
     };
 }
@@ -173,9 +172,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         { ...base, id: PROJECT_MODEL_ID, enabled: projectModelEnabled },
     ];
     for (const row of rows) {
-        const found = await savedModels.findById(row.id);
+        const found = await savedModels.queryById({ id: String(row.id) });
         if (found.ok && found.value != null) {
-            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateById({ ...found.value, enabled: row.enabled }));
+            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateByParams({ id: String(row.id), enabled: row.enabled }));
             continue;
         }
         unwrap(await savedModels.insert(row));
@@ -391,31 +390,27 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             // 以 stream=true 启动并消费掉第 2 个响应，主 run 第 3 次调用无预设响应
             // 而抛错——①②③ 全部转红。
             const calls: Array<{
-                userContent: string;
-                historyText: string;
+                messagesText: string;
             }> = [];
             const modelRequests: Pick<DefaultModelRequestService, "request"> = {
-                request: async (
-                    _savedModelId: string,
-                    userContent: string,
-                    options?: ModelRequestOptions,
-                ): Promise<Result<LlmChatResult, AppError>> => {
+                request: (params: ModelRequestParams) => {
                     const responses = [
                         taskToolUseResponse("tu-s5"),
                         textDoneResponse("主代理收到失败结果"),
                     ];
                     const idx = calls.length;
                     calls.push({
-                        userContent,
-                        historyText: JSON.stringify(options?.history ?? []),
+                        messagesText: JSON.stringify(params.messages ?? []),
                     });
                     const r = responses[idx];
-                    if (r == null) {
-                        throw new Error(
-                            `scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`,
-                        );
-                    }
-                    return Result.ok(r);
+                    return modelRequest(() => {
+                        if (r == null) {
+                            throw new Error(
+                                `scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`,
+                            );
+                        }
+                        return Result.ok(r);
+                    });
                 },
             };
 
@@ -455,7 +450,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
                 `子 run 不应发起 model 调用（期望恰好 2 次主 run 调用），实际=${calls.length}`,
             );
             // ③ boom 未被静默吞掉：作为失败 tool_result 的 content 回流给主 run。
-            const secondCallInput = `${calls[1]!.userContent}\n${calls[1]!.historyText}`;
+            const secondCallInput = calls[1]!.messagesText;
             assert.match(
                 secondCallInput,
                 /boom/,
@@ -482,18 +477,20 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
 
         const calls: string[] = [];
         const modelRequests: Pick<DefaultModelRequestService, "request"> = {
-            request: async (_savedModelId: string, userContent: string): Promise<Result<LlmChatResult, AppError>> => {
+            request: () => {
                 const responses = [
                     taskToolUseResponse("tu-disabled"),
                     textDoneResponse("主代理收到失败结果"),
                 ];
                 const idx = calls.length;
-                calls.push(userContent);
+                calls.push(String(idx));
                 const r = responses[idx];
-                if (r == null) {
-                    throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应`);
-                }
-                return Result.ok(r);
+                return modelRequest(() => {
+                    if (r == null) {
+                        throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应`);
+                    }
+                    return Result.ok(r);
+                });
             },
         };
 

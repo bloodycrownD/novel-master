@@ -28,6 +28,7 @@ import type { MessageService } from "../../src/api/service/chat/port/message.por
 import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
@@ -192,14 +193,14 @@ function createMockModel(
     let calls = 0;
     return {
         callCount: () => calls,
-        request: mock.fn(async () => {
+        request: mock.fn(() => {
             const r = responses[calls];
             calls += 1;
             if (r == null) {
                 throw new Error("Unexpected extra model request");
             }
 
-      return Result.ok(r);
+            return modelRequest(() => Result.ok(r));
         }),
     };
 }

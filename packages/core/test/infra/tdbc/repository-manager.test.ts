@@ -165,35 +165,38 @@ describe("RepositoryManager", () => {
         const now = Date.now();
         freshCore(connA); // 重装一代：当代条目连接明确是 connA，行缓存清空
         const repos = getInternalRow("repositoryManager");
-        await Transactional.scoped(connB).get(SqliteProjectRepository).insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
+        const scopedB = Transactional.scoped(connB);
+        await scopedB.get("projectRepository").insert({ id: "scoped-b", name: "B库", createdAtMs: now, updatedAtMs: now });
         // scoped(connB) 的仓储写进 B 库：当代条目连接（connA）读不到它，scoped(connB) 读得到
         assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryByParams({ deleted: false })).some(p => p.id === "scoped-b"));
-        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).queryByParams({ deleted: false })).some(p => p.id === "scoped-b"));
+        assert.ok(unwrap(await scopedB.get("projectRepository").queryByParams({ deleted: false })).some(p => p.id === "scoped-b"));
         // 当代连接那套照常：get 懒造缓存、写入落 connA
         await repos.get(SqliteProjectRepository).insert({ id: "gen-a-scoped", name: "A库", createdAtMs: now, updatedAtMs: now });
         assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
         assert.ok(unwrap(await repos.get(SqliteProjectRepository).queryByParams({ deleted: false })).some(p => p.id === "gen-a-scoped"));
     });
 
-    it("scoped(连接).runInTransaction：回调里 tx 取的仓储绑在事务上，提交后外面读得到", async () => {
+    it("scoped(连接) + conn.transaction：回调里 tx 取的仓储绑在事务上，提交后外面读得到", async () => {
         const repos = getInternalRow("repositoryManager");
         const now = Date.now();
-        const result = await Transactional.scoped(connB).runInTransaction(async tx => {
-            assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
-            await tx.get(SqliteProjectRepository).insert({ id: "scoped-tx", name: "事务", createdAtMs: now, updatedAtMs: now });
+        const result = await connB.transaction(async tx => {
+            const scope = Transactional.scoped(tx);
+            assert.strictEqual(scope.get("projectRepository"), scope.get("projectRepository"));
+            await scope.get("projectRepository").insert({ id: "scoped-tx", name: "事务", createdAtMs: now, updatedAtMs: now });
             return "done";
         });
         assert.strictEqual(result, "done");
-        assert.ok(unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).queryByParams({ deleted: false })).some(p => p.id === "scoped-tx"));
+        assert.ok(unwrap(await Transactional.scoped(connB).get("projectRepository").queryByParams({ deleted: false })).some(p => p.id === "scoped-tx"));
         assert.ok(!unwrap(await repos.get(SqliteProjectRepository).queryByParams({ deleted: false })).some(p => p.id === "scoped-tx"));
     });
 
-    it("scoped(连接).runInTransaction：回调抛错整体回滚且错误沿 cause 链原样可达", async () => {
+    it("scoped(连接) + conn.transaction：回调抛错整体回滚且错误沿 cause 链原样可达", async () => {
         const now = Date.now();
         const marker = new Error("boom");
         await assert.rejects(
-            Transactional.scoped(connB).runInTransaction(async tx => {
-                await tx.get(SqliteProjectRepository).insert({ id: "scoped-rollback", name: "半截", createdAtMs: now, updatedAtMs: now });
+            connB.transaction(async tx => {
+                const scope = Transactional.scoped(tx);
+                await scope.get("projectRepository").insert({ id: "scoped-rollback", name: "半截", createdAtMs: now, updatedAtMs: now });
                 throw marker;
             }),
             (err: unknown) => {
@@ -205,7 +208,7 @@ describe("RepositoryManager", () => {
                 return false;
             },
         );
-        assert.ok(!unwrap(await Transactional.scoped(connB).get(SqliteProjectRepository).queryByParams({ deleted: false })).some(p => p.id === "scoped-rollback"));
+        assert.ok(!unwrap(await Transactional.scoped(connB).get("projectRepository").queryByParams({ deleted: false })).some(p => p.id === "scoped-rollback"));
     });
 });
 

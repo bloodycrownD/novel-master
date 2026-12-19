@@ -13,8 +13,8 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 
@@ -168,30 +168,31 @@ describe("AgentRunner macro turn snapshot", () => {
             }),
         } as unknown as WorkplaceManager;
 
-        const histories: ModelRequestOptions[] = [];
+        const histories: ModelRequestParams[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn(async (_modelId, _content, options) => {
-                assert.ok(options);
-                histories.push(options);
-                if (histories.length < 2) {
+            request: mock.fn((params: ModelRequestParams) => {
+                histories.push(params);
+                return modelRequest(() => {
+                    if (histories.length < 2) {
+                        return Result.ok({
+                            assistantText: "",
+                            blocks: [
+                                {
+                                    type: "tool_use",
+                                    id: "tu1",
+                                    name: "write",
+                                    input: { path: "/out.txt", content: "x" },
+                                },
+                            ],
+                            raw: {},
+                        } satisfies LlmChatResult);
+                    }
                     return Result.ok({
-                        assistantText: "",
-                        blocks: [
-                            {
-                                type: "tool_use",
-                                id: "tu1",
-                                name: "write",
-                                input: { path: "/out.txt", content: "x" },
-                            },
-                        ],
+                        assistantText: "ok",
+                        blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     } satisfies LlmChatResult);
-                }
-                return Result.ok({
-                    assistantText: "ok",
-                    blocks: [{ type: "text", text: "ok" }],
-                    raw: {},
-                } satisfies LlmChatResult);
+                });
             }),
         };
 
@@ -222,7 +223,7 @@ describe("AgentRunner macro turn snapshot", () => {
         const dynamicBodies: string[] = [];
         // dynamic 一律 once 语义：仅 step 0 出现，step≥1 跳过。
         for (const [index, opts] of histories.entries()) {
-            const hit = (opts.history ?? []).find((m) => m.id === "prompt:ctx");
+            const hit = (opts.messages ?? []).find((m) => m.id === "prompt:ctx");
             if (index === 0) {
                 assert.notEqual(hit, undefined, "step0 应注入 dynamic 合成消息");
                 dynamicBodies.push(MessageBodyText.fromBlocks(hit!.content.blocks));
@@ -268,15 +269,15 @@ describe("AgentRunner macro turn snapshot", () => {
             }),
         } as unknown as WorkplaceManager;
 
-        const captured: { options?: ModelRequestOptions } = {};
+        const captured: { options?: ModelRequestParams } = {};
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn(async (_modelId, _content, options) => {
-                captured.options = options;
-                return Result.ok({
+            request: mock.fn((params: ModelRequestParams) => {
+                captured.options = params;
+                return modelRequest(() => Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                } satisfies LlmChatResult);
+                } satisfies LlmChatResult));
             }),
         };
 
@@ -301,7 +302,7 @@ describe("AgentRunner macro turn snapshot", () => {
         // 不使用 $filetree 的 agent 不应白付一次全量 metadata 渲染。
         assert.equal(renderFileTree.mock.callCount(), 0);
         // customAttach 宏仍正常展开（extra-info 注入在最新 user 消息上）。
-        const userInput = (captured.options?.history ?? []).find(
+        const userInput = (captured.options?.messages ?? []).find(
             (m) => m.role === "user" && m.id !== "prompt:ctx",
         );
         assert.notEqual(userInput, undefined);

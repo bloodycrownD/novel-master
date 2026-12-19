@@ -225,14 +225,14 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
     it("savedModels 解析：savedModelId → vendorModelId 决定家族路由", async () => {
         const glmFake = fakeCounterFactory("glm", { tokenCount: 444, estimated: false });
         mountTokenizerRegistryForTests({ families: { glm: glmFake.factory } });
-        // di 测试改道（账本归位波次）：savedModels 仓储改经取值属性现取——假 findById 经 repositoryManager 行按类拦
+        // di 测试改道（账本归位波次）：savedModels 仓储改经取值属性现取——假 queryById 经 repositoryManager 行按类拦
         // （agent-runner 测试同款；其余仓储转投真 repositoryManager 行），断言零改动。
         const realRepos = getInternalRow("repositoryManager");
         registerInternalRow("repositoryManager", {
             get: (ctor, ...rest) =>
                 ctor === SqliteModelRepository
                     ? ({
-                        findById: async (id: string): Promise<Result<Model | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as Model["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
+                        queryById: async (params: { id?: string }): Promise<Result<Model | null, AppError>> => params.id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as Model["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
                     } as unknown as SqliteModelRepository)
                     : realRepos.get(ctor, ...rest),
         } as typeof realRepos);
@@ -244,7 +244,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
 
         const miss = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-unknown", resolveVendorModelId: true }));
         assert.ok(miss.ok);
-        assert.equal(miss.value.vendorModelId, "uuid-unknown", "findById miss → savedModelId 原样作 vendor id");
+        assert.equal(miss.value.vendorModelId, "uuid-unknown", "queryById miss → savedModelId 原样作 vendor id");
     });
 
     it("sessionId 随构造上下文传入计数器（取消归属信息源，r2-P2-4 透传口径）", async () => {

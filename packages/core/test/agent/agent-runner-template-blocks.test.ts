@@ -18,8 +18,8 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
-import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -156,15 +156,15 @@ describe("AgentRunner template blocks", () => {
         const sessionKkv = createMemorySessionKkv();
         await seedWorkplaceKkv(sessionKkv, SNAPSHOT_BODY);
 
-        const captured: { options?: ModelRequestOptions } = {};
+        const captured: { options?: ModelRequestParams } = {};
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn(async (_modelId, _content, options) => {
-                captured.options = options;
-                return Result.ok({
+            request: mock.fn((params: ModelRequestParams) => {
+                captured.options = params;
+                return modelRequest(() => Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                } satisfies LlmChatResult);
+                } satisfies LlmChatResult));
             }),
         };
 
@@ -185,7 +185,7 @@ describe("AgentRunner template blocks", () => {
             workspaceModelId: RUN_MODEL_ID,
         }));
 
-        const history = captured.options?.history ?? [];
+        const history = captured.options?.messages ?? [];
         assert.equal(history.length, 3);
         assert.equal(history[0]!.id, "prompt:workplace");
         assert.match(MessageBodyText.fromBlocks(history[0]!.content.blocks), new RegExp(SNAPSHOT_BODY));
@@ -211,30 +211,31 @@ describe("AgentRunner template blocks", () => {
         const sessionKkv = createMemorySessionKkv();
         await seedWorkplaceKkv(sessionKkv, SNAPSHOT_BODY);
 
-        const histories: ModelRequestOptions[] = [];
+        const histories: ModelRequestParams[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn(async (_modelId, _content, options) => {
-                assert.ok(options);
-                histories.push(options);
-                if (histories.length < 2) {
+            request: mock.fn((params: ModelRequestParams) => {
+                histories.push(params);
+                return modelRequest(() => {
+                    if (histories.length < 2) {
+                        return Result.ok({
+                            assistantText: "",
+                            blocks: [
+                                {
+                                    type: "tool_use",
+                                    id: "tu1",
+                                    name: "write",
+                                    input: { path: "/out.txt", content: "x" },
+                                },
+                            ],
+                            raw: {},
+                        } satisfies LlmChatResult);
+                    }
                     return Result.ok({
-                        assistantText: "",
-                        blocks: [
-                            {
-                                type: "tool_use",
-                                id: "tu1",
-                                name: "write",
-                                input: { path: "/out.txt", content: "x" },
-                            },
-                        ],
+                        assistantText: "ok",
+                        blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     } satisfies LlmChatResult);
-                }
-                return Result.ok({
-                    assistantText: "ok",
-                    blocks: [{ type: "text", text: "ok" }],
-                    raw: {},
-                } satisfies LlmChatResult);
+                });
             }),
         };
 
@@ -260,7 +261,7 @@ describe("AgentRunner template blocks", () => {
 
         assert.equal(histories.length, 2);
         for (const opts of histories) {
-            const history = opts.history ?? [];
+            const history = opts.messages ?? [];
             assert.equal(
                 history.some((m) => m.id === "prompt:workplace"),
                 true,

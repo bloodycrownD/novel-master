@@ -47,14 +47,14 @@ describe("agent-runner stream bus", () => {
         });
         assert.ok(onStream);
 
-        onStream!({ type: "text-delta", text: "hi" });
+        onStream!({ type: "CHAT:TEXT_DELTA", text: "hi" });
         assert.equal(userCalled, true);
         // 同步阶段：publish 仍未发生（推迟到 microtask）。
         assert.equal(published.length, 0);
 
-        onStream!({ type: "thinking-delta", text: "think" });
+        onStream!({ type: "CHAT:THINKING_DELTA", text: "think" });
         onStream!({
-            type: "tool-use",
+            type: "CHAT:TOOL_USE",
             id: "t1",
             name: "read",
             input: { path: "a.txt" },
@@ -81,7 +81,7 @@ describe("agent-runner stream bus", () => {
         const onStream = AgentRunner.wrapStreamForBus({ bus, sessionId: "sess-2", runId: RUN_ID });
         assert.ok(onStream);
 
-        onStream!({ type: "text-delta", text: "x" });
+        onStream!({ type: "CHAT:TEXT_DELTA", text: "x" });
         assert.equal(published.length, 0);
 
         await drainMicrotasks();
@@ -102,10 +102,10 @@ describe("agent-runner stream bus", () => {
         bus.subscribe(EVENT_AGENT_STREAM_TOOL_USE, (p: AgentStreamToolUsePayload) => payloads.push(p));
 
         const onStream = AgentRunner.wrapStreamForBus({ bus, sessionId, runId: RUN_ID });
-        onStream!({ type: "text-delta", text: "a" });
-        onStream!({ type: "thinking-delta", text: "b" });
+        onStream!({ type: "CHAT:TEXT_DELTA", text: "a" });
+        onStream!({ type: "CHAT:THINKING_DELTA", text: "b" });
         onStream!({
-            type: "tool-use",
+            type: "CHAT:TOOL_USE",
             id: "t1",
             name: "read",
             input: { path: "x" },
@@ -157,13 +157,13 @@ describe("agent-runner stream bus", () => {
                 const ev = eventSeq[i]!;
                 if (ev === "tool-use") {
                     onStream!({
-                        type: "tool-use",
+                        type: "CHAT:TOOL_USE",
                         id: `t-${run}-${i}`,
                         name: "read",
                         input: { path: "x" },
                     });
                 } else {
-                    onStream!({ type: ev, text: `chunk-${run}-${i}` });
+                    onStream!({ type: ev === "text-delta" ? "CHAT:TEXT_DELTA" : "CHAT:THINKING_DELTA", text: `chunk-${run}-${i}` });
                 }
                 if (i === 2) {
                     // 在序列中途 drain 一次，强制把前 3 条切到独立 microtask 批次。
@@ -193,9 +193,9 @@ describe("agent-runner stream bus", () => {
         const usageBase = { completionTokens: 100 };
         const onStream = AgentRunner.wrapStreamForBus({ bus, sessionId, runId: RUN_ID, usageBase });
 
-        onStream!({ type: "usage", usage: { completionTokens: 7 } });
+        onStream!({ type: "CHAT:USAGE", usage: { completionTokens: 7 } });
         // usage 缺输出侧（completionTokens undefined）→ 不发
-        onStream!({ type: "usage", usage: { promptTokens: 5 } });
+        onStream!({ type: "CHAT:USAGE", usage: { promptTokens: 5 } });
         assert.equal(payloads.length, 0, "publish 仍推迟到 microtask");
 
         await drainMicrotasks();
@@ -213,7 +213,7 @@ describe("agent-runner stream bus", () => {
         bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p: AgentStreamUsagePayload) => payloads.push(p));
 
         const onStream = AgentRunner.wrapStreamForBus({ bus, sessionId: "sess-usage-2", runId: RUN_ID });
-        onStream!({ type: "usage", usage: { completionTokens: 9 } });
+        onStream!({ type: "CHAT:USAGE", usage: { completionTokens: 9 } });
 
         await drainMicrotasks();
         assert.equal(payloads.length, 1);

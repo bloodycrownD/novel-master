@@ -22,7 +22,9 @@ import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-built
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { Model } from "@novel-master/core/model/provider";
-import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "@/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
+import { ModelDefaultSettingsFactory } from "../../src/internal/domain/component/model/model-default-settings.factory.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -79,13 +81,13 @@ async function runnerDeps(
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "stub-vendor-model",
         modelName: "stub model",
-        settings: getInternalRow("defaultModelSettings").of("stub-vendor-model"),
+        settings: ModelDefaultSettingsFactory.of("stub-vendor-model"),
         enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,
     };
     const savedModels = new SqliteModelRepository(new TdbcTemplate(ctx.conn));
-    unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+    unwrap(await savedModels.deleteByParams({ id: RUN_MODEL_ID }));
     const row = deps.savedModelRow === undefined ? stubRow : deps.savedModelRow;
     if (row != null) { unwrap(await savedModels.insert(row)); }
     core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
@@ -143,14 +145,14 @@ function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
 function createMockModel(responses: LlmChatResult[]): Pick<DefaultModelRequestService, "request"> {
     let calls = 0;
     return {
-        request: mock.fn(async () => {
+        request: mock.fn(() => {
             const r = responses[calls];
             calls += 1;
             if (r == null) {
                 throw new Error("Unexpected extra model request");
             }
 
-            return Result.ok(r);
+            return modelRequest(() => Result.ok(r));
         }),
     };
 }
@@ -162,7 +164,7 @@ function savedModelFixture(overrides: Partial<Model> = {}): Model {
         providerId: BUILTIN_PROVIDER_UUID_OPENAI,
         vendorModelId: "gpt-5.2",
         modelName: "GPT-5.2",
-        settings: getInternalRow("defaultModelSettings").of("gpt-5.2"),
+        settings: ModelDefaultSettingsFactory.of("gpt-5.2"),
         enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,
@@ -310,19 +312,21 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
     ): Pick<DefaultModelRequestService, "request"> {
         let calls = 0;
         return {
-            request: mock.fn(async (_savedModelId: string, _userContent: string, options?: ModelRequestOptions) => {
+            request: mock.fn((params: ModelRequestParams) => {
                 const step = steps[calls];
                 calls += 1;
                 if (step == null) {
                     throw new Error("Unexpected extra model request");
                 }
-                for (const completionTokens of step.streamUsage ?? []) {
-                    options?.onStream?.({
-                        type: "usage",
-                        usage: { completionTokens },
-                    });
-                }
-            return Result.ok(step.result);
+                return modelRequest(() => {
+                    for (const completionTokens of step.streamUsage ?? []) {
+                        params.onStream?.({
+                            type: "CHAT:USAGE",
+                            usage: { completionTokens },
+                        });
+                    }
+                    return Result.ok(step.result);
+                });
             }),
         };
     }
@@ -478,8 +482,8 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const requestCalls = mock.fn(async () =>
-            Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} }),
+        const requestCalls = mock.fn(() =>
+            modelRequest(() => Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
         );
         const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 
@@ -507,8 +511,8 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const requestCalls = mock.fn(async () =>
-            Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} }),
+        const requestCalls = mock.fn(() =>
+            modelRequest(() => Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
         );
         const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 

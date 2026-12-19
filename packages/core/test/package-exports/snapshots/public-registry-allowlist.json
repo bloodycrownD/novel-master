@@ -1,6 +1,4 @@
 [
   "CoreServices",
-  "createEnvSecretStore",
-  "registerPlatformDriver",
-  "resolvePlatformDriverName"
+  "SecretCipherStartup"
 ]

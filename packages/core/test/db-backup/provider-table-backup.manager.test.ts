@@ -66,15 +66,14 @@ async function connDropModelEnabledColumn(conn: TdbcConnection): Promise<void> {
 /** 写入测试用服务商与密钥行（与 bootstrap DDL 列对齐）。 */
 async function seedTestProviderData(conn: TdbcConnection): Promise<void> {
     await conn.execute(
-        `INSERT INTO llm_provider ( id, protocol, base_url, display_name, secret_ref, headers_json, is_builtin, created_at_ms,
+        `INSERT INTO llm_provider ( id, protocol, base_url, display_name, headers_json, is_builtin, created_at_ms,
     updated_at_ms )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             "custom-openai",
             "openai",
             "https://api.example.com/v1",
             "Custom OpenAI",
-            "sksp:custom-openai-key",
             "{}",
             0,
             NOW_MS,
@@ -96,14 +95,12 @@ async function seedTestProviderData(conn: TdbcConnection): Promise<void> {
         ],
     );
     await conn.execute(
-        `INSERT INTO sksp_secrets ( ref, ciphertext, iv, algo, version, updated_at_ms )
-    VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO secret ( ref, ciphertext, algo, updated_at_ms )
+    VALUES (?, ?, ?, ?)`,
         [
-            "sksp:custom-openai-key",
-            new Uint8Array([1, 2, 3, 4]),
-            new Uint8Array([5, 6, 7, 8]),
+            "provider/custom-openai/apiKey",
+            "ciphertext-test",
             "dpapi-v1",
-            1,
             NOW_MS,
         ],
     );
@@ -113,7 +110,7 @@ async function seedTestProviderData(conn: TdbcConnection): Promise<void> {
 async function countProviderRows(conn: TdbcConnection): Promise<number> {
     let total = 0;
     for (const table of [
-        "sksp_secrets",
+        "secret",
         "llm_provider",
         "llm_saved_model",
     ] as const) {
@@ -129,7 +126,7 @@ async function countProviderRows(conn: TdbcConnection): Promise<number> {
 function normalizeSnapshot(snapshot: ProviderTableSnapshot): string {
     const normalized: Record<string, unknown[]> = {};
     for (const table of [
-        "sksp_secrets",
+        "secret",
         "llm_provider",
         "llm_saved_model",
     ] as const) {
@@ -150,8 +147,8 @@ function buildValidSnapshot(): ProviderTableSnapshot {
                 protocol: "openai",
                 base_url: "https://api.example.com/v1",
                 display_name: "Custom OpenAI",
-                secret_ref: "sksp:custom-openai-key",
                 headers_json: "{}",
+                body_params_json: "{}",
                 is_builtin: 0,
                 created_at_ms: NOW_MS,
                 updated_at_ms: NOW_MS,
@@ -164,17 +161,16 @@ function buildValidSnapshot(): ProviderTableSnapshot {
                 vendor_model_id: "gpt-test",
                 model_name: "GPT Test",
                 settings_json: '{"temperature":0.7}',
+                enabled: 1,
                 created_at_ms: NOW_MS,
                 updated_at_ms: NOW_MS,
             },
         ],
-        sksp_secrets: [
+        secret: [
             {
-                ref: "sksp:custom-openai-key",
-                ciphertext: new Uint8Array([1, 2, 3, 4]),
-                iv: new Uint8Array([5, 6, 7, 8]),
+                ref: "provider/custom-openai/apiKey",
+                ciphertext: "ciphertext-test",
                 algo: "dpapi-v1",
-                version: 1,
                 updated_at_ms: NOW_MS,
             },
         ],
@@ -318,9 +314,9 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
         assert.equal(validation.error.details?.["table"], "llm_saved_model");
     });
 
-    it("T-SC12d：sksp_secrets 缺 ciphertext 被拒", async () => {
+    it("T-SC12d：secret 缺 ciphertext 被拒", async () => {
         const snapshot = buildValidSnapshot();
-        delete (snapshot.sksp_secrets[0]! as Record<string, unknown>).ciphertext;
+        delete (snapshot.secret[0]! as Record<string, unknown>).ciphertext;
         const validation = new ImportDatabaseBackup()["validateSnapshot"](snapshot);
         assert.ok(!validation.ok);
         assert.ok(AppErrorOps.is(validation.error, "DB_BACKUP_SECRET_ROW_CIPHERTEXT_MISSING"));

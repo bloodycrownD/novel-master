@@ -30,6 +30,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
@@ -196,14 +197,14 @@ function createMockModel(
     let calls = 0;
     return {
         callCount: () => calls,
-        request: mock.fn(async () => {
+        request: mock.fn(() => {
             const r = responses[calls];
             calls += 1;
             if (r == null) {
                 throw new Error("Unexpected extra model request");
             }
 
-            return Result.ok(r);
+            return modelRequest(() => Result.ok(r));
         }),
     };
 }
@@ -231,7 +232,7 @@ describe("AgentRunner session API prompt token cache", () => {
         // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
         const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
-        unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+        unwrap(await savedModels.deleteByParams({ id: RUN_MODEL_ID }));
         unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
             providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
@@ -517,9 +518,9 @@ describe("AgentRunner session API prompt token cache", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn(async () => {
+            request: mock.fn(() => modelRequest(() => {
                 throw new Error("upstream boom");
-            }),
+            })),
         };
 
         const registry = mountToolRegistry();
@@ -570,7 +571,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
         // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
         const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
-        unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+        unwrap(await savedModels.deleteByParams({ id: RUN_MODEL_ID }));
         unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
             providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
@@ -713,7 +714,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
         const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
-        unwrap(await savedModels.deleteById(RUN_MODEL_ID));
+        unwrap(await savedModels.deleteByParams({ id: RUN_MODEL_ID }));
         unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
             providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,

@@ -185,9 +185,9 @@ describe("exports 全键的 dist 解析守卫（X4，layer-exports 9 键 + drive
         const registrySymbols = [
             // 登记表实例（di 方案：取代 /factory 工厂桶的公共出口）。
             "CoreServices",
-            // SKSP 平台启动装配三函数（拍板⑥）：SkspFactory 剩下的 resolvePlatformDriverName /
-            // registerPlatformDriver 与 createEnvSecretStore 从 @novel-master/core/registry 转出。
-            "resolvePlatformDriverName", "registerPlatformDriver", "createEnvSecretStore",
+            // 密钥加密零件的启动装配对象（SecretCipherStartup.create 从
+            // @novel-master/core/registry 转出）。
+            "SecretCipherStartup",
         ];
         for (const sym of registrySymbols) {
             assert.ok(

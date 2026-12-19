@@ -23,7 +23,8 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -139,14 +140,14 @@ function createMockModel(
     let calls = 0;
     return {
         callCount: () => calls,
-        request: mock.fn(async () => {
+        request: mock.fn(() => {
             const r = responses[calls];
             calls += 1;
             if (r == null) {
                 throw new Error("Unexpected extra model request");
             }
 
-            return Result.ok(r);
+            return modelRequest(() => Result.ok(r));
         }),
     };
 }
@@ -209,13 +210,13 @@ describe("AgentRunner", () => {
 
         const histories: unknown[] = [];
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: async (_savedModelId, _userContent, options) => {
-                histories.push(options?.history);
-                return Result.ok({
+            request: (params: ModelRequestParams) => {
+                histories.push(params.messages);
+                return modelRequest(() => Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                });
+                }));
             },
         };
 
@@ -332,16 +333,16 @@ describe("AgentRunner", () => {
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => {
+            request: () => {
                 controller.abort();
-                return Result.ok({
+                return modelRequest(() => Result.ok({
                     assistantText: "partial",
                     blocks: [
                         { type: "thinking", text: "hmm" },
                         { type: "text", text: "partial" },
                     ],
                     raw: { partial: true },
-                });
+                }));
             },
         };
 
@@ -388,9 +389,9 @@ describe("AgentRunner", () => {
         let runParallelInvoked = false;
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => {
+            request: () => {
                 controller.abort();
-                return Result.ok({
+                return modelRequest(() => Result.ok({
                     assistantText: "",
                     blocks: [
                         {
@@ -401,7 +402,7 @@ describe("AgentRunner", () => {
                         },
                     ],
                     raw: {},
-                });
+                }));
             },
         };
 
@@ -453,14 +454,14 @@ describe("AgentRunner", () => {
         let calls = 0;
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => calls,
-            request: mock.fn(async () => {
+            request: mock.fn(() => {
                 calls += 1;
                 controller.abort();
-                return Result.ok({
+                return modelRequest(() => Result.ok({
                     assistantText: "once",
                     blocks: [{ type: "text", text: "once" }],
                     raw: {},
-                });
+                }));
             }),
         };
 
@@ -571,13 +572,13 @@ describe("AgentRunner", () => {
             request: Pick<DefaultModelRequestService, "request">["request"];
         } = {
             callCount: () => 0,
-            request: async (_id, _prompt, options) => {
-                options?.onStream?.({ type: "text-delta", text: "stream" });
-                return Result.ok({
+            request: (params: ModelRequestParams) => {
+                params.onStream?.({ type: "CHAT:TEXT_DELTA", text: "stream" });
+                return modelRequest(() => Result.ok({
                     assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
-                });
+                }));
             },
         };
 
@@ -1587,8 +1588,8 @@ describe("AgentRunner", () => {
 
         assert.equal(model.callCount(), 2);
         const opts = (model.request as unknown as ReturnType<typeof mock.fn>)
-            .mock.calls[1]!.arguments[2] as { history: Array<{ role: string }> };
-        const userMsgs = opts.history.filter((m) => m.role === "user");
+            .mock.calls[1]!.arguments[0] as { messages: Array<{ role: string }> };
+        const userMsgs = opts.messages.filter((m) => m.role === "user");
         assert.equal(
             userMsgs.length,
             2,
@@ -1625,8 +1626,8 @@ describe("AgentRunner", () => {
         }));
 
         const opts = (model.request as unknown as ReturnType<typeof mock.fn>)
-            .mock.calls[0]!.arguments[2] as { history: Array<{ role: string }> };
-        const userMsgs = opts.history.filter((m) => m.role === "user");
+            .mock.calls[0]!.arguments[0] as { messages: Array<{ role: string }> };
+        const userMsgs = opts.messages.filter((m) => m.role === "user");
         for (const m of userMsgs) {
             assert.doesNotMatch(JSON.stringify(m), /<extra-info>/);
         }
@@ -1649,13 +1650,13 @@ describe("AgentRunner", () => {
 
             const histories: unknown[] = [];
             const model: Pick<DefaultModelRequestService, "request"> = {
-                request: async (_savedModelId, _userContent, options) => {
-                    histories.push(options?.history);
-                    return Result.ok({
+                request: (params: ModelRequestParams) => {
+                    histories.push(params.messages);
+                    return modelRequest(() => Result.ok({
                         assistantText: "ok",
                         blocks: [{ type: "text", text: "ok" }],
                         raw: {},
-                    });
+                    }));
                 },
             };
 

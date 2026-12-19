@@ -69,7 +69,7 @@ describe("AgentDefinitionValidator.validate", () => {
             },
             agentDefinitionSchema
         );
-        await expectInvalid(def, "AGENT_INVALID_MODEL", new RegExp(`unknown model: ${TEST_SAVED_MODEL_GHOST}`), {
+        await expectInvalid(def, "AGENT_INVALID_MODEL", new RegExp(`Agent 指定的模型无效或尚未保存：${TEST_SAVED_MODEL_GHOST}`), {
             assertModel: () => {
                 throw new Error(`unknown model: ${TEST_SAVED_MODEL_GHOST}`);
             },

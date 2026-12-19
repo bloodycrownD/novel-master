@@ -5,8 +5,8 @@ import {  describe, it  } from "node:test";
 import * as coreMain from "@novel-master/core";
 // di 登记表（对照表「package-exports-t0.test.ts」行）：装配出口 ./factory → ./registry，
 // 工厂桶正/负向断言换登记表出口清单（原查什么：工厂 namespace 与 createKkvService 从
-// /factory 出；现在查什么：CoreServices 与 SKSP 启动三函数从 /registry 出，防泄漏断言原样保留）。
-import {  CoreServices, createEnvSecretStore, registerPlatformDriver, resolvePlatformDriverName  } from "@novel-master/core/registry";
+// /factory 出；现在查什么：CoreServices 与 SecretCipherStartup 从 /registry 出，防泄漏断言原样保留）。
+import {  CoreServices, SecretCipherStartup  } from "@novel-master/core/registry";
 import { AgentProjectResolver } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 // api/internal 重组：ResolvedAgentForProject 已随 /agent 桶收窄退出公开面（plan §3），
 // 类型契约改从源模块锁定（行为断言不变）。
@@ -62,7 +62,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         // bootstrap 整改（factory 搬 api/factory）→ di 登记表（装配面收进 api/registry）：
         // 装配符号只从 /registry 子路径出，功能桶零装配转出——同一「防泄漏」职责在新出口
         // 面上的延伸。原来查什么：13 个工厂符号在功能桶 undefined；现在查什么：同一批
-        // 工厂符号（防复辟）+ 登记表出口四符号（CoreServices 与 SKSP 启动三函数）都不许
+        // 工厂符号（防复辟）+ 登记表出口两符号（CoreServices 与 SecretCipherStartup）都不许
         // 从功能桶漏出。
         const featureBuckets = [
             "service/agent", "service/chat", "service/compaction-conditions", "service/kkv",
@@ -90,7 +90,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "SessionFsServiceFactory", "createSessionRunStateService", "SkillsServiceFactory",
             "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
             // di 登记表出口符号（只许从 /registry 出）。
-            "CoreServices", "resolvePlatformDriverName", "registerPlatformDriver", "createEnvSecretStore",
+            "CoreServices", "SecretCipherStartup",
         ] as const;
         for (const bucket of featureBuckets) {
             const mod = (await import(`@novel-master/core/${bucket}`)) as Record<string, unknown>;
@@ -112,15 +112,14 @@ describe("T0 package exports (@novel-master/core entry)", () => {
 
     it("exports registry sub-entry members", () => {
         // 原来查六组 Factory namespace 的方法面；现在查登记表出口契约面——引擎三成员
-        // （get/install/register）与 SKSP 平台启动三函数（拍板⑥：resolvePlatformDriverName /
-        // registerPlatformDriver / createEnvSecretStore 从 @novel-master/core/registry 转出）。
+        // （get/install/register）与密钥加密零件的启动装配对象（SecretCipherStartup.create
+        // 从 @novel-master/core/registry 转出）。
         assert.equal(typeof CoreServices, "object");
         assert.equal(typeof CoreServices.get, "function");
         assert.equal(typeof CoreServices.install, "function");
         assert.equal(typeof CoreServices.register, "function");
-        assert.equal(typeof resolvePlatformDriverName, "function");
-        assert.equal(typeof registerPlatformDriver, "function");
-        assert.equal(typeof createEnvSecretStore, "function");
+        assert.equal(typeof SecretCipherStartup, "object");
+        assert.equal(typeof SecretCipherStartup.create, "function");
         // 对象装配：PromptBuilder 对象字面量补成类（登记内部行 promptBuilder）——
         // 导出契约从「对象 + 方法」变「类 + 原型方法」，assemble 面检查等价换形。
         assert.equal(typeof PromptBuilder, "function");

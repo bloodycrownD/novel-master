@@ -27,6 +27,7 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
@@ -134,14 +135,14 @@ function singleTextModel(text: string): Pick<DefaultModelRequestService, "reques
     let calls = 0;
     return {
         callCount: () => calls,
-        request: mock.fn(async () => {
+        request: () => {
             calls += 1;
-            return Result.ok({
+            return modelRequest(() => Result.ok({
                 assistantText: text,
                 blocks: [{ type: "text", text }],
                 raw: {},
-            } satisfies LlmChatResult);
-        }),
+            } satisfies LlmChatResult));
+        },
     };
 }
 
@@ -150,9 +151,9 @@ function singleToolUseModel(): Pick<DefaultModelRequestService, "request"> & { c
     let calls = 0;
     return {
         callCount: () => calls,
-        request: mock.fn(async () => {
+        request: () => {
             calls += 1;
-            return Result.ok({
+            return modelRequest(() => Result.ok({
                 assistantText: "",
                 blocks: [
                     {
@@ -163,8 +164,8 @@ function singleToolUseModel(): Pick<DefaultModelRequestService, "request"> & { c
                     },
                 ],
                 raw: {},
-            } satisfies LlmChatResult);
-        }),
+            } satisfies LlmChatResult));
+        },
     };
 }
 
@@ -305,13 +306,13 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => {
+            request: () => {
                 controller.abort();
-                return Result.ok({
+                return modelRequest(() => Result.ok({
                     assistantText: "partial",
                     blocks: [{ type: "text", text: "partial" }],
                     raw: { partial: true },
-                });
+                }));
             },
         };
         const registry = mountToolRegistry();
@@ -352,11 +353,11 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => {
+            request: () => {
                 controller.abort();
                 const err = new Error("aborted");
                 err.name = "AbortError";
-                throw err;
+                return modelRequest(() => Promise.reject(err));
             },
         };
         const registry = mountToolRegistry();
@@ -427,7 +428,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => (Result.ok({
+            request: () => modelRequest(() => (Result.ok({
                 assistantText: "",
                 blocks: [
                     {
@@ -438,7 +439,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     },
                 ],
                 raw: {},
-            })),
+            }))),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -487,7 +488,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => (Result.ok({
+            request: () => modelRequest(() => (Result.ok({
                 assistantText: "",
                 blocks: [
                     {
@@ -498,7 +499,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     },
                 ],
                 raw: {},
-            })),
+            }))),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -549,7 +550,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
-            request: async () => (Result.ok({
+            request: () => modelRequest(() => (Result.ok({
                 assistantText: "",
                 blocks: [
                     {
@@ -560,7 +561,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     },
                 ],
                 raw: {},
-            })),
+            }))),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();

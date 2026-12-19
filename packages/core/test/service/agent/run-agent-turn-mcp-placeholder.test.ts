@@ -23,7 +23,8 @@ import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import type { McpConnectionManager } from "@novel-master/core/service/mcp";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "../../agent/model-request-stub.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -105,15 +106,17 @@ function scriptedModel(responses: readonly LlmChatResult[]): Pick<DefaultModelRe
     let calls = 0;
     return {
         toolNames,
-        request: async (_savedModelId: string, _userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> => {
+        request: (params: ModelRequestParams) => {
             const idx = calls;
             calls += 1;
-            toolNames.push((options?.tools ?? []).map((tool) => tool.name));
+            toolNames.push((params.tools ?? []).map((tool) => tool.name));
             const r = responses[idx];
-            if (r == null) {
-                throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`);
-            }
-            return Result.ok(r);
+            return modelRequest(() => {
+                if (r == null) {
+                    throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`);
+                }
+                return Result.ok(r);
+            });
         },
     };
 }
@@ -167,9 +170,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         { ...base, id: PROJECT_MODEL_ID, enabled: projectModelEnabled },
     ];
     for (const row of rows) {
-        const found = await savedModels.findById(row.id);
+        const found = await savedModels.queryById({ id: String(row.id) });
         if (found.ok && found.value != null) {
-            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateById({ ...found.value, enabled: row.enabled }));
+            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateByParams({ id: String(row.id), enabled: row.enabled }));
             continue;
         }
         unwrap(await savedModels.insert(row));

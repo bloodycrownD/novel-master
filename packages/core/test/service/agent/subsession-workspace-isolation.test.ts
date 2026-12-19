@@ -42,7 +42,8 @@ import {  ChatAgentSession  } from "../../../src/internal/domain/manager/agent/c
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { Model } from "../../../src/api/model/provider/model.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import type { DefaultModelRequestService, ModelRequestParams } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "../../agent/model-request-stub.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../../src/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -142,15 +143,17 @@ interface ScriptedModelOptions {
 function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestService, "request"> {
     let calls = 0;
     return {
-        request: async (_savedModelId: string, _userContent: string, _options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> => {
+        request: (params: ModelRequestParams) => {
             const idx = calls;
             calls += 1;
             opts.onCall?.[idx]?.();
             const r = opts.responses[idx];
-            if (r == null) {
-                throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${opts.responses.length}）`);
-            }
-            return Result.ok(r);
+            return modelRequest(() => {
+                if (r == null) {
+                    throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${opts.responses.length}）`);
+                }
+                return Result.ok(r);
+            });
         },
     };
 }
@@ -251,9 +254,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         { ...base, id: PROJECT_MODEL_ID, enabled: projectModelEnabled },
     ];
     for (const row of rows) {
-        const found = await savedModels.findById(row.id);
+        const found = await savedModels.queryById({ id: String(row.id) });
         if (found.ok && found.value != null) {
-            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateById({ ...found.value, enabled: row.enabled }));
+            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateByParams({ id: String(row.id), enabled: row.enabled }));
             continue;
         }
         unwrap(await savedModels.insert(row));

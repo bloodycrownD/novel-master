@@ -86,11 +86,28 @@ async function seedKkvEntry(
  * repo-as-parameter 归位后 sessionKkv 不再经评估入参递进——用量读口经内部行
  * sessionKkv 自取，本助手把调用方给的（或缺省新建的）memory KKV 登记成该行。
  */
+/** 构造一条带指定上下文窗口与计数模式的测试模型（触发器经 modelService.queryById 读取设置）。 */
+function makeModel(contextWindow: number, tokenCounterMode: "auto" | "heuristic" | "tiktoken") {
+    return {
+        id: "openai/gpt-4o",
+        providerId: "provider-test",
+        vendorModelId: "gpt-4o",
+        modelName: "gpt-4o",
+        settings: {
+            schemaVersion: 2,
+            internal: { contextWindowTokens: contextWindow, tokenCounterMode },
+            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+        },
+        enabled: true,
+        createdAtMs: 0,
+        updatedAtMs: 0,
+    };
+}
+
 function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken"; sessionKkv?: SessionKkvService }): TokenRatioConditionTrigger {
     freshCore({} as TdbcConnection);
     registerInternalRow("modelService", {
-        getContextWindow: async () => Result.ok(options?.contextWindow ?? 100_000),
-        getTokenCounterMode: async () => Result.ok(options?.tokenCounterMode ?? "auto"),
+        queryById: async () => Result.ok(options?.contextWindow === null ? null : makeModel(options?.contextWindow ?? 100_000, options?.tokenCounterMode ?? "auto")),
     } as unknown as ModelService);
     registerInternalRow("sessionKkv", options?.sessionKkv ?? createMemorySessionKkv());
     return new TokenRatioConditionTrigger({
@@ -258,8 +275,7 @@ describe("TokenRatioConditionTrigger", () => {
         // 弃权形态只能经行假件注入，非 completed 分支（不触发、不抛错）由本用例锁住。
         freshCore({} as TdbcConnection);
         registerInternalRow("modelService", {
-            getContextWindow: async () => Result.ok(100_000),
-            getTokenCounterMode: async () => Result.ok("auto"),
+            queryById: async () => Result.ok(makeModel(100_000, "auto")),
         } as unknown as ModelService);
         registerInternalRow("promptUsageManager", {
             resolve: async () => ({ kind: "cancelled", reason: "user-stop" }),

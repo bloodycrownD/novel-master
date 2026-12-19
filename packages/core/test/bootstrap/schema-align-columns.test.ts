@@ -412,9 +412,9 @@ describe("schema 列对齐（T-B3）", () => {
             const legacyId = randomUUID();
             const now = 1_700_000_000_000;
             await conn.execute(
-                `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, is_builtin,
+                `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, headers_json, is_builtin,
     created_at_ms, updated_at_ms )
-    VALUES ( '${legacyId}', NULL, 'openai', 'https://example.com/v1', 'v11-row', NULL, '{}', 0, ${now}, ${now} )`
+    VALUES ( '${legacyId}', NULL, 'openai', 'https://example.com/v1', 'v11-row', '{}', 0, ${now}, ${now} )`
             );
 
             await NovelMasterBootstrap.init(conn);
@@ -435,8 +435,8 @@ describe("schema 列对齐（T-B3）", () => {
                 "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js"
             );
             const repo = new SqliteProviderRepository(new TdbcTemplate(conn));
-            // 六期签名适配：findById 返回 Result，拆包后断言不变。
-            const legacyProvider = await repo.findById(legacyId);
+            // 读口改名：queryById 返回 Result，拆包后断言不变。
+            const legacyProvider = await repo.queryById(legacyId);
             assert.ok(legacyProvider.ok);
             assert.ok(legacyProvider.value);
             assert.deepEqual(legacyProvider.value.bodyParams, {});

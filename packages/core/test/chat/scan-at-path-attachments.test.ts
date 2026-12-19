@@ -131,7 +131,8 @@ describe("attachmentsFromPaths（显式路径列表 → 合规新写入附件）
         assert.equal(r.ok, false);
         if (r.ok) return;
         assert.equal(r.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(renderError(r.error), /Invalid path/);
+        assert.match(r.error.message, /Invalid path/);
+        assert.equal(renderError(r.error), "会话参数不合法");
         assert.equal(r.error.details?.path, "/../evil");
     });
 

@@ -25,6 +25,7 @@ import {  AgentStreamRegistryImpl  } from "../../../src/internal/domain/manager/
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/api/model/llm/index.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/model/model-request.manager.js";
+import { modelRequest } from "../../agent/model-request-stub.js";
 import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期
@@ -203,9 +204,20 @@ async function makeRuntime(
         state: ctx.state,
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint as unknown as AgentTurnDeps["messageCheckpointManager"],
-        modelRequests: args.modelRequests,
+        modelRequests: adaptModelRequests(args.modelRequests),
         eventBus: ctx.sessionKkv as unknown as never, // 占位，下方真 eventOrchestrator 用
         sessions: sessionManagerFor(ctx),
+    };
+}
+
+/** 本文件旧式 mock（async 回调返回 Result）收成新 request 契约：结果从 InFlightRequest.result 上等。 */
+function adaptModelRequests(service: Pick<DefaultModelRequestService, "request">): Pick<DefaultModelRequestService, "request"> {
+    const legacy = service.request as unknown as (savedModelId: string, userContent: string, options: unknown) => Promise<Result<LlmChatResult, AppError>>;
+    return {
+        request: (params) => {
+            const out = legacy(params.savedModelId, "", params);
+            return modelRequest(() => out);
+        },
     };
 }
 
@@ -237,9 +249,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         { ...base, id: PROJECT_MODEL_ID, enabled: projectModelEnabled },
     ];
     for (const row of rows) {
-        const found = await savedModels.findById(row.id);
+        const found = await savedModels.queryById({ id: String(row.id) });
         if (found.ok && found.value != null) {
-            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateById({ ...found.value, enabled: row.enabled }));
+            if (found.value.enabled !== row.enabled) unwrap(await savedModels.updateByParams({ id: String(row.id), enabled: row.enabled }));
             continue;
         }
         unwrap(await savedModels.insert(row));
@@ -1220,7 +1232,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         assert.equal(onRunFailedCalls, 1, "runner 期失败照旧回调 onRunFailed（既有行为不变）");
     });
 
-    it("T-STARTED-DOWN: findById 抛错 → 无 STARTED、恰好一条 FAILED('')，refcount 可再收敛", async () => {
+    it("T-STARTED-DOWN: queryById 抛错 → 无 STARTED、恰好一条 FAILED('')，refcount 可再收敛", async () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
@@ -1237,14 +1249,14 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const runtime = await makeRuntime(ctx, { modelRequests });
         const events = recordingEventBus();
         runtime.eventBus = events.bus;
-        // runner 起步后第一件正事就是 savedModels.findById——把它打断即复刻
+        // runner 起步后第一件正事就是 savedModels.queryById——把它打断即复刻
         // r3-run-2 的「STARTED 已发但无终态」窗口（修前 desktop refcount 永久泄漏）。
         // savedModelRepo 收进服务内部（§4.2）后，打断改挂
-        // SqliteModelRepository.prototype.findById（先例：T-BACKFILL-ABORT
+        // SqliteModelRepository.prototype.queryById（先例：T-BACKFILL-ABORT
         // 的 checkpoint 原型观测面），用后 restore。
-        const holder = SqliteModelRepository.prototype as unknown as { findById: (this: unknown, id: string) => Promise<unknown> };
-        const originalFindById = holder.findById;
-        holder.findById = async () => {
+        const holder = SqliteModelRepository.prototype as unknown as { queryById: (this: unknown, params: { id?: string }) => Promise<unknown> };
+        const originalQueryById = holder.queryById;
+        holder.queryById = async () => {
             throw new Error("savedModel 不存在");
         };
 
@@ -1255,7 +1267,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         try {
             await assert.rejects(service.run( { projectId: project.id, sessionId: session.id }, "模型查不到", { stream: false }), /savedModel 不存在/);
         } finally {
-            holder.findById = originalFindById;
+            holder.queryById = originalQueryById;
         }
 
         assert.equal(events.started().length, 0, "STARTED 已下移到主 try 紧前：这条窗口抛错不得再发 STARTED");
