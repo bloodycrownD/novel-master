@@ -49,7 +49,16 @@ export const FormatError = {
         }
         // 5. 其余 AppError 通配 → ErrorMessage.userOf + coreT，未覆盖回退原 message。
         if (AppErrorOps.is(error)) {
-            return Errors.visibleMessage(error, error.message, coreT);
+            // CLI_INVALID_ARGUMENT / INFRA_VALIDATION_FAILED / INFRA_UNEXPECTED_ERROR 按核心码表
+            // 契约以动态 detail 为准，messageKey 仅作缺省兜底；其余 AppError 走 messageKey 码表。
+            const detail = error.details?.detail;
+            const dynamicDetail =
+                (error.key === 'CLI_INVALID_ARGUMENT' ||
+                    error.key === 'INFRA_VALIDATION_FAILED' ||
+                    error.key === 'INFRA_UNEXPECTED_ERROR') &&
+                typeof detail === 'string' &&
+                detail.length > 0;
+            return dynamicDetail ? detail : Errors.visibleMessage(error, error.message, coreT);
         }
         // 6. TdbcError：message + cause。
         if (error instanceof TdbcError) {

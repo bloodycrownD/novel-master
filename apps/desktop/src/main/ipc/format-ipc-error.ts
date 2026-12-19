@@ -72,12 +72,23 @@ export const FormatIpcError = {
         }
         // 6. 其余 AppError 通配（SESSION_FS_* 的 missingLogicalPaths 在此透传）。
         if (AppErrorOps.is(err)) {
-            const details = (err as { details?: unknown }).details as { missingLogicalPaths?: readonly string[] } | undefined;
+            const details = (err as { details?: unknown }).details as
+                | { missingLogicalPaths?: readonly string[]; detail?: unknown }
+                | undefined;
             const paths = details?.missingLogicalPaths;
             const missingLogicalPaths = paths != null && paths.length > 0 ? paths : undefined;
+            // CLI_INVALID_ARGUMENT / INFRA_VALIDATION_FAILED / INFRA_UNEXPECTED_ERROR 按核心码表
+            // 契约以动态 detail 为准，messageKey 仅作缺省兜底；其余 AppError 走 messageKey 码表。
+            const detail = details?.detail;
+            const dynamicDetail =
+                (err.key === "CLI_INVALID_ARGUMENT" ||
+                    err.key === "INFRA_VALIDATION_FAILED" ||
+                    err.key === "INFRA_UNEXPECTED_ERROR") &&
+                typeof detail === "string" &&
+                detail.length > 0;
             return {
                 code: err.key,
-                message: Errors.visibleMessage(err, err.message, coreT),
+                message: dynamicDetail ? detail : Errors.visibleMessage(err, err.message, coreT),
                 ...(missingLogicalPaths != null ? { missingLogicalPaths } : {}),
             };
         }
