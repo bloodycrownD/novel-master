@@ -1,20 +1,14 @@
 /**
- * Registers the Linux SKSP driver.
+ * 登记 Linux 的密钥加密零件。
  *
  * @module register
  */
 
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { SkspRegistry } from "@novel-master/core/driver/sksp";
-import { LinuxSecretStore } from "./sqlite-secret-store.js";
+import { SecretCipherRegistry } from "@novel-master/core/driver/secret-cipher";
+import { LinuxSecretCipher } from "./secret-cipher.js";
 
-// nm-style 注记：文件名 register 太泛，按成员主体起名（SkspLinuxRegister）。
-/** Registers `linux` SKSP driver (Secret Service + AES-GCM + SQLite). */
-export const SkspLinuxRegister = {
+export const LinuxCipherRegister = {
     register: (): void => {
-        SkspRegistry.register({
-            name: "linux",
-            createStore: (conn) => LinuxSecretStore.create(conn as TdbcConnection),
-        });
+        SecretCipherRegistry.register({ name: "linux", createCipher: () => new LinuxSecretCipher() });
     },
 } as const;

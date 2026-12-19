@@ -1,20 +1,14 @@
 /**
- * Registers the macOS SKSP driver.
+ * 登记 macOS 的密钥加密零件。
  *
  * @module register
  */
 
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { SkspRegistry } from "@novel-master/core/driver/sksp";
-import { MacSecretStore } from "./sqlite-secret-store.js";
+import { SecretCipherRegistry } from "@novel-master/core/driver/secret-cipher";
+import { MacSecretCipher } from "./secret-cipher.js";
 
-// nm-style 注记：文件名 register 太泛，按成员主体起名（SkspMacRegister）。
-/** Registers `macos` SKSP driver (Keychain + AES-GCM + SQLite). */
-export const SkspMacRegister = {
+export const MacCipherRegister = {
     register: (): void => {
-        SkspRegistry.register({
-            name: "macos",
-            createStore: (conn) => MacSecretStore.create(conn as TdbcConnection),
-        });
+        SecretCipherRegistry.register({ name: "macos", createCipher: () => new MacSecretCipher() });
     },
 } as const;

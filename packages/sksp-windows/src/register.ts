@@ -1,20 +1,14 @@
 /**
- * Registers the Windows SKSP driver.
+ * 登记 Windows 的密钥加密零件。
  *
  * @module register
  */
 
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { SkspRegistry } from "@novel-master/core/driver/sksp";
-import { WindowsSecretStore } from "./sqlite-secret-store.js";
+import { SecretCipherRegistry } from "@novel-master/core/driver/secret-cipher";
+import { WindowsSecretCipher } from "./secret-cipher.js";
 
-// nm-style 注记：文件名 register 太泛，按成员主体起名（SkspWindowsRegister）。
-/** Registers `windows` SKSP driver (DPAPI + SQLite). */
-export const SkspWindowsRegister = {
+export const WindowsCipherRegister = {
     register: (): void => {
-        SkspRegistry.register({
-            name: "windows",
-            createStore: (conn) => WindowsSecretStore.create(conn as TdbcConnection),
-        });
+        SecretCipherRegistry.register({ name: "windows", createCipher: () => new WindowsSecretCipher() });
     },
 } as const;

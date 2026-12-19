@@ -1,6 +1,2 @@
-export { SkspLinuxRegister } from "./register.js";
-export {
-    LinuxSecretStore,
-    LinuxSqliteSecretStore,
-} from "./sqlite-secret-store.js";
-export { setLinuxKeychainTestPassthrough } from "./keychain.js";
+export { LinuxSecretCipher } from "./secret-cipher.js";
+export { LinuxCipherRegister } from "./register.js";

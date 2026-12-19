@@ -1,20 +1,14 @@
 /**
- * Registers the Android SKSP driver.
+ * 登记安卓的密钥加密零件。
  *
  * @module register
  */
 
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { SkspRegistry } from "@novel-master/core/driver/sksp";
-import { AndroidSecretStoreFactory } from "./android-secret-store.js";
+import { SecretCipherRegistry } from "@novel-master/core/driver/secret-cipher";
+import { AndroidSecretCipher } from "./secret-cipher.js";
 
-// nm-style 注记：文件名 register 太泛，按成员主体起名（SkspAndroidRegister）。
-/** Registers `android` SKSP driver (Keystore + SQLite). */
-export const SkspAndroidRegister = {
+export const AndroidCipherRegister = {
     register: (): void => {
-        SkspRegistry.register({
-            name: "android",
-            createStore: (conn) => AndroidSecretStoreFactory.create(conn as TdbcConnection),
-        });
+        SecretCipherRegistry.register({ name: "android", createCipher: () => new AndroidSecretCipher() });
     },
 } as const;
