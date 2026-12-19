@@ -108,3 +108,15 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 ## assistant
 
 - 改成 tools_json：按工具名 keyed 的对象，值里带 status（现在只有 enabled、disabled，以后可加别的状态）。只存用户动过的工具，没记录的默认启用。不再用「被禁用工具名单」这种只表达一种状态的形态。
+
+## user
+
+（2026-12-20）「这会差不多，按这个建表然后重写整个 MCP，从 repo 开始写，按照 nm-tmp-rule 的风格，什么 queryByParams updateByParams 这种」。
+
+## assistant
+
+- 设计写在 `docs/Iterations/mcp-table-rewrite/spec.md`，分三波派子代理，逐波核实后提交：2e20e58e2（表、迁移、仓储、备份登记）、13241b91e（核心包管理器与服务）、c192b242f（桌面）、手机端提交见日志。
+- 结果：`mcp_server` 表 + 迁移 mcp-v1（KKV nm-mcp 两份 JSON 搬进表并删键，建表版本 28→29）；`McpServerRepository`（行 mcpServerRepository）；`McpManager`（行 mcpManager，原 mcpConfigService 改名；配置、保存、换名三个文件并成一个类；换编号在一个事务里迁移三类密钥、插新删旧）；`McpService`（行 mcpService，两端唯一入口）；两端界面按平铺形状重排；手机端按「一个功能一个服务」收成 `apps/mobile/src/api/mcp/mcp.service.ts`。
+- 第二波子代理在 insert / updateByParams / renameById 上加了三态 bearerToken 入参，违反规则 3.7，已改掉：行写入不碰密钥，令牌走 setBearerKey / clearBearerKey。代价：保存配置和写令牌是两步、不在同一事务（与旧 KKV 时代相同）。
+- 验证：核心包 3854 条里 3837 过（剩 15 条架构守卫存量 + 2 条错误码存量），桌面 864 全过，手机 3648 全过；五个门禁无新增。
+- 待负责人定：要不要把「带令牌保存」做成服务层显式编排以获得原子性；导入备份对 mcp_server 还没有行级前置校验；桌面端把鉴权从 bearer 改成别的时不会清掉旧 bearer 密钥（手机端会清），两端不一致。
