@@ -1,12 +1,11 @@
 /**
- * LLM 协议管理器：按协议种类找到对应的协议仓储，并推断一个已保存模型用哪个协议。
+ * LLM 协议管理器：按协议种类找到对应的协议仓储，并查出一个已保存模型用哪个协议。
  *
  * @module domain/manager/provider/llm-protocol.manager
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import type { LlmChatResult, LlmListModelsResult, LlmProtocolKind } from "@/api/model/llm/index.js";
-import { ProviderProtocolResolver } from "@/internal/domain/component/provider/provider-protocol.resolver.js";
+import { DEFAULT_LLM_PROTOCOL, type LlmChatResult, type LlmListModelsResult, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { LlmChatRequest, LlmEndpoint, LlmProtocolPort } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
 
@@ -37,27 +36,11 @@ export class LlmProtocolManager extends BaseManager {
         }
     }
 
-    /** 查 saved model → provider 推断协议；查询失败或查不到回落 anthropic。 */
+    /** 返回已保存模型所属服务商的协议；模型或服务商查不到时用默认协议。 */
     async fromSavedModelId(savedModelId: string): Promise<LlmProtocolKind> {
-        try {
-            const saved = await this.savedModelRepository.queryById(savedModelId.trim());
-            if (!saved.ok || saved.value == null) {
-                const fallback = ProviderProtocolResolver.resolve(null, null);
-                return fallback;
-            }
-            const savedModel = saved.value;
-            const builtin = ProviderProtocolResolver.builtinOf(savedModel.providerId);
-            if (builtin == null) {
-                const provider = await this.providerRepository.queryById(savedModel.providerId);
-                if (!provider.ok || provider.value == null) {
-                    const fallback = ProviderProtocolResolver.resolve(savedModel.providerId, null);
-                    return fallback;
-                }
-                return ProviderProtocolResolver.resolve(savedModel.providerId, provider.value);
-            }
-            return builtin;
-        } catch {
-            return ProviderProtocolResolver.resolve(null, null);
-        }
+        const saved = await this.savedModelRepository.queryById(savedModelId.trim());
+        const providerId = saved.ok ? saved.value?.providerId : undefined;
+        const provider = providerId == null ? undefined : await this.providerRepository.queryById(providerId);
+        return provider?.ok === true && provider.value != null ? provider.value.protocol : DEFAULT_LLM_PROTOCOL;
     }
 }

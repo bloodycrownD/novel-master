@@ -10,6 +10,8 @@
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
+/** 查不到服务商时使用的协议。 */
+export const DEFAULT_LLM_PROTOCOL: LlmProtocolKind = "openai";
 
 export interface LlmListModelsResult {
     readonly models: ReadonlyArray<{

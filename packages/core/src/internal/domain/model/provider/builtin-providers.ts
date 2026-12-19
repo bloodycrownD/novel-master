@@ -79,12 +79,6 @@ export const BuiltinProviders = {
     },
 } as const;
 
-/** builtin_key → LLM 协议种类（由 BUILTIN_PROVIDER_ROWS 派生）。 */
-export const BUILTIN_PROVIDER_PROTOCOLS: Readonly<Record<string, LlmProtocolKind>> = Object.fromEntries(BUILTIN_PROVIDER_ROWS.map((row) => [row.key, row.protocol])) as Readonly<Record<string, LlmProtocolKind>>;
-
-/** 固定 UUID → 协议（与 seed 同源，禁止另维护第二套）。 */
-export const BUILTIN_PROVIDER_UUID_PROTOCOLS: Readonly<Record<string, LlmProtocolKind>> = Object.fromEntries(BUILTIN_PROVIDER_ROWS.map((row) => [row.id, row.protocol])) as Readonly<Record<string, LlmProtocolKind>>;
-
 /** 旧 slug / builtin_key → 固定 UUID。 */
 export const BUILTIN_KEY_TO_UUID: Readonly<Record<string, string>> = Object.fromEntries(BUILTIN_PROVIDER_ROWS.map((row) => [row.key, row.id])) as Readonly<Record<string, string>>;
 
