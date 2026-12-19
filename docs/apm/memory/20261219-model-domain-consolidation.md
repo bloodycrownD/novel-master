@@ -91,3 +91,12 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 
 - 现状：MCP 配置有仓储（repository/mcp 下的配置存储，带端口），但底下没有专用表——全部服务器配置是 KKV 模块 nm-mcp 键 servers 的一整份 JSON 数组，禁用工具是同模块键 disabledTools 的一整份 JSON 对象；bearer、自定义请求头、OAuth 状态按引用 mcp/{服务器编号}/… 存在密钥表。仓储没有登记成具名行，管理器每个方法现造实例，用的是全局容器。代价：整份读改写会互相覆盖、无法查询、无结构约束、换编号的多步操作没有事务。
 - 给出的表设计（只是方案，未实现）：mcp_server 一个服务器一行（用户自定编号作主键、传输类型与地址、鉴权类型与两个密钥引用、超时、排序、时间戳），mcp_disabled_tool 一行一个被禁工具并随服务器级联删除；密钥仍留密钥表；迁移时在一个事务里把两份 JSON 搬进新表后删旧键，服务器编号不变所以 OAuth 引用不用动。待确认：stdio 的命令细节目前被归一丢弃、要不要留列；KKV 里的 nm-mcp 是否参与云同步。
+
+## user
+
+「没有 stdio，不需要支持，而且为什么非得按个 checker？bearer_secret_ref headers_secret_ref 神经病吧，怎么可能同时 bear 和 header 呢？一个 secret ref 就够吧。sort_order 是干嘛的？我不记得有什么顺序啊。timeout_ms 放到 json 字段，因为未来可能增加其他配置字段？mcp_disabled_tool？你还不如把这个也放 json 字段中，就这么几个字段有什么创建的必要？」
+
+## assistant
+
+- 认了：第一版设计过度。改成一张表 mcp_server：id、description、enabled、transport_type（只有 http、sse）、url、auth_type、secret_ref（一列，按 auth_type 指向 bearer 或请求头的密钥）、config_json（放超时等，留给以后加配置）、disabled_tools_json、created_at_ms、updated_at_ms。去掉了 sort_order、禁用工具表、成对的密钥引用列和 stdio。
+- 约束只留非空和主键，枚举值和 JSON 合法性不在库里再卡一遍（代码的归一与校验已经管）。
