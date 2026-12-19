@@ -13,10 +13,9 @@
  */
 import {AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {CoreServices} from '@novel-master/core/registry';
+import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import {type McpConfigService, type McpRequestFn} from '@novel-master/core/service/mcp';
 import {type McpServerConfig, type McpServerStatus} from '@novel-master/core/model/mcp';
-import type {SecretStore} from '@novel-master/core/driver/sksp';
 import {Container} from '@/lib/container';
 import type {McpRuntimeHandle} from '@/lib/service/mcp/port/mcp.port';
 
@@ -60,16 +59,43 @@ class InMemoryKkv implements KkvService {
     }
 }
 
-/** 内存版 SKSP：方法面用 jest.fn 包裹以便断言「未写密钥 / 清了哪些 ref」。 */
+/** 内存版密钥管理器（secretManager 行）：四个行方法与核心 SecretManager 同形；读写经 set / delete 等 jest.fn 落同一张表，以便断言「未写密钥 / 清了哪些 ref」。 */
 function createSecretStore(initial: Record<string, string> = {}) {
     const map = new Map<string, string>(Object.entries(initial));
-    return {
+    const store = {
         has: jest.fn(async (ref: string) => map.has(ref)),
         get: jest.fn(async (ref: string) => map.get(ref) ?? null),
         set: jest.fn(async (ref: string, value: string) => {
             map.set(ref, value);
         }),
         delete: jest.fn(async (ref: string) => map.delete(ref)),
+    };
+    return {
+        ...store,
+        queryByRefs: jest.fn(async (refs: readonly string[]): Promise<Result<Record<string, string>, AppError>> => {
+            const found: Record<string, string> = {};
+            for (const ref of refs) {
+                const value = map.get(ref);
+                if (value !== undefined) {
+                    found[ref] = value;
+                }
+            }
+            return Result.ok(found);
+        }),
+        queryByRef: jest.fn(async (ref: string): Promise<Result<string | null, AppError>> => Result.ok(map.get(ref) ?? null)),
+        insertByRef: jest.fn(async (ref: string, plain: string): Promise<Result<void, AppError>> => {
+            await store.set(ref, plain);
+            return Result.ok(undefined);
+        }),
+        deleteByRefs: jest.fn(async (refs: readonly string[]): Promise<Result<number, AppError>> => {
+            let deleted = 0;
+            for (const ref of refs) {
+                if (await store.delete(ref)) {
+                    deleted += 1;
+                }
+            }
+            return Result.ok(deleted);
+        }),
     };
 }
 
@@ -79,7 +105,7 @@ const fakeRequestFn: McpRequestFn = async () => ({status: 500, headers: {}, body
 /** ref 构造的模块级真服务（buildSecretRef 是不碰存储的纯函数成员；值断言与生产同源）。di 改道（原 createMcpRuntime({kkv, secretStore, requestFnFor})）：三个依赖装成一代条目后取 mcp 行。 */
 CoreServices.install({requestFnFor: () => fakeRequestFn});
 CoreServices.register('kkvService', new InMemoryKkv());
-CoreServices.register('compositeSecretStore', createSecretStore() as unknown as SecretStore);
+CoreServices.register('secretManager', createSecretStore() as unknown as CoreRows['secretManager']);
 const refConfigService: McpConfigService = CoreServices.get('mcpRuntime').configService;
 
 function serverConfig(id: string): McpServerConfig {
@@ -114,7 +140,7 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
     // di 改道（原 createMcpRuntime）：install 清行缓存即一代新实例，装配路径与生产同款。
     CoreServices.install({requestFnFor: () => fakeRequestFn});
     CoreServices.register('kkvService', kkv);
-    CoreServices.register('compositeSecretStore', secretStore as unknown as SecretStore);
+    CoreServices.register('secretManager', secretStore as unknown as CoreRows['secretManager']);
     const seams = CoreServices.get('mcpRuntime');
     // 装配与运行同读一份（红线 R2③）：镜像首读走 prime，与生产装配路径同款。
     await seams.configService.prime();
@@ -138,7 +164,7 @@ describe('mcp 薄壳重组（CR-09 / CR-02 / 连接模型第四阶段）', () =>
         let afterRenameTarget = '';
         await h.mcp.rename('a', newConfig, async () => {
             afterRenameTarget = refConfigService.buildSecretRef('bearer', newConfig.id);
-            await h.secretStore.set(afterRenameTarget, 'key-new');
+            await h.secretStore.insertByRef(afterRenameTarget, 'key-new');
         });
 
         expect(h.mcp.servers().map(config => config.id)).toEqual(['b']);

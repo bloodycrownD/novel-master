@@ -1,14 +1,14 @@
 /**
  * MCP handler 单测专用 mock runtime（供 mcp-handlers-mock-hook.mjs 重定向）：
- * 不拉真实 SQLite——内存 SecretStore / KKV / agent 注册表 / 连接管理器，
- * 各用例经 `runtimeHolder.current` 装配后调 handler。
+ * 不拉真实 SQLite——内存密钥管理器（secretManager 行）/ KKV / agent 注册表 /
+ * 连接管理器，各用例经 `runtimeHolder.current` 装配后调 handler。
  *
  * 对象装配后的取件口径（对象装配方案「测试」节）：saveServer / 换 ID 的编排
- * 管理器经 `CoreContainer` 取 `kkv` / `secretStore` / `mcp` 行——本夹具把三件
- * 假件登记进登记表（register 进条目，读取时条目优先于行缓存；同名覆盖，每次
- * makeRuntime 换一代假件）。配置存储用核心真实现 `McpConfigStoreFactory.create`
- * 套这对假件（撞名拒绝 / SKSP 三 ref 先写新后清旧与生产同源同语义），
- * `runtime.mcpConfig` 也是核心真服务（`DefaultMcpConfigService`）套同一对假件
+ * 管理器经 `CoreContainer` 取 `kkvService` / `secretManager` / `mcpRuntime` 行——
+ * 本夹具把三件假件登记进登记表（register 进条目，读取时条目优先于行缓存；同名
+ * 覆盖，每次 makeRuntime 换一代假件）。配置存储用核心真实现
+ * `McpConfigStoreFactory.create` 套假 kkv（撞名拒绝与生产同源同语义），
+ * `runtime.mcpConfig` 也是核心真服务（`DefaultMcpConfigService`）套同一批假件
  * ——saveServer 编排 / 镜像语义（R13）在测试里走真实顺序，内存件仅作后端与
  * 断言面。
  *
@@ -23,7 +23,7 @@ import type { McpFailure } from "../../../packages/core/dist/internal/domain/mod
 // McpConfigStoreFactory 住核心 internal 仓储层（未出厂）：配置存储与生产同源，按 dist 深文件直连（形态对齐 core-shim）。
 import { McpConfigStoreFactory } from "../../../packages/core/dist/internal/domain/repository/mcp/impl/mcp-config-store.repository.js";
 
-/** 内存 SecretStore：记录 set / delete 调用；`failSet` 置错时下一次 set 抛出（bearer 写入失败回滚用例）。 */
+/** 内存密钥管理器（secretManager 行）：方法面与核心 SecretManager 的 MCP 用法同形；记录 insert / delete 调用；`failSet` 置错时下一次 insert 抛出（bearer 写入失败回滚用例）。 */
 export function makeSecretStore(initial: Readonly<Record<string, string>> = {}): MockSecretStore {
     const store = new Map(Object.entries(initial));
     const calls: { sets: Array<{ ref: string; value: string }>; deletes: string[] } = { sets: [], deletes: [] };
@@ -33,8 +33,16 @@ export function makeSecretStore(initial: Readonly<Record<string, string>> = {}):
         armSetFailure: (cause: Error): void => {
             failSet = cause;
         },
-        get: async (ref: string): Promise<string | null> => store.get(ref) ?? null,
-        set: async (ref: string, value: string): Promise<void> => {
+        queryByRefs: async (refs: readonly string[]): Promise<Result<Record<string, string>, AppError>> => {
+            const found: Record<string, string> = {};
+            for (const ref of refs) {
+                const value = store.get(ref);
+                if (value !== undefined) found[ref] = value;
+            }
+            return Result.ok(found);
+        },
+        queryByRef: async (ref: string): Promise<Result<string | null, AppError>> => Result.ok(store.get(ref) ?? null),
+        insertByRef: async (ref: string, value: string): Promise<Result<void, AppError>> => {
             calls.sets.push({ ref, value });
             if (failSet != null) {
                 const cause = failSet;
@@ -42,12 +50,16 @@ export function makeSecretStore(initial: Readonly<Record<string, string>> = {}):
                 throw cause;
             }
             store.set(ref, value);
+            return Result.ok(undefined);
         },
-        delete: async (ref: string): Promise<boolean> => {
-            calls.deletes.push(ref);
-            return store.delete(ref);
+        deleteByRefs: async (refs: readonly string[]): Promise<Result<number, AppError>> => {
+            let deleted = 0;
+            for (const ref of refs) {
+                calls.deletes.push(ref);
+                if (store.delete(ref)) deleted += 1;
+            }
+            return Result.ok(deleted);
         },
-        has: async (ref: string): Promise<boolean> => store.has(ref),
         peek: (ref: string): string | undefined => store.get(ref),
     };
 }
@@ -55,10 +67,10 @@ export function makeSecretStore(initial: Readonly<Record<string, string>> = {}):
 export interface MockSecretStore {
     readonly calls: { sets: Array<{ ref: string; value: string }>; deletes: string[] };
     armSetFailure(cause: Error): void;
-    get(ref: string): Promise<string | null>;
-    set(ref: string, value: string): Promise<void>;
-    delete(ref: string): Promise<boolean>;
-    has(ref: string): Promise<boolean>;
+    queryByRefs(refs: readonly string[]): Promise<Result<Record<string, string>, AppError>>;
+    queryByRef(ref: string): Promise<Result<string | null, AppError>>;
+    insertByRef(ref: string, value: string): Promise<Result<void, AppError>>;
+    deleteByRefs(refs: readonly string[]): Promise<Result<number, AppError>>;
     peek(ref: string): string | undefined;
 }
 
@@ -195,20 +207,20 @@ export function makeRuntime(options: { readonly secretStore?: MockSecretStore; r
     const secretStore = options.secretStore ?? makeSecretStore();
     const kkv = makeKkv(options.servers ?? []);
     const connectionManager = options.connectionManager ?? makeConnectionManager();
-    // 配置存储与生产同源（McpConfigStoreFactory 套登记表里的 kkv / secretStore 假件）：
+    // 配置存储与生产同源（McpConfigStoreFactory 套登记表里的 kkv 假件）：
     // saveServer / 换 ID 的编排管理器经 CoreContainer 取到的就是这对假件。
-    const configStore = McpConfigStoreFactory.create({ kkv, secretStore });
+    const configStore = McpConfigStoreFactory.create({ kkv });
     const mcpOAuth = options.mcpOAuth ?? makeMcpOAuth({ invalidate: (serverId) => connectionManager.invalidate(serverId) });
     // 核心真服务（R13）：bearer 写入时机、换 ID 回滚、写成功刷镜像在测试里走真实编排。
     // 构造已清空（方案「测试」节：原来 new X(假件) 的改成登记假件后取 X）——四件
     // 依赖类内经 CoreContainer 惰性取行，方法调用时取到的就是本夹具 register 进条目的
-    // 三件假件（kkv / secretStore / mcp 行的 connectionManager 即本夹具的内存管理器）。
+    // 三件假件（kkvService / secretManager 行 / mcpRuntime 行的 connectionManager 即本夹具的内存管理器）。
     const mcpConfig = new DefaultMcpConfigService();
     // 登记表三件假件（register 进条目，读取时条目优先于行缓存）：编排管理器经 CoreContainer
-    // 取 `kkv` / `secretStore` / `mcp`——`mcp` 接缝的 connectionManager 就是内存管理器，
-    // 编排里的连接作废（invalidate）可断言（calls.invalidated）。
+    // 取 `kkvService` / `secretManager` / `mcpRuntime`——`mcpRuntime` 接缝的 connectionManager
+    // 就是内存管理器，编排里的连接作废（invalidate）可断言（calls.invalidated）。
     CoreServices.register("kkvService", kkv);
-    CoreServices.register("compositeSecretStore", secretStore);
+    CoreServices.register("secretManager", secretStore as unknown as CoreRows["secretManager"]);
     CoreServices.register("mcpRuntime", { configService: mcpConfig, connectionManager, oauth: mcpOAuth });
     return {
         secretStore,

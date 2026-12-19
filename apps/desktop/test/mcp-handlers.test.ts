@@ -40,12 +40,12 @@ async function serverIds(store: MockRuntime["configStore"]): Promise<readonly st
 }
 
 describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () => {
-    it("T-MH1：create 撞名被拒时 SKSP 未被写入（已有同名 server 的密钥原样保留）", async () => {
+    it("T-MH1：create 撞名被拒时 bearer 按旧值写回（已有同名 server 的密钥原样保留）", async () => {
         const secretStore = makeSecretStore({ "mcp/a/bearer": "existing-token" });
         runtimeHolder.current = makeRuntime({ secretStore, servers: [bearerServer("a")] });
         const res = await Mcp.saveServer({ id: "a", create: true, description: "", transportType: "http", url: "http://a.example.com/mcp", authType: "bearer", bearerToken: "sneaky-token" });
         assert.equal(res.ok, false, "撞名 create 应被拒绝");
-        assert.equal(secretStore.calls.sets.length, 0, "SKSP set 不应发生（bearer 在 create 成功后才写）");
+        assert.deepEqual(secretStore.calls.sets, [{ ref: "mcp/a/bearer", value: "sneaky-token" }, { ref: "mcp/a/bearer", value: "existing-token" }], "先写 bearer 再落库：create 失败时按旧值写回");
         assert.equal(secretStore.peek("mcp/a/bearer"), "existing-token", "已有 server 的密钥不被覆盖");
     });
 
