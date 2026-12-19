@@ -1,7 +1,7 @@
 /**
  * 将 {@link ModelThinkingParams} 写入各协议 HTTP 请求 body。
  *
- * @module domain/repository/llm-protocol/impl/thinking-body
+ * @module domain/component/llm/thinking-body.codec
  */
 
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
@@ -20,7 +20,7 @@ const ANTHROPIC_THINKING_FIELD: ThinkingBodyField<"anthropic"> = { key: "thinkin
 const OPENAI_THINKING_FIELD: ThinkingBodyField<"openai"> = { key: "reasoning_effort", project: (t) => t.openai.reasoning_effort };
 const GEMINI_THINKING_FIELD: ThinkingBodyField<"gemini"> = { parent: "generationConfig", key: "thinkingConfig", project: (t) => ({ ...t.gemini.thinkingConfig }) };
 
-export const ThinkingBody = {
+export const ThinkingBodyCodec = {
     writeField<P extends LlmProtocolKind>(body: Record<string, unknown>, field: ThinkingBodyField<P>, thinking: ThinkingOf<P>): void {
         const value = field.project(thinking);
         if (field.parent == null) {
@@ -43,11 +43,11 @@ export const ThinkingBody = {
             return;
         }
         if (thinking.protocol === "anthropic") {
-            ThinkingBody.writeField(body, ANTHROPIC_THINKING_FIELD, thinking);
+            ThinkingBodyCodec.writeField(body, ANTHROPIC_THINKING_FIELD, thinking);
         } else if (thinking.protocol === "openai") {
-            ThinkingBody.writeField(body, OPENAI_THINKING_FIELD, thinking);
+            ThinkingBodyCodec.writeField(body, OPENAI_THINKING_FIELD, thinking);
         } else {
-            ThinkingBody.writeField(body, GEMINI_THINKING_FIELD, thinking);
+            ThinkingBodyCodec.writeField(body, GEMINI_THINKING_FIELD, thinking);
         }
     },
 } as const;

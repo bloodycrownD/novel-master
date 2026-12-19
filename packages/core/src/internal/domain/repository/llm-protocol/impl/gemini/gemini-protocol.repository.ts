@@ -14,9 +14,9 @@ import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest, LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
-import { LlmProtocolOutcomeMapper } from "../llm-protocol.outcome-mapper.js";
-import { ThinkingBody } from "../thinking-body.js";
-import { UsageParser } from "../usage-parser.js";
+import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
+import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
+import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { GeminiSseParser } from "./gemini-sse-parser.js";
 
@@ -122,7 +122,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         if (req.sampling?.protocol === "gemini") {
             body.generationConfig = { ...req.sampling.gemini };
         }
-        ThinkingBody.apply("gemini", body, req.thinking);
+        ThinkingBodyCodec.apply("gemini", body, req.thinking);
         Object.assign(body, req.extraBody);
         return Result.ok(body);
     }

@@ -8,11 +8,11 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
-import { UsageParser } from "../usage-parser.js";
+import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { OpenaiMapper } from "./openai-content-mapper.js";
-import { SseJsonEvents } from "../sse-json-events.js";
+import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseParseErrors, type SseFinishResult, type SseParseDiagnostics } from "../sse-parse-errors.js";
+import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 
 type ToolCallAccumulator = {
     id: string;
@@ -77,7 +77,7 @@ export class OpenaiSseParser {
     finish(): Result<SseFinishResult, AppError> {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         const { blocks, degradedToolCalls } = OpenaiMapper.streamAccumulatorsToBlocks(this.state, this.onStream);
-        const asserted = SseParseErrors.assertSucceededOrThrow(this.state, blocks, "openai");
+        const asserted = SseMalformedLineTracker.checkResult(this.state, blocks, "openai");
         if (!asserted.ok) {
             return Result.err(asserted.error);
         }

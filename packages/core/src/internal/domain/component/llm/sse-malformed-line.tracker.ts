@@ -1,7 +1,7 @@
 /**
- * 畸形 SSE 行诊断（计数、调试告警、finish 断言）。
+ * 畸形流数据行的追踪：计数、调试告警、收尾时检查「有没有拿到内容」。
  *
- * @module domain/repository/llm-protocol/impl/sse-parse-errors
+ * @module domain/component/llm/sse-malformed-line.tracker
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -25,7 +25,7 @@ export type SseFinishResult = {
     degradedToolCalls: DegradedToolCall[];
 };
 
-export const SseParseErrors = {
+export const SseMalformedLineTracker = {
     /**
    * 是否输出畸形 SSE 行的调试告警。
    * 仅读取环境变量：优先 `NM_DEBUG_LLM_SSE=1`，回退 `NM_DEBUG_LLM_FETCH=1`（与 transport 调试一致）。
@@ -46,14 +46,14 @@ export const SseParseErrors = {
      */
     recordMalformedLine(diag: SseParseDiagnostics, payload: string): void {
         diag.malformedLineCount += 1;
-        if (SseParseErrors.isDebugEnabled()) {
+        if (SseMalformedLineTracker.isDebugEnabled()) {
             // 畸形行是响应正文：用正文键交给脱敏层压成 {chars, hash}，不落原文。
             log.warn("malformed JSON line", { body: payload });
         }
     },
 
-    /** 零内容块且存在畸形行时报 PROVIDER_MALFORMED_SSE（失败走返回值通道；名字保留自 throw 时代，调用方按 `Result` 拆包）。 */
-    assertSucceededOrThrow(diag: SseParseDiagnostics, blocks: readonly unknown[], protocol: LlmProtocolKind): Result<void, AppError> {
+    /** 零内容块且存在畸形行时返回 PROVIDER_MALFORMED_SSE 的失败，否则返回成功（调用方按 `Result` 拆包）。 */
+    checkResult(diag: SseParseDiagnostics, blocks: readonly unknown[], protocol: LlmProtocolKind): Result<void, AppError> {
         if (blocks.length === 0 && diag.malformedLineCount > 0) {
             return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `${protocol}: stream ended with no content after ${diag.malformedLineCount} malformed SSE line(s)` }));
         }

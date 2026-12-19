@@ -4,7 +4,7 @@
  * 思考内容仅来自结构化协议字段（OpenAI `reasoning_content`、Gemini `thought: true`），
  * 不对 `content` / 非 thought 正文做内嵌标签挖掘或清洗。
  *
- * @module domain/repository/llm-protocol/impl/inline-thinking-parser
+ * @module domain/component/llm/inline-thinking.parser
  */
 
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";

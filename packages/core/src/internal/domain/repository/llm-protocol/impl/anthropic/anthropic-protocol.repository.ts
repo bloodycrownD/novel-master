@@ -13,40 +13,51 @@ import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampl
 import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest, LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
-import { LlmProtocolOutcomeMapper } from "../llm-protocol.outcome-mapper.js";
-import { ThinkingBody } from "../thinking-body.js";
-import { UsageParser } from "../usage-parser.js";
-import { ANTHROPIC_API_VERSION } from "./anthropic-api-version.js";
+import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
+import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
+import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
+import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { AnthropicMapper } from "./anthropic-content-mapper.js";
 import { AnthropicSseParser } from "./anthropic-sse-parser.js";
-import { AnthropicToolNames, type AnthropicToolNameWire } from "./anthropic-tool-names.js";
 
-export const AnthropicAdapter = {
-    resolveToolNameWire(req: LlmChatRequest): AnthropicToolNameWire | undefined {
-        const names = new Set<string>();
-        for (const tool of req.tools ?? []) {
-            names.add(tool.name);
-        }
-        for (const message of req.history ?? []) {
-            for (const block of message.content.blocks) {
-                if (block.type === "tool_use") {
-                    names.add(block.name);
-                }
+const ANTHROPIC_API_VERSION = "2023-06-01";
+/** 部分 Anthropic 兼容网关（DeepSeek、一些代理）只接受这个范围内的工具名。 */
+const ANTHROPIC_WIRE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+/** 规范工具名里有点号时换成下划线；本来就合规的原样返回。 */
+function toWireToolName(canonical: string): string {
+    return ANTHROPIC_WIRE_TOOL_NAME_PATTERN.test(canonical) ? canonical : canonical.replace(/\./g, "_");
+}
+
+/** 规范工具名里有会被严格网关拒绝的，才需要建一张对照表。 */
+function toolsNeedWireEncoding(canonicalNames: readonly string[]): boolean {
+    return canonicalNames.some((name) => !ANTHROPIC_WIRE_TOOL_NAME_PATTERN.test(name));
+}
+
+function resolveToolNameWire(req: LlmChatRequest): AnthropicToolNameWire | undefined {
+    const names = new Set<string>();
+    for (const tool of req.tools ?? []) {
+        names.add(tool.name);
+    }
+    for (const message of req.history ?? []) {
+        for (const block of message.content.blocks) {
+            if (block.type === "tool_use") {
+                names.add(block.name);
             }
         }
-        if (names.size > 0 && AnthropicToolNames.toolsNeedWireEncoding([...names])) {
-            const wireToCanonical = new Map<string, string>();
-            for (const canonical of names) {
-                wireToCanonical.set(AnthropicToolNames.toWireToolName(canonical), canonical);
-            }
-            return {
-                toWire: AnthropicToolNames.toWireToolName,
-                fromWire: (wire) => wireToCanonical.get(wire) ?? wire,
-            };
+    }
+    if (names.size > 0 && toolsNeedWireEncoding([...names])) {
+        const wireToCanonical = new Map<string, string>();
+        for (const canonical of names) {
+            wireToCanonical.set(toWireToolName(canonical), canonical);
         }
-        return undefined;
-    },
-} as const;
+        return {
+            toWire: toWireToolName,
+            fromWire: (wire) => wireToCanonical.get(wire) ?? wire,
+        };
+    }
+    return undefined;
+}
 
 export class AnthropicProtocolRepository implements LlmProtocolPort {
     readonly kind = "anthropic" as const;
@@ -69,7 +80,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const toolNames = AnthropicAdapter.resolveToolNameWire(req);
+        const toolNames = resolveToolNameWire(req);
         return req.stream ? this.chatStream(req, toolNames) : this.chatJson(req, toolNames);
     }
 
@@ -137,7 +148,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
             if (s.top_k != null) body.top_k = s.top_k;
             if (s.max_tokens != null) body.max_tokens = s.max_tokens;
         }
-        ThinkingBody.apply("anthropic", body, req.thinking);
+        ThinkingBodyCodec.apply("anthropic", body, req.thinking);
         Object.assign(body, req.extraBody);
         return body;
     }

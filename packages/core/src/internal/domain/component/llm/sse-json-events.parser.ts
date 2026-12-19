@@ -3,12 +3,12 @@
  *
  * 逐字节相同的一段只在 `onEvent` 之后分叉（各家状态机不同构）。
  *
- * @module domain/repository/llm-protocol/impl/sse-json-events
+ * @module domain/component/llm/sse-json-events.parser
  */
 
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
 import { SseDataLine } from "@/api/common/net/sse-data-line.js";
-import { SseParseErrors, type SseParseDiagnostics } from "./sse-parse-errors.js";
+import { SseMalformedLineTracker, type SseParseDiagnostics } from "./sse-malformed-line.tracker.js";
 
 export const SseJsonEvents = {
     /**
@@ -26,7 +26,7 @@ export const SseJsonEvents = {
             try {
                 event = JSON.parse(payload) as Record<string, unknown>;
             } catch {
-                SseParseErrors.recordMalformedLine(state, payload);
+                SseMalformedLineTracker.recordMalformedLine(state, payload);
                 return;
             }
             onEvent(event);

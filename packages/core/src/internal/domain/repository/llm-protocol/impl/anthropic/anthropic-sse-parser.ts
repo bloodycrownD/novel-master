@@ -9,13 +9,13 @@ import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
-import type { AnthropicToolNameWire } from "./anthropic-tool-names.js";
-import { StreamPartialBlocks } from "../stream-partial-blocks.js";
-import { SseJsonEvents } from "../sse-json-events.js";
+import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
+import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
+import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseParseErrors, type SseFinishResult, type SseParseDiagnostics } from "../sse-parse-errors.js";
+import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../usage-parser.js";
+import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../../../../component/llm/usage.parser.js";
 
 type ToolUseAccumulator = {
     id: string;
@@ -255,7 +255,7 @@ export class AnthropicSseParser {
     finish(): Result<SseFinishResult, AppError> {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         this.flushActiveBlock();
-        const asserted = SseParseErrors.assertSucceededOrThrow(this.state, this.state.blocks, "anthropic");
+        const asserted = SseMalformedLineTracker.checkResult(this.state, this.state.blocks, "anthropic");
         if (!asserted.ok) {
             return Result.err(asserted.error);
         }
@@ -285,7 +285,7 @@ export class AnthropicSseParser {
             }));
         const otherBlocks = this.state.blocks.filter((b) => b.type !== "text" && b.type !== "thinking" && b.type !== "tool_use");
 
-        const blocks = StreamPartialBlocks.build({ text, thinking, thinkingSignature, toolUses }, this.onStream);
+        const blocks = StreamPartialBlocksBuilder.build({ text, thinking, thinkingSignature, toolUses }, this.onStream);
         blocks.push(...otherBlocks);
 
         return { blocks, usage: this.mergeUsage(), degradedToolCalls: [] };

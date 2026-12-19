@@ -3,7 +3,7 @@
  *
  * 三家差异全部是数据：根位置、字段名、total 形态、cache 落点、早退判据。
  *
- * @module domain/repository/llm-protocol/impl/usage-parser
+ * @module domain/component/llm/usage.parser
  */
 
 import { Guards } from "@/api/common/util/guards.js";

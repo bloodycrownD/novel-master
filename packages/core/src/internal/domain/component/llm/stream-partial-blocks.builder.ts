@@ -4,7 +4,7 @@
  * On user cancel we keep thinking without promoting it into visible text.
  * Empty text blocks are omitted (content_json requires non-empty text strings).
  *
- * @module domain/repository/llm-protocol/impl/stream-partial-blocks
+ * @module domain/component/llm/stream-partial-blocks.builder
  */
 
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
@@ -36,7 +36,7 @@ type StreamPartialInput = {
     readonly toolUses?: readonly StreamPartialToolUse[];
 };
 
-export const StreamPartialBlocks = {
+export const StreamPartialBlocksBuilder = {
     /**
    * Build NM blocks from stream accumulators when the request was aborted.
    * Returns `[]` when nothing was streamed.

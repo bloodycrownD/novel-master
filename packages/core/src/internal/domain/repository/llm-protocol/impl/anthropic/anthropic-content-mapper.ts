@@ -7,9 +7,13 @@
 import { Guards } from "@/api/common/util/guards.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { AnthropicToolNameWire } from "./anthropic-tool-names.js";
-
 type AnthropicContentItem = Record<string, unknown>;
+
+/** 工具名在线路上的来回转换：发请求时转成网关能接受的名字，收响应时转回规范名。 */
+export interface AnthropicToolNameWire {
+    readonly toWire: (canonical: string) => string;
+    readonly fromWire: (wire: string) => string;
+}
 
 export const AnthropicMapper = {
     /** NM blocks ??Anthropic message `content` array. */

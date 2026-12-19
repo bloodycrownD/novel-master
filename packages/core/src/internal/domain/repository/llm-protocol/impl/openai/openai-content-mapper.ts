@@ -12,8 +12,8 @@ import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js";
-import { InlineThinkingParser } from "../inline-thinking-parser.js";
-import { StreamPartialBlocks } from "../stream-partial-blocks.js";
+import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
+import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 
 type OpenAiChatMessage = Record<string, unknown>;
@@ -40,7 +40,7 @@ export const OpenaiMapper = {
     /**
    * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
    * thinkingRaw → thinking 块，textRaw → text 块，互不改写（不做内嵌标签清洗）。
-   * 与 {@link StreamPartialBlocks.build} 对齐：thinking 独立；省略空 text（content_json 拒绝 `text: ""`）。
+   * 与 {@link StreamPartialBlocksBuilder.build} 对齐：thinking 独立；省略空 text（content_json 拒绝 `text: ""`）。
    */
     blocksFromReplyStrings(textRaw: string, thinkingRaw: string): ContentBlock[] {
         const blocks: ContentBlock[] = [];
@@ -357,10 +357,10 @@ export const OpenaiMapper = {
     },
 
     /**
-     * Partial stream snapshot on user cancel (see {@link StreamPartialBlocks.build}).
+     * Partial stream snapshot on user cancel (see {@link StreamPartialBlocksBuilder.build}).
      */
     streamAccumulatorsToPartialBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): ContentBlock[] {
-        const blocks = StreamPartialBlocks.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);
+        const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);
 
         const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
         for (const index of indices) {

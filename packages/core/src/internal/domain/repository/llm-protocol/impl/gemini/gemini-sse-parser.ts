@@ -10,13 +10,13 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
-import { InlineThinkingParser } from "../inline-thinking-parser.js";
-import { StreamPartialBlocks } from "../stream-partial-blocks.js";
-import { SseJsonEvents } from "../sse-json-events.js";
+import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
+import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
+import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseParseErrors, type SseFinishResult, type SseParseDiagnostics } from "../sse-parse-errors.js";
+import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { UsageParser } from "../usage-parser.js";
+import { UsageParser } from "../../../../component/llm/usage.parser.js";
 
 type FunctionCallAccumulator = {
     name: string;
@@ -245,7 +245,7 @@ export class GeminiSseParser {
             }
         }
 
-        const asserted = SseParseErrors.assertSucceededOrThrow(state, blocks, "gemini");
+        const asserted = SseMalformedLineTracker.checkResult(state, blocks, "gemini");
         if (!asserted.ok) {
             return Result.err(asserted.error);
         }
@@ -268,7 +268,7 @@ export class GeminiSseParser {
             thinkingSignature: state.thinkingSignature,
             toolUses,
         };
-        const blocks = StreamPartialBlocks.build(partialInput, this.onStream);
+        const blocks = StreamPartialBlocksBuilder.build(partialInput, this.onStream);
 
         return { blocks, usage: state.usage, degradedToolCalls: [] };
     }
