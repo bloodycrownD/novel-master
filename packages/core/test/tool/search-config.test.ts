@@ -2,7 +2,7 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  KEY_CUSTOM_ENGINES, KEY_ENABLED_ENGINES, KEY_ENGINE_BASE_URLS, KEY_ENGINE_ORDER_V2, KEY_PRESET_OVERRIDES, SEARCH_KKV_MODULE, SearchConfig, type SearchConfigDeps  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
+import { KEY_CUSTOM_ENGINES, KEY_ENABLED_ENGINES, KEY_ENGINE_BASE_URLS, KEY_ENGINE_ORDER_V2, KEY_PRESET_OVERRIDES, SEARCH_KKV_MODULE, SearchConfig } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
 import { SearchEngineValidator } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
@@ -12,39 +12,47 @@ import { type SearchEngineTemplate } from "@/api/model/search/search-engine-temp
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
+import type { SecretManager } from "../../src/internal/domain/manager/secret/secret.manager.js";
 
 /** 出厂缺省序（对象声明序即出厂序，DDG 队尾）。 */
 const DEFAULT_ORDER = ["bocha", "tavily", "brave", "searxng", "deepseek", "zhipu", "duckduckgo"];
 
-/** 内存 fake SecretStore：记录 has/get 调用日志供断言。 */
-function fakeSecretStore(): SecretStore & {
-    readonly hasCalls: string[];
-    readonly getCalls: string[];
+/** 内存 fake SecretManager：记录 queryByRefs 批量读取日志供断言。 */
+function fakeSecretManager(): SecretManager & {
+    readonly queryCalls: string[][];
     readonly map: Map<string, string>;
 } {
     const map = new Map<string, string>();
-    const hasCalls: string[] = [];
-    const getCalls: string[] = [];
-    return {
+    const queryCalls: string[][] = [];
+    const manager = {
         map,
-        hasCalls,
-        getCalls,
-        async has(ref) {
-            hasCalls.push(ref);
-            return map.has(ref);
+        queryCalls,
+        async queryByRefs(refs: readonly string[]): Promise<Result<Record<string, string>, AppError>> {
+            queryCalls.push([...refs]);
+            const found: Record<string, string> = {};
+            for (const ref of refs) {
+                const plain = map.get(ref);
+                if (plain != null) {
+                    found[ref] = plain;
+                }
+            }
+            return Result.ok(found);
         },
-        async get(ref) {
-            getCalls.push(ref);
-            return map.get(ref) ?? null;
-        },
-        async set(ref, plain) {
+        async insertByRef(ref: string, plain: string): Promise<Result<void, AppError>> {
             map.set(ref, plain);
+            return Result.ok(undefined);
         },
-        async delete(ref) {
-            return map.delete(ref);
+        async deleteByRefs(refs: readonly string[]): Promise<Result<number, AppError>> {
+            let deleted = 0;
+            for (const ref of refs) {
+                if (map.delete(ref)) {
+                    deleted += 1;
+                }
+            }
+            return Result.ok(deleted);
         },
     };
+    return manager as unknown as SecretManager & { readonly queryCalls: string[][]; readonly map: Map<string, string> };
 }
 
 /** 内存 fake KkvService：缺 key 返回 KKV_NOT_FOUND（与 DefaultKkvService 同语义）。 */
@@ -78,28 +86,22 @@ function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
 }
 
 /** 成功分支解包：本文件用例只关心成功链；错误分支由 rejectsErr 用例直判。 */
-async function chainOf(deps: SearchConfigDeps, inputEngine?: string) {
-    return unwrap(await SearchConfig.resolveEngineChain(deps, inputEngine));
+async function chainOf(inputEngine?: string) {
+    return unwrap(await SearchConfig.resolveEngineChain(inputEngine));
 }
 
-function makeDeps(): SearchConfigDeps & {
-    readonly kkvService: KkvService & { readonly map: Map<string, string> };
-    readonly secretStore: ReturnType<typeof fakeSecretStore>;
-    readonly compositeSecretStore: ReturnType<typeof fakeSecretStore>;
-} {
+function makeDeps() {
     const kkv = fakeKkv();
-    // manager 经取值属性取 kkv 登记行（对象装配拍板②）。本文件只消费 kkv 行，经
-    // bindCoreContainer 挂最小取件引擎（CoreServices 全表装配走打包别名解析，本环境
-    // node:test 直连不可达——package-exports-t0 / rename-mcp-server 同款环境性失败）。
+    const secretManager = fakeSecretManager();
     bindCoreContainer({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
-            if (name !== "kkvService") throw new Error(`search-config.test 只装 kkvService 行，误取：${String(name)}`);
-            return kkv as unknown as CoreSet[K];
+            if (name === "kkvService") return kkv as unknown as CoreSet[K];
+            if (name === "secretManager") return secretManager as unknown as CoreSet[K];
+            throw new Error(`search-config.test 只装 kkvService / secretManager 行，误取：${String(name)}`);
         },
         openScoped: () => undefined,
     });
-    const secretStore = fakeSecretStore();
-    return { kkvService: kkv, secretStore, compositeSecretStore: secretStore };
+    return { kkvService: kkv, secretManager };
 }
 
 
@@ -142,12 +144,7 @@ function invalidTemplateError(raw: unknown): AppError<"TOOL_SEARCH_TEMPLATE_INVA
 }
 
 /** 读取 KKV 原始 JSON 值（断言落库形态用）。 */
-function readKkvJson(
-    deps: SearchConfigDeps & {
-        readonly kkvService: KkvService & { readonly map: Map<string, string> };
-    },
-    key: string
-): unknown {
+function readKkvJson(deps: { readonly kkvService: KkvService & { readonly map: Map<string, string> } }, key: string): unknown {
     const raw = deps.kkvService.map.get(`${SEARCH_KKV_MODULE}/${key}`);
     return raw == null ? undefined : JSON.parse(raw);
 }
@@ -213,36 +210,36 @@ describe("search-config：T-C1 新键缺省态与存量丢弃", () => {
         await deps.kkvService.set(SEARCH_KKV_MODULE, "engineOrder", JSON.stringify(["tavily", "bocha", "brave", "searxng"]));
         await deps.kkvService.set(SEARCH_KKV_MODULE, "searxngBaseUrl", "http://legacy.local:8080");
 
-        const config = unwrap(await SearchConfig.read(deps));
+        const config = unwrap(await SearchConfig.read());
         assert.deepEqual(
             config.engines.map((engine) => engine.id),
             DEFAULT_ORDER
         );
         assert.equal(config.engines.find((engine) => engine.id === "searxng")!.baseUrl, undefined);
         // 链解析同样只认新键：旧 searxngBaseUrl 不产生可用引擎。
-        assert.deepEqual(await chainOf(deps), [{ engine: "duckduckgo" }]);
+        assert.deepEqual(await chainOf(), [{ engine: "duckduckgo" }]);
     });
 });
 
 describe("search-config：key 通道（保存 / 清除 / 空串拒绝）", () => {
     it("保存 key 后 hasKey=true，清除后回落；明文不出现在任何返回值", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
 
         unwrap(await store.saveEngineKey("bocha", "sk-plain-bocha"));
-        let config = unwrap(await SearchConfig.read(deps));
+        let config = unwrap(await SearchConfig.read());
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.hasKey, true);
         assert.equal(config.engines.find((engine) => engine.id === "tavily")!.hasKey, false);
         assert.equal(JSON.stringify(config).includes("sk-plain-bocha"), false, "对外配置不得携带 key 明文");
 
         unwrap(await store.clearEngineKey("bocha"));
-        config = unwrap(await SearchConfig.read(deps));
+        config = unwrap(await SearchConfig.read());
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.hasKey, false);
     });
 
     it("saveEngineKey 空串拒绝；自定义实例建后同走统一 key 通道", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         await rejectsErr(store.saveEngineKey("bocha", "  "), (e: unknown) => assertErrorDescriptor(e, "error.tool.search_api_key_required"));
         unwrap(await store.createCustomEngine({
             def: {
@@ -253,12 +250,12 @@ describe("search-config：key 通道（保存 / 清除 / 空串拒绝）", () =>
             },
         }));
         unwrap(await store.saveEngineKey("custom:abc12345", "sk-custom"));
-        assert.equal(deps.compositeSecretStore.map.get("search/custom:abc12345/apiKey"), "sk-custom");
+        assert.equal(deps.secretManager.map.get("search/custom:abc12345/apiKey"), "sk-custom");
     });
 
     it("saveEngineKey / clearEngineKey 未知 engineId 拒绝（dangling SKSP ref 防护，点名 FIX-12）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         await rejectsErr(store.saveEngineKey("google", "sk-plain-google"), (e: unknown) =>
             assertErrorDescriptor(e, "error.tool.search_engine_not_found", {
                 engine: "google",
@@ -274,11 +271,11 @@ describe("search-config：key 通道（保存 / 清除 / 空串拒绝）", () =>
                 engine: "custom:nope",
             })
         );
-        assert.equal(deps.compositeSecretStore.map.size, 0, "未知 id 不得落 SKSP ref");
+        assert.equal(deps.secretManager.map.size, 0, "未知 id 不得落 SKSP ref");
         // 已知 id 行为不变。
         unwrap(await store.saveEngineKey("bocha", "sk-bocha"));
         unwrap(await store.clearEngineKey("bocha"));
-        assert.equal(deps.compositeSecretStore.map.has("search/bocha/apiKey"), false);
+        assert.equal(deps.secretManager.map.has("search/bocha/apiKey"), false);
     });
 });
 
@@ -287,26 +284,26 @@ describe("search-config：T-C2 容错归一与放宽后的 setEngineOrder", () =
         const deps = makeDeps();
         await deps.kkvService.set(SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2, "not-json");
         assert.deepEqual(
-            (unwrap(await SearchConfig.read(deps))).engines.map((engine) => engine.id),
+            (unwrap(await SearchConfig.read())).engines.map((engine) => engine.id),
             DEFAULT_ORDER
         );
 
         await deps.kkvService.set(SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2, '"tavily"');
         assert.deepEqual(
-            (unwrap(await SearchConfig.read(deps))).engines.map((engine) => engine.id),
+            (unwrap(await SearchConfig.read())).engines.map((engine) => engine.id),
             DEFAULT_ORDER
         );
 
         await deps.kkvService.set(SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2, '["tavily","tavily","google","searxng"]');
         assert.deepEqual(
-            (unwrap(await SearchConfig.read(deps))).engines.map((engine) => engine.id),
+            (unwrap(await SearchConfig.read())).engines.map((engine) => engine.id),
             ["tavily", "searxng", "bocha", "brave", "deepseek", "zhipu", "duckduckgo"]
         );
 
         // 存量四引擎序缺 DDG：按出厂序补尾，用户既有排序保留（点名用例 263 的 engineOrderV2 语义）。
         await deps.kkvService.set(SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2, '["tavily","bocha","brave","searxng"]');
         assert.deepEqual(
-            (unwrap(await SearchConfig.read(deps))).engines.map((engine) => engine.id),
+            (unwrap(await SearchConfig.read())).engines.map((engine) => engine.id),
             ["tavily", "bocha", "brave", "searxng", "deepseek", "zhipu", "duckduckgo"]
         );
     });
@@ -314,25 +311,25 @@ describe("search-config：T-C2 容错归一与放宽后的 setEngineOrder", () =
     it("enabledEngines dangling id 丢弃；损坏 / 缺省回落仅 DDG 启用", async () => {
         const deps = makeDeps();
         await deps.kkvService.set(SEARCH_KKV_MODULE, KEY_ENABLED_ENGINES, '["bocha","ghost"]');
-        let config = unwrap(await SearchConfig.read(deps));
+        let config = unwrap(await SearchConfig.read());
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.enabled, true);
         assert.equal(config.engines.find((engine) => engine.id === "duckduckgo")!.enabled, false);
         assert.deepEqual(config.canRun, [], "bocha 未配置 key，enabled 也不入链");
 
         await deps.kkvService.set(SEARCH_KKV_MODULE, KEY_ENABLED_ENGINES, '"bocha"');
-        config = unwrap(await SearchConfig.read(deps));
+        config = unwrap(await SearchConfig.read());
         assert.equal(config.engines.find((engine) => engine.id === "duckduckgo")!.enabled, true);
         assert.deepEqual(config.canRun, ["duckduckgo"]);
     });
 
     it("setEngineOrder 放宽：缺项容忍、未知 id / 重复项拒绝、合法序列存取（点名用例 172 的 order 部分）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
 
         // 缺项容忍：读侧按出厂序补尾。
         unwrap(await store.setEngineOrder(["tavily", "bocha"]));
         assert.deepEqual(
-            (unwrap(await SearchConfig.read(deps))).engines.map((engine) => engine.id),
+            (unwrap(await SearchConfig.read())).engines.map((engine) => engine.id),
             ["tavily", "bocha", "brave", "searxng", "deepseek", "zhipu", "duckduckgo"]
         );
 
@@ -342,14 +339,14 @@ describe("search-config：T-C2 容错归一与放宽后的 setEngineOrder", () =
         // 合法全量序列存取回读（DDG 无队尾特权）。
         unwrap(await store.setEngineOrder(["duckduckgo", "searxng", "tavily", "brave", "bocha", "zhipu", "deepseek"]));
         assert.deepEqual(
-            (unwrap(await SearchConfig.read(deps))).engines.map((engine) => engine.id),
+            (unwrap(await SearchConfig.read())).engines.map((engine) => engine.id),
             ["duckduckgo", "searxng", "tavily", "brave", "bocha", "zhipu", "deepseek"]
         );
     });
 
     it("engineBaseUrls 读路径逐值 normalize：非法值丢弃，canRun 与串行链同源（点名 FIX-13）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         // 绕过保存校验直写脏数据（模拟旧版本 / 外部落库）；bocha 槽位验证合法值归一，与模板是否引用无关。
         await deps.kkvService.set(SEARCH_KKV_MODULE,
             KEY_ENGINE_BASE_URLS,
@@ -360,12 +357,12 @@ describe("search-config：T-C2 容错归一与放宽后的 setEngineOrder", () =
         );
         unwrap(await store.setEnabled("searxng", true));
 
-        const config = unwrap(await SearchConfig.read(deps));
+        const config = unwrap(await SearchConfig.read());
         assert.equal(config.engines.find((engine) => engine.id === "searxng")!.baseUrl, undefined, "非法 baseUrl 读路径丢弃");
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.baseUrl, "https://dirty.example.com", "合法值归一保留");
         assert.equal(config.canRun.includes("searxng"), false, "baseUrl 非法的引擎不得判可跑");
 
-        const chainIds = (await chainOf(deps)).map((entry) => entry.engine);
+        const chainIds = (await chainOf()).map((entry) => entry.engine);
         assert.equal(chainIds.includes("searxng"), false, "串行链同样不入（与 canRun 同源）");
         assert.deepEqual(chainIds, config.canRun, "canRun 与串行链逐项一致");
     });
@@ -374,7 +371,7 @@ describe("search-config：T-C2 容错归一与放宽后的 setEngineOrder", () =
 describe("search-config：T-C3 resolveEngineChain 双过滤 + 显式三分支", () => {
     it("链 = enabled ∩ 配置完整（占位符判据），按 order 序且条目携带 template（DDG 无模板）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.saveEngineKey("bocha", "sk-bocha"));
         unwrap(await store.setEnabled("bocha", true));
         unwrap(await store.setEnabled("brave", true)); // 启用但无 key → 过滤
@@ -384,7 +381,7 @@ describe("search-config：T-C3 resolveEngineChain 双过滤 + 显式三分支", 
             url: "http://192.168.1.5:8080/search?format=json",
         }));
 
-        const chain = await chainOf(deps);
+        const chain = await chainOf();
         assert.deepEqual(
             chain.map((entry) => entry.engine),
             ["bocha", "searxng", "duckduckgo"]
@@ -399,24 +396,24 @@ describe("search-config：T-C3 resolveEngineChain 双过滤 + 显式三分支", 
 
     it("DDG 不再恒队尾 / 恒在链：重排后随序、关闭后链空（点名用例 282/337）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.setEngineOrder(["duckduckgo", "bocha", "tavily"]));
         unwrap(await store.saveEngineKey("bocha", "sk-bocha"));
         unwrap(await store.setEnabled("bocha", true));
         assert.deepEqual(
-            (await chainOf(deps)).map((entry) => entry.engine),
+            (await chainOf()).map((entry) => entry.engine),
             ["duckduckgo", "bocha"]
         );
 
         unwrap(await store.setEnabled("duckduckgo", false));
         unwrap(await store.setEnabled("bocha", false));
-        assert.deepEqual(await chainOf(deps), []);
-        assert.deepEqual((unwrap(await SearchConfig.read(deps))).canRun, []);
+        assert.deepEqual(await chainOf(), []);
+        assert.deepEqual((unwrap(await SearchConfig.read())).canRun, []);
     });
 
     it("显式三分支：①钉链首 ②顺位回落（截尾不全局回落）③未知 id 抛 AppError 含引擎 id", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.saveEngineKey("bocha", "sk-bocha"));
         unwrap(await store.saveEngineKey("tavily", "sk-tavily"));
         unwrap(await store.setEnabled("bocha", true));
@@ -428,24 +425,24 @@ describe("search-config：T-C3 resolveEngineChain 双过滤 + 显式三分支", 
 
         // ① 已知且通过过滤 → 钉为该引擎单发。
         assert.deepEqual(
-            (await chainOf(deps, "tavily")).map((entry) => entry.engine),
+            (await chainOf("tavily")).map((entry) => entry.engine),
             ["tavily"]
         );
 
         // ② 已知但未通过过滤 → 沿 order 从该 id 起截尾取第一个可用项：
         // brave 未启用，往后 searxng（已改实例地址）命中；不回落排位更前的 bocha/tavily。
         assert.deepEqual(
-            (await chainOf(deps, "brave")).map((entry) => entry.engine),
+            (await chainOf("brave")).map((entry) => entry.engine),
             ["searxng"]
         );
 
         // ② 截尾后链空 → 空数组（调用方走链空提示）。
         unwrap(await store.setEnabled("searxng", false));
         unwrap(await store.setEnabled("duckduckgo", false));
-        assert.deepEqual(await chainOf(deps, "searxng"), []);
+        assert.deepEqual(await chainOf("searxng"), []);
 
         // ③ 不在动态全集 → AppError + i18n key（params 带引擎 id）。
-        await rejectsErr(SearchConfig.resolveEngineChain(deps, "google"), (e: unknown) =>
+        await rejectsErr(SearchConfig.resolveEngineChain("google"), (e: unknown) =>
             assertErrorDescriptor(e, "error.tool.search_engine_not_found", {
                 engine: "google",
             })
@@ -454,27 +451,28 @@ describe("search-config：T-C3 resolveEngineChain 双过滤 + 显式三分支", 
 
     it("显式 engine 分支：pinned 引擎只 resolveOne 一次（enabled 且未就绪不在回落循环里重复读 SKSP，点名 FIX-14）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
+        const keyRefs = ["bocha", "tavily", "brave", "deepseek", "zhipu"].map((id) => SearchConfig.apiKeyRef(id));
         unwrap(await store.setEnabled("duckduckgo", false));
         unwrap(await store.setEnabled("bocha", true)); // enabled 但无 key → pinned 试探失败，进入截尾回落
 
-        assert.deepEqual(await chainOf(deps, "bocha"), [], "截尾后无其他可用引擎 → 空链");
-        assert.deepEqual(deps.compositeSecretStore.getCalls, ["search/bocha/apiKey"], "pinned 已试探过的引擎恰一次 SKSP 读，回落循环跳过");
+        assert.deepEqual(await chainOf("bocha"), [], "截尾后无其他可用引擎 → 空链");
+        assert.deepEqual(deps.secretManager.queryCalls, [keyRefs], "pinned 已试探过的引擎不回落到读取循环重复读，批量读一次");
 
         // pinned 就绪路径同样只读一次。
         unwrap(await store.saveEngineKey("bocha", "sk-bocha"));
         assert.deepEqual(
-            (await chainOf(deps, "bocha")).map((entry) => entry.engine),
+            (await chainOf("bocha")).map((entry) => entry.engine),
             ["bocha"]
         );
-        assert.deepEqual(deps.compositeSecretStore.getCalls, ["search/bocha/apiKey", "search/bocha/apiKey"], "两次显式解析各恰一次 SKSP 读");
+        assert.deepEqual(deps.secretManager.queryCalls, [keyRefs, keyRefs], "两次显式解析各恰一次批量 SKSP 读");
     });
 });
 
 describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
     it("createCustomEngine：模板校验 + append orderV2 + apiKey/baseUrl 拆分落库（不入 enabled）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.createCustomEngine({
             def: {
                 id: "custom:abc12345",
@@ -486,7 +484,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
             baseUrl: "https://custom.example.com/",
         }));
 
-        const config = unwrap(await SearchConfig.read(deps));
+        const config = unwrap(await SearchConfig.read());
         const entry = config.engines.find((engine) => engine.id === "custom:abc12345")!;
         assert.equal(entry.name, "我的引擎");
         assert.equal(entry.isCustom, true);
@@ -498,7 +496,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
         // orderV2 append（双键之一）；SKSP / engineBaseUrls 拆分落库（模板本体无明文）。
         assert.deepEqual(readKkvJson(deps, KEY_ENGINE_ORDER_V2), [...DEFAULT_ORDER, "custom:abc12345"]);
         assert.equal((readKkvJson(deps, KEY_CUSTOM_ENGINES) as unknown[]).length, 1);
-        assert.equal(deps.compositeSecretStore.map.get("search/custom:abc12345/apiKey"), "sk-custom");
+        assert.equal(deps.secretManager.map.get("search/custom:abc12345/apiKey"), "sk-custom");
         assert.deepEqual(readKkvJson(deps, KEY_ENGINE_BASE_URLS), {
             "custom:abc12345": "https://custom.example.com",
         });
@@ -506,16 +504,16 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
 
         // 收录契约：启用后即可入链（模板 + key/baseUrl 就绪）。
         unwrap(await store.setEnabled("custom:abc12345", true));
-        assert.deepEqual((unwrap(await SearchConfig.read(deps))).canRun, ["duckduckgo", "custom:abc12345"]);
+        assert.deepEqual((unwrap(await SearchConfig.read())).canRun, ["duckduckgo", "custom:abc12345"]);
         assert.deepEqual(
-            (await chainOf(deps)).map((engine) => engine.engine),
+            (await chainOf()).map((engine) => engine.engine),
             ["duckduckgo", "custom:abc12345"]
         );
     });
 
     it("updateCustomEngine：名称 / 模板更新；apiKey/baseUrl 缺省保留、空串清除", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.createCustomEngine({
             def: {
                 id: "custom:abc12345",
@@ -534,7 +532,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
                 paramHint: "新说明",
             },
         }));
-        let entry = (unwrap(await SearchConfig.read(deps))).engines.find((engine) => engine.id === "custom:abc12345")!;
+        let entry = (unwrap(await SearchConfig.read())).engines.find((engine) => engine.id === "custom:abc12345")!;
         assert.equal(entry.name, "改名后的引擎", "缺省 name 随模板 name");
         assert.equal(entry.paramHint, "新说明");
         assert.equal(entry.hasKey, true, "apiKey 缺省保留");
@@ -544,16 +542,16 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
             apiKey: "",
             baseUrl: "",
         }));
-        entry = (unwrap(await SearchConfig.read(deps))).engines.find((engine) => engine.id === "custom:abc12345")!;
+        entry = (unwrap(await SearchConfig.read())).engines.find((engine) => engine.id === "custom:abc12345")!;
         assert.equal(entry.hasKey, false);
         assert.equal(entry.baseUrl, undefined);
         assert.deepEqual(readKkvJson(deps, KEY_ENGINE_BASE_URLS), undefined);
-        assert.deepEqual((unwrap(await SearchConfig.read(deps))).canRun, ["duckduckgo"]);
+        assert.deepEqual((unwrap(await SearchConfig.read())).canRun, ["duckduckgo"]);
     });
 
     it("deleteCustomEngine：prune orderV2 / enabledEngines / engineBaseUrls + 清 SKSP ref", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.createCustomEngine({
             def: {
                 id: "custom:abc12345",
@@ -567,14 +565,14 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
         unwrap(await store.setEnabled("custom:abc12345", true));
 
         unwrap(await store.deleteCustomEngine("custom:abc12345"));
-        const config = unwrap(await SearchConfig.read(deps));
+        const config = unwrap(await SearchConfig.read());
         assert.deepEqual(config.customEngines, []);
         assert.equal(
             config.engines.some((engine) => engine.id === "custom:abc12345"),
             false
         );
         assert.deepEqual(readKkvJson(deps, KEY_ENGINE_ORDER_V2), DEFAULT_ORDER);
-        assert.equal(deps.compositeSecretStore.map.has("search/custom:abc12345/apiKey"), false);
+        assert.equal(deps.secretManager.map.has("search/custom:abc12345/apiKey"), false);
         assert.equal(JSON.stringify(readKkvJson(deps, KEY_ENGINE_BASE_URLS) ?? {}).includes("custom:abc12345"), false);
         const enabledRaw = deps.kkvService.map.get(`${SEARCH_KKV_MODULE}/${KEY_ENABLED_ENGINES}`) ?? "[]";
         assert.equal(JSON.parse(enabledRaw).includes("custom:abc12345"), false);
@@ -582,7 +580,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
 
     it("presetOverrides：浅合并 + 嵌套对象整体替换、恢复默认；setEnabled 只动开关不动 key", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         unwrap(await store.saveEngineKey("bocha", "sk-bocha"));
         unwrap(await store.setEnabled("bocha", true));
 
@@ -595,10 +593,10 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
             },
             paramHint: "覆盖说明",
         }));
-        let config = unwrap(await SearchConfig.read(deps));
+        let config = unwrap(await SearchConfig.read());
         assert.deepEqual(config.presetOverrides, { bocha: true });
         assert.ok(deps.kkvService.map.has(`${SEARCH_KKV_MODULE}/${KEY_PRESET_OVERRIDES}`), "覆盖副本应落 presetOverrides 键");
-        let chain = await chainOf(deps);
+        let chain = await chainOf();
         let template = chain.find((entry) => entry.engine === "bocha")!.template!;
         assert.equal(template.headers["X-Extra"], "1", "嵌套对象整体替换（headers 全量覆盖）");
         assert.equal(template.headers.Authorization, "Bearer {{apiKey}}");
@@ -609,7 +607,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
         // setEnabled 独立性：开关只动 enabledEngines，不动 key。
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.hasKey, true);
         unwrap(await store.setEnabled("bocha", false));
-        config = unwrap(await SearchConfig.read(deps));
+        config = unwrap(await SearchConfig.read());
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.enabled, false);
         assert.equal(config.engines.find((engine) => engine.id === "bocha")!.hasKey, true);
         await rejectsErr(store.setEnabled("google", true), (e: unknown) =>
@@ -626,16 +624,16 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
         );
         unwrap(await store.setEnabled("bocha", true));
         unwrap(await store.resetPresetOverride("bocha"));
-        config = unwrap(await SearchConfig.read(deps));
+        config = unwrap(await SearchConfig.read());
         assert.deepEqual(config.presetOverrides, {});
-        chain = await chainOf(deps);
+        chain = await chainOf();
         template = chain.find((entry) => entry.engine === "bocha")!.template!;
         assert.equal(template, PRESET_ENGINE_TEMPLATES.bocha);
     });
 
     it("setEngineBaseUrl：空串清除、非空规范化、未知引擎拒绝（点名用例 172）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
 
         await rejectsErr(store.setEngineBaseUrl("searxng", "ftp://bad"), (e: unknown) => assertErrorDescriptor(e, "error.tool.search_searxng_base_url_invalid"));
         await rejectsErr(store.setEngineBaseUrl("searxng", "https://u:p@h.com"), (e: unknown) => assertErrorDescriptor(e, "error.tool.search_searxng_base_url_invalid"));
@@ -655,7 +653,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
 
     it("createCustomEngine 错误分支：id 形态 / 重复 id / name 空串全拒绝且零写入（点名 FIX-16）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         const defWith = (
             id: string
         ): {
@@ -720,7 +718,7 @@ describe("search-config：T-C4 自定义实例 CRUD 与预置覆盖", () => {
 
     it("updateCustomEngine / deleteCustomEngine 未知 id 拒绝（点名 FIX-16）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
         await rejectsErr(store.updateCustomEngine("custom:nope", { name: "改名" }), (e: unknown) =>
             assertErrorDescriptor(e, "error.tool.search_engine_not_found", {
                 engine: "custom:nope",
@@ -872,7 +870,7 @@ describe("search-config：T-C7 SearchEngineValidator.validateTemplate 全规则 
 
     it("保存路径密钥拒绝：createCustomEngine / updatePresetOverride 双入口命中即拒绝且零写入", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
 
         await rejectsErr(
             store.createCustomEngine({
@@ -893,7 +891,7 @@ describe("search-config：T-C7 SearchEngineValidator.validateTemplate 全规则 
                 })
         );
         assert.equal(deps.kkvService.map.size, 0, "拒绝保存时不得写 KKV");
-        assert.equal(deps.compositeSecretStore.map.size, 0, "拒绝保存时不得写 SKSP");
+        assert.equal(deps.secretManager.map.size, 0, "拒绝保存时不得写 SKSP");
 
         await rejectsErr(
             store.updatePresetOverride("bocha", {
@@ -909,7 +907,7 @@ describe("search-config：T-C7 SearchEngineValidator.validateTemplate 全规则 
 
     it("paramHint 明文密钥扩扫：create / update / updatePresetOverride 保存入口命中即拒绝且零写入（点名 FIX-15）", async () => {
         const deps = makeDeps();
-        const store = SearchConfig.createStore(deps);
+        const store = SearchConfig.createStore();
 
         await rejectsErr(
             store.createCustomEngine({

@@ -17,7 +17,6 @@ import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/s
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
-import type { SecretStore } from "../../src/api/driver/sksp.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
@@ -26,8 +25,8 @@ import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/core/build-tool-result-block.manager.js";
 import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 
-/** 内存 fake（同 search-config.test.ts，工具 e2e 装配用；kkv 假件登记进登记表，manager 经取值属性取行）。 */
-function fakeStores(): { secretStore: SecretStore } {
+/** 内存 fake 仓库行（kkv / secretManager / toolRegistry），工具 e2e 装配用。 */
+function fakeStores(): void {
     const kkvMap = new Map<string, string>();
     const secretMap = new Map<string, string>();
     const kkv: KkvService = {
@@ -48,29 +47,40 @@ function fakeStores(): { secretStore: SecretStore } {
             return Result.ok(undefined);
         },
     };
-    // manager 经取值属性取 kkv / toolRegistry 登记行（对象装配拍板②）。本文件消费 kkv 行
-    // （假件）与 toolRegistry 行（makeRunner 经 mountToolRegistry 挂进 CoreServices 的一代，
-    // ensure 补注册与 ToolRunner 整表准入都读它）：toolRegistry 行经 getInternalRow 直读
-    // CoreServices 转发（不绕回本守卫），其余行误取即抛。经 bindCoreContainer 挂最小取件
-    // 引擎（CoreServices 全表装配走打包别名解析，本环境 node:test 直连不可达——
-    // package-exports-t0 / rename-mcp-server 同款环境性失败）。
+    const secretManager = {
+        async queryByRefs(refs: readonly string[]): Promise<Result<Record<string, string>, AppError>> {
+            const found: Record<string, string> = {};
+            for (const ref of refs) {
+                const plain = secretMap.get(ref);
+                if (plain != null) {
+                    found[ref] = plain;
+                }
+            }
+            return Result.ok(found);
+        },
+        async insertByRef(ref: string, plain: string): Promise<Result<void, AppError>> {
+            secretMap.set(ref, plain);
+            return Result.ok(undefined);
+        },
+        async deleteByRefs(refs: readonly string[]): Promise<Result<number, AppError>> {
+            let deleted = 0;
+            for (const ref of refs) {
+                if (secretMap.delete(ref)) {
+                    deleted += 1;
+                }
+            }
+            return Result.ok(deleted);
+        },
+    };
     bindCoreContainer({
         get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
             if (name === "kkvService") return kkv as unknown as CoreSet[K];
+            if (name === "secretManager") return secretManager as unknown as CoreSet[K];
             if (name === "toolRegistry") return getInternalRow("toolRegistry") as unknown as CoreSet[K];
-            throw new Error(`search-tool.test 只装 kkvService / toolRegistry 行，误取：${String(name)}`);
+            throw new Error(`search-tool.test 只装 kkvService / secretManager / toolRegistry 行，误取：${String(name)}`);
         },
         openScoped: () => undefined,
     });
-    const secretStore: SecretStore = {
-        get: async (ref) => secretMap.get(ref) ?? null,
-        set: async (ref, plain) => {
-            secretMap.set(ref, plain);
-        },
-        delete: async (ref) => secretMap.delete(ref),
-        has: async (ref) => secretMap.has(ref),
-    };
-    return { secretStore };
 }
 
 /** 构造注入 search 闭包（可选）、mock fetchFn 与取消 signal（可选）的 BuiltinToolContext。 */
@@ -169,7 +179,7 @@ describe("search 工具：注册与策略", () => {
 
 describe("search 工具：run 基础行为", () => {
     it("缺省配置（仅 DDG 启用）：链 = [duckduckgo]，DDG 请求真实发出", async () => {
-        const { secretStore } = fakeStores();
+        fakeStores();
         const urls: string[] = [];
         const fetchFn = (async (url: string | URL | Request) => {
             urls.push(String(url));
@@ -180,7 +190,7 @@ describe("search 工具：run 基础行为", () => {
         const out = unwrap(await runner.call(SEARCH_TOOL_NAME,
             { params: { q: "q" } },
             makeCtx({
-                search: await assembleSearchToolContext(SearchConfig.createStore({ secretStore })),
+                search: await assembleSearchToolContext(SearchConfig.createStore()),
                 fetchFn,
             })
         ));
@@ -191,8 +201,8 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("T-S4：全关（含 DDG 关闭）返回中性链空提示，不崩溃、不枚举引擎 id", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         unwrap(await store.setEnabled("duckduckgo", false));
 
         const { runner } = makeRunner();
@@ -218,8 +228,8 @@ describe("search 工具：run 基础行为", () => {
 
     it("schema：params 缺搜索词时 run 抛可读错误；count 透传给引擎", async () => {
         const { runner } = makeRunner();
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         const search = await assembleSearchToolContext(store);
         const fetchFn = (async () => bochaResponse()) as typeof globalThis.fetch;
@@ -270,8 +280,8 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("T-S2（e2e）：params 透传——模板引擎合并进 POST 请求体（同名覆盖），DDG 忽略 params", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "deepseek", "sk-deepseek");
         const search = await assembleSearchToolContext(store);
 
@@ -311,8 +321,8 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("T-O3：结果序列化超 50KB 走 overflow-sink 落盘（savedPath/message，全文可读回）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         // 20 条 × 3KB snippet ≈ 61KB 序列化 > 50KB 预算。
         const longSnippet = "s".repeat(3000);
@@ -386,8 +396,8 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("T-O3 对偶：落盘失败（vfs.write 抛错）→ 降级回落完整 SearchResponse", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         // 与 T-O3 同构：20 条 × 3KB snippet ≈ 61KB 序列化超 50KB 预算。
         const longSnippet = "s".repeat(3000);
@@ -440,8 +450,8 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("引擎错误经 toolFailed 包装（FAILED），错误文案不含 key 明文", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha-secret");
         const fetchFn = (async () =>
             new Response("unauthorized token sk-bocha-secret", {
@@ -460,8 +470,8 @@ describe("search 工具：run 基础行为", () => {
 
 describe("search 工具：描述快照（T-D1）", () => {
     it("启用两引擎时描述含两段说明且按链序；关闭引擎后描述无其字样（含 DDG 关闭）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
         unwrap(await store.setEnabled("duckduckgo", false));
@@ -481,8 +491,8 @@ describe("search 工具：描述快照（T-D1）", () => {
     });
 
     it("快照口径=链同款：启用但未配置（无 key）的引擎不出现", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         unwrap(await store.setEnabled("brave", true)); // 无 key → 配置不完整
         unwrap(await store.setEnabled("duckduckgo", false));
 
@@ -492,8 +502,8 @@ describe("search 工具：描述快照（T-D1）", () => {
     });
 
     it("DDG 启用时描述含 DUCKDUCKGO_ENGINE_META 逐引擎段", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const description = searchTool.description(makeCtx({ search: await assembleSearchToolContext(store) }));
         assert.ok(description.includes(`- duckduckgo（${DUCKDUCKGO_ENGINE_META.name}）：${DUCKDUCKGO_ENGINE_META.paramHint}`));
     });
@@ -517,8 +527,9 @@ describe("search 工具：描述快照（T-D1）", () => {
             presetOverrides: {},
             canRun: ["bocha"],
         };
+        fakeStores();
         const store: SearchConfigStore = {
-            ...SearchConfig.createStore(fakeStores()),
+            ...SearchConfig.createStore(),
             readConfig: async () => Result.ok(config),
         };
         const ctx = makeCtx({ search: await assembleSearchToolContext(store) });
@@ -534,9 +545,9 @@ describe("search 工具：描述快照（T-D1）", () => {
     });
 
     it("装配 readConfig 失败 → 空快照降级不击穿装配（链解析仍在 run 内自会报错）", async () => {
+        fakeStores();
         const failingStore: SearchConfigStore = {
-            ...SearchConfig.createStore(fakeStores()),
-            // 四期门⑦：readConfig 失败沿返回值通道到达（Err），不再 throw。
+            ...SearchConfig.createStore(),
             readConfig: async () => Result.err(new AppError("KKV_NOT_FOUND", { module: "nm-search", key: "search config unavailable" })),
         };
         const search = await assembleSearchToolContext(failingStore);
@@ -555,7 +566,8 @@ describe("search 工具：描述快照（T-D1）", () => {
         applySearchToolAvailability(turnNames, emptySnapshot);
         assert.ok(!turnNames.has(SEARCH_TOOL_NAME), "快照为空 → 工具不再对模型可见");
         // 注入了配置但还有可用引擎：工具留着；没注入配置的宿主（searchCtx 为空）：工具照旧。
-        const runnable = await assembleSearchToolContext(SearchConfig.createStore(fakeStores()));
+        fakeStores();
+        const runnable = await assembleSearchToolContext(SearchConfig.createStore());
         const keptNames = new Set(BuiltinTools.names());
         applySearchToolAvailability(keptNames, runnable);
         assert.ok(keptNames.has(SEARCH_TOOL_NAME));
@@ -564,8 +576,8 @@ describe("search 工具：描述快照（T-D1）", () => {
     });
 
     it("回合内配置变更不刷新描述（下回合生效，照 skills 快照语义）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         unwrap(await store.setEnabled("duckduckgo", false));
         const ctx = makeCtx({ search: await assembleSearchToolContext(store) });
@@ -578,8 +590,8 @@ describe("search 工具：描述快照（T-D1）", () => {
 
 describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化）", () => {
     it("① 链首 401 → 降级到下一引擎成功，输出含 attempts 轨迹，formatter 展示轨迹行", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
 
@@ -614,8 +626,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
     });
 
     it("② 全链失败（含 DDG 兜底也失败）：聚合错误每引擎一行摘要、无 key 明文", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha-secret");
         await enableWithKey(store, "tavily", "sk-tavily-secret");
 
@@ -648,8 +660,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
     });
 
     it("③ 显式 engine 且失败：不降级直接报错（链中后续引擎零请求）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
 
@@ -674,8 +686,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
     });
 
     it("④ 链总预算 120s 耗尽：模板引擎各 30s 超时后剩余引擎不再尝试，带已收集错误返回（mock timers）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
         await enableWithKey(store, "brave", "sk-brave");
@@ -749,8 +761,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
 
 describe("search 工具：取消传播（G-1，用户点停止 → 在途 fetch 同步 abort → 降级链短路）", () => {
     it("① 中途取消：链首请求 abort → run 以「搜索已取消」ToolError 终止（非链聚合错误），第二引擎零请求", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
 
@@ -786,8 +798,8 @@ describe("search 工具：取消传播（G-1，用户点停止 → 在途 fetch 
     });
 
     it("② 先行取消：进入 run 前 signal 已 abort → 立即「搜索已取消」，任何引擎零请求", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
 
@@ -806,8 +818,8 @@ describe("search 工具：取消传播（G-1，用户点停止 → 在途 fetch 
     });
 
     it("③ 首引擎 401 失败后取消：链在第二引擎尝试前短路（取消优先于降级），仍是「搜索已取消」", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         await enableWithKey(store, "tavily", "sk-tavily");
 
@@ -845,8 +857,8 @@ describe("search 工具：取消传播（G-1，用户点停止 → 在途 fetch 
 
 describe("search 工具：params 条数别名归一（G-1，count / max_results / maxResults 三键同效）", () => {
     it("模板引擎：max_results / maxResults 别名喂 {{count}}，count 主键优先于别名", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         const search = await assembleSearchToolContext(store);
 
@@ -870,8 +882,8 @@ describe("search 工具：params 条数别名归一（G-1，count / max_results 
     });
 
     it("DDG：max_results 别名进入客户端截断（3 条可解析结果只回 2 条）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const fetchFn = (async () => ddgHtmlWithResults(3)) as typeof globalThis.fetch;
         const { runner } = makeRunner();
         const ctx = makeCtx({ search: await assembleSearchToolContext(store), fetchFn });
@@ -888,8 +900,8 @@ describe("search 工具：params 条数别名归一（G-1，count / max_results 
 
 describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）", () => {
     it("q 全空白：跳过并回退 query（DDG URL q 参数为「真词」）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const urls: string[] = [];
         const fetchFn = (async (url: string | URL | Request) => {
             urls.push(String(url));
@@ -902,8 +914,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
     });
 
     it("q 非字符串：仅 q:42 报缺搜索词；q:42 与 query 同传回退 query", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const search = await assembleSearchToolContext(store);
         const urls: string[] = [];
         const fetchFn = (async (url: string | URL | Request) => {
@@ -924,8 +936,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
     });
 
     it("count 非字符串：字符串 count 不采纳（6 条可解析结果按默认 5 截断），同传 max_results 不生效", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const fetchFn = (async () => ddgHtmlWithResults(6)) as typeof globalThis.fetch;
         const { runner } = makeRunner();
         const ctx = makeCtx({ search: await assembleSearchToolContext(store), fetchFn });
@@ -937,8 +949,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
     });
 
     it("搜索词优先序：q 与 query 同传时 q 优先（DDG URL q 参数为 A）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const urls: string[] = [];
         const fetchFn = (async (url: string | URL | Request) => {
             urls.push(String(url));
@@ -951,8 +963,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
     });
 
     it("条数别名对内优先序：max_results 优先于 maxResults（bocha body count）", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         await enableWithKey(store, "bocha", "sk-bocha");
         const bodies: string[] = [];
         const fetchFn = (async (_url: string | URL | Request, init?: RequestInit) => {
@@ -968,8 +980,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
 
 describe("search 工具：显式未知 engine（钉死未知 id）", () => {
     it("engine 不在动态全集：链解析抛 AppError（search_engine_not_found，params 带 id），经 ToolRunner 包装为 FAILED", async () => {
-        const { secretStore } = fakeStores();
-        const store = SearchConfig.createStore({ secretStore });
+        fakeStores();
+        const store = SearchConfig.createStore();
         const { runner } = makeRunner();
         await rejectsErr(runner.call(SEARCH_TOOL_NAME, { engine: "google", params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store) })), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
